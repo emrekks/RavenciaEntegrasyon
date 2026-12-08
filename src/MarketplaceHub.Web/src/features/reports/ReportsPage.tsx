@@ -20,6 +20,7 @@ import '../../shared/ui/rr-components' // keeps its stylesheet's place in this p
 import '../marketplace/shared' // keeps its stylesheet's place in this page's CSS order
 import './reports.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { useIsReadOnlyRole } from '../elevated-role'
 import { MetricSourceContext, NoPreviousDataContext, type OpsSub, type DetailKey, tabLabel, moneyBreakdown, profitSteps } from './reports-page/report-parts'
 import { Overview } from './reports-page/OverviewTab'
 import { Geography, ProductsView, ProfitView, OperationsView, CustomersView } from './reports-page/ReportViews'
@@ -58,7 +59,10 @@ export function ReportsPage() {
   useEffect(() => { if (viewParam === 'tariffs') void navigate('/promotions', { replace: true }) }, [viewParam, navigate])
   // Operasyon's Stok sub-tab moved into the Stok tab (owner, 7 Nov 2026): an old ?view=ops&sub=stock link opens it.
   const opsStock = viewParam === 'ops' && searchParams.get('sub') === 'stock'
-  const view: ViewKey = legacy?.view ?? (opsStock ? 'stock' : isViewKey(viewParam) ? viewParam : 'overview')
+  // READONLY sees no profit (CostProfitVisibility): Sipariş Kârlılığı is not a tab for it, and a link to it opens Genel Bakış.
+  const costHidden = useIsReadOnlyRole()
+  const asked: ViewKey = legacy?.view ?? (opsStock ? 'stock' : isViewKey(viewParam) ? viewParam : 'overview')
+  const view: ViewKey = costHidden && asked === 'orders' ? 'overview' : asked
   const sub = legacy ? legacy.sub ?? null : opsStock ? null : searchParams.get('sub')
   const page = useRef<HTMLElement>(null)
   // An explanation opens above its row when the screen has room for it there (under the top bar), else under it, and
@@ -111,11 +115,11 @@ export function ReportsPage() {
       return next
     }, { replace: true })
   }, [setSearchParams])
-  const tabs = useMemo(() => shown ? reportTabs(shown) : [], [shown])
+  const tabs = useMemo(() => shown ? reportTabs(shown, costHidden) : [], [shown, costHidden])
 
   return <MetricSourceContext.Provider value={metricSource}><NoPreviousDataContext.Provider value={shown ? !previousHasData(shown.previousFrom, shown.dataStartsOn) : false}><section ref={page} className="content reports-page">
     <div className="page-heading reports-heading">
-      <div><p className="eyebrow">Analiz</p><h1>Raporlar</h1><p className="reports-lead">Satış, iade, iptal, kargo ve kârlılık; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p></div>    </div>
+      <div><p className="eyebrow">Analiz</p><h1>Raporlar</h1><p className="reports-lead">Satış, iade, iptal, kargo {costHidden ? 've stok' : 've kârlılık'}; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p></div>    </div>
     <div className="reports-filters" role="search" aria-label="Rapor filtreleri">
       <div className="reports-field reports-period-field" role="group" aria-label="Dönem"><div className="reports-period-row">
         <div className="reports-segmented" role="group" aria-label="Hazır dönemler">{presets.map(preset => <button key={preset.key} type="button" aria-pressed={preset.key === activePreset} onClick={() => { setDraft(null); setPickedPreset(preset.key); setRange(preset.range) }}><span>{preset.label}</span></button>)}</div>
@@ -165,14 +169,16 @@ type ReportTab = { value: ViewKey; label: string; icon: UiIconName; count?: stri
 // The tabs; profit carries its margin and operations its cancel rate (warning colour over the line), so all seven still
 // fit one row on a laptop (the overview's figures are its KPIs, right under the tabs). A count is never left out once
 // shown: the tabs would keep showing the last one remembered.
-function reportTabs(data: ReportSales): ReportTab[] {
+function reportTabs(data: ReportSales, costHidden = false): ReportTab[] {
   const now = data.summary
-  const margin = moneyBreakdown(data, profitSteps(data))?.margin ?? null
+  const margin = costHidden ? null : moneyBreakdown(data, profitSteps(data))?.margin ?? null
   return [
     { value: 'overview', label: 'Genel Bakış', icon: 'dashboard' },
-    { value: 'profit', label: 'Kârlılık', icon: 'trend', count: margin === null ? now.ordersWithAmount > 0 ? '—' : '%0' : formatPercent(margin), warn: margin !== null && margin < 0 },
+    // READONLY: the tab holds the platforms' sales and marketplace charges only (no profit account), so it says so.
+    costHidden ? { value: 'profit', label: 'Platformlar', icon: 'trend' }
+      : { value: 'profit', label: 'Kârlılık', icon: 'trend', count: margin === null ? now.ordersWithAmount > 0 ? '—' : '%0' : formatPercent(margin), warn: margin !== null && margin < 0 },
     { value: 'payouts', label: 'Hakediş', icon: 'wallet' },
-    { value: 'orders', label: 'Sipariş Kârlılığı', icon: 'orders' },
+    ...(costHidden ? [] : [{ value: 'orders', label: 'Sipariş Kârlılığı', icon: 'orders' } as ReportTab]),
     { value: 'products', label: 'Ürünler', icon: 'products' },
     { value: 'stock', label: 'Stok', icon: 'stock' },
     { value: 'ops', label: 'Operasyon', icon: 'truck', count: `İptal ${now.cancelRate === null || now.cancelRate === undefined ? '%0' : formatPercent(now.cancelRate)}`, warn: (now.cancelRate ?? 0) > data.cancellations.warningRate },

@@ -20,12 +20,6 @@ export function dailyCancellationCounts(stores: DailyCancellationRow[] | undefin
   }
 }
 
-// The micro-export card's request: the order summary's PENDING tab alone (not yet handed to the carrier) over every
-// micro-export order, whatever day it was placed, with their countries.
-export function microPendingParams() {
-  return new URLSearchParams({ tabs: 'PENDING', micro: 'true' }).toString()
-}
-
 // The lists the cards open: the micro-export orders not yet shipped (any day), orders cancelled today (whole, or in part), and the resends
 // that have not been handed to the carrier (not about today).
 export type DayCard = 'micro' | 'cancelled' | 'partial' | 'resent'

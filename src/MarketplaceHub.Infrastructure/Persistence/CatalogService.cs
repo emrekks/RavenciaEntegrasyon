@@ -852,15 +852,50 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     private static bool IsPlaceholderSignature(string? signature) =>
         string.IsNullOrWhiteSpace(signature) || signature.Trim() == "-" || string.Equals(signature.Trim(), "Tek Ürün", StringComparison.OrdinalIgnoreCase);
 
-    public Task<ServiceResult<ProductDeleteResult>> DeleteProductAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken) =>
-        DeleteProductsAsync(tenantId, [id], expectedVersion, cancellationToken);
+    public Task<ServiceResult<ProductDeleteResult>> DeleteProductAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true) =>
+        DeleteProductsAsync(tenantId, [id], expectedVersion, actorUserId, correlationId, mayDeleteLive, cancellationToken);
 
-    public async Task<ServiceResult<ProductDeleteResult>> BulkDeleteProductsAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductDeleteResult>> BulkDeleteProductsAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true)
     {
         var ids = command.ProductIds.Distinct().ToArray();
         if (ids.Length is 0 or > 500) return ServiceResult<ProductDeleteResult>.Fail("BULK_PRODUCT_LIMIT", "Toplu silme işleminde 1-500 ürün seçilebilir.", 422);
-        return await DeleteProductsAsync(tenantId, ids, null, cancellationToken);
+        return await DeleteProductsAsync(tenantId, ids, null, actorUserId, correlationId, mayDeleteLive, cancellationToken);
     }
+
+    // The audit row each card deleted for good leaves (B14B-I01): who (ActorUserId), when (CreatedAt) and what (the card,
+    // its variants and the jobs cancelled with it). Catalogue data only; nothing of a buyer.
+    public const string ProductDeletedAuditAction = "PRODUCT_DELETED";
+    // The same for each variant a product save deletes (variantIdsToDelete, and the editor's empty placeholder rows).
+    public const string VariantDeletedAuditAction = "VARIANT_DELETED";
+    public const string NotDraftDeleteCode = "PRODUCT_DELETE_NOT_DRAFT";
+    public const string DraftInUseDeleteCode = "PRODUCT_DELETE_DRAFT_IN_USE";
+
+    // B14B review: deleting cards or variants for good is the owner's and administrators' (I01). Every other role that edits
+    // the catalogue may delete a plain draft only: a draft card (ProductDraftPolicy) with no marketplace product or variant
+    // link, no channel offer, no stock movement and no order line. A card imported FROM a marketplace with a required field
+    // missing is a draft and yet listed, stocked and selling there (ImportJobProcessor): not a plain draft. For a card the
+    // whole card counts; for variants deleted by a product save, the card's own links and those variants. Null: deletable.
+    // Decided again under the delete's own lock (DeleteProductsAsync, the save's purge transaction), so a card put on sale
+    // or linked meanwhile is not deleted on an earlier answer.
+    private async Task<ServiceResult<T>?> PlainDraftRefusalAsync<T>(Guid tenantId, IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<Guid>? variantIds, CancellationToken cancellationToken)
+    {
+        if (await db.Products.AnyAsync(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status != ProductStatus.Draft, cancellationToken))
+            return ServiceResult<T>.Fail(NotDraftDeleteCode, "Satışa açılmış ya da kapatılmış bir ürünü veya varyantını yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.", 403);
+        var variants = variantIds?.ToArray() ?? await db.ProductVariants.Where(x => x.TenantId == tenantId && productIds.Contains(x.ProductId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
+        var tied = await db.MarketplaceProductLinks.AnyAsync(x => x.TenantId == tenantId && productIds.Contains(x.ProductId), cancellationToken)
+            || await db.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == tenantId && variants.Contains(x.VariantId), cancellationToken)
+            || await db.ChannelOffers.AnyAsync(x => x.TenantId == tenantId && variants.Contains(x.VariantId), cancellationToken)
+            || await db.StockLedgerEntries.AnyAsync(x => x.TenantId == tenantId && db.InventoryItems.Any(item => item.TenantId == tenantId && item.Id == x.InventoryItemId && variants.Contains(item.VariantId)), cancellationToken)
+            || await db.OrderLines.AnyAsync(x => x.TenantId == tenantId && x.VariantId != null && variants.Contains(x.VariantId.Value), cancellationToken);
+        return tied
+            ? ServiceResult<T>.Fail(DraftInUseDeleteCode, "Bu taslak ürün bir pazaryerine bağlı ya da teklifi, stok hareketi veya siparişi var; yalnız hesap sahibi ve yöneticiler silebilir.", 403)
+            : null;
+    }
+
+    // The cards of a delete, locked until it commits: the decision above and the delete see the same rows.
+    private Task<int> LockCardsAsync(Guid tenantId, Guid[] productIds, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM catalog.products WHERE "TenantId" = {tenantId} AND "Id" = ANY({productIds}) FOR UPDATE""", cancellationToken);
+
 
     // The jobs a delete confirmation names: those it will cancel.
     public async Task<ServiceResult<ProductDeletePreview>> PreviewProductDeleteAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken)
@@ -899,11 +934,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (JsonException) { return false; }
     }
 
-    private async Task<ServiceResult<ProductDeleteResult>> DeleteProductsAsync(Guid tenantId, IReadOnlyList<Guid> ids, long? expectedVersion, CancellationToken cancellationToken)
+    private async Task<ServiceResult<ProductDeleteResult>> DeleteProductsAsync(Guid tenantId, IReadOnlyList<Guid> ids, long? expectedVersion, Guid? actorUserId, string? correlationId, bool mayDeleteLive, CancellationToken cancellationToken)
     {
         // A job that is writing to a marketplace right now is let finish (a few seconds) rather than stopped halfway:
         // its outcome would be lost while the marketplace already holds it. An approval check only reads and is stopped.
         var idArray = ids.ToArray();
+        // A role below the owner and administrators: a quick answer before waiting for running jobs; the decision is made
+        // again under the lock below.
+        if (!mayDeleteLive && await PlainDraftRefusalAsync<ProductDeleteResult>(tenantId, idArray, null, cancellationToken) is { } early) return early;
         var waitVariantIds = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && idArray.Contains(x.ProductId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
         for (var wait = 0; wait < RunningJobWaitSeconds; wait++)
         {
@@ -914,6 +952,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await LockCardsAsync(tenantId, idArray, cancellationToken);
         var products = await db.Products
             .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
             .ToListAsync(cancellationToken);
@@ -928,12 +967,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             return ServiceResult<ProductDeleteResult>.Fail("BULK_PRODUCT_NOT_FOUND", "Seçilen ürünlerden biri bulunamadı veya bu çalışma alanına ait değil.", 404);
         }
 
+        if (!mayDeleteLive && await PlainDraftRefusalAsync<ProductDeleteResult>(tenantId, idArray, null, cancellationToken) is { } refusal) return refusal;
         var targetIds = products.Select(x => x.Id).ToArray();
         var modelKeys = await ProductModelLinks.KeysOfProductsAsync(db, tenantId, targetIds, cancellationToken);
-        var variantIds = await db.ProductVariants.AsNoTracking()
+        var variantRows = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && targetIds.Contains(x.ProductId))
-            .Select(x => x.Id)
-            .ToArrayAsync(cancellationToken);
+            .Select(x => new { x.Id, x.ProductId, x.Sku })
+            .ToListAsync(cancellationToken);
+        var variantIds = variantRows.Select(x => x.Id).ToArray();
         // A product is deleted with its whole stock history (the owner's decision, 26 Oct 2026): its order and return
         // stock movements, reservations and return stock dispositions go with it, while the orders and returns
         // themselves stay and only lose their link to the variant. A publication or price/stock job still waiting for the
@@ -1062,6 +1103,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // each deleted product is announced here, in the same transaction: the report cache (ReportCache) drops the
         // reports its order lines' costs and names were read into, and the open panels refresh.
         var deletedAt = timeProvider.GetUtcNow();
+        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        foreach (var product in products)
+        {
+            var skus = variantRows.Where(x => x.ProductId == product.Id).Select(x => x.Sku).ToList();
+            var reason = $"Kalıcı silindi: {product.Title}; {skus.Count} varyant ({string.Join(", ", skus.Take(5))}{(skus.Count > 5 ? ", …" : "")}); "
+                + $"bu silmede {products.Count} kart, {pendingJobs.Count} bekleyen iş iptal edildi";
+            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
+        }
         foreach (var product in products)
             db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
             {
@@ -1585,7 +1634,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .OrderBy(item => item.SortOrder)];
     }
 
-    public async Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null)
+    public async Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true)
     {
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
         var priceChangedProductIds = new HashSet<Guid>();
@@ -1631,6 +1680,9 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // product status leaves its variants on their previous status.
         var familyVariantProductIds = await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken);
         var variantIdsToDelete = (command.VariantIdsToDelete ?? []).Distinct().ToList();
+        // The variants the save names for deletion and their cards (the editor's empty placeholder rows are added below).
+        var explicitDeletes = variantIdsToDelete.ToArray();
+        Guid[] explicitDeleteCards = [];
         var placeholderIdsToDelete = (command.PlaceholderVariantIdsToDelete ?? []).Distinct().Where(placeholderId => !variantIdsToDelete.Contains(placeholderId)).ToList();
         var existingVariants = variantsToCreate.Count > 0 || variantUpdates.Count > 0 || variantIdsToDelete.Count > 0 || placeholderIdsToDelete.Count > 0 || command.Status is not null
             ? await db.ProductVariants.Where(x => x.TenantId == tenantId && familyVariantProductIds.Contains(x.ProductId)).ToListAsync(cancellationToken)
@@ -1642,6 +1694,11 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             if (variantIdsToDelete.Any(deleteId => existingVariants.All(existing => existing.Id != deleteId))) return Invalid<ProductView>("variantIdsToDelete", "Silinecek varyant bu ürün ailesinde bulunamadı.");
             if (variantUpdates.Any(update => variantIdsToDelete.Contains(update.Id))) return Invalid<ProductView>("variantIdsToDelete", "Aynı varyant hem güncellenip hem silinemez.");
             if (existingVariants.Count(existing => !variantIdsToDelete.Contains(existing.Id)) + variantsToCreate.Count < 1) return Invalid<ProductView>("variantIdsToDelete", "Ürünün en az bir varyantı kalmalıdır; silmeden önce yeni varyant oluşturun.");
+            // B14B review: a variant deleted for good (its offers, links and stock history go with it) is the owner's and
+            // administrators' to delete, except one of a draft card.
+            explicitDeleteCards = [.. existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct()];
+            if (!mayDeleteLive && await PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, [.. variantIdsToDelete], cancellationToken) is { } variantRefusal)
+                return variantRefusal;
             var deletingInventoryIds = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIdsToDelete.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
             if (deletingInventoryIds.Length > 0 && await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && deletingInventoryIds.Contains(x.InventoryItemId), cancellationToken))
                 return Conflict<ProductView>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
@@ -1936,6 +1993,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         await using var variantPurgeTransaction = variantIdsToDelete.Count > 0 && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken) : null;
         if (variantIdsToDelete.Count > 0)
         {
+            // The decision on the named variants again, under the lock of their cards (B14B review): a card put on sale or
+            // linked since the check above is not deleted from.
+            if (!mayDeleteLive && explicitDeletes.Length > 0)
+            {
+                await LockCardsAsync(tenantId, explicitDeleteCards, cancellationToken);
+                if (await PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, explicitDeletes, cancellationToken) is { } lockedRefusal)
+                {
+                    db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+                    return lockedRefusal;
+                }
+            }
             var purgeIds = variantIdsToDelete.ToArray();
             await db.Database.ExecuteSqlInterpolatedAsync($$"""
                 CREATE TEMP TABLE IF NOT EXISTS purge_variant_ids ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
@@ -2000,10 +2068,23 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 USING purge_variant_ids v
                 WHERE pv."TenantId"={{tenantId}} AND pv."Id"=v."Id";
                 """, cancellationToken);
+            var removedAt = timeProvider.GetUtcNow();
             foreach (var removed in existingVariants.Where(variant => variantIdsToDelete.Contains(variant.Id)).ToList())
             {
                 db.Entry(removed).State = EntityState.Detached;
                 existingVariants.Remove(removed);
+                // Who deleted which variant and when, saved with the save that deleted it (B14B review).
+                db.AuditLogs.Add(new AuditLog
+                {
+                    TenantId = tenantId,
+                    ActorUserId = actorUserId,
+                    Action = VariantDeletedAuditAction,
+                    TargetType = "ProductVariant",
+                    TargetId = removed.Id.ToString("D"),
+                    Reason = Truncate($"Kalıcı silindi: {removed.Sku} ({removed.OptionSignature}); ürün {removed.ProductId:D}", 512),
+                    CorrelationId = correlation,
+                    CreatedAt = removedAt
+                });
             }
         }
         product.Title = command.Title.Trim(); product.BrandId = command.BrandId;

@@ -1,5 +1,6 @@
 import { memo, useContext, useId, useMemo, useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useIsReadOnlyRole } from '../../elevated-role'
 import { EmptyState } from '../../../shared/components'
 import { valueWithUnit } from '../../../shared/metric-value'
 import { PanelSelect } from '../../../shared/PanelSelect'
@@ -23,18 +24,21 @@ const heroSpan = (index: number, count: number) => index === count - 1 && count 
 // The blocks under the six figures are drawn when near the screen (Deferred), each card of the figure grid on its own.
 export const Overview = memo(function Overview({ data, onMore }: { data: ReportSales; onMore: OpenDetail }) {
   const money = useMemo(() => moneyBreakdown(data, profitSteps(data)), [data])
+  // READONLY sees no cost, profit, margin or net VAT (CostProfitVisibility): the profit figures, the cost lines, the profit
+  // bridge and the Kârlılık card are not drawn, and the rest of the page reflows by its own grids.
+  const costHidden = useIsReadOnlyRole()
   // Trendyol's ad report the seller uploads: campaign totals, apart from the period's figures (AdReport.tsx).
   const ads = useQuery(adReportQuery)
   const [adsOpen, setAdsOpen] = useState(false)
-  const cards = useMemo(() => overviewCards(data, money, ads.data, ads.isError, () => setAdsOpen(true)), [data, money, ads.data, ads.isError])
+  const cards = useMemo(() => overviewCards(data, money, ads.data, ads.isError, () => setAdsOpen(true), costHidden), [data, money, ads.data, ads.isError, costHidden])
   return <div className="reports-overview">
-    <OverviewFigures data={data} money={money} />
-    <Deferred name="costLines" estimate={fixed.costLines}><CostLinesCard data={data} money={money} /></Deferred>
-    <div className="reports-overview-row is-two">
-      <Deferred name="bridge" estimate={fixed.bridge}><ProfitBridge data={data} money={money} onMore={onMore} /></Deferred>
+    <OverviewFigures data={data} money={money} costHidden={costHidden} />
+    <Deferred name="costLines" estimate={fixed.costLines}><CostLinesCard data={data} money={money} costHidden={costHidden} /></Deferred>
+    <div className={costHidden ? 'reports-overview-row' : 'reports-overview-row is-two'}>
+      {!costHidden && <Deferred name="bridge" estimate={fixed.bridge}><ProfitBridge data={data} money={money} onMore={onMore} /></Deferred>}
       <Deferred name="period" estimate={fixed.period}><PeriodCard data={data} /></Deferred>
     </div>
-    <div className="reports-hero-grid">
+    <div className={`reports-hero-grid${cards.length % 3 === 2 ? ' is-ragged' : ''}`}>
       {cards.map((card, index) => <Deferred key={card.key} name={`hero-${card.key}`} estimate={heroEstimate(card.rows.length)} boxStyle={heroSpan(index, cards.length)}><HeroCard card={card} onMore={onMore} /></Deferred>)}
     </div>
     <AdReportModal open={adsOpen} onClose={() => setAdsOpen(false)} data={ads.data} />
@@ -118,7 +122,7 @@ const profitLater = (money: Money | null) => (money?.uncosted ?? 0) > 0 ? ' Sat�
 
 // The period's six figures in one strip: Net Ciro (sales less returns, owner 14 Nov 2026), the estimated net profit, its
 // margin over Net Ciro and over the product cost, the orders and the units sold, each against the previous period.
-function OverviewFigures({ data, money }: { data: ReportSales; money: Money | null }) {
+function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money: Money | null; costHidden: boolean }) {
   const now = data.summary
   const then = data.previousSummary
   const earlier = previousMoney(data)
@@ -139,7 +143,7 @@ function OverviewFigures({ data, money }: { data: ReportSales; money: Money | nu
   const items: Kpi[] = [
     { key: 'net', label: 'Net Ciro', value: noAmount && !empty ? null : now.netRevenue, format: formatTl, delta: noAmount && !empty ? null : change(now.netRevenue, then.netRevenue),
       note: noAmount && !empty ? previousText(null, '₺0') : `Toplam ${formatTl(now.grossSales)} · İade ${formatTl(now.returnedAmount)}`,
-      tip: `${netSalesTip} Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır.\n${previousLine(then.ordersWithAmount > 0 ? formatTl(then.netRevenue) : null, '₺0')}`, split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl) },
+      tip: `${costHidden ? netSalesTip.replace(" Kâr Hesabı'ndaki Satış Tutarı − İade Edilen Tutar.", "") : netSalesTip} Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır.\n${previousLine(then.ordersWithAmount > 0 ? formatTl(then.netRevenue) : null, '₺0')}`, split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl) },
     { key: 'profit', label: profitLabel(money), value: empty ? 0 : profit, format: formatTl,
       delta: change(profit, earlierProfit),
       note: profit === null ? profitReason(money, noAmount) ?? 'Sipariş başına ₺0' : now.ordersWithAmount === 0 ? 'Sipariş başına ₺0' : `Sipariş başına ${signedTl(profit / now.ordersWithAmount)}`,
@@ -162,7 +166,7 @@ function OverviewFigures({ data, money }: { data: ReportSales; money: Money | nu
       tip: `Dönemde satılan ürün adedi; iptaller sayılmaz, iadeler düşülmez. Net adet, iadeler düşülünce müşteride kalandır.\n${previousLine(formatNumber(then.soldQuantity))}`,
       split: split(row => row.soldQuantity, formatNumber) }
   ]
-  return <KpiStrip label="Dönemin göstergeleri" items={items} />
+  return <KpiStrip label="Dönemin göstergeleri" items={costHidden ? items.filter(item => item.key !== 'profit' && item.key !== 'margin' && item.key !== 'cost') : items} />
 }
 
 type OverviewCost = { key: string; label: string; value: number | null; tone: string; note: string }
@@ -198,12 +202,12 @@ function costLines(data: ReportSales, money: Money): OverviewCost[] {
 
 // Masraf Kalemleri: every cost round one donut with the total and its share of the sales in the middle; each line
 // with its amount and its share of the costs, and how it was read under the pointer.
-function CostLinesCard({ data, money }: { data: ReportSales; money: Money | null }) {
+function CostLinesCard({ data, money, costHidden }: { data: ReportSales; money: Money | null; costHidden: boolean }) {
   const tip = useId()
   // The cost under the pointer, on the ring or in the list: the ring shows it in its middle instead of the total.
   const [active, setActive] = useState<string | null>(null)
   if (!money) return <Card title="Masraf Kalemleri" className="reports-card-costlines">{() => <EmptyState icon="chart" title="Veri Yok">Bu dönemde tutarı olan sipariş yok.</EmptyState>}</Card>
-  const lines = costLines(data, money)
+  const lines = costLines(data, money).filter(line => !costHidden || (line.key !== 'cost' && line.key !== 'vat'))
   const parts: Part[] = lines.filter(line => line.value !== null && line.value > 0).map(line => ({ key: line.key, label: line.label, value: line.value ?? 0, tone: line.tone }))
   // The total is what the ring draws, so the shares add up to 100 %.
   const total = parts.reduce((sum, part) => sum + part.value, 0)
@@ -473,7 +477,7 @@ const tacosLine = 0.05
 // A threshold as it is said: %5, %4, %2 without a decimal; %2,5 with one.
 const limitText = (rate: number) => formatPercent(rate, Number.isInteger(Math.round(rate * 1000) / 10) ? 0 : 1)
 
-function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | undefined, adsFailed: boolean, openAds: () => void): HeroCardDef[] {
+function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | undefined, adsFailed: boolean, openAds: () => void, costHidden = false): HeroCardDef[] {
   const now = data.summary
   const before = data.previousSummary
   const metric = (rows: Metric[], key: string) => rows.find(item => item.key === key)!
@@ -529,7 +533,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
       note: `${what} en sık verilen neden; nedeni bilinen kayıtların ${formatPercent(reason.count / total)} kadarı.\n${reason.reason}` }]
     : []
 
-  return [
+  const all: HeroCardDef[] = [
     // Satış: the units sold (cancellations out, returns not taken off) with the variants behind them.
     { key: 'sales', title: 'Satış', tipTitle: 'Satılan Adet', value: valueWithUnit(now.soldQuantity, 'adet', formatNumber),
       aside: now.soldVariants === undefined ? 'satılan adet' : `${formatCount(now.soldVariants)} farklı varyant`,
@@ -553,7 +557,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
     { key: 'ads', title: 'Reklam · Trendyol', tipTitle: 'Trendyol Reklamı', value: spend === null ? '—' : formatTlWhole(spend),
       aside: tacos === null ? 'reklam harcaması' : `sınır ${limitText(tacosLine)}`,
       badge: tacos === null ? undefined : `payı ${formatPercent(tacos)}`, badgeTone: over(tacos, tacosLine) ? 'warn' : undefined,
-      note: `${metric(cost, 'spend').note}\nPayı, Trendyol net cirosuna oranıdır; ${formatPercent(tacosLine)} sınırını geçince uyarı rengiyle yazılır.`,
+      note: `${costHidden ? metric(cost, 'spend').note.replace(" Net Kâr'dan düşülür.", '') : metric(cost, 'spend').note}\nPayı, Trendyol net cirosuna oranıdır; ${formatPercent(tacosLine)} sınırını geçince uyarı rengiyle yazılır.`,
       tone: over(tacos, tacosLine) ? 'warn' : undefined, bar: tacos === null ? undefined : { value: tacos, scale: 0.1, threshold: tacosLine, tone: over(tacos, tacosLine) ? 'warn' : 'plain' },
       rows: [line(cost, 'perOrder', 'Sipariş Başına Reklam'), ...adRows] },
     { key: 'cargo', title: 'Kargo ve Teslimat', tipTitle: 'Geciken Kargo', value: metric(ops, 'late').value, aside: lateRate === null ? 'ölçülemedi' : `${formatCount(late)} paket gecikti`,
@@ -568,7 +572,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
         { key: 'claims', label: 'İade Talebi', value: formatCount(now.returnClaims), detail: 'returns', note: 'Müşterilerin açtığı iade talepleri; reddedilen ve iptal edilenler sayılmaz.' },
         // Exchange requests on their own row, for information (owner, 18 Nov 2026).
         ...((now.exchangeClaims ?? 0) > 0 ? [{ key: 'exchanges', label: 'Değişim Talebi', value: formatCount(now.exchangeClaims), detail: 'returns' as const, note: 'Ürün değişimi istenen talepler, bilgi için. Hepsiburada değişimi iade sayılmaz; Trendyol talebi kabul edildiyse iade olarak sayılmaya devam eder.' }] : []),
-        { key: 'amount', label: 'İade Edilen Tutar', value: formatTlWhole(now.returnedAmount), detail: 'returns', note: 'İade edilen ürünler için müşterinin ödediği tutar; Kâr Köprüsü\'nde satıştan düşülür.' },
+        { key: 'amount', label: 'İade Edilen Tutar', value: formatTlWhole(now.returnedAmount), detail: 'returns', note: costHidden ? 'İade edilen ürünler için müşterinin ödediği tutar.' : 'İade edilen ürünler için müşterinin ödediği tutar; Kâr Köprüsü\'nde satıştan düşülür.' },
         line(back, 'returnCargo', 'İade Kargo Bedeli'), line(back, 'operation', 'Yurt Dışı Operasyon İade Bedeli'), line(back, 'returnCost', 'Toplam İade Maliyeti'),
         ...reasonRow('returnReason', topReturn, returnTotal, 'İade taleplerinde', 'returns')] },
     { key: 'cancels', title: 'İptal', tipTitle: 'İptal Oranı', value: metric(back, 'cancel').value, aside: `${formatCount(now.cancelledOrders)} sipariş iptal`, note: metric(back, 'cancel').note, tone: metric(back, 'cancel').tone,
@@ -581,4 +585,5 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
       tone: metric(ops, 'invoice').tone, alert: notInvoiced > 0,
       rows: [line(ops, 'stock', 'Stok Riski'), line(ops, 'questions', 'Soru Yanıt Süresi')] }
   ]
+  return costHidden ? all.filter(card => card.key !== 'profit') : all
 }

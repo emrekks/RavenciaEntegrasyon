@@ -39,6 +39,18 @@ html body .app-shell.stitch-shell main .product-add-page .variant-table-head .va
 html body .app-shell.stitch-shell main .product-add-page .variant-table-head .variant-table-header-with-action :is(.variant-bulk-edit-trigger, .variant-header-action-shell, .variant-header-action) { flex: 0 0 24px; width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
 html body .app-shell.stitch-shell main .product-add-page .variant-table-head .variant-table-header-with-action svg { width: 16px; height: 16px; }
 html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > .variant-option-edit-button { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+/* READONLY (the server leaves the cost out): the Maliyet cell (child 7, display: none) takes no track. Wide: the 92 px track and
+   its 6 px gap go (806 → 708 px) and Satış, Liste, İşlem take columns 6 to 8; tablet: the six-track line two, Liste in column 6. */
+@media (min-width: 1025px) {
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden :is(.variant-table-head, .variant-table-row) { min-width: calc(708px + var(--vopt-w, 170px)); grid-template-columns: 34px minmax(var(--vopt-w, 170px), 1.1fr) minmax(104px, .9fr) minmax(104px, .9fr) 64px 92px 100px 168px; }
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden :is(.variant-table-head, .variant-table-row) > :nth-child(6) { grid-column: 6; }
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden :is(.variant-table-head, .variant-table-row) > :nth-child(8) { grid-column: 7; }
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden :is(.variant-table-head, .variant-table-row) > :nth-child(9) { grid-column: 8; }
+}
+@media (min-width: 761px) and (max-width: 1024px) {
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden > :is(.variant-table-head, .variant-table-row) { grid-template-columns: 34px minmax(0, 1.25fr) minmax(0, 1.25fr) repeat(3, minmax(0, .8fr)); }
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-cost-hidden > :is(.variant-table-head, .variant-table-row) > :nth-child(8) { grid-column: 6; }
+}
 
 @layer features {
   .product-add-workspace:not([data-wizard-step="4"]) .product-publish-step { display: none; }

@@ -8,6 +8,7 @@ import { compareOptionValues } from '../../../catalog/shared'
 import { parseTrEntry, trNumberInput } from '../../../../shared/tr-number'
 import { kurus, onCost, ProfitBadge, unitProfit, type UnitProfitCosts } from '../unit-profit'
 import { useMediaQuery } from '../../../../shared/hooks/useMediaQuery'
+import { useIsReadOnlyRole } from '../../../elevated-role'
 import { PanelSelect } from '../../../../shared/PanelSelect'
 import { loadRowPage, type RowPage } from '../commission-tariff-rows'
 import { EmptyState } from '../../../../shared/components/EmptyState'
@@ -299,6 +300,8 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
   // Phones show each product as a card (its bands a row of cards that slides sideways) instead of the wide table; the
   // picks, the filter and the saves are the same state either way.
   const phone = useMediaQuery(phoneQuery)
+  // READONLY is not given the product cost by the server (CostVisibility): its Maliyet lines are left out, not said missing.
+  const costHidden = useIsReadOnlyRole()
   // The table's size (100 % to 70 %), kept for this browser, so more of the wide band table fits the screen.
   const [tableZoom, setTableZoom] = useState(readTableZoom)
   // The pick for every row, set in the Toplu Seçim popover.
@@ -389,7 +392,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
           <ProfitBadge price={mostProfit(choices) ?? choices[0]} title={title} tag={`${tier}. Fiyat Aralığı · ${name}`} missing="Maliyet girilmemiş" />
         </span>
       })}
-      <small className="commission-week-average">{weekTabLabel([tariff, partner]).split(' (')[0]} ortalaması: {known.length ? `${amountRange([Math.max(...known)])} ${Math.max(...known) < 0 ? 'Zarar' : 'Kâr'}` : 'hesaplanamadı'}</small>
+      {!costHidden && <small className="commission-week-average">{weekTabLabel([tariff, partner]).split(' (')[0]} ortalaması: {known.length ? `${amountRange([Math.max(...known)])} ${Math.max(...known) < 0 ? 'Zarar' : 'Kâr'}` : 'hesaplanamadı'}</small>}
     </>
   }
   // The models whose variants are shown: a model starts folded, its row alone, so a page of 50 models (each colour with
@@ -469,9 +472,9 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     const band = row.bands.find(item => item.tier === tier)
     const picked = chosen === tier
     const current = onPhone && row.currentTier === tier
-    return <div key={tier} className={`commission-choice${picked ? ' is-picked' : ''}${choice.remaining === null ? ' is-unknown' : choice.remaining < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
+    return <div key={tier} className={`commission-choice${picked ? ' is-picked' : ''}${costHidden ? '' : choice.remaining === null ? ' is-unknown' : choice.remaining < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
       {onPhone && phoneHead(tier, current)}
-      {best.has(tier) && <i className="commission-best" role="img" title="En kârlı aralık" aria-label="En kârlı aralık">★</i>}
+      {!costHidden && best.has(tier) && <i className="commission-best" role="img" title="En kârlı aralık" aria-label="En kârlı aralık">★</i>}
       {/* The card's headline is its band limit; the price the row would get stays in the badge's breakdown. */}
       <strong title={bandLimitHint([band])}>{bandLimitText([band]) ?? money(choice.price)}</strong>
       {partner ? weekLines([row], tier, `${row.productName ?? row.barcode}${row.size ? ` · ${row.size}` : ''}`) : <>
@@ -494,9 +497,9 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     const mostRow = most && group.find(row => row.choices?.includes(most))
     const ranged = lefts.length > 0 && Math.min(...lefts) !== Math.max(...lefts)
     const current = onPhone && group.some(row => row.currentTier === tier)
-    return <div key={tier} className={`commission-choice is-model${all ? ' is-picked' : ''}${!most ? ' is-unknown' : most.remaining! < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
+    return <div key={tier} className={`commission-choice is-model${all ? ' is-picked' : ''}${costHidden ? '' : !most ? ' is-unknown' : most.remaining! < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
       {onPhone && phoneHead(tier, current)}
-      {best.has(tier) && <i className="commission-best" role="img" title="En kârlı aralık (bedenlerin en yüksek kârına göre)" aria-label="En kârlı aralık">★</i>}
+      {!costHidden && best.has(tier) && <i className="commission-best" role="img" title="En kârlı aralık (bedenlerin en yüksek kârına göre)" aria-label="En kârlı aralık">★</i>}
       <strong title={bandLimitHint(owners.map(row => row.bands.find(item => item.tier === tier)))}>{bandLimitText(owners.map(row => row.bands.find(item => item.tier === tier))) ?? priceRange(choices.map(item => item.price))}</strong>
       {partner ? weekLines(owners, tier, first.productName ?? first.barcode) : <>
         <span>{rates.length === 1 ? rateText(rates[0]) : `${rateText(Math.min(...rates))} – ${rateText(Math.max(...rates))}`} komisyon</span>
@@ -511,6 +514,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
   const ownCard = (content: ReactNode) => <div className="commission-choice commission-own-card"><span className="commission-seg-n">Kendi Fiyatın</span>{content}</div>
   const unmatchedNote = <small className="commission-unmatched">Panelde bu barkodla ürün yok</small>
   const costText = (row: CommissionTariffRow) => row.costPrice ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'
+  const costLine = (row: CommissionTariffRow) => costHidden ? null : <small>{costText(row)}</small>
   const nowRate = (rows: CommissionTariffRow[]) => {
     const rates = [...new Set(rows.flatMap(row => { const rate = row.currentBandRate ?? row.currentRate; return rate === null ? [] : [rate] }))]
     return rates.length === 0 ? null : rates.length === 1 ? rateText(rates[0]) : `${rateText(Math.min(...rates))} – ${rateText(Math.max(...rates))}`
@@ -535,7 +539,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
         <span>
           <span className="commission-card-name">{name}</span>
           <small>{meta}</small>
-          {single && <small className="technical-text">{first.barcode}{first.sellerSku && first.sellerSku !== first.barcode ? ` · ${first.sellerSku}` : ''} · {costText(first)}</small>}
+          {single && <small className="technical-text">{first.barcode}{first.sellerSku && first.sellerSku !== first.barcode ? ` · ${first.sellerSku}` : ''}{costHidden ? '' : ` · ${costText(first)}`}</small>}
           {single && !first.matchesPanel && unmatchedNote}
           {state?.differs}
         </span>
@@ -556,7 +560,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
           const { pick, chosen, differs, best } = rowState(row)
           return <div key={row.id} className="commission-size">
             <span className="commission-size-head"><b>{row.size ?? row.productName ?? row.barcode}</b><span>{row.basisPrice === null ? '—' : money(row.basisPrice)} · Stok {stockText(row.stock)}</span></span>
-            <small className="technical-text">{row.barcode} · {costText(row)}</small>
+            <small className="technical-text">{row.barcode}{costHidden ? '' : ` · ${costText(row)}`}</small>
             {!row.matchesPanel && unmatchedNote}
             {differs}
             <div className="commission-ruler" role="group" aria-label={`${row.size ?? row.barcode} fiyat aralıkları`}>
@@ -581,7 +585,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     {phone ? <div className="commission-phone-toolbar">
       <PhoneSearch value={filter.search ?? ''} onSearch={search => onFilter({ ...filter, search })} />
       <TariffFilters key={JSON.stringify(filter)} value={filter} facets={facets.data} onApply={onFilter} />
-      <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />
+      {!costHidden && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
     </div> : <>
     {/* Which products the list shows. */}
     <TariffFilters key={JSON.stringify(filter)} value={filter} facets={facets.data} onApply={onFilter} />
@@ -589,7 +593,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     <div className="commission-plan-bar">
       <span className="commission-plan-count" role="status">{summary}{savingNote}</span>
       <div className="commission-zoom"><span>Tablo Boyutu</span><PanelSelect ariaLabel="Tablo boyutu" width={96} value={String(tableZoom)} options={tableZoomSteps.map(step => ({ value: String(step), label: `%${step}` }))} onChange={value => { const next = Number(value); setTableZoom(next); writeTableZoom(next) }} /></div>
-      <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />
+      {!costHidden && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
       {downloadButton}
     </div>
     </>}
@@ -613,7 +617,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
               ? <span className="commission-variant-cell">
                 <span className="commission-product">{row.size ?? row.productName ?? row.barcode}</span>
                 <small className="technical-text">{row.barcode}{row.sellerSku && row.sellerSku !== row.barcode ? ` · ${row.sellerSku}` : ''}</small>
-                <small>{row.costPrice ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}</small>
+                {costLine(row)}
                 <small className="commission-stock-line">Stok {stockText(row.stock)}</small>
                 {!row.matchesPanel && <small className="commission-unmatched">Panelde bu barkodla ürün yok</small>}
                 {differs}
@@ -623,7 +627,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
                 <span>
                   <span className="commission-product">{row.productName ?? row.barcode}{row.size ? ` · ${row.size}` : ''}</span>
                   <small className="technical-text">{row.barcode}{row.sellerSku && row.sellerSku !== row.barcode ? ` · ${row.sellerSku}` : ''}</small>
-                  <small>{row.costPrice ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}</small>
+                  {costLine(row)}
                   <small className="commission-stock-line">Stok {stockText(row.stock)}</small>
                   {!row.matchesPanel && <small className="commission-unmatched">Panelde bu barkodla ürün yok</small>}
                   {differs}
@@ -691,6 +695,7 @@ function ModelOwnPrice({ rows, picks, onPick, disabled }: { rows: CommissionTari
   const [start] = useState(() => shared[0] !== null && shared.every(price => price === shared[0]) ? { text: trNumberInput(shared[0]), price: shared[0] } : { text: '', price: null })
   const [text, setText] = useState(start.text)
   const parse = ownPriceValue
+  const readOnly = useIsReadOnlyRole()
   const price = text === start.text && start.price !== null ? start.price : parse(text)
   const choices = price === null ? [] : rows.map(row => ownChoice(row, price))
   const banded = choices.filter((choice): choice is CommissionChoice => choice !== null)
@@ -699,7 +704,7 @@ function ModelOwnPrice({ rows, picks, onPick, disabled }: { rows: CommissionTari
   return <div className={`commission-own${price !== null && shared.every(value => value === price) ? ' is-picked' : ''}`}>
     <input type="text" inputMode="decimal" placeholder="Fiyat Gir" disabled={disabled} value={text} aria-label={`${rows[0]?.productName ?? 'Model'} için tüm bedenlere kendi fiyatın`}
       onChange={event => { setText(event.target.value); onPick(parse(event.target.value)) }} />
-    {text.trim() !== '' && (banded.length ? <small>{tiersHit.map(tier => `${tier}.`).join(', ')} fiyat aralığı · {rows.length} beden<b>{lefts.length ? `${amountRange(lefts)} Kâr` : 'Maliyet girilmemiş'}</b>{banded.length < rows.length && <span className="commission-warn">{rows.length - banded.length} beden hiçbir fiyat aralığına düşmüyor</span>}</small> : <small className="commission-warn">Hiçbir fiyat aralığına düşmüyor</small>)}
+    {text.trim() !== '' && (banded.length ? <small>{tiersHit.map(tier => `${tier}.`).join(', ')} fiyat aralığı · {rows.length} beden{readOnly ? null : <b>{lefts.length ? `${amountRange(lefts)} Kâr` : 'Maliyet girilmemiş'}</b>}{banded.length < rows.length && <span className="commission-warn">{rows.length - banded.length} beden hiçbir fiyat aralığına düşmüyor</span>}</small> : <small className="commission-warn">Hiçbir fiyat aralığına düşmüyor</small>)}
   </div>
 }
 

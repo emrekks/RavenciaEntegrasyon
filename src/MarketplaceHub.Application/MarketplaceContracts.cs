@@ -1078,7 +1078,10 @@ public interface IConnectionPort
 
 // Order finance (commission, allowance, transfer date): read-only, asked for one order at a time. A movement always has
 // its code, amount, allowance and date (one without them is in Skipped instead); Commission is null when not sent.
-public sealed record RemoteFinanceTransaction(string TransactionCode, string Status, decimal Amount, decimal? Commission, decimal Allowance, decimal CouponDiscount, decimal IntegrationAmount, decimal CargoDebt, decimal Stoppage, int Installments, DateTimeOffset TransactionDate, DateTimeOffset? TransferredDate);
+// MovementId: Pazarama's trxId when it sent one beside trxCode; it only tells apart movements that share a code
+// (PazaramaFinanceSyncJobHandler.Keys), so it is left out of the stored and the API's JSON.
+public sealed record RemoteFinanceTransaction(string TransactionCode, string Status, decimal Amount, decimal? Commission, decimal Allowance, decimal CouponDiscount, decimal IntegrationAmount, decimal CargoDebt, decimal Stoppage, int Installments, DateTimeOffset TransactionDate, DateTimeOffset? TransferredDate,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? MovementId = null);
 public sealed record RemoteCommissionInvoice(string OrderNumber, string? InvoiceNumber, DateTimeOffset? InvoiceDate, decimal VatAmount, string? OperationStatus);
 public sealed record RemoteOrderFinance(IReadOnlyList<RemoteFinanceTransaction> Transactions, IReadOnlyList<RemoteCommissionInvoice> CommissionInvoices, IReadOnlyList<RemoteSkippedFinanceRecord>? Skipped = null)
 {
@@ -1762,7 +1765,9 @@ public sealed record OrderListQuery(
     bool? MicroExport = null,
     // In the Yeniden Gönderimler tab: only the orders whose resent package has not been handed to the carrier yet
     // (Created, Picking or ready to ship: New, Processing, ReadyToShip). Any other status is left out, not guessed.
-    bool? ResentNotShipped = null);
+    bool? ResentNotShipped = null,
+    // SEC-009: false for READONLY: the search term is not matched against the buyer's name, phone, e-mail or identity number.
+    bool SearchPersonalData = true);
 // Orders per column filter choice for the same filters as GET /orders, status tab included; a column's
 // own choice is left out of its counts. Platforms by platform code, cargos by cargo provider name.
 public sealed record OrderFacetsView(IReadOnlyDictionary<string, int> Platforms, IReadOnlyDictionary<string, int> Cargos);
@@ -1812,7 +1817,23 @@ public sealed record OrderSummaryView(
     IReadOnlyDictionary<string, decimal>? PendingUnitsByConnection = null,
     // Of ResentByConnection, the exchange resends per store id (Trendyol's exchange package not known to be handed to the
     // carrier), for the Yeniden Gönderim card's hover; null when ResentByConnection is.
-    IReadOnlyDictionary<string, int>? ResentExchangeByConnection = null);
+    IReadOnlyDictionary<string, int>? ResentExchangeByConnection = null)
+{
+    /// <summary>
+    /// With cards=true (the Siparişler page, PRF-002): the Yeniden Gönderim and Mikro İhracat cards' figures in the same
+    /// answer, each counted exactly as its own request counts it (tabs=RESENT&amp;resentNotShipped=true and
+    /// tabs=PENDING&amp;micro=true, without the list's filters); null when not asked for.
+    /// </summary>
+    public OrderSummaryCardsView? Cards { get; init; }
+}
+// The Siparişler page's unfiltered cards: the resends not handed to the carrier (count, per store, the exchanges among them
+// per store) and the pending micro-export orders (count, per country).
+public sealed record OrderSummaryCardsView(
+    int Resent,
+    IReadOnlyDictionary<string, int>? ResentByConnection,
+    IReadOnlyDictionary<string, int>? ResentExchangeByConnection,
+    int MicroExport,
+    IReadOnlyDictionary<string, int>? MicroExportCountries);
 public sealed record OrderCargoCountView(string Cargo, int Orders, decimal Units);
 public sealed record OrderLineView(
     Guid Id,
@@ -2005,7 +2026,9 @@ public sealed record ReturnListQuery(
     string? Cargo = null,
     string? ReasonKey = null,
     string? InvoiceStatus = null,
-    string? Sort = null);
+    string? Sort = null,
+    // SEC-009: false for READONLY: neither the search nor the Customer filter matches the buyer's name or snapshot.
+    bool SearchPersonalData = true);
 // Tab counts (every filter but the tab applied) and the filter choices of the current tab (search
 // and dates applied, the platform/cargo/reason/invoice filters not), as the Returns page showed them.
 public sealed record ReturnSummaryView(
@@ -2093,6 +2116,10 @@ public interface IMarketplaceSalesService
     // tabs: only these counters are computed (the others answer 0); null computes every tab. allowCached lets a
     // polling caller share a recent identical answer instead of running the count again.
     Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false);
+    // The list's summary (allowCached) with the Siparişler page's cards (OrderSummaryView.Cards): each card is the summary
+    // of its own query (resentCard: RESENT tab under ResentNotShipped; microCard: PENDING tab under MicroExport), so its
+    // figures are those its own request gives; the change stamp is read once for the three.
+    Task<OrderSummaryView> OrderSummaryWithCardsAsync(Guid tenantId, OrderListQuery query, IReadOnlyCollection<string>? tabs, OrderListQuery resentCard, OrderListQuery microCard, CancellationToken cancellationToken);
     Task<OrderFacetsView> OrderFacetsAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken);
     Task<ServiceResult<string>> ProductImageAsync(Guid tenantId, string? barcode, string correlationId, CancellationToken cancellationToken, Guid? connectionId = null, string? productName = null);
     Task<ServiceResult<OrderDetailView>> OrderAsync(Guid tenantId, Guid id, CancellationToken cancellationToken);

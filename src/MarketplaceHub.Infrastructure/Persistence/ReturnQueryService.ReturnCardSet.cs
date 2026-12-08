@@ -86,17 +86,17 @@ internal sealed partial class ReturnQueryService
             // barcode the catalog lends by other keys while a lent barcode may match, is read from its view (at most
             // ReturnSearchViewLimit claims).
             var splitIds = splitCards.Keys.ToArray();
-            var columnsMatch = OrElse(ReturnSearchInDatabase(tenantId, search), ReturnSearchOnKeptFields(tenantId, search));
+            var columnsMatch = OrElse(ReturnSearchInDatabase(tenantId, search), ReturnSearchOnKeptFields(tenantId, search, options.SearchPersonalData));
             var lentBarcodeMayMatch = await ReturnSearchLentBarcodeMayMatchAsync(tenantId, search, cancellationToken);
-            var undecided = await query.Where(firstCard).Where(Not(columnsMatch)).Where(ReturnSearchUndecided(tenantId, lentBarcodeMayMatch))
+            var undecided = await query.Where(firstCard).Where(Not(columnsMatch)).Where(ReturnSearchUndecided(tenantId, lentBarcodeMayMatch, options.SearchPersonalData))
                 .Where(claim => !splitIds.Contains(claim.Id)).Select(claim => claim.Id).Take(ReturnSearchViewLimit + 1).ToListAsync(cancellationToken);
-            var splitDecisions = await SplitCardSearchAsync(tenantId, splitRows.Where(row => splitCards.ContainsKey(row.Id)).ToDictionary(row => row.Id), search, lentBarcodeMayMatch, cancellationToken);
+            var splitDecisions = await SplitCardSearchAsync(tenantId, splitRows.Where(row => splitCards.ContainsKey(row.Id)).ToDictionary(row => row.Id), search, lentBarcodeMayMatch, options.SearchPersonalData, cancellationToken);
             var viewIds = undecided.Concat(splitDecisions.Where(pair => pair.Value is null).Select(pair => pair.Key)).ToArray();
             if (viewIds.Length > ReturnSearchViewLimit) throw ReturnSearchTooBroad();
             var views = viewIds.Length == 0 ? new Dictionary<Guid, ReturnListView>() : await ReturnViewsByIdAsync(tenantId, viewIds, cancellationToken);
             bool Matches(Guid claimId, IReadOnlyCollection<Guid>? lineIds) =>
                 splitDecisions.GetValueOrDefault(claimId) is { } decide ? decide(lineIds ?? [])
-                : views.TryGetValue(claimId, out var view) && MatchesReturnSearch(view, lineIds ?? [.. (view.Lines ?? []).Select(line => line.Id)], search.Term);
+                : views.TryGetValue(claimId, out var view) && MatchesReturnSearch(view, lineIds ?? [.. (view.Lines ?? []).Select(line => line.Id)], search.Term, options.SearchPersonalData);
             Guid[] matched = [.. undecided.Where(id => Matches(id, null)), .. splitCards.Where(pair => Matches(pair.Key, pair.Value[0].LineIds)).Select(pair => pair.Key)];
             firstCard = AndAlso(firstCard, OrElse(AndAlso(columnsMatch, claim => !splitIds.Contains(claim.Id)), claim => matched.Contains(claim.Id)));
             extras = extras.Where(card => Matches(card.ClaimId, card.LineIds)).ToList();

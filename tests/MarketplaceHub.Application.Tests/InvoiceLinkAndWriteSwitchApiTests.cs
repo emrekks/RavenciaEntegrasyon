@@ -4,11 +4,13 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -204,6 +206,269 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
             using var detailJson = JsonDocument.Parse(detailText);
             Assert.True(!detailJson.RootElement.TryGetProperty("invoiceDocumentUrl", out var detailLink) || detailLink.ValueKind == JsonValueKind.Null);
         }
+    }
+
+    // SEC-009: READONLY reads orders and the invoice workspace with the buyer's name cut to initials and the address,
+    // phone, e-mail and identity number masked; a working role reads them whole. Storage keeps them unchanged.
+    [PostgreSqlFact]
+    public async Task ReadOnly_gets_orders_and_the_invoice_workspace_with_personal_data_masked()
+    {
+        using var host = Host();
+        var (_, orderId, _) = await SeedOrderAsync(host, "s09", externalWrites: false);
+        const string customer = """{"customerFirstName":"Zeynep","customerLastName":"Karamanoglu","customerEmail":"zeynep.sec009@example.com","customerPhone":"05559876543","identityNumber":"10000000146"}""";
+        const string address = """{"firstName":"Zeynep","lastName":"Karamanoglu","address":"Bagdat Cad. No:77 Daire 9","phone":"05559876543","city":"Istanbul","district":"Kadikoy","countryCode":"TR"}""";
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Orders.Where(x => x.Id == orderId).ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.CustomerSnapshotJson, customer)
+                .SetProperty(x => x.ShipmentAddressSnapshotJson, address)
+                .SetProperty(x => x.InvoiceAddressSnapshotJson, address));
+        }
+        string[] personal = ["Karamanoglu", "zeynep.sec009@example.com", "05559876543", "9876543", "10000000146", "Bagdat Cad"];
+
+        var (operations, _) = await SignInAsync(host, fixture, MembershipRole.Operations);
+        using (operations)
+        {
+            using var detail = await operations.GetAsync($"/api/v1/orders/{orderId:D}");
+            var text = await detail.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+            Assert.Contains("Zeynep Karamanoglu", text, StringComparison.Ordinal);
+            Assert.Contains("zeynep.sec009@example.com", text, StringComparison.Ordinal);
+            Assert.Contains("05559876543", text, StringComparison.Ordinal);
+            // A working role finds the order by the buyer's name, in the list, the counters and the invoice workspace.
+            using var byName = await operations.GetAsync("/api/v1/orders?limit=100&search=Karamanoglu");
+            Assert.Contains($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameWorkspace = await operations.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all&search=karamanoglu");
+            Assert.Contains($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameSummary = await operations.GetAsync("/api/v1/orders/summary?search=Karamanoglu");
+            Assert.True(JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32() >= 1);
+        }
+
+        var (readOnly, _) = await SignInAsync(host, fixture, MembershipRole.ReadOnly);
+        using (readOnly)
+        {
+            using var orders = await readOnly.GetAsync("/api/v1/orders?limit=100");
+            using var detail = await readOnly.GetAsync($"/api/v1/orders/{orderId:D}");
+            using var workspace = await readOnly.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all");
+            Assert.Equal(HttpStatusCode.OK, orders.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, workspace.StatusCode);
+            var ordersText = await orders.Content.ReadAsStringAsync();
+            var detailText = await detail.Content.ReadAsStringAsync();
+            var workspaceText = await workspace.Content.ReadAsStringAsync();
+            Assert.Contains($"{orderId:D}", ordersText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"{orderId:D}", workspaceText, StringComparison.OrdinalIgnoreCase);
+            foreach (var text in new[] { ordersText, detailText, workspaceText })
+                foreach (var value in personal) Assert.DoesNotContain(value, text, StringComparison.Ordinal);
+            var body = JsonDocument.Parse(detailText).RootElement;
+            Assert.Equal("Z*** K***", body.GetProperty("customerName").GetString());
+            Assert.Equal("z***@***", body.GetProperty("customerEmail").GetString());
+            Assert.Equal("***43", body.GetProperty("customerPhone").GetString());
+            Assert.Contains("Kadikoy", body.GetProperty("shipmentAddressJson").GetString(), StringComparison.Ordinal);
+
+            // SEC-009 (review): READONLY finds no order by the buyer's name, phone or e-mail; by its order number it does.
+            foreach (var term in new[] { "Karamanoglu", "zeynep.sec009", "05559876543" })
+            {
+                using var byName = await readOnly.GetAsync($"/api/v1/orders?limit=100&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameWorkspace = await readOnly.GetAsync($"/api/v1/invoice-workspace/page?pageSize=100&tab=all&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameSummary = await readOnly.GetAsync($"/api/v1/orders/summary?search={Uri.EscapeDataString(term)}");
+                Assert.Equal(0, JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32());
+            }
+            using var byNumber = await readOnly.GetAsync($"/api/v1/orders?limit=100&search=s09-{fixture.Run}");
+            Assert.Contains($"{orderId:D}", await byNumber.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Only the answer was masked.
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Contains("05559876543", await db.Orders.Where(x => x.Id == orderId).Select(x => x.CustomerSnapshotJson).SingleAsync(), StringComparison.Ordinal);
+        }
+    }
+
+    // 8 Dec 2026: E-Faturam 105, the buyer rejected the commercial invoice. The only way on is the owner's manual document; it
+    // was refused (INVOICE_ALREADY_EXISTS) because the rejected record stays a SALE record. Through the real endpoints: the
+    // upload is taken, the rejected record steps aside (REPLACED, status and code kept, fiscal slot freed, audited), the
+    // delivery sends the manual document's own link, and no panel draft opens for the order afterwards.
+    [PostgreSqlFact]
+    public async Task A_buyer_rejected_invoice_gives_way_to_a_manual_document_end_to_end()
+    {
+        using var host = Host();
+        var (connectionId, orderId, packageId) = await SeedOrderAsync(host, "b105", externalWrites: true);
+        var (invoiceId, providerId) = await SeedBuyerRejectedInvoiceAsync(host, orderId, "b105");
+        var (admin, csrf) = await SignInAsync(host, fixture, MembershipRole.Owner);
+        using (admin)
+        {
+            const string link = "https://invoices.example.com/b105-manual.pdf";
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent(orderId.ToString("D")), "orderId" }, { new StringContent(link), "invoiceUrl" },
+                { new StringContent("ABC2026000000105"), "invoiceNumber" }, { new StringContent(DateTimeOffset.UtcNow.AddHours(-1).ToString("O")), "issuedAt" }
+            };
+            using var upload = new HttpRequestMessage(HttpMethod.Post, "/api/v1/invoice-workspace/manual-documents") { Content = form };
+            upload.Headers.Add("X-CSRF-TOKEN", csrf);
+            upload.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var uploaded = await admin.SendAsync(upload);
+            var uploadedText = await uploaded.Content.ReadAsStringAsync();
+            Assert.True(uploaded.StatusCode == HttpStatusCode.OK, $"{(int)uploaded.StatusCode}: {uploadedText}");
+            var documentId = JsonDocument.Parse(uploadedText).RootElement.GetProperty("id").GetGuid();
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var rejected = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+                Assert.Equal(("REPLACED", false, InvoiceStatus.Rejected, InvoiceProblemNoticePolicy.BuyerRejectedCode, $"replaced:{invoiceId:N}"),
+                    (rejected.SequencePurpose, rejected.OrderFiscalGuarded, rejected.Status, rejected.LastErrorCode, rejected.IdempotencyKey));
+                Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == fixture.TenantId && x.Action == BuyerRejectedInvoices.SetAsideAuditAction && x.TargetId == invoiceId.ToString("D")));
+                // The order holds no sale invoice record any more: the manual document is its invoice.
+                Assert.False(await db.Invoices.AnyAsync(x => x.TenantId == fixture.TenantId && x.OrderId == orderId && x.SequencePurpose == "SALE"));
+            }
+
+            // The workspace row shows the manual document and offers no new invoice.
+            using var workspace = await admin.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all");
+            var row = JsonDocument.Parse(await workspace.Content.ReadAsStringAsync()).RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("orderId").GetGuid() == orderId);
+            Assert.Equal(documentId, row.GetProperty("manualInvoiceDocumentId").GetGuid());
+            Assert.False(row.GetProperty("canCreateInvoice").GetBoolean());
+
+            // The delivery: queued through the endpoint, it sends the manual document's own link.
+            using var queue = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/invoice-workspace/manual-documents/{documentId:D}/delivery-jobs");
+            queue.Headers.Add("X-CSRF-TOKEN", csrf);
+            queue.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var queued = await admin.SendAsync(queue);
+            Assert.True(queued.StatusCode == HttpStatusCode.Accepted, $"{(int)queued.StatusCode}: {await queued.Content.ReadAsStringAsync()}");
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.ConnectionId == connectionId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery);
+                var marketplace = new RecordingMarketplace();
+                var processor = new InvoicingJobProcessor(db, null!, marketplace, null!, TimeProvider.System,
+                    new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(),
+                    new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+                await processor.ProcessAsync(fixture.TenantId, connectionId, job.JobType, job.PayloadJson, "b105", CancellationToken.None);
+                var sent = Assert.Single(marketplace.Sent);
+                Assert.Contains(link, sent.PayloadJson, StringComparison.Ordinal);
+                // Nothing of the rejected invoice is sent.
+                Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == fixture.TenantId && x.PayloadJson.Contains(invoiceId.ToString())));
+
+                // No panel draft opens for the order afterwards.
+                var billing = scope.ServiceProvider.GetRequiredService<MarketplaceHub.Application.IInvoicingBillingService>();
+                var draft = await billing.CreateDraftAsync(fixture.TenantId, new CreateInvoiceCommand(orderId, packageId, providerId, null, true), $"b105-draft-{Guid.NewGuid():N}", CancellationToken.None);
+                Assert.Equal("MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS", draft.Error?.Code);
+            }
+        }
+    }
+
+    // Owner's rule (review of 8 Dec 2026): setting a buyer-rejected invoice aside is an invoice review decision, the owner's and
+    // the administrators' alone. OPERATIONS and ACCOUNTING get 403 on such an order and nothing changes (no document, the record
+    // still SALE and refused); an ordinary manual document stays their work.
+    [PostgreSqlFact]
+    public async Task Only_the_owner_and_administrators_may_set_a_buyer_rejected_invoice_aside()
+    {
+        using var host = Host();
+        var (_, orderId, _) = await SeedOrderAsync(host, "b105r", externalWrites: true);
+        var (invoiceId, _) = await SeedBuyerRejectedInvoiceAsync(host, orderId, "b105r");
+        var (_, ordinaryOrderId, _) = await SeedOrderAsync(host, "b105o", externalWrites: true);
+        foreach (var role in new[] { MembershipRole.Operations, MembershipRole.Accounting })
+        {
+            var (client, csrf) = await SignInAsync(host, fixture, role);
+            using (client)
+            {
+                var (status, text) = await UploadUrlAsync(client, csrf, orderId, $"https://invoices.example.com/b105r-{role}.pdf");
+                Assert.True(status == HttpStatusCode.Forbidden, $"{role} {(int)status}: {text}");
+                Assert.Contains(BuyerRejectedInvoices.ElevatedRequiredCode, text, StringComparison.Ordinal);
+            }
+            await using var scope = host.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+            Assert.Equal(("SALE", InvoiceStatus.Rejected, true), (stored.SequencePurpose, stored.Status, stored.OrderFiscalGuarded));
+            Assert.False(await db.ManualOrderInvoiceDocuments.AnyAsync(x => x.OrderId == orderId));
+            Assert.False(await db.AuditLogs.AnyAsync(x => x.Action == BuyerRejectedInvoices.SetAsideAuditAction && x.TargetId == invoiceId.ToString("D")));
+        }
+        // An ordinary manual document: OPERATIONS still uploads it.
+        var (operations, operationsCsrf) = await SignInAsync(host, fixture, MembershipRole.Operations);
+        using (operations)
+        {
+            var (status, text) = await UploadUrlAsync(operations, operationsCsrf, ordinaryOrderId, "https://invoices.example.com/b105o.pdf");
+            Assert.True(status == HttpStatusCode.OK, $"{(int)status}: {text}");
+        }
+        // The administrator sets it aside.
+        var (admin, adminCsrf) = await SignInAsync(host, fixture, MembershipRole.Administrator);
+        using (admin)
+        {
+            var (status, text) = await UploadUrlAsync(admin, adminCsrf, orderId, "https://invoices.example.com/b105r-admin.pdf");
+            Assert.True(status == HttpStatusCode.OK, $"{(int)status}: {text}");
+        }
+        await using (var scope = host.Services.CreateAsyncScope())
+            Assert.Equal("REPLACED", (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId)).SequencePurpose);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Text)> UploadUrlAsync(HttpClient client, string csrf, Guid orderId, string link)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(orderId.ToString("D")), "orderId" }, { new StringContent(link), "invoiceUrl" },
+            { new StringContent("ABC2026000000106"), "invoiceNumber" }, { new StringContent(DateTimeOffset.UtcNow.AddHours(-1).ToString("O")), "issuedAt" }
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/invoice-workspace/manual-documents") { Content = form };
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var response = await client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    // A commercial invoice of the order that its buyer rejected (E-Faturam 105), with its provider, profile and policy.
+    private async Task<(Guid InvoiceId, Guid ProviderId)> SeedBuyerRejectedInvoiceAsync(WebApplicationFactory<SessionAuthMiddleware> host, Guid orderId, string code)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var provider = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = "PRODUCTION", DisplayName = $"{code} efaturam", ExternalStoreId = $"{code}-ef-{fixture.Run}", Status = "ACTIVE", ApiVersion = "1.0.0", SettingsJson = "{}" };
+        var profile = new LegalEntityProfile { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = code, ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
+        var policy = new InvoicePolicy { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };
+        var invoice = new Invoice
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = fixture.TenantId,
+            OrderId = orderId,
+            OrderFiscalGuarded = true,
+            ProviderConnectionId = provider.Id,
+            LegalEntityProfileId = profile.Id,
+            InvoicePolicyId = policy.Id,
+            InvoiceType = "TICARIFATURA",
+            SequencePurpose = "SALE",
+            Status = InvoiceStatus.Rejected,
+            LastErrorCode = InvoiceProblemNoticePolicy.BuyerRejectedCode,
+            Currency = "TRY",
+            TaxExclusiveTotal = 100m,
+            TaxTotal = 20m,
+            PayableTotal = 120m,
+            Note = "x",
+            IdempotencyKey = $"{code}:{Guid.NewGuid():N}",
+            ExternalReference = $"remote-{Guid.NewGuid():N}",
+            InvoiceNumber = $"B10{DateTime.UtcNow:yyyy}{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}",
+            IssuedAt = now.AddDays(-2),
+            CreatedAt = now.AddDays(-2),
+            UpdatedAt = now.AddDays(-2)
+        };
+        db.PlatformConnections.Add(provider); db.LegalEntityProfiles.Add(profile); db.InvoicePolicies.Add(policy); db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+        return (invoice.Id, provider.Id);
+    }
+
+    // Records what is sent; reads show no invoice yet.
+    private sealed class RecordingMarketplace : MarketplaceHub.Application.IInvoiceMarketplacePort
+    {
+        public List<MarketplaceHub.Application.InvoiceDeliveryCommand> Sent { get; } = [];
+        public Task<MarketplaceHub.Application.AdapterResult<MarketplaceHub.Application.InvoiceDeliveryResult>> DeliverAsync(MarketplaceHub.Application.AdapterContext context, MarketplaceHub.Application.InvoiceDeliveryCommand command, CancellationToken cancellationToken)
+        {
+            Sent.Add(command);
+            return Task.FromResult(MarketplaceHub.Application.AdapterResult<MarketplaceHub.Application.InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "Accepted"), null));
+        }
+        public Task<MarketplaceHub.Application.AdapterResult<MarketplaceHub.Application.InvoiceDeliveryStatus>> QueryDeliveryAsync(MarketplaceHub.Application.AdapterContext context, MarketplaceHub.Application.ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
+            Task.FromResult(MarketplaceHub.Application.AdapterResult<MarketplaceHub.Application.InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
     }
 
     private static JsonElement OrderRow(string pageJson, Guid orderId)

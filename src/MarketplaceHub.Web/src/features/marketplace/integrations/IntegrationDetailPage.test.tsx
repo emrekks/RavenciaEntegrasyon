@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '../../../shared/api/query-keys'
 
 const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, version: 4, writes: false, credentialFailure: null as null | { code: string; message: string } }))
 
@@ -148,6 +149,8 @@ describe('IntegrationDetailPage credentials (W10)', () => {
     expect(apiState.calls.some(call => call.path === '/connections/c1' && call.method === 'PATCH')).toBe(true)
     const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
     expect(keys).toContain(JSON.stringify(['price-stock-monitor']))
+    // Yazma Durumu (ARC-012) is read again too: the card never keeps saying what the switch no longer allows.
+    expect(keys).toContain(JSON.stringify(queryKeys.writePermission('c1')))
   })
 
   it('names the environment in Turkish and offers the test order without a fixed store number (W32)', async () => {

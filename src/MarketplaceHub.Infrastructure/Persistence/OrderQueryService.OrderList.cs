@@ -488,13 +488,16 @@ internal sealed partial class OrderQueryService
             // term without letters (a number) is only matched against order,
             // product and barcode fields, never against the snapshot.
             // Nor against its e-mail fields: the list no longer shows the e-mail.
-            var customerPattern = SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchPattern(search) : null;
-            var customerNeedle = SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchNeedle(search) : null;
+            // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all: neither the snapshot nor the
+            // kept customer name below.
+            var searchCustomer = options.SearchPersonalData && SearchesCustomerSnapshot(search);
+            var customerPattern = searchCustomer ? CustomerSnapshotSearchPattern(search) : null;
+            var customerNeedle = searchCustomer ? CustomerSnapshotSearchNeedle(search) : null;
             // Case-insensitive, the Turkish way too: the product title and the term are both folded
             // (TurkishSearchText), so "ışık" finds "Işıklı" on the en_US database.
             var (asTyped, folded) = SearchPatterns(search);
             // The customer name the list shows (Order.CustomerSearchName, from any of the three snapshots), by the same rule.
-            var namePattern = ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search));
+            var namePattern = options.SearchPersonalData ? ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search)) : null;
             query = query.Where(x => EF.Functions.ILike(x.OrderNumber, asTyped, LikeEscape) || EF.Functions.ILike(x.ExternalOrderId, asTyped, LikeEscape)
                 || (customerPattern != null && customerNeedle != null && Regex.IsMatch(x.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(x.CustomerSnapshotJson, customerPattern))
                 || (namePattern != null && x.CustomerSearchName != null && Regex.IsMatch(x.CustomerSearchName, namePattern))

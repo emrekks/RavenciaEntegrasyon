@@ -56,6 +56,41 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
         }
     }
 
+    // IND-004 (audit 6 Dec 2026): a failed reset that deletes data is never run again by the generic retry, days later and
+    // without its confirmation; it stays as it was and the answer names where a new one starts.
+    [PostgreSqlTheory]
+    [InlineData("PANEL_FACTORY_RESET", JobStatus.Blocked, "Ayarlar › Veri")]
+    [InlineData("PANEL_FACTORY_RESET", JobStatus.Dead, "Ayarlar › Veri")]
+    [InlineData("CONNECTION_FULL_RESET", JobStatus.ManualReview, "Tam Sıfırlama")]
+    public async Task AFailedResetIsNotRetried_ItStartsAnewWithItsConfirmation(string jobType, JobStatus status, string where)
+    {
+        var tenant = NewTenant("tr-retry-reset");
+        var job = NewJob(tenant.Id, jobType);
+        job.Status = status;
+        job.CompletedAt = DateTimeOffset.UtcNow.AddDays(-2);
+        job.LastErrorCode = "PANEL_RESET_UNCLASSIFIED";
+        await SeedAsync(tenant, job);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(tenant.Id, job.Id, CancellationToken.None);
+                Assert.False(result.Succeeded);
+                Assert.Equal((JobOperationsService.DestructiveRetryCode, 409), (result.Error!.Code, result.Error.Status));
+                Assert.Contains(where, result.Error.Message, StringComparison.Ordinal);
+            }
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id);
+            Assert.Equal(status, stored.Status);
+            Assert.Null(stored.RetriedAt);
+            Assert.Equal(0, await JobEventsAsync(verification, job.Id));
+        }
+        finally
+        {
+            await CleanupAsync(tenant.Id);
+        }
+    }
+
     // A job sent to review for a duplicate insert that kept coming back, and retried by the operator, gets the duplicate
     // retries of a new job: one duplicate after the retry is not "a duplicate that keeps coming back" (JobConflictPolicy).
     [PostgreSqlFact]

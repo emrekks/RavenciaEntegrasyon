@@ -78,7 +78,7 @@ public static class JobEndpoints
                 : Unauthorized(http)).Produces<IReadOnlyList<OrderLatencyView>>();
         api.MapGet("/{id:guid}", async (Guid id, HttpContext http, IJobOperationsService service) =>
             Tenant(http) is { } tenant
-                ? Result(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted))
+                ? Result(http, MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(await service.GetAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role))
                 : Unauthorized(http)).Produces<JobDetailView>();
         // Gidenler ve Değişenler: what a price/stock job sent line by line (its send log, or the send jobs a stock scan or
         // dispatch queued) and what a product import changed. Read-only. The lines: { items, nextCursor, hasMore,

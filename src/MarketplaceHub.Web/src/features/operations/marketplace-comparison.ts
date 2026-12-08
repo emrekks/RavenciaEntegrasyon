@@ -61,9 +61,10 @@ export function cellText(value: string | null | undefined): string {
 const count = (value: number) => value.toLocaleString('tr-TR')
 
 /** The result chips: each outcome with its count, the same ones last. */
-/** missing is null when the run did not read every page: what the marketplace lacks is then not known. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'>): Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
-  return [
+/** missing is null when the run did not read every page: what the marketplace lacks is then not known. A read that kept no
+ * "same" rows (sameRowsDropped) counts them on the Aynı chip, which lists nothing and stays off. */
+export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'> & { sameRowsDropped?: boolean }): Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success'; disabled: boolean }> {
+  const chips: Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> = [
     { value: 'DIFFERENT', label: 'Farklı', title: 'Farklı', count: run.different, tone: 'danger' },
     { value: 'SKIPPED', label: 'Gönderim Atlıyor', title: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
     { value: 'UNMATCHED', label: 'Eşleşmeyen', title: 'Pazaryerinde Var, Panelde Eşleşme Yok', count: run.unmatched, tone: 'warning' },
@@ -73,8 +74,9 @@ export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'sk
     // A linked variant whose only listing awaits approval or was rejected: named by that state, never missing (scan O-4).
     { value: 'NOT_APPROVED', label: 'Onaylanmamış', title: 'Pazaryerinde Onaylanmamış', count: run.notApproved, tone: 'warning' },
     { value: 'UNREADABLE', label: 'Okunamadı', title: 'Okunamadı', count: run.unreadable, tone: 'muted' },
-    { value: 'SAME', label: 'Aynı', title: 'Aynı', count: run.same, tone: 'success' }
+    { value: 'SAME', label: 'Aynı', title: run.sameRowsDropped ? 'Aynı: yalnız sayısı saklanır' : 'Aynı', count: run.same, tone: 'success' }
   ]
+  return chips.map(chip => ({ ...chip, disabled: chip.value === 'SAME' && run.sameRowsDropped === true }))
 }
 
 /** The rows' query: the outcome (the default is every outcome but the same ones), the stock direction and the search. */
@@ -271,6 +273,9 @@ export function retentionText(run: Pick<ComparisonRun, 'retentionRunsKept' | 're
 
 /** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
 export const rowsPurgedText = 'Ayrıntı satırları saklama süresi nedeniyle silindi; özet duruyor.'
+
+/** An hourly check's read (PRF-011): its "same" rows are not kept (every other result is), so no stock totals. */
+export const sameRowsDroppedText = 'Aynı çıkan satırlar saklanmaz; yalnız sayısı tutulur. Model ve renk stok toplamları bu yüzden gösterilmez.'
 
 /** A colour's key in the opened set: the colour keys repeat across models, so the model key leads. */
 export function colourOpenKey(groupKey: string, colourKey: string): string {

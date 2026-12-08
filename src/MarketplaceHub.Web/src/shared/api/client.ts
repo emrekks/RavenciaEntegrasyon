@@ -1,5 +1,6 @@
 export type SessionState = 'PASSWORD_CHANGE_REQUIRED' | 'MFA_CHALLENGE' | 'ACTIVE' | 'REVOKED'
-export type Me = { id: string; email: string; displayName: string; role: string | null; state: SessionState; tenantId: string | null }
+// twoFactorEnabled and mfaRequired: the panel's reminder for an owner or administrator without an authenticator (MfaReminder).
+export type Me = { id: string; email: string; displayName: string; role: string | null; state: SessionState; tenantId: string | null; twoFactorEnabled?: boolean; mfaRequired?: boolean }
 export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
 

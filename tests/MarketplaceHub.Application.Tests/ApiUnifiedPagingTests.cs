@@ -196,6 +196,20 @@ public sealed class ApiUnifiedPagingTests(ApiEndToEndFixture fixture) : IClassFi
             AssertOldBody(first, ["reviewCount", "cancelledCount", "returnsCount", "problemCount"], "items", "totalCount", "pageNumber", "pageSize", "totalPages", "uninvoicedCount", "invoicedCount", "dueSoonCount", "hiddenCount",
                 "totalPackageCount", "hasPendingMarketplaceInvoices", "shipmentStatuses", "cargoProviders", "invoiceStatuses", "platformCounts");
             Assert.Equal(45, JsonDocument.Parse(first).RootElement.GetProperty("totalCount").GetInt32());
+            // PRF-006: the page (polled every 30 s, never compressed) carries its version stamp; the same page asked again
+            // with it is answered 304 without a body, and the browser keeps the page it holds.
+            using (var full = await client.GetAsync($"{page}&pageSize=20"))
+            {
+                Assert.Equal(first, await full.Content.ReadAsStringAsync());
+                var tag = Assert.IsType<System.Net.Http.Headers.EntityTagHeaderValue>(full.Headers.ETag);
+                Assert.True(tag.IsWeak);
+                Assert.True(full.Headers.CacheControl is { Private: true, NoCache: true, NoStore: false });
+                using var again = new HttpRequestMessage(HttpMethod.Get, $"{page}&pageSize=20");
+                again.Headers.IfNoneMatch.Add(tag);
+                using var unchanged = await client.SendAsync(again);
+                Assert.Equal(System.Net.HttpStatusCode.NotModified, unchanged.StatusCode);
+                Assert.Empty(await unchanged.Content.ReadAsByteArrayAsync());
+            }
             var byPage = await ReadAsync(client, $"{page}&pageNumber=2&pageSize=20");
             var byCursor = await ReadAsync(client, $"{page}&limit=20&after={Cursor(first)}");
             Assert.Equal(byPage, byCursor);

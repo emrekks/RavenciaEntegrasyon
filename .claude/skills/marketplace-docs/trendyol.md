@@ -39,6 +39,11 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
 - Stream `GET order/sellers/{id}/orders/stream`: `lastModifiedStartDate`/`EndDate` epoch ms, max 14 days per request,
   data 3 months back, no dates = last 2 weeks. `size` ≤ 200 (default 50). Cursor `nextCursor`/`hasMore`; changing a
   filter mid-cursor is a 400. Initial lookback 3 months; hot sync overlaps 10 min.
+  Cursor lifetime is **unverified** (live order reconciliation has ~2 pages per 14-day window, 7 Dec 2026). A page
+  cursor refused with a 400 restarts its window from page 0 once per run (hot/recovery read `OrderSync`) or once per
+  window and storefront (ORDER_RECONCILIATION); a second refusal stops the reconciliation pass with
+  TRENDYOL_ORDER_RECONCILE_CURSOR_REFUSED, no coverage, and the next pass reads that window from page 0 (since 7 Dec
+  2026; before, every refusal restarted the window, slice after slice, spending the order quota the hot read shares).
 - V2 `GET order/sellers/{id}/v2/orders`: `startDate`, `endDate`, `orderNumber`, `shipmentPackageIds` (≤ 50), `page`,
   `size` (≤ 200). **Unverified:** 1 month back, ≤ 14 days per request, ≤ 10,000 records per query. An orderNumber
   that finds nothing is retried quoted.
@@ -47,6 +52,10 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
+  `startDate`/`endDate` work on the claim's lastModifiedDate (offline docs `trendyol-api-son.md` getClaims parameter
+  table, ~6822). A 404 on a bucket's page 0 is an empty bucket (Stage answers so, d9f341625; the docs list no
+  WaitingFraudCheck status); a 404 on a later page fails the read with TRENDYOL_CLAIM_PAGE_NOT_FOUND (since 7 Dec 2026;
+  it used to end the bucket and the window counted as read). The docs do not say what a page past the end answers.
 - Finance `finance/che`: max 15-day window, page 500 or 1000, `supplierId` required.
 - A statement record carries both `debt` and `credit` (one of them 0.0), `id` and `transactionDate` (epoch ms).
   Source: official docs `trendyol-api-son.md:12410-12437`. A record without `id`, `transactionDate` or any readable
@@ -304,7 +313,10 @@ purpose (`TurkeyTime.cs`).
   `trendyol-price-refused:{connection:N}:{variant:N}`). Any other refusal is handled as before. Check the first live
   refusal's text in the worker log ("failure reasons") against this rule.
 - Webhooks: max 15 per seller; URL may not contain "Trendyol", "Dolap", "Localhost"; retried every 5 min then set
-  PASSIVE; payload has `orderCountryCode`, no storefront. The stream stays the source of truth. The list
+  PASSIVE; payload has `orderCountryCode`, no storefront. No timestamp or nonce of the delivery itself: a body whose newest
+  package `lastModifiedDate` is older than 7 days is taken as a replay, answered 200 and dropped
+  (`MarketplaceWebhookService.IsStaleTrendyolDelivery`, B14B-W02, 8 Dec 2026); Hepsiburada bodies carry business dates
+  only, so their replay protection stays the inbox/job deduplication. The stream stays the source of truth. The list
   (`GET webhook/sellers/{id}/webhooks`, offline docs `trendyol-api-son.md` getWebhook ~6280: `id`, `url`, `status`)
   returns each webhook's `url`, so an opening that timed out is settled by the
   route token in it (adopted or removed; SKILL.md, 13 Nov 2026).
@@ -346,6 +358,8 @@ purpose (`TurkeyTime.cs`).
 - Finance: a 400 on the first page of a type is a refusal of the type only if the connection has no record of that
   type yet; for a type read before it fails the window, which is read again (before 6 Nov 2026 the window was
   written as read without it). Live, 6 Nov 2026: all twelve types read so far have records, RejectedTypes empty.
+  The payout read (by `paymentOrderId`) follows the same rule since 7 Dec 2026: a first-page 400 for a type read before
+  holds the payout back for a day behind its issue instead of writing it read without that type (B14A-12).
 - Order and claim pages always carry `content` (an empty list when nothing matches); a 200 without it is a contract
   error, never "no orders" (`TrendyolJsonMapper.RequiredContent`, report item 15, 5 Nov 2026).
 - Exception, claims: since 5 Nov 2026 22:43 (live, main store) an empty `claimItemStatus` bucket of getClaims can answer
@@ -377,6 +391,17 @@ purpose (`TurkeyTime.cs`).
   the first Türkiye payout after its billing left out (55 of them Aug-Nov 2026: Avrupa parcels' cargo and platform fee
   invoices with no parcel list, some "Yurtdışı Operasyon Iade Bedeli") was paid by the next Avrupa payout. Source:
   `sales.marketplace_payout_orders` and their records, 11 Nov 2026 (`PayoutBuilder.EuropePayoutDayOnOrAfter`).
+  A payout takes only part of the records due on its own day, and not by the hour (made ~06:00 Istanbul, yet 26 Oct took
+  one due 15:17 and 23 Nov one due 22:37): of 7 records due 26 Oct, 2 were in the 26 Oct payout (78384221) and 5 were
+  paid on 23 Nov (79153977); of those due 23 Nov, 8 were in 79153977 and 18 (net 5,514.70) were left out. Rule inferred
+  from that single precedent: once the day's payout is read, a record due on that payout day it did not take is
+  expected on the next Avrupa payout, shown as an estimated payout day (`PayoutBuilder.EuropePayoutDay`, B14A-10).
+- An Avrupa or Azerbaycan cargo invoice billed on the Türkiye account comes with one platform service fee invoice of
+  its own the same evening: parcels × 13.19 (live 29 Nov, 2 Dec, 6 Dec 2026: 2/7/4/5/3/11 parcels and 26.38, 92.33,
+  52.76, 65.95, 39.57, 145.09). The fee names no parcel; the Hakediş places it in the region of the cargo invoice whose
+  parcel count makes its amount, never when two regions match (`PayoutBuilder.WithServiceFeeRegions`, B14A-11). A night
+  of the last 14 days whose open fee invoices stand beside an Avrupa cargo invoice and none matches (a changed tariff)
+  opens TRENDYOL_FEE_REGION_UNMATCHED from the finance read; it closes by itself once no such night is left.
 - "Yurtdışı Operasyon Iade Bedeli" (micro-export return operations) is billed every Tuesday (03:05 Istanbul), with
   no order or region on it; most weeks the Thursday Türkiye payout takes it, some weeks the Avrupa payout. The
   11 Nov 2026 Ödeme Özeti left the three billed 10 Nov (192.20, 276.46, 685.78 = 1,154.44) out of its 12/11

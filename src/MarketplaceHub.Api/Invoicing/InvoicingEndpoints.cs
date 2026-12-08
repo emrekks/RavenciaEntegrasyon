@@ -49,7 +49,10 @@ public static partial class InvoicingEndpoints
         api.MapGet("/invoice-workspace/summary", async (HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant ? Results.Ok(await service.WorkspaceSummaryAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<InvoiceWorkspaceSummaryView>();
         // Unified paging (PagingContract): limit wins over pageSize (read the same way: 20, 50, 100 or 200) and after, the
         // nextCursor of the previous page, over pageNumber. Every sort ends on the package id, so the order is total.
-        api.MapGet("/invoice-workspace/page", async (HttpContext http, IInvoicingBillingService service, int? pageNumber, int? pageSize, string? tab, string? search, string? platformCodes, string? shipmentStatus, string? cargoProviderName, string? invoiceStatus, string? invoiceAction, DateTimeOffset? from, DateTimeOffset? to, bool? providerHasCredential, string? sort, int? limit, string? after, string? platforms, DateTimeOffset? dateFrom, DateTimeOffset? dateTo) =>
+        // PRF-006: the page is polled every 30 s and mostly unchanged (live, Dec 2026: ~80 KB median, up to ~430 KB). It is not
+        // compressed (its rows carry bearer invoice links next to buyer-written text, the BREACH rule of the Caddyfile), so
+        // an unchanged page is answered 304 without its body instead (RevalidatedJson, as the bell).
+        api.MapGet("/invoice-workspace/page", async (HttpContext http, IInvoicingBillingService service, Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, int? pageNumber, int? pageSize, string? tab, string? search, string? platformCodes, string? shipmentStatus, string? cargoProviderName, string? invoiceStatus, string? invoiceAction, DateTimeOffset? from, DateTimeOffset? to, bool? providerHasCredential, string? sort, int? limit, string? after, string? platforms, DateTimeOffset? dateFrom, DateTimeOffset? dateTo) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var size = limit ?? pageSize ?? 20;
@@ -67,9 +70,11 @@ public static partial class InvoicingEndpoints
                 Unified(dateFrom, from),
                 Unified(dateTo, to),
                 providerHasCredential ?? false,
-                sort);
-            var page = MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role);
-            return Results.Ok(page with { HasMore = page.PageNumber < page.TotalPages, NextCursor = page.PageNumber < page.TotalPages ? OffsetCursor.Encode(page.PageNumber * page.PageSize) : null });
+                sort,
+                // SEC-009: READONLY searches no buyer name.
+                SearchPersonalData: MarketplaceHub.Api.Security.PersonalDataVisibility.CanSee(tenant.Role));
+            var page = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role), tenant.Role);
+            return RevalidatedJson.Answer(http, page with { HasMore = page.PageNumber < page.TotalPages, NextCursor = page.PageNumber < page.TotalPages ? OffsetCursor.Encode(page.PageNumber * page.PageSize) : null }, json.Value.SerializerOptions);
         }).Produces<InvoiceWorkspacePageView>();
         api.MapPut("/invoice-workspace/hidden", UpdateInvoiceWorkspaceHiddenAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceHiddenView>();
         api.MapPut("/invoice-workspace/manual-status", UpdateInvoiceWorkspaceManualStatusAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceManualStatusView>();

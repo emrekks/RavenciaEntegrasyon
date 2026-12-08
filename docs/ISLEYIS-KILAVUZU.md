@@ -1,9 +1,11 @@
 # Ravencia Marketplace Hub — İşleyiş Kılavuzu
 
 Panelin bugün nasıl çalıştığını anlatan tam başvuru belgesidir: hangi ekran ne gösterir, veri nereden gelir, hangi düğme
-pazaryerine ne gönderir, hangi kural nerede durur. Kaynak: `origin/main` = `a9b91498e` (17 Kasım 2026; tek model kaydı,
-fatura linki politikası, kullanıcı davetleri ve ortak pencere dahil). Canlıda api, worker ve caddy aynı sürümü çalıştırıyor
-(canlı: `manual-a9b91498e09b`, 17 Kas 2026 18:57Z).
+pazaryerine ne gönderir, hangi kural nerede durur. Kaynak: `main` dalı. **Son gözden geçirme: 8 Aralık 2026**
+(bölüm 6.1 Bileşenler ve 6.2 Deploy ve ship akışı bu tarihte kodla yeniden karşılaştırıldı; diğer bölümler ilgili özellik
+değiştikçe aynı commit'te güncellenir, belge bir bütün olarak bu tarihte yeniden okunmadı). Hangi sürümün canlıda olduğu bu
+belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, worker ve caddy'nin çalıştırdığı sha) ya da
+`releases.tsv`.
 
 ---
 
@@ -11,10 +13,15 @@ fatura linki politikası, kullanıcı davetleri ve ortak pencere dahil). Canlıd
 
 - **Ekran adları** panelde yazdığı gibidir (ör. **İşlem Takibi**, **Verileri Sıfırla**). Bir ad kalın yazılmışsa ekranda
   birebir o yazı vardır.
-- **Kaynak referansları** `Dosya.uzantı:satır` biçimindedir. Dosyalar `src/` altındadır ve adıyla bulunur
-  (ör. `IntegrationPages.tsx:152`). Adı birden çok yerde geçen dosyada klasör de yazılır: `operations/pages.tsx`,
-  `invoicing/pages.tsx`. `deploy/…`, `docs/…`, `.github/…` depo köküne göredir. `docs:trendyol:12` =
-  `.claude/skills/marketplace-docs/trendyol.md` dosyasının 12. satırı (her pazaryeri bilgisinin resmî kaynağı orada).
+- **Kaynak referansları** dosya adı ve **sembol adıyla** verilir: `Worker.cs` › `RunSchedulerAsync` (sınıf › yöntem),
+  `fast-deploy.sh` › "Migration rehearsal" bloğu. Satır numarası yazılmaz, çünkü kod her gün değişir ve numara kayar
+  (denetim OPS-015). Dosyalar `src/` altındadır ve adıyla bulunur; adı birden çok yerde geçen dosyada klasör de yazılır:
+  `operations/pages.tsx`, `invoicing/pages.tsx`. `deploy/…`, `docs/…`, `.github/…` depo köküne göredir.
+  **Eski atıflar:** bu belgenin henüz gözden geçirilmemiş bölümlerinde `Dosya.uzantı:satır` biçiminde atıflar kalmıştır
+  (ör. `IntegrationPages.tsx:152`); sayı yazıldığı günün sürümüne aittir ve kaymış olabilir, dosyada metnin anlattığı
+  sembolü arayın. Bir bölümü güncelleyen, o bölümdeki satır atıflarını dosya + sembole çevirir; 6.1, 6.2 ve `Worker.cs` ile
+  `fast-deploy.sh` atıfları çevrildi. `docs:trendyol:12` = `.claude/skills/marketplace-docs/trendyol.md` dosyasının 12. satırı
+  (her pazaryeri bilgisinin resmî kaynağı orada; o dosyalar satırla atıflanır).
 - **(canlı: …)** notları canlı veritabanından ya da sunucudan salt okunur okunmuş bilgidir; tarihi yanındadır. 12 Kasım
   2026 akşamı bütün bağlantılar elle **Pasif** yapılmış ve 6 bağlantıda **Tam Sıfırlama** çalışmıştı; bu yüzden sipariş,
   iade, fatura, ürün ve finans tabloları o gün boştu ve birçok kural canlı veriyle değil koddan anlatılır.
@@ -292,7 +299,7 @@ Pazaryerine Yazma sekmesindedir.
 
 ### 2.3 Akışların sıklığı
 
-**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`Worker.cs:15,160`). Bir akış "zamanı geldi"
+**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`Worker.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
 sayılır: son kuyruğa koyma + Kontrol Sıklığı + o akışın sabit kayması (jitter, 0..n sn) ≤ şimdi
 (`ScheduledJobProducer.cs:316-319`). Yalnız `ACTIVE` ya da `VERIFIED` bağlantılar ve **Otomatik Çalışma** açık akışlar
 kuyruğa girer; ilk veri çekimi sürerken o bağlantıya zamanlanmış iş üretilmez (`ScheduledJobProducer.cs:84-104`).
@@ -570,7 +577,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - Başka satıcıya ait teslimat 200 ile cevaplanır, kaydedilir, işlenmez (`WEBHOOK_MERCHANT_MISMATCH`). Aynı teslimat ikinci
   kez gelirse yeni iş açılmaz (`MarketplaceWebhookService.cs:84-87`).
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
-  webhook'ları yeniden etkinleştirir (`Worker.cs:640-660`).
+  webhook'ları yeniden etkinleştirir (`Worker.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
@@ -579,7 +586,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs:245,284,363`;
   `MarketplaceConnectionService.cs:584-606`; pencere metni `integration-helpers.ts:285-294`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
-  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs:323`; `Worker.cs:656`;
+  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs`; `Worker.cs` › `RunWebhookUpkeepAsync`;
   `MarketplaceContracts.cs` `WebhookNotice`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
@@ -1188,6 +1195,17 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 - **Panele Aktarılacak Alanlar** (kolon profilleri); varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
   **Açıklama**, **Marka**, Barkod, Model Kodu), Fiyat ve Vergi (Panel Fiyatı, KDV Oranı), Stok ve Lojistik (Stok — ana depoya
   `MANUAL_ADJUSTMENT` "Excel"; Desi), Maliyet, Mağaza Fiyatları.
+- **Rol** (SEC-003, 6 Ara 2026): Stok, Mağaza Fiyatları, Panel Fiyatı ve Marka pazaryerine ulaşan alanlardır; bunları içeren
+  bir dosyayı yalnız hesap sahibi ve yöneticiler uygulayabilir (Toplu Değer Ata gibi; diğer rollere 403
+  `PRODUCT_TRANSFER_ELEVATED_REQUIRED`, pencerede bu kutular kilitli). Maliyet, Desi, Ürün Adı, Açıklama, Barkod, Model Kodu
+  ve KDV Operasyon rolüne açık kalır. **Dışa aktarma** maliyet taşıdığı için Salt Okunur role kapalıdır (SEC-009).
+- **Fiyat koruması** (gece kontrolünün sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
+  %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: anlık gönderim ilk fiyatı gönderir, K1)
+  önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
+  `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya önceki gibi yazılır ve gönderilir.
+  Koruma tek istek başına ve yalnız fiyatlara bakar: dosyayı parçalara bölmek onu aşar, stok değişikliği hiç ölçülmez;
+  bu yüzden pazaryerine ulaşan bu alanlar ayrıca yalnız sahip ve yöneticilere açıktır. Panel fiyatı değişince Özel Fiyat
+  seçili olmayan mağaza fiyatları da güncellenip gönderilir; fiyat kaydı olmayan bağlı varyant panel fiyatıyla gider.
 - **Model genelindeki alanlar**: Ürün Adı, Açıklama, KDV Oranı, Desi ve Marka modelindir (3.1). Değişen değer modele ve bütün
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
@@ -1950,16 +1968,16 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 
 | Bileşen | Ne yapar | Kaynak |
 |---|---|---|
-| **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %49 dolu, 12 Kas). | canlı |
-| **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production:80-86` |
-| **API** (`marketplacehub-api-1`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. | `OperationsRealtimeBroadcaster.cs:7-16`; `PurgedFileRetentionService.cs:7-12` |
-| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri. | `Worker.cs:47-67` |
-| **PostgreSQL 18.6** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml:81` |
-| **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh:179-207`; `compose.yaml:207-227` |
+| **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
+| **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` (`@webhook`, `@public_documents`, `/health/` kuralları) |
+| **API** (`marketplacehub-api-1`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. | `OperationsRealtimeBroadcaster.cs` (sınıf), `PurgedFileRetentionService.cs` (sınıf) |
+| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri. | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops` |
+| **PostgreSQL 18.6** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi (`max_connections=150`) |
+| **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` (migrate adımı); `compose.yaml` › `migrate` ve `backup` servisleri |
 
 Kaynak sınırları: API ve Worker 1,5 GB bellek / 2 CPU; PostgreSQL 6 GB / 3 CPU. Konteynerler kendiliğinden yeniden başlar.
 Worker'ın veritabanı kalp atışı 120 sn'den eski kalırsa Worker kendini durdurur ve Docker yeniden başlatır; bu bilinçli bir
-kendini kurtarmadır (`Worker.cs:723-737`).
+kendini kurtarmadır (`Worker.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
 
 ### 6.2 Deploy ve ship akışı
 
@@ -1974,16 +1992,16 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
 4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu
    sha'yı zaten içeriyorsa bir şey yapmaz; geri alınmış ("hold") sha'yı ve atalarını deploy etmez.
-5. **fast-deploy.sh**: imajlar sunucuda derlenir → **taze, doğrulanmış yedek** alınır → şema göçü değiştiyse yeni göç yedekten
+5. **fast-deploy.sh**: imajlar sunucuda (`nice`/`ionice` altında, isteğe bağlı cgroup sınırıyla) derlenir → **taze, doğrulanmış yedek** alınır → şema göçü değiştiyse yeni göç yedekten
    açılmış geçici kopyada **prova edilir** (20 dk; başarısızsa canlıya dokunulmaz, eski sürüm hizmete devam eder; disk %80
    üstündeyse durur; neden geçici idiyse `gh workflow run deploy.yml --ref main` aynı sha'yı yeniden dener, göç hatalıysa
    düzeltme commit'i gelir) → göç canlıda
    çalışır (eski API/Worker hizmete devam eder) → yeni api/worker/caddy başlatılır ve doğrulanır → açılmazsa ve göç
-   değişmediyse **önceki imajlara otomatik dönülür**, sha "hold" olur, alarm gider → son iki sürümün imajı tutulur → panel alarm
-   ayarları sunucuyla eşitlenir (`fast-deploy.sh:58-294`).
+   değişmediyse **önceki imajlara otomatik dönülür**, sha "hold" olur, alarm gider → son üç sürümün imajı tutulur → panel alarm
+   ayarları sunucuyla eşitlenir (`deploy/scripts/fast-deploy.sh`, baştan sona).
 6. **Canlı sayılma**: api, worker ve caddy'nin aynı sha'yı gösterdiği doğrulanmadan "canlı" denmez.
 
-Son migration: `20261117181003_ProductModelCodeKeyPerBrand` (canlıda uygulandı, 17 Kas 2026). Geçmiş tablolarının saklama
+Son migration bu belgede tutulmaz (her yayında değişir): `src/MarketplaceHub.Infrastructure/Persistence/Migrations` klasöründeki en yeni dosya; canlıda `public."__EFMigrationsHistory"` aynı listeyi tutar. Geçmiş tablolarının saklama
 varsayılanları `docs/SAKLAMA-SURELERI.md`'dedir.
 
 Deploy anında sağlık izleme bir tur "Unhealthy (run 1)" yazabilir; alarm ancak iki ardışık başarısız turdan sonra gider.
@@ -2047,12 +2065,14 @@ kurtarma 6.
 | hot | 3 | Öncelik 0–2 diğer işler (webhook, yeni sipariş, yazmalar) |
 | background | 2 | Öncelik ≥3 diğer işler |
 
-Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`Worker.cs:691-720`).
+Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`Worker.cs` › `RunJobNotificationListenerAsync`).
 
 **Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx:341`):
 
 - **Manuel Yeniden Dene**: yalnız Engellendi, İnceleme Bekliyor, Hata durumunda; **bir** ek hak verir. Fatura işlerinde
-  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs:227-254`).
+  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs:227-254`). Veri silen işler (`PANEL_FACTORY_RESET`,
+  `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
+  `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
 - **İptal Et** (çalışan işte **Durdur**): Tamamlandı, Hata, İptal Edildi dışındaki her durumda (`JobOperationsService.cs:402-421`).
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs:6-20`): zamanlanmış/webhook/doğrulama/elle okumalar başarılı ya da
@@ -2197,7 +2217,7 @@ yenileme 30 sn (`MarketplaceSyncExecutionLock.cs:204-235`).
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışırken 24 saat, bitince 7 gün (`IdempotencyMiddleware.cs:73-130`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.cs:665-676`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.cs` › `RunExternalEffectSweepAsync`). |
 
 ### 6.8 Sağlık izleme, yedekler, güvenlik
 
@@ -2206,7 +2226,7 @@ süresi geçmiş kira ya da 10 dk'dan uzun bekleyen çalıştırılabilir iş va
 (`JobQueueHealthCheck.cs:8-43`).
 
 **Healthwatch** (`deploy/scripts/healthwatch.sh`): 5 dk'da bir, gün boyu; açılıştan sonraki ilk 10 dk atlanır. Kontroller:
-ready, queues, Worker sağlığı, disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski. API iki ardışık turda
+ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski. API iki ardışık turda
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Recovered".
 
@@ -2220,14 +2240,14 @@ sürdükçe saatte bir, düzelince bir "Recovered".
 | Google Drive yedeği (panel) | Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:59 İstanbul) ya da deploy yedeğiyle oluşur |
 | Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; 6 ay aylık (`deploy/backup/backup.sh:19-124`) |
 | Disk koruması | Yeni set diski %85'i geçirecekse önce en eski haftalıklar silinir; %95 üstünde yedek reddedilir |
-| Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz |
+| Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, 09:30 ve 21:30 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (`docs/CI-CD-DEPLOY.md` "Sunucu dışı yedek"; sahip adımı) |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
 (canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas
 20:26–21:58Z, 156–197 MB) — saklama kuralına göre önceki yarım günlerin, haftaların ve ayların setleri de durmalıydı;
 silinmeleri 12 Kas 11:36–18:02Z arasında olmuş; sahip eski setleri kendisi silmiş olabileceğini bildirdi (13 Kas; konu kapandı). `backup.sh` yorumu artık
-gerçek boyutu söyler (set 0,3–0,5 GB, disk 193 GB). Aylık bakım: ayın ilk pazarı 04:00 İstanbul, paket güncellemesi.
+gerçek boyutu söyler (set 0,3–0,5 GB, disk 193 GB). Aylık bakım: ayın ilk pazarı 04:00 İstanbul, paket güncellemesi; bitince alarm kanallarına başarı raporu gider (gelmediyse pencere çalışmamıştır).
 
 **Günlükler**: üretimde konteynerler journald'a yazar, deploy'larda kaybolmaz (önerilen 2 GB / 30 gün). Okuma yalnız
 salt okunur kullanıcıyla (`/prod-logs`).
@@ -2268,7 +2288,7 @@ CrowdSec yeniden yüklenir), ardından `sudo cscli parsers inspect ravencia/pane
      önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs:17-28`).
   3. **Değiştirilmiş eski anahtarlar** silinir.
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
-- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs:225`; `Worker.cs:588`; 6.10).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `Worker.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
 ### 6.10 İşlem Takibi sayfası
@@ -2440,7 +2460,7 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 | Pazaryeri Kayıtları | Pazaryeri Referans Listeleri | İndirilen kategori, özellik ve marka listeleri |
 | | Promosyon, Komisyon ve Reklam Dosyaları | Komisyon tarifeleri, promosyon dosyaları, reklam raporları |
 | Sistem Kayıtları | İşlem Takibi | Bütün işler ve denemeleri (çalışan sıfırlama işi hariç), mutabakat, dış işlem kayıtları, **değişiklik olayları** (iç olaylar; eskiden Bildirimler'deydi, `PanelFactoryResetInventory.cs:156`), **eşitleme imleçleri** (sonraki eşitleme baştan başlar), bağlantı beklemeleri (`PanelFactoryResetService.cs:229-239`) |
-| | Loglar | İşlem ve denetim logu (**hesaba bağlanamamış giriş denemeleri** dahil: kiracısız kayıtlar, kullanıcısı yalnız bu hesabın üyesiyse; kullanıcısı bilinmeyenler ancak tek hesap varsa), API istek kayıtları, **yapay zekâ kullanım kaydı**, ürün etkinlik logu, fiyat/stok gönderim logu, gelen webhook kayıtları |
+| | Loglar (**yalnız hesap sahibi**) | API istek kayıtları, **yapay zekâ kullanım kaydı**, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu, gelen webhook kayıtları. **Denetim kaydı (`ops.audit_logs`) silinmez** (SEC-002, 6 Ara 2026; `docs/SAKLAMA-SURELERI.md`). Yöneticiye 403 `OWNER_REQUIRED`; bütün türleri içerdiği için Paneli Tamamen Sıfırla da yalnız sahibe açık. |
 | | Bildirimler | Sorun kayıtları ve alarmlar, **bildirim merkezi** (`ops.panel_notifications`); iş bitince **bu tarayıcıdaki** zil geçmişi de silinir (`PanelFactoryResetInventory.cs:50,173`) |
 | | Raporlar ve Özet Tabloları | Pano özeti, günlük ciro, düşük stok, eşitleme durumu; sonra yeniden hesaplanır |
 | | Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar | Silinmiş bağlantıların kalan ayar satırları ve satırın kendisi, iptal edilmiş anahtarlar (`PanelFactoryResetService.cs:241-279`). 12 Kas'tan beri bunları saatlik temizlik de kendiliğinden siler; kategori çoğunlukla boş gelir. |
@@ -2453,10 +2473,13 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 - Silinen kayıtların kullandığı ve başka hiçbir kaydın kullanmadığı dosyalar işaretlenir; saatlik temizlik siler.
 - **Pazaryerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez.**
 - Sıfırlama **kendi izlerini kalan kayıt saymaz**: kendi işi ve denemesi, tek denetim satırı, çıkardığı olaylar ve yeniden
-  kurulan boş pano özeti sayılan "kalan" kayıtlara girmez; kiracısız giriş kayıtları Loglar'la silinir
-  (`PanelFactoryResetService.cs:166,248-256,258-270`).
-- Sonuç denetim loguna tek satır yazılır. Yarıda kalan iş yeniden çalışınca kaldığı yerden devam eder. İlerleme sayfanın
-  altındaki "Sıfırlama İlerlemesi" alanında.
+  kurulan boş pano özeti sayılan "kalan" kayıtlara girmez.
+- Denetim kaydına iki satır yazılır: istekte `PANEL_RESET_REQUESTED` (kim, ne zaman, hangi türler), bitince
+  `PANEL_FACTORY_RESET` / `PANEL_DATA_RESET` (türler, toplam ve tür başına silinen kayıt sayısı). Worker'ın kendi yeniden
+  denemesi (meşgul bekleme, geçici hata) kaldığı yerden devam eder; **yarım kalan bir sıfırlama İşlem Takibi'nden Manuel
+  Yeniden Dene ile çalıştırılamaz** (IND-004, 409 `JOB_RETRY_NEEDS_CONFIRMATION`): yenisi onay ve parolayla buradan
+  başlatılır. Bağlantı Tam Sıfırlaması (`CONNECTION_FULL_RESET`) için de aynı kural geçerli. İlerleme sayfanın altındaki
+  "Sıfırlama İlerlemesi" alanında.
 - **Bütün veri türleri seçilirse** bu Paneli Tamamen Sıfırla'dır: bu oturum dışındaki **bütün oturumlar kapanır**, dosyaların
   tamamı silinir. Sayfa bunu onay kutusundan önce kalın uyarıyla söyler ("Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla
   demektir…") ve **PANELİ SIFIRLA** ister; sunucu bu durumda "Verileri sil" kelimesini reddeder

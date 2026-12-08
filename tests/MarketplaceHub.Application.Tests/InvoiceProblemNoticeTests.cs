@@ -35,6 +35,7 @@ public sealed class InvoiceProblemNoticeTests
             ("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false),
             ("creation-refused", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, false),
             ("creation-refused", InvoiceStatus.ValidationFailed, null, null, false),
+            ("creation-refused", InvoiceStatus.Rejected, InvoiceProblemNoticePolicy.BuyerRejectedCode, "r", false),
             (InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false),
             (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false)
         };
@@ -67,6 +68,38 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Null(InvoiceReviewReasonTexts.Help(null, null, null, null, false));
         // Owner, 1 Dec 2026: a fully returned order without an invoice is no review reason any more ("İptal ve İade").
         Assert.Null(InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.FullyReturned, null, null, null, false));
+    }
+
+    // 8 Dec 2026 (follow-up of the invoice review): E-Faturam status 105, a commercial invoice the buyer answered with a
+    // rejection. It was issued, so neither the row nor the bell says "hiçbir fatura kesilmedi" or offers a retry; both say what
+    // the owner can do (settle with the buyer, add the new invoice as a manual document), and that the panel cuts none.
+    [Fact]
+    public void ACommercialInvoiceTheBuyerRejected_SaysItWasIssued_AndWhatTheOwnerCanDo()
+    {
+        const string code = InvoiceProblemNoticePolicy.BuyerRejectedCode;
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNoticePolicy.Classify(InvoiceStatus.Rejected, code, "r", 0, null, false));
+        var row = InvoiceReviewReasonTexts.Help("creation-refused", InvoiceStatus.Rejected, code, "r", false)!;
+        var notice = InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.CreationRefused, "Trendyol", null, InvoiceStatus.Rejected, code, "r");
+        foreach (var text in new[] { row, notice })
+        {
+            Assert.Contains("kesildi ama alıcı reddetti", text, StringComparison.Ordinal);
+            Assert.Contains("105 (Reddedildi)", text, StringComparison.Ordinal);
+            Assert.Contains("Manuel Fatura Ekle", text, StringComparison.Ordinal);
+            Assert.Contains("Panel bu sipariş için yeni fatura kesmez.", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("hiçbir fatura kesilmedi", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("yeniden dene", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(code, text, StringComparison.Ordinal);
+        }
+        Assert.Contains("Ne yapmalı: alıcıyla görüşün;", row, StringComparison.Ordinal);
+        // Its own bell headline; every other state and refusal keeps the state's.
+        Assert.Equal("Fatura Alıcı Tarafından Reddedildi", InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.CreationRefused, code));
+        Assert.Equal("Fatura Oluşturulamadı", InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.CreationRefused, "REMOTE_STATUS_405"));
+        Assert.Equal(InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.DeliveryFailed), InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.DeliveryFailed, code));
+        Assert.True(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.Rejected, code));
+        Assert.False(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.ManualReview, code));
+        Assert.False(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.Rejected, "REMOTE_STATUS_405"));
+        // Any other provider refusal keeps its words.
+        Assert.Contains("hiçbir fatura kesilmedi", InvoiceReviewReasonTexts.Help("creation-refused", InvoiceStatus.Rejected, "REMOTE_STATUS_405", "r", false)!, StringComparison.Ordinal);
     }
 
     // Owner, 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): every unit cancelled or returned and nothing issued needs no invoice;

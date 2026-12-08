@@ -194,8 +194,14 @@ internal static class FullStockReconcileNightly
 
     // The read failed, was cut or cannot be trusted (KARAR, plan §2.3): this run sends the full plan, as a FULL run would.
     // An hourly cycle never falls back (plan of 5 Dec 2026, K7): it sends nothing and ends with the breaker's code.
+    // Two turns of one run in READ (a round whose lease ran out while it still worked, and its retry) claim the run first, as
+    // the plan does (ClaimPlanAsync): only the turn that claims it as it loaded it falls back. The other one writes nothing (no
+    // draft-held issues or price-guard notice of its own, no second plan) and ends; before, it wrote the notice and then
+    // failed on the run's concurrency token.
     private static async Task<JobExecutionResult?> FallBackAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string breaker = HourlyBreakers.ReadFailed)
     {
+        if (!await ClaimPlanAsync(db, run, cancellationToken))
+            return JobExecutionResult.SuccessWithNote(PlanTakenCode, "Bu okumanın planı başka bir turda yapıldı; bu tur bir şey yapmadı.");
         if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.StopAsync(db, run, connection, breaker, reason, now, cancellationToken);
         run.FallbackReason = reason.Length > 500 ? reason[..500] : reason;
         var plan = await FullStockReconcileRuns.PlanAsync(db, run.TenantId, connection, cancellationToken);
@@ -237,10 +243,39 @@ internal static class FullStockReconcileNightly
 
     // ---- PLAN ----
 
+    internal const string PlanTakenCode = "FULL_STOCK_NIGHTLY_PLAN_TAKEN";
+
+    // The plan's claim: the run's version moves on in the database only while it is still the version this turn loaded and
+    // the run still reads (the run's concurrency token, as every save of the run checks it). The tracked run follows, so
+    // this turn's own saves pass; a turn whose run moved on in the meantime gets false and must not plan.
+    internal static async Task<bool> ClaimPlanAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    {
+        var version = db.Entry(run).Property(x => x.Version);
+        var loaded = version.OriginalValue;
+        var claimed = await db.FullStockReconcileRuns
+            .Where(x => x.TenantId == run.TenantId && x.Id == run.Id && x.Version == loaded && x.Status == FullStockReconcilePolicy.Running && x.Phase == FullStockReconcilePhases.Read)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+        if (claimed == 0) return false;
+        run.Version += 1;
+        version.OriginalValue = loaded + 1;
+        return true;
+    }
+
     private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged.
-        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+        // Two turns of one run in READ (a round whose lease ran out while it still worked, and its retry): only the turn that
+        // claims the run as it loaded it plans. The other one touches nothing (it would delete the lines the first one wrote
+        // and judge the previous cycle's sends again) and ends.
+        if (!await ClaimPlanAsync(db, run, cancellationToken))
+            return JobExecutionResult.SuccessWithNote(PlanTakenCode, "Bu okumanın planı başka bir turda yapıldı; bu tur bir şey yapmadı.");
+        // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged. Once
+        // its plan is saved, its read keeps no "same" rows (PRF-011).
+        if (run.Cycle == FullStockReconcileCycles.Hourly)
+        {
+            var planned = await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+            await FullStockReconcileHourly.DropSameRowsAsync(db, configuration, run, comparison.Id);
+            return planned;
+        }
         var tenantId = run.TenantId;
         // The plan, its lines and SEND are one save; lines left by a run cut before DONE (an empty DIFF set) are written again.
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))

@@ -28,8 +28,26 @@ export function orderCountText(value: number | undefined, state: { loading: bool
 
 // A summary card's state from its query: an error wins over anything shown before (with keepPreviousData that would be
 // another filter's number); loading only while no answer has come yet, so a failed request never spins forever.
-export function summaryMetric(query: { data?: OrderSummary; isError: boolean; isPending: boolean }, pick: (summary: OrderSummary) => number | undefined) {
+export function summaryMetric<T>(query: { data?: T; isError: boolean; isPending: boolean }, pick: (summary: T) => number | undefined) {
   if (query.isError) return { value: undefined, loading: false, error: true }
   if (!query.data) return { value: undefined, loading: query.isPending, error: !query.isPending }
   return { value: pick(query.data), loading: false, error: false }
+}
+
+// The Siparişler page reads its tab counters, its cards and the Yeniden Gönderim and Mikro İhracat cards in one request
+// (cards=true, PRF-002: three summary requests a minute became one). Those two cards count without the list's filters,
+// each exactly as its own request did (tabs=RESENT&resentNotShipped=true, tabs=PENDING&micro=true).
+export function withSummaryCards(summaryParams: string) {
+  const params = new URLSearchParams(summaryParams)
+  params.set('cards', 'true')
+  return params.toString()
+}
+
+export type OrderSummaryCards = { resent: number; resentByConnection?: Record<string, number> | null; resentExchangeByConnection?: Record<string, number> | null; microExport: number; microExportCountries?: Record<string, number> | null }
+
+// The two cards' state from the page's summary query: an answer without them (a server from before cards=true) is not
+// known ("—"), never 0.
+export function summaryCards(query: { data?: { cards?: OrderSummaryCards | null }; isError: boolean; isPending: boolean }) {
+  const cards = query.data?.cards ?? undefined
+  return { data: cards, isError: query.isError || (query.data !== undefined && cards === undefined), isPending: query.isPending }
 }

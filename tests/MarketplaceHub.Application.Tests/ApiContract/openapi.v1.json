@@ -7831,6 +7831,52 @@
         }
       }
     },
+    "/api/v1/connections/{id}/write-permission": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsByIdWritePermission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritePermissionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/bootstrap": {
       "get": {
         "tags": [
@@ -17505,6 +17551,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "cards",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -20048,6 +20101,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -26100,6 +26156,120 @@
         }
       }
     },
+    "/api/v1/settings/security-policy": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "getSettingsSecurityPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "putSettingsSecurityPolicy",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version read (\"v{version}\"); without it the write does not check the version, unless the service requires one once a value is stored.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/settings/shipping-label": {
       "get": {
         "tags": [
@@ -28891,6 +29061,10 @@
             "items": {
               "$ref": "#/components/schemas/ProductTransferProductChange"
             }
+          },
+          "confirmLargePriceChange": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -31396,7 +31570,9 @@
         "required": [
           "id",
           "displayName",
-          "state"
+          "state",
+          "twoFactorEnabled",
+          "mfaRequired"
         ],
         "type": "object",
         "properties": {
@@ -31428,6 +31604,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean"
+          },
+          "mfaRequired": {
+            "type": "boolean"
           }
         }
       },
@@ -34673,6 +34855,12 @@
               "null",
               "string"
             ]
+          },
+          "invoiceType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -35143,6 +35331,12 @@
           "noInvoiceDueMayBeTemporary": {
             "type": "boolean",
             "default": false
+          },
+          "deliverySentAtNote": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -38497,7 +38691,8 @@
           "createdAt",
           "rowsPurged",
           "retentionRunsKept",
-          "retentionRowsKept"
+          "retentionRowsKept",
+          "sameRowsDropped"
         ],
         "type": "object",
         "properties": {
@@ -38649,6 +38844,10 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "sameRowsDropped": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -41045,6 +41244,53 @@
           }
         }
       },
+      "OrderSummaryCardsView": {
+        "required": [
+          "resent",
+          "microExport"
+        ],
+        "type": "object",
+        "properties": {
+          "resent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resentByConnection": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "resentExchangeByConnection": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "microExport": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "microExportCountries": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "OrderSummaryView": {
         "required": [
           "all",
@@ -41268,6 +41514,16 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "cards": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderSummaryCardsView"
+              }
+            ]
           }
         }
       },
@@ -41998,7 +42254,8 @@
           "description",
           "section",
           "requires",
-          "count"
+          "count",
+          "ownerOnly"
         ],
         "type": "object",
         "properties": {
@@ -42023,6 +42280,10 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          },
+          "ownerOnly": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -45358,7 +45619,10 @@
           "panelPriceUpdates",
           "vatUpdates",
           "brandUpdates",
-          "descriptionUpdates"
+          "descriptionUpdates",
+          "priceGuardTripped",
+          "priceGuardChanges",
+          "priceGuardLargestShare"
         ],
         "type": "object",
         "properties": {
@@ -45497,6 +45761,20 @@
           "descriptionUpdates": {
             "type": "integer",
             "format": "int32",
+            "default": 0
+          },
+          "priceGuardTripped": {
+            "type": "boolean",
+            "default": false
+          },
+          "priceGuardChanges": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceGuardLargestShare": {
+            "type": "number",
+            "format": "double",
             "default": 0
           }
         }
@@ -51909,101 +52187,6 @@
           }
         }
       },
-      "SaveItem": {
-        "required": [
-          "shared",
-          "read"
-        ],
-        "type": "object",
-        "properties": {
-          "clientKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "severity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "category": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "message": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "href": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "actionLabel": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "platformCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "storeName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "payload": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ]
-          },
-          "createdAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "shared": {
-            "type": "boolean"
-          },
-          "read": {
-            "type": "boolean"
-          }
-        }
-      },
       "SaveQuestionTemplateCommand": {
         "required": [
           "title",
@@ -52020,16 +52203,51 @@
         }
       },
       "SaveRequest": {
+        "required": [
+          "requireMfaForElevatedRoles"
+        ],
         "type": "object",
         "properties": {
-          "items": {
+          "requireMfaForElevatedRoles": {
+            "type": "boolean"
+          },
+          "password": {
             "type": [
               "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/SaveItem"
-            }
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SecurityPolicyView": {
+        "required": [
+          "requireMfaForElevatedRoles",
+          "enforcedByServer",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "requireMfaForElevatedRoles": {
+            "type": "boolean"
+          },
+          "enforcedByServer": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -54737,6 +54955,91 @@
             }
           }
         }
+      },
+      "WritePermissionLineView": {
+        "required": [
+          "key",
+          "label",
+          "state",
+          "reasons",
+          "sendTimeChecks",
+          "delaySeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionReason"
+            }
+          },
+          "sendTimeChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionReason"
+            }
+          },
+          "delaySeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WritePermissionReason": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "WritePermissionView": {
+        "required": [
+          "connectionId",
+          "platformCode",
+          "evaluatedAt",
+          "lines",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionLineView"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {
@@ -54863,6 +55166,9 @@
     },
     {
       "name": "AlertEmailEndpoints"
+    },
+    {
+      "name": "SecurityPolicyEndpoints"
     },
     {
       "name": "MarketplaceEndpoints"

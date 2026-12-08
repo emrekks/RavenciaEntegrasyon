@@ -8,20 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // text, no attributes, options or picture strip on the card, no channel offers on the variants, one variant picture).
 const listPage = (after: string | null) => ({
   items: after ? [] : [{
-    id: 'p1', title: 'Triko Kazak', description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 3,
+    id: 'p1', title: 'Triko Kazak', description: '', brandId: 'b1', categoryId: 'c1', status: fixture.status, updatedAt: '2026-11-01T00:00:00Z', version: 3,
     variants: [
-      { id: 'v1', sku: 'RYP-1-S', barcode: '869001', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:S', status: 'ACTIVE', version: 1, onHand: 4, available: 4, salePrice: 450, listPrice: 500, currency: 'TRY', mediaUrls: ['/api/v1/files/product-media/a/content'], options: { Renk: 'Bej', Beden: 'S' }, productId: 'p1' },
-      { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: 'ACTIVE', version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
+      { id: 'v1', sku: 'RYP-1-S', barcode: '869001', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:S', status: fixture.status, version: 1, onHand: 4, available: 4, salePrice: 450, listPrice: 500, currency: 'TRY', mediaUrls: ['/api/v1/files/product-media/a/content'], options: { Renk: 'Bej', Beden: 'S' }, productId: 'p1' },
+      { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
-    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: ['Trendyol'],
-    platformStatuses: [{ platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }],
+    primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
+    platformStatuses: fixture.plain ? [] : [{ platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }],
     categoryPath: 'Giyim > Kazak', hasCustomMediaOrder: false
   }],
   nextCursor: after ? undefined : 'cursor-2', hasMore: !after, totalCount: fixture.totalCount
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null } = { totalCount: 2, startingPrice: 450 }
+const fixture: { totalCount: number; startingPrice: number | null; status: string; plain: boolean } = { totalCount: 2, startingPrice: 450, status: 'ACTIVE', plain: false }
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -49,6 +49,8 @@ beforeEach(() => {
   requested.length = 0
   fixture.totalCount = 2
   fixture.startingPrice = 450
+  fixture.status = 'ACTIVE'
+  fixture.plain = false
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -158,6 +160,49 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => root.unmount())
     const owner = await bulkFieldItem('OWNER')
     expect(owner.disabled).toBe(false)
+  })
+
+  // B14B-I01: deleting cards for good (products/bulk-delete, DELETE products/{id}) is the owner's and administrators'.
+  async function deleteItems(role: string) {
+    await render(role)
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
+    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    const bulk = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Seçili Ürünleri Sil'))!
+    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
+    act(() => row.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
+    const single = Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-actcell [role="menuitem"]')).find(item => /Ürünü Sil|Ürün Grubunu Sil/u.test(item.textContent ?? ''))!
+    return { bulk, single }
+  }
+
+  it('offers deleting products to the owner and administrators only', async () => {
+    for (const role of ['OPERATIONS', 'ACCOUNTING', 'READONLY']) {
+      const { bulk, single } = await deleteItems(role)
+      expect(bulk.disabled).toBe(true)
+      expect(bulk.textContent).toContain('yalnız hesap sahibi ve yöneticiler silebilir')
+      expect(single.disabled).toBe(true)
+      expect(single.title).toBe('Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.')
+      act(() => root.unmount())
+    }
+    for (const role of ['OWNER', 'ADMINISTRATOR']) {
+      const { bulk, single } = await deleteItems(role)
+      expect(bulk.disabled).toBe(false)
+      expect(single.disabled).toBe(false)
+      act(() => root.unmount())
+    }
+  })
+
+  it('lets operations delete a plain draft but not a draft on a platform or with stock', async () => {
+    fixture.status = 'DRAFT'
+    const linked = await deleteItems('OPERATIONS')
+    expect(linked.bulk.disabled).toBe(true)
+    expect(linked.single.disabled).toBe(true)
+    act(() => root.unmount())
+    fixture.plain = true
+    const { bulk, single } = await deleteItems('OPERATIONS')
+    expect(bulk.disabled).toBe(false)
+    expect(single.disabled).toBe(false)
   })
 
   // W6 (scan 2026-11-15) pins today's behaviour: Ürünler keeps its selection across pages on purpose (Siparişler clears

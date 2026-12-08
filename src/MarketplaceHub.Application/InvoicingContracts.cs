@@ -497,7 +497,10 @@ public sealed record InvoiceWorkspacePreviewItem(
     bool NoInvoiceDueAcknowledged = false,
     // The order looks cancelled only because a package was split (its marketplace status says "split parent") and the new
     // package is not read yet: the state may be temporary, and the warning says so.
-    bool NoInvoiceDueMayBeTemporary = false);
+    bool NoInvoiceDueMayBeTemporary = false,
+    // B14A-09: why DeliverySentAt is not a recorded "shipped" status (the package was not handed over yet, or no such record
+    // was read) and which time stands in for it; null when it is the first "shipped" status.
+    string? DeliverySentAtNote = null);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
@@ -590,7 +593,10 @@ public sealed record InvoiceWorkspaceItemView(
     bool MovedToReturns = false,
     // Why the row cannot be invoiced as it stands, before anyone tries (review 1 Dec 2026): INVOICE_DISCOUNT_NOT_ALLOCATABLE
     // when cancelled or returned units must leave totals holding a discount no line explains; null otherwise.
-    string? IssueBlockCode = null);
+    string? IssueBlockCode = null,
+    // The fiscal invoice's type (EARSIVFATURA, TEMELFATURA); null without one. The web offers the re-issue of a refused
+    // invoice only where the server can allow it (InvoiceProviderRejectionPolicy: never an e-Archive).
+    string? InvoiceType = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -659,7 +665,9 @@ public sealed record InvoiceWorkspacePageQuery(
     DateTimeOffset? From = null,
     DateTimeOffset? To = null,
     bool ProviderHasCredential = false,
-    string? Sort = null);
+    string? Sort = null,
+    // SEC-009: false for READONLY: the search term is not matched against the buyer's name.
+    bool SearchPersonalData = true);
 public sealed record InvoiceWorkspacePageView(
     IReadOnlyList<InvoiceWorkspaceItemView> Items,
     int TotalCount,

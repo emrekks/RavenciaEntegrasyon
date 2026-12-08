@@ -478,7 +478,7 @@ export function ReturnsPage() {
   // A tab's slide mounts the rows again, so it counts as a new list too.
   const progressiveReturns = useProgressiveRows(visibleItems, item => item.rowKey ?? item.id, statusSlide.key)
   const totalCount = query.data?.totalCount ?? visibleItems.length
-  const invoiceStatuses = [['FATURA_BEKLIYOR', 'Fatura Bekliyor'], ['FATURA_ISLENIYOR', 'Fatura İletiliyor'], ['FATURA_PLATFORMA_AKTARILMADI', 'Fatura İletilemedi'], ['FATURA_KONTROLDE', 'Faturası Mevcut'], ['FATURA_REDDEDILDI', 'Fatura Oluşturulamadı'], ['FATURA_BELIRSIZ', 'Fatura Sonucu Belirsiz'], ['FATURA_IPTAL', 'Fatura İptal']] as const
+  const invoiceStatuses = [['FATURA_BEKLIYOR', 'Fatura Bekliyor'], ['FATURA_ISLENIYOR', 'Fatura İletiliyor'], ['FATURA_PLATFORMA_AKTARILMADI', 'Fatura İletilemedi'], ['FATURA_KONTROLDE', 'Faturası Mevcut'], ['FATURA_REDDEDILDI', 'Fatura Oluşturulamadı ya da Alıcı Reddetti'], ['FATURA_BELIRSIZ', 'Fatura Sonucu Belirsiz'], ['FATURA_IPTAL', 'Fatura İptal']] as const
   // The filter choices come from the current tab (search and dates applied), as before.
   const reasons = (summary.data?.reasons ?? []).map(reason => ({ value: reason.value, label: returnReasonPresentation(reason).label }))
   const platformOptions = marketplacePlatformOptions(connections.data?.items ?? [], (summary.data?.platforms ?? []).map(platform => ({ platformCode: platform.platformCode, displayName: platform.displayName || returnPlatformName(platform.platformCode) })))

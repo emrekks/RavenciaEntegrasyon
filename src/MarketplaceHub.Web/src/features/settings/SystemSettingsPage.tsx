@@ -27,6 +27,8 @@ import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
+import { SecurityPolicyCard } from './sections/SecurityPolicySection'
+import type { Me } from '../../shared/api'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
 type MfaSetup = ApiAnswer<'postAuthMfaSetup'>
@@ -141,6 +143,14 @@ export function SystemSettingsPage() {
   const [sessionConfirmation, setSessionConfirmation] = useState<SessionConfirmation | null>(null)
   const [sessionActionBusy, setSessionActionBusy] = useState(false)
   const totpEnabled = status.data?.totpState === 'ENABLED'
+  const actorRole = client.getQueryData<Me>(queryKeys.me())?.role
+  // The two-factor reminder's link (MfaReminder, /settings?kurulum=authenticator) opens the setup window at once.
+  const setupRequested = searchParams.get('kurulum') === 'authenticator'
+  useEffect(() => {
+    if (!setupRequested || !status.data) return
+    setSearchParams({}, { replace: true })
+    if (status.data.totpState !== 'ENABLED') { setNotice(null); setMfaError(''); setOtp(emptyOtp); setMfaStep('password') }
+  }, [setupRequested, status.data, setSearchParams])
   // The current device leads the active list.
   const activeSessions = (sessions.data ?? []).filter(session => session.state === 'ACTIVE').sort((left, right) => Number(right.current) - Number(left.current))
   const activeOtherSessions = activeSessions.filter(session => !session.current)
@@ -230,6 +240,8 @@ export function SystemSettingsPage() {
     try {
       const result = await hubApi<ApiAnswer<'postAuthMfaConfirm'>>('/auth/mfa/confirm', { method: 'POST', body: JSON.stringify({ code }) })
       setRecoveryCodes(result.recoveryCodes); setMfaStep('recovery'); await client.invalidateQueries({ queryKey: queryKeys.security() })
+      // The reminder strip and the workspace's MFA rule read the account's state from the session answer.
+      await client.invalidateQueries({ queryKey: queryKeys.me() })
     } catch (reason) { setMfaError(mfaErrorMessage(reason, 'Doğrulayıcı etkinleştirilemedi.')) } finally { setBusy(false) }
   }
   // The recovery codes are shown once: Escape or a click outside does not close this step, only "Kodları Sakladım".
@@ -339,6 +351,7 @@ export function SystemSettingsPage() {
               <div className="ss-auth-main"><h3><span>Authenticator Uygulaması</span> {totpEnabled ? <span className="ss-tag is-ink"><SettingsGlyph state="done" />Etkin</span> : <span className="ss-tag"><SettingsGlyph state="none" />Kapalı</span>}</h3><p className="ss-auth-copy">{totpEnabled ? <>Girişte telefonunuzdaki uygulamadan kod istenir · Kalan kurtarma kodu <b>{status.data.recoveryCodesRemaining}</b></> : 'Girişte telefonunuzdaki doğrulama uygulamasından kod istenir.'}</p></div>
               <div className="ss-auth-side">{totpEnabled ? <span className="ss-tag is-ink is-lg" aria-label="Authenticator etkin"><SettingsGlyph state="done" />Hesabınız Korunuyor</span> : <button type="button" className="ss-btn is-primary" onClick={openMfa}><SettingsIcon name="shield" />Authenticator’ı Etkinleştir</button>}</div>
             </div>
+            {(actorRole === 'OWNER' || actorRole === 'ADMINISTRATOR') && <SecurityPolicyCard role={actorRole} totpEnabled={totpEnabled} />}
           </>}</div>
         </>}
         {section === 'sessions' && <>
@@ -353,7 +366,7 @@ export function SystemSettingsPage() {
         {section === 'alerts' && <AlertEmailSettingsSection />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}
-        {section === 'database' && <SettingsDataReset forbidden={resetForbidden} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
+        {section === 'database' && <SettingsDataReset forbidden={resetForbidden} ownerOnlyLocked={actorRole != null && actorRole.toUpperCase() !== 'OWNER'} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
         <ShippingLabelSettingsPanel section={isShipping ? section as ShippingSection : null} settings={labelSettings} saved={savedLabelSettings} dirty={shippingDirty} saving={labelSaving} loadFailed={shippingSettings.isError} loading={shippingSettings.isPending} format={labelFormat} setFormat={setLabelFormat} onChange={shippingSettings.setSettings} onSave={() => void saveLabelSettings()} saveDenied={labelSaveDenied} conflict={shippingSettings.conflict} onAcceptServer={shippingSettings.acceptServer} onOverwrite={() => void saveLabelSettings(true)} />
         <AppearanceSettingsSection section={isAppearance ? section as AppearanceSection : null} onStatus={setAppearanceStatus} />
       </div>

@@ -34,6 +34,20 @@ public static class InvoiceProblemNoticePolicy
     public const int ListLimit = 20;
     // E-Faturam answered a state the panel does not map: the invoice's state at the provider is unknown.
     public const string RemoteStatusMappingRequiredCode = "REMOTE_STATUS_MAPPING_REQUIRED";
+    // E-Faturam status 105 "Reddedildi (Yanıt verilenler için)": the buyer answered a commercial invoice with a rejection. The
+    // invoice was issued; it is no longer valid, and the panel cuts no new one for the order (no flow for it: the owner settles
+    // it with the buyer and adds the new invoice as a manual document). Its rows and notices say so instead of "nothing issued".
+    public const string BuyerRejectedCode = "REMOTE_STATUS_105";
+    // Its own headline on the bell (Title); the row's one-line reason says "Kesildi, Alıcı Reddetti" (web invoice-review-copy.ts).
+    public const string BuyerRejectedTitle = "Fatura Alıcı Tarafından Reddedildi";
+    // The refusal of every action that would send it again or close it as cancelled at the provider: E-Faturam holds the
+    // invoice (no "no invoice at the provider", no resend) and only an e-Archive is cancelled on its portal (a commercial
+    // invoice never reads CANCELLED, efaturam-api-son.md cancelEArchive and status 305).
+    public const string BuyerRejectedRefusalCode = "INVOICE_BUYER_REJECTED";
+    public const string BuyerRejectedRefusalMessage = "Alıcı bu ticari faturayı reddetti (E-Faturam durumu 105); fatura E-Faturam'da kayıtlı olduğu için yeniden gönderilmez, portalda iptal edilemez ve panel yerine yenisini kesmez. Yeni fatura gerekiyorsa E-Faturam portalında düzenleyip Manuel Fatura Ekle ile siparişe ekleyin.";
+
+    public static bool IsBuyerRejected(InvoiceStatus status, string? lastErrorCode) =>
+        status == InvoiceStatus.Rejected && string.Equals(lastErrorCode?.Trim(), BuyerRejectedCode, StringComparison.Ordinal);
 
     public enum State
     {
@@ -76,6 +90,11 @@ public static class InvoiceProblemNoticePolicy
         State.AdjustmentRequired => "Fatura Düzeltme Gerekli",
         _ => "Fatura Oluşturulamadı"
     };
+
+    // The bell's headline of a raised notice: the state's, except a commercial invoice the buyer rejected (issued, so never
+    // "Oluşturulamadı").
+    public static string Title(State state, string? lastErrorCode) =>
+        state == State.CreationRefused && string.Equals(lastErrorCode?.Trim(), BuyerRejectedCode, StringComparison.Ordinal) ? BuyerRejectedTitle : Title(state);
 
     public static string Severity(State state, string? lastErrorCode) => state switch
     {
@@ -195,6 +214,7 @@ public static class InvoiceProblemNoticePolicy
             State.ResultUnknown => "Faturalar sayfasında inceleyin.",
             State.ReviewRequired => "Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
             State.AdjustmentRequired => "Faturalar sayfasında inceleyin.",
+            State.CreationRefused when lastErrorCode == BuyerRejectedCode => BuyerRejectedNext,
             _ => "Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz."
         };
         return $"{why} {next}";
@@ -218,6 +238,7 @@ public static class InvoiceProblemNoticePolicy
         State.ResultUnknown => $"{order} siparişi için E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
         State.ReviewRequired => $"{order} siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
         State.AdjustmentRequired => $"{order} siparişi fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli.",
+        State.CreationRefused when lastErrorCode == BuyerRejectedCode => $"{order} siparişinin faturası E-Faturam'da kesildi ama alıcı reddetti. Neden: {reason}",
         _ => $"{order} siparişinin faturası oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason}"
     };
 
@@ -238,8 +259,12 @@ public static class InvoiceProblemNoticePolicy
         State.ResultUnknown => $"E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
         State.ReviewRequired => $"fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
         State.AdjustmentRequired => "sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli.",
+        State.CreationRefused when lastErrorCode == BuyerRejectedCode => $"fatura E-Faturam'da kesildi ama alıcı reddetti. Neden: {reason}",
         _ => $"fatura oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason}"
     };
+
+    // What the owner does about a commercial invoice the buyer rejected (BuyerRejectedCode): the bell's and the row's sentence.
+    public const string BuyerRejectedNext = "Alıcıyla görüşün; yeni bir fatura gerekiyorsa E-Faturam portalında düzenleyip Faturalar sayfasında İşlemler menüsündeki Manuel Fatura Ekle ile bu siparişe ekleyin. Panel bu sipariş için yeni fatura kesmez.";
 
     public static string ResolvedMessage(State state, string platformName, string? orderNumber, string resolution) =>
         $"{Order(platformName, orderNumber)} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil. {resolution}";
@@ -262,6 +287,14 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_FISCAL_PAYLOAD_INVALID"] = "Fatura bilgileri sağlayıcının istediği biçimde değil.",
         ["EFATURAM_REQUEST_REJECTED"] = "E-Faturam isteği reddetti.",
         ["EFATURAM_APPLICATION_NOT_ACTIVE"] = "E-Faturam fatura uygulaması bu hesap için aktif değil.",
+        [InvoiceSubmissionOutcomePolicy.InsufficientCreditCode] = "E-Faturam isteği kontör bakiyesi yetersiz diyerek reddetti.",
+        [InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode] = "Önceki gönderimin sonucu kesinleşmedi; fatura o günün tarihiyle E-Faturam’da kesilmiş olabilir. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin.",
+        [InvoiceIssueDatePolicy.EarlierCreditRefusalDateReviewCode] = "Önceki gönderimi E-Faturam kontör yetersiz diyerek reddetti; belgeler faturanın hiç oluşmadığını söylemiyor. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin.",
+        [InvoiceIssueDatePolicy.IssueDateUnverifiedCode] = "Fatura E-Faturam’da bulundu ama başka bir günde yapılmış önceki bir gönderimle kesilmiş olabilir; fatura tarihi doğrulanamadığı için pazaryerine gönderilmedi; pazaryerine fatura yükleme süresi işlemeye devam ediyor.",
+        [InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode] = "Yerine yenisi kesilen, E-Faturam’ın reddettiği faturanın günlük durum okuması üç gündür yapılamadı; E-Faturam bu faturayı geçerli göstermeye başlarsa panel bunu göremeyebilir. E-Faturam portalında kontrol edin.",
+        ["MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS"] = "E-Faturam faturayı geçerli gösteriyor ama siparişte manuel fatura belgesi ya da yüklendi işareti var; fatura pazaryerine gönderilmedi. İki belgeyi karşılaştırın.",
+        [InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode] = "E-Faturam daha önce reddettiği bu faturayı şimdi geçerli gösteriyor; sipariş için iki geçerli fatura olabilir. E-Faturam portalında kontrol edin.",
+        ["INVOICE_DELIVERY_PACKAGE_SNAPSHOT_INVALID"] = "E-Arşiv için kayıtlı kargo firması veya gönderim tarihi okunamadı; fatura gönderilmedi.",
         ["EFATURAM_AUTHENTICATION_FAILED"] = "E-Faturam kimlik doğrulamasını kabul etmedi.",
         ["EFATURAM_ACCESS_TOKEN_REJECTED"] = "E-Faturam erişim anahtarını reddetti.",
         ["EFATURAM_INVOICE_CREATE_PRIVILEGE_MISSING"] = "Bu hesapta fatura oluşturma yetkisi bulunmuyor.",
@@ -270,6 +303,7 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_DELIVERY_RECOVERY_EXHAUSTED"] = "Fatura kesildi; pazaryerine iletimi otomatik denemelerle doğrulanamadı ve denemeler durdu.",
         ["INVOICE_DELIVERY_ENVIRONMENT_MISMATCH"] = "Fatura sağlayıcısı ve pazaryeri farklı ortamlarda. Platform iletimi engellendi.",
         ["REMOTE_INVOICE_REJECTED"] = "Pazaryeri faturayı reddetti.",
+        ["REMOTE_STATUS_105"] = "E-Faturam durumu 105 (Reddedildi): alıcı ticari faturaya ret yanıtı verdi; fatura geçerli sayılmaz.",
         ["INVOICE_PROVIDER_IDENTITY_TAKEN"] = "E-Faturam bu faturaya panelde başka bir faturada kayıtlı olan bir fatura numarası veya ETTN verdi; fatura yeniden gönderilmedi. İki faturayı E-Faturam portalında karşılaştırın.",
         ["EFATURAM_UUID_NOT_HONOURED"] = "E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panelin kimliğiyle bulunamaması faturanın kesilmediğini göstermez. Yeniden göndermeden önce E-Faturam portalında sipariş numarasıyla arayın; aksi halde müşteriye ikinci fatura gider.",
         ["EFATURAM_INVOICE_NOT_FOUND_BY_UUID"] = "E-Faturam bu faturanın kimliğiyle kayıt bulamadı; fatura kesilmemiş görünüyor. Yeniden göndermeden önce E-Faturam portalından kontrol edin; yeniden gönderim onayınızla yapılır.",

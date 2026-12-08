@@ -438,6 +438,43 @@ public sealed class HepsiburadaAdapterTests
         Assert.True(shape.IndexOf("aktarım=FAILED", StringComparison.Ordinal) < shape.IndexOf("satır alanları", StringComparison.Ordinal), shape);
     }
 
+    // Golden of the HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID answers live recorded (audit QA-006, read from the job
+    // attempts read-only on 8 Dec 2026; only the shape was stored: field names, counts, status words). The page envelope and
+    // the line fields below are exactly the ones live named, in their order, values synthetic: the import status page with
+    // a line whose productStatus is empty. It is read today (the 1 Dec fix by importStatus), and its shape summary still names
+    // the live fields in the same words, so an answer of this shape that breaks again is told the same way.
+    [Fact]
+    public void ProductImportStatus_TheLiveContractInvalidShapeOfFirstDecemberIsReadAndDescribedAlike()
+    {
+        using var live = JsonDocument.Parse("""
+        { "success": true, "code": 0, "version": 1, "message": null, "totalElements": 2, "totalPages": 1, "number": 0, "numberOfElements": 2, "first": true, "last": true,
+          "data": [
+            { "itemOrderID": 1, "merchant": "m-1", "merchantSku": "SKU-ONE", "hbSku": "HBV0000000001", "barcode": "B-1", "productStatus": "", "productName": "Ürün",
+              "variantGroupId": "G-1", "categoryId": 1, "taskDetails": [], "validationResults": [{ "attributeName": "Renk", "message": "Renk değeri geçersiz" }],
+              "rejectReasonsMessages": null, "importStatus": "FAILED", "importMessages": [{ "severity": "ERROR", "message": "Barkod başka bir üründe kayıtlı" }],
+              "matchedHbProductInfo": null, "videoStatus": null },
+            { "itemOrderID": 2, "merchant": "m-1", "merchantSku": "SKU-TWO", "hbSku": "HBV0000000002", "barcode": "B-2", "productStatus": "İncelenecek", "productName": "Ürün",
+              "variantGroupId": "G-1", "categoryId": 1, "taskDetails": [], "validationResults": [], "rejectReasonsMessages": null, "importStatus": "SUCCESS",
+              "importMessages": [], "matchedHbProductInfo": null, "videoStatus": null }
+          ] }
+        """);
+
+        var mapped = HepsiburadaJsonMapper.ProductImportStatus(live.RootElement, "trace-live-shape");
+        Assert.Equal("COMPLETED", mapped.Status);
+        Assert.Equal(["SKU-ONE", "SKU-TWO"], mapped.Lines.Select(line => line.ExternalKey));
+        Assert.Equal(("IMPORT_FAILED", false, false), (mapped.Lines[0].Status, mapped.Lines[0].Succeeded, mapped.Lines[0].Retryable));
+        Assert.Equal("Barkod başka bir üründe kayıtlı", mapped.Lines[0].ErrorCode);
+        Assert.True(mapped.Lines[1].Succeeded);
+
+        var shape = HepsiburadaJsonMapper.ProductImportStatusShape(live.RootElement);
+        Assert.StartsWith("alanlar: success,code,version,message,totalElements,totalPages,number,numberOfElements,first,last,data; satır: 2; ", shape, StringComparison.Ordinal);
+        Assert.EndsWith("satır alanları: itemOrderID,merchant,merchantSku,hbSku,barcode,productStatus(boş),productName,variantGroupId,categoryId,taskDetails,validationResults,rejectReasonsMessages(boş),importStatus,importMessages,matchedHbProductInfo(boş),videoStatus(boş)", shape, StringComparison.Ordinal);
+
+        // The same page with a line that has neither a product status nor a known importStatus is still unknown, never guessed.
+        using var unknown = JsonDocument.Parse(live.RootElement.GetRawText().Replace("\"FAILED\"", "\"SUCCESS\"", StringComparison.Ordinal));
+        Assert.Throws<JsonException>(() => HepsiburadaJsonMapper.ProductImportStatus(unknown.RootElement, "trace-live-shape-unknown"));
+    }
+
     [Fact]
     public void ProductImportStatus_ReadsDoneAndDescribesAnAnswerItCannotRead()
     {

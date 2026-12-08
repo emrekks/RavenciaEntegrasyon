@@ -665,8 +665,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var records = await db.MarketplaceFinanceTransactions.AsNoTracking()
             .Where(x => x.TenantId == tenantId && storeIds.Contains(x.ConnectionId) && sources.Contains(x.Source)
                 && ((x.OrderNumber != null && numbers.Contains(x.OrderNumber)) || (x.OrderNumber == null && x.ShipmentPackageId != null && packageNumbers.Contains(x.ShipmentPackageId))))
+            // A Pazarama movement no longer listed (PazaramaFinanceSyncJobHandler.NotListed) leaves its order's commission unknown.
             .Select(x => new ReportMarketplaceCommissions.Record(x.ConnectionId, x.Source, x.ExternalId, x.TransactionType, x.Category, x.OrderNumber, x.ShipmentPackageId,
-                x.Debt, x.Credit, x.CommissionAmount, x.CommissionRate))
+                x.Debt, x.Credit, x.Source == Jobs.Handlers.PazaramaFinanceSyncJobHandler.Source && x.TransactionSubType == Jobs.Handlers.PazaramaFinanceSyncJobHandler.NotListed ? null : x.CommissionAmount, x.CommissionRate))
             .ToListAsync(cancellationToken);
         var activeLines = lines.Where(line => line.OrderedQuantity - line.CancelledQuantity > 0).GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.Count());
         return ReportMarketplaceCommissions.ByOrder(
@@ -986,7 +987,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
 
         var periodSold = await KeptUnitsAsync(tenantId, allowed, new ReportPeriod(period.From, period.To, period.CurrentStart, period.CurrentEnd), timezone, cancellationToken);
         var recentSold = await KeptUnitsAsync(tenantId, allowed, new ReportPeriod(recent.From, recent.To, recent.CurrentStart, recent.CurrentEnd), timezone, cancellationToken);
-        var report = ReportStock.Build(variants, offers, allowed, filtered, periodSold, recentSold, period.From, period.To, today);
+        var report = ReportStock.Build(variants, offers, allowed, filtered, periodSold, recentSold, period.From, period.To, today, query.DeadByUnits);
 
         var imageProducts = report.TopCapital.Concat(report.Dead).Select(x => x.ProductId).Distinct().ToArray();
         var media = await (from item in db.ProductMedia.AsNoTracking()

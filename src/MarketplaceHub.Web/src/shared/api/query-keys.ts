@@ -143,6 +143,7 @@ export const queryKeys = {
   returnReasons: queryRoot('return-reasons', []),
   returnShipmentCompanies: queryRoot('return-shipment-companies', []),
   security: queryRoot('security', []),
+  securityPolicy: queryRoot('security-policy', []),
   sessions: queryRoot('sessions', []),
   settings: queryRoot('settings', []),
   shipmentCarriers: queryRoot('shipment-carriers', []),
@@ -151,6 +152,7 @@ export const queryKeys = {
   sizeChart: queryRoot('size-chart', []),
   syncPolicies: queryRoot('sync-policies', []),
   variantCodesTaken: queryRoot('variant-codes-taken', []),
+  writePermission: queryRoot('write-permission', []),
 } as const satisfies Record<string, QueryRoot>
 
 export type QueryKeyName = keyof typeof queryKeys

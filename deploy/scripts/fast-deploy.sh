@@ -27,11 +27,11 @@ sudo_cmd=(sudo -n)
 source "$script_dir/lib.sh"
 require_secret_files
 
-external_writes_enabled="$(read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED true)"
+external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 if [[ "$disable_external_writes" == true ]]; then external_writes_enabled=false; fi
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
 # Marketplace invoice delivery follows the per-connection external write switch; production.env can still force it off.
-invoice_marketplace_delivery_writes_enabled="$(read_env_or MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED true)"
+invoice_marketplace_delivery_writes_enabled="$(read_write_switch MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)"
 if [[ "$enable_invoice_marketplace_delivery" == true ]]; then invoice_marketplace_delivery_writes_enabled=true; fi
 if [[ "$disable_external_writes" == true ]]; then invoice_marketplace_delivery_writes_enabled=false; fi
 require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$invoice_marketplace_delivery_writes_enabled"
@@ -48,9 +48,12 @@ revision="${full_revision:0:12}"
 app_image="marketplacehub-app:manual-$revision"
 edge_image="marketplacehub-edge:manual-$revision"
 
-compose=("${sudo_cmd[@]}" env "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
+# migrate_connection_env is set by require_secret_files (lib.sh).
+# shellcheck disable=SC2154
+compose=("${sudo_cmd[@]}" env "${migrate_connection_env[@]}" "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
 # Validation must never inherit the production marketplace-write setting.
-validation_compose=("${sudo_cmd[@]}" env "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=false" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=false" docker compose --profile validation --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
+# shellcheck disable=SC2154
+validation_compose=("${sudo_cmd[@]}" env "${migrate_connection_env[@]}" "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=false" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=false" docker compose --profile validation --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
 
 # Resolve every production and one-shot profile before building or changing
 # containers. This catches missing variables, secret files, and invalid merged
@@ -111,13 +114,26 @@ deploy_decision="$(web_only_decision)"
 [[ "$deploy_decision" != web-only ]] || web_only=true
 echo "Release scope: $deploy_decision."
 
+# Builds share this host with PostgreSQL, the API and the worker (audit OPS-007). nice and ionice lower the priority of
+# the docker client only: dockerd runs the build steps, so the lever that really bounds them is the cgroup their RUN steps
+# start in. That one is the owner's opt-in and changes nothing until set: MARKETPLACEHUB_BUILD_CGROUP_PARENT in
+# production.env (docs/CI-CD-DEPLOY.md "Derleme önceliği") becomes docker build --cgroup-parent.
+build_cgroup_parent="$(read_env_or MARKETPLACEHUB_BUILD_CGROUP_PARENT '')"
+[[ -z "$build_cgroup_parent" || "$build_cgroup_parent" =~ ^[A-Za-z0-9_.:/@-]+$ ]] || { echo "MARKETPLACEHUB_BUILD_CGROUP_PARENT holds an invalid value." >&2; exit 1; }
+low_priority=()
+if command -v nice >/dev/null 2>&1; then low_priority+=(nice -n 10); fi
+if command -v ionice >/dev/null 2>&1; then low_priority+=(ionice -c 2 -n 7); fi
+cgroup_args=()
+[[ -z "$build_cgroup_parent" ]] || cgroup_args=(--cgroup-parent "$build_cgroup_parent")
+build_image() { sudo -n "${low_priority[@]}" docker build --pull=false "${cgroup_args[@]}" "$@"; }
+
 if [[ "$web_only" == true ]]; then
   # Same image, one more tag: api/worker containers are not touched.
   sudo -n docker tag "$previous_app_image" "$app_image"
 else
-  sudo -n docker build --pull=false -t "$app_image" -f Dockerfile .
+  build_image -t "$app_image" -f Dockerfile .
 fi
-sudo -n docker build --pull=false -t "$edge_image" -f deploy/caddy/Dockerfile.production .
+build_image -t "$edge_image" -f deploy/caddy/Dockerfile.production .
 
 if [[ -n "${DEPLOY_REVISION:-}" ]]; then
   # The Validate workflow already ran the same tests against this exact commit
@@ -348,11 +364,12 @@ release_kind=deploy
 record_release "$release_kind" "$full_revision" "$app_image" "$edge_image"
 record_last_success "$full_revision"
 
-# Keep this release and the one it replaced (N-1, for deploy/scripts/rollback.sh);
-# remove older manual-* tags. Docker refuses removal while a container still
+# Keep this release, the one it replaced (N-1, for deploy/scripts/rollback.sh) and the one before it (N-2: the last three
+# entries of releases.tsv, audit OPS-007); remove older manual-* tags. Docker refuses removal while a container still
 # references an image, so active containers stay recoverable.
 # The tags api/worker containers were created from are kept too (after a web-only release they still name them).
-prune_manual_images_except "$app_image" "$edge_image" "$previous_app_image" "$previous_edge_image" "$running_app_image" "$running_worker_image"
+mapfile -t recent_images < <(recent_release_images 3)
+prune_manual_images_except "$app_image" "$edge_image" "$previous_app_image" "$previous_edge_image" "$running_app_image" "$running_worker_image" "${recent_images[@]}"
 if [[ "$previous_app_image" == marketplacehub-app:manual-* && "$previous_app_image" != "$app_image" ]]; then
   echo "Rollback target kept: $previous_app_image / $previous_edge_image (deploy/scripts/rollback.sh ${previous_app_image##*:manual-})"
 fi

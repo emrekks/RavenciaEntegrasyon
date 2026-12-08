@@ -537,6 +537,22 @@ export const catalog = [
   ['^/connections/([^/]+)/attribute-defaults$', attributeDefaults],
   ['^/connections/([^/]+)/instant-notifications$', instantNotifications],
   ['^/connections/([^/]+)/sync-policies$', syncPolicies],
+  // Yazma Durumu (ARC-012): what the live connections said on 8 Dec 2026, with one closed line of two reasons.
+  ['^/connections/([^/]+)/write-permission$', ({ url }) => ({
+    connectionId: url.pathname.split('/').at(-2), platformCode: 'TRENDYOL', evaluatedAt: '2026-10-20T06:30:00Z',
+    note: 'Satırlar bağlantı düzeyindeki kapıları gösterir. Ürün ve sipariş bazındaki koşullar (etkin teklif, eşleşme, geçerli fiyat, hazır fatura belgesi, paketin durumu) gönderim anında ayrıca denetlenir.',
+    lines: [
+      { key: 'price-stock-change', label: 'Fiyat ve Stok · Anlık Gönderim', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'ORDER_READ_FRESHNESS', message: 'Değişiklikten sonra başlayan sipariş okuması bitene kadar (en çok 10 dk) beklenir; araya düşen sipariş önce stoktan düşülür.' }], delaySeconds: 0 },
+      { key: 'price-stock-catch-up', label: 'Fiyat ve Stok · Bekleyen Gönderim Taraması', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'PUSH_IN_FLIGHT', message: 'Bağlantının önceki otomatik gönderimi sürüyorsa tarama bir sonraki tura kalır.' }], delaySeconds: 0 },
+      { key: 'price-stock-hourly', label: 'Fiyat ve Stok · Saatlik Kontrol', state: 'CLOSED', reasons: [{ code: 'HOURLY_CYCLE_SHADOW', message: 'Saatlik tur Gölge yönteminde: yalnız ölçer, pazaryerine göndermez.' }, { code: 'FULL_RECONCILE_RUN_PAUSED', message: 'Durdurulmuş Kontrol Var: duraklatılmış stok ve fiyat kontrolü Devam Et ya da İptal ile kapanmadan yeni tur başlamaz.' }], sendTimeChecks: [], delaySeconds: 0 },
+      { key: 'price-stock-nightly', label: 'Fiyat ve Stok · Gece Kontrolü', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'RUN_IN_PROGRESS', message: 'Bağlantının başka bir kontrol turu sürüyorsa bu tur atlanır.' }], delaySeconds: 0 },
+      { key: 'price-stock-manual', label: 'Fiyat ve Stok · Platformlarda Güncelle', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 },
+      { key: 'publication', label: 'Ürün Yayını', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 },
+      { key: 'invoice-link', label: 'Fatura Linki', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 },
+      { key: 'shipment', label: 'Kargo İşlemleri', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 },
+      { key: 'return', label: 'İade Kararları', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 }
+    ]
+  })],
   ['^/connections/([^/]+)/n11-shipment-templates$', ['Standart Kargo', 'Ücretsiz Kargo 500 TL Üzeri']],
 
   // Jobs

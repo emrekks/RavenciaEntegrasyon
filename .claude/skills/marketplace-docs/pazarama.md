@@ -91,6 +91,18 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   return's own day: 3 Dec 2026 paid 331.42 = 556.08 − 224.66 (one of two returns, transacted 6 Nov; the other, 20 Nov,
   not yet). The Hakediş places each such debt on the first payout day at least 14 days after the return
   (`PayoutBuilder.WithPazaramaCargoDebts`; the data only bounds the lag to 14-27 days).
+- A sale and its refund share one `trxCode` (live 23 Nov-7 Dec 2026: orders 674544454 and 739518832 listed "Satış"
+  +725 and "İade" −725 under one code; the docs say nothing on uniqueness, `pazarama-api-son.md:3666-3716`). Until
+  7 Dec 2026 the refund was written over the sale (both under the bare code) and the sale's allowance (~493.41 each)
+  was lost from the Hakediş. Since then a refund (negative `amount`) is stored as `{code}:RETURN`, the sale keeps the
+  bare code (`PazaramaFinanceSyncJobHandler.Key`, B14A-01); the next read of an order restores an overwritten sale.
+  Two or more movements of one kind under one code (partial refunds, instalments; `installmentNumber` is sent) get
+  `{single}:{trxId}` when `trxId` differs from the code, else `{single}:{yyyyMMdd Istanbul}-{installment}` (`#2`… for
+  identical ones); the row stored under the single key is renamed into the group, not doubled (`Keys`). The stored rows
+  of an order follow its latest answer both ways: a row stored under another key of the same code and kind is renamed
+  (`Adoptable`, closest day and amount); a row the answer no longer lists is marked `TransactionSubType` NOT_LISTED,
+  kept but out of every Hakediş total and the order's commission, and named in PAZARAMA_FINANCE_MOVEMENT_NOT_LISTED
+  until listed again. An answer with no movement at all for the order changes nothing.
 
 ## Time
 Turkey time without offset; finance dates sent in Turkey time with milliseconds.

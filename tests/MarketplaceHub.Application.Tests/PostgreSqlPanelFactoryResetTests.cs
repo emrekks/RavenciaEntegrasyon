@@ -73,8 +73,10 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 var entry = PanelFactoryResetInventory.Find(table)!;
                 long expected = entry.Action switch
                 {
-                    // The running reset with its attempt, its one audit row and the event that tells the panels.
-                    PanelResetAction.Delete => table is "integration.jobs" or "integration.job_attempts" or "ops.audit_logs" or "integration.outbox_events" ? 1 : 0,
+                    // The running reset with its attempt and the event that tells the panels.
+                    PanelResetAction.Delete => table is "integration.jobs" or "integration.job_attempts" or "integration.outbox_events" ? 1 : 0,
+                    // SEC-002: the audit log stays whole and gains the request's row and the run's row.
+                    _ when table is "ops.audit_logs" => aBefore[table] + 2,
                     // The revoked credential and the deleted connection with its sync policy went (Eski Bağlantı Kayıtları).
                     _ when table is "iam.tenant_settings" or "integration.platform_credentials" or "integration.platform_connections" or "integration.connection_sync_policies" => aBefore[table] - 1,
                     _ => aBefore[table]
@@ -88,7 +90,13 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             await using var verification = fixture.CreateContext();
             Assert.Equal(PanelJobTypes.FactoryReset, (await verification.IntegrationJobs.SingleAsync(x => x.TenantId == a.Tenant.Id)).JobType);
             Assert.Equal(100, (await verification.IntegrationJobs.SingleAsync(x => x.Id == jobId)).ProgressPercent);
-            Assert.Equal("PANEL_FACTORY_RESET", (await verification.AuditLogs.SingleAsync(x => x.TenantId == a.Tenant.Id)).Action);
+            // SEC-002: the earlier trail stays; who asked for what and what the run removed, category by category, are added.
+            var trail = await verification.AuditLogs.Where(x => x.TenantId == a.Tenant.Id).OrderBy(x => x.Id).ToListAsync();
+            Assert.Equal(["PRODUCT_UPDATED", "PANEL_RESET_REQUESTED", "PANEL_FACTORY_RESET"], trail.Select(x => x.Action));
+            Assert.Equal(string.Join(',', PanelFactoryResetInventory.Groups.Select(x => x.Key)), trail[1].Reason);
+            Assert.Equal(jobId.ToString("D"), trail[1].CorrelationId);
+            Assert.Contains(";by=INVOICES:", trail[2].Reason, StringComparison.Ordinal);
+            Assert.Contains(",LOGS:", trail[2].Reason, StringComparison.Ordinal);
             // The test database holds many tenants: an unknown account's sign-in record is no one tenant's and stays.
             Assert.True(await verification.AuditLogs.AnyAsync(x => x.TenantId == null && x.CorrelationId == $"pf-anon-{a.Tenant.Id:N}"));
             // Right after the reset nothing is left to count: its own job, attempt, audit row and events, and the rebuilt
@@ -96,7 +104,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             await using (var countDb = fixture.CreateContext())
             {
                 var after = (await NewPanelService(countDb).GetAsync(a.Tenant.Id, CancellationToken.None)).Value!;
-                Assert.All(after.Groups.Where(x => x.Key != "LOGS"), x => Assert.True(x.Count == 0, $"{x.Key}: {x.Count}"));
+                Assert.All(after.Groups, x => Assert.True(x.Count == 0, $"{x.Key}: {x.Count}"));
             }
             Assert.All(await verification.FileAssets.Where(x => x.TenantId == a.Tenant.Id).ToListAsync(), x => Assert.Equal(PanelFactoryResetService.FileDropStatus, x.Status));
             Assert.Equal("ACTIVE", (await verification.FileAssets.SingleAsync(x => x.Id == b.ManualPdf.Id)).Status);
@@ -151,7 +159,10 @@ public sealed partial class PostgreSqlConnectionFullResetTests
             Assert.True(await CountAsync("billing.invoices", a.Tenant.Id) > 0);
             await using var verification = fixture.CreateContext();
             Assert.All(await verification.OrderLines.Where(x => x.TenantId == a.Tenant.Id).ToListAsync(), line => Assert.Null(line.VariantId));
-            Assert.Equal("PANEL_DATA_RESET", (await verification.AuditLogs.OrderByDescending(x => x.Id).FirstAsync(x => x.TenantId == a.Tenant.Id)).Action);
+            var last = await verification.AuditLogs.OrderByDescending(x => x.Id).FirstAsync(x => x.TenantId == a.Tenant.Id);
+            Assert.Equal("PANEL_DATA_RESET", last.Action);
+            Assert.StartsWith("PRODUCTS,STOCK;removed=", last.Reason, StringComparison.Ordinal);
+            Assert.Contains(";by=STOCK:", last.Reason, StringComparison.Ordinal);
         }
         finally
         {

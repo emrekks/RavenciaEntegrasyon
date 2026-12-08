@@ -67,7 +67,7 @@ fi
 
 image_exists() { "${sudo_cmd[@]}" docker image inspect "$1" >/dev/null 2>&1; }
 if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
-  [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the previous release is kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
+  [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the last three releases are kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
   build_root="$(mktemp -d)"
   trap 'rm -rf -- "$build_root"' EXIT
   # Build from an exported tree so the checkout (and the CI fast-forward path) stays untouched.
@@ -76,14 +76,16 @@ if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
   "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
 fi
 
-external_writes_enabled="$(read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED true)"
+external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
-invoice_marketplace_delivery_writes_enabled="$(read_env_or MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED true)"
+invoice_marketplace_delivery_writes_enabled="$(read_write_switch MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$invoice_marketplace_delivery_writes_enabled"
 
 # The current compose files are used on purpose: secrets, networks and volumes
 # must stay those of the running stack; only the images change.
-compose=("${sudo_cmd[@]}" env "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
+# migrate_connection_env is set by require_secret_files (lib.sh).
+# shellcheck disable=SC2154
+compose=("${sudo_cmd[@]}" env "${migrate_connection_env[@]}" "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
 "${compose[@]}" config --quiet
 
 if [[ "$skip_backup" == false ]]; then

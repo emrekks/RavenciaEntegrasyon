@@ -11,6 +11,7 @@ import { applyVariantStockSets, bulkEditSummary, isStaleStockError, parseStockIn
 import { parseTrEntry, parseTrMeasure, trEntryHelp } from '../../../shared/tr-number'
 import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, formatPriceField, initialCustomChannels, priceFieldText, panelFollowChoiceVariantIds, channelFollowMix, offerFollowsPanel, panelFollowerWrites, quickEditOfferPrices, quickInlinePrices, quickPriceBody, quickPriceColumns, quickPriceTarget, rebasedPriceDraft, unreadablePriceMessage, type QuickPriceColumn } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
+import { useIsReadOnlyRole } from '../../elevated-role'
 import { priceJumps } from '../price-jump'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
@@ -108,6 +109,8 @@ function quickEditLayout(products: Product[]) {
   return { variants, sortedVariants, itemById, matrix, matrixColors, labelById }
 }
 export function ProductQuickEditModal({ products: savedProducts = [], connections = [], mode = 'stock', onChanged = noChange, onClose, onResult, draft }: { products?: Product[]; connections?: MarketplaceConnection[]; mode?: QuickEditMode; onChanged?: () => Promise<unknown>; onClose: () => void; onResult?: (title: string, message: string, kind: 'success' | 'error' | 'info', context?: NotificationContext) => void; draft?: QuickEditDraft }) {
+  // READONLY is not given the unit cost by the server (CostVisibility): the editor rows' Maliyet value is not offered.
+  const costHidden = useIsReadOnlyRole()
   // Opened from the editor, the rows are read once: what is typed here stays here until it is applied.
   const [draftProducts] = useState(() => draft ? [draftProduct(draft)] : null)
   const products = draftProducts ?? savedProducts
@@ -177,7 +180,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // (draft) edit Stok, Maliyet, Liste and Satış. Drafts of the tabs not shown are kept.
   type ValueTab = { id: string; label: string; kind: 'stock' | 'price' | 'draft' | 'draftChannel'; columnId?: string; field: 'stock' | 'sale' | 'list' | 'costPrice' | 'listPrice' | 'salePrice' }
   const valueTabs: ValueTab[] = draft
-    ? [{ id: 'stock', label: 'Stok', kind: 'draft', field: 'stock' }, { id: 'costPrice', label: 'Maliyet', kind: 'draft', field: 'costPrice' }, { id: 'listPrice', label: 'Liste Fiyatı', kind: 'draft', field: 'listPrice' }, { id: 'salePrice', label: 'Satış Fiyatı', kind: 'draft', field: 'salePrice' },
+    ? [{ id: 'stock', label: 'Stok', kind: 'draft', field: 'stock' }, ...(costHidden ? [] : [{ id: 'costPrice', label: 'Maliyet', kind: 'draft', field: 'costPrice' } as ValueTab]), { id: 'listPrice', label: 'Liste Fiyatı', kind: 'draft', field: 'listPrice' }, { id: 'salePrice', label: 'Satış Fiyatı', kind: 'draft', field: 'salePrice' },
       ...draftChannels.flatMap((channel): ValueTab[] => channel.takesListPrice
         ? [{ id: `${channel.connectionId}:sale`, label: `${channel.name} Satış Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'sale' }, { id: `${channel.connectionId}:list`, label: `${channel.name} Liste Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'list' }]
         : [{ id: `${channel.connectionId}:sale`, label: `${channel.name} Fiyatı`, kind: 'draftChannel', columnId: channel.connectionId, field: 'sale' }])]

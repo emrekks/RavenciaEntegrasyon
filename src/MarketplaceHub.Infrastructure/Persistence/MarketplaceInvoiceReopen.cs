@@ -26,7 +26,10 @@ public static class MarketplaceInvoiceReopen
             if (!MarketplaceInvoiceReopenPolicy.AppliesTo(platformCode)) continue;
             var states = await (from state in db.MarketplaceDeliveryStates
                                 join invoice in db.Invoices on new { state.TenantId, Id = state.InvoiceId } equals new { invoice.TenantId, invoice.Id }
-                                where state.TenantId == tenantId && state.PackageId == package.Id && invoice.Status == InvoiceStatus.Cancelled
+                                // B14A-05: an invoice the provider refused and the owner replaced (no valid document) is set
+                                // aside like a cancelled one.
+                                where state.TenantId == tenantId && state.PackageId == package.Id
+                                    && (invoice.Status == InvoiceStatus.Cancelled || invoice.Status == InvoiceStatus.Rejected && invoice.SequencePurpose == "REPLACED")
                                     && (state.Status == MarketplaceInvoiceLinkRevocationPolicy.Required || state.Status == MarketplaceInvoiceLinkRevocationPolicy.Started
                                         || state.Status == MarketplaceInvoiceLinkRevocationPolicy.Unknown)
                                 select state).ToListAsync(cancellationToken);

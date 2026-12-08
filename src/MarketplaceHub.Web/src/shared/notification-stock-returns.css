@@ -1,0 +1,13 @@
+/* A cancellation's products in the Ayrıntı box (310 px wide in the bell, a phone sheet too): one line each, the name cut
+   with an ellipsis, never wider than the box. The note under a line is a classed span, not a <small>: the unlayered
+   `small, .small { font-size: 14px }` of design-system.css would beat a layered rule on an element selector. */
+@layer features {
+  .rv-stock-returns { display: grid; gap: 3px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  .rv-stock-returns-order { margin-top: 2px; color: var(--rv-color-subtle); font-size: 12px; }
+  .rv-stock-returns-order:first-child { margin-top: 0; }
+  .rv-stock-returns-line { display: grid; min-width: 0; }
+  .rv-stock-returns-main { display: flex; gap: 4px; min-width: 0; white-space: nowrap; }
+  .rv-stock-returns-main > b { flex: none; font-weight: 600; }
+  .rv-stock-returns-main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .rv-stock-returns-note { display: block; overflow: hidden; color: var(--rv-color-subtle); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; }
+}

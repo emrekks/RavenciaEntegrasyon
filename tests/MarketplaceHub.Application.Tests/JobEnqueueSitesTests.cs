@@ -26,7 +26,8 @@ public sealed partial class JobEnqueueSitesTests
     [Fact]
     public void EachSitesAutoFillVerdictMatchesThePriorityPolicy()
     {
-        Assert.Equal(53, JobEnqueueSites.All.Count);
+        // 54 since the B14A-05 watch read of a replaced refused invoice (InvoicingJobProcessor.QueueRejectedReplacementWatch).
+        Assert.Equal(54, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),
                 $"{site.Location}: today {site.PriorityToday}, policy {JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)}, table says identical={site.AutoFillIdentical}");

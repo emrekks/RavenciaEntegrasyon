@@ -43,8 +43,14 @@ export const reviewReasonTable: Record<string, { status: string; reason: string 
 }
 export const reviewReasonLabels: Record<string, string> = Object.fromEntries(Object.entries(reviewReasonTable).map(([key, row]) => [key, row.reason]))
 
-/** Why a row is in İncelenecekler, in the words of its "Fatura Durumu" option. */
-export function reviewReasonLabel(reason: string | null | undefined) {
+// E-Faturam 105 (InvoiceProblemNoticePolicy.BuyerRejectedCode): a "creation-refused" row whose invoice WAS issued and the
+// buyer rejected; its bell notice is headed "Fatura Alıcı Tarafından Reddedildi" (BuyerRejectedTitle), never "Hiçbir Fatura Kesilmedi".
+export const buyerRejectedCode = 'REMOTE_STATUS_105'
+export const buyerRejectedReason = 'Kesildi, Alıcı Reddetti'
+
+/** Why a row is in İncelenecekler, in the words of its "Fatura Durumu" option; with the row's code, a buyer-rejected one says so. */
+export function reviewReasonLabel(reason: string | null | undefined, code?: string | null) {
+  if (reason === 'creation-refused' && code === buyerRejectedCode) return buyerRejectedReason
   return reviewReasonLabels[reason ?? ''] ?? 'Bakmanız Gereken Bir Durum Var'
 }
 

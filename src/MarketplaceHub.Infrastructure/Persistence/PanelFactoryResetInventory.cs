@@ -46,7 +46,9 @@ public static class PanelFactoryResetInventory
     public static readonly PanelResetGroup References = new(13, "REFERENCES", "Pazaryeri Referans Listeleri", "Pazaryerlerinden indirilen kategori, özellik ve marka listeleri.", MarketplaceSection, "Pazaryeri referans listeleri siliniyor", []);
     public static readonly PanelResetGroup Promotions = new(14, "PROMOTIONS", "Promosyon, Komisyon ve Reklam Dosyaları", "Yüklenen komisyon tarifeleri, promosyon teklif dosyaları ve reklam raporları.", MarketplaceSection, "Promosyon, komisyon ve reklam dosyaları siliniyor", []);
     public static readonly PanelResetGroup Jobs = new(15, "JOBS", "İşlem Takibi", "Bütün işler ve denemeleri (çalışan sıfırlama hariç), eşitleme imleçleri, mutabakat ve dış işlem kayıtları, iç değişiklik olayları; eşitleme baştan başlar.", SystemSection, "İşler ve eşitleme kayıtları siliniyor", []);
-    public static readonly PanelResetGroup Logs = new(16, "LOGS", "Loglar", "İşlem ve denetim logu (hesaba bağlanamamış giriş denemeleri dahil), API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu, fiyat/stok gönderim logu ve gelen webhook kayıtları.", SystemSection, "Loglar siliniyor", []);
+    // SEC-002 (audit 6 Dec 2026): the audit log (ops.audit_logs: who did what and when) is not in this category and no
+    // reset deletes it (docs/SAKLAMA-SURELERI.md); the category is the owner's alone (OwnerOnlyGroups).
+    public static readonly PanelResetGroup Logs = new(16, "LOGS", "Loglar", "API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu ve gelen webhook kayıtları. Denetim kaydı (kim, ne zaman, ne yaptı) silinmez. Yalnız hesap sahibi silebilir.", SystemSection, "Loglar siliniyor", []);
     public static readonly PanelResetGroup Notifications = new(17, "NOTIFICATIONS", "Bildirimler", "Sorun bildirimleri ve alarmlar, bildirim merkezi ve bu tarayıcıdaki bildirim geçmişi.", SystemSection, "Bildirimler siliniyor", []);
     public static readonly PanelResetGroup Dashboard = new(18, "DASHBOARD", "Raporlar ve Özet Tabloları", "Pano özeti, günlük ciro, düşük stok ve eşitleme durumu tabloları; yeniden hesaplanır.", SystemSection, "Rapor ve özet tabloları siliniyor", []);
 
@@ -64,6 +66,12 @@ public static class PanelFactoryResetInventory
         [WaitStep, .. chosen.OrderBy(x => x.Rank).Select(x => x.Step), FilesStep, DoneStep];
 
     public static readonly IReadOnlyList<string> Steps = StepsFor(Groups);
+
+    // The categories only the owner may empty: the logs hold the trail of who changed prices and stock and what was sent
+    // (SEC-002). A choice holding one of them (Paneli Tamamen Sıfırla holds every category) is the owner's.
+    public static readonly IReadOnlyList<PanelResetGroup> OwnerOnlyGroups = [Logs];
+
+    public static bool NeedsOwner(IEnumerable<PanelResetGroup> chosen) => chosen.Any(OwnerOnlyGroups.Contains);
 
     // The chosen categories with the ones they require; null for unknown keys.
     public static IReadOnlyList<PanelResetGroup>? Close(IEnumerable<string> keys)
@@ -87,6 +95,7 @@ public static class PanelFactoryResetInventory
         "Hesap, kullanıcılar ve bu oturum",
         "Entegrasyon bağlantıları ve giriş bilgileri",
         "Sistem ayarları",
+        "Denetim kaydı (kim, ne zaman, ne yaptı)",
     ];
 
     private static PanelResetTable D(string name, PanelResetGroup group, string note = "") => new(name, PanelResetAction.Delete, group, note);
@@ -176,12 +185,13 @@ public static class PanelFactoryResetInventory
         K("integration.rate_limit_bucket_connections", "hangi bağlantının hangi kota kovasını kullandığı (Pazaryeri Kotası kartı); kiracı sütunu yok, kendi saklama süresiyle silinir"),
 
         // logs
-        D("ops.audit_logs", Logs, "işlem/etkinlik logu; tam sıfırlamanın tek satırı sonra yazılır"), D("ops.ai_usage_logs", Logs), D("ops.api_idempotency_records", Logs, "API istek kayıtları"),
+        K("ops.audit_logs", "denetim kaydı: hiçbir sıfırlama silmez (SEC-002, docs/SAKLAMA-SURELERI.md); her sıfırlama buraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır"), D("ops.ai_usage_logs", Logs), D("ops.api_idempotency_records", Logs, "API istek kayıtları"),
         D("catalog.product_change_entries", Logs, "ürün etkinlik logu"), D("integration.price_stock_send_log", Logs, "fiyat/stok gönderim logu"),
         D("integration.inbox_messages", Logs, "gelen webhook kayıtları"),
 
         // notifications
         D("ops.operational_issues", Notifications, "sorun bildirimleri / alarmlar"),
+        D("ops.panel_notification_user_states", Notifications, "ortak bildirimlerde kişi başına okundu / kapatıldı işaretleri"),
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 
         // dashboard

@@ -49,6 +49,8 @@ public static class InvoiceReviewReasonTexts
             $"faturayı ve nedenini kontrol edin; gerekeni yaptıysanız {Mark}'yi seçin. Yeni fatura kesilmez.",
         State.AdjustmentRequired =>
             $"E-Faturam portalında faturayı iptal edin ya da iade belgesini düzenleyin, ardından {Mark}'yi seçin.",
+        State.CreationRefused when lastErrorCode == InvoiceProblemNoticePolicy.BuyerRejectedCode =>
+            char.ToLower(InvoiceProblemNoticePolicy.BuyerRejectedNext[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + InvoiceProblemNoticePolicy.BuyerRejectedNext[1..],
         _ =>
             "nedenini düzeltin, ardından İşlemler menüsünden faturayı yeniden deneyin."
     };

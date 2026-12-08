@@ -13,8 +13,9 @@ public static class PanelJobTypes
 // ones with what they require (confirmed with Verileri sil, or PANELİ SIFIRLA).
 public sealed record PanelFactoryResetCommand(string? Confirmation, IReadOnlyList<string>? Categories = null, string? Password = null, string? Code = null, string? RecoveryCode = null);
 
-// One category: what goes, where the page lists it, and how many records of it the tenant has now.
-public sealed record PanelFactoryResetGroupView(string Key, string Label, string Description, string Section, IReadOnlyList<string> Requires, long Count);
+// One category: what goes, where the page lists it, how many records of it the tenant has now, and whether only the
+// owner may empty it (Loglar, SEC-002; a choice holding it, Paneli Tamamen Sıfırla included, is refused to others with 403).
+public sealed record PanelFactoryResetGroupView(string Key, string Label, string Description, string Section, IReadOnlyList<string> Requires, long Count, bool OwnerOnly = false);
 
 public sealed record PanelFactoryResetJobView(Guid JobId, string Status, bool Full, IReadOnlyList<string> Categories, IReadOnlyList<string> Steps, int Step, string? ProgressLabel, int? ProgressPercent, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceStatusLabel, invoiceStatusTone, statusLabel } from './status-labels'
+import { buyerRejectedInvoiceStatus, invoiceStatusLabel, invoiceStatusTone, statusLabel } from './status-labels'
 
 describe('raw lower-case status words', () => {
   it('find their key with plain upper casing (an "i" is not turned into "İ") and name no marketplace', () => {
@@ -36,6 +36,9 @@ describe('invoice status labels', () => {
     expect(invoiceStatusLabel('FATURA_KESILDI')).toBe('Faturası Mevcut')
     expect(invoiceStatusTone('FATURA_PLATFORMA_AKTARILMADI')).toBe('danger')
     expect(invoiceStatusTone('FATURA_REDDEDILDI')).toBe('danger')
+    // E-Faturam 105 (display only): issued, rejected by the buyer.
+    expect(invoiceStatusLabel(buyerRejectedInvoiceStatus)).toBe('Alıcı Reddetti')
+    expect(invoiceStatusTone(buyerRejectedInvoiceStatus)).toBe('danger')
     expect(invoiceStatusTone('FATURA_ISLENIYOR')).toBe('info')
   })
 

@@ -14,7 +14,12 @@ set -Eeuo pipefail
 #      Docker Compose (docker-compose-plugin) is always left on hold: deploys depend on it.
 #   4. reboots only when /var/run/reboot-required exists. Restart policies bring the
 #      stack back; healthwatch skips the first 10 minutes after boot.
+#   5. reports the result to the operator on success too (send-alert.sh, audit OPS-018): a month without that message
+#      means the window did not run (the timer is not Persistent). A failure is reported by the unit's OnFailure=.
+# Test hooks: RAVENCIA_MAINTENANCE_SKIP_ROOT_CHECK=test, RAVENCIA_REBOOT_REQUIRED_FILE.
 
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+reboot_file="${RAVENCIA_REBOOT_REQUIRED_FILE:-/var/run/reboot-required}"
 lock_file="${RAVENCIA_DEPLOY_LOCK:-/home/ubuntu/deploy-logs/.lock}"
 lock_wait="${RAVENCIA_MAINTENANCE_LOCK_WAIT_SECONDS:-3600}"
 docker_policy="${RAVENCIA_MAINTENANCE_DOCKER:-hold}"
@@ -24,7 +29,10 @@ held_packages=("${engine_packages[@]}" docker-compose-plugin)
 
 [[ "$docker_policy" == hold || "$docker_policy" == allow ]] || { echo "RAVENCIA_MAINTENANCE_DOCKER must be hold or allow." >&2; exit 2; }
 [[ "$reboot_policy" == auto || "$reboot_policy" == never ]] || { echo "RAVENCIA_MAINTENANCE_REBOOT must be auto or never." >&2; exit 2; }
-(( EUID == 0 )) || { echo "Run as root (ravencia-maintenance.service)." >&2; exit 1; }
+(( EUID == 0 )) || [[ "${RAVENCIA_MAINTENANCE_SKIP_ROOT_CHECK:-}" == test ]] || { echo "Run as root (ravencia-maintenance.service)." >&2; exit 1; }
+
+# One line to the operator; a report that cannot be sent never fails the maintenance.
+report() { "$script_dir/send-alert.sh" "$1" || echo "Maintenance report could not be sent." >&2; }
 
 export DEBIAN_FRONTEND=noninteractive
 # needrestart lists outdated services instead of restarting them (Docker among them);
@@ -53,18 +61,26 @@ apt-mark hold "${held_packages[@]}" >/dev/null
 (( status == 0 )) || { echo "apt-get full-upgrade failed with exit code $status." >&2; exit "$status"; }
 "${apt_get[@]}" autoremove --purge
 
-dpkg-query -W -f '${Package} ${Version}\n' "${held_packages[@]}" linux-image-virtual 2>/dev/null || true
+versions="$(dpkg-query -W -f '${Package} ${Version}\n' "${held_packages[@]}" linux-image-virtual 2>/dev/null || true)"
+printf '%s\n' "$versions"
+# The package list of the report: the kernel image and Docker Engine, as one line. The awk program is single-quoted on
+# purpose: its $-fields belong to awk, not to the shell.
+# shellcheck disable=SC2016
+summary="$(printf '%s\n' "$versions" | awk '$1 == "linux-image-virtual" || $1 == "docker-ce" { printf "%s%s %s", sep, $1, $2; sep = ", " }')"
 
-if [[ -e /var/run/reboot-required ]]; then
-  echo "Reboot required by: $(tr '\n' ' ' < /var/run/reboot-required.pkgs 2>/dev/null || echo unknown)"
+if [[ -e "$reboot_file" ]]; then
+  echo "Reboot required by: $(tr '\n' ' ' < "$reboot_file.pkgs" 2>/dev/null || echo unknown)"
   if [[ "$reboot_policy" == never ]]; then
     echo "RAVENCIA_MAINTENANCE_REBOOT=never: not rebooting."
+    report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). A reboot is required but RAVENCIA_MAINTENANCE_REBOOT=never, so the host was not restarted."
     exit 0
   fi
+  report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). Rebooting now; the stack comes back by itself and healthwatch skips the first 10 minutes."
   # Release the deploy lock first: ravencia-deploy-guard.service waits for it at shutdown.
   exec 9<&-
   echo "Rebooting now."
   systemctl reboot --no-block
 else
   echo "No reboot required."
+  report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). No reboot was required."
 fi

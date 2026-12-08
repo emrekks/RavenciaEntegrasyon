@@ -2,7 +2,8 @@
 
 Bir deploy sonrası panel bozulduğunda ne yapılacağı. Komutlar sunucuda, `~/RavenciaEntegrasyon`
 kökünden çalıştırılır. Genel deploy akışı: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md). Güvenlik olayı
-(sızıntı, yetkisiz erişim) şüphesinde önce [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md).
+(sızıntı, yetkisiz erişim) şüphesinde önce [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md). **Sunucunun kendisi kayıpsa** (disk,
+VPS, hesap) bu belge yetmez: [RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) yeni makineye sıfırdan kurulumu uçtan uca anlatır.
 
 ## 0. Önce karar: yalnız kod mu, veritabanı da mı?
 
@@ -47,9 +48,10 @@ Betik:
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
-3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda yalnızca son sürüm ve bir
-   öncekisi tutulur; daha eskisi için `--build` (o commit'in `git archive` çıktısından derler,
-   checkout'a dokunmaz; 2 vCPU'da ~10 dk).
+3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
+   imajı tutulur (çalışan, bir önceki ve ondan önceki; `fast-deploy.sh`, `lib.sh` `recent_release_images`, denetim
+   OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
+   ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
 5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`).
 6. Readiness, Worker sağlığı ve ön yüzü doğrular; `releases.tsv`'ye `rollback` satırı yazar,
@@ -292,11 +294,13 @@ doğrulanmış seti aynı açık anahtarla şifreleyip rclone ile Google Drive'a
 ## 6. Aylık tatbikat
 
 `ravencia-restore-drill.timer` her ayın ilk Pazar'ı 22:00 TR'de en yeni seti izole konteynerlere geri
-yükler; başarısızlıkta alarm gelir. Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`.
-Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
-**Sahibin kontrol listesi:** 3 Kasım 2026 Hostinger taşınmasından beri tatbikat hiç çalışmadı (zamanlayıcının ilk
-çalışması 6 Aralık 2026); sessiz bir saatte bir kez elle başlatın (`sudo systemctl start ravencia-restore-drill.service`)
-ve `journalctl -u ravencia-restore-drill -n 50`'de sonucun başarılı olduğunu görün.
+yükler; başarısızlıkta alarm gelir, **başarıda da** alarm kanallarına (panelin e-postası ve/veya webhook) tek satırlık
+rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off-site record check passed: …`,
+`monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır.
+Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
+Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
+Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
+(`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
 
 **Drive kopyası (zamanlı kısım, anahtarsız):** aynı tatbikat sonunda `deploy/backup/offsite-drill.sh record` çalışır.
 Sunucuda ne Google yetkisi (yenileme belirteci veritabanında şifreli, yalnız uygulama kullanır) ne de age **özel** anahtarı
@@ -333,8 +337,16 @@ adımı yeni kopyayla tekrarlayın; yine başarısızsa age açık anahtarının
 
 ## 7. Uygulama veritabanı rolleri (sahibin adımı, VERITABANI-DAGITIM-1)
 
-**Durum (15 Kasım 2026):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
+**Durum (6 Aralık 2026, denetim SEC-001):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
 (`rolsuper = t`, canlıda doğrulandı). Bir SQL enjeksiyonu `COPY ... TO PROGRAM` ile konteynerde komut çalıştırabilir.
+API ve Worker açılışta süper kullanıcıyla bağlandıklarını logda uyarır (`Database role check: ... SUPERUSER`;
+`/prod-logs logs api --since 2h --grep "Database role check"`). Repo tarafı hazır: Compose migrate'e ayrı bir sır
+(`migrate_db_connection`) verir; `deploy/secrets/migrate_db_connection.txt` yoksa bu sır `app_db_connection.txt`'nin
+kendisidir, yani sahibin adımına kadar canlıda hiçbir şey değişmez. Geçiş yalnız sunucudaki dosyalarla olur.
+Uygulama rolünün yetkisi yeter: API/Worker çalışma anında yalnız satır okuyup yazar (DML), `TRUNCATE` ve
+`CREATE TEMP TABLE` yalnız kendi geçici tablolarında, danışma kilitleri (`pg_advisory_*`), `LISTEN`, `SET LOCAL`,
+`FOR UPDATE` (UPDATE yetkisi verilir), `pg_stat_user_tables` ve `information_schema`/`pg_constraint` okuması
+(fabrika sıfırlamasının planı) her role açıktır; fabrika sıfırlaması `DELETE` ile siler. DDL yalnız migrate'te.
 Hedef: migrate `marketplacehub_owner`, API/Worker `marketplacehub_app` (ikisi de süper değil); `marketplacehub` yalnız
 yedek, healthwatch ve salt-okunur rol betiği için kalır. Deploy bunu **yapmaz**; adımlar sessiz bir saatte, deploy
 kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'unun kökünde (`git pull` ile `main`'de)
@@ -356,38 +368,34 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    dizi/fonksiyon sahipliği `marketplacehub_owner`'a, satır yetkileri `marketplacehub_app`'e, sonraki migration'lar
    için varsayılan yetkiler. Her tablo için kısa ACCESS EXCLUSIVE kilit alır (birkaç saniye API yazmaları bekler);
    `lock_timeout 5s` dolarsa hiçbir şey değişmez, tekrar çalıştırın. `deploy/secrets/migrate_db_connection.txt` ve
-   `deploy/secrets/app_db_connection.app-role.txt` (root:1654 0640) yazılır. Bu adımdan sonra da her şey eskisi gibi
-   `marketplacehub` ile çalışır (o rol süper olduğundan sahiplik değişimi onu etkilemez). Bu adımdan sonraki yedekler
+   `deploy/secrets/app_db_connection.app-role.txt` (root:1654 0640) yazılır. Bu adımdan sonra API ve Worker eskisi gibi
+   `marketplacehub` ile çalışır (o rol süper olduğundan sahiplik değişimi onu etkilemez); bir sonraki deploy'dan
+   itibaren migrate `marketplacehub_owner` ile bağlanır (deploy betikleri `migrate_db_connection.txt`'yi görünce Compose'a
+   verir, `deploy/scripts/lib.sh` `resolve_migrate_connection`). Bu adımdan sonraki yedekler
    iki role `GRANT` taşır; migration provası ve aylık tatbikat izole veritabanında iki rolü `NOLOGIN` olarak önceden
    yaratır (`restore-drill.sh`; bu değişiklik adım 3'ten önce canlıda olmalı), yoksa geri yükleme ilk `GRANT`'ta durur
    ve migration'lı her deploy provada kalır.
-   Varsayılan yetkiler `marketplacehub`'ın yarattığı tabloları da kapsar: 3 ile 5 arasında migration'lı bir deploy
-   olursa yeni tablolar `marketplacehub_app`'e açıktır; sahiplikleri için adım 5'ten önce `--apply`'ı bir kez daha
-   çalıştırın. Rol ayarı: `marketplacehub_app` için `idle_in_transaction_session_timeout = 5min`.
-4. Kod/yapılandırma değişikliği: hazır, **uygulanmamış** yama
-   [`docs/patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch`](patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch).
-   Deploy onu kendiliğinden almaz; dosyalar sunucuda var olmadan **gönderilmez**, yoksa Compose secret dosyasını
-   bulamaz ve deploy durur. Bir oturum (ya da sahip) yeni bir dalda `git apply docs/patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch`
-   ile uygular, yamayı ve bu maddeyi "uygulandı" diye günceller, Validate'i bekler ve gönderir. Yama:
-   - `deploy/compose/compose.yaml`: `secrets:` altına `migrate_db_connection: { file: ../secrets/migrate_db_connection.txt }`;
-     `migrate` servisi `secrets: [{ source: migrate_db_connection, target: app_db_connection }, credential_key]`
-     (aynı hedef yol, `ConnectionStrings__AppDb_FILE` değişmez); `compose.production.yaml`'da `migrate` için
-     `secrets: !override [{ source: migrate_db_connection, target: app_db_connection }, credential_key, dp_certificate,
-     dp_certificate_password]`, `worker` kendi listesini açıkça yazar (`*production_secrets` kalkar).
-   - `deploy/backup/restore-drill.sh` (migration provası ve aylık tatbikat): yalnız `marketplacehub` süper kullanıcısı
-     olan izole bir veritabanı açar; bağlantıyı `app_db_connection.txt`'nin sunucu/veritabanı/ayarlarından,
-     `Username=marketplacehub` ve `postgres_password.txt` parolasıyla kurar (yoksa her deploy'un provası
-     "password authentication failed" ile durur).
-   - `deploy/scripts/lib.sh` `lib_required_secret_files`'a `migrate_db_connection.txt`; `ci.yml` Compose doğrulamasının
-     yer tutucu dosyalarına da.
-   `tests/ops/test-app-db-roles.sh` yamanın hâlâ temiz uygulandığını denetler; o dosyalarda başka bir değişiklik yamayı
-   bozarsa test kırmızı olur: yamayı bu maddedeki tarife göre yeniden üretin (`git diff > …patch`, dosyaları geri alın).
-5. Sunucuda geçiş (yukarıdaki değişiklik canlıya çıktıktan hemen sonra):
-   `sudo cp deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt` (geri dönüş için),
-   `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt`,
-   sonra `gh workflow run deploy.yml --ref main` (API/Worker yeni bağlantıyla yeniden yaratılır).
-   Deploy bitince API ve Worker'ın yeni bağlantıyla açıldığını görün: `sudo docker ps` (ikisi `healthy`) ve
-   `curl -fsS https://panel.ravencia.com/health/live` (hazırlık `/health/ready` yalnız sunucudan: `sudo docker exec marketplacehub-api-1 dotnet api/MarketplaceHub.Api.dll healthcheck && echo ready`).
+   Varsayılan yetkiler `marketplacehub`'ın yarattığı tabloları da kapsar; elle ya da eski bir yoldan `marketplacehub`
+   ile yaratılmış bir nesnenin sahipliği için `--apply`'ı bir kez daha çalıştırın. Rol ayarı: `marketplacehub_app` için
+   `idle_in_transaction_session_timeout = 5min`. Salt-okunur rolün yeni sahip rolünün tablolarını da görmesi için
+   ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
+4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
+   redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
+   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski `docs/patches/VERITABANI-DAGITIM-1-*.patch` uygulandı
+   ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
+5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
+   ```bash
+   sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
+   sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt
+   sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1
+   ```
+   Compose'un dosya sırları bağlama (bind mount) olarak her başlatmada dosyanın o anki hâlini alır; `docker restart`
+   yeni bağlantıyı okutur (birkaç saniye API cevap vermez). `gh workflow run deploy.yml` tek başına yetmez: canlıdaki
+   sürüm için deploy "already live" deyip çıkar, `redeploy=true` ile de Compose yapılandırması değişmediğinden
+   konteynerler yeniden yaratılmayabilir. Sonra API ve Worker'ın yeni bağlantıyla açıldığını görün: `sudo docker ps`
+   (ikisi `healthy`), `curl -fsS https://panel.ravencia.com/health/live`, açılış logunda
+   `Database role check: connected as marketplacehub_app` (`/prod-logs logs api --since 10m --grep "Database role check"`,
+   aynısı `worker` için); `SUPERUSER` uyarısı görünmemeli.
 6. Doğrula (salt okur). Sunucuda: `bash deploy/scripts/install-app-db-roles.sh --check` → `marketplacehub_app` ve
    `marketplacehub_owner` için `rolsuper = f`, nesnelerin sahibi `marketplacehub_owner` (pg_trgm'in birkaç nesnesi
    `marketplacehub`'ta kalır), oturumlar `marketplacehub_app`. Ya da kendi bilgisayarınızda `/prod-sql` ile şu dosya:
@@ -404,11 +412,13 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
 
 **Geri dönüş** (adım 5'ten sonra herhangi bir anda; `42501` hataları ya da sağlıksız API/Worker):
 1. `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.superuser.txt deploy/secrets/app_db_connection.txt`
-2. `gh workflow run deploy.yml --ref main` (API/Worker süper kullanıcıyla yeniden yaratılır; süper kullanıcı her nesneye
-   erişir, sahipliği geri almak gerekmez).
+2. `sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1` (API/Worker süper kullanıcıyla yeniden
+   açılır; süper kullanıcı her nesneye erişir, sahipliği geri almak gerekmez).
 3. Doğrula: `--check`'te oturumlar yeniden `marketplacehub`, `/prod-logs errors --since 30m` boş.
-Migrate de geri alınacaksa yamanın geri alınışı (`git revert <yama commit'i>`) gönderilir; `migrate_db_connection.txt`
-dosyası durabilir. Adım 3'ten sonra ama 5'ten önce geri dönmek gerekmez: o sırada her şey `marketplacehub` ile çalışır.
+Migrate de geri alınacaksa: `sudo mv deploy/secrets/migrate_db_connection.txt deploy/secrets/migrate_db_connection.off.txt`
+(dosya yokken deploy betikleri migrate'e yine `app_db_connection.txt`'yi verir; kod geri alınmaz). Uygulama rolündeyken
+migrate dosyası silinirse deploy hiçbir şeyi durdurmadan reddeder (`resolve_migrate_connection`). Adım 3 ile 5 arasında
+API/Worker zaten `marketplacehub` ile çalışır; yalnız migrate etkilenir.
 Rolleri tamamen kaldırmak gerekmez ve önerilmez (yedekler onlara `GRANT` taşır).
 **Riskler:** (a) kodda bugün görülmeyen süper kullanıcı gerektiren bir yol (ör. `ALTER`, `TRUNCATE` gerçek tabloda)
 `42501` ile düşer, hata loglarında görünür — geri dönüşle kapanır; (b) yeni şema/tablo açan migration'lar
@@ -429,7 +439,8 @@ Sessiz bir saatte, tek seferde:
    `compose.yaml` postgres servisine `stop_grace_period: 120s` ve `command` listesine (her `-c` ile değer ayrı satır)
    `idle_in_transaction_session_timeout=10min`, `log_lock_waits=on`, `deadlock_timeout=1s`, `log_autovacuum_min_duration=10s`,
    `log_temp_files=65536`, `track_io_timing=on`, `shared_preload_libraries=pg_stat_statements`,
-   `pg_stat_statements.track=top`, `max_wal_size=4GB`; `ci.yml` "Validate merged Compose manifests" adımına bu ayarların
+   `pg_stat_statements.track=top`, `max_wal_size=4GB`, `log_parameter_max_length=0` ve
+   `log_parameter_max_length_on_error=0` (bkz. madde 6); `ci.yml` "Validate merged Compose manifests" adımına bu ayarların
    ve `stop_grace_period`'ın kaybolmadığını denetleyen `jq` kontrolü. Uygulamak: yeni dalda
    `git apply docs/patches/VERITABANI-DAGITIM-6-7-postgres-settings.patch` (başka bir yama önce uygulandıysa `--3way`),
    yama dosyasını silip bu maddeyi "uygulandı" diye güncelleyin, Validate'i bekleyip gönderin. Gönderilen ilk deploy
@@ -456,6 +467,23 @@ Sessiz bir saatte, tek seferde:
    shared_preload_libraries"` → `pg_stat_statements`; `/prod-sql "select count(*) from pg_stat_statements"` > 0;
    `docker inspect -f '{{.Config.StopTimeout}}' marketplacehub-postgres-1` → 120;
    `/prod-logs logs postgres --grep "shut down"` → bir sonraki yeniden başlatmada "database system is shut down".
+6. **Parametre değerleri loga yazılmasın (denetim OPS-016):** `log_min_duration_statement=2000` 2 sn'den uzun sorgunun
+   metnini yazar; parametreli sorguda PostgreSQL ayrıca `DETAIL: parameters: $1 = '…'` satırını ekler (varsayılan
+   `log_parameter_max_length=-1`: değerin tamamı) ve müşteri adı, adres, telefon gibi değerler journald'a (30 gün) düşebilir.
+   Yama paketi iki ayarı taşır: `log_parameter_max_length=0` (hiç parametre yazılmaz; ayar yalnız süper kullanıcı
+   bağlamlıdır, **yeniden başlatma istemez**) ve `log_parameter_max_length_on_error=0` (varsayılanı zaten 0, açıkça yazılı).
+   Yama canlıya çıkana kadar beklemeden, yeniden başlatmasız açmak için sunucuda bir kez:
+   ```bash
+   sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub \
+     -c "ALTER SYSTEM SET log_parameter_max_length = 0" -c "SELECT pg_reload_conf()"
+   sudo docker exec marketplacehub-postgres-1 psql -X -At -U marketplacehub -d marketplacehub -c "SHOW log_parameter_max_length"   # 0
+   ```
+   `ALTER SYSTEM` değeri veri dizinindeki `postgresql.auto.conf`'a yazar (`pg_data` birimi, deploy'larda kalır; yedek
+   setine girmez). Yama uygulanınca komut satırındaki `-c` ayarı auto.conf'tan önceliklidir; satır gereksiz kalır ve
+   `ALTER SYSTEM RESET log_parameter_max_length` + `SELECT pg_reload_conf()` ile temizlenir. **Geri alma:** aynı iki komut
+   (`RESET` + yeniden yükleme). Doğrulama: 2 sn'den uzun parametreli yeni bir sorgudan sonra
+   `/prod-logs logs postgres --grep "parameters"` yeni satır göstermemeli; önceki satırlar journald saklamasıyla (30 gün)
+   kendiliğinden silinir.
 **Risk:** `idle_in_transaction_session_timeout=10min` 10 dakikadan uzun boşta bekleyen bir uygulama işlemini keser
 (bugün bilinen yok; kesilirse ilgili iş hata alıp yeniden dener). Geri dönüş: satırları silip yeniden deploy.
 

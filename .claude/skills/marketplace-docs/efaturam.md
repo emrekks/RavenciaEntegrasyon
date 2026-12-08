@@ -39,6 +39,38 @@ Every documented credit endpoint is on the "Partner Gateway", for a marketplace 
 The direct API documentation has no endpoint for an account's own credit, and our token has no partner id to call the
 partner ones with. Checked 1 Nov 2026; ask entegrasyon@trendyolefaturam.com before building a credit display. An
 insufficient balance surfaces only as 409 `…/gateway/insufficient-credit` on invoice creation.
+Since the 6 Dec 2026 audit (B14A-04) that one 409 type on a creation request (from `api.trendyol.com` or a bare path) is
+read as the provider's refusal: `EFATURAM_INSUFFICIENT_CREDIT`, invoice Rejected, nothing retried or read by itself, the
+owner resends with the same UUID after loading credit (`TrendyolEFaturamErrorMapper.ForSubmission`). The docs list the
+type and title only ("Credit insufficient", `:460`, `:1047`, `:1293`, `:1924`) and do not say whether an invoice was
+created (`:3741-3752` is the partner guide's credit setup, not about this answer). So the attempt still counts as possibly
+issued (`InvoicingBillingService.MayHaveIssued`): never a redraft under a new UUID, its issue date kept. Open question for
+entegrasyon@trendyolefaturam.com: after a 409 insufficient-credit to createEArchive / createOutgoingEInvoice, is it
+guaranteed that no invoice exists under the invoiceUuid sent? Every other 409 of the creation endpoints stays "outcome
+unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `:1910-1926`); `invoice-id-already-exists`
+/ `invoice-cant-be-used` mean the UUID is taken.
+
+## Invoice status codes and what the panel does with them (`efaturam-api-son.md:3516-3530`)
+- 29 Döküman Hatası and 405 Hatalı: REJECTED. Since 6 Dec 2026 (B14A-05) the owner can close such a Rejected invoice and
+  invoice the order anew ("Sağlayıcı Reddetti, Yeni Fatura Kes", the replace-cancelled-invoice endpoint), only after a
+  fresh status read still answers 29 or 405 (`InvoiceProviderRejectionPolicy`); e-Invoices only in practice: for an
+  e-Archive every documented gibStatus (REPORTED, READY_TO_BE_REPORTED, `:365`) and a missing one refuses it. 105 (the
+  buyer rejected an issued commercial invoice) does not open it. Whether 29 / 405 are final is not documented (open with
+  the provider): a replaced record is read once a day for 30 days by the invoice scan (`QueueRejectedReplacementWatch`,
+  status reads only, chosen from the replacement audit record); a read that is neither refused nor cancelled puts it in
+  the owner's review with a notice (`REMOTE_REJECTED_NOW_ACCEPTED`). A failed read changes nothing on a refused record
+  and is repeated the next day; three failed days in a row tell the owner once (`INVOICE_REJECTED_WATCH_UNREADABLE`).
+  A never-replaced refused invoice read as accepted continues as accepted, unless the order got a manual invoice document
+  or a hand-set "uploaded" meanwhile (then owner review, no delivery).
+- The status reads (`getEArchiveStatus` / `getOutgoingEInvoiceStatus`) answer only `status`, `gibStatus(Code)` and
+  `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under a UUID an earlier attempt may have used keeps
+  that attempt's date on the same Istanbul day; an older date stops the send for the owner, whose "Sağlayıcıda Fatura Yok"
+  clears any stamp of an earlier day (B14A-06, `InvoiceIssueDatePolicy`). No read returns an outgoing invoice's issue
+  date (the create answers carry `issuedAt`, `:380`, but a lost or 409 answer has none; `getSentReply`'s issuedAt is a
+  reply's): an invoice found by a read after such a resend is held for the owner (`INVOICE_ISSUE_DATE_UNVERIFIED`).
+- `deliveryInfo` is required on internet-sale e-Archives since 1 Jul 2024 (`:89`) and its `sentAt` ("Taşıma tarihi") is
+  required within it (`:656-660`). The panel sends the package's first SHIPPED time, else the package's latest status
+  time; invoicing before shipment stays allowed and the preview says which time is used (B14A-09, `FiscalSentAtNote`).
 
 ## Permanent document URL and the marketplace invoice link (investigated 17 Nov 2026)
 - `POST api/invoice/documents/download/permanent-url` ("getPermanentDocumentDownloadUrl", `efaturam-api-son.md:3280-3351`)
@@ -81,6 +113,15 @@ insufficient balance surfaces only as 409 `…/gateway/insufficient-credit` on i
   column keeps its old link (the panel row when one exists, else the latest document). A missing or unusable provider
   URL stops the delivery (INVOICE_PROVIDER_LINK_MISSING / _INVALID, MarketplaceFailed, Tekrar Gönder) without falling
   back to the panel link. Reconciliation accepts any link the panel stored for the invoice as its own.
+
+## Invoice status codes (`efaturam-api-son.md:3510-3530`, "Fatura Statü Kodları")
+- 10 İşleniyor, 20 Doküman Hazırlanıyor, 30 Oluşturuldu, 40 GİB'e Gönderildi, 50 Yanıt Bekleniyor (commercial invoices),
+  100 Reddediliyor, 200 Onaylanıyor: in progress. 205 Onaylandı (final for e-Arşiv, basic and accepted commercial
+  invoices), 305 İptal Edildi (e-Arşiv cancel), 29 Döküman Hatası and 405 Hatalı (the provider refused the document),
+  105 Reddedildi ("Yanıt verilenler için": the buyer answered a commercial invoice with a rejection; the invoice was issued).
+- Mapping: `TrendyolEFaturamStatusCatalog` (29/105/405 → REJECTED, stored as `REMOTE_STATUS_<code>`). Since 8 Dec 2026 a 105
+  row and its notice say the invoice was issued and the buyer rejected it, and that the panel cuts no new one: the owner
+  settles it with the buyer and adds the new invoice as a manual document (`InvoiceProblemNoticePolicy.BuyerRejectedCode`).
 
 ## E-Arşiv internet sale info (stage 5, 5 Nov 2026)
 - `paymentInfo`: purchaseUrl (required, 2-255), paymentMeans (required: CREDIT_CARD, EFT, ON_DELIVERY, MEDIATOR,

@@ -38,7 +38,9 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
                                where attempt.TenantId == tenantId && job.ConnectionId != null && ids.Contains(job.ConnectionId.Value) && attempt.StartedAt >= monthAgo && attempt.Succeeded
                                group attempt by job.ConnectionId!.Value into g
                                select new { ConnectionId = g.Key, At = g.Max(x => x.StartedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => (DateTimeOffset?)x.At, cancellationToken);
-        var backoffs = await db.Database.SqlQuery<BackoffRow>($"""SELECT "ConnectionId", "Until", "Reason" FROM integration.connection_backoffs WHERE "Until" > {now.ToUniversalTime()}""").ToListAsync(cancellationToken);
+        // The backoff rows carry no tenant: only this tenant's connections are read (B14B-S01; they were read for every
+        // tenant and filtered here).
+        var backoffs = await db.Database.SqlQuery<BackoffRow>($"""SELECT "ConnectionId", "Until", "Reason" FROM integration.connection_backoffs WHERE "Until" > {now.ToUniversalTime()} AND "ConnectionId" = ANY({ids})""").ToListAsync(cancellationToken);
 
         var policies = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Enabled && Streams.Contains(x.ResourceType))

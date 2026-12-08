@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasInvoiceFailureReason, invoiceFailureGuidance, invoiceFailureReason } from './invoice-failure-reasons'
+import { reviewReasonLabel } from './invoice-review-copy'
 
 describe('invoice failure reasons', () => {
   it('explains the fiscal gates that stop an invoice before it reaches the provider', () => {
@@ -27,6 +28,19 @@ describe('invoice failure reasons', () => {
     expect(invoiceFailureReason('EFATURAM_SIGNIN_UNAVAILABLE')).toContain('fatura gönderilmedi')
     expect(invoiceFailureReason('EFATURAM_OPERATION_FORBIDDEN')).toContain('yetkili değil')
     expect(invoiceFailureReason('CAPABILITY_NOT_VERIFIED')).toContain('izni kapalı')
+  })
+
+  // 8 Dec 2026: E-Faturam status 105, the buyer rejected the commercial invoice; no retry, a manual document is the way on.
+  it('says what the owner can do with a commercial invoice the buyer rejected', () => {
+    expect(invoiceFailureReason('REMOTE_STATUS_105')).toContain('alıcı ticari faturaya ret yanıtı verdi')
+    expect(hasInvoiceFailureReason('REMOTE_STATUS_105')).toBe(true)
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Manuel Fatura Ekle')
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Panel bu sipariş için yeni fatura kesmez.')
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).not.toMatch(/tekrar dene/i)
+    // İncelenecekler's one-line reason: issued and rejected, never "Hiçbir Fatura Kesilmedi"; other refusals keep theirs.
+    expect(reviewReasonLabel('creation-refused', 'REMOTE_STATUS_105')).toBe('Kesildi, Alıcı Reddetti')
+    expect(reviewReasonLabel('creation-refused', 'REMOTE_STATUS_405')).toBe('Hiçbir Fatura Kesilmedi')
+    expect(reviewReasonLabel('creation-refused')).toBe('Hiçbir Fatura Kesilmedi')
   })
 
   it('says an invoice number or ETTN another invoice holds stopped the invoice without sending it again (VERITABANI-DAGITIM-11)', () => {

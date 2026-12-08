@@ -30,3 +30,16 @@ public sealed class PanelNotification
     public DateTimeOffset? ReadAt { get; set; }
     public DateTimeOffset? DismissedAt { get; set; }
 }
+
+// One person's read and dismissed marks on a shared notice (PanelNotification.UserId null), B14B-I04 review: every user
+// clears his own view of a shared notice and nobody clears another's. A notice's own ReadAt and DismissedAt stay the
+// whole tenant's (set by the server: a resolved quarantine, an alert read on its own); a person's own notifications keep
+// their marks on their row. Removed with its notice (retention, resets: the foreign key cascades).
+public sealed class PanelNotificationUserState
+{
+    public Guid TenantId { get; set; }
+    public Guid NotificationId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTimeOffset? ReadAt { get; set; }
+    public DateTimeOffset? DismissedAt { get; set; }
+}

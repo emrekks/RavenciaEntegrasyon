@@ -111,6 +111,7 @@ GET    /api/v1/connections/{id:guid}/sync-policies | gate=SignedIn | sameOrigin=
 PUT    /api/v1/connections/{id:guid}/sync-policies/{resourceType} | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
 POST   /api/v1/connections/{id:guid}/sync-policies/{resourceType}/runs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/connections/{id:guid}/test-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+GET    /api/v1/connections/{id:guid}/write-permission | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/dashboard/bootstrap | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/dashboard/cancellations | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/dashboard/integration-matrix | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
@@ -278,7 +279,7 @@ POST   /api/v1/products/stock-resend | gate=Elevated | sameOrigin=no | anon=401 
 POST   /api/v1/products/stock-resend/preview | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
 GET    /api/v1/products/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/products/transfer/apply | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
-GET    /api/v1/products/transfer/export.xlsx | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+GET    /api/v1/products/transfer/export.xlsx | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/products/transfer/import | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PRODUCT_TRANSFER_FORM_REQUIRED | ownerIfMatch=400 PRODUCT_TRANSFER_FORM_REQUIRED
 GET    /api/v1/products/transfer/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/products/update-preview | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
@@ -369,6 +370,8 @@ GET    /api/v1/settings/platform-update | gate=SignedIn | sameOrigin=no | anon=4
 PUT    /api/v1/settings/platform-update | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PLATFORM_UPDATE_CHOICE_INVALID | ownerIfMatch=400 PLATFORM_UPDATE_CHOICE_INVALID
 GET    /api/v1/settings/resend-reminder | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/resend-reminder | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 RESEND_REMINDER_INVALID | ownerIfMatch=400 RESEND_REMINDER_INVALID
+GET    /api/v1/settings/security-policy | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+PUT    /api/v1/settings/security-policy | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/shipping-label | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/shipping-label | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/shipping-label-templates | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

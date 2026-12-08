@@ -108,6 +108,11 @@ jobs:
       - name: Migration expand-contract and lock rules
         run: bash tests/ops/migration-guard.sh
 
+      # Audit SEC-008: actions pinned to a full commit SHA, no untrusted ${{ github.event.* }} / head_ref inside run:
+      # scripts, a top-level permissions block in every workflow.
+      - name: Workflow pinning and injection rules
+        run: bash tests/ops/workflow-guard.sh
+
       - name: Validate systemd timer schedules
         run: |
           set -Eeuo pipefail
@@ -147,7 +152,7 @@ jobs:
             rmdir deploy/secrets 2>/dev/null || true
           }
           trap cleanup_compose_placeholders EXIT
-          for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt alert_sync_token.txt; do
+          for name in postgres_password.txt app_db_connection.txt migrate_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt alert_sync_token.txt; do
             path="deploy/secrets/$name"
             [[ ! -e "$path" ]] || { echo "Refusing to replace an existing secret file in CI validation." >&2; exit 1; }
             : > "$path"
@@ -172,6 +177,17 @@ jobs:
             and (["migrate", "api", "worker", "caddy"] | all(. as $n | $s[$n].read_only == true))
             and ($s.caddy.user // "0" | test("^0(:|$)") | not)
           ' >/dev/null || { echo "Container hardening (no-new-privileges, cap_drop ALL, pids_limit, read_only, non-root edge) is missing." >&2; exit 1; }
+          # SEC-001: migrate reads its own secret at the app's path; it is app_db_connection.txt unless the deploy scripts
+          # name the owner role's file (lib.sh resolve_migrate_connection). API and Worker never get it.
+          "${compose[@]}" config --format json | jq -e '
+            (.secrets.migrate_db_connection.file | endswith("/deploy/secrets/app_db_connection.txt"))
+            and ([.services.migrate.secrets[] | select(.source == "migrate_db_connection" and .target == "app_db_connection")] | length == 1)
+            and ([.services.migrate.secrets[] | select(.source == "app_db_connection")] | length == 0)
+            and ([.services.api.secrets[], .services.worker.secrets[] | select(.source == "migrate_db_connection")] | length == 0)
+          ' >/dev/null || { echo "migrate must read secret migrate_db_connection (default app_db_connection.txt) at the app's path; API and Worker must not." >&2; exit 1; }
+          MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE="$PWD/deploy/secrets/migrate_db_connection.txt" "${compose[@]}" config --format json \
+            | jq -e '.secrets.migrate_db_connection.file | endswith("/deploy/secrets/migrate_db_connection.txt")' >/dev/null \
+            || { echo "MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE does not reach the migrate secret." >&2; exit 1; }
           # API and worker finish running requests and hand jobs back before SIGKILL (VERITABANI-DAGITIM-4, API-GUVENLIK-1).
           "${compose[@]}" config --format json | jq -e '.services.api.stop_grace_period and .services.worker.stop_grace_period' >/dev/null \
             || { echo "api and worker need a stop_grace_period (Docker's 10 s default cuts running requests and jobs)." >&2; exit 1; }
@@ -227,7 +243,7 @@ jobs:
 
       - name: Setup .NET
         if: steps.format-scope.outputs.mode != 'none'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.302
 
@@ -272,7 +288,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.302
 
@@ -324,13 +340,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.302
 
       # Read-only on branches: only main writes the NuGet cache (job nuget-cache), and every
       # branch can read main's caches, so no branch fills the 10 GB quota with its own copy.
       - name: Restore NuGet cache
+        id: nuget-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
@@ -346,6 +363,12 @@ jobs:
 
       - name: Unpack backend build
         run: tar --zstd -xf "$RUNNER_TEMP/backend-build/backend-build.tar.zst"
+
+      # dotnet-ef loads Microsoft.EntityFrameworkCore.Design from ~/.nuget/packages, not from bin. A branch that bumps a
+      # package gets only main's older cache (restore-keys), so fetch what the lock files name before the EF check.
+      - name: Restore NuGet packages missing from the cache
+        if: steps.nuget-cache.outputs.cache-hit != 'true'
+        run: dotnet restore MarketplaceHub.sln --locked-mode
 
       - name: Restore .NET tools
         run: dotnet tool restore
@@ -415,7 +438,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.302
 
@@ -487,7 +510,7 @@ jobs:
 
       - name: Setup .NET
         if: steps.lookup.outputs.cache-hit != 'true'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.302
 
@@ -542,7 +565,7 @@ jobs:
       # Security plan U4: a CRITICAL vulnerability with a released fix (base image or NuGet package) stops
       # Validate; bump the digest or package. Unfixed ones cannot be acted on and are left to the weekly scan.
       - name: Scan application image (CRITICAL, fixable)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.70.0
           scan-type: image
@@ -579,7 +602,7 @@ jobs:
           docker run --rm --entrypoint sh marketplacehub-edge:ci-build -c 'ls -A /srv; if find /srv -name "*.map" -o -name "*.ts" -o -name "*.tsx" -o -name "*.mjs" -o -name "*.md" | grep -q .; then find /srv -name "*.map" -o -name "*.ts" -o -name "*.tsx" -o -name "*.mjs" -o -name "*.md" >&2; exit 1; fi'
 
       - name: Scan edge image (CRITICAL, fixable)
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.70.0
           scan-type: image
@@ -599,7 +622,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
           cache: npm
@@ -662,7 +685,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
           cache: npm
@@ -716,6 +739,17 @@ jobs:
           npm run check:layout-allow
           npm run test:layout -- --no-build --baseline 2>&1 | tee tests/visual/.out/layout.log
 
+      # The measured form of the CSS-text vitest tests of the frontend job (QA-009), run in addition to them until this step is in the gate
+      # (table widths, focus ring, phone hit areas and strips, cargo mark, order cards, notification read look, quick edit window).
+      # Seeded violations first; each must be caught. A KNOWN contract only reports.
+      - name: CSS contracts (measured)
+        if: ${{ !cancelled() }}
+        working-directory: src/MarketplaceHub.Web
+        run: |
+          set -o pipefail
+          mkdir -p tests/visual/.out
+          node tests/visual/css-contracts.mjs 2>&1 | tee tests/visual/.out/css-contracts.log
+
       - name: Summary
         if: ${{ !cancelled() }}
         working-directory: src/MarketplaceHub.Web
@@ -723,6 +757,7 @@ jobs:
           {
             echo "### UI layout"
             grep -h -E '^(smoke ok|düzen:)' tests/visual/.out/smoke.log tests/visual/.out/layout.log || true
+            grep -h -E '^(css-contracts|FAIL )' tests/visual/.out/css-contracts.log | head -20 || true
             sed -n '/^Smoke failures/,$p' tests/visual/.out/smoke.log | head -20 || true
             grep -h -E '^(YENİ |ÖZ-TEST)' tests/visual/.out/layout.log | head -40 || true
           } >> "$GITHUB_STEP_SUMMARY"
@@ -755,7 +790,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.18.1
           cache: npm
@@ -883,7 +918,7 @@ jobs:
           ALERT_TEXT: "[Ravencia CI] Validate failed on main (${{ github.sha }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -Eeuo pipefail
-          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "ALERT_WEBHOOK_URL is not configured; no notification sent."; exit 0; }
+          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "::warning::ALERT_WEBHOOK_URL is not configured; no failure notification was sent."; exit 0; }
           if [[ "$ALERT_WEBHOOK_URL" == https://api.telegram.org/* ]]; then
             chat_id="$(sed -nE 's/.*[?&]chat_id=([^&]+).*/\1/p' <<<"$ALERT_WEBHOOK_URL")"
             curl --silent --show-error --fail --max-time 15 --output /dev/null \

@@ -20,6 +20,26 @@ public sealed class ReportStockTests
     private static ReportStockVariantRow Variant(Guid product, string color, string size, decimal onHand, decimal? cost, decimal? price = null, string category = "Bluz", DateTimeOffset? created = null) =>
         new(Guid.NewGuid(), product, "Bluz " + color, "M1", category, color, size, $"RENK:{color}|BEDEN:{size}", true, cost, 10m, onHand, onHand, created ?? Old, price);
 
+    // B14B review: for READONLY Ölü Stok's 50 items are chosen by their units, not their capital, so neither the set nor its
+    // order tells which items carry the most cost.
+    [Fact]
+    public void Dead_stock_is_chosen_by_capital_or_for_readonly_by_units()
+    {
+        var product = Guid.NewGuid();
+        // 51 dead variants: one with many units at a low cost, fifty with few units at a high cost.
+        var many = Variant(product, "Siyah", "M", 40m, 1m);
+        var dear = Enumerable.Range(0, 50).Select(index => Variant(product, "Beyaz", $"S{index}", 1m, 500m)).ToList();
+        ReportStockVariantRow[] rows = [many, .. dear];
+
+        var byCapital = ReportStock.Build(rows, [], Stores, false, new Dictionary<Guid, decimal>(), new Dictionary<Guid, decimal>(), Today, Today, Today);
+        var byUnits = ReportStock.Build(rows, [], Stores, false, new Dictionary<Guid, decimal>(), new Dictionary<Guid, decimal>(), Today, Today, Today, deadByUnits: true);
+
+        Assert.Equal(50, byCapital.Dead.Count);
+        Assert.DoesNotContain(byCapital.Dead, item => item.VariantId == many.VariantId);
+        Assert.Equal(50, byUnits.Dead.Count);
+        Assert.Equal(many.VariantId, byUnits.Dead[0].VariantId);
+    }
+
     private static ReportStockOfferRow Offer(ReportStockVariantRow variant, Guid store, decimal price, string status = "ACTIVE") =>
         new(variant.VariantId, store, price, "TRY", status);
 

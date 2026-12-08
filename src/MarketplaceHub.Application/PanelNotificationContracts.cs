@@ -15,7 +15,8 @@ public static class PanelNotificationPolicy
 
     // The background notices (AttentionNoticePolicy) and the server's own records: written by the server only.
     public const string AttentionKeyPrefix = "attention:";
-    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, "offsite-backup:", NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix, InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix];
+    // "sign-in:": a sign-in from a new device (Api NewSignInNotice).
+    public static readonly IReadOnlyList<string> ServerKeyPrefixes = [AttentionKeyPrefix, "offsite-backup:", "sign-in:", NewOrderNoticePolicy.KeyPrefix, JobFailureAlertPolicy.KeyPrefix, CancelledOrderNoticePolicy.KeyPrefix, ReactivationCatchUpPolicy.KeyPrefix, InvoiceProblemNoticePolicy.KeyPrefix, OrderQuarantinePolicy.KeyPrefix];
 
     public static bool IsServerKey(string? clientKey) =>
         clientKey is not null && ServerKeyPrefixes.Any(prefix => clientKey.TrimStart().StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
@@ -113,6 +114,8 @@ public interface IPanelNotificationService
     Task<ServiceResult<int>> SaveAsync(Guid tenantId, Guid userId, IReadOnlyList<PanelNotificationInput> items, CancellationToken cancellationToken);
     Task<ServiceResult<PageResult<PanelNotificationView>>> PageAsync(Guid tenantId, Guid userId, PanelNotificationQuery query, CancellationToken cancellationToken);
     Task<PanelNotificationSummary> SummaryAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
+    // Marks this person's view only: a shared notice (UserId null) gets the mark in the person's own row
+    // (PanelNotificationUserState, B14B-I04 review); nobody clears another person's bell or counter.
     Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
     // Removes them from the bell only: the center keeps listing them until the retention removes them.
     Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
