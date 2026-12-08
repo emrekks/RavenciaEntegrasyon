@@ -352,13 +352,13 @@ internal sealed partial class InvoiceReconciliationService(
             if (invoiceCursor is not null && index < cursorAfterOrder.Count && cursorAfterOrder[index] is { } position)
             {
                 invoiceCursor.OpaqueCursor = position;
-                invoiceCursor.Version++;
+                invoiceCursor.BumpVersion();
                 cursorMoved = true;
             }
             if (unresolvedCursor is not null && index < unresolvedCursorAfterOrder.Count)
             {
                 unresolvedCursor.OpaqueCursor = unresolvedCursorAfterOrder[index];
-                unresolvedCursor.Version++;
+                unresolvedCursor.BumpVersion();
                 cursorMoved = true;
             }
             if (cursorMoved || isTrendyol)
@@ -386,7 +386,7 @@ internal sealed partial class InvoiceReconciliationService(
         {
             invoiceCursor.OpaqueCursor = null;
             invoiceCursor.LastSuccessAt = timeProvider.GetUtcNow();
-            invoiceCursor.Version++;
+            invoiceCursor.BumpVersion();
         }
 
         if (invoiceCursor is not null || isTrendyol)
@@ -1038,7 +1038,7 @@ internal sealed partial class InvoiceReconciliationService(
                         order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot;
                         order.LastRemoteModifiedAt = lastRemoteModifiedAt;
                         order.UpdatedAt = timeProvider.GetUtcNow();
-                        order.Version++;
+                        order.BumpVersion();
                         run.UpdatedCount++;
                     }
                 }

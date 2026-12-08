@@ -35,7 +35,7 @@ internal sealed partial class OrderReadService
         var now = timeProvider.GetUtcNow();
         var cursor = await Cursor(tenantId, connectionId, ResendDiagnosticCursor, cancellationToken);
         cursor.LastAttemptAt = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         if (!read.IsSuccess)
         {
             cursor.LastError = read.Error?.Code;

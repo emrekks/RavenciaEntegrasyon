@@ -134,7 +134,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         var panel = await Service(db).EnqueueProductPriceInventorySyncAsync(seed.TenantId, seed.CardA, connectionId, $"k-{Guid.NewGuid():N}", "test", CancellationToken.None, price: platform is "N11" or "PAZARAMA" or "PTTAVM", stock: true);
         Assert.False(panel.Succeeded);
         Assert.Equal("NO_EXTERNAL_CHANGES", panel.Error!.Code);
-        var scan = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, CancellationToken.None, automatic: true);
+        var scan = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.Equal("NO_EXTERNAL_CHANGES", scan.Error?.Code);
 
         var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
@@ -173,7 +173,8 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         PriceInventoryDraft resend;
         await using (var db = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, CancellationToken.None, automatic: true, holdPrice: hold, resendVariantIds: seed.ModelVariants);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId,
+                new() { Automatic = true, HoldPrice = hold, ResendVariantIds = seed.ModelVariants }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             resend = build.Value!;
         }
@@ -182,7 +183,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             // The same offers made due the ordinary way: their stock mark and confirmed values cleared.
             await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.ConnectionId == connectionId && seed.ModelVariants.Contains(x.VariantId))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, (long?)null));
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, CancellationToken.None, productId: seed.CardA, automatic: true, holdPrice: hold);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { ProductId = seed.CardA, Automatic = true, HoldPrice = hold }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             var normal = build.Value!;
             Assert.Equal(normal.Lines.Select(line => (line.VariantId, line.Barcode, line.Quantity)), resend.Lines.Select(line => (line.VariantId, line.Barcode, line.Quantity)));
@@ -207,7 +208,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.Connections["TRENDYOL"] && x.VariantId == seed.Variants["C-S"])
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, 2L));
         var marksBefore = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.LastStockProjectionVersion, x.LastPriceHash, x.Version }).ToListAsync();
-        var scanBefore = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["TRENDYOL"], CancellationToken.None, automatic: true);
+        var scanBefore = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["TRENDYOL"], new() { Automatic = true }, CancellationToken.None);
 
         var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardB]), CancellationToken.None);
         var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardB]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
@@ -225,7 +226,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
         var marksAfter = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.LastStockProjectionVersion, x.LastPriceHash, x.Version }).ToListAsync();
         Assert.Equal(marksBefore, marksAfter);
-        var scanAfter = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["TRENDYOL"], CancellationToken.None, automatic: true);
+        var scanAfter = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["TRENDYOL"], new() { Automatic = true }, CancellationToken.None);
         Assert.Equal(scanBefore.Value!.PayloadJson, scanAfter.Value!.PayloadJson);
         Assert.Equal([seed.Variants["C-S"]], scanAfter.Value.Lines.Select(line => line.VariantId));
     }
@@ -498,7 +499,8 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.True(payload.ResendRideAlong);
         Assert.Equal(seed.ModelVariants.Concat(other).Order(), payload.Lines.Select(x => x.VariantId).Order());
         // The worker rebuilds the same request from the payload.
-        var again = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["PTTAVM"], CancellationToken.None, automatic: true, resendVariantIds: payload.ResendVariantIds, resendRideAlong: payload.ResendRideAlong);
+        var again = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["PTTAVM"],
+            new() { Automatic = true, ResendVariantIds = payload.ResendVariantIds, ResendRideAlong = payload.ResendRideAlong }, CancellationToken.None);
         Assert.Equal(payload.PayloadHash, again.Value!.PayloadHash);
     }
 

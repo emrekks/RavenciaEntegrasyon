@@ -42,7 +42,7 @@ internal sealed partial class ReturnDecisionService
             claim.ReplacementShippedSource = null;
         }
         claim.UpdatedAt = now;
-        claim.Version++;
+        claim.BumpVersion();
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,

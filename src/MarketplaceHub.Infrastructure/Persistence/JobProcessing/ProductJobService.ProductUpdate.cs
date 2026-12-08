@@ -112,7 +112,7 @@ internal sealed partial class ProductJobService
             var operation = send.Value;
             var poll = payload with { Phase = phase.Replace("SUBMIT_", "POLL_", StringComparison.Ordinal), ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt, GroupReadySince = null };
             job.PayloadJson = JsonSerializer.Serialize(poll); job.PayloadHash = Hash(job.PayloadJson);
-            profile.ActualStatus = phase.Replace("SUBMIT_", "UPDATE_", StringComparison.Ordinal) + "_SUBMITTED"; profile.Version++;
+            profile.ActualStatus = phase.Replace("SUBMIT_", "UPDATE_", StringComparison.Ordinal) + "_SUBMITTED"; profile.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
         }
@@ -165,7 +165,7 @@ internal sealed partial class ProductJobService
                     return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Hepsiburada teslimat süresi sonucu gönderilmemiş bir SKU içeriyor.", payload.ExternalOperationId), cancellationToken, notSent);
                 var code = SafeCode(line.ErrorCode) ?? "HEPSIBURADA_DISPATCH_TIME_REJECTED";
                 listing.ActualStatus = "UPDATE_REJECTED"; listing.RejectionCode = code;
-                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.Version++; }
+                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.BumpVersion(); }
             }
         }
         else if (phase is "POLL_UNAPPROVED" or "POLL_VARIANTS" or "POLL_DELIVERY" || (isN11 || isHepsiburada) && phase == "POLL_CONTENT")
@@ -191,7 +191,7 @@ internal sealed partial class ProductJobService
                 if (line.Succeeded) continue;
                 var code = SafeCode(line.ErrorCode) ?? "PRODUCT_UPDATE_REJECTED";
                 listing.ActualStatus = "UPDATE_REJECTED"; listing.RejectionCode = code;
-                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.Version++; }
+                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.BumpVersion(); }
             }
         }
 
@@ -201,7 +201,7 @@ internal sealed partial class ProductJobService
         var next = AdvanceUpdate(payload, phase);
         if (next is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
         job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
-        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.Version++;
+        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
     }
@@ -276,7 +276,7 @@ internal sealed partial class ProductJobService
             || isHepsiburada && !HasItems(payload.UnapprovedPayloadJson) && !HasItems(payload.ApprovedContentPayloadJson))
         {
             profile.ActualStatus = ProductProfileStatusAfterInPlaceUpdate(listings.Select(x => x.ActualStatus).ToList());
-            profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.Version++;
+            profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.BumpVersion();
             await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", "Ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", "Ürün güncellemesi bazı varyantlar için reddedildi.");
@@ -284,10 +284,10 @@ internal sealed partial class ProductJobService
         foreach (var listing in listings.Where(x => !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)))
         {
             listing.ActualStatus = isHepsiburada ? "IMPORT_ACCEPTED" : "APPROVAL_PENDING"; listing.RejectionCode = null;
-            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, listing.ActualStatus); state.LastRejectionCode = null; state.Version++; }
+            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, listing.ActualStatus); state.LastRejectionCode = null; state.BumpVersion(); }
         }
         profile.ActualStatus = rejected == 0 ? (isHepsiburada ? "IMPORT_ACCEPTED" : "APPROVAL_PENDING") : rejected == listings.Count ? "UPDATE_REJECTED" : "UPDATE_PARTIAL_FAILURE";
-        profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.Version++;
+        profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.BumpVersion();
         // Hepsiburada's approval check reads the product update's own trackingId, not the dispatch time upload that ran after it.
         var approvalOperationId = payload.ProductOperationId
             ?? (payload.ExternalOperationId?.StartsWith(Adapters.Hepsiburada.HepsiburadaHttpClient.ShippingInfoUploadPrefix, StringComparison.Ordinal) == true ? null : payload.ExternalOperationId);
@@ -352,7 +352,7 @@ internal sealed partial class ProductJobService
             var succeededUpper = succeededCodes.Select(code => code.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).ToArray();
             var variantIds = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && succeededUpper.Contains(x.ExternalId.Trim().ToUpper())).Select(x => x.VariantId).ToListAsync(cancellationToken);
             var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
-            foreach (var offer in offers) { offer.Status = payload.Close ? "INACTIVE" : "ACTIVE"; offer.Version++; }
+            foreach (var offer in offers) { offer.Status = payload.Close ? "INACTIVE" : "ACTIVE"; offer.BumpVersion(); }
             await db.SaveChangesAsync(cancellationToken);
         }
         foreach (var line in failed)
@@ -413,7 +413,7 @@ internal sealed partial class ProductJobService
             }
             var op = send.Value;
             var next = payload with { Phase = "POLL", ExternalOperationId = op.ExternalOperationId };
-            job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson); profile.ActualStatus = "ARCHIVE_BATCH_SUBMITTED"; profile.Version++;
+            job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson); profile.ActualStatus = "ARCHIVE_BATCH_SUBMITTED"; profile.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRODUCT_ARCHIVE_BATCH_PENDING", "Trendyol arşiv batch sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
         }
@@ -438,10 +438,10 @@ internal sealed partial class ProductJobService
                 var status = line.Succeeded ? (payload.Archived ? "ARCHIVE_ACCEPTED" : "UNARCHIVE_ACCEPTED") : uncertain ? "ARCHIVE_RECONCILING" : "ARCHIVE_REJECTED";
                 var code = line.Succeeded ? null : SafeCode(line.ErrorCode) ?? (uncertain ? "PRODUCT_ARCHIVE_UNCONFIRMED" : "PRODUCT_ARCHIVE_REJECTED");
                 listing.ActualStatus = status; listing.RejectionCode = code;
-                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = status; state.LastRejectionCode = code; state.Version++; }
+                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = status; state.LastRejectionCode = code; state.BumpVersion(); }
             }
             var reconcile = payload with { Phase = "RECONCILE" };
-            job.PayloadJson = JsonSerializer.Serialize(reconcile); job.PayloadHash = Hash(job.PayloadJson); profile.ActualStatus = "ARCHIVE_RECONCILING"; profile.Version++;
+            job.PayloadJson = JsonSerializer.Serialize(reconcile); job.PayloadHash = Hash(job.PayloadJson); profile.ActualStatus = "ARCHIVE_RECONCILING"; profile.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRODUCT_ARCHIVE_RECONCILE_PENDING", "Trendyol arşiv durumu read-back ile doğrulanacak.", TimeSpan.FromSeconds(30));
         }
@@ -459,16 +459,16 @@ internal sealed partial class ProductJobService
             if (desiredReached)
             {
                 var status = payload.Archived ? "ARCHIVED" : "LIVE"; listing.ActualStatus = status; listing.RejectionCode = null;
-                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = status; state.LastRejectionCode = null; state.Version++; }
+                if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = status; state.LastRejectionCode = null; state.BumpVersion(); }
                 if (!payload.Archived) await EnsureLiveListingLink(tenantId, connectionId, listing, null, createIfMissing: false, cancellationToken);
                 succeeded++;
             }
             else if (result.Value!.Status is "NOT_FOUND" or "PENDING_APPROVAL" || (payload.Archived && result.Value.Status == "APPROVED") || (!payload.Archived && result.Value.Status == "ARCHIVED")) pending++;
-            else { listing.ActualStatus = "MANUAL_REVIEW"; listing.RejectionCode = "PRODUCT_ARCHIVE_READBACK_CONFLICT"; if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = "MANUAL_REVIEW"; state.LastRejectionCode = listing.RejectionCode; state.Version++; } firstCode ??= listing.RejectionCode; rejected++; }
+            else { listing.ActualStatus = "MANUAL_REVIEW"; listing.RejectionCode = "PRODUCT_ARCHIVE_READBACK_CONFLICT"; if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = "MANUAL_REVIEW"; state.LastRejectionCode = listing.RejectionCode; state.BumpVersion(); } firstCode ??= listing.RejectionCode; rejected++; }
         }
         profile.DesiredStatus = payload.Archived ? "ARCHIVED" : "LIVE";
         profile.ActualStatus = pending > 0 ? (succeeded > 0 ? "ARCHIVE_PARTIAL_PENDING" : "ARCHIVE_RECONCILING") : rejected == 0 ? (payload.Archived ? "ARCHIVED" : "LIVE") : succeeded == 0 ? "ARCHIVE_REJECTED" : "ARCHIVE_PARTIAL_FAILURE";
-        profile.LastRejectionCode = firstCode; profile.Version++; await db.SaveChangesAsync(cancellationToken);
+        profile.LastRejectionCode = firstCode; profile.BumpVersion(); await db.SaveChangesAsync(cancellationToken);
         if (pending > 0) return JobExecutionResult.Retry("PRODUCT_ARCHIVE_RECONCILE_PENDING", "Trendyol arşiv durumu henüz kesinleşmedi.", TimeSpan.FromMinutes(2));
         if (rejected == 0) return JobExecutionResult.Success();
         return succeeded == 0 ? JobExecutionResult.Blocked("PRODUCT_ARCHIVE_REJECTED", "Trendyol arşiv işlemi tüm varyantlar için başarısız oldu.") : JobExecutionResult.Blocked("PRODUCT_ARCHIVE_PARTIAL_FAILURE", "Trendyol arşiv işlemi bazı varyantlar için başarısız oldu.");

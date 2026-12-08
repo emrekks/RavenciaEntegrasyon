@@ -81,7 +81,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
     private async Task<PriceInventoryDraft> BuildAsync(Seeded seeded, bool automatic = true, Guid? productId = null, IReadOnlyCollection<Guid>? resend = null, Guid? variantId = null)
     {
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seeded.TenantId, seeded.ConnectionId, CancellationToken.None, variantId, productId: productId, automatic: automatic, resendVariantIds: resend, resendRideAlong: resend is not null, resendPrice: resend is not null);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seeded.TenantId, seeded.ConnectionId, new() { VariantId = variantId, ProductId = productId, Automatic = automatic, ResendVariantIds = resend, ResendRideAlong = resend is not null, ResendPrice = resend is not null }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         return build.Value!;
     }
@@ -136,7 +136,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         async Task<PriceInventoryDraft> BuildAtAsync(DateTimeOffset now)
         {
             await using var db = fixture.CreateContext();
-            var build = await new PriceInventoryComposer(db, timeProvider: new FrozenClock(now)).BuildAsync(seeded.TenantId, seeded.ConnectionId, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(db, timeProvider: new FrozenClock(now)).BuildAsync(seeded.TenantId, seeded.ConnectionId, new() { Automatic = true }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             return build.Value!;
         }

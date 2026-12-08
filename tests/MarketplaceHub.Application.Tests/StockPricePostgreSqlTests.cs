@@ -228,7 +228,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         {
             await using var db = fixture.CreateContext();
             var composer = new PriceInventoryComposer(db);
-            await composer.BuildAsync(tenant.Id, connection.Id, CancellationToken.None, automatic: true);
+            await composer.BuildAsync(tenant.Id, connection.Id, new() { Automatic = true }, CancellationToken.None);
             return composer.InvalidOffers.Select(x => (x.VariantId, x.Code, x.Message)).OrderBy(x => x.Message, StringComparer.Ordinal).ToList();
         }
         List<(Guid, string, string)> Expected(params (Guid, string, string)[] rows) => rows.OrderBy(x => x.Item3, StringComparer.Ordinal).ToList();
@@ -821,7 +821,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, new(), CancellationToken.None);
 
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var items = PttAvmPriceInventoryRules.Items(draft.Value!.PayloadJson)!;
@@ -878,7 +878,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var automatic = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, CancellationToken.None, automatic: true);
+        var automatic = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, new() { Automatic = true }, CancellationToken.None);
 
         Assert.True(automatic.Succeeded, automatic.Error?.Message);
         var item = Assert.Single(PttAvmPriceInventoryRules.Items(automatic.Value!.PayloadJson)!);
@@ -892,7 +892,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Contains("9999", invalid[first.Id].Message, StringComparison.Ordinal);
 
         // A send from the panel is refused with the reason instead of reporting nothing to send.
-        var panel = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, CancellationToken.None, productId: large.Id);
+        var panel = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, pttAvm.Id, new() { ProductId = large.Id }, CancellationToken.None);
         Assert.False(panel.Succeeded);
         Assert.Equal("CHANNEL_OFFER_INVALID", panel.Error!.Code);
         Assert.Contains("9999", panel.Error.Message, StringComparison.Ordinal);
@@ -923,7 +923,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, trendyol.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, trendyol.Id, new(), CancellationToken.None);
 
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var line = Assert.Single(draft.Value!.Lines);
@@ -954,7 +954,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, shopify.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, shopify.Id, new(), CancellationToken.None);
 
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var lines = draft.Value!.Lines.ToDictionary(x => x.VariantId);
@@ -1632,13 +1632,13 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var links = await check.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ConnectionId == pttAvm.Id).ToDictionaryAsync(x => x.VariantId, x => x.ExternalId);
         Assert.Equal("MZDT002ECD05", links[navyXl.Id]);
         Assert.Equal("MZDT002ECD09", links[blackXl.Id]);
-        var draft = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, pttAvm.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, pttAvm.Id, new(), CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var item = Assert.Single(PttAvmPriceInventoryRules.Items(draft.Value!.PayloadJson)!);
         Assert.Equal("MZDT002ECD", item.Barcode);
         Assert.Equal(2, item.Variants!.Count);
         // A send started from one colour's product covers the whole model.
-        var single = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, pttAvm.Id, CancellationToken.None, blackXl.Id);
+        var single = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, pttAvm.Id, new() { VariantId = blackXl.Id }, CancellationToken.None);
         Assert.Equal(2, Assert.Single(PttAvmPriceInventoryRules.Items(single.Value!.PayloadJson)!).Variants!.Count);
     }
 
@@ -2095,11 +2095,11 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
         await using var db = fixture.CreateContext();
         var composer = new PriceInventoryComposer(db);
-        var single = await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, withoutInventory.Id);
+        var single = await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = withoutInventory.Id }, CancellationToken.None);
         Assert.False(single.Succeeded);
         Assert.Equal("INVENTORY_REQUIRED", single.Error!.Code);
 
-        var all = await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None);
+        var all = await composer.BuildAsync(tenant.Id, n11.Id, new(), CancellationToken.None);
         Assert.True(all.Succeeded, all.Error?.Message);
         Assert.Equal([withInventory.Id], all.Value!.Lines.Select(x => x.VariantId));
         Assert.Equal(["INV-0"], all.Value.MissingInventorySkus);
@@ -3123,7 +3123,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
         await using (var db = fixture.CreateContext())
         {
-            var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, trendyol.Id, CancellationToken.None);
+            var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, trendyol.Id, new(), CancellationToken.None);
 
             Assert.True(draft.Succeeded, draft.Error?.Message);
             var lines = draft.Value!.Lines.ToDictionary(x => x.VariantId);
@@ -3144,7 +3144,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var settled = await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.VariantId == same.Id);
         Assert.Equal((currentHash, (long?)2), (settled.LastPriceHash, settled.LastStockProjectionVersion));
         // The next send finds nothing left to say about it.
-        var again = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, trendyol.Id, CancellationToken.None, same.Id);
+        var again = await new PriceInventoryComposer(check).BuildAsync(tenant.Id, trendyol.Id, new() { VariantId = same.Id }, CancellationToken.None);
         Assert.Equal("NO_EXTERNAL_CHANGES", again.Error?.Code);
     }
 
@@ -3183,7 +3183,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, new(), CancellationToken.None);
 
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var lines = draft.Value!.Lines.ToDictionary(x => x.VariantId);
@@ -3224,7 +3224,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, new(), CancellationToken.None);
 
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var lines = draft.Value!.Lines.ToDictionary(x => x.VariantId);

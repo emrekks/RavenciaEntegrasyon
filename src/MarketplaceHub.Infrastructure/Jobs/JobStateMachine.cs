@@ -59,7 +59,7 @@ public static class JobStateMachine
         if (code is not null) job.LastErrorCode = code;
         if (summary is not null) job.LastErrorSummary = summary;
         if (clearLease) ClearLease(job);
-        job.Version++;
+        job.BumpVersion();
         if (jobEvent == JobEvent.Publish) Publish(db, job, now);
     }
 
@@ -92,7 +92,7 @@ public static class JobStateMachine
         job.MaxAttempts = Math.Max(job.MaxAttempts, job.AttemptCount + 1);
         job.ConflictCount = 0;
         job.RetriedAt = now;
-        job.Version++;
+        job.BumpVersion();
         if (jobEvent == JobEvent.Publish) Publish(db, job, now);
     }
 
@@ -104,7 +104,7 @@ public static class JobStateMachine
         job.CompletedAt = null;
         job.LastErrorCode = null;
         job.LastErrorSummary = null;
-        job.Version++;
+        job.BumpVersion();
         if (jobEvent == JobEvent.Publish) Publish(db, job, now);
     }
 

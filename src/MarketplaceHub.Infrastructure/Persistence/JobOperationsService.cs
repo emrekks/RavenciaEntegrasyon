@@ -446,7 +446,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         invoice.LastErrorCode = null;
         invoice.IssuedAt ??= now;
         invoice.UpdatedAt = now;
-        invoice.Version++;
+        invoice.BumpVersion();
         return true;
     }
 

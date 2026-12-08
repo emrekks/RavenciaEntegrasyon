@@ -339,7 +339,7 @@ internal static class FullStockReconcileHourly
         }
         run.WouldSendCount = (run.WouldSendCount ?? 0) + plan.Lines.Count;
         run.OutcomeJson = JsonSerializer.Serialize(tally);
-        run.UpdatedAt = now; run.Version++;
+        run.UpdatedAt = now; run.BumpVersion();
         if (!shadow && plan.Units.Count > 0)
         {
             var (held, heldReason) = await FullStockReconcileRuns.ScheduledHoldsAsync(db, run.TenantId, connection, plan, configuration, now, cancellationToken);

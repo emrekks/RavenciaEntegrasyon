@@ -117,7 +117,7 @@ public sealed partial class InvoicingBillingService
         package.MarketplaceInvoiceUrl = null;
         package.MarketplaceInvoiceObservedAt = now;
         package.UpdatedAt = now;
-        package.Version++;
+        package.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = invoice.TenantId, Action = "INVOICE_MARKETPLACE_LINK_REVOKED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"package:{package.ExternalPackageId};{outcome};key:{Hash(idempotencyKey)[..16]}", CorrelationId = correlationId, CreatedAt = now });
         await InvoiceAdjustmentTracking.ResolveLinkRevocationIfDoneAsync(db, invoice.TenantId, invoice.Id, now, cancellationToken);
         try

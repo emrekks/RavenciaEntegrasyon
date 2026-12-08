@@ -180,7 +180,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
                     if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.HasImport(line.SourceSnapshotJson))
                     {
                         line.SourceSnapshotJson = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
-                        line.Version++;
+                        line.BumpVersion();
                         lineChanged = true;
                     }
                     if (lineChanged) updatedLineCount++;
@@ -189,7 +189,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
                 if (changed)
                 {
                     order.UpdatedAt = now;
-                    order.Version++;
+                    order.BumpVersion();
                     updatedCount++;
                 }
             }

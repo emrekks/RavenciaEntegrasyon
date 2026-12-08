@@ -53,7 +53,7 @@ internal sealed partial class ProductJobService
             var operation = send.Value;
             var poll = payload with { Phase = "POLL_UNAPPROVED", ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt };
             job.PayloadJson = JsonSerializer.Serialize(poll); job.PayloadHash = Hash(job.PayloadJson);
-            profile.ActualStatus = "UPDATE_SUBMITTED"; profile.LastRejectionCode = null; profile.Version++;
+            profile.ActualStatus = "UPDATE_SUBMITTED"; profile.LastRejectionCode = null; profile.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", "PttAVM ürün güncellemesinin sonucu bekleniyor.", TimeSpan.FromSeconds(15), operation.ExternalOperationId);
         }
@@ -95,11 +95,11 @@ internal sealed partial class ProductJobService
             if (code is not null) rejected++;
             listing.ActualStatus = code is null ? PttAvmProductUpdateRules.CompletedListingStatus(listing.ActualStatus) : "UPDATE_REJECTED";
             listing.RejectionCode = code;
-            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, listing.ActualStatus); state.LastRejectionCode = code; state.Version++; }
+            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, listing.ActualStatus); state.LastRejectionCode = code; state.BumpVersion(); }
         }
         profile.ActualStatus = rejected == 0 ? PttAvmProductUpdateRules.CompletedProfileStatus(listings.Select(x => x.ActualStatus).ToList()) : rejected == listings.Count ? "UPDATE_REJECTED" : "UPDATE_PARTIAL_FAILURE";
         profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
-        profile.Version++;
+        profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         var reasons = RejectionReasons(listings.Select(listing => byListing[listing.ExternalBarcode!]));
         return rejected == 0 ? JobExecutionResult.Success()
@@ -112,7 +112,7 @@ internal sealed partial class ProductJobService
     {
         profile.ActualStatus = status;
         profile.LastRejectionCode = SafeCode(rejectionCode);
-        profile.Version++;
+        profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return result;
     }

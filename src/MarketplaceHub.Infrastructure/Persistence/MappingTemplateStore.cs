@@ -36,7 +36,7 @@ internal static class MappingTemplateStore
         }
         template.Role = role;
         template.UpdatedAt = now;
-        template.Version++;
+        template.BumpVersion();
     }
 
     public static async Task RecordValueAsync(AppDbContext db, Guid tenantId, Guid connectionId, string valueScope, Guid localValueId, string externalValueId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -61,7 +61,7 @@ internal static class MappingTemplateStore
         }
         template.ExternalValueId = externalValueId;
         template.UpdatedAt = now;
-        template.Version++;
+        template.BumpVersion();
     }
 
     // A removed mapping only takes the template with it when no other category still holds the
@@ -96,7 +96,7 @@ internal static class MappingTemplateStore
         {
             template.ExternalValueId = remaining.ExternalId;
             template.UpdatedAt = remaining.VerifiedAt ?? template.UpdatedAt;
-            template.Version++;
+            template.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }

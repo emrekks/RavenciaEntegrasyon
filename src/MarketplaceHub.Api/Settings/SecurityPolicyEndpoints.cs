@@ -60,7 +60,7 @@ public static class SecurityPolicyEndpoints
         {
             setting.ValueJson = TenantSecurityPolicy.Serialize(request.RequireMfaForElevatedRoles);
             setting.UpdatedAt = now;
-            setting.Version++;
+            setting.BumpVersion();
         }
         var detail = $"require-mfa-for-elevated-roles={(request.RequireMfaForElevatedRoles ? "on" : "off")}; ip={http.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
         db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = Changed, TargetType = "TenantSetting", TargetId = TenantSecurityPolicy.SettingKey, Reason = detail, CorrelationId = http.TraceIdentifier, CreatedAt = now });

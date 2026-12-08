@@ -28,7 +28,7 @@ internal static class HepsiburadaListingPendingPolicy
         link.HealthStatus = MarketplaceVariantLinkHealth.ListingPending;
         link.HealthReason = MarketplaceVariantLinkHealth.ListingPendingReason;
         link.HealthChangedAt = now;
-        link.Version++;
+        link.BumpVersion();
         return true;
     }
 
@@ -40,7 +40,7 @@ internal static class HepsiburadaListingPendingPolicy
         link.HealthStatus = MarketplaceVariantLinkHealth.Rejected;
         link.HealthReason = Truncate($"Hepsiburada onayı sonuçlanmadı: {reason ?? "ürün reddedildi"}");
         link.HealthChangedAt = now;
-        link.Version++;
+        link.BumpVersion();
         return true;
     }
 

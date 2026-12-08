@@ -192,7 +192,7 @@ public sealed partial class InvoicingBillingService
                         invoice.IncludeInternetSalesInfo = preview.IncludeInternetSalesInfo;
                         if (preview.NoInvoiceDueAcknowledged) invoice.NoInvoiceDueAcknowledgedAt ??= timeProvider.GetUtcNow();
                         invoice.UpdatedAt = timeProvider.GetUtcNow();
-                        invoice.Version++;
+                        invoice.BumpVersion();
                         await db.SaveChangesAsync(cancellationToken);
                         var queuedRetry = await EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
                         if (!queuedRetry.Succeeded)
@@ -661,7 +661,7 @@ public sealed partial class InvoicingBillingService
         invoice.Status = InvoiceStatus.CancelledLocal;
         invoice.LastErrorCode = RedraftedFromOrderCode;
         invoice.UpdatedAt = now;
-        invoice.Version++;
+        invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -734,19 +734,19 @@ public sealed partial class InvoicingBillingService
             state.ExternalReference = package.ExternalPackageId;
             state.UpdatedAt = now;
             state.CompletedAt = now;
-            state.Version++;
+            state.BumpVersion();
             // A hand-set "Fatura Bekliyor" (a package reopened after a cancelled invoice) is answered by this invoice.
             if (string.Equals(package.ManualInvoiceStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
             {
                 package.ManualInvoiceStatus = null;
                 package.UpdatedAt = now;
-                package.Version++;
+                package.BumpVersion();
             }
         }
         invoice.Status = InvoiceStatus.Completed;
         invoice.LastErrorCode = null;
         invoice.UpdatedAt = now;
-        invoice.Version++;
+        invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "INVOICE_MARKETPLACE_DELIVERY_OPERATOR_CONFIRMED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-saw-invoice-on-platform:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         // The invoice's delivery jobs that wait or stopped have nothing left to do once the owner confirmed the delivery.
@@ -790,7 +790,7 @@ public sealed partial class InvoicingBillingService
             invoice.LastErrorCode = "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER";
         }
         invoice.UpdatedAt = now;
-        invoice.Version++;
+        invoice.BumpVersion();
         db.AuditLogs.Add(providerRejected
             ? new AuditLog { TenantId = tenantId, Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction, TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now }
             : new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
@@ -892,7 +892,7 @@ public sealed partial class InvoicingBillingService
         invoice.Status = InvoiceStatus.ManualReview;
         invoice.LastErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
         invoice.UpdatedAt = now;
-        invoice.Version++;
+        invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = searchedByOrderNumber ? "operator-searched-provider-portal-by-order-number" : "operator-checked-provider-portal", CorrelationId = correlationId, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<bool>.Ok(true);

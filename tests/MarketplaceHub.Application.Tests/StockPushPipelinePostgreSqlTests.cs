@@ -110,7 +110,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
             var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ConnectionId == connection.Id);
             Assert.True(offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(connection.PlatformCode, offer) && offer.LastStockProjectionVersion == 5,
                 $"{connection.PlatformCode}: mark {offer.LastPriceHash}/{offer.LastStockProjectionVersion}, current {PriceInventoryComposer.CurrentPriceHash(connection.PlatformCode, offer)}/5");
-            var build = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { Automatic = true }, CancellationToken.None);
             Assert.False(build.Succeeded, $"{connection.PlatformCode}: {string.Join(", ", build.Value?.Lines.Select(line => $"{line.Barcode} {line.PriceHash} v{line.ProjectionVersion}") ?? [])}");
             Assert.Equal("NO_EXTERNAL_CHANGES", build.Error!.Code);
         }
@@ -128,7 +128,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
             Assert.Equal(connections.Select(x => (Guid?)x.Id).OrderBy(x => x), dispatched.OrderBy(x => x));
             foreach (var (connection, _, _) in variants)
             {
-                var build = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, automatic: true);
+                var build = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { Automatic = true }, CancellationToken.None);
                 Assert.True(build.Succeeded, $"{connection.PlatformCode}: {build.Error?.Code}");
                 Assert.All(build.Value!.Lines, line => Assert.Equal(9m, line.Quantity));
             }
@@ -316,12 +316,12 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         await using (var db = fixture.CreateContext())
         {
             var composer = new PriceInventoryComposer(db);
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, rejected.Id, automatic: true)).Error?.Code);
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, notFound.Id, automatic: true)).Error?.Code);
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true)).Error?.Code);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = rejected.Id, Automatic = true }, CancellationToken.None)).Error?.Code);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = notFound.Id, Automatic = true }, CancellationToken.None)).Error?.Code);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, new() { Automatic = true }, CancellationToken.None)).Error?.Code);
             // The panel's send of that one variant still tries the twice-refused code.
-            Assert.True((await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, rejected.Id)).Succeeded);
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, notFound.Id)).Error?.Code);
+            Assert.True((await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = rejected.Id }, CancellationToken.None)).Succeeded);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = notFound.Id }, CancellationToken.None)).Error?.Code);
         }
 
         await using (var heal = fixture.CreateContext())
@@ -331,7 +331,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
             await heal.SaveChangesAsync();
         }
         await using var after = fixture.CreateContext();
-        var healed = await new PriceInventoryComposer(after).BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true);
+        var healed = await new PriceInventoryComposer(after).BuildAsync(tenant.Id, n11.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.True(healed.Succeeded, healed.Error?.Code);
         Assert.Equal(rejected.Id, Assert.Single(healed.Value!.Lines).VariantId);
     }

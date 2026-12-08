@@ -260,7 +260,7 @@ internal sealed partial class ShipmentService
         var now = timeProvider.GetUtcNow();
         order.DerivedStatus = normalizedStatus;
         order.UpdatedAt = now;
-        order.Version++;
+        order.BumpVersion();
         db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, CanonicalStatus = normalizedStatus, RawStatus = $"{ShopifyManualStatusPolicy.RawStatusPrefix}{normalizedStatus}", SourceEventId = sourceEventId, OccurredAt = now, RecordedAt = now });
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "SHOPIFY_ORDER_STATUS_MANUAL", TargetType = "Order", TargetId = orderId.ToString("D"), Reason = normalizedStatus, CorrelationId = correlationId, CreatedAt = now });
         try { await db.SaveChangesAsync(cancellationToken); }

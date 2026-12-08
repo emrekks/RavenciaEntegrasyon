@@ -83,7 +83,7 @@ internal sealed class LabelJobService(
                 : $"{code} Stage canary gerçek paket/etiket read-back ile başarılı; private fixture SHA-256 kaydedildi.";
             capability.FixtureChecksum = hash;
             capability.VerifiedAt = now;
-            capability.Version++;
+            capability.BumpVersion();
             db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId, Action = "CAPABILITY_STAGE_PROBE_SUCCEEDED", TargetType = "PlatformCapability", TargetId = capability.Id.ToString("D"), Reason = $"{code}:package:{package.Id:D}", CorrelationId = correlationId, CreatedAt = now });
         }
         await db.SaveChangesAsync(cancellationToken);

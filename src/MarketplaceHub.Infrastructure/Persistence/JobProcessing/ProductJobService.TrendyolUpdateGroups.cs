@@ -114,12 +114,12 @@ internal sealed partial class ProductJobService
             SharedRequests = [.. card.SharedRequests ?? [], shared]
         };
         SetUpdatePayload(job, Polling(payload));
-        profile.ActualStatus = submittedStatus; profile.Version++;
+        profile.ActualStatus = submittedStatus; profile.BumpVersion();
         foreach (var card in others)
         {
             await WriteGroupCardPayloadAsync(card, Polling(card.Payload), cancellationToken);
             var cardProfile = await db.ChannelListingProfiles.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == card.Payload.ProfileId, cancellationToken);
-            if (cardProfile is not null) { cardProfile.ActualStatus = submittedStatus; cardProfile.Version++; }
+            if (cardProfile is not null) { cardProfile.ActualStatus = submittedStatus; cardProfile.BumpVersion(); }
         }
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(false, false), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
@@ -206,7 +206,7 @@ internal sealed partial class ProductJobService
                     if (string.IsNullOrWhiteSpace(listing.ExternalBarcode) || !lines.TryGetValue(listing.ExternalBarcode, out var line) || line.Succeeded) continue;
                     var code = SafeCode(line.ErrorCode) ?? "PRODUCT_UPDATE_REJECTED";
                     listing.ActualStatus = "UPDATE_REJECTED"; listing.RejectionCode = code;
-                    if (cardStates.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.Version++; }
+                    if (cardStates.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.BumpVersion(); }
                 }
             }
         }
@@ -233,7 +233,7 @@ internal sealed partial class ProductJobService
             var next = AdvanceUpdate(card.Payload, phase);
             moves.Add((card, next ?? card.Payload with { Phase = TrendyolUpdateGroups.DonePhase, GroupReadySince = null, GroupLeaderJobId = null }));
             var cardProfile = await db.ChannelListingProfiles.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == card.Payload.ProfileId, cancellationToken);
-            if (cardProfile is not null && next is not null) { cardProfile.ActualStatus = "UPDATE_IN_PROGRESS"; cardProfile.Version++; }
+            if (cardProfile is not null && next is not null) { cardProfile.ActualStatus = "UPDATE_IN_PROGRESS"; cardProfile.BumpVersion(); }
         }
         await db.SaveChangesAsync(cancellationToken);
         foreach (var (card, moved) in moves) await WriteGroupCardPayloadAsync(card, moved, cancellationToken);
@@ -244,7 +244,7 @@ internal sealed partial class ProductJobService
         var advanced = AdvanceUpdate(payload, phase);
         if (advanced is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
         SetUpdatePayload(job, advanced);
-        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.Version++;
+        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Trendyol ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
     }

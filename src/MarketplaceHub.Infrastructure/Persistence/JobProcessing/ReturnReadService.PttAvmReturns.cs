@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -38,12 +39,12 @@ internal sealed partial class ReturnReadService
         if (wide)
         {
             wideCursor.LastSuccessAt = now;
-            wideCursor.Version++;
+            wideCursor.BumpVersion();
         }
         cursor.OpaqueCursor = null;
         cursor.LastModifiedWatermark = now;
         cursor.LastSuccessAt = timeProvider.GetUtcNow();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

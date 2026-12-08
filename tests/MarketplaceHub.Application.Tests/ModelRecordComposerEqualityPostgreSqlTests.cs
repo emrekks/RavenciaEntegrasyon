@@ -104,7 +104,7 @@ public sealed class ModelRecordComposerEqualityPostgreSqlTests(PostgreSqlTenantI
                         case "TRENDYOL":
                             Add($"{key} publication", await new ProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None));
                             Add($"{key} update", await new ProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None));
-                            Add($"{key} price-stock", await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: card.Id));
+                            Add($"{key} price-stock", await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = card.Id }, CancellationToken.None));
                             break;
                         case "HEPSIBURADA":
                             Add($"{key} publication", await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None));

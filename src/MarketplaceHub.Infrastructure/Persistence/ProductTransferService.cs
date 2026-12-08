@@ -571,7 +571,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                     panelPricesUpdated++;
                 }
                 variant.UpdatedAt = now;
-                variant.Version++;
+                variant.BumpVersion();
                 Written(variant);
             }
             if (change.Stock is { } stock && itemByVariant[change.VariantId] is var item && item.OnHand != stock.OnHand)
@@ -593,7 +593,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 offer.SalePrice = price.SalePrice;
                 offer.ListPrice = price.ListPrice;
                 offer.PriceVersion++;
-                offer.Version++;
+                offer.BumpVersion();
                 db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = offer.PriceVersion, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = ImportReason, ActorSource = $"USER:{userId:D}", EffectiveAt = now });
                 repricedOffers.Add(offer);
                 pricesUpdated++;
@@ -781,7 +781,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 productById[id] = product;
             }
             product.UpdatedAt = now;
-            product.Version++;
+            product.BumpVersion();
             products.Add(id);
         }
         await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, contentProducts, CatalogLocalEdits.ProductField, cancellationToken);

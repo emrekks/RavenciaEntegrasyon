@@ -141,7 +141,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         var initial = !state.HistoryImported;
         var now = timeProvider.GetUtcNow(); var added = 0; var updated = 0;
         string? failedRequestContext = null;
-        state.ProgressStatus = initial ? "INITIAL" : "UPDATING"; state.LastRunStartedAt = now; state.Version++;
+        state.ProgressStatus = initial ? "INITIAL" : "UPDATING"; state.LastRunStartedAt = now; state.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         try
         {
@@ -201,12 +201,12 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                             catchUp = null;
                         }
                         if (catchUp is not null) catchUp.Cursor.OpaqueCursor = catchUp.Index.ToString(CultureInfo.InvariantCulture);
-                        catchUpCursor!.Version++;
+                        catchUpCursor!.BumpVersion();
                     }
                     state.HistoryStatusIndex = cursor?.StatusIndex ?? statuses.Length;
                     state.HistoryKindIndex = cursor?.KindIndex ?? 0;
                     state.HistoryPageIndex = cursor?.PageIndex ?? pageBase;
-                    state.Version++;
+                    state.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                 }
             }
@@ -243,11 +243,11 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 }
                 else state.HistoryPageIndex = page + 1;
                 if (state.HistoryStatusIndex >= statuses.Length) state.HistoryImported = true;
-                state.Version++;
+                state.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            state.ProgressStatus = state.HistoryImported ? "IDLE" : "INITIAL"; state.LastSuccessAt = now; state.LastError = null; state.Version++;
+            state.ProgressStatus = state.HistoryImported ? "IDLE" : "INITIAL"; state.LastSuccessAt = now; state.LastError = null; state.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return new(added, updated, now);
 
@@ -271,7 +271,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                         !outcome && lastQuestionStale ? "Panelde daha yeni bir bilgi vardı; eski kayıt uygulanmadı." : null));
                 }
                 if (countForHistory) state.ImportedCount += response.Value.Items.Count;
-                state.Version++;
+                state.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 return response.Value;
             }
@@ -280,7 +280,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         {
             var httpStatus = exception.Error.HttpStatus is { } status ? $"HTTP {status}; " : string.Empty;
             state.LastError = $"{exception.Error.Code} ({httpStatus}{failedRequestContext ?? "istek ayrıntısı yok"})";
-            state.ProgressStatus = "FAILED"; state.Version++;
+            state.ProgressStatus = "FAILED"; state.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             logger.LogWarning("Soru eşitleme başarısız. TenantId: {TenantId}, ConnectionId: {ConnectionId}, Code: {Code}, HttpStatus: {HttpStatus}, Request: {Request}, RemoteRequestId: {RemoteRequestId}", tenantId, connectionId, exception.Error.Code, exception.Error.HttpStatus, failedRequestContext, exception.Error.RemoteRequestId);
             return new(added, updated, now, exception.Error.SafeMessage, exception.Error);
@@ -309,7 +309,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         {
             await UpsertAsync(tenantId, question.ConnectionId, current.Value!, timeProvider.GetUtcNow(), cancellationToken);
             ReconcileAnswerSubmission(question, current.Value!, timeProvider.GetUtcNow());
-            if (question.Version == expectedVersion) question.Version++;
+            if (question.Version == expectedVersion) question.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
 
             if (question.AnswerSubmissionStatus == "REJECTED")
@@ -332,7 +332,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             await UpsertAsync(tenantId, question.ConnectionId, current.Value!, timeProvider.GetUtcNow(), cancellationToken);
             if (question.AnswerSubmissionStatus is "SUBMITTED" or "CONFIRMED")
             {
-                if (question.Version == previousVersion) question.Version++;
+                if (question.Version == previousVersion) question.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_ANSWER_RECONCILED", "Önceki cevap pazaryerinde bulundu; yeni cevap gönderilmedi.", 409);
             }
@@ -344,7 +344,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_ALREADY_CLOSED", "Soru pazaryerinde artık cevap beklemiyor. Güncel durum alındı.", 409);
         }
         var before = (question.AnswerSubmissionKey, question.PendingAnswerText, question.AnswerSubmissionStatus, question.Status);
-        question.AnswerSubmissionKey = QuestionAnswerSubmission.Stamp(idempotencyKey, timeProvider.GetUtcNow()); question.PendingAnswerText = answer.Trim(); question.AnswerSubmissionStatus = "SUBMITTING"; question.Version++;
+        question.AnswerSubmissionKey = QuestionAnswerSubmission.Stamp(idempotencyKey, timeProvider.GetUtcNow()); question.PendingAnswerText = answer.Trim(); question.AnswerSubmissionStatus = "SUBMITTING"; question.BumpVersion();
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_STALE", "Bu soru başka bir işlem tarafından güncellendi.", 409); }
         AdapterResult<RemoteQuestionAnswerResult> sent;
@@ -359,7 +359,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         catch (Exception exception) when (!handedToPort || NeverReachedMarketplace(exception))
         {
             (question.AnswerSubmissionKey, question.PendingAnswerText, question.AnswerSubmissionStatus, question.Status) = before;
-            question.Version++;
+            question.BumpVersion();
             await db.SaveChangesAsync(CancellationToken.None);
             return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_ANSWER_NOT_SENT", "Cevap pazaryerine gönderilemedi; yeniden gönderebilirsiniz.", 503);
         }
@@ -367,7 +367,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         {
             question.AnswerSubmissionStatus = "UNKNOWN";
             question.Status = "ANSWER_SUBMITTED";
-            question.Version++;
+            question.BumpVersion();
             await db.SaveChangesAsync(CancellationToken.None);
             logger.LogWarning(exception, "Soru cevabının uzak sonucu kesinleşmedi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}", tenantId, question.ConnectionId, question.Id);
             return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_ANSWER_RESULT_UNKNOWN", "Cevap isteği kesildi; yinelenen cevap oluşmaması için durum doğrulanana kadar yeniden gönderim kapatıldı.", 409);
@@ -377,7 +377,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             var uncertain = sent.Error!.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx;
             question.AnswerSubmissionStatus = uncertain ? "UNKNOWN" : "FAILED";
             if (uncertain) question.Status = "ANSWER_SUBMITTED";
-            question.Version++;
+            question.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.SafeMessage, sent.Error.HttpStatus ?? 502);
         }
@@ -385,7 +385,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         var history = ReadHistory(question.HistoryJson).ToList();
         history.RemoveAll(item => item.Author == "Local draft");
         history.Add(new("Merchant", answer.Trim(), timeProvider.GetUtcNow())); question.HistoryJson = JsonSerializer.Serialize(history);
-        question.Version++;
+        question.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<MarketplaceQuestionView>.Ok(await WithProductImageAsync(tenantId, Map(question, connection.PlatformCode, connection.DisplayName), cancellationToken));
     }
@@ -444,7 +444,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         {
             var previousVersion = question.Version;
             await UpsertAsync(tenantId, question.ConnectionId, current.Value, now, cancellationToken);
-            if (question.Version == previousVersion) question.Version++;
+            if (question.Version == previousVersion) question.BumpVersion();
             var reportedRemotely = current.Value.Status.Equals(capability.ResultStatus, StringComparison.OrdinalIgnoreCase);
             // This key's earlier attempt, whose result was unknown, did reach the marketplace: it is settled as reported.
             if (reportedRemotely && attempts.Contains(QuestionReportAudit.Started))
@@ -461,7 +461,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
 
         var auditReason = QuestionReportAudit.Reason(connection.PlatformCode, reason.Code, keyHash);
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Started, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = now });
-        question.Version++;
+        question.BumpVersion();
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_STALE", "Bu soru başka bir işlem tarafından güncellendi.", 409); }
 
@@ -495,7 +495,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         }
 
         question.Status = capability.ResultStatus ?? question.Status;
-        question.Version++;
+        question.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Reported, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
         await db.SaveChangesAsync(CancellationToken.None);
         logger.LogInformation("Soru pazaryerine bildirildi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}, Reason: {Reason}", tenantId, question.ConnectionId, question.Id, reason.Code);
@@ -524,7 +524,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         cursor.LastReceivedCount = 0;
         cursor.LastUpdatedCount = 0;
         cursor.LastFailedCount = 0;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
 
         var candidatesQuery = db.MarketplaceQuestions
@@ -550,7 +550,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             cursor.OpaqueCursor = question.Id.ToString("D");
             cursor.LastAttemptAt = now;
             cursor.LastRequestCount++;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
 
             var context = new AdapterContext(tenantId, connectionId, $"question-answer-reconcile-{Guid.NewGuid():N}",
@@ -562,7 +562,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 cursor.LastErrorAt = now;
                 cursor.ConsecutiveFailureCount++;
                 cursor.LastFailedCount++;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 logger.LogWarning("Belirsiz soru cevabının uzak durumu okunamadı. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}, Code: {Code}", tenantId, connectionId, question.Id, result.Error.Code);
                 break;
@@ -574,7 +574,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 cursor.LastErrorAt = now;
                 cursor.ConsecutiveFailureCount++;
                 cursor.LastFailedCount++;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 logger.LogWarning("Soru detay yanıtındaki kimlik yerel kayıtla eşleşmedi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}", tenantId, connectionId, question.Id);
                 break;
@@ -584,14 +584,14 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             await UpsertAsync(tenantId, connectionId, result.Value, now, cancellationToken);
             if (question.AnswerSubmissionStatus == "SUBMITTING") question.AnswerSubmissionStatus = "UNKNOWN";
             question.LastSyncedAt = now;
-            if (question.Version == previousVersion) question.Version++;
+            if (question.Version == previousVersion) question.BumpVersion();
             cursor.LastSuccessAt = now;
             cursor.LastReceivedCount++;
             cursor.LastUpdatedCount++;
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             updated++;
         }
@@ -616,7 +616,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             row = await db.MarketplaceQuestionTemplates.SingleOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.Id == id, cancellationToken) ?? null!;
             if (row is null) return ServiceResult<MarketplaceQuestionTemplateView>.Fail("QUESTION_TEMPLATE_NOT_FOUND", "Hazır cevap bulunamadı.", 404);
             if (expectedVersion != row.Version) return ServiceResult<MarketplaceQuestionTemplateView>.Fail("QUESTION_TEMPLATE_STALE", "Hazır cevap başka bir işlemde değiştirildi.", 412);
-            row.Title = title; row.Text = text; row.UpdatedAt = now; row.Version++;
+            row.Title = title; row.Text = text; row.UpdatedAt = now; row.BumpVersion();
         }
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateException) { return ServiceResult<MarketplaceQuestionTemplateView>.Fail("QUESTION_TEMPLATE_TITLE_EXISTS", "Bu başlıkta hazır cevap zaten bulunuyor.", 409); }
@@ -671,7 +671,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             // few minutes used to move it too, so an answer typed in the meantime was refused as stale.
             lastQuestionChanged = isNew || QuestionChanged(row);
             lastQuestionStale = false;
-            if (lastQuestionChanged) row.Version++;
+            if (lastQuestionChanged) row.BumpVersion();
         }
         if (isNew) db.MarketplaceQuestions.Add(row);
         return isNew;
@@ -814,12 +814,12 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         cursor.LastModifiedWatermark = start;
         cursor.OpaqueCursor = "0";
         cursor.LastAttemptAt = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         // The catch-up reads every status and kind of each window from the first page.
         state.HistoryStatusIndex = 0;
         state.HistoryKindIndex = 0;
         state.HistoryPageIndex = pageBase;
-        state.Version++;
+        state.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         var catchUpWindows = CatchUpWindows(platformCode, start, now);
         return catchUpWindows.Count == 0 ? null : new QuestionCatchUp(cursor, catchUpWindows, 0);

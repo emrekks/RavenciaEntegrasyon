@@ -18,7 +18,7 @@ public static class InventoryProjection
     public static decimal ChannelPublishable(decimal available, decimal safetyStock) => Math.Max(0m, available - safetyStock);
 }
 
-public sealed class ConnectionInventoryPolicy
+public sealed class ConnectionInventoryPolicy : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -32,7 +32,7 @@ public sealed class ConnectionInventoryPolicy
     public long Version { get; set; } = 1;
 }
 
-public sealed class InventoryLocation
+public sealed class InventoryLocation : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -43,7 +43,7 @@ public sealed class InventoryLocation
     public long Version { get; set; } = 1;
 }
 
-public sealed class ConnectionLocationMapping
+public sealed class ConnectionLocationMapping : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -54,7 +54,7 @@ public sealed class ConnectionLocationMapping
     public long Version { get; set; } = 1;
 }
 
-public sealed class InventoryItem
+public sealed class InventoryItem : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -87,7 +87,7 @@ public sealed class StockLedgerEntry
     public required string CorrelationId { get; set; }
 }
 
-public sealed class StockReservation
+public sealed class StockReservation : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -101,7 +101,7 @@ public sealed class StockReservation
     public long Version { get; set; } = 1;
 }
 
-public sealed class ChannelOffer
+public sealed class ChannelOffer : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -134,7 +134,7 @@ public sealed class ChannelOffer
     public long Version { get; set; } = 1;
 }
 
-public sealed class ChannelInventoryObservation
+public sealed class ChannelInventoryObservation : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

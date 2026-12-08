@@ -29,7 +29,7 @@ internal static class CancelledReturnClaimCleanup
         claim.RawStatus = remoteRawStatus;
         if (remoteModifiedAt is { } modifiedAt && (claim.LastRemoteModifiedAt is null || modifiedAt > claim.LastRemoteModifiedAt)) claim.LastRemoteModifiedAt = modifiedAt;
         claim.UpdatedAt = now;
-        claim.Version++;
+        claim.BumpVersion();
 
         var key = $"return-cancelled-with-history:{claimId:N}";
         var summary = $"{claim.ExternalClaimId} numaralı iade pazaryerinde iptal edildi; verilen karar, kanıt ve stok hareketleri korunarak iade iptal olarak saklandı. Stoğa eklenen adetleri kontrol edin.";

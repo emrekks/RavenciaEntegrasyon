@@ -125,7 +125,7 @@ public sealed class MarketplaceCargoInvoiceItem
 
 // How far a connection's accounting records have been read: every record dated in [CoveredFrom, CoveredThrough) was
 // read and stored completely. LastSyncedAt: when a run last brought the coverage up to its run time.
-public sealed class MarketplaceFinanceSyncState
+public sealed class MarketplaceFinanceSyncState : IConcurrencyVersioned
 {
     public Guid TenantId { get; set; }
     public Guid ConnectionId { get; set; }

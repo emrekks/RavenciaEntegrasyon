@@ -20,7 +20,7 @@ public sealed class PazaramaSamePriceNotSentPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync(vatOnlyChange: true, stockChanged: false);
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
         await using var read = fixture.CreateContext();
         var offer = await read.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == seed.OfferId);
@@ -114,7 +114,7 @@ public sealed class PazaramaSamePriceNotSentPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync(vatOnlyChange: true, stockChanged: false, confirmed: 300m, salesByVersion: [300m, 300m, 300m, 300m]);
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
     }
 
@@ -123,7 +123,7 @@ public sealed class PazaramaSamePriceNotSentPostgreSqlTests(PostgreSqlTenantIsol
     private async Task<(PriceInventoryPushLine Line, string Payload)> SingleLineAsync(Seed seed)
     {
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         return (Assert.Single(build.Value!.Lines), build.Value.PayloadJson);
     }

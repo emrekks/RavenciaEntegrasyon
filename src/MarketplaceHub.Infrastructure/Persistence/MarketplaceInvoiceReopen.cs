@@ -51,7 +51,7 @@ public static class MarketplaceInvoiceReopen
                     invoice.IdempotencyKey = $"replaced:{invoice.Id:N}";
                     invoice.OrderFiscalGuarded = false;
                     invoice.UpdatedAt = now;
-                    invoice.Version++;
+                    invoice.BumpVersion();
                 }
                 await InvoiceAdjustmentTracking.ResolveLinkRevocationIfDoneAsync(db, tenantId, invoiceId, now, cancellationToken);
             }
@@ -63,7 +63,7 @@ public static class MarketplaceInvoiceReopen
             package.MarketplaceInvoiceUrl = null;
             package.MarketplaceInvoiceObservedAt = now;
             package.UpdatedAt = now;
-            package.Version++;
+            package.BumpVersion();
             db.AuditLogs.Add(new AuditLog
             {
                 TenantId = tenantId,

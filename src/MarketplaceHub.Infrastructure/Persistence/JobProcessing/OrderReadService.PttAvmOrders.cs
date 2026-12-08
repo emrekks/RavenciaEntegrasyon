@@ -28,7 +28,7 @@ internal sealed partial class OrderReadService
         await ReadPttAvmOrderWindows(tenantId, connectionId, correlationId, "pttavm-order-sync", startDay, now, cancellationToken);
         // The watermark is the moment of this finished run; the next run starts a few days before it.
         cursor.LastModifiedWatermark = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

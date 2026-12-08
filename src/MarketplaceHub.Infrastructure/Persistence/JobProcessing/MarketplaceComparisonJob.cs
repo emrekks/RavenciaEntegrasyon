@@ -44,7 +44,7 @@ internal sealed class MarketplaceComparisonJob(
         comparison.Status = MarketplaceComparisonStatuses.Running;
         comparison.StartedAt ??= now;
         comparison.JobId ??= jobId;
-        comparison.Version++;
+        comparison.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
 
         var sliceStarted = timeProvider.GetUtcNow();
@@ -81,7 +81,7 @@ internal sealed class MarketplaceComparisonJob(
             comparison.PagesRead++;
             comparison.ListingsRead += read;
             comparison.TotalListings = page.TotalCount ?? comparison.TotalListings;
-            comparison.Version++;
+            comparison.BumpVersion();
             // The page's rows and the cursor past it are one save: a page read again after a cut has left nothing behind.
             await db.SaveChangesAsync(cancellationToken);
             slicePages++;
@@ -116,7 +116,7 @@ internal sealed class MarketplaceComparisonJob(
         comparison.Error = error;
         comparison.NextCursor = null;
         comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
-        comparison.Version++;
+        comparison.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);

@@ -64,7 +64,7 @@ internal static class FullStockReconcileNightly
 
     internal static void SetPhase(FullStockReconcileRun run, string phase, DateTimeOffset now)
     {
-        run.Phase = phase; run.PhaseChangedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Phase = phase; run.PhaseChangedAt = now; run.UpdatedAt = now; run.BumpVersion();
     }
 
     private static async Task<JobExecutionResult?> WaitAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset at, DateTimeOffset now, Guid? roundJobId, string code, string note, CancellationToken cancellationToken)
@@ -88,7 +88,7 @@ internal static class FullStockReconcileNightly
                 if (now >= deadline) return await FallBackAsync(db, configuration, run, connection, "Okuma başlatılamadı: bu bağlantıda süren bir pazaryeri karşılaştırması vardı.", now, cancellationToken);
                 return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READ_WAITING", "Bu bağlantıda süren bir pazaryeri karşılaştırması var; gece okuması o bitince başlayacak.", cancellationToken);
             }
-            run.ReadComparisonRunId = opened; run.UpdatedAt = now; run.Version++;
+            run.ReadComparisonRunId = opened; run.UpdatedAt = now; run.BumpVersion();
             return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READ_STARTED", "Gecelik kontrol: pazaryeri okuması başladı.", cancellationToken);
         }
         var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == readId, cancellationToken);
@@ -256,7 +256,7 @@ internal static class FullStockReconcileNightly
             .Where(x => x.TenantId == run.TenantId && x.Id == run.Id && x.Version == loaded && x.Status == FullStockReconcilePolicy.Running && x.Phase == FullStockReconcilePhases.Read)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
         if (claimed == 0) return false;
-        run.Version += 1;
+        run.BumpVersion();
         version.OriginalValue = loaded + 1;
         return true;
     }
@@ -444,7 +444,7 @@ internal static class FullStockReconcileNightly
                 if (now >= deadline) return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
                 return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_WAITING", "Bu bağlantıda süren bir pazaryeri karşılaştırması var; kanıt okuması o bitince başlayacak.", cancellationToken);
             }
-            run.VerifyComparisonRunId = opened; run.VerifyAttempts++; run.UpdatedAt = now; run.Version++;
+            run.VerifyComparisonRunId = opened; run.VerifyAttempts++; run.UpdatedAt = now; run.BumpVersion();
             return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_STARTED", "Gecelik kontrol: kanıt okuması başladı.", cancellationToken);
         }
         var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == verifyId, cancellationToken);
@@ -627,7 +627,7 @@ internal static class FullStockReconcileNightly
             tally[NightlyReconcileOutcomes.MissedByDiffKey] = missed;
             tally[NightlyReconcileOutcomes.OutsideDiffKey] = outside.Count;
             run.OutcomeJson = JsonSerializer.Serialize(tally);
-            run.UpdatedAt = now; run.Version++;
+            run.UpdatedAt = now; run.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
         return lines.Any(line => line.Outcome is not null && Pending.Contains(line.Outcome) && !final);

@@ -85,7 +85,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         connection.Status = "DELETED";
         connection.LastErrorCode = null;
         connection.LastErrorClass = null;
-        connection.Version++;
+        connection.BumpVersion();
         db.AuditLogs.Add(Audit(tenantId, actorUserId, "CONNECTION_DEEP_DELETED", "PlatformConnection", connectionId.ToString("D"), $"{connection.PlatformCode}:{connection.ExternalStoreId}", correlationId));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
