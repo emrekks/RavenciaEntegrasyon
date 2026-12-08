@@ -55,4 +55,19 @@ describe('OrdersPage label filter', () => {
     // The tab counters count under the same filter from the first read.
     expect(requested.filter(path => path.startsWith('/orders/summary?') && !path.includes('resentNotShipped') && !path.includes('micro')).every(path => path.includes('labelPrinted=false'))).toBe(true)
   })
+
+  it('reads its counters and every summary card in one summary request (PRF-002)', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?label=NOT_PRINTED']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
+    await settleWhileBusy(client, 10, 10)
+    // Before: the filtered summary, tabs=RESENT&resentNotShipped=true and tabs=PENDING&micro=true, three requests.
+    const summaries = requested.filter(path => path.startsWith('/orders/summary'))
+    expect(summaries).toHaveLength(1)
+    const params = new URLSearchParams(summaries[0].split('?')[1])
+    expect(params.get('cards')).toBe('true')
+    expect(params.get('labelPrinted')).toBe('false')
+    expect(params.has('tabs')).toBe(false)
+    expect(params.has('micro')).toBe(false)
+    expect(params.has('resentNotShipped')).toBe(false)
+  })
 })

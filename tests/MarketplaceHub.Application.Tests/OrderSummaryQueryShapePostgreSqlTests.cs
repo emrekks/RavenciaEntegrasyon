@@ -102,6 +102,47 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
         finally { await CleanAsync(seed); }
     }
 
+    // PRF-002: the Siparişler page reads its counters and its two unfiltered cards in one request (cards=true). Under any
+    // list filter the counters stay the list totals, each card equals its own request counted afresh (tabs=RESENT with
+    // resentNotShipped, tabs=PENDING with micro) and its list's total, and the change stamp is read once for the three.
+    [PostgreSqlFact]
+    public async Task TheMergedSummaryCards_EqualTheirOwnRequests_AndShareOneStampRead()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            var resentCard = new OrderListQuery(ResentNotShipped: true);
+            var microCard = new OrderListQuery(MicroExport: true);
+            foreach (var query in new[] { new OrderListQuery(), new OrderListQuery(Search: "Ayşe"), new OrderListQuery(Platforms: ["HEPSIBURADA"]), new OrderListQuery(Cargo: "ARAS", LabelPrinted: false) })
+            {
+                var capture = new CommandCapture();
+                await using var db = Context(capture);
+                var service = Service(db);
+                var merged = await service.OrderSummaryWithCardsAsync(seed.TenantId, query, null, resentCard, microCard, CancellationToken.None);
+                Assert.Single(capture.Commands, IsStampRead);
+
+                await AssertCountersAreListTotals(service, seed.TenantId, query, merged);
+                var resent = await service.OrderSummaryAsync(seed.TenantId, resentCard, CancellationToken.None, ["RESENT"]);
+                var micro = await service.OrderSummaryAsync(seed.TenantId, microCard, CancellationToken.None, ["PENDING"]);
+                var cards = Assert.IsType<OrderSummaryCardsView>(merged.Cards);
+                Assert.Equal((resent.Resent, micro.MicroExport), (cards.Resent, cards.MicroExport));
+                Assert.Equal(resent.ResentByConnection, cards.ResentByConnection);
+                Assert.Equal(resent.ResentExchangeByConnection, cards.ResentExchangeByConnection);
+                Assert.Equal(micro.MicroExportCountries, cards.MicroExportCountries);
+                // The cards ignore the list's filters: the same figures for every query, and they are their lists' totals.
+                Assert.Equal((4, 1), (cards.Resent, cards.MicroExport));
+                Assert.Equal(cards.Resent, (await service.OrdersAsync(seed.TenantId, 100, 1, null, resentCard with { Status = "RESENT" }, CancellationToken.None)).TotalCount);
+                Assert.Equal(cards.MicroExport, (await service.OrdersAsync(seed.TenantId, 100, 1, null, microCard with { Status = "PENDING" }, CancellationToken.None)).TotalCount);
+                Assert.Equal(new Dictionary<string, int> { ["AZ"] = 1 }, cards.MicroExportCountries);
+            }
+        }
+        finally { await CleanAsync(seed); }
+    }
+
+    // The change stamp's last read (OrderSummaryStampAsync): the hand-added resends' version sum.
+    private static bool IsStampRead(string command) =>
+        command.Contains("manual_resends", StringComparison.Ordinal) && command.Contains("sum(", StringComparison.OrdinalIgnoreCase);
+
     // Per store, the orders each tab lists under the query: what the cards show.
     private static async Task<(IReadOnlyDictionary<string, int> NewByConnection, IReadOnlyDictionary<string, int> ResentByConnection)> ExpectedCardsAsync(MarketplaceSalesService service, Guid tenantId, OrderListQuery query)
     {
@@ -158,7 +199,7 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
         db.Tenants.Add(tenant);
         db.PlatformConnections.AddRange(stores);
         var index = 0;
-        void Add(PlatformConnection store, string derived, ShipmentPackageStatus status, string name, string title, bool late = false, bool resend = false, bool partlyCancelled = false, bool? manualResendShipped = null)
+        void Add(PlatformConnection store, string derived, ShipmentPackageStatus status, string name, string title, bool late = false, bool resend = false, bool partlyCancelled = false, bool? manualResendShipped = null, bool micro = false)
         {
             index++;
             var order = new Order
@@ -172,7 +213,9 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
                 OrderedAt = now.AddHours(-index),
                 LastRemoteModifiedAt = now,
                 ShipmentDueAt = late ? now.AddHours(-1) : derived == "NEW" ? now.AddDays(1) : null,
-                CustomerSnapshotJson = $"{{\"customerFirstName\":\"{name}\"}}",
+                // A Trendyol micro-export order: the micro flag and a foreign storefront (MicroExportRule).
+                CustomerSnapshotJson = micro ? $"{{\"customerFirstName\":\"{name}\",\"micro\":true}}" : $"{{\"customerFirstName\":\"{name}\"}}",
+                StoreFrontCode = micro ? "AZ" : null,
                 ShipmentAddressSnapshotJson = $"{{\"fullName\":\"{name}\"}}",
                 InvoiceAddressSnapshotJson = $"{{\"fullName\":\"{name}\"}}",
                 DerivedStatus = derived,
@@ -201,6 +244,9 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
             Add(store, "CANCELLED", ShipmentPackageStatus.Cancelled, "Ayşe", "Kadın Elbise");
             Add(store, "RETURNED", ShipmentPackageStatus.Returned, "Zeynep", "Gömlek");
         }
+        // Two micro-export orders of the Trendyol store: one pending (the Mikro İhracat card counts it), one delivered.
+        Add(stores[0], "NEW", ShipmentPackageStatus.New, "Leyla", "Gömlek", micro: true);
+        Add(stores[0], "DELIVERED", ShipmentPackageStatus.Delivered, "Leyla", "Gömlek", micro: true);
         await db.SaveChangesAsync();
         return new(tenant.Id);
     }

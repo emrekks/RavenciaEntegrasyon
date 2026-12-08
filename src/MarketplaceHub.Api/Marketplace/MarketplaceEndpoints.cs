@@ -234,13 +234,19 @@ public static partial class MarketplaceEndpoints
                 ? EndpointHelpers.Result(http, await service.MarkLabelsPrintedAsync(tenant.TenantId, command, http.RequestAborted))
                 : Unauthorized(http)).RequireGate(ApiGate.Working).Produces<LabelsPrintedResult>().Idempotent("marks the orders' labels printed; a repeat marks them again");
         // Tab counters for the same filters as GET /orders (the status tab itself is ignored).
-        api.MapGet("/orders/summary", async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
-            Tenant(http) is { } tenant
-                // Every caller shares an identical answer while no order, package, claim or store of the tenant changed.
-                ? Results.Ok(await service.OrderSummaryAsync(tenant.TenantId, OrderQuery(tenant.Role, null, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped), http.RequestAborted,
-                    string.IsNullOrWhiteSpace(tabs) ? null : tabs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                    allowCached: true))
-                : Unauthorized(http)).Produces<OrderSummaryView>();
+        // cards=true (the Siparişler page): the answer also carries the Yeniden Gönderim and Mikro İhracat cards (Cards), each
+        // counted as tabs=RESENT&resentNotShipped=true and tabs=PENDING&micro=true count it, in one request instead of three.
+        api.MapGet("/orders/summary", async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped, bool? cards) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var query = OrderQuery(tenant.Role, null, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped);
+            var tabList = string.IsNullOrWhiteSpace(tabs) ? null : tabs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // Every caller shares an identical answer while no order, package, claim or store of the tenant changed.
+            if (cards != true) return Results.Ok(await service.OrderSummaryAsync(tenant.TenantId, query, http.RequestAborted, tabList, allowCached: true));
+            var resentCard = OrderQuery(tenant.Role, null, null, null, null, null, null, null, null, null, null, null, null, null, resentNotShipped: true);
+            var microCard = OrderQuery(tenant.Role, null, null, null, null, null, null, null, null, null, null, null, null, null, microExport: true);
+            return Results.Ok(await service.OrderSummaryWithCardsAsync(tenant.TenantId, query, tabList, resentCard, microCard, http.RequestAborted));
+        }).Produces<OrderSummaryView>();
         // Orders per platform and cargo choice for the same filters as GET /orders, status tab included.
         api.MapGet("/orders/facets", async (HttpContext http, IMarketplaceSalesService service, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
             Tenant(http) is { } tenant
