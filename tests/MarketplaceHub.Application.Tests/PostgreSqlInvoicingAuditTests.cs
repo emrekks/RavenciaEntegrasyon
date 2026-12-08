@@ -1135,6 +1135,15 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
                 && (job.JobType == InvoicingJobTypes.InvoiceDocumentFetch || job.JobType == InvoicingJobTypes.MarketplaceDelivery)));
             Assert.True(await verification.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id
                 && item.ClientKey.StartsWith(InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ReviewRequired))));
+
+            // (Fourth review) the owner cancels the surplus invoice on the portal: "Portalda İptal Ettim" replaces it only
+            // on a fresh cancelled read, never on a valid one.
+            Assert.Equal("INVOICE_NOT_CANCELLED_AT_PROVIDER",
+                (await NewBillingService(verification, new StatusProvider("ACCEPTED", "205")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, $"b14a05-manual-keep-{document}", CancellationToken.None)).Error?.Code);
+            Assert.True((await NewBillingService(verification, new StatusProvider("CANCELLED", "305")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, $"b14a05-manual-cancel-{document}", CancellationToken.None)).Succeeded);
+            await using var after = fixture.CreateContext();
+            var replaced = await after.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Cancelled, "REPLACED"), (replaced.Status, replaced.SequencePurpose));
         }
         finally
         {

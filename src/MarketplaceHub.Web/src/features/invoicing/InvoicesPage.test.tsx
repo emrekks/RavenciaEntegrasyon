@@ -555,6 +555,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       { ...base, id: 'inv-ea', invoiceId: 'invoice-ea', orderId: 'order-ea', packageId: 'ty-package-ea', orderNumber: 'TY-EA405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'EARSIVFATURA' },
       { ...base, id: 'inv-ef', invoiceId: 'invoice-ef', orderId: 'order-ef', packageId: 'ty-package-ef', orderNumber: 'TY-EF405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'TEMELFATURA' },
       { ...base, id: 'inv-du', invoiceId: 'invoice-du', orderId: 'order-du', packageId: 'ty-package-du', orderNumber: 'TY-DUNV', invoiceErrorCode: 'INVOICE_ISSUE_DATE_UNVERIFIED', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW' },
+      { ...base, id: 'inv-md', invoiceId: 'invoice-md', orderId: 'order-md', packageId: 'ty-package-md', orderNumber: 'TY-MDOC', invoiceErrorCode: 'MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW' },
       { ...base, id: 'inv-rq2', invoiceId: 'invoice-rq2', orderId: 'order-rq2', packageId: 'ty-package-rq2', orderNumber: 'TY-RQ401', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceType: 'EARSIVFATURA', invoiceNumber: null }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
@@ -580,6 +581,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(eInvoice.reissue?.disabled).toBe(false)
       expect(eInvoice.portal?.disabled).toBe(false)
       expect((await menu('TY-DUNV')).noRemote).toBeUndefined()
+      // (Fourth review) a valid invoice beside a manual document: the owner may cancel the surplus one on the portal.
+      const manualDocument = await menu('TY-MDOC')
+      expect(manualDocument.noRemote).toBeUndefined()
+      expect(manualDocument.portal?.disabled).toBe(false)
       // A refusal of the request itself (no provider record): the confirmation stays, no portal cancellation.
       const refused = await menu('TY-RQ401')
       expect(refused.noRemote).toBeDefined()

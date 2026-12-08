@@ -766,9 +766,12 @@ function deliveryUnderReview(item: Pick<InvoiceWorkspace, 'deliveryStatus' | 'in
 // Third review: an e-Archive is never re-issued here (every documented gibStatus keeps it with the tax authority); the
 // action stays visible but closed, with the way that works.
 const eArchiveReissueClosedReason = 'e-Arşivde yeni fatura kesimi buradan açılmaz: E-Faturam belgeyi GİB raporlamasında gösteriyor. Faturayı E-Faturam portalında iptal edip “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın.'
-// The provider read the invoice and refused it (REMOTE_STATUS_*): it has a provider id, so "Portalda İptal Ettim" applies.
+// The provider read the invoice and refused it (REMOTE_STATUS_*), or reads it as valid while the order holds a manual
+// invoice document (MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS, a surplus invoice the owner may cancel on the portal): it has
+// a provider id, so "Portalda İptal Ettim" applies (the server reads the status first and replaces it only if cancelled).
 function hasProviderRefusal(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
-  return item.invoiceStatus === 'FATURA_REDDEDILDI' && Boolean(item.invoiceErrorCode?.startsWith('REMOTE_STATUS_'))
+  return item.invoiceStatus === 'FATURA_REDDEDILDI'
+    && (Boolean(item.invoiceErrorCode?.startsWith('REMOTE_STATUS_')) || item.invoiceErrorCode === 'MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS')
 }
 // The provider holds a record of this invoice: "Sağlayıcıda Fatura Yok" is always refused there, so it is not offered.
 function providerHoldsInvoiceRecord(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
