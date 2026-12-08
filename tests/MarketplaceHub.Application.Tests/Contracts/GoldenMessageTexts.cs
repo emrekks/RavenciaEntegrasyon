@@ -80,6 +80,8 @@ internal static class GoldenMessageTexts
         ["PRICE_INVENTORY_LINE_REJECTED#2"] = "Pazarama fiyat ve stok güncellemesini almadı: 869200000002.",
         ["PRICE_INVENTORY_LINE_UNCONFIRMED"] = "Pazar yeri fiyat-stok sonucu 869200000002 için satır vermedi; 869200000002 için sonuç belirsiz, gönderilmiş sayılmadı.",
         ["PRICE_INVENTORY_NOT_SENT"] = "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.",
+        ["PRICE_INVENTORY_NOT_SENT#2"] = "Fiyat-stok gönderimi yarıda kesildi; 869200000001 için fiyat ve stok gönderilmedi (PRICE_INVENTORY_NOT_SENT). Otomatik gönderim bir saat sonra yeniden dener.",
+        ["PRICE_INVENTORY_NOT_SENT#3"] = "Fiyat-stok gönderimi yarıda kesildi; 869200000002 için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.",
         ["PRICE_INVENTORY_OUTCOME_UNKNOWN"] = "Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: REMOTE_5XX (HTTP 503) golden: REMOTE_5XX",
         ["PRICE_INVENTORY_PARTIAL_FAILURE"] = "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.",
         ["PRICE_INVENTORY_PUSH_IN_FLIGHT"] = "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.",

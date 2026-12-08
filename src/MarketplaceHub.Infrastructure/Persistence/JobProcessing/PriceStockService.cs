@@ -592,8 +592,11 @@ internal sealed partial class PriceStockService(
     {
         if (barcodes.Count == 0) return;
         var keys = barcodes.Distinct(StringComparer.Ordinal).Select(barcode => NotSentIssueKey(connectionId, barcode)).ToArray();
+        var open = await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken);
+        if (open.Count == 0) return;
+        // The clock is read only when a record closes (a golden run's clock moves on every read).
         var now = timeProvider.GetUtcNow();
-        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
+        foreach (var issue in open)
         {
             issue.Status = IssueStatus.Resolved;
             issue.ResolvedAt = now;

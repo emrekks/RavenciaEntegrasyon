@@ -113,7 +113,12 @@ public sealed class HepsiburadaPriceInventoryResultPostgreSqlTests(PostgreSqlTen
         var priceOnly = offers.Single(x => x.Id == seed.Lines[1].OfferId);
         Assert.Equal("hash-2", priceOnly.LastPriceHash);
         Assert.Null(priceOnly.LastStockProjectionVersion);
-        Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id));
+        // Review of 8 Dec 2026: each cut code is a "not sent" problem record (PRICE_INVENTORY_NOT_SENT), closed once its stock goes;
+        // nothing else is recorded (no refusal).
+        var issues = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
+        Assert.Equal([PriceStockService.NotSentIssueKey(seed.Connection.Id, seed.Lines[0].Barcode), PriceStockService.NotSentIssueKey(seed.Connection.Id, seed.Lines[1].Barcode)],
+            issues.Select(x => x.DedupeKey).Order(StringComparer.Ordinal).ToArray());
+        Assert.All(issues, issue => Assert.Equal((PriceStockService.NotSentRowCode, IssueStatus.Open), (issue.Code, issue.Status)));
     }
 
     private sealed record Seeded(Tenant Tenant, PlatformConnection Connection, IReadOnlyList<PriceInventoryPushLine> Lines);

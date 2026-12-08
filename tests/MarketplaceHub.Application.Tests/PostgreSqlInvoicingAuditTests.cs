@@ -871,7 +871,9 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
             var notice = await verification.PanelNotifications.AsNoTracking().SingleAsync(item => item.TenantId == seed.Tenant.Id && item.ClientKey == noticeKey);
             if (!replaced)
             {
-                Assert.Equal((InvoiceProviderRejectionPolicy.NotReissuableCode, 409), (result.Error?.Code, result.Error?.Status));
+                // 8 Dec 2026: a buyer's rejection (105) is refused by its own code before any read
+                // (ACommercialInvoiceTheBuyerRejected_IsNeitherReplacedNorReopenedNorSentAgain).
+                Assert.Equal((raw == "105" ? InvoiceProblemNoticePolicy.BuyerRejectedRefusalCode : InvoiceProviderRejectionPolicy.NotReissuableCode, 409), (result.Error?.Code, result.Error?.Status));
                 Assert.Equal(("SALE", true), (stored.SequencePurpose, stored.OrderFiscalGuarded));
                 Assert.Equal(PanelNotificationSeverities.Error, notice.Severity);
                 return;
