@@ -15,6 +15,9 @@ internal sealed partial class OrderReadService
     private static JobProcessingException OrderSyncPayloadInvalid() =>
         new(JobExecutionResult.Blocked("ORDER_SYNC_PAYLOAD_INVALID", "Sipariş okuma isteği okunamadı; pazaryerinden sipariş okunmadı. Okumayı mağaza ekranından yeniden başlatın."));
 
+    private static JobProcessingException OrderSyncPlatformUnsupported(string? platform) =>
+        new(JobExecutionResult.Blocked("ORDER_SYNC_PLATFORM_UNSUPPORTED", $"Bu bağlantının platformu ({(string.IsNullOrWhiteSpace(platform) ? "bilinmiyor" : platform)}) için sipariş okuma tanımlı değil; pazaryerinden sipariş okunmadı."));
+
     // ISLEYICI-12 point 1 (16 Nov 2026): one order read by its number, for the readers whose single-order branch was the
     // same copy (Shopify, n11, Pazarama, PttAVM, and Hepsiburada's order read before its own package status read): a
     // failure ends the job with the marketplace's error, nothing is stored. Trendyol keeps its own branch: it asks with the
@@ -174,6 +177,10 @@ internal sealed partial class OrderReadService
             if ((JobPayloadReader.OrderRead(payloadJson) ?? throw OrderSyncPayloadInvalid()).IsSingleOrder) return true;
             return await SyncHepsiburadaPackages(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
         }
+        // ARC-003 (audit 6 Dec 2026): the rest of this method is Trendyol's read. Any other code (a seventh marketplace
+        // whose branch was not added here, the e-invoice provider, a connection that is gone) stops before reading
+        // instead of being read as Trendyol.
+        if (platform != "TRENDYOL") throw OrderSyncPlatformUnsupported(platform);
 
         var request = JobPayloadReader.OrderRead(payloadJson) ?? throw OrderSyncPayloadInvalid();
         var externalOrderId = request.ExternalOrderId;
