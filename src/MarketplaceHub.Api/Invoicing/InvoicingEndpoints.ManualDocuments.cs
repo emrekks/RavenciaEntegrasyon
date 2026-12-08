@@ -109,8 +109,11 @@ public static partial class InvoicingEndpoints
             await mutationTransaction.CommitAsync(http.RequestAborted);
             return Results.Ok(new { prior.Id, prior.DocumentType, prior.DocumentUrl, prior.InvoiceNumber, prior.Status, duplicate = true });
         }
+        // A commercial invoice the buyer rejected (E-Faturam 105) does not block it: the manual document is the way on, and the
+        // rejected record steps aside in the same save (BuyerRejectedInvoices).
         if (await db.Invoices.AsNoTracking().AnyAsync(x => x.TenantId == tenant.TenantId && x.OrderId == orderId
-                && x.OriginalInvoiceId == null && x.SequencePurpose == "SALE", http.RequestAborted))
+                && x.OriginalInvoiceId == null && x.SequencePurpose == "SALE"
+                && !(x.Status == InvoiceStatus.Rejected && x.LastErrorCode == InvoiceProblemNoticePolicy.BuyerRejectedCode), http.RequestAborted))
             return Problem(http, new("INVOICE_ALREADY_EXISTS", "Bu sipariş için mali fatura kaydı zaten var. Mevcut faturaya yeni belge ekleyin; siparişe ikinci belge kaydedilmedi.", 409));
 
         var now = timeProvider.GetUtcNow();
@@ -175,8 +178,10 @@ public static partial class InvoicingEndpoints
         };
         db.ManualOrderInvoiceDocuments.Add(document);
         db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "MANUAL_ORDER_INVOICE_DOCUMENT_ADDED", TargetType = "Order", TargetId = orderId.ToString("D"), Reason = file is null ? "URL" : $"PDF:{bytes!.LongLength}", CorrelationId = http.TraceIdentifier, CreatedAt = now });
+        var setAside = await BuyerRejectedInvoices.SetAsideAsync(db, tenant.TenantId, orderId, tenant.UserId, http.TraceIdentifier, now, http.RequestAborted);
         try { await db.SaveChangesAsync(http.RequestAborted); }
         catch (DbUpdateException) { return Problem(http, new("MANUAL_INVOICE_DOCUMENT_CONFLICT", "Siparişin manuel fatura belgesi eşzamanlı olarak değişti. Sayfayı yenileyip tekrar deneyin.", 409)); }
+        await BuyerRejectedInvoices.CloseNoticesAsync(db, setAside);
         await mutationTransaction.CommitAsync(http.RequestAborted);
         stagedPdf?.Commit();
         return Results.Ok(new { document.Id, document.DocumentType, document.DocumentUrl, document.InvoiceNumber, document.Status, duplicate = false });

@@ -69,6 +69,10 @@ vi.mock('../../shared/api', () => ({
       apiState.replaceRequests.push(path)
       return { replaced: true }
     }
+    if (path === '/invoice-workspace/manual-documents' && init?.body instanceof FormData) {
+      apiState.uploads.push({ path, fileName: init.body.get('orderId') as string | null })
+      return { id: 'manual-doc-new', documentType: 'URL', documentUrl: init.body.get('invoiceUrl'), invoiceNumber: init.body.get('invoiceNumber'), status: 'ACTIVE', duplicate: false }
+    }
     if (path === '/invoice-workspace/manual-documents/manual-doc-2/delivery-jobs') {
       apiState.deliveryKeys.push((init?.headers as Record<string, string>)['Idempotency-Key'])
       if (apiState.holdDelivery) await apiState.holdDelivery
@@ -612,7 +616,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         await settle()
         const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
         const found = (label: string) => items.find(item => item.textContent?.includes(label))
-        const result = { first: items[0], retry: found('Tekrar Dene'), portal: found('Portalda İptal Ettim'), noRemote: found('Sağlayıcıda Fatura Yok'), manual: found('Manuel Fatura Ekle') }
+        const result = { first: items[0], retry: found('Tekrar Dene'), portal: found('Portalda İptal Ettim'), noRemote: found('Sağlayıcıda Fatura Yok'), manual: found('Manuel Fatura Ekle'), seen: found('Pazaryerinde Gördüm') ?? found('İletildi Say') }
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         return result
       }
@@ -620,9 +624,35 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(buyer.retry).toBeUndefined()
       expect(buyer.noRemote).toBeUndefined()
       expect(buyer.portal).toBeUndefined()
+      expect(buyer.seen).toBeUndefined()
       expect(buyer.first.disabled).toBe(true)
       expect(buyer.first.title).toContain('Manuel Fatura Ekle')
       expect(buyer.manual?.disabled).toBe(false)
+      // Its status says what happened: issued, rejected by the buyer.
+      expect(row('TY-BR105').textContent).toContain('Alıcı Reddetti')
+      expect(row('TY-BR105').textContent).not.toContain('Fatura Oluşturulamadı')
+
+      // The way on: the manual document is uploaded and its answer handled (saved, the page read again, the window closed).
+      act(() => row('TY-BR105').querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+      await settle()
+      act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Manuel Fatura Ekle'))!.click())
+      await settle()
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+      const set = (selector: string, value: string) => act(() => {
+        const input = dialog.querySelector<HTMLInputElement>(selector)!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      set('input[type="url"]', 'https://invoices.example.com/br105.pdf')
+      set('input[type="datetime-local"]', '2026-12-08T10:00')
+      const pagesBefore = apiState.pageRequests.length
+      act(() => button('Belgeyi Kaydet').click())
+      await until(() => apiState.uploads.length > 0, 'the manual document upload')
+      await settle()
+      expect(apiState.uploads).toEqual([{ path: '/invoice-workspace/manual-documents', fileName: 'order-br' }])
+      expect(container.textContent).toContain('Platforma iletim başlamadı; iletimi ayrı düğmeden başlatabilirsiniz.')
+      expect(container.querySelector('[role="dialog"]')).toBeNull()
+      expect(apiState.pageRequests.length).toBeGreaterThan(pagesBefore)
       // A provider refusal (405) keeps its ways as before.
       const provider = await menu('TY-PR405')
       expect(provider.retry?.disabled).toBe(false)

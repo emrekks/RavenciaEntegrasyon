@@ -119,7 +119,11 @@ export function localValidationNotice(result: { status?: string | null; lastErro
 export const adjustmentRequiredStatus = 'FATURA_DUZELTME_GEREKLI'
 
 /** The invoice status filter of the workspace; an issued invoice whose order was cancelled or returned reads "Düzeltme Gerekiyor". */
+// The "Fatura Durumu" option of the server's FATURA_REDDEDILDI group (Faturalar, Siparişler, İadeler alike).
+export const refusedFilterLabel = 'Fatura Oluşturulamadı ya da Alıcı Reddetti'
 export function workspaceInvoiceStatusFilterLabel(status: string) {
+  // The refused group also holds the commercial invoices the buyer rejected (E-Faturam 105, shown "Alıcı Reddetti" on the row).
+  if (status === 'FATURA_REDDEDILDI') return refusedFilterLabel
   return status === adjustmentRequiredStatus ? 'Düzeltme Gerekiyor' : invoiceStatusLabel(status)
 }
 
