@@ -155,28 +155,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Trendyol", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V2", Version = 1 };
-        db.PlatformConnections.Add(connection);
-        var variants = await db.ProductVariants.Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.Sku).ToListAsync();
-        var random = new Random(20261116);
-        for (var index = 0; index < variants.Count; index++)
-        {
-            var variant = variants[index];
-            // Stock: none, zero, below zero, some; an item more on a few (two MAIN rows summed).
-            if (index % 5 != 0)
-            {
-                var onHand = (index % 7) switch { 0 => 0m, 1 => -2m, _ => random.Next(1, 9) };
-                db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = onHand, Available = Math.Max(0, onHand) });
-            }
-            // Offers: none, a passive one, an active one with another price, a zero price.
-            if (index % 3 != 0)
-                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = index % 4 == 0 ? 0m : 100m + index * 10, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = index % 2 == 0 ? "ACTIVE" : "PASSIVE", Version = 1 });
-            // Links on Trendyol: matched, one the marketplace no longer knows, none.
-            if (index % 4 is 1 or 2)
-                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = $"EXT-{Guid.NewGuid():N}", HealthStatus = index % 4 == 2 ? "NOT_FOUND" : null, Version = 1 });
-        }
-        await db.SaveChangesAsync();
-        db.ChangeTracker.Clear();
+        await AddStockOffersAndLinksAsync(db, seed);
         var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
         Assert.True(await Service(db, codec).FamilyIdMatchesModelCodeRuleAsync(seed.TenantId, CancellationToken.None));
 
@@ -208,6 +187,104 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
 
         var summaryService = Service(db, codec);
         Assert.Equal(JsonSerializer.Serialize(await summaryService.ProductSummaryInMemoryAsync(seed.TenantId, CancellationToken.None)), JsonSerializer.Serialize(await summaryService.ProductSummaryAsync(seed.TenantId, CancellationToken.None)));
+    }
+
+    // P6 (PRF-015): a tenant whose stored model links do not give the model-code rule's grouping is listed by the database
+    // too, grouped by the rule itself: a card on a model of its own, a card linked to no model, a code SQL alone cannot fold
+    // (accented letters, one model with its plain spelling), a first variant whose code is blank to .NET only (a no-break
+    // space: the next variant's code counts) and a code of symbols only (a model of its own). Rows, order, counts and cursors
+    // equal the in-memory reference byte for byte (the API's JSON, as an OWNER and as READONLY, cost and profit masked) on
+    // every page of every stock × platform-state × sort combination, under status and search narrowings.
+    [PostgreSqlFact]
+    public async Task ATenantWhoseLinksDifferFromTheRule_ListsTheInMemoryReference_OnEveryFilterSortAndRole()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var at = DateTimeOffset.UtcNow.AddDays(-1);
+        AddCard(db, seed.TenantId, seed.Ravencia, "ÉTÉ-01", "Siyah", "Yazlık Siyah Elbise", at.AddMinutes(11));
+        AddCard(db, seed.TenantId, seed.Ravencia, "ete 01", "Mavi", "Yazlık Mavi Elbise", at.AddMinutes(12));
+        AddCard(db, seed.TenantId, seed.Ravencia, "ETE-01", "Gri", "Yazlık Gri Elbise", at.AddMinutes(13), ProductStatus.Archived);
+        var spaced = AddCard(db, seed.TenantId, seed.Ravencia, "MZ200", "Lacivert", "Kadın Lacivert Bluz", at.AddMinutes(14));
+        AddCard(db, seed.TenantId, seed.Lavian, "×××", "Siyah", "Sembollü Kodlu Işıklı Tişört", at.AddMinutes(15));
+        AddCard(db, seed.TenantId, seed.Lavian, "×××", "Beyaz", "Sembollü Kodlu Beyaz Tişört", at.AddMinutes(16));
+        await db.SaveChangesAsync();
+        await AddStockOffersAndLinksAsync(db, seed);
+        // The first variant of the Lacivert card carries only a no-break space: blank to the rule, so MZ200 (its second
+        // variant's code) puts it in the MZ200 model.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "ModelCode" = {"\u00A0"} WHERE "ProductId" = {spaced.Id} AND "SortOrder" = 0""");
+        // Two links that failed after their saves: each card on a model of its own.
+        var stray = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.TenantId && (x.Title == "Kadın Gri Etek" || x.Title == "Kadın Siyah Bluz")).Select(x => x.Id).ToArrayAsync();
+        Assert.Equal(2, stray.Length);
+        await ModelLinkTestStates.PutOnOwnModelAsync(db, seed.TenantId, stray);
+        db.ChangeTracker.Clear();
+        var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
+        Assert.False(await Service(db, codec).FamilyIdMatchesModelCodeRuleAsync(seed.TenantId, CancellationToken.None));
+
+        string Position(string? cursor, string? sort) => cursor is null ? "-"
+            : sort is null ? codec.TryDecodeProduct(cursor, out var createdAt, out var id) ? $"{createdAt.UtcTicks}:{id}" : "invalid"
+            : codec.TryDecodeProductSort(cursor, ProductCatalogSort.Parse(sort)!.Value, out var key) ? $"{key.Metric}:{key.CreatedAt.UtcTicks}:{key.Id}" : "invalid";
+        string Json(PageResult<ProductView> page, string role) => JsonSerializer.Serialize(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(page, role).Items, MarketplaceHub.Api.Catalog.CatalogEndpoints.ProductListJson);
+        var compared = 0;
+        var counts = new HashSet<int>();
+        (string? Status, string? Search, int Limit)[] narrowings = [(null, null, 2), ("ACTIVE", "Elbise", 50), (null, "ete", 1), (null, "işikli", 50), ("ARCHIVED", null, 50)];
+        foreach (var stock in new string?[] { null, "OUT", "LOW", "GAP", "OK" })
+            foreach (var platform in new string?[] { null, "TRENDYOL:ACTIVE", "TRENDYOL:PARTIAL", "ALL:NOT_FOUND" })
+                foreach (var sort in new string?[] { null, "price-asc", "price-desc", "stock-asc", "stock-desc" })
+                    foreach (var (status, search, limit) in narrowings)
+                    {
+                        var sqlService = Service(db, codec);
+                        var memoryService = Service(db, codec);
+                        string? sqlAfter = null, memoryAfter = null;
+                        for (var page = 0; page < 30; page++)
+                        {
+                            var sql = await sqlService.ListProductsAsync(seed.TenantId, limit, sqlAfter, status, search, platform, stock, sort, CancellationToken.None);
+                            var memory = await memoryService.ListProductsAsync(seed.TenantId, limit, memoryAfter, status, search, platform, stock, sort, sqlPaging: false, CancellationToken.None);
+                            var label = $"stock {stock}, platform {platform}, sort {sort}, status {status}, search {search}, limit {limit}, page {page}";
+                            Assert.True(Json(memory, "OWNER") == Json(sql, "OWNER"), label);
+                            Assert.True(Json(memory, "READONLY") == Json(sql, "READONLY"), label);
+                            Assert.True((memory.HasMore, memory.TotalCount, Position(memory.NextCursor, sort)) == (sql.HasMore, sql.TotalCount, Position(sql.NextCursor, sort)), label);
+                            if (page == 0) counts.Add(sql.TotalCount ?? -1);
+                            compared++;
+                            if (!sql.HasMore) break;
+                            (sqlAfter, memoryAfter) = (sql.NextCursor, memory.NextCursor);
+                        }
+                    }
+        Assert.True(compared > 500, $"{compared} pages");
+        Assert.True(counts.Count >= 6, string.Join(",", counts));
+        // The rule's models, not the links: ÉTÉ-01 and its spellings are one row, the Lacivert colour sits in MZ200 with the
+        // own-model Siyah Bluz, the symbol-coded cards are a row each.
+        async Task<int?> Models(string search) => (await Service(db, codec).ListProductsAsync(seed.TenantId, 50, null, null, search, null, null, null, CancellationToken.None)).TotalCount;
+        Assert.Equal(1, await Models("Yazlık"));
+        Assert.Equal(1, await Models("Bluz"));
+        Assert.Equal(2, await Models("Tişört"));
+    }
+
+    // Stock (none, zero, below zero, some; two MAIN rows on a few), offers (none, passive, active, zero price) and Trendyol
+    // links (matched, NOT_FOUND, none) over every variant of the tenant, in stock-code order.
+    private static async Task AddStockOffersAndLinksAsync(AppDbContext db, Tenantseed seed)
+    {
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Trendyol", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V2", Version = 1 };
+        db.PlatformConnections.Add(connection);
+        var variants = await db.ProductVariants.Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.Sku).ToListAsync();
+        var random = new Random(20261116);
+        for (var index = 0; index < variants.Count; index++)
+        {
+            var variant = variants[index];
+            // Stock: none, zero, below zero, some; an item more on a few (two MAIN rows summed).
+            if (index % 5 != 0)
+            {
+                var onHand = (index % 7) switch { 0 => 0m, 1 => -2m, _ => random.Next(1, 9) };
+                db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = onHand, Available = Math.Max(0, onHand) });
+            }
+            // Offers: none, a passive one, an active one with another price, a zero price.
+            if (index % 3 != 0)
+                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = index % 4 == 0 ? 0m : 100m + index * 10, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = index % 2 == 0 ? "ACTIVE" : "PASSIVE", Version = 1 });
+            // Links on Trendyol: matched, one the marketplace no longer knows, none.
+            if (index % 4 is 1 or 2)
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = $"EXT-{Guid.NewGuid():N}", HealthStatus = index % 4 == 2 ? "NOT_FOUND" : null, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
     }
 
     // KATALOG-10 (round 8): the platform-state filter decided in the database lists what the in-memory reference lists, for
