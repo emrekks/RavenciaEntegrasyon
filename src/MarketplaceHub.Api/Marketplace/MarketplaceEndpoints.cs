@@ -189,6 +189,8 @@ public static partial class MarketplaceEndpoints
             return Results.Ok(await service.StopAllAutomaticWritesAsync(tenant.TenantId, tenant.UserId, OperationCorrelation(http), http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PriceStockEmergencyStopView>();
         api.MapGet("/connections/{id:guid}/sync-policies", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? Result(await service.SyncPoliciesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<IReadOnlyList<SyncPolicyView>>();
+        // Yazma Durumu (ARC-012): whether each external write of the connection would go now, and every gate that holds it. Reads only.
+        api.MapGet("/connections/{id:guid}/write-permission", async (Guid id, HttpContext http, IWritePermissionService service) => Tenant(http) is { } tenant ? Result(await service.DiagnoseAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<WritePermissionView>();
         api.MapPut("/connections/{id:guid}/sync-policies/{resourceType}", async (Guid id, string resourceType, UpdateSyncPolicyCommand command, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http); var expected = OptionalIfMatch(http, out var malformed); if (malformed is not null) return malformed;

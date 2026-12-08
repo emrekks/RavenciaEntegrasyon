@@ -131,6 +131,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/connections/{id:guid}/sync-policies SignedIn",
         "PUT    /api/v1/connections/{id:guid}/sync-policies/{resourceType} Operations",
         "POST   /api/v1/connections/{id:guid}/sync-policies/{resourceType}/runs Operations",
+        "GET    /api/v1/connections/{id:guid}/write-permission SignedIn",
         "POST   /api/v1/connections/{id:guid}/test-jobs Operations",
         "GET    /api/v1/dashboard/bootstrap SignedIn",
         "GET    /api/v1/dashboard/cancellations SignedIn",

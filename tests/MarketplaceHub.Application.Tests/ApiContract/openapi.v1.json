@@ -7831,6 +7831,52 @@
         }
       }
     },
+    "/api/v1/connections/{id}/write-permission": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsByIdWritePermission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WritePermissionView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/bootstrap": {
       "get": {
         "tags": [
@@ -54843,6 +54889,91 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "WritePermissionLineView": {
+        "required": [
+          "key",
+          "label",
+          "state",
+          "reasons",
+          "sendTimeChecks",
+          "delaySeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionReason"
+            }
+          },
+          "sendTimeChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionReason"
+            }
+          },
+          "delaySeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WritePermissionReason": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "WritePermissionView": {
+        "required": [
+          "connectionId",
+          "platformCode",
+          "evaluatedAt",
+          "lines",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "evaluatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WritePermissionLineView"
+            }
+          },
+          "note": {
+            "type": "string"
           }
         }
       }

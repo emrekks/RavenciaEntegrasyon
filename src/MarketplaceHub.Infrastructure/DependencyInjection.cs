@@ -114,6 +114,7 @@ public static class DependencyInjection
         services.AddScoped<IInventoryService, InventoryService>();
         services.AddScoped<IFullStockReconcileService, FullStockReconcileService>();
         services.AddScoped<IPriceStockMonitorService, PriceStockMonitorService>();
+        services.AddScoped<IWritePermissionService, WritePermissionService>();
         services.AddScoped<IApiHealthSignalsService, ApiHealthSignalsService>();
         services.AddScoped<IReferenceDataService, ReferenceDataService>();
         services.Configure<TrendyolOptions>(configuration.GetSection(TrendyolOptions.SectionName));
