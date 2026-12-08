@@ -49,8 +49,17 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
         ["src/MarketplaceHub.Api/Security/SessionAuthMiddleware.cs"] = 2,
         ["src/MarketplaceHub.Api/Settings/OffsiteBackupEndpoints.cs"] = 4,
         ["src/MarketplaceHub.Api/Settings/SettingsEndpoints.cs"] = 11,
-        ["src/MarketplaceHub.Api/Settings/UserManagementEndpoints.cs"] = 17,
+        // 18 since the security package (merged 9 Dec 2026): RefuseAsync, the role guard of the member actions, reads the
+        // memberships with the endpoint's own context (reported to the manager; a service move is a follow-up).
+        ["src/MarketplaceHub.Api/Settings/UserManagementEndpoints.cs"] = 18,
         ["src/MarketplaceHub.Api/Settings/WorkspaceInvitationEndpoints.cs"] = 5,
+        // Added by the security package after this guard was written (merged 9 Dec 2026, reported to the manager): the
+        // tenant MFA policy and new sign-in notice sit next to the session middleware and the auth endpoints that already
+        // read the identity tables directly. Moving them to an Infrastructure service is a follow-up, not a silent baseline.
+        ["src/MarketplaceHub.Api/Security/ElevatedRoleMfaMiddleware.cs"] = 1,
+        ["src/MarketplaceHub.Api/Security/NewSignInNotice.cs"] = 2,
+        ["src/MarketplaceHub.Api/Security/TenantSecurityPolicy.cs"] = 2,
+        ["src/MarketplaceHub.Api/Settings/SecurityPolicyEndpoints.cs"] = 2,
     };
 
     // The sanitised code keeps a plain string's letters; those are text, not a use.

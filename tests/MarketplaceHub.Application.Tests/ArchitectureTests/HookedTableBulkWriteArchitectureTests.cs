@@ -233,7 +233,6 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs|catalog.products"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs|sales.order_lines"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|integration.platform_connections"] = 2,
-        ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|ops.audit_logs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|Product"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|ProductVariant"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|catalog.product_media"] = 1,
