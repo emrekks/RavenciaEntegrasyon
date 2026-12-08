@@ -70,6 +70,11 @@ describe('invoice copy', () => {
   it('offers the adjustment state as "Düzeltme Gerekiyor" in the filter', () => {
     expect(workspaceInvoiceStatusFilterLabel('FATURA_DUZELTME_GEREKLI')).toBe('Düzeltme Gerekiyor')
     expect(workspaceInvoiceStatusFilterLabel('FATURA_BEKLIYOR')).toBe('Fatura Bekliyor')
+    // 8 Dec 2026: the refused group also holds the buyer-rejected (105) rows, which show "Alıcı Reddetti" themselves.
+    expect(workspaceInvoiceStatusFilterLabel('FATURA_REDDEDILDI')).toBe('Fatura Oluşturulamadı ya da Alıcı Reddetti')
+    const buyer = invoiceWorkspaceStatus({ invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceErrorCode: 'REMOTE_STATUS_105', invoiceProblem: 'creation-refused' })
+    expect([invoiceStatusLabel(buyer.value), buyer.tone, invoiceGlyphKind(buyer.value)]).toEqual(['Alıcı Reddetti', 'danger', 'failed'])
+    expect(invoiceStatusLabel(invoiceWorkspaceStatus({ invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceErrorCode: 'REMOTE_STATUS_405' }).value)).toBe('Fatura Oluşturulamadı')
     expect(invoiceStatusLabel('FATURA_DUZELTME_GEREKLI')).toBe('Fatura Düzeltme Gerekli')
     expect(invoiceStatusTone('FATURA_DUZELTME_GEREKLI')).toBe('warning')
   })

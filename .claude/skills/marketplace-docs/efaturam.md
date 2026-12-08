@@ -114,6 +114,15 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
   URL stops the delivery (INVOICE_PROVIDER_LINK_MISSING / _INVALID, MarketplaceFailed, Tekrar Gönder) without falling
   back to the panel link. Reconciliation accepts any link the panel stored for the invoice as its own.
 
+## Invoice status codes (`efaturam-api-son.md:3510-3530`, "Fatura Statü Kodları")
+- 10 İşleniyor, 20 Doküman Hazırlanıyor, 30 Oluşturuldu, 40 GİB'e Gönderildi, 50 Yanıt Bekleniyor (commercial invoices),
+  100 Reddediliyor, 200 Onaylanıyor: in progress. 205 Onaylandı (final for e-Arşiv, basic and accepted commercial
+  invoices), 305 İptal Edildi (e-Arşiv cancel), 29 Döküman Hatası and 405 Hatalı (the provider refused the document),
+  105 Reddedildi ("Yanıt verilenler için": the buyer answered a commercial invoice with a rejection; the invoice was issued).
+- Mapping: `TrendyolEFaturamStatusCatalog` (29/105/405 → REJECTED, stored as `REMOTE_STATUS_<code>`). Since 8 Dec 2026 a 105
+  row and its notice say the invoice was issued and the buyer rejected it, and that the panel cuts no new one: the owner
+  settles it with the buyer and adds the new invoice as a manual document (`InvoiceProblemNoticePolicy.BuyerRejectedCode`).
+
 ## E-Arşiv internet sale info (stage 5, 5 Nov 2026)
 - `paymentInfo`: purchaseUrl (required, 2-255), paymentMeans (required: CREDIT_CARD, EFT, ON_DELIVERY, MEDIATOR,
   OTHER); paymentAgentName, paymentType, paymentDate optional (`efaturam-api-son.md:505-522`). The option is off by

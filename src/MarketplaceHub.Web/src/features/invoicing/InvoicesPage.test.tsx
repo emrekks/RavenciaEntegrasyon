@@ -69,6 +69,10 @@ vi.mock('../../shared/api', () => ({
       apiState.replaceRequests.push(path)
       return { replaced: true }
     }
+    if (path === '/invoice-workspace/manual-documents' && init?.body instanceof FormData) {
+      apiState.uploads.push({ path, fileName: init.body.get('orderId') as string | null })
+      return { id: 'manual-doc-new', documentType: 'URL', documentUrl: init.body.get('invoiceUrl'), invoiceNumber: init.body.get('invoiceNumber'), status: 'ACTIVE', duplicate: false }
+    }
     if (path === '/invoice-workspace/manual-documents/manual-doc-2/delivery-jobs') {
       apiState.deliveryKeys.push((init?.headers as Record<string, string>)['Idempotency-Key'])
       if (apiState.holdDelivery) await apiState.holdDelivery
@@ -589,6 +593,98 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       const refused = await menu('TY-RQ401')
       expect(refused.noRemote).toBeDefined()
       expect(refused.portal).toBeUndefined()
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
+  // 8 Dec 2026: E-Faturam 105, the buyer rejected the commercial invoice, which E-Faturam holds. The menu offers no retry,
+  // no "Sağlayıcıda Fatura Yok" and no portal cancellation (only an e-Archive is cancelled there); Manuel Fatura Ekle stays.
+  it('offers no retry, no resend and no portal cancellation for an invoice the buyer rejected', async () => {
+    const base = { ...invoiceFixtures[2], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000105', fiscalStatus: 'REJECTED', invoiceType: 'TICARIFATURA' }
+    const rows = [
+      { ...base, id: 'inv-br', invoiceId: 'invoice-br', orderId: 'order-br', packageId: 'ty-package-br', orderNumber: 'TY-BR105', invoiceErrorCode: 'REMOTE_STATUS_105' },
+      { ...base, id: 'inv-pr', invoiceId: 'invoice-pr', orderId: 'order-pr', packageId: 'ty-package-pr', orderNumber: 'TY-PR405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'TEMELFATURA' }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const menu = async (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        const found = (label: string) => items.find(item => item.textContent?.includes(label))
+        const result = { first: items[0], retry: found('Tekrar Dene'), portal: found('Portalda İptal Ettim'), noRemote: found('Sağlayıcıda Fatura Yok'), manual: found('Manuel Fatura Ekle'), seen: found('Pazaryerinde Gördüm') ?? found('İletildi Say') }
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return result
+      }
+      const buyer = await menu('TY-BR105')
+      expect(buyer.retry).toBeUndefined()
+      expect(buyer.noRemote).toBeUndefined()
+      expect(buyer.portal).toBeUndefined()
+      expect(buyer.seen).toBeUndefined()
+      expect(buyer.first.disabled).toBe(true)
+      expect(buyer.first.title).toContain('Manuel Fatura Ekle')
+      expect(buyer.manual?.disabled).toBe(false)
+      // Its status says what happened: issued, rejected by the buyer.
+      expect(row('TY-BR105').textContent).toContain('Alıcı Reddetti')
+      expect(row('TY-BR105').textContent).not.toContain('Fatura Oluşturulamadı')
+
+      // The way on: the manual document is uploaded and its answer handled (saved, the page read again, the window closed).
+      act(() => row('TY-BR105').querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+      await settle()
+      act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Manuel Fatura Ekle'))!.click())
+      await settle()
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+      const set = (selector: string, value: string) => act(() => {
+        const input = dialog.querySelector<HTMLInputElement>(selector)!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      set('input[type="url"]', 'https://invoices.example.com/br105.pdf')
+      set('input[type="datetime-local"]', '2026-12-08T10:00')
+      const pagesBefore = apiState.pageRequests.length
+      act(() => button('Belgeyi Kaydet').click())
+      await until(() => apiState.uploads.length > 0, 'the manual document upload')
+      await settle()
+      expect(apiState.uploads).toEqual([{ path: '/invoice-workspace/manual-documents', fileName: 'order-br' }])
+      expect(container.textContent).toContain('Platforma iletim başlamadı; iletimi ayrı düğmeden başlatabilirsiniz.')
+      expect(container.querySelector('[role="dialog"]')).toBeNull()
+      expect(apiState.pageRequests.length).toBeGreaterThan(pagesBefore)
+      // A provider refusal (405) keeps its ways as before.
+      const provider = await menu('TY-PR405')
+      expect(provider.retry?.disabled).toBe(false)
+      expect(provider.portal?.disabled).toBe(false)
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
+  // Owner's rule: putting a manual document in place of a buyer-rejected invoice is the owner's and the administrators' call
+  // (the server answers 403 to the others); an ordinary row keeps "Manuel Fatura Ekle" open for them.
+  it('keeps Manuel Fatura Ekle closed for operations on a buyer-rejected row only', async () => {
+    const base = { ...invoiceFixtures[2], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000107', fiscalStatus: 'REJECTED', invoiceType: 'TICARIFATURA' }
+    const rows = [{ ...base, id: 'inv-bo', invoiceId: 'invoice-bo', orderId: 'order-bo', packageId: 'ty-package-bo', orderNumber: 'TY-BO105', invoiceErrorCode: 'REMOTE_STATUS_105' }]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      client.setQueryData(['me'], { id: 'user-2', email: 'o@example.invalid', displayName: 'O', role: 'OPERATIONS', state: 'ACTIVE', tenantId: 'tenant-1' })
+      await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/invoices?tab=DUE_SOON']}><InvoicesPage /></MemoryRouter></QueryClientProvider>) })
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const manualOf = async (number: string) => {
+        const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+        act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        const manual = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Manuel Fatura Ekle'))!
+        act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return manual
+      }
+      const buyer = await manualOf('TY-BO105')
+      expect(buyer.disabled).toBe(true)
+      expect(buyer.title).toContain('yalnız sahip ve yöneticiler içindir')
+      expect((await manualOf('SH-1001')).disabled).toBe(false)
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }

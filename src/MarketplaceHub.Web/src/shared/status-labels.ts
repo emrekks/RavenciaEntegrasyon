@@ -119,6 +119,9 @@ export const fullyReturnedNoInvoiceStatus = 'IADE_EDILDI_FATURA_KESILMEZ'
 // Every line cancelled and nothing issued (InvoiceNoInvoiceDuePolicy.CancelledLabel, owner 1 Dec 2026): İptaller; it can still be invoiced after the warning.
 export const fullyCancelledNoInvoiceStatus = 'IPTAL_EDILDI'
 const noInvoiceDueStatuses = [fullyReturnedNoInvoiceStatus, fullyCancelledNoInvoiceStatus]
+// E-Faturam 105 (display only, invoice-workspace-status.ts): the buyer rejected an issued commercial invoice. The server's
+// status stays FATURA_REDDEDILDI, so its filter group still finds the row; the row says what happened.
+export const buyerRejectedInvoiceStatus = 'FATURA_ALICI_REDDETTI'
 
 export function invoiceStatusLabel(value: string | null | undefined) {
   const normalized = value?.trim().toUpperCase() ?? ''
@@ -143,6 +146,7 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   // Every unit came back before an invoice was issued: no sale invoice is due (owner's rule of 6 Nov 2026).
   if (normalized === fullyReturnedNoInvoiceStatus) return 'İade Edildi, Fatura Kesilmez'
   if (normalized === fullyCancelledNoInvoiceStatus) return 'İptal Edildi'
+  if (normalized === buyerRejectedInvoiceStatus) return 'Alıcı Reddetti'
   if (['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED', 'MANUAL_REVIEW'].includes(normalized)) return 'Fatura Oluşturulamadı'
   if (['FATURA_IPTAL', 'CANCELLED', 'CANCELLED_LOCAL'].includes(normalized)) return 'Fatura İptal'
   return 'Fatura durumu bilinmiyor'
@@ -158,7 +162,7 @@ export function invoiceStatusTone(value: string | null | undefined): InvoiceStat
   if (['FATURA_BEKLIYOR', 'PENDING', 'DRAFT'].includes(normalized)) return 'warning'
   if (['FATURA_ISLENIYOR', 'FATURA_PLATFORMA_BEKLIYOR', 'PROCESSING', 'SUBMITTING', 'SUBMITTED', 'MARKETPLACE_PENDING', 'READY', 'ACCEPTED'].includes(normalized)) return 'info'
   if (['FATURA_BELIRSIZ', 'UNKNOWN_RESULT', 'FATURA_CEVAP_BEKLENIYOR', 'ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI', 'FATURA_DOGRULANAMADI', 'FATURA_INCELENECEK', 'FATURA_INCELEME_GEREKLI', 'FATURA_INCELEME_GEREKIYOR'].includes(normalized)) return 'warning'
-  if (['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED', 'MARKETPLACE_FAILED', 'MANUAL_REVIEW', 'FATURA_PLATFORMA_AKTARILMADI'].includes(normalized)) return 'danger'
+  if (['FATURA_REDDEDILDI', buyerRejectedInvoiceStatus, 'REJECTED', 'VALIDATION_FAILED', 'MARKETPLACE_FAILED', 'MANUAL_REVIEW', 'FATURA_PLATFORMA_AKTARILMADI'].includes(normalized)) return 'danger'
   if (['FATURA_IPTAL', 'CANCELLED', 'CANCELLED_LOCAL'].includes(normalized)) return 'neutral'
   if (['FATURA_YUKLENDI', 'FATURA_KESILDI', 'FATURA_KONTROLDE', 'COMPLETED'].includes(normalized)) return 'success'
   return 'neutral'

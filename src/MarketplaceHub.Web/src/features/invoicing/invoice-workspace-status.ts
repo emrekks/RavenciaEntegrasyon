@@ -1,3 +1,4 @@
+import { buyerRejectedInvoiceStatus } from '../../shared/status-labels'
 import { adjustmentRequiredStatus, invoiceAwaitsProviderAnswer, providerAnswerAwaitedStatus } from './invoice-copy'
 
 export type InvoiceWorkspaceStatusInput = {
@@ -44,6 +45,9 @@ export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { val
   // outcome is unknown reads as its notice does, and a submission a job retries by itself is not "Oluşturulamadı".
   // Review 29 Nov 2026: a "refused"/review label never contradicts the row's problem state (an issued invoice in review is not
   // "Oluşturulamadı"); the server's filter reads the same rule (InvoicingBillingService.ProblemDisplayLabel).
+  // E-Faturam 105: issued, then rejected by the buyer; never "Oluşturulamadı". Display only: the server's value (and so its
+  // filter group and the row's actions) stays FATURA_REDDEDILDI.
+  if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceErrorCode === 'REMOTE_STATUS_105') return { value: buyerRejectedInvoiceStatus, tone: 'danger' }
   const problemShown = refusedLabels.includes(item.invoiceStatus) && item.invoiceProblem ? problemDisplayStatus[item.invoiceProblem] : undefined
   if (problemShown) return problemShown
   if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.fiscalStatus?.toUpperCase() === 'SUBMITTING' && !item.invoiceProblem) return { value: selfRetriedSubmissionStatus, tone: 'info' }

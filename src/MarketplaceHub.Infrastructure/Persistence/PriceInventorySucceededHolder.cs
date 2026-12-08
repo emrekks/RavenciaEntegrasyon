@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // is reused: the automatic send (PriceStockService.QueueAutomaticPushAsync) and the panel's sends (JobEnqueuer).
 internal static class PriceInventorySucceededHolder
 {
-    public static async Task<bool> StillStandsAsync(AppDbContext db, IntegrationJob job, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
+    // automaticNow: the automatic send's time (null for the owner's own send), for the one-hour wait of a part the job never sent.
+    public static async Task<bool> StillStandsAsync(AppDbContext db, IntegrationJob job, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken, DateTimeOffset? automaticNow = null)
     {
         if (job.Status != JobStatus.Succeeded || lines.Count == 0) return true;
         var wentAt = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == job.TenantId && x.JobId == job.Id)
@@ -22,7 +23,14 @@ internal static class PriceInventorySucceededHolder
             .Where(x => x.TenantId == job.TenantId && variantIds.Contains(x.VariantId) && offerIds.Contains(x.OfferId) && x.JobId != job.Id && x.CreatedAt > wentAt)
             .Select(x => new PriceInventoryOutboxPolicy.OtherSendRow(x.OfferId, x.Barcode, x.CreatedAt, x.NewQuantity != null, x.NewSalePrice != null || x.NewListPrice != null, x.Result))
             .ToListAsync(cancellationToken);
-        return PriceInventoryOutboxPolicy.SucceededSendStillStands(wentAt, rows, lines);
+        // The job's own lines it never got through (a send cut off part-way, PRICE_INVENTORY_LINES_NOT_SENT).
+        var ownUnsent = (await db.PriceStockSendLogs.AsNoTracking()
+                .Where(x => x.TenantId == job.TenantId && x.JobId == job.Id && offerIds.Contains(x.OfferId) && x.Result == PriceStockSendResults.Failed
+                    && (x.ErrorCode == PriceStockService.NotSentRowCode || x.ErrorCode == PriceStockService.PriceOnlyAppliedCode))
+                .Select(x => new { x.OfferId, x.Barcode, x.ErrorCode })
+                .ToListAsync(cancellationToken))
+            .Select(x => new PriceInventoryOutboxPolicy.OwnUnsentRow(x.OfferId, x.Barcode, QuantityUnsent: true, PriceUnsent: x.ErrorCode == PriceStockService.NotSentRowCode));
+        return PriceInventoryOutboxPolicy.SucceededSendStillStands(wentAt, rows, lines, ownUnsent, job.CompletedAt, automaticNow);
     }
 
     // The lines of a price/stock job payload (none when it cannot be read: the job then stands as before).

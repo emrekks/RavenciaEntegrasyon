@@ -870,15 +870,32 @@ public static class PriceInventoryOutboxPolicy
     // code a field the line carries after it went (any result but a refusal: the marketplace may hold that value). A send
     // to another code (a barcode changed and back) leaves this code's listing as the success left it: it still stands.
     // No loop: the new send succeeds under the key, and stands until yet another job sends the offer after it.
-    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines)
+    // ownUnsent (8 Dec 2026): the job's own rows for a part it never got through although it succeeded, a send cut off
+    // part-way (PRICE_INVENTORY_LINES_NOT_SENT: a line not sent at all, or its stock not sent after its price was written).
+    // The success says nothing of that part, so it does not stand for a new line carrying it: the same values go again, as
+    // the job's note promises, instead of waiting for a new value or the hourly or nightly read.
+    // Review of 8 Dec 2026: an automatic send (automaticNow set) gives that key up only once the job ended an hour ago
+    // (AutomaticResendAfter, the rule of every failure that does not pass): a lasting failure (Shopify writing the price and
+    // never the stock) costs one job an hour, not one every 15-minute scan; a rate-limit cut goes again an hour later. The
+    // owner's own send (automaticNow null) goes at once: pressing the button is his decision.
+    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<OwnUnsentRow>? ownUnsent = null,
+        DateTimeOffset? completedAt = null, DateTimeOffset? automaticNow = null)
     {
         ArgumentNullException.ThrowIfNull(otherRows);
         ArgumentNullException.ThrowIfNull(lines);
         var rows = otherRows.ToList();
+        var unsentWaits = automaticNow is { } now && completedAt is { } ended && now - ended < AutomaticResendAfter;
+        var unsent = unsentWaits ? [] : ownUnsent?.ToList() ?? [];
+        if (lines.Any(line => unsent.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal)
+                && (row.QuantityUnsent && !line.QuantityOmitted || row.PriceUnsent && !line.PriceOmitted))))
+            return false;
         return !lines.Any(line => rows.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && row.At > wentAt
             && (row.CarriedQuantity && !line.QuantityOmitted || row.CarriedPrice && !line.PriceOmitted)
             && !string.Equals(row.Result, PriceStockSendResults.Rejected, StringComparison.Ordinal)));
     }
+
+    // A row of the succeeded job itself for a line part it never sent: the stock, the price or both.
+    public sealed record OwnUnsentRow(Guid OfferId, string Barcode, bool QuantityUnsent, bool PriceUnsent);
 
     public const string RetiredMarker = ":retired:";
 

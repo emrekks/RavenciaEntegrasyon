@@ -12,7 +12,7 @@ import { reviewMarkConfirmationText, reviewReasonLabel } from './invoice-review-
 // Faturalar › İncelenecekler: "Çözüldü Olarak İşaretle" (one row or the selected ones) and "İşareti Kaldır". The owner's
 // statement only: the invoice, its retries and anything sent to E-Faturam or a marketplace stay as they are.
 // Each row goes with the situation (reviewKey) the owner saw: a row that moved on since is not marked.
-export type ReviewMarkRow = { packageId: string; orderNumber: string; reviewReason?: string | null; reviewKey?: string | null }
+export type ReviewMarkRow = { packageId: string; orderNumber: string; reviewReason?: string | null; reviewKey?: string | null; invoiceErrorCode?: string | null }
 type Feedback = (message: string, kind: 'success' | 'error' | 'info') => void
 
 function useInvalidateWorkspace() {
@@ -43,7 +43,7 @@ export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { 
   })
   const single = rows.length === 1 ? rows[0] : null
   return <Modal open title="Çözüldü Olarak İşaretle" className="invoice-confirm-modal invoice-review-mark-modal" onClose={onClose}
-    description={single ? `${single.orderNumber} siparişi (${reviewReasonLabel(single.reviewReason)}) çözüldü olarak işaretlensin mi?` : `${rows.length} satır çözüldü olarak işaretlensin mi?`}
+    description={single ? `${single.orderNumber} siparişi (${reviewReasonLabel(single.reviewReason, single.invoiceErrorCode)}) çözüldü olarak işaretlensin mi?` : `${rows.length} satır çözüldü olarak işaretlensin mi?`}
     footer={<><button type="button" className="secondary" onClick={onClose} disabled={mark.isPending}>Vazgeç</button><button type="button" className="primary" onClick={() => mark.mutate()} disabled={mark.isPending}>{mark.isPending ? 'İşaretleniyor…' : 'Çözüldü Olarak İşaretle'}</button></>}>
     <p className="invoice-confirm-note is-primary"><UiIcon name="alert" />{reviewMarkConfirmationText}</p>
     <label className="invoice-review-mark-field"><span>Not (İsteğe Bağlı)</span><textarea maxLength={280} rows={3} value={note} onChange={event => setNote(event.target.value)} placeholder="Örn. İade faturasını E-Faturam portalında kestim." /></label>
@@ -60,8 +60,8 @@ export function useClearReviewMarks(onFeedback: Feedback) {
 }
 
 /** Why the row is in İncelenecekler: one visible line; the full why and what to do open from it (hover, focus or a tap). */
-export function ReviewReasonLine({ reason, help }: { reason: string; help?: string | null }) {
-  const label = reviewReasonLabel(reason)
+export function ReviewReasonLine({ reason, help, code }: { reason: string; help?: string | null; code?: string | null }) {
+  const label = reviewReasonLabel(reason, code)
   return help
     ? <RowTip tip={help} named className="invoice-review-reason">{label}</RowTip>
     : <span className="invoice-review-reason">{label}</span>

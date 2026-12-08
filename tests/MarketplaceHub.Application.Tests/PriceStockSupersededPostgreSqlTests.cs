@@ -68,6 +68,10 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         public bool RefuseNextAsRepeat { get; set; }
         // The code the answer names a line by (the variant's Trendyol code).
         public string AnswerBarcode { get; set; } = Barcode;
+        // Operations answered with a line of their own (a Shopify send cut off part-way).
+        public Dictionary<string, RemoteOperationLine> LineAnswers { get; } = new(StringComparer.Ordinal);
+        // Every later operation answered with this line (a lasting cut).
+        public RemoteOperationLine? EveryLine { get; set; }
         public int RepeatRefusals { get; private set; }
         public GoldenMarketplace Port { get; } = new();
 
@@ -103,6 +107,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
                 if (!released.Contains(id)) return AdapterResult<RemoteOperationStatus>.Success(new(id, "IN_PROGRESS", []));
                 if (RefusedForPrice.TryGetValue(id, out var reason))
                     return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [new(AnswerBarcode, false, null, "TRENDYOL_LINE_REJECTED", false, "FAILED", [reason])]));
+                if ((LineAnswers.TryGetValue(id, out var own) ? own : EveryLine) is { } answered)
+                    return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [answered]));
                 // PTT AVM answers per product (the code its import linked), the others per barcode.
                 IReadOnlyList<RemoteOperationLine> lines = platform == "HEPSIBURADA" ? [] : [new(platform == "PTTAVM" ? "SP-MODEL" : AnswerBarcode, true, null, null, false)];
                 return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", lines));
@@ -1087,6 +1093,161 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         seed.Run.Clock.Advance(TimeSpan.FromHours(2));
         await RunCatchUpAsync(seed, marketplace, "catch-up-later");
         Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // 8 Dec 2026 (follow-up of the week's reviews): a Shopify send cut off part-way ends Succeeded with
+    // PRICE_INVENTORY_LINES_NOT_SENT and its note says the rest goes with the next send; the line's stock mark stays. Its
+    // success held the values' key, so the 15-minute catch-up scan built the very same line and sent nothing: the stock (4)
+    // waited for a new value or the hourly or nightly read. Now the success does not stand for the part it never sent, but
+    // (review of 8 Dec 2026) for the automatic send only an hour after the job ended, the rule of every failure that does not
+    // pass: six scans within the hour send nothing more, the first scan after it sends the same values once, nothing after.
+    // The cut is a problem record until the stock goes.
+    [PostgreSqlTheory]
+    [InlineData("price-only")]
+    [InlineData("not-sent")]
+    public async Task Shopify_ASendCutOffPartWay_GoesAgainAnHourLater_Once(string cut)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, cutOff) = await CutOffSendAsync(cut == "price-only" ? PriceOnlyLine : NotSentLine);
+        var pushes = marketplace.Operations.Count;
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+
+        // Six scans within the hour: nothing more goes.
+        for (var scan = 0; scan < 6; scan++)
+        {
+            Assert.Null(await CatchUpAsync(seed, marketplace, $"within-{scan}"));
+            seed.Run.Clock.Advance(TimeSpan.FromMinutes(9));
+        }
+        Assert.Equal(pushes, marketplace.Operations.Count);
+
+        // After the hour the same values go once.
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(10));
+        var again = await CatchUpAsync(seed, marketplace, "after-hour");
+        Assert.NotNull(again);
+        Assert.Equal((cutOff.JobDedupKey, 4m), (again!.JobDedupKey, Assert.Single(Lines(again)).Quantity));
+        Assert.Equal(PriceInventoryOutboxPolicy.RetiredDedupKey(cutOff.JobDedupKey, cutOff.Id), (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == cutOff.Id).JobDedupKey);
+        Assert.True((await SendToEndAsync(seed, marketplace, again.Id, "after-hour")).Succeeded);
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+
+        // No loop: the catch-up scan, hours later too, sends nothing more.
+        await RunCatchUpAsync(seed, marketplace, "catch-up-after");
+        seed.Run.Clock.Advance(TimeSpan.FromHours(2));
+        await RunCatchUpAsync(seed, marketplace, "catch-up-later");
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // Review of 8 Dec 2026: Shopify keeps writing the price and never the stock (a lasting refusal): one request an hour, not
+    // one every 15-minute scan, and the problem record counts each cut so the owner sees it in Sorunlar.
+    [PostgreSqlFact]
+    public async Task Shopify_ALastingCut_CostsOneSendAnHour_AndStaysVisible()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(PriceOnlyLine);
+        marketplace.EveryLine = PriceOnlyLine;
+        var pushes = marketplace.Operations.Count;
+        for (var hour = 1; hour <= 3; hour++)
+        {
+            // Three scans within the hour after the last cut: nothing goes.
+            for (var scan = 0; scan < 3; scan++)
+            {
+                seed.Run.Clock.Advance(TimeSpan.FromMinutes(15));
+                Assert.Null(await CatchUpAsync(seed, marketplace, $"h{hour}-s{scan}"));
+            }
+            // The first scan after the hour sends once, and is cut again.
+            seed.Run.Clock.Advance(TimeSpan.FromMinutes(20));
+            var job = await CatchUpAsync(seed, marketplace, $"h{hour}");
+            Assert.NotNull(job);
+            var result = await SendToEndAsync(seed, marketplace, job!.Id, $"h{hour}");
+            Assert.Equal((true, "PRICE_INVENTORY_LINES_NOT_SENT"), (result.Succeeded, result.ErrorCode));
+            Assert.Equal(pushes + hour, marketplace.Operations.Count);
+        }
+        await using var db = fixture.CreateContext();
+        var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.DedupeKey == PriceStockService.NotSentIssueKey(seed.Run.Connection.Id, Barcode));
+        Assert.Equal((IssueStatus.Open, 4), (issue.Status, issue.OccurrenceCount));
+    }
+
+    // The owner's own send within the hour (JobEnqueuer, no automatic time) goes at once: pressing the button is his decision
+    // (PriceInventoryDocComplianceTests.SucceededSendStillStands_NotForThePartItsOwnCutOffSendNeverSent). Only Shopify cuts a
+    // send part-way, and the panel offers no per-product price/stock send for Shopify (InventoryService refuses it,
+    // ACTIVE_CONNECTION_REQUIRED), so that path is pinned by the rule test, not here.
+
+    // Second review of 8 Dec 2026: after a cut, the next send writes the stock while Shopify refuses the price
+    // (SHOPIFY_STOCK_ONLY_APPLIED). The stock went through, so the cut's "not sent" record closes; the price refusal ends the
+    // job refused, as before (its own problem comes from the job).
+    [PostgreSqlFact]
+    public async Task Shopify_ACutWhoseStockGoesWithARefusedPrice_ClosesItsNotSentRecord()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(PriceOnlyLine);
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+        marketplace.EveryLine = new(Barcode, false, null, PriceStockService.StockOnlyAppliedCode, false, "Fiyat reddedildi");
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+        var job = await CatchUpAsync(seed, marketplace, "stock-only");
+        Assert.NotNull(job);
+        var result = await SendToEndAsync(seed, marketplace, job!.Id, "stock-only");
+        Assert.Equal((false, "PRICE_INVENTORY_REJECTED"), (result.Succeeded, result.ErrorCode));
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
+    // Second review of 8 Dec 2026: a cut code whose barcode then changes. The offer's next send goes to the new code, so the
+    // old code's "not sent" record closes with it instead of waiting 30 days for the retention.
+    [PostgreSqlFact]
+    public async Task Shopify_ACutCodeThatChanges_ClosesItsNotSentRecordWithTheNextSend()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+        const string newBarcode = "869300000009";
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ProductVariants.Where(x => x.Id == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Barcode, newBarcode).SetProperty(x => x.BarcodeNormalized, newBarcode));
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.ExternalBarcode, newBarcode));
+        }
+        marketplace.AnswerBarcode = newBarcode;
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+        var job = await CatchUpAsync(seed, marketplace, "new-code");
+        Assert.NotNull(job);
+        Assert.Equal(newBarcode, Assert.Single(Lines(job!)).Barcode);
+        Assert.True((await SendToEndAsync(seed, marketplace, job.Id, "new-code")).Succeeded);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
+    private static readonly RemoteOperationLine PriceOnlyLine = new(Barcode, false, null, PriceStockService.PriceOnlyAppliedCode, true, "PRICE_ONLY_APPLIED");
+    private static readonly RemoteOperationLine NotSentLine = new(Barcode, false, null, "SHOPIFY_RATE_LIMITED", true, PriceStockService.NotSentLineStatus);
+
+    // 5 is confirmed on Shopify; a safety stock of 1 makes the catch-up send 4, cut off with `cut`; the job ends as the queue
+    // ends it (Succeeded, PRICE_INVENTORY_LINES_NOT_SENT) and the catch-up builds the same key again.
+    private async Task<(Seed Seed, Marketplace Marketplace, IntegrationJob CutOff)> CutOffSendAsync(RemoteOperationLine cut)
+    {
+        var seed = await SeedAsync("SHOPIFY");
+        var marketplace = new Marketplace("SHOPIFY");
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        await SetSafetyStockAsync(seed, 1m);
+        marketplace.LineAnswers[$"op-{marketplace.Operations.Count + 1}"] = cut;
+        var cutOff = await CatchUpAsync(seed, marketplace, "four");
+        Assert.NotNull(cutOff);
+        var result = await SendToEndAsync(seed, marketplace, cutOff!.Id, "four");
+        Assert.Equal((true, "PRICE_INVENTORY_LINES_NOT_SENT"), (result.Succeeded, result.ErrorCode));
+        Assert.NotEqual(4m, (await OfferAsync(seed)).LastSentQuantity);
+        Assert.Equal(cutOff.JobDedupKey, await CatchUpKeyAsync(seed));
+        return (seed, marketplace, cutOff);
+    }
+
+    // One catch-up scan; the price/stock job it queued, if any.
+    private async Task<IntegrationJob?> CatchUpAsync(Seed seed, Marketplace marketplace, string label)
+    {
+        var before = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Select(x => x.Id).ToHashSet();
+        await RunCatchUpAsync(seed, marketplace, label);
+        return (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).SingleOrDefault(x => !before.Contains(x.Id));
+    }
+
+    private async Task<int> OpenNotSentIssuesAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.OperationalIssues.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.DedupeKey == PriceStockService.NotSentIssueKey(seed.Run.Connection.Id, Barcode) && x.Status != IssueStatus.Resolved);
     }
 
     // Item 2, the barcode round trip: 4 is sent to code A (E); the variant's code becomes B and 4 is sent there; the code becomes
