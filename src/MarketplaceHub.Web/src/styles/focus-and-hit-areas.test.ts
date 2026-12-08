@@ -26,12 +26,6 @@ describe('keyboard focus ring', () => {
   })
 })
 
-describe('hit areas of the small marks', () => {
-  const css = read('./phone-spacing.css')
-  it('are 24 px with a mouse and 36 px on a touch screen, drawn by an invisible ::before, on tablets and computers too', () => {
-    expect(css).toContain('@media (min-width: 761px) {\n  :where(main :is(.title-hint, .field-help, .rr-cb')
-    expect(css).toContain('width: max(100%, 24px); height: max(100%, 24px)')
-    expect(css).toContain('@media (min-width: 761px) and (pointer: coarse)')
-    expect(css).toContain('width: max(100%, 36px); height: max(100%, 36px)')
-  })
-})
+// The tablet/desktop half of the hit-area test (UX-005) is gone: phone-spacing.css is linked for phones only (vite.config.ts), so the
+// @media (min-width: 761px) rules it pinned are applied by no browser. tests/visual/css-contracts.mjs (hit-areas-desktop, a known
+// finding) measures the real state; the phone half is measured there too (focus-and-hit-areas).

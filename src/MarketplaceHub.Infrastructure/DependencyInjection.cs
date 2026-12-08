@@ -209,6 +209,7 @@ public static class DependencyInjection
         services.AddScoped<IMarketplaceSalesService, MarketplaceSalesService>();
         services.AddScoped<IManualResendService, ManualResendService>();
         services.AddScoped<IMarketplaceQuestionService, MarketplaceQuestionService>();
+        services.AddSingleton<WebhookWrongTokenSignal>();
         services.AddScoped<IMarketplaceWebhookService, MarketplaceWebhookService>();
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.QuestionSyncJobHandler>();
         services.AddScoped<ITrendyolFinancePort>(provider => provider.GetRequiredService<TrendyolHttpClient>());

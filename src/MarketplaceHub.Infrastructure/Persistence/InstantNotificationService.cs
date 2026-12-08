@@ -1044,14 +1044,16 @@ public sealed class InstantNotificationService(
     private Task<int> ResolveCallsRejectedAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         ResolvePendingAsync(tenantId, MarketplaceWebhookService.RejectedPrefix(connectionId) + MarketplaceWebhookService.CallsRejectedCode, cancellationToken);
 
-    // The warning that a marketplace calls a closed definition closes on its own a day after the last call.
+    // The warning that a marketplace calls a closed definition closes on its own a day after the last call; so does the
+    // bounded wrong-token signal (B14B-W01, refreshed at most hourly while the calls go on).
     private Task<int> ResolveQuietCallsRejectedAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var quietSince = now - CallsRejectedQuietAfter;
         var suffix = ":" + MarketplaceWebhookService.CallsRejectedCode;
+        var wrongTokenSuffix = ":" + MarketplaceWebhookService.RouteTokenMismatchCode;
         return db.OperationalIssues
-            .Where(x => x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith("webhook-rejected:") && x.DedupeKey.EndsWith(suffix) && x.LastSeenAt < quietSince)
+            .Where(x => x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith("webhook-rejected:") && (x.DedupeKey.EndsWith(suffix) || x.DedupeKey.EndsWith(wrongTokenSuffix)) && x.LastSeenAt < quietSince)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolvedAt, now), cancellationToken);
     }
 

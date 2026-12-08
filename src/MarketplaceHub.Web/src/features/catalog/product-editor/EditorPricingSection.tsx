@@ -9,12 +9,15 @@ import type { EditorContext } from './editor-context'
 import { priceInputNumber } from './card-prices'
 import { priceFieldText } from '../quick-price-edit'
 import { channelPricingSummary } from './channel-pricing-summary'
+import { useIsReadOnlyRole } from '../../elevated-role'
 // In the editor's own chunk, not loaded on demand: a chunk lost to a deploy must never take the editor and its draft down.
 import { ChannelPricingDialog } from './ChannelPricingDialog'
 
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   const { editProductId, form, variantRows, setVariantRows, channelPricing, fieldErrors, setFieldErrors, updateField, requiredError, requiredFieldInvalid, variantStockTotal, marketplacePricingOpen, setMarketplacePricingOpen, platformCards, sizeChartSizes, sizeChartDisabledReason, showVariantStockTotal, updateVariantRow, applySizeChart } = editor
   const manyVariants = variantRows.length > 1
+  // READONLY is not given the unit cost by the server (CostVisibility): the field is left out, not shown empty.
+  const costHidden = useIsReadOnlyRole()
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
@@ -34,7 +37,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
             {/* Review 23 Nov (iii): a phone keyboard set to Turkish may show only a point; on a touch screen the comma rule is said here. */}
             <small className="price-comma-hint">Kuruş için virgül: 1250,50</small>
             {/* Maliyet takes two columns: the grid stays even, so Beden Tablosu sits beside Güvenlik Stoğu, not alone on a row. */}
-            {variantRows.length <= 1 && <label className="product-cost-field">Maliyet<input value={form.costPrice} onChange={event => { updateField('costPrice', event.target.value); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, 'costPrice', event.target.value) }} type="text" inputMode="decimal" autoComplete="off" /></label>}
+            {variantRows.length <= 1 && !costHidden && <label className="product-cost-field">Maliyet<input value={form.costPrice} onChange={event => { updateField('costPrice', event.target.value); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, 'costPrice', event.target.value) }} type="text" inputMode="decimal" autoComplete="off" /></label>}
             <label htmlFor="product-editor-currency">Para Birimi<PanelSelect id="product-editor-currency" ariaLabel="Para Birimi" value={form.currency} onChange={value => updateField('currency', value)} options={[{ value: 'TRY', label: 'TRY' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]} /></label>
             <label htmlFor="product-editor-vat-rate"><span>KDV Oranı<b className="required-marker" aria-hidden="true">*</b></span><PanelSelect id="product-editor-vat-rate" ariaLabel="KDV Oranı" placeholder="Seçin" className={fieldErrors.vatRate ? 'is-invalid' : undefined} value={form.vatRate} onChange={value => { updateField('vatRate', value); if (value) setFieldErrors(current => ({ ...current, vatRate: undefined })) }} options={[...(form.vatRate !== '' && !TURKISH_VAT_RATES.includes(form.vatRate) ? [{ value: form.vatRate, label: `%${form.vatRate}` }] : []), ...TURKISH_VAT_RATES.map(rate => ({ value: rate, label: `%${rate}` }))]} /><EditorFieldError message={fieldErrors.vatRate} /></label>
             <label htmlFor="product-editor-vat-included">KDV Dahil mi<PanelSelect id="product-editor-vat-included" ariaLabel="KDV Dahil mi" value={form.vatIncluded} onChange={value => updateField('vatIncluded', value)} options={[{ value: 'INCLUDED', label: 'Evet' }, { value: 'EXCLUDED', label: 'Hayır' }]} /></label>

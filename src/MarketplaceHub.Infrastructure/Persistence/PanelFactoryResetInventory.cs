@@ -191,6 +191,7 @@ public static class PanelFactoryResetInventory
 
         // notifications
         D("ops.operational_issues", Notifications, "sorun bildirimleri / alarmlar"),
+        D("ops.panel_notification_user_states", Notifications, "ortak bildirimlerde kişi başına okundu / kapatıldı işaretleri"),
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 
         // dashboard

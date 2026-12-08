@@ -313,7 +313,10 @@ purpose (`TurkeyTime.cs`).
   `trendyol-price-refused:{connection:N}:{variant:N}`). Any other refusal is handled as before. Check the first live
   refusal's text in the worker log ("failure reasons") against this rule.
 - Webhooks: max 15 per seller; URL may not contain "Trendyol", "Dolap", "Localhost"; retried every 5 min then set
-  PASSIVE; payload has `orderCountryCode`, no storefront. The stream stays the source of truth. The list
+  PASSIVE; payload has `orderCountryCode`, no storefront. No timestamp or nonce of the delivery itself: a body whose newest
+  package `lastModifiedDate` is older than 7 days is taken as a replay, answered 200 and dropped
+  (`MarketplaceWebhookService.IsStaleTrendyolDelivery`, B14B-W02, 8 Dec 2026); Hepsiburada bodies carry business dates
+  only, so their replay protection stays the inbox/job deduplication. The stream stays the source of truth. The list
   (`GET webhook/sellers/{id}/webhooks`, offline docs `trendyol-api-son.md` getWebhook ~6280: `id`, `url`, `status`)
   returns each webhook's `url`, so an opening that timed out is settled by the
   route token in it (adopted or removed; SKILL.md, 13 Nov 2026).

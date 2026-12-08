@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, microPendingParams, resentPendingParams, storeCounts, storeUnits } from './daily-cards'
+import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, resentPendingParams, storeCounts, storeUnits } from './daily-cards'
 import { tabDateFilters } from './order-date-filters'
 
 const row = (cancelledOrders: number, partialOrders: number, unknownTimeOrders = 0, wholeUnits?: number, partialUnits?: number) => ({ connectionId: 'c', cancelledOrders, partialOrders, cancelledUnits: 0, unknownTimeOrders, unknownTimeUnits: 0, wholeUnits, partialUnits })
@@ -25,14 +25,6 @@ describe('daily order cards', () => {
     // An older API without the units: the counts stand, the units stay unknown rather than 0.
     expect(dailyCancellationCounts([row(2, 1)])).toEqual({ whole: 2, partial: 1, wholeUnits: undefined, partialUnits: undefined })
     expect(dailyCancellationCounts(undefined)).toBeUndefined()
-  })
-
-  it('asks the summary for the PENDING tab alone over every micro-export order, whatever its day', () => {
-    const params = new URLSearchParams(microPendingParams())
-    expect(params.get('tabs')).toBe('PENDING')
-    expect(params.get('micro')).toBe('true')
-    expect(params.has('dateFrom')).toBe(false)
-    expect(params.has('dateTo')).toBe(false)
   })
 
   it('opens the pending micro-export orders of any day, and İptal or Kısmi İptal on the day of the cancellation', () => {

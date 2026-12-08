@@ -16,6 +16,8 @@ public sealed partial class MarketplaceSalesService
         OrderQueries.OrderSummaryAsync(tenantId, platform, cancellationToken);
     public Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false) =>
         OrderQueries.OrderSummaryAsync(tenantId, options, cancellationToken, tabs, allowCached);
+    public Task<OrderSummaryView> OrderSummaryWithCardsAsync(Guid tenantId, OrderListQuery options, IReadOnlyCollection<string>? tabs, OrderListQuery resentCard, OrderListQuery microCard, CancellationToken cancellationToken) =>
+        OrderQueries.OrderSummaryWithCardsAsync(tenantId, options, tabs, resentCard, microCard, cancellationToken);
     public Task<OrderFacetsView> OrderFacetsAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken) =>
         OrderQueries.OrderFacetsAsync(tenantId, options, cancellationToken);
     public Task<ServiceResult<OrderDetailView>> OrderAsync(Guid tenantId, Guid id, CancellationToken cancellationToken) =>

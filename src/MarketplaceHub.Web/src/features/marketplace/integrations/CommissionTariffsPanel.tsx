@@ -13,6 +13,7 @@ import { EmptyState } from '../../../shared/components/EmptyState'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { type CommissionTariff, lastMinute, shortDay, periodName, weekTabLabel, periodLabel, type TariffFilter, noFilter } from './commission-tariffs/tariff-helpers'
 import { TariffPlan } from './commission-tariffs/TariffPlan'
+import { useIsReadOnlyRole } from '../../elevated-role'
 export { type CommissionBand, weekAverage, type CommissionTariffRow, type CommissionChoice, type TariffPick, noBulk, type TariffSelection, selectionBody, selectionState, exportMessage, bulkChoice, pickedTier, ownChoice, groupByModel, stockText, priceRange, bandLimitText, bandLimitHint, amountRange, bestTiers, mostProfit, rateText, rateDisagrees, modelsPerView, phoneQuery, selectionSaveKey, selectionSaveSettled, useSavedSelection, ownPriceValue } from './commission-tariffs/TariffPlan'
 export { type CommissionTariff, periodDays, periodName, weekTabLabel, type TariffBulk, ProductImage, type TariffFilter, noFilter, type TariffSort } from './commission-tariffs/tariff-helpers'
 export { nextSort, FilterField, FilterRange, FilterActions, filterEntries, filterHasValue, SheetScrim, SheetHead, PhoneSearch } from './commission-tariffs/TariffFilters'
@@ -83,6 +84,8 @@ export const tariffRowsQuery = (connectionId: string, tariffId: string, filter: 
 // band. Nothing is sent to the marketplace.
 export function CommissionTariffsPanel({ connectionId, platformName }: { connectionId: string; platformName: string }) {
   const client = useQueryClient()
+  // READONLY sees no cost or profit (CostProfitVisibility): the hint does not promise the profit.
+  const costHidden = useIsReadOnlyRole()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
@@ -168,7 +171,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
   const pageCount = rows.data ? Math.max(1, Math.ceil(rows.data.totalCount / rows.data.pageSize)) : 1
 
   return <section className="panel commission-tariffs" aria-labelledby="commission-tariffs-title">
-    <div className="cs-sec-head"><h3 id="commission-tariffs-title">Komisyon Tarifeleri<TitleHint label="Komisyon Tarifeleri">{platformName}’un komisyon tarifesi dosyasını geçerli günleriyle yükleyin. Her ürünün fiyatının düştüğü bandı, bantların komisyonunu ve kalan kârı, alt banda inmek için gereken fiyatı görürsünüz; Avantajlı Ürün Etiketi ve Flash Ürünler de bu bantları kullanır. Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir. Pazaryerine hiçbir şey gönderilmez.</TitleHint></h3></div>
+    <div className="cs-sec-head"><h3 id="commission-tariffs-title">Komisyon Tarifeleri<TitleHint label="Komisyon Tarifeleri">{platformName}’un komisyon tarifesi dosyasını geçerli günleriyle yükleyin. Her ürünün fiyatının düştüğü bandı, bantların komisyonunu{costHidden ? '' : ' ve kalan kârı'}, alt banda inmek için gereken fiyatı görürsünüz; Avantajlı Ürün Etiketi ve Flash Ürünler de bu bantları kullanır. Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir. Pazaryerine hiçbir şey gönderilmez.</TitleHint></h3></div>
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <ValidityFields days={uploadDays} onChange={setUploadDays} disabled={upload.isPending} />
       <strong>{upload.isPending ? 'Tarife okunuyor…' : 'Tarife dosyasını buraya bırakın'}</strong>

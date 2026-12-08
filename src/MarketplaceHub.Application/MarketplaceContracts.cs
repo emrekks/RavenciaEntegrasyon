@@ -1817,7 +1817,23 @@ public sealed record OrderSummaryView(
     IReadOnlyDictionary<string, decimal>? PendingUnitsByConnection = null,
     // Of ResentByConnection, the exchange resends per store id (Trendyol's exchange package not known to be handed to the
     // carrier), for the Yeniden Gönderim card's hover; null when ResentByConnection is.
-    IReadOnlyDictionary<string, int>? ResentExchangeByConnection = null);
+    IReadOnlyDictionary<string, int>? ResentExchangeByConnection = null)
+{
+    /// <summary>
+    /// With cards=true (the Siparişler page, PRF-002): the Yeniden Gönderim and Mikro İhracat cards' figures in the same
+    /// answer, each counted exactly as its own request counts it (tabs=RESENT&amp;resentNotShipped=true and
+    /// tabs=PENDING&amp;micro=true, without the list's filters); null when not asked for.
+    /// </summary>
+    public OrderSummaryCardsView? Cards { get; init; }
+}
+// The Siparişler page's unfiltered cards: the resends not handed to the carrier (count, per store, the exchanges among them
+// per store) and the pending micro-export orders (count, per country).
+public sealed record OrderSummaryCardsView(
+    int Resent,
+    IReadOnlyDictionary<string, int>? ResentByConnection,
+    IReadOnlyDictionary<string, int>? ResentExchangeByConnection,
+    int MicroExport,
+    IReadOnlyDictionary<string, int>? MicroExportCountries);
 public sealed record OrderCargoCountView(string Cargo, int Orders, decimal Units);
 public sealed record OrderLineView(
     Guid Id,
@@ -2100,6 +2116,10 @@ public interface IMarketplaceSalesService
     // tabs: only these counters are computed (the others answer 0); null computes every tab. allowCached lets a
     // polling caller share a recent identical answer instead of running the count again.
     Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false);
+    // The list's summary (allowCached) with the Siparişler page's cards (OrderSummaryView.Cards): each card is the summary
+    // of its own query (resentCard: RESENT tab under ResentNotShipped; microCard: PENDING tab under MicroExport), so its
+    // figures are those its own request gives; the change stamp is read once for the three.
+    Task<OrderSummaryView> OrderSummaryWithCardsAsync(Guid tenantId, OrderListQuery query, IReadOnlyCollection<string>? tabs, OrderListQuery resentCard, OrderListQuery microCard, CancellationToken cancellationToken);
     Task<OrderFacetsView> OrderFacetsAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken);
     Task<ServiceResult<string>> ProductImageAsync(Guid tenantId, string? barcode, string correlationId, CancellationToken cancellationToken, Guid? connectionId = null, string? productName = null);
     Task<ServiceResult<OrderDetailView>> OrderAsync(Guid tenantId, Guid id, CancellationToken cancellationToken);

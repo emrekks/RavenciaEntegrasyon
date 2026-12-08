@@ -114,6 +114,8 @@ public interface IPanelNotificationService
     Task<ServiceResult<int>> SaveAsync(Guid tenantId, Guid userId, IReadOnlyList<PanelNotificationInput> items, CancellationToken cancellationToken);
     Task<ServiceResult<PageResult<PanelNotificationView>>> PageAsync(Guid tenantId, Guid userId, PanelNotificationQuery query, CancellationToken cancellationToken);
     Task<PanelNotificationSummary> SummaryAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
+    // Marks this person's view only: a shared notice (UserId null) gets the mark in the person's own row
+    // (PanelNotificationUserState, B14B-I04 review); nobody clears another person's bell or counter.
     Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
     // Removes them from the bell only: the center keeps listing them until the retention removes them.
     Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);

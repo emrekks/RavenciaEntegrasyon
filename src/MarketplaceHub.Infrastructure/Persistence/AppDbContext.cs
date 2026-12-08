@@ -48,6 +48,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OrderQuarantineEntry> OrderQuarantine => Set<OrderQuarantineEntry>();
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
+    public DbSet<PanelNotificationUserState> PanelNotificationUserStates => Set<PanelNotificationUserState>();
     // ARC-016 (audit 6 Dec 2026): FeatureFlags, ReconciliationRuns and ReconciliationDifferences are read and written by
     // nothing (UnusedTablesTests); the next release drops their tables.
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
@@ -1030,6 +1031,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.ClientKey }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
             entity.HasIndex(x => x.CreatedAt);
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PanelNotificationUserState>(entity =>
+        {
+            // One row per shared notice and person; it goes with its notice (retention, resets).
+            entity.ToTable("panel_notification_user_states", "ops"); entity.HasKey(x => new { x.NotificationId, x.UserId });
+            entity.HasIndex(x => new { x.TenantId, x.UserId });
+            entity.HasOne<PanelNotification>().WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<OrderQuarantineEntry>(entity =>

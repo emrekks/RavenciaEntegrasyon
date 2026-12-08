@@ -45,7 +45,7 @@ internal static class CommissionTariffEndpoints
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (OfferKind(kind) is not { } known) return Problem(http, new("PROMOTION_KIND_INVALID", "Promosyon türü PLUS, ADVANTAGE ya da FLASH olmalıdır.", 400));
-        return Result(await service.DetailAsync(tenant.TenantId, connectionId, known, http.RequestAborted));
+        return Result(CostProfitVisibility.ForRole(await service.DetailAsync(tenant.TenantId, connectionId, known, http.RequestAborted), tenant.Role));
     }
 
     private static async Task<IResult> DeleteOfferAsync(Guid connectionId, string kind, HttpContext http, IPromotionOfferService service)
@@ -174,8 +174,9 @@ internal static class CommissionTariffEndpoints
             return Problem(http, new("PROFIT_FILTER_INVALID", "Fiyat aralığı 1-4, kâr oranı en fazla %100 olmalıdır.", 400));
         if (sort is not (null or "" or "name" or "price" or "tier1" or "tier2" or "tier3" or "tier4") || dir is not (null or "" or "asc" or "desc"))
             return Problem(http, new("SORT_INVALID", "sort name, price ya da tier1-tier4; dir asc ya da desc olmalıdır.", 400));
-        var filter = new CommissionTariffRowFilter(tier, cost switch { "with" => true, "without" => false, _ => null }, name, barcode, model, minStock, maxStock, category, brand,
-            string.IsNullOrEmpty(sort) ? null : sort, dir == "desc", profitTier, minProfit, maxProfit, minShare, maxShare, exact);
+        // READONLY's filter drops what reads cost or profit (CostProfitVisibility): those rows are not narrowed or ordered by it.
+        var filter = CostProfitVisibility.ForRole(new CommissionTariffRowFilter(tier, cost switch { "with" => true, "without" => false, _ => null }, name, barcode, model, minStock, maxStock, category, brand,
+            string.IsNullOrEmpty(sort) ? null : sort, dir == "desc", profitTier, minProfit, maxProfit, minShare, maxShare, exact), tenant.Role);
         if (shape is not (null or "" or "compact")) return Problem(http, new("SHAPE_INVALID", "shape compact olmalıdır.", 400));
         // Unified paging (PagingContract): after, the nextCursor of the previous page, wins over page. A page of models in
         // name order (ties by the model key) is total; under a sort or a profit filter the models are ordered in memory
@@ -195,6 +196,8 @@ internal static class CommissionTariffEndpoints
                 NextCursor = orderIsTotal ? OffsetCursor.Next(value.Page, value.PageSize, value.TotalCount) : null
             });
         }
+        // READONLY gets the rows without their cost (CostProfitVisibility, B14B-I03), in either form.
+        rows = CostProfitVisibility.ForRole(rows, tenant.Role);
         // The panel asks for the short form (CommissionTariffCompactRows); without shape the rows come as they always did.
         return shape == "compact" && rows.Succeeded ? Results.Ok(CommissionTariffCompactRows.Of(rows.Value!)) : Result(rows);
     }

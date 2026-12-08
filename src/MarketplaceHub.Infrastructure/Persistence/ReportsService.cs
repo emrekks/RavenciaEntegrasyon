@@ -987,7 +987,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
 
         var periodSold = await KeptUnitsAsync(tenantId, allowed, new ReportPeriod(period.From, period.To, period.CurrentStart, period.CurrentEnd), timezone, cancellationToken);
         var recentSold = await KeptUnitsAsync(tenantId, allowed, new ReportPeriod(recent.From, recent.To, recent.CurrentStart, recent.CurrentEnd), timezone, cancellationToken);
-        var report = ReportStock.Build(variants, offers, allowed, filtered, periodSold, recentSold, period.From, period.To, today);
+        var report = ReportStock.Build(variants, offers, allowed, filtered, periodSold, recentSold, period.From, period.To, today, query.DeadByUnits);
 
         var imageProducts = report.TopCapital.Concat(report.Dead).Select(x => x.ProductId).Distinct().ToArray();
         var media = await (from item in db.ProductMedia.AsNoTracking()

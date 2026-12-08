@@ -27,16 +27,14 @@ export const scenarios = [
     name: 'products-quick-price', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-vg-t').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-qtable tbody tr').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
     },
   },
   {
     name: 'products-quick-stock', path: '/products', widths: [375, 1280],
     act: async page => {
       await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-vg-t').first().click()
-      await page.locator('.rr-modal.rr-qe-modal .rr-qtable tbody tr').first().waitFor()
+      await page.locator('.rr-modal.rr-qe-modal .rr-cr-list .rr-cr-pair').first().waitFor()
     },
   },
   // The quick edit window with a typed panel price far below the saved one and Kaydet pressed: the draft cell and the
@@ -77,7 +75,7 @@ export const scenarios = [
     act: async page => {
       const tiles = page.locator('.media-preview-strip figure.image-preview-card.media-sortable')
       await tiles.first().waitFor()
-      await tiles.nth(1).locator('img.clickable-thumb').click()
+      await tiles.nth(1).locator('button.image-zoom-btn').click()
       await page.locator('.rr-modal.rr-img .rr-img-preview img').waitFor()
     },
   },
@@ -85,12 +83,16 @@ export const scenarios = [
     name: 'product-media-clear', path: '/products/p1', widths: [1280],
     act: async page => {
       await page.locator('.product-media-clear-all-button').click()
+      // Tümünü Temizle asks first: the window's own button confirms.
+      await page.locator('.rr-modal').getByRole('button', { name: 'Tümünü Temizle' }).click()
       await page.locator('.product-media-clear-all-button').waitFor({ state: 'detached' })
     },
   },
   {
     name: 'product-platform-update', path: '/products/p1', widths: [375, 1280],
+    skip: 'the Platform Güncelleme button sits in the Ürün kaydetme sticky bar, which p1 never shows (display: none at 1280, absent at 375; typing a name does not open it): the fixture needs an edited product state',
     act: async page => {
+      await page.locator('button[role="tab"][data-step="4"]').click()
       await page.locator('.platform-update-settings').click()
       await page.locator('.platform-update-modal .publish-selection-footer').waitFor()
     },
@@ -98,9 +100,11 @@ export const scenarios = [
   // The same window in the light theme, scrolled to the end: the cards end above the footer bar, never under it.
   {
     name: 'product-platform-update-light', path: '/products/p1', widths: [375, 1280],
+    skip: 'the Platform Güncelleme button sits in the Ürün kaydetme sticky bar, which p1 never shows (display: none at 1280, absent at 375; typing a name does not open it): the fixture needs an edited product state',
     act: async page => {
       await page.locator('.rv-topbar-theme').click()
       await page.locator('html[data-theme="light"]').waitFor()
+      await page.locator('button[role="tab"][data-step="4"]').click()
       await page.locator('.platform-update-settings').click()
       await page.locator('.platform-update-modal > footer.publish-selection-footer').waitFor()
       await page.locator('.platform-update-modal .product-publish-popup-body').evaluate(body => { body.scrollTop = body.scrollHeight })
@@ -120,7 +124,7 @@ export const scenarios = [
     act: async page => {
       await page.locator('article.invoice-reference-row').filter({ hasText: '#RV-1048' }).getByRole('button', { name: 'Detayları Aç' }).click()
       await page.locator('.invoice-detail-modal').getByRole('button', { name: 'Fatura Durumunu Değiştir' }).click()
-      await page.locator('.shopify-invoice-status-modal').waitFor()
+      await page.getByRole('dialog').getByLabel('Yeni Fatura Durumu').waitFor()
     },
   },
   // Promosyon Kârlılık Analizi: the commission tariff with its filter card (dark and light), Toplu Seçim open, and Plus.
@@ -128,7 +132,7 @@ export const scenarios = [
   {
     name: 'promotions-light', path: '/promotions', widths: [375, 1280],
     act: async page => {
-      await page.locator('.commission-filters').waitFor()
+      await page.locator('.commission-filters').waitFor({ state: 'attached' })
       await page.locator('.rv-topbar-theme').click()
       await page.locator('html[data-theme="light"]').waitFor()
     },
@@ -137,11 +141,33 @@ export const scenarios = [
     name: 'promotions-bulk', path: '/promotions', widths: [375, 1280],
     act: async page => {
       await page.locator('.commission-bulk-trigger').click()
-      await page.locator('.commission-bulk-popover select').first().selectOption('1')
+      // The choice is a picker now (not a native select): open it and take its second option.
+      await page.locator('.commission-bulk-popover .pm-trigger').first().click()
+      await page.getByRole('option').nth(1).click()
       await page.locator('.commission-bulk-popover').waitFor()
     },
   },
   { name: 'promotions-plus', path: '/promotions?tab=plus', widths: [375, 1280] },
+  // A cancellation's products in the Ayrıntı box (NotificationStockReturns): in the bell, both themes (the notification center lists the log, not the live notices: its fixtures hold no cancellation row).
+  ...['dark', 'light'].flatMap(theme => [
+    {
+      name: `stock-returns-bell-${theme}`, path: '/dashboard',
+      act: async page => {
+        if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+        await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
+        await page.locator('.rv-notification-history-item', { hasText: 'Sipariş İptal Edildi' }).locator('.rv-notification-more').click()
+        await page.locator('.rv-stock-returns').first().waitFor()
+      },
+    },
+  ]),
+  // The two-factor reminder strip above the page (MfaReminder, IND-002): an owner without an authenticator, optional and required, both themes.
+  ...[['reminder', { twoFactorEnabled: false, mfaRequired: false }], ['required', { twoFactorEnabled: false, mfaRequired: true }]].flatMap(([kind, me]) => ['dark', 'light'].map(theme => ({
+    name: `mfa-${kind}-${theme}`, path: '/orders', me,
+    act: async page => {
+      if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+      await page.locator('.rv-mfa-reminder').first().waitFor()
+    },
+  }))),
   // Queue phase 2: İşlem Takibi › Kuyruk ve Kota with the dispatcher's work-type lanes (the default) and the earlier flexible lanes, both themes.
   ...['flexible', 'dispatcher'].flatMap(model => ['dark', 'light'].map(theme => ({
     name: `queue-${model}-${theme}`, path: '/jobs?sekme=kuyruk-kota', widths: [375, 1280],

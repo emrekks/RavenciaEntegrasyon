@@ -240,6 +240,8 @@ public static class OperationalIssueAlerts
             ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET "Message" = EXCLUDED."Message", "Count" = EXCLUDED."Count", "Payload" = EXCLUDED."Payload", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL
             WHERE current."UserId" IS NULL
             """, cancellationToken);
+        // The grown summary is unread again for every person too (their own marks, B14B-I04 review).
+        if (existing is not null) await PanelNotificationService.ResetSharedMarksAsync(db, tenantId, key, dismissed: false, cancellationToken);
         return existing is null ? 1 : 0;
     }
 
