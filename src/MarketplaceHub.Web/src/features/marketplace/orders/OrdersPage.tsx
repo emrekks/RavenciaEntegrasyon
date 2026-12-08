@@ -29,11 +29,11 @@ import { READONLY_EXPORT_NOTE, useIsReadOnlyRole } from '../../elevated-role'
 import { useMetricSource } from '../use-metric-source'
 import { useResendReminder } from './resend-reminder'
 import { ManualResendDialog } from './ManualResendDialog'
-import { orderCountText, orderTabCount, summaryMetric, type OrderFacets } from './order-summary'
+import { orderCountText, orderTabCount, summaryCards, summaryMetric, withSummaryCards, type OrderFacets } from './order-summary'
 import { orderExportNotice, ordersToExport, readAllOrderPages } from './order-export'
 import { applyFilterPatch } from './order-filter-apply'
 import { isCancelTab, tabDateFilters, tabKind } from './order-date-filters'
-import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, microPendingParams, resentPendingParams, storeCounts, storeUnits, type DayCard } from './daily-cards'
+import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, storeCounts, storeUnits, type DayCard } from './daily-cards'
 import { Connection, IntegrationFeedback, Order, Page, ReturnColumnPop, ReturnHeadCell, ReturnPlatformPop, Shipment, displayOrderNumber, orderDisplayShipment, productLineQuantity } from '../shared'
 import { insideSelector, useDismissable } from '../../../shared/hooks/useDismissable'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
@@ -196,15 +196,15 @@ export function OrdersPage() {
   // The cancellation cards count today (the Istanbul day) whatever the list's filters are; the cancellations
   // are the Genel Bakış card's own rows, so both count them the same way.
   const day = istanbulDateKey()
-  // The resends that have not been handed to the carrier, counted as the Yeniden Gönderimler list counts them, per store.
-  const resentNotShipped = useQuery({ queryKey: queryKeys.orders('summary', 'resent-not-shipped'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getOrdersSummary'>>(`/orders/summary?${resentPendingParams()}`, { signal }), staleTime: 30_000, refetchInterval: 60_000 })
-  // The micro-export card: the pending micro-export orders (not yet handed to the carrier, any day) and their countries.
-  const microPending = useQuery({ queryKey: queryKeys.orders('summary', 'micro-pending'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getOrdersSummary'>>(`/orders/summary?${microPendingParams()}`, { signal }), staleTime: 30_000, refetchInterval: 60_000 })
   const cancellationsToday = useQuery({ queryKey: queryKeys.dashboard('cancellations', day), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getDashboardCancellations'>>(`/dashboard/cancellations?day=${day}`, { signal }), staleTime: 30_000, refetchInterval: 60_000 })
   const todayCancellations = dailyCancellationCounts(cancellationsToday.data?.stores)
   // The tab counters and the Yeni Sipariş / İşleme Alınan cards are refreshed every minute like the İptal card next to
   // them: fetched once, they kept counting a cancelled order as İşleme Alınan while İptal already showed it (26 Nov 2026).
-  const summary = useQuery({ queryKey: queryKeys.orders('summary', 'filtered', summaryParams), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getOrdersSummary'>>(summaryParams ? `/orders/summary?${summaryParams}` : '/orders/summary', { signal }), placeholderData: keepPreviousData, staleTime: 30_000, refetchInterval: 60_000 })
+  // The same answer carries the Yeniden Gönderim card (the resends not handed to the carrier, as the Yeniden Gönderimler
+  // list counts them, per store) and the Mikro İhracat card (the pending micro-export orders of any day, per country),
+  // both without the list's filters: one request instead of three (cards=true, PRF-002).
+  const summary = useQuery({ queryKey: queryKeys.orders('summary', 'filtered', summaryParams), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getOrdersSummary'>>(`/orders/summary?${withSummaryCards(summaryParams)}`, { signal }), placeholderData: keepPreviousData, staleTime: 30_000, refetchInterval: 60_000 })
+  const cards = summaryCards(summary)
   // The bootstrap names the stores of the cards' hover lists; its unfiltered late total is never shown for the list.
   const lateOrdersQuery = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { signal }), staleTime: 30_000 })
   // The Yeni Sipariş and İşleme Alınan cards' products per store: the filtered summary's units, named by the bootstrap's stores.
@@ -214,7 +214,7 @@ export function OrdersPage() {
   const channels = lateOrdersQuery.data?.channels
   const lateStores = storeCounts(summary.data?.lateByConnection, channels)
   const cancelStores = cancellationStores(cancellationsToday.data?.stores, channels)
-  const resentStores = storeCounts(resentNotShipped.data?.resentByConnection, channels, resentNotShipped.data?.resentExchangeByConnection)
+  const resentStores = storeCounts(cards.data?.resentByConnection, channels, cards.data?.resentExchangeByConnection)
   const resendReminder = useResendReminder()
   // The Yeniden Gönderim gear's window: re-shipments added by marketplace and order number (owner, 23 Nov 2026).
   const [manualResendOpen, setManualResendOpen] = useState(false)
@@ -248,7 +248,7 @@ export function OrdersPage() {
   // the dashboard's unfiltered total).
   const tabCount = (tab: string) => orderTabCount(tab, summary.data)
   // The same figure as the Yeniden Gönderim card: the resends not handed to the carrier, hand-added ones included.
-  const resentWaiting = resentNotShipped.isError ? 0 : resentNotShipped.data?.resent ?? 0
+  const resentWaiting = cards.isError ? 0 : cards.data?.resent ?? 0
   const tabCountText = (tab: string) => orderCountText(tabCount(tab), { loading: summary.isLoading, error: summary.isError })
   const todayCancellationMetric = (pick: (counts: NonNullable<typeof todayCancellations>) => number | undefined) => cancellationsToday.isError ? { value: undefined, loading: false, error: true } : { value: todayCancellations ? pick(todayCancellations) : undefined, loading: !todayCancellations, error: false }
   // Status, search, platform, cargo, listing, date range, sort and pagination
@@ -397,7 +397,7 @@ export function OrdersPage() {
   const orderRows = progressiveOrders.rows.map(item => <OrderListRow item={item} key={item.id} actions={rowActions} noBuyer={noBuyer} selected={picked.has(item.id)} processing={processingOrderId === item.id} openMenu={menu?.orderId === item.id ? menu.kind : null} labelSettings={labelSettings} printedLabels={printedLabels} tab={filters.status} showCancelled={filters.cancelPart === 'PARTIAL'} />)
   return <section className="content f3 rr rr-orders">
     <div className="rr-ph"><div><div className="rr-crumb">Pazaryeri Operasyonu</div><h1>Siparişler</h1></div><div className="rr-acts"><UnreadableOrdersLink /><button type="button" className="rr-btn" disabled={readOnly || !items.length || exporting} aria-busy={exporting} title={readOnly ? READONLY_EXPORT_NOTE : exporting ? 'Dışa Aktarılıyor…' : undefined} onClick={() => void exportOrders()}><RrIcon name="export" />Dışa Aktar</button><button type="button" className="rr-btn" onClick={() => setShopifyCsvImportOpen(true)}><RrIcon name="import" />İçe Aktar</button><button type="button" className="rr-btn rr-primary" onClick={() => setSingleSyncOpen(true)}><RrIcon name="refresh" />Sipariş Aktar</button></div></div>
-    <OrderMetricCards newOrders={cardSource(summaryMetric(summary, value => value.new))} newUnits={newUnits?.units} newRows={newUnits?.rows} newCargo={summary.data?.newByCargo} processing={cardSource(summaryMetric(summary, value => value.processing))} processingUnits={processingUnits?.units} processingRows={processingUnits?.rows} processingCargo={summary.data?.processingByCargo} late={cardSource(summaryMetric(summary, value => value.late))} microExport={cardSource(summaryMetric(microPending, value => value.microExport))} microCountries={microPending.isError ? undefined : microPending.data?.microExportCountries ?? undefined} resent={cardSource(summaryMetric(resentNotShipped, value => value.resent))} resentRows={resentStores} resentReminder={resendReminder.count} onOpenResentRecords={() => setManualResendOpen(true)} lateRows={lateStores} cancelledRows={cancelStores} onOpenDay={openDayCard} activeCard={openCard} cancelled={cardSource(todayCancellationMetric(counts => counts.whole + counts.partial))} cancelledUnits={todayCancellations?.wholeUnits} partiallyCancelled={todayCancellationMetric(counts => counts.partial)} partialUnits={todayCancellations?.partialUnits} />
+    <OrderMetricCards newOrders={cardSource(summaryMetric(summary, value => value.new))} newUnits={newUnits?.units} newRows={newUnits?.rows} newCargo={summary.data?.newByCargo} processing={cardSource(summaryMetric(summary, value => value.processing))} processingUnits={processingUnits?.units} processingRows={processingUnits?.rows} processingCargo={summary.data?.processingByCargo} late={cardSource(summaryMetric(summary, value => value.late))} microExport={cardSource(summaryMetric(cards, value => value.microExport))} microCountries={cards.isError ? undefined : cards.data?.microExportCountries ?? undefined} resent={cardSource(summaryMetric(cards, value => value.resent))} resentRows={resentStores} resentReminder={resendReminder.count} onOpenResentRecords={() => setManualResendOpen(true)} lateRows={lateStores} cancelledRows={cancelStores} onOpenDay={openDayCard} activeCard={openCard} cancelled={cardSource(todayCancellationMetric(counts => counts.whole + counts.partial))} cancelledUnits={todayCancellations?.wholeUnits} partiallyCancelled={todayCancellationMetric(counts => counts.partial)} partialUnits={todayCancellations?.partialUnits} />
     {bulkNotice && <NoticeToast key={bulkNoticeVersion} kind={bulkNoticeKind} message={bulkNotice} onClose={() => setBulkNotice('')} durationMs={bulkNoticeKind === 'pending' ? undefined : 5000} />}
     <div className="rr-fshell">
       <ViewTabsWithMore className="order-tabs" ariaLabel="Sipariş durumları" value={filters.status} onChange={selectStatus} items={orderStatusTabs.filter(([value]) => !orderLinkOnlyTabs.includes(value) || value === filters.status).map(([value, label]) => { const counted = summary.isError ? undefined : tabCount(value); return { value, label: viewTabLabel(({ ALL: 'all', NEW: 'new', PROCESSING: 'processing', SHIPPED: 'shipping', DELIVERED: 'delivered', CANCELLED: 'cancelled', RESENT: 'resend', ON_HOLD: 'paused', PARTIALLY_CANCELLED: 'partial', UNDELIVERED: 'attention', RETURN_IN_TRANSIT: 'return', RETURNED: 'return', MANUAL_REVIEW: 'review', PAYMENT_PENDING: 'waiting', UNVERIFIED: 'attention', PENDING: 'due', LATE: 'attention' } as const)[value], label), count: tabCountText(value), countTone: (value === 'NEW' && !summary.isLoading && (counted ?? 0) > 0) || (value === 'RESENT' && resentWaiting > 0) ? 'warn' as const : undefined } })} />

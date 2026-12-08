@@ -719,9 +719,9 @@ function attentionSignature(notification: AppNotification) {
 // stored new orders (NewOrderNoticePolicy, GET /notifications/new-orders, newest 20 of the week). Each browser pulls them
 // into its bell by their server key: added once (also orders that arrived while no tab was open), never twice across
 // tabs, devices or reloads, read where the server already has them read, and not raised again once cleared: here (the
-// seen list) or in any bell of the tenant (the server row's dismissedAt, which also holds after a sign-out wiped the seen
-// list, and on a new device). Marking one read goes to the server like any bell entry (the sink sends its key), so every
-// device sees it read.
+// seen list) or in any bell of this person (the server's dismissedAt for this person, B14B-I04: one person's marks never reach a
+// colleague's bell; it also holds after a sign-out wiped the seen list, and on a new device). Marking one read goes to the server
+// like any bell entry (the sink sends its key), so every device of this person sees it read.
 // The same list carries the job alerts (queue phase 1A, JobFailureAlertPolicy, key "job-alert:"): a background job that ended
 // dead, went to review or has been blocked for a day, one per store, job type, cause and day. They behave like the order
 // notices (added once, read and cleared across devices) but read as errors or warnings and lead to the job.

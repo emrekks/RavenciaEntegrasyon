@@ -62,7 +62,8 @@ export const shell = [
   ['GET /settings/appearance', { settings: null, version: 0 }],
   ['GET /dashboard/bootstrap', dashboardBootstrap],
   ['GET /invoice-workspace/summary', { dueSoonCount: 2, uninvoicedCount: 8 }],
-  ['GET /orders/summary', ({ url }) => orderSummary.forPlatform(url.searchParams.get('platform'))],
+  // cards=true (Siparişler): the Yeniden Gönderim and Mikro İhracat cards ride along, counted without the list's filters.
+  ['GET /orders/summary', ({ url }) => ({ ...orderSummary.forPlatform(url.searchParams.get('platform')), ...(url.searchParams.get('cards') === 'true' ? { cards: { resent: orderSummary.resent, resentByConnection: {}, resentExchangeByConnection: {}, microExport: 0, microExportCountries: {} } } : {}) })],
   questionSummaryEntry,
   ['GET /connections', { items: connections, nextCursor: null, hasMore: false, totalCount: connections.length }],
   ['^/connections/([^/]+)/full-reset$', { items: [{ scope: 'orders', count: 240 }, { scope: 'products', count: 86 }, { scope: 'offers', count: 312 }], keptProducts: 0, job: null }],

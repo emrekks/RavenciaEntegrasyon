@@ -130,9 +130,10 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", Assert.Single(listedA).Message);
         Assert.True(Assert.Single(listedA).Shared);
         Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", Assert.Single(listedB).Message);
-        // Read in one browser: read for the tenant (the bell marks it by its key).
+        // Read in one browser: read for that person (the bell marks it by its key), still unread for a colleague (B14B-I04 review).
         Assert.Equal(1, await service.MarkReadAsync(tenantA.Id, user, new PanelNotificationSelection(ClientKeys: [listedA[0].ClientKey]), CancellationToken.None));
-        Assert.NotNull(Assert.Single(await service.NewOrdersAsync(tenantA.Id, Guid.CreateVersion7(), CancellationToken.None)).ReadAt);
+        Assert.NotNull(Assert.Single(await service.NewOrdersAsync(tenantA.Id, user, CancellationToken.None)).ReadAt);
+        Assert.Null(Assert.Single(await service.NewOrdersAsync(tenantA.Id, Guid.CreateVersion7(), CancellationToken.None)).ReadAt);
         Assert.Null(Assert.Single(await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None)).ReadAt);
     }
 

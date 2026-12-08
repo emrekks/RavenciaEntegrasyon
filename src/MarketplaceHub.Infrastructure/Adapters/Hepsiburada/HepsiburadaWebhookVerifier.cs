@@ -93,7 +93,10 @@ internal static class HepsiburadaWebhookIdentity
             var payloadHash = Convert.ToHexString(SHA256.HashData(rawBody.Span));
             return new($"{resourceType.ToLowerInvariant()}:{identity}:{canonicalHash}", payloadHash, resourceType);
         }
-        catch (JsonException) { return null; }
+        // B14B-W03: a body the mappers cannot read (a root that is no object, a claim package without its package) is a
+        // contract refusal (422), never a 500 that would count against the feed: the same failures ClaimEventIdentity
+        // catches, and an out-of-range number.
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException) { return null; }
     }
 
     // A claim notification whose body is not a claim the mapper knows (for example the

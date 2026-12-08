@@ -3,6 +3,7 @@ import { UiIcon } from '../../../../shared/components'
 import { parseTrNumber } from '../../../../shared/tr-number'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { PanelSelect } from '../../../../shared/PanelSelect'
+import { useIsReadOnlyRole } from '../../../elevated-role'
 import { type TariffBulk, tiers, type TariffFilter, noFilter, type TariffSort } from './tariff-helpers'
 
 // A header click goes up, then down, then back to no order.
@@ -75,11 +76,13 @@ export function PhoneSearch({ value, onSearch }: { value: string; onSearch: (val
 // empties them and shows every product again.
 export function TariffFilters({ value, facets, onApply }: { value: TariffFilter; facets: { categories: string[]; brands: string[] } | undefined; onApply: (filter: TariffFilter) => void }) {
   const [draft, setDraft] = useState(value)
+  // READONLY sees no cost or profit (CostProfitVisibility): the band and profit-range filters are not offered.
+  const costHidden = useIsReadOnlyRole()
   const set = (key: keyof TariffFilter) => (event: { target: { value: string } }) => setDraft(current => ({ ...current, [key]: event.target.value }))
   // On phones the fields stay closed behind a Filtre button (with the number of filters applied) and open as a block.
   const [open, setOpen] = useState(false)
   const activeCount = [value.name, value.barcode, value.model, value.minStock || value.maxStock, value.category, value.brand,
-    value.profitTier ? 'tier' : '', value.sort ?? ''].filter(Boolean).length
+    costHidden ? '' : value.profitTier ? 'tier' : '', value.sort ?? ''].filter(Boolean).length
   const apply = (event?: FormEvent) => { event?.preventDefault(); onApply(draft); setOpen(false) }
   // Temizle empties the fields; the phone's search box keeps its text.
   const clear = () => { setDraft(noFilter); onApply(value.search ? { ...noFilter, search: value.search } : noFilter); setOpen(false) }
@@ -97,8 +100,8 @@ export function TariffFilters({ value, facets, onApply }: { value: TariffFilter;
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
     <FilterField label="Kategori"><PanelSelect ariaLabel="Kategori" value={draft.category} disabled={!facets?.categories.length} options={[{ value: '', label: 'Tümü' }, ...(facets?.categories ?? []).map(item => ({ value: item, label: item }))]} onChange={value => set('category')({ target: { value } })} /></FilterField>
     <FilterField label="Marka"><PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!facets?.brands.length} options={[{ value: '', label: 'Tümü' }, ...(facets?.brands ?? []).map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} /></FilterField>
-    <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={String(draft.profitTier ?? '')} options={[{ value: '', label: 'Seçilmedi' }, ...tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))]} onChange={value => set('profitTier')({ target: { value } })} /></FilterField>
-    {draft.profitTier && <div className="commission-filter-profit">
+    {!costHidden && <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={String(draft.profitTier ?? '')} options={[{ value: '', label: 'Seçilmedi' }, ...tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))]} onChange={value => set('profitTier')({ target: { value } })} /></FilterField>}
+    {!costHidden && draft.profitTier && <div className="commission-filter-profit">
       <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit ?? ''} max={draft.maxProfit ?? ''} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
       <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare ?? ''} max={draft.maxShare ?? ''} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
     </div>}
@@ -111,6 +114,9 @@ export function TariffFilters({ value, facets, onApply }: { value: TariffFilter;
 // A column's header with its order beside it: up (A–Z, low to high), down, then none. A band orders by what it leaves.
 export function SortHeader({ label, sort, filter, onFilter, className }: { label: string; sort: TariffSort; filter: TariffFilter; onFilter: (filter: TariffFilter) => void; className?: string }) {
   const on = filter.sort === sort ? filter.dir ?? 'asc' : null
+  // A band orders by what it leaves: READONLY sees no profit, so its band headings are plain.
+  const costHidden = useIsReadOnlyRole()
+  if (costHidden && /^tier[1-4]$/u.test(sort)) return <th scope="col" className={className}>{label}</th>
   return <th scope="col" className={className} aria-sort={on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none'}>
     <button type="button" className={`commission-sort${on ? ' is-on' : ''}`} onClick={() => onFilter(nextSort(filter, sort))}
       title={on === null ? 'Artan sırala' : on === 'asc' ? 'Azalan sırala' : 'Sıralamayı kaldır'}>

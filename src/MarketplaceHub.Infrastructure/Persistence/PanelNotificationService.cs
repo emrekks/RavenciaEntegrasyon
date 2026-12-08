@@ -32,6 +32,12 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             Guid? owner = item.Shared ? null : userId;
             var count = Math.Clamp(item.Count ?? 1, 1, 9_999);
             DateTimeOffset? readAt = item.Read ? now : null;
+            // A shared notice (the server's attention notices) that grows is unread again for every person who read it, as
+            // its own mark below is.
+            if (owner is null && !item.Read
+                && await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey == key && x.UserId == null).Select(x => (int?)x.Count).SingleOrDefaultAsync(cancellationToken) is { } countBefore
+                && count > countBefore)
+                await ResetSharedMarksAsync(db, tenantId, key, dismissed: false, cancellationToken);
             // One row per (tenant, client key): a repeat send or a grown burst updates it in place, keeping when it was
             // first raised and whether it was dismissed; a grown burst is unread again unless the bell shows it read.
             // A key that belongs to another user's row is left alone.
@@ -55,14 +61,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
 
     public async Task<ServiceResult<PageResult<PanelNotificationView>>> PageAsync(Guid tenantId, Guid userId, PanelNotificationQuery request, CancellationToken cancellationToken)
     {
-        var query = Visible(tenantId, userId);
+        var query = Seen(tenantId, userId);
         var categories = Codes(request.Categories, PanelNotificationCategories.All);
         var severities = Codes(request.Severities, PanelNotificationSeverities.All);
         if (categories is { Length: 0 } || severities is { Length: 0 }) return ServiceResult<PageResult<PanelNotificationView>>.Ok(new([], null, false));
-        if (categories is not null) query = query.Where(x => categories.Contains(x.Category));
-        if (severities is not null) query = query.Where(x => severities.Contains(x.Severity));
-        if (request.From is { } from) { var fromUtc = from.ToUniversalTime(); query = query.Where(x => x.CreatedAt >= fromUtc); }
-        if (request.To is { } to) { var toUtc = to.ToUniversalTime(); query = query.Where(x => x.CreatedAt <= toUtc); }
+        if (categories is not null) query = query.Where(x => categories.Contains(x.Row.Category));
+        if (severities is not null) query = query.Where(x => severities.Contains(x.Row.Severity));
+        if (request.From is { } from) { var fromUtc = from.ToUniversalTime(); query = query.Where(x => x.Row.CreatedAt >= fromUtc); }
+        if (request.To is { } to) { var toUtc = to.ToUniversalTime(); query = query.Where(x => x.Row.CreatedAt <= toUtc); }
         var state = request.State?.Trim().ToUpperInvariant();
         if (state == "UNREAD") query = query.Where(x => x.ReadAt == null);
         else if (state == "READ") query = query.Where(x => x.ReadAt != null);
@@ -72,96 +78,112 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             if (term.Length > PanelNotificationPolicy.MaximumSearchLength) term = term[..PanelNotificationPolicy.MaximumSearchLength];
             // Texts and store names ignore case the Turkish way (TurkishSearchText).
             var folded = TurkishSearchText.LikePattern(term);
-            query = query.Where(x => EF.Functions.ILike(TurkishSearchText.Folded(x.Title)!, folded, LikeEscape) || EF.Functions.ILike(TurkishSearchText.Folded(x.Message)!, folded, LikeEscape)
-                || (x.StoreName != null && EF.Functions.ILike(TurkishSearchText.Folded(x.StoreName)!, folded, LikeEscape)));
+            query = query.Where(x => EF.Functions.ILike(TurkishSearchText.Folded(x.Row.Title)!, folded, LikeEscape) || EF.Functions.ILike(TurkishSearchText.Folded(x.Row.Message)!, folded, LikeEscape)
+                || (x.Row.StoreName != null && EF.Functions.ILike(TurkishSearchText.Folded(x.Row.StoreName)!, folded, LikeEscape)));
         }
         if (!string.IsNullOrWhiteSpace(request.After))
         {
             if (!JobListCursor.TryDecode(request.After, out var afterCreatedAt, out var afterId))
                 return ServiceResult<PageResult<PanelNotificationView>>.Fail("NOTIFICATION_CURSOR_INVALID", "Listenin devamı okunamadı. Listeyi yenileyip tekrar deneyin.", 400);
-            query = query.Where(x => x.CreatedAt <= afterCreatedAt && (x.CreatedAt < afterCreatedAt || x.Id.CompareTo(afterId) < 0));
+            query = query.Where(x => x.Row.CreatedAt <= afterCreatedAt && (x.Row.CreatedAt < afterCreatedAt || x.Row.Id.CompareTo(afterId) < 0));
         }
         var limit = request.EffectiveLimit;
-        var rows = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(limit + 1).ToListAsync(cancellationToken);
+        var rows = await query.OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Take(limit + 1).ToListAsync(cancellationToken);
         var hasMore = rows.Count > limit;
         if (hasMore) rows = rows.Take(limit).ToList();
-        var next = hasMore ? JobListCursor.Encode(rows[^1].CreatedAt, rows[^1].Id) : null;
+        var next = hasMore ? JobListCursor.Encode(rows[^1].Row.CreatedAt, rows[^1].Row.Id) : null;
         return ServiceResult<PageResult<PanelNotificationView>>.Ok(new(rows.Select(View).ToList(), next, hasMore));
     }
 
     public async Task<PanelNotificationSummary> SummaryAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
     {
-        var counts = await Visible(tenantId, userId)
+        var counts = await Seen(tenantId, userId)
             .GroupBy(_ => 1)
-            .Select(group => new { group.Key, Total = group.Count(), Unread = group.Count(x => x.ReadAt == null), Errors = group.Count(x => x.Severity == PanelNotificationSeverities.Error) })
+            .Select(group => new { group.Key, Total = group.Count(), Unread = group.Count(x => x.ReadAt == null), Errors = group.Count(x => x.Row.Severity == PanelNotificationSeverities.Error) })
             // One group at most; the order only keeps EF's FirstWithoutOrderBy warning out of the API log (live, 13 Nov 2026).
             .OrderBy(group => group.Key)
             .FirstOrDefaultAsync(cancellationToken);
         return counts is null ? new(0, 0, 0) : new(counts.Total, counts.Unread, counts.Errors);
     }
 
-    public Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    // B14B-I04 review: every person marks his own view. A person's own notification carries its marks on its row; a shared
+    // notice (UserId null: a job alert, a backup or quarantine warning, a new-order notice) gets them in a row of the
+    // person's own (PanelNotificationUserState), so one person's "Okundu" or "Tümünü Okundu İşaretle" never clears another's
+    // bell or counter. The notice's own marks stay the whole tenant's and are set by the server only.
+    public Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
+        MarkAsync(tenantId, userId, selection, dismiss: false, cancellationToken);
+
+    public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken) =>
+        MarkAsync(tenantId, userId, selection, dismiss: true, cancellationToken);
+
+    private async Task<int> MarkAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool dismiss, CancellationToken cancellationToken)
     {
+        if (Selected(tenantId, userId, selection) is not { } selected) return 0;
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        return Selected(tenantId, userId, selection)?.Where(x => x.ReadAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken) ?? Task.FromResult(0);
+        var own = Picked(Visible(tenantId, userId).Where(x => x.UserId == userId), selection);
+        var updated = dismiss
+            ? await own.Where(x => x.DismissedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.DismissedAt, now), cancellationToken)
+            : await own.Where(x => x.ReadAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken);
+        var shared = await (dismiss ? selected.Where(x => x.Row.UserId == null && x.DismissedAt == null) : selected.Where(x => x.Row.UserId == null && x.ReadAt == null))
+            .Select(x => x.Row.Id).ToListAsync(cancellationToken);
+        if (shared.Count == 0) return updated;
+        // One upsert for the person's marks on these notices; a mark already there keeps its first moment. The rows come from
+        // the notices themselves (this tenant's shared ones): a notice the retention or a reset removed since it was read is
+        // left out instead of failing the mark on its foreign key.
+        return updated + await MarkSharedAsync(db, tenantId, userId, [.. shared], dismiss ? null : now, dismiss ? now : null, cancellationToken);
     }
 
-    public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    // The person's marks on the given notices; only this tenant's shared notices that still exist get one. Answers how many.
+    internal static Task<int> MarkSharedAsync(AppDbContext db, Guid tenantId, Guid userId, Guid[] ids, DateTimeOffset? readAt, DateTimeOffset? dismissedAt, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ops.panel_notification_user_states AS mark ("TenantId", "NotificationId", "UserId", "ReadAt", "DismissedAt")
+            SELECT {tenantId}, notice."Id", {userId}, {readAt}, {dismissedAt}
+            FROM unnest({ids}) AS id JOIN ops.panel_notifications notice ON notice."Id" = id AND notice."TenantId" = {tenantId} AND notice."UserId" IS NULL
+            ON CONFLICT ("NotificationId", "UserId") DO UPDATE SET
+                "ReadAt" = coalesce(mark."ReadAt", EXCLUDED."ReadAt"), "DismissedAt" = coalesce(mark."DismissedAt", EXCLUDED."DismissedAt")
+            """, cancellationToken);
+
+    // A shared notice whose content is new again (a grown burst, a new re-activation, a new summary): every person's read
+    // mark (and, with dismissed, the bell's removal) goes, as the notice's own does. Called by its writers.
+    internal static Task<int> ResetSharedMarksAsync(AppDbContext db, Guid tenantId, string clientKey, bool dismissed, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow().ToUniversalTime();
-        return Selected(tenantId, userId, selection)?.Where(x => x.DismissedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.DismissedAt, now), cancellationToken) ?? Task.FromResult(0);
+        var marks = db.PanelNotificationUserStates.Where(mark => mark.TenantId == tenantId
+            && db.PanelNotifications.Any(notice => notice.Id == mark.NotificationId && notice.TenantId == tenantId && notice.ClientKey == clientKey && notice.UserId == null));
+        return dismissed
+            ? marks.ExecuteUpdateAsync(set => set.SetProperty(mark => mark.ReadAt, (DateTimeOffset?)null).SetProperty(mark => mark.DismissedAt, (DateTimeOffset?)null), cancellationToken)
+            : marks.ExecuteUpdateAsync(set => set.SetProperty(mark => mark.ReadAt, (DateTimeOffset?)null), cancellationToken);
     }
 
     public async Task<IReadOnlyList<PanelNotificationView>> NewOrdersAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
     {
         // Shared rows only: a browser can never write a "new-orders:", "job-alert:" or "cancelled-orders:" key (PanelNotificationPolicy.IsServerKey).
-        // The bell's job alerts (JobFailureAlertPolicy, queue phase 1A) ride on the same list: one poll brings both.
+        // The bell's job alerts (JobFailureAlertPolicy, queue phase 1A) ride on the same list: one poll brings both. The read
+        // and dismissed marks are this person's (Seen).
         var pattern = $"{CatalogService.EscapeLike(NewOrderNoticePolicy.KeyPrefix)}%";
         var alertPattern = $"{CatalogService.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}%";
         // Each kind has its own limit (review D1): alerts of an outage never push the order notices out of the list.
-        var orders = await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, pattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(NewOrderNoticePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
-        var alerts = await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, alertPattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(NewOrderNoticePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
+        var orders = await Shared(tenantId, userId, pattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
+        var alerts = await Shared(tenantId, userId, alertPattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
         // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, "cancelled-orders:") with a limit of its own too.
-        var cancelledPattern = $"{CatalogService.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%";
-        var cancelled = await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, cancelledPattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(CancelledOrderNoticePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
+        var cancelled = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%", CancelledOrderNoticePolicy.ListLimit, cancellationToken);
         // "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy, "connection-catchup:"): one per re-activation.
-        var catchUpPattern = $"{CatalogService.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%";
-        var catchUps = await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, catchUpPattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(NewOrderNoticePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
+        var catchUps = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%", NewOrderNoticePolicy.ListLimit, cancellationToken);
         // The invoice problem notices (InvoiceProblemNoticePolicy, "invoice-problem:"), open or closed, with a limit of their own.
-        var invoicePattern = $"{CatalogService.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%";
-        var invoices = await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, invoicePattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(InvoiceProblemNoticePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
+        var invoices = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%", InvoiceProblemNoticePolicy.ListLimit, cancellationToken);
         // "Sipariş İçeri Alınamadı" (OrderQuarantinePolicy, "order-quarantine:"): one per quarantined order, with a limit of its
         // own, for the roles that can act on it ("Yeniden Oku" and "Görüldü": the owner and administrators).
-        var quarantinePattern = $"{CatalogService.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%";
         var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
             && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
-        var quarantined = !canAct ? [] : await Visible(tenantId, userId).AsNoTracking()
-            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, quarantinePattern, LikeEscape))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Take(OrderQuarantinePolicy.ListLimit)
-            .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogService.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
+
+    private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken) =>
+        Seen(tenantId, userId)
+            .Where(x => x.Row.UserId == null && EF.Functions.Like(x.Row.ClientKey, pattern, LikeEscape))
+            .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)
     {
@@ -169,19 +191,53 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         return db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest);
     }
 
-    // Null when the selection names nothing.
-    private IQueryable<PanelNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection)
+    // Members set by an initializer, so EF can carry them into the queries composed on top.
+    private sealed class SeenNotification
     {
-        var query = Visible(tenantId, userId);
-        if (selection.All) return query;
-        var ids = (selection.Ids ?? []).Distinct().Take(500).ToArray();
-        var keys = (selection.ClientKeys ?? []).Select(key => key.Trim()).Where(key => key.Length is > 0 and <= PanelNotificationPolicy.MaximumClientKeyLength).Distinct(StringComparer.Ordinal).Take(500).ToArray();
-        if (ids.Length == 0 && keys.Length == 0) return null;
-        return query.Where(x => ids.Contains(x.Id) || keys.Contains(x.ClientKey));
+        public required PanelNotification Row { get; init; }
+        public DateTimeOffset? ReadAt { get; init; }
+        public DateTimeOffset? DismissedAt { get; init; }
     }
 
-    private static PanelNotificationView View(PanelNotification row) => new(row.Id, row.ClientKey, row.Severity, row.Category, row.Title, row.Message, row.Href, row.ActionLabel,
-        row.PlatformCode, row.StoreName, row.Count, row.Payload, row.UserId is null, row.CreatedAt, row.UpdatedAt, row.ReadAt, row.DismissedAt);
+    // The notices this person sees with the marks as this person sees them: the row's own (a person's own notification,
+    // or the server's whole-tenant mark on a shared notice), else the person's mark on a shared notice.
+    private IQueryable<SeenNotification> Seen(Guid tenantId, Guid userId) =>
+        from row in Visible(tenantId, userId).AsNoTracking()
+        join mark in db.PanelNotificationUserStates.AsNoTracking().Where(mark => mark.TenantId == tenantId && mark.UserId == userId) on row.Id equals mark.NotificationId into marks
+        from mark in marks.DefaultIfEmpty()
+        select new SeenNotification
+        {
+            Row = row,
+            ReadAt = row.ReadAt ?? (row.UserId == null && mark != null ? mark.ReadAt : null),
+            DismissedAt = row.DismissedAt ?? (row.UserId == null && mark != null ? mark.DismissedAt : null)
+        };
+
+    // Null when the selection names nothing.
+    private IQueryable<SeenNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection)
+    {
+        var (ids, keys) = Named(selection);
+        if (selection.All) return Seen(tenantId, userId);
+        if (ids.Length == 0 && keys.Length == 0) return null;
+        return Seen(tenantId, userId).Where(x => ids.Contains(x.Row.Id) || keys.Contains(x.Row.ClientKey));
+    }
+
+    private static IQueryable<PanelNotification> Picked(IQueryable<PanelNotification> rows, PanelNotificationSelection selection)
+    {
+        if (selection.All) return rows;
+        var (ids, keys) = Named(selection);
+        return rows.Where(x => ids.Contains(x.Id) || keys.Contains(x.ClientKey));
+    }
+
+    private static (Guid[] Ids, string[] Keys) Named(PanelNotificationSelection selection) =>
+        ((selection.Ids ?? []).Distinct().Take(500).ToArray(),
+         (selection.ClientKeys ?? []).Select(key => key.Trim()).Where(key => key.Length is > 0 and <= PanelNotificationPolicy.MaximumClientKeyLength).Distinct(StringComparer.Ordinal).Take(500).ToArray());
+
+    private static PanelNotificationView View(SeenNotification seen)
+    {
+        var row = seen.Row;
+        return new(row.Id, row.ClientKey, row.Severity, row.Category, row.Title, row.Message, row.Href, row.ActionLabel,
+            row.PlatformCode, row.StoreName, row.Count, row.Payload, row.UserId is null, row.CreatedAt, row.UpdatedAt, seen.ReadAt, seen.DismissedAt);
+    }
 
     private static string? Clip(string? value, int maximum)
     {

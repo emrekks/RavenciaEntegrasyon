@@ -154,6 +154,7 @@ internal static class ReactivationCatchUpNotice
         try
         {
             if (final)
+            {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO ops.panel_notifications AS existing ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                         "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
@@ -164,6 +165,9 @@ internal static class ReactivationCatchUpNotice
                         "ActionLabel" = EXCLUDED."ActionLabel", "Count" = EXCLUDED."Count", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL, "DismissedAt" = NULL
                     WHERE existing."UserId" IS NULL
                     """, cancellationToken);
+                // A new re-activation is new for every person too (their own marks, B14B-I04 review).
+                await PanelNotificationService.ResetSharedMarksAsync(db, tenantId, clientKey, dismissed: true, cancellationToken);
+            }
             else
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",

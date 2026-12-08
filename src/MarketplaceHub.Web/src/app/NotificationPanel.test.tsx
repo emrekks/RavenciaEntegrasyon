@@ -88,7 +88,7 @@ describe('notification panel', () => {
       expect(Array.from(list.querySelectorAll('.rv-stock-returns-order')).map(item => item.textContent)).toEqual(['1001', '1002'])
       const lines = Array.from(list.querySelectorAll('.rv-stock-returns-line'))
       expect(lines.map(line => line.querySelector('.rv-stock-returns-main')?.textContent)).toEqual(['1 ×MZ1 · Mavi / M · Bluz', '2 ×Eşleşmemiş Ürün', '1 ×MZ2 · Elbise'])
-      expect(lines.map(line => line.querySelector('small')?.textContent ?? null)).toEqual([null, 'Stoğa eklenmedi · Ürün eşleşmemiş', '2 adet stoğa eklenmedi'])
+      expect(lines.map(line => line.querySelector('.rv-stock-returns-note')?.textContent ?? null)).toEqual([null, 'Stoğa eklenmedi · Ürün eşleşmemiş', '2 adet stoğa eklenmedi'])
     })
 
     it('shows an older cancellation without a list and without calling it partly done', () => {

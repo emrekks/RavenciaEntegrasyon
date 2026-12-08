@@ -13,7 +13,7 @@ export function NotificationStockReturns({ orders }: { orders: StockReturnOrder[
       ? <li key={line.key} className="rv-stock-returns-order">{line.text}</li>
       : <li key={line.key} className="rv-stock-returns-line" title={line.title}>
         <span className="rv-stock-returns-main"><b>{line.quantity}</b><span>{line.text}</span></span>
-        {line.note && <small>{line.note}</small>}
+        {line.note && <span className="rv-stock-returns-note">{line.note}</span>}
       </li>)}
   </ul>
 }

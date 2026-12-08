@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type as typeInto, settleWhileBusy } from '../../test/render'
+import { queryKeys } from '../../shared/api/query-keys'
 import { formatHours, formatPercent, type ReportGroup, type ReportInventory, type ReportSales, type ReportSummary } from './report-format'
 
 const group = (key: string, label: string, values: Partial<ReportGroup> = {}): ReportGroup => ({
@@ -137,12 +138,13 @@ let container: HTMLDivElement | null = null
 let root: Root | null = null
 let client: QueryClient | null = null
 
-async function open(search = '', data: ReportSales = report) {
+async function open(search = '', data: ReportSales = report, role?: string) {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   fixture.current = data
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (role) client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
   await act(async () => { root!.render(<QueryClientProvider client={client!}><MemoryRouter initialEntries={[`/reports${search}`]}><ReportsPage /></MemoryRouter></QueryClientProvider>) })
   await settleWhileBusy(client, 1, 15)
@@ -1174,6 +1176,85 @@ describe('ReportsPage', () => {
     const rows = [...bands.querySelectorAll('tbody tr')]
     expect(rows.at(-1)?.textContent).toContain('Fiyatı Yok')
     expect(rows.at(-1)?.classList.contains('is-unknown')).toBe(true)
+  })
+
+  // READONLY sees no capital, profit or missing-cost count (CostProfitVisibility): the Stok tab loses the Stoktaki Sermaye, Tahmini
+  // Kâr and Maliyeti Eksik boxes, the Sermaye and Marj columns, the capital panels and the profit-rate request; a working role keeps all.
+  const heads = (page: HTMLElement, title: string) => [...[...page.querySelectorAll('.reports-panel')].find(panel => panel.querySelector('h2, h3')?.textContent?.includes(title))!.querySelectorAll('thead th')].map(cell => cell.textContent?.replace(/[↑↓↕]/g, '').trim())
+  const panelTitles = (page: HTMLElement) => [...page.querySelectorAll('.reports-panel')].map(panel => panel.querySelector('h2, h3')?.textContent ?? '')
+
+  it('leaves every capital, profit and missing-cost figure out of the Stok tab for READONLY', async () => {
+    const page = await open('?view=stock', report, 'READONLY')
+    await settleWhileBusy(client, 1, 15)
+    const strip = texts(page, '.reports-kpis > div').join(' | ')
+    expect(page.querySelector('.reports-kpis')?.children).toHaveLength(10)
+    expect(strip).toContain('Envanter Satış Değeri')
+    expect(strip).not.toMatch(/Sermaye|Tahmini Kâr|Tahmini Zarar|Maliyeti Eksik/u)
+    expect(heads(page, 'Kategori Bazlı Stok')).not.toContain('Sermaye')
+    expect(heads(page, 'Kategori Bazlı Stok')).not.toContain('Marj')
+    expect(heads(page, 'Fiyat Bantları')).not.toContain('Sermaye')
+    expect(heads(page, 'Ölü Stok')).toEqual(['Ürün', 'Kategori', 'Adet', 'Satış Değeri', 'Dönem Satışı', 'Son 90 Gün', 'Stok Gün'])
+    expect(panelTitles(page).join('|')).not.toMatch(/En Çok Sermaye|Stok Gün Dağılımı/u)
+    expect(requests).not.toContain('/reports/profit-rate')
+  })
+
+  it('keeps the capital figures of the Stok tab for a working role', async () => {
+    const page = await open('?view=stock', report, 'OPERATIONS')
+    await settleWhileBusy(client, 1, 15)
+    const strip = texts(page, '.reports-kpis > div').join(' | ')
+    expect(page.querySelector('.reports-kpis')?.children).toHaveLength(13)
+    expect(strip).toMatch(/Stoktaki Sermaye/u)
+    expect(strip).toMatch(/Tahmini Kâr/u)
+    expect(strip).toMatch(/Maliyeti Eksik/u)
+    expect(heads(page, 'En Çok Sermaye Bağlayan Ürünler')).toContain('Sermaye')
+    expect(heads(page, 'Ölü Stok')).toContain('Sermaye')
+    expect(heads(page, 'Kategori Bazlı Stok')).toContain('Sermaye')
+    expect(requests).toContain('/reports/profit-rate')
+  })
+
+  // Genel Bakış and the tabs for READONLY: no profit, margin, cost or net VAT anywhere (CostProfitVisibility).
+  const tabNames = (page: HTMLElement) => [...page.querySelectorAll('.reports-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
+
+  it('shows READONLY a Genel Bakış without the profit figures, the cost lines, the profit bridge and the Kârlılık card, and no profit tabs', async () => {
+    const page = await open('', report, 'READONLY')
+    await settleWhileBusy(client, 1, 15)
+    const figures = texts(page, '.reports-kpis > div')
+    expect(figures).toHaveLength(3)
+    expect(figures.join(' ')).not.toMatch(/Kâr|Maliyet|Zarar/u)
+    expect(texts(page, '.reports-costlines li').join(' ')).not.toMatch(/Ürün Maliyeti|Net KDV/u)
+    expect(page.querySelector('.reports-hero-card.is-profit')).toBeNull()
+    expect(page.querySelectorAll('.reports-hero-card')).toHaveLength(8)
+    expect(page.querySelector('.reports-hero-grid')?.classList.contains('is-ragged')).toBe(true)
+    expect(page.querySelector('.reports-bridge')).toBeNull()
+    expect(body(page)).not.toMatch(/Kâr Köprüsü|Net Kâr|Kâr Marjı|Maliyete Göre|Adet Başına Maliyet|Reklam Öncesi Marj/u)
+    expect(tabNames(page).join('|')).not.toMatch(/Kârlılık|Sipariş Kârlılığı/u)
+    expect(tabNames(page).join('|')).toMatch(/Platformlar/u)
+  })
+
+  it('opens Genel Bakış for READONLY on a link to the Sipariş Kârlılığı tab, and Platformlar without the profit account', async () => {
+    const orders = await open('?view=orders', report, 'READONLY')
+    await settleWhileBusy(client, 1, 15)
+    expect(selectedTab(orders)).toContain('Genel Bakış')
+    expect(requests.some(path => path.startsWith('/reports/order-profitability'))).toBe(false)
+    act(() => root?.unmount()); client?.clear(); orders.remove()
+    const platforms = await open('?view=profit', report, 'READONLY')
+    await settleWhileBusy(client, 1, 15)
+    expect(selectedTab(platforms)).toContain('Platformlar')
+    expect(body(platforms)).toContain('Platform Özeti')
+    expect(body(platforms)).not.toMatch(/Kâr Hesabı|Net Kâr|Maliyeti Olan Ciro/u)
+    expect(platforms.querySelector('.reports-kpis')).toBeNull()
+  })
+
+  it('keeps the profit figures, the bridge, the Kârlılık card and both profit tabs for a working role', async () => {
+    const page = await open('', report, 'OPERATIONS')
+    await settleWhileBusy(client, 1, 15)
+    expect(texts(page, '.reports-kpis > div')).toHaveLength(6)
+    expect(page.querySelector('.reports-hero-card.is-profit')).not.toBeNull()
+    expect(page.querySelectorAll('.reports-hero-card')).toHaveLength(9)
+    expect(page.querySelector('.reports-hero-grid')?.classList.contains('is-ragged')).toBe(false)
+    expect(page.querySelector('.reports-bridge')).not.toBeNull()
+    expect(tabNames(page).join('|')).toMatch(/Kârlılık/u)
+    expect(tabNames(page).join('|')).toMatch(/Sipariş Kârlılığı/u)
   })
 
   it('shows the empty state when no stocked product is on sale', async () => {

@@ -739,6 +739,17 @@ jobs:
           npm run check:layout-allow
           npm run test:layout -- --no-build --baseline 2>&1 | tee tests/visual/.out/layout.log
 
+      # The measured form of the CSS-text vitest tests of the frontend job (QA-009), run in addition to them until this step is in the gate
+      # (table widths, focus ring, phone hit areas and strips, cargo mark, order cards, notification read look, quick edit window).
+      # Seeded violations first; each must be caught. A KNOWN contract only reports.
+      - name: CSS contracts (measured)
+        if: ${{ !cancelled() }}
+        working-directory: src/MarketplaceHub.Web
+        run: |
+          set -o pipefail
+          mkdir -p tests/visual/.out
+          node tests/visual/css-contracts.mjs 2>&1 | tee tests/visual/.out/css-contracts.log
+
       - name: Summary
         if: ${{ !cancelled() }}
         working-directory: src/MarketplaceHub.Web
@@ -746,6 +757,7 @@ jobs:
           {
             echo "### UI layout"
             grep -h -E '^(smoke ok|düzen:)' tests/visual/.out/smoke.log tests/visual/.out/layout.log || true
+            grep -h -E '^(css-contracts|FAIL )' tests/visual/.out/css-contracts.log | head -20 || true
             sed -n '/^Smoke failures/,$p' tests/visual/.out/smoke.log | head -20 || true
             grep -h -E '^(YENİ |ÖZ-TEST)' tests/visual/.out/layout.log | head -40 || true
           } >> "$GITHUB_STEP_SUMMARY"

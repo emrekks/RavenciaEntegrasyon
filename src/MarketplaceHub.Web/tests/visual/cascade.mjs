@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url)
 const postcss = require('postcss')
 const csstree = require('css-tree')
 
-// Layer order as declared in src/app.css; a layer first named later is appended (the cascade-layer rule).
+// Layer order as declared in src/styles/layer-order.css; a layer first named later is appended (the cascade-layer rule).
 export const declaredLayers = ['reset', 'tokens', 'base', 'components', 'layouts', 'features', 'pages', 'responsive', 'utilities']
 
 /** Reads web-relative files from the working tree. */

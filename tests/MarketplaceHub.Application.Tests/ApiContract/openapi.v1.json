@@ -17505,6 +17505,13 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "cards",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -41191,6 +41198,53 @@
           }
         }
       },
+      "OrderSummaryCardsView": {
+        "required": [
+          "resent",
+          "microExport"
+        ],
+        "type": "object",
+        "properties": {
+          "resent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resentByConnection": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "resentExchangeByConnection": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "microExport": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "microExportCountries": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
       "OrderSummaryView": {
         "required": [
           "all",
@@ -41414,6 +41468,16 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "cards": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderSummaryCardsView"
+              }
+            ]
           }
         }
       },

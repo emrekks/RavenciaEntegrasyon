@@ -163,6 +163,18 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/connections");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders/summary");
+            // PRF-002: cards=true carries the Yeniden Gönderim and Mikro İhracat cards, each what its own request answers.
+            var withCards = await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders/summary", "/api/v1/orders/summary?cards=true");
+            var resentCard = await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders/summary", "/api/v1/orders/summary?tabs=RESENT&resentNotShipped=true");
+            var microCard = await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders/summary", "/api/v1/orders/summary?tabs=PENDING&micro=true");
+            if (withCards.ValueKind == JsonValueKind.Object)
+            {
+                var cards = withCards.GetProperty("cards");
+                Assert.Equal(resentCard.GetProperty("resent").GetInt32(), cards.GetProperty("resent").GetInt32());
+                Assert.Equal(microCard.GetProperty("microExport").GetInt32(), cards.GetProperty("microExport").GetInt32());
+                Assert.Equal(resentCard.GetProperty("resentByConnection").GetRawText(), cards.GetProperty("resentByConnection").GetRawText());
+                Assert.Equal(microCard.GetProperty("microExportCountries").GetRawText(), cards.GetProperty("microExportCountries").GetRawText());
+            }
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/orders/facets");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/shipments");
             await run.ProbeAsync("MarketplaceEndpoints", "GET", "/api/v1/returns");

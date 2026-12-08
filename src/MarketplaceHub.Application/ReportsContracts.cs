@@ -386,7 +386,8 @@ public sealed record ReportOrderProfitPage(IReadOnlyList<ReportOrderProfitView> 
 // Stok raporu: the stock on hand now (one warehouse, MAIN) with its cost and its sale value, and how fast it sells. Stock is
 // a point-in-time value; the period (From-To) only sets the sales used for the cover days. With platforms picked, only
 // the variants with an active offer on one of their stores count. All money is VAT included, as the panel stores it.
-public sealed record ReportStockQuery(DateOnly? From, DateOnly? To, IReadOnlyList<string>? PlatformCodes, bool IncludeTest);
+// DeadByUnits: Ölü Stok's items chosen and ordered by their units instead of their capital (READONLY, CostProfitVisibility).
+public sealed record ReportStockQuery(DateOnly? From, DateOnly? To, IReadOnlyList<string>? PlatformCodes, bool IncludeTest, bool DeadByUnits = false);
 
 // Capital: on-hand units × cost of the variants with a cost (MissingCost* the others); Value: on-hand units × the panel
 // price, as the product editor shows it (MissingPriceUnits have none); Profit and Margin over the units with both.
