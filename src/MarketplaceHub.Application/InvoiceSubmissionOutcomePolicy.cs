@@ -146,7 +146,8 @@ public static class InvoiceProviderRejectionPolicy
             {
                 "REPORTED" => "E-Faturam bu e-Arşivi GİB'e raporlanmış gösteriyor; kayıt değiştirilmedi ve yeni fatura kesimi açılmadı. E-Faturam portalında kontrol edin; iptal ettiyseniz “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın.",
                 "READY_TO_BE_REPORTED" => "E-Faturam bu e-Arşivi GİB'e raporlanmak üzere bekliyor gösteriyor; kayıt değiştirilmedi ve yeni fatura kesimi açılmadı. E-Faturam portalında kontrol edin; iptal ettiyseniz “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın.",
-                _ => "E-Faturam bu e-Arşivin GİB rapor durumunu bildirmedi; durum bilinmediği için kayıt değiştirilmedi ve yeni fatura kesimi açılmadı. E-Faturam portalında kontrol edin; iptal ettiyseniz “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın."
+                _ =>
+                    "E-Faturam bu e-Arşivin GİB rapor durumunu bildirmedi; durum bilinmediği için kayıt değiştirilmedi ve yeni fatura kesimi açılmadı. E-Faturam portalında kontrol edin; iptal ettiyseniz “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın."
             }
             : $"E-Faturam bu faturayı şu an geçersiz belge (29 Döküman Hatası veya 405 Hatalı) olarak göstermiyor (durum {rawStatus?.Trim() ?? "bilinmiyor"}); kayıt değiştirilmedi ve yeni fatura kesimi açılmadı.";
 

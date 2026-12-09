@@ -159,7 +159,9 @@ public static class PttAvmPartialVariantPolicy
     // The job's note for the products a read sent whole.
     public static string FallbackNote(IReadOnlyList<PttAvmReadFallback> fallbacks) =>
         "PttAVM'de yalnız değişen varyant gönderilemedi (gönderim öncesi okuma eksik ya da varyant fiyatları farklı); ürün bütün gönderildi: "
-        + string.Join("; ", fallbacks.Select(x => x.Reason == PttAvmReadFallbackReasons.MixedPrices ? $"{x.ProductCode} {x.Reason} (varyantlar farklı fiyatlı)" : $"{x.ProductCode} {x.Reason}{(x.ErrorCode is { } code ? $" ({code})" : "")}, kayıt {x.Records}/{x.Expected}, boş fiyat farkı {x.MissingDifferences}, KDVli {x.PriceWithVat}, Miktar {x.Quantity}"))
+        + string.Join("; ",
+            fallbacks.Select(x => x.Reason == PttAvmReadFallbackReasons.MixedPrices ? $"{x.ProductCode} {x.Reason} (varyantlar farklı fiyatlı)"
+                : $"{x.ProductCode} {x.Reason}{(x.ErrorCode is { } code ? $" ({code})" : "")}, kayıt {x.Records}/{x.Expected}, boş fiyat farkı {x.MissingDifferences}, KDVli {x.PriceWithVat}, Miktar {x.Quantity}"))
         + ".";
 
     // Interfered: between the read before the send and the one after, another send carried a variant of the family (another
@@ -186,10 +188,12 @@ public static class PttAvmPartialVariantPolicy
         // 3 Dec 2026: live a product with variants answers KDVli 0 and its price as KDVsiz with KDVOran; both must be as they
         // were (compared whenever the read before the send gave them).
         if (before.PriceWithoutVat is not null && (after.PriceWithoutVat != before.PriceWithoutVat || after.VatRate != before.VatRate))
-            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti ({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##}).");
+            return (PttAvmPartialVerdict.Unsafe,
+                $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti ({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##}).");
         var repriced = before.Variants.Where(x => afterByKey[x.Key].PriceDifference != x.PriceDifference).ToList();
         if (repriced.Count > 0)
-            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti ({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL).");
+            return (PttAvmPartialVerdict.Unsafe,
+                $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti ({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL).");
         // A record's Limit (live on every colour and size value record) is compared where the read before the send gave one.
         var relimited = before.Variants.Where(x => x.Limit is not null && afterByKey[x.Key].Limit != x.Limit).ToList();
         if (relimited.Count > 0)
@@ -216,11 +220,13 @@ public static class PttAvmPartialVariantPolicy
         (PttAvmPartialVerdict, string) Held(string reason) => unsentMoved
             ? (PttAvmPartialVerdict.Inconclusive, $"PttAVM'de {product.ProductCode} ürününün gönderilmeyen bir varyantının stoğu gönderim sırasında değişti; karşılaştırma yapılamadı.")
             : (PttAvmPartialVerdict.Verified, reason);
-        var unexplained = (PttAvmPartialVerdict.Inconclusive, $"PttAVM'de {product.ProductCode} ürününün stoğu gönderimden önce {previous:0}, sonra {now:0}; panelin toplamı {product.FamilyQuantity:0}, gönderilen değişiklik {product.SentQuantity - (product.SentPreviousQuantity ?? product.SentQuantity):0}. Karşılaştırma yapılamadı.");
+        var unexplained = (PttAvmPartialVerdict.Inconclusive,
+            $"PttAVM'de {product.ProductCode} ürününün stoğu gönderimden önce {previous:0}, sonra {now:0}; panelin toplamı {product.FamilyQuantity:0}, gönderilen değişiklik {product.SentQuantity - (product.SentPreviousQuantity ?? product.SentQuantity):0}. Karşılaştırma yapılamadı.");
         // Review of 2 Dec 2026: of the stock differences only the zeroing signature is unsafe, and it is looked at first: the
         // product's stock went to exactly the sent variants' stock while the panel holds more in the variants not sent.
         if (now == product.SentQuantity && now != previous && product.FamilyQuantity > product.SentQuantity)
-            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün stoğu yalnız değişen varyantlar gönderildikten sonra gönderilen varyantların adedine ({now:0}) indi; tüm varyantların toplamı {product.FamilyQuantity:0}, gönderilmeyen varyantlar sıfırlanmış görünüyor.");
+            return (PttAvmPartialVerdict.Unsafe,
+                $"PttAVM'de {product.ProductCode} ürününün stoğu yalnız değişen varyantlar gönderildikten sonra gönderilen varyantların adedine ({now:0}) indi; tüm varyantların toplamı {product.FamilyQuantity:0}, gönderilmeyen varyantlar sıfırlanmış görünüyor.");
         // PTT AVM held the panel's stock before the send: the family total as it was last sent, or (a sale PTT AVM counted
         // itself) the total being sent now. Then the product's stock must be the family total afterwards.
         if (previous == product.FamilyQuantity || previous == product.PreviousFamilyQuantity)
@@ -278,7 +284,9 @@ public sealed record PttAvmPartialFallback(string Reason, DateTimeOffset At, str
 // total as it was last sent (null when a variant has none); SentQuantity: the variants carried; SentPreviousQuantity: what
 // PTT AVM last confirmed for those (null when one has none); SentCodes: the PTT AVM codes of the variants carried (the keys
 // of their records in GetProductsWithVariants); FamilyVariantIds: every panel variant of the PTT AVM product.
-public sealed record PttAvmPartialProduct(string ProductCode, IReadOnlyList<Guid> SentVariantIds, int SentQuantity, int FamilyQuantity, int? PreviousFamilyQuantity, int? SentPreviousQuantity = null, IReadOnlyList<string>? SentCodes = null, IReadOnlyList<Guid>? FamilyVariantIds = null);
+public sealed record PttAvmPartialProduct(string ProductCode, IReadOnlyList<Guid> SentVariantIds, int SentQuantity, int FamilyQuantity,
+    int? PreviousFamilyQuantity, int? SentPreviousQuantity = null, IReadOnlyList<string>? SentCodes = null,
+    IReadOnlyList<Guid>? FamilyVariantIds = null);
 
 // The check of one product of a send: what PTT AVM held before the send, and when it was read.
 public sealed record PttAvmPartialCheck(string ProductCode, PttAvmProductStockRead Before, DateTimeOffset? ReadAt = null);
