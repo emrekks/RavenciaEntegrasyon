@@ -415,12 +415,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken) =>
         ListProductsAsync(tenantId, limit, after, status, search, platform, stock, sort, sqlPaging: true, cancellationToken);
 
-    // sqlPaging false: always the in-memory grouping (the reference the SQL paging is tested against, KATALOG-10).
+    // sqlPaging false: the in-memory grouping, never a request's path since P6: the reference the database list is tested
+    // against (KATALOG-10).
     internal async Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, bool sqlPaging, CancellationToken cancellationToken)
     {
         var hasPlatformStatusFilter = TryProductPlatformFilter(platform?.Trim() ?? string.Empty, out var platformFilterCode, out var platformFilterState);
         var query = VisibleProducts(tenantId);
         ApplyProductFilters(ref query, tenantId, status, platform);
+        // P6 (PRF-015): while the stored model links do not give the model-code rule's grouping, the cards carry the rule's
+        // model instead of their link (WithRuleModelsAsync), so the database list below groups them as the rule does.
+        if (sqlPaging && !await FamilyIdMatchesModelCodeRuleCachedAsync(tenantId, cancellationToken))
+            query = await WithRuleModelsAsync(tenantId, query, cancellationToken);
         // The search keeps whole models: a card matched by one variant's stock code or barcode, one colour's code or its
         // title brings every card of its model the other filters keep, so the card shows all its colours and sizes and the
         // count counts models, not matches.
@@ -439,13 +444,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 : cursors.TryDecodeProductSort(after, catalogSort.Value, out var sortKey) && (afterSortKey = sortKey) is not null;
             if (!validCursor) throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(after));
         }
-        // KATALOG-10: newest first without a stock or platform-state filter, the models are paged in SQL while the stored
-        // model links give the model-code rule's grouping; otherwise the in-memory grouping below.
+        // KATALOG-10: the models are paged in SQL by COALESCE(FamilyId, Id).
         // KATALOG-10 (round 7): the stock filters, the platform-state filters and the price and stock sorts too: the filters
         // narrow the cards in the database, the sorts read one metric per model from the database and order those rows.
         // KATALOG-10 (round 8): the platform state too, by the same rules written once as expressions
-        // (ApplyPlatformStateFilterInSqlAsync); the in-memory path below keeps them compiled as the reference.
-        if (sqlPaging && await FamilyIdMatchesModelCodeRuleCachedAsync(tenantId, cancellationToken))
+        // (ApplyPlatformStateFilterInSqlAsync); the in-memory reference below keeps them compiled.
+        // P6: every request, the sorted pages ordered and cut in the database as well.
+        if (sqlPaging)
         {
             if (searchMatches is not null)
             {
@@ -459,12 +464,9 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 ? await ListProductFamiliesInSqlAsync(tenantId, query, afterCreatedAt, afterId, limit, countKey, cachedCount as int?, cancellationToken)
                 : await ListSortedProductFamiliesInSqlAsync(tenantId, query, catalogSort, afterSortKey, limit, countKey, cachedCount as int?, cancellationToken);
         }
-        // A platform refresh updates the card content, but must not reshuffle the
-        // catalog. Keep the list in its original insertion order instead of the
-        // mutable UpdatedAt order.
-        // K7 (partial): the family grouping, the stock and platform filters and the paging still run over the
-        // whole filtered catalog, but on narrow rows (no descriptions, no variant details) joined in SQL instead
-        // of id lists; full rows are read only for the page. A stored family key with SQL paging is the full fix.
+        // The in-memory reference (tests only): the family grouping by the model-code rule, the stock and platform filters
+        // and the paging over the whole filtered catalog, on narrow rows; full rows are read only for the page. A platform
+        // refresh updates the card content but must not reshuffle the catalog: insertion order, not UpdatedAt.
         var allProducts = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(ProductShape).ToListAsync(cancellationToken);
         var allProductIds = allProducts.Select(x => x.Id).ToArray();
         var allVariants = await VariantShapes(tenantId).Where(x => query.Any(product => product.Id == x.ProductId)).ToListAsync(cancellationToken);
