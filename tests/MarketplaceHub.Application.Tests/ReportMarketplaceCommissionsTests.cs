@@ -149,8 +149,6 @@ public sealed class ReportMarketplaceCommissionsTests
         Assert.Equal(0m, sale);
         Assert.Equal(162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale, sale));
         Assert.Equal(15.50m, N11SettlementSyncJobHandler.Commission(2m, null, 775m, MarketplaceFinanceCategories.Sale, 0m));
-        // A line n11 left the field out of: no discount.
-        Assert.Equal(0m, N11SettlementSyncJobHandler.SellerDiscount("{\"paymentAmount\":\"799\"}"));
 
         // A return line gives the commission back, on the same discounted base, whatever sign n11 writes them with.
         Assert.Equal(-162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, -899m, MarketplaceFinanceCategories.Return, N11SettlementSyncJobHandler.SellerDiscount(Raw(20.34m, -899m, "-100"))));
@@ -180,6 +178,14 @@ public sealed class ReportMarketplaceCommissionsTests
 
         Assert.Null(N11SettlementSyncJobHandler.SellerDiscount(null));
         Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("not json"));
+        // A discount field missing or empty is unknown, not 0; both there and 0 is no discount.
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"paymentAmount\":\"799\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"\",\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\",\"sellerCouponDiscount\":\" \"}"));
+        Assert.Equal(0m, N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\",\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale, N11SettlementSyncJobHandler.SellerDiscount("{\"paymentAmount\":\"799\"}")));
         Assert.Null(N11SettlementSyncJobHandler.Commission(20.34m, null, 50m, MarketplaceFinanceCategories.Sale, 100m));
     }
 

@@ -289,10 +289,10 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
         return category == MarketplaceFinanceCategories.Return ? -amount : amount;
     }
 
-    // The seller's discount on a stored settlement line (its RawJson, N11SettlementMapper.RawJson): sellerDiscount, 0
-    // when n11 leaves it out. Null (unknown) when the line cannot be read, the discount is not a number, or it carries a
-    // sellerCouponDiscount: no live line has had one yet (9 Dec 2026), so whether n11 takes the coupon off the
-    // commission base is not known.
+    // The seller's discount on a stored settlement line (its RawJson, N11SettlementMapper.RawJson): sellerDiscount. Null
+    // (unknown) when the line cannot be read, when sellerDiscount or sellerCouponDiscount is missing, empty or not a
+    // number (every live line carries both, 9 Dec 2026), or when it carries a sellerCouponDiscount: no live line has had
+    // one yet, so whether n11 takes the coupon off the commission base is not known.
     internal static decimal? SellerDiscount(string? rawJson)
     {
         if (string.IsNullOrWhiteSpace(rawJson)) return null;
@@ -301,9 +301,9 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             using var json = System.Text.Json.JsonDocument.Parse(rawJson);
             if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
             decimal? Field(string name) =>
-                !json.RootElement.TryGetProperty(name, out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null ? 0m
+                !json.RootElement.TryGetProperty(name, out var value) ? null
                 : value.ValueKind == System.Text.Json.JsonValueKind.Number ? value.GetDecimal()
-                : value.ValueKind == System.Text.Json.JsonValueKind.String ? (string.IsNullOrWhiteSpace(value.GetString()) ? 0m : Adapters.RemoteJson.ParseDecimal(value.GetString()))
+                : value.ValueKind == System.Text.Json.JsonValueKind.String ? Adapters.RemoteJson.ParseDecimal(value.GetString())
                 : null;
             if (Field("sellerCouponDiscount") is not 0m) return null;
             return Field("sellerDiscount") is { } discount ? Math.Abs(discount) : null;
