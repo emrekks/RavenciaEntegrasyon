@@ -26,29 +26,29 @@
 :root:root body .invoice-reference-actions-popover { padding: 6px !important; }
 :root:root body .invoice-reference-actions-popover > button { gap: 10px; min-height: 36px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
 :root:root body .invoice-reference-actions-popover > .invoice-reference-actions-separator { margin: 4px 10px; }
-/* Siparişler filter row at tablet width (1024px): the 2fr search left the date and sort fields 156px, which cut
-   "Başlangıç – Bitiş" and "En Yeni Siparişler"; the search gives them room. */
+/* Siparişler filter row 900-1199px: search, date (180) and sort (216 px, its longest choice) take one row so no text is
+   cut; the buttons take a second (orders-sade.css: from 1200px all share one row). */
 @media (min-width: 900px) and (max-width: 1199px) {
-  :root:root:root body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(220px, 1.2fr) minmax(170px, 1fr) minmax(170px, 1fr) auto; }
+  :root:root:root body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.3fr) minmax(180px, 1fr) minmax(216px, 1fr); }
 }
-/* Faturalar filter card at tablet width (900-1099px): it stacked all eight fields in two columns (400px tall) above
-   the list; the head filters already cover the extra ones, so it keeps the one row of 1100px and up. */
-@media (min-width: 900px) and (max-width: 1099px) {
-  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, 1fr) auto; }
-  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > :is(.rr-search, .rr-fbtns) { grid-column: auto; }
-  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > .rr-fbtns { align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
+/* Faturalar filter card 900-1199px (head filters cover the rest): five fields do not fit one row with whole texts
+   (one-row.css, from 1200px), so search, platform and date take the first row, sort and the buttons the second. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid { grid-template-columns: minmax(0, 1.3fr) minmax(153px, 1fr) minmax(180px, 1fr); }
+  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > .rr-search { grid-column: auto; }
+  :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > .rr-fbtns { grid-column: 2 / -1; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
   :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > .rr-sheet-only { display: none; }
 }
-/* İadeler filter row at tablet width (900-1099px): search, platform, date and the two buttons on one row; the buttons
-   dropped to a row of their own at 1024px. */
-@media (min-width: 900px) and (max-width: 1099px) {
-  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters:not(.rr-has-sort) { grid-template-columns: minmax(220px, 1.3fr) minmax(150px, .8fr) minmax(190px, .9fr) auto; }
-  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters:not(.rr-has-sort) > .rr-fbtns { grid-column: auto; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
+/* İadeler filter row 900-1199px: search, platform (153), date (180) and sort (176 px) keep their whole texts on one row;
+   the buttons take a second row. From 1200px all share one row (below). */
+@media (min-width: 900px) and (max-width: 1199px) {
+  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.3fr) minmax(153px, 1fr) minmax(180px, 1fr) minmax(176px, 1fr); }
+  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns { grid-column: 1 / -1; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
 }
-/* İadeler, tabs with a sort field (Onaylanan): search, platform, date, sort and the two buttons share one row from
-   1100px; they fell to a second row at 1280px. */
-@media (min-width: 1100px) {
-  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; }
+/* İadeler: search, platform, date, sort and the two buttons share one row from 1200px, every field wide enough for its
+   whole text (120 / 153 / 180 / 176 px minimum). */
+@media (min-width: 1200px) {
+  :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(120px, 1.4fr) minmax(153px, 1fr) minmax(180px, 1.1fr) minmax(176px, 1.1fr) auto; }
   :root:root:root body main .rr.rr-returns .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns { grid-column: auto; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
 }
 /* Product thumbnails fill their frame (no empty band above or below the picture); the quantity badge stays on the corner. */

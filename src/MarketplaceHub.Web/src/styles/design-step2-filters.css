@@ -96,5 +96,5 @@ html body .app-shell.stitch-shell main .qi-page .qf-toggle { display: none; }
   /* İadeler > Onaylanan: its sort ("Onaylanma Tarihi · Yeniden Eskiye") is the widest field; the buttons take a row. */
   html body main .rr.rr .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort:has(> .rr-date) { grid-template-columns: minmax(0, 1.1fr) minmax(190px, .9fr) minmax(215px, 1fr) minmax(305px, 1.2fr); }
   html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort:has(> .rr-date) { grid-template-columns: minmax(0, 1.3fr) minmax(235px, 1fr) minmax(190px, .8fr) auto; }
-  html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort:has(> .rr-date) > .rr-fbtns { grid-column: auto; }
+  html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort:has(> .rr-date) > .rr-fbtns { grid-column: 1 / -1; }
 }

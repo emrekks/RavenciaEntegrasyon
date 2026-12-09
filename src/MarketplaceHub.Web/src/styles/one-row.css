@@ -4,10 +4,10 @@
  * Filter cards: fields and Temizle/Filtrele share one row whenever the width allows; no empty space above the fields.
  */
 
-/* Faturalar: search, platform, date, sort and buttons in one row from 1100 px; Sıralama keeps its longest choice's 216 px (9 Dec). */
-@media (min-width: 1100px) {
+/* Faturalar: one row from 1200 px with whole texts (Platform 153, Tarih 180, Sıralama 216 px); below it two rows (audit.css). */
+@media (min-width: 1200px) {
   :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1fr) minmax(min(216px, 24%), 1fr) auto;
+    grid-template-columns: minmax(120px, 1fr) minmax(153px, .9fr) minmax(180px, 1fr) minmax(216px, 1fr) auto;
   }
   :root:root:root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-filter-grid > .rr-fbtns {
     grid-column: auto; align-self: end; justify-content: flex-end; flex-wrap: nowrap;

@@ -336,14 +336,14 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 @media (min-width: 900px) {
   html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
   html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-search { grid-column: auto; }
-  html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns { grid-column: auto; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
+  html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns { grid-column: 1 / -1; align-self: end; justify-content: flex-end; flex-wrap: nowrap; }
   html body main .rr.rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns > .rr-btn { min-width: 104px; justify-content: center; }
 }
 
-/* Owner, 8 Nov 2026: the date and sort fields were 330 px wide and pushed Temizle/Filtrele to a second row. From 900 px
-   the search, date, sort and both buttons share one row (date and sort ~190 px at 1024, nothing clipped). */
-@media (min-width: 900px) {
-  :root:root:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+/* Owner, 8 Nov 2026: search, date, sort and both buttons share one row. From 1200 px every field keeps its whole text
+   (date 180, longest sort choice 216 px); 900-1199 px the buttons take a second row (orders-returns-invoices-audit.css). */
+@media (min-width: 1200px) {
+  :root:root:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort { grid-template-columns: minmax(120px, 1.3fr) minmax(180px, 1fr) minmax(216px, 1fr) auto; }
   :root:root:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort > .rr-fbtns { grid-column: auto; align-self: end; flex-wrap: nowrap; }
 }
 /* Desktop: the stacked Etiket / İşlemler pair sits in the middle of its column, not on its left (owner, 9 Nov 2026). */
