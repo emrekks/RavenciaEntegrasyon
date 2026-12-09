@@ -8,7 +8,8 @@ set -Eeuo pipefail
 #   sql                                        SQL on stdin, run as the read-only database role ravencia_ro
 #                                              inside BEGIN READ ONLY ... ROLLBACK (statement allowlist below)
 #   status                                     image, state, health, start and restarts of every container
-#   images                                     image of the running caddy, api and worker (ship.sh)
+#   images                                     image of the running caddy, api and worker, one line each (ship.sh);
+#                                              several running copies of a service: their images comma-joined
 #   host [<since>]                             disk, load, memory, CPU (incl. steal), per-container CPU/memory/IO,
 #                                              ravencia-* timers and journal, failed units, backup sets with sizes,
 #                                              CrowdSec simulation/alerts/decisions/metrics
@@ -57,9 +58,9 @@ service_containers() {
   docker ps -a --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
     --format '{{.State}} {{.Names}}' | sort -k1,1r | cut -d' ' -f2
 }
-running_container() {
+running_containers() {
   docker ps --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
-    --format '{{.Names}}' | sort | head -n 1
+    --format '{{.Names}}' | sort
 }
 # Logs of every container of a service (running ones first); several copies are merged by their timestamps.
 service_logs() {
@@ -134,7 +135,13 @@ case "$verb" in
     ;;
   images)
     (( ${#words[@]} == 1 )) || fail "usage: images"
-    docker inspect -f '{{.Config.Image}}' "$(running_container caddy)" "$(running_container api)" "$(running_container worker)"
+    # One line per service: its image; when several copies run (a rollover under way) their images, comma-joined, so
+    # ship.sh's is_live can require every copy to run the new release. One copy prints exactly the bare image.
+    for service in caddy api worker; do
+      mapfile -t names < <(running_containers "$service")
+      (( ${#names[@]} > 0 )) || continue
+      docker inspect -f '{{.Config.Image}}' "${names[@]}" | paste -sd, -
+    done
     ;;
   logs)
     (( ${#words[@]} >= 3 && ${#words[@]} <= 6 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>|-] [<max lines>]"

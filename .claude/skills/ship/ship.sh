@@ -114,9 +114,11 @@ source "$(git rev-parse --show-toplevel)/deploy/scripts/release-scope.sh"
 is_live() {
   local edge api worker app_full short="${full:0:12}"
   read -r edge api worker _ <<<"$1"
-  [[ "$edge" == *":manual-$short" ]] || return 1
-  [[ "$api" == *":manual-$short" && "$worker" == *":manual-$short" ]] && return 0
-  [[ "$api" == marketplacehub-app:manual-* && "$api" == "$worker" ]] || return 1
+  # A service running several copies (a rollover under way) is one comma-joined field: every copy must run the commit.
+  all_new() { local image; [[ -n "$1" ]] || return 1; for image in ${1//,/ }; do [[ "$image" == *":manual-$short" ]] || return 1; done; }
+  all_new "$edge" || return 1
+  all_new "$api" && all_new "$worker" && return 0
+  [[ "$api" == marketplacehub-app:manual-* && "$api" != *,* && "$api" == "$worker" ]] || return 1
   app_full="$(git rev-parse --verify --quiet "${api##*:manual-}^{commit}")" || return 1
   web_only_change "$app_full" "$full" && echo "web-only release: api/worker keep ${api##*:manual-}"
 }

@@ -228,7 +228,7 @@ kendisi yeniden başlatır ve alarm gönderir (en çok 30 dakikada bir). Döngü
 sudo docker inspect --format '{{json .State.Health}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) | jq '.Log[-3:]'
 journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -15min
 sudo docker inspect --format '{{.State.Health.Status}}' marketplacehub-postgres-1
-sudo docker restart $(sudo docker ps -q --filter label=com.docker.compose.service=api)      # elle
+sudo docker restart $(sudo docker ps -aq --filter label=com.docker.compose.service=api)      # elle
 journalctl -u ravencia-healthwatch --since -1h
 ```
 
@@ -387,7 +387,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ```bash
    sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
    sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt
-   sudo docker restart -t 45 $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)
+   sudo docker restart -t 45 $(sudo docker ps -aq --filter label=com.docker.compose.service=worker) $(sudo docker ps -aq --filter label=com.docker.compose.service=api)
    ```
    Compose'un dosya sırları bağlama (bind mount) olarak her başlatmada dosyanın o anki hâlini alır; `docker restart`
    yeni bağlantıyı okutur (birkaç saniye API cevap vermez). `gh workflow run deploy.yml` tek başına yetmez: canlıdaki
@@ -412,7 +412,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
 
 **Geri dönüş** (adım 5'ten sonra herhangi bir anda; `42501` hataları ya da sağlıksız API/Worker):
 1. `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.superuser.txt deploy/secrets/app_db_connection.txt`
-2. `sudo docker restart -t 45 $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)` (API/Worker süper kullanıcıyla yeniden
+2. `sudo docker restart -t 45 $(sudo docker ps -aq --filter label=com.docker.compose.service=worker) $(sudo docker ps -aq --filter label=com.docker.compose.service=api)` (API/Worker süper kullanıcıyla yeniden
    açılır; süper kullanıcı her nesneye erişir, sahipliği geri almak gerekmez).
 3. Doğrula: `--check`'te oturumlar yeniden `marketplacehub`, `/prod-logs errors --since 30m` boş.
 Migrate de geri alınacaksa: `sudo mv deploy/secrets/migrate_db_connection.txt deploy/secrets/migrate_db_connection.off.txt`
@@ -639,7 +639,7 @@ Yamanın dışında kalan ve değişmesi gerekmeyenler:
 
 - `rollback.sh` (`compose up -d --no-deps api worker caddy` tek kopyayı yeniden yaratır; geri alma bugünkü gibi birkaç
   saniye Caddy'nin 45 sn beklemesiyle geçer), `lib.sh` `verify_stack` ve `running_service_image` (etiketle buluyor),
-  `ship.sh` (`ravencia-ro images` aynı üç satırı verir).
+  `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
 
 **Uygulama (sahip):**
 1. Yeni dalda `git apply docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch` (başka bir yama önce uygulandıysa

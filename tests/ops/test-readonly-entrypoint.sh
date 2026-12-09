@@ -36,7 +36,7 @@ case "$1" in
     done < "$STUB_DIR/containers"
     ;;
   logs) cat "$STUB_DIR/log.${*: -1}" 2>/dev/null || { echo "Error: No such container: ${*: -1}"; } ;;
-  inspect) shift; shift; shift; printf '%s\n' "$@" ;;
+  inspect) shift; shift; shift; printf 'img:%s\n' "$@" ;;
   *) echo "unexpected docker $*" >&2; exit 1 ;;
 esac
 EOF
@@ -85,7 +85,7 @@ assert_contains "$out" "== worker" "errors names worker"
 assert_contains "$(calls)" "docker logs --timestamps --since 1h marketplacehub-worker-1" "errors reads the worker's -1 container"
 reset
 out="$(run images)"
-assert_eq "marketplacehub-caddy-1 marketplacehub-api-1 marketplacehub-worker-1" "${out//$'\n'/ }" "images inspects caddy, api and worker"
+assert_eq $'img:marketplacehub-caddy-1\nimg:marketplacehub-api-1\nimg:marketplacehub-worker-1' "$out" "images prints one bare image per service (byte for byte what it printed before)"
 reset
 run journal api 30m >/dev/null
 assert_contains "$(calls)" "journalctl --no-pager -o cat --since -30m CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api" "journal asks for the -1 name and the Compose service field"
@@ -113,6 +113,15 @@ reset
 out="$(run images)"
 assert_contains "$out" "marketplacehub-api-2" "images names the running copy"
 assert_not_contains "$out" "marketplacehub-api-1" "images does not name the stopped copy"
+cat > "$STUB_DIR/containers" <<'EOF'
+api running marketplacehub-api-1
+api running marketplacehub-api-2
+worker running marketplacehub-worker-1
+caddy running marketplacehub-caddy-1
+EOF
+reset
+out="$(run images)"
+assert_eq $'img:marketplacehub-caddy-1\nimg:marketplacehub-api-1,img:marketplacehub-api-2\nimg:marketplacehub-worker-1' "$out" "images joins the images of two running copies on one line"
 reset
 out="$(run errors 1h)"
 assert_contains "$out" "== api" "errors still reads the api"

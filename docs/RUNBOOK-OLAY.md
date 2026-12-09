@@ -121,7 +121,7 @@ eşleşen belirteç üretmeye yaklaşır; değiştirin. Sonuçları:
 sudo cp -a deploy/secrets/credential_key.txt ~/olay-kanit/credential_key.eski   # bölüm 3'teki kanıt klasörü
 openssl rand -base64 32 | tr -d '\r\n' | sudo tee deploy/secrets/credential_key.txt >/dev/null
 sudo chown root:1654 deploy/secrets/credential_key.txt && sudo chmod 0640 deploy/secrets/credential_key.txt
-sudo docker restart $(sudo docker ps -q --filter label=com.docker.compose.service=api) $(sudo docker ps -q --filter label=com.docker.compose.service=worker)
+sudo docker restart $(sudo docker ps -aq --filter label=com.docker.compose.service=api) $(sudo docker ps -aq --filter label=com.docker.compose.service=worker)
 ```
 
 Sonra emanet kopyasını yenileyin (RUNBOOK-GERI-ALMA.md bölüm 5).
