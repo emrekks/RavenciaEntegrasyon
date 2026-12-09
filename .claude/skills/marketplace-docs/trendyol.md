@@ -222,7 +222,8 @@ purpose (`TurkeyTime.cs`).
   (`TrendyolWriteComposers`: `Link.ExternalBarcode`), so the variantId never reaches a write. Since 9 Dec 2026 the
   comparison takes a Trendyol listing whose barcode differs from the link's as another listing (Unmatched "Panelde
   Eşleşme Yok", flagged when it has stock), not as "İkinci İlan" (`MarketplaceComparisonJob.Match`), and a link's sale
-  state is read from its own barcode among several of one variantId (`ListingSaleStateReads.For`). Still keyed by the
+  state is read from its own barcode only, a page with only other barcodes of its variantId leaves it as stored
+  (`ListingSaleStateReads.For`). Still keyed by the
   variantId first: the product import's variant match and `MarkVariantLinksSeen` (a copy counts the link as seen).
 
 ## Approved list repeats variantIds (live, 9 Dec 2026; cause: see Identifiers above)

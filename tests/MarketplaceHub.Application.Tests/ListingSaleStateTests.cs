@@ -166,8 +166,10 @@ public sealed class ListingSaleStateTests
         };
 
         Assert.Equal(new ListingSaleStateRead(ListingSaleState.OffSale, ListingSaleState.StockZero), ListingSaleStateReads.For("1013134938", "TYBX9I6EE63XZA0M92", "S3", page));
-        // A link whose barcode none of them carries still reads them all (as before): different states are unknown.
-        Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1013134938", "OTHER", "S9", page));
+        // A page holding only other barcodes of the id (the barcodes spread over pages) leaves the stored state as it is.
+        Assert.Null(ListingSaleStateReads.For("1013134938", "TYBX9I6EE63XZA0M92", "S3", page[..2]));
+        Assert.Null(ListingSaleStateReads.For("1013134938", "OTHER", "S9", page));
+        // A link without a barcode reads them all, as before: different states are unknown.
         Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1013134938", null, null, page));
     }
 
