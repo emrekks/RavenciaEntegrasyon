@@ -27,8 +27,20 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
 {
     public enum Outcome { Pass, Refuse, Timeout }
 
-    private const string NewUser = "kimlik-kullanici-9QX";
-    private const string NewPassword = "kimlik-sifre-9QX-ZZ";
+    // 22 characters: neither the name nor the name with its colon is a multiple of three bytes, so the Basic pair's Base64 is no concatenation of the parts' Base64.
+    private const string NewUser = "kimlik-kullanici-9QXZW";
+    // Characters that every escaped form changes (&, +, /, a non-ASCII letter, an apostrophe).
+    private const string NewPassword = "kimlik-sifre&9Q+X/ğ'Z";
+
+    // The forms a marketplace may quote what it was sent in: as typed, URL-escaped, Base64, JSON-escaped, and the Basic pair.
+    private static readonly string[] Forms =
+    [
+        Convert.ToBase64String(Encoding.UTF8.GetBytes($"{NewUser}:{NewPassword}")), NewPassword, Uri.EscapeDataString(NewPassword), Convert.ToBase64String(Encoding.UTF8.GetBytes(NewPassword)), System.Text.Json.JsonEncodedText.Encode(NewPassword).ToString(),
+        NewUser, Convert.ToBase64String(Encoding.UTF8.GetBytes(NewUser))
+    ];
+
+    // Every text column of a row: the check is on the stored text itself, not on an escaped JSON copy of it.
+    private static IEnumerable<string> Texts(object row) => row.GetType().GetProperties().Where(x => x.PropertyType == typeof(string)).Select(x => x.GetValue(row) as string).OfType<string>();
 
     private sealed class Calls
     {
@@ -360,15 +372,14 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
             await using var db = NewContext();
             var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).ToListAsync();
             var texts = new List<string>();
-            texts.AddRange(jobs.Select(job => JsonSerializer.Serialize(job)));
-            texts.AddRange((await db.JobAttempts.AsNoTracking().Where(x => jobs.Select(job => job.Id).Contains(x.JobId)).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
-            texts.AddRange((await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
-            texts.AddRange((await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            texts.AddRange(jobs.SelectMany(job => Texts(job)));
+            texts.AddRange((await db.JobAttempts.AsNoTracking().Where(x => jobs.Select(job => job.Id).Contains(x.JobId)).ToListAsync()).SelectMany(item => Texts(item)));
+            texts.AddRange((await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).SelectMany(item => Texts(item)));
+            texts.AddRange((await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).SelectMany(item => Texts(item)));
             texts.AddRange(calls.Logs);
             Assert.All(texts, text =>
             {
-                Assert.DoesNotContain(NewPassword, text, StringComparison.Ordinal);
-                Assert.DoesNotContain(NewUser, text, StringComparison.Ordinal);
+                foreach (var form in Forms) Assert.DoesNotContain(form, text, StringComparison.Ordinal);
             });
             Assert.NotEmpty(texts);
             Assert.NotEmpty(calls.Logs);
@@ -429,8 +440,8 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
             var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId, cancellationToken);
             return outcome switch
             {
-                Outcome.Refuse => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.Authentication, "PTTAVM_CREDENTIALS_REJECTED", (calls.Quote ? $"Kullanıcı {NewUser} ve şifre {NewPassword} kabul edilmedi." : "API kullanıcı adı veya şifresi hatalı."), 401, null, null)),
-                Outcome.Timeout => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.TransientNetwork, "PTTAVM_TIMEOUT", (calls.Quote ? $"Zaman aşımı: {NewUser} / {NewPassword} isteği yanıtsız kaldı." : "Pazaryeri zamanında yanıt vermedi."), null, null, null)),
+                Outcome.Refuse => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.Authentication, "PTTAVM_CREDENTIALS_REJECTED", (calls.Quote ? $"Kullanıcı {NewUser} ve şifre {NewPassword} ({string.Join(" / ", Forms)}) kabul edilmedi." : "API kullanıcı adı veya şifresi hatalı."), 401, null, null)),
+                Outcome.Timeout => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.TransientNetwork, "PTTAVM_TIMEOUT", (calls.Quote ? $"Zaman aşımı: {NewUser} / {NewPassword} ({string.Join(" / ", Forms)}) isteği yanıtsız kaldı." : "Pazaryeri zamanında yanıt vermedi."), null, null, null)),
                 _ => AdapterResult<ConnectionIdentity>.Success(new(connection.PlatformCode, connection.Environment, connection.ExternalStoreId, connection.ApiVersion, "scope"))
             };
         }

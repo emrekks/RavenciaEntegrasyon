@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam;
 
 public sealed class TrendyolEFaturamAuthenticationHandler(AppDbContext db, IDataProtectionProvider dataProtection, IOptions<TrendyolEFaturamOptions> options)
 {
-    private readonly IDataProtector _protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector _protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<TrendyolEFaturamRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

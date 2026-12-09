@@ -15,7 +15,7 @@ public sealed class N11AuthenticationHandler(
     IDataProtectionProvider dataProtection,
     ILogger<N11AuthenticationHandler> logger)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<N11RequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

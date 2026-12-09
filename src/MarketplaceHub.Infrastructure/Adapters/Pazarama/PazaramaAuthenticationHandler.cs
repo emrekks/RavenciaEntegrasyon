@@ -16,7 +16,7 @@ public sealed class PazaramaAuthenticationHandler(
     IDataProtectionProvider dataProtection,
     ILogger<PazaramaAuthenticationHandler> logger)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<PazaramaRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

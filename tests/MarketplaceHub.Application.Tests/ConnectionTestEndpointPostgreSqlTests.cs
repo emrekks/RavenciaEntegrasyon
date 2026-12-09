@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -371,7 +372,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
             {
                 await using var apiDb = NewContext();
-                var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), null!, TimeProvider.System, new EphemeralDataProtectionProvider());
+                var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), null!, TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<ConnectionTestInlineRunner>.Instance);
                 await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "cut-short-test", CancellationToken.None));
 
                 await using var db = NewContext();
@@ -499,7 +500,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             var hanging = new HangingProcessor();
             using var shutdown = new CancellationTokenSource();
             await using var apiDb = NewContext();
-            var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), hanging, null!, TimeProvider.System, new EphemeralDataProtectionProvider());
+            var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), hanging, null!, TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<ConnectionTestInlineRunner>.Instance);
             var request = runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "crash-test", shutdown.Token);
             await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
 

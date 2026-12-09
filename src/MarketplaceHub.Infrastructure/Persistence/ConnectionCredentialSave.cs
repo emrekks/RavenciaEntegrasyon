@@ -57,11 +57,12 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
             var marketplace = ActiveIntegrationScope.IsMarketplace(before.PlatformCode);
             await using var jobScope = scopes.CreateAsyncScope();
             var runner = new ConnectionTestInlineRunner(jobScope.ServiceProvider.GetRequiredService<AppDbContext>(), jobScope.ServiceProvider.GetRequiredService<IJobLeaseService>(),
-                marketplaceProcessor, invoicingProcessor, jobScope.ServiceProvider.GetRequiredService<TimeProvider>(), jobScope.ServiceProvider.GetRequiredService<IDataProtectionProvider>());
+                marketplaceProcessor, invoicingProcessor, jobScope.ServiceProvider.GetRequiredService<TimeProvider>(), jobScope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(),
+                jobScope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConnectionTestInlineRunner>>());
             // The keys just typed (not saved yet) and the saved ones are masked in the error text the job keeps: a marketplace's
             // refusal can quote what it was sent. The answer to the caller below is the text as it came.
             check = await runner.RunAsync(tenantId, id, marketplace ? MarketplaceJobTypes.ForPlatform(before.PlatformCode, MarketplaceJobTypes.ConnectionTest) : InvoicingJobTypes.ConnectionTest,
-                marketplace, correlationId, InlineRunSecrets.Of(command), cancellationToken);
+                marketplace, correlationId, command, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

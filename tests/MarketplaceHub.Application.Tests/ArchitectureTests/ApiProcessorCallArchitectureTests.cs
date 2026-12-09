@@ -26,6 +26,38 @@ public sealed partial class ApiProcessorCallArchitectureTests(Xunit.Abstractions
         ArchitectureSource.AssertNotGrown(ArchitectureSource.Compare(Uses(ArchitectureSource.Files("src/MarketplaceHub.Api")), new Dictionary<string, int>()), nameof(ApiProcessorCallArchitectureTests),
             "an API endpoint runs work through an inline runner (a job leased to the request), never a job processor (ARC-007).", output);
 
+    [GeneratedRegex(@"\b(IMarketplaceJobProcessor|IInvoicingJobProcessor)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex ProcessorInterface();
+
+    // The files of the whole source that name a job processor's interface, with how often (code only), 10 Dec 2026: the two contracts, the
+    // processors themselves and their registration, the runners that run one inside a request (InlineJobRunner's callers; the invoice
+    // runner has its own leasing; the credential save hands the processors on to the connection test runner), and the worker, which
+    // is the real caller of every queued job. A new file that takes or calls a processor is a new way to run work with no job record
+    // (or beside the queue's lease): it fails here, and the way out is an inline runner, not a longer list.
+    private static readonly Dictionary<string, int> AllowedInterfaceUses = new(StringComparer.Ordinal)
+    {
+        ["src/MarketplaceHub.Application/InvoicingContracts.cs"] = 1,
+        ["src/MarketplaceHub.Application/MarketplaceContracts.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/DependencyInjection.cs"] = 2,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialSave.cs"] = 2,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionTestInlineRunner.cs"] = 2,
+        ["src/MarketplaceHub.Infrastructure/Persistence/InstantOrderReadRunner.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceInlineRunner.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceJobProcessor.cs"] = 1,
+        ["src/MarketplaceHub.Worker/Worker.cs"] = 2
+    };
+
+    [Fact]
+    public void Only_the_listed_files_name_a_job_processor_interface()
+    {
+        var found = ArchitectureSource.Files("src")
+            .Select(x => (x.File, Count: ProcessorInterface().Matches(PlainString().Replace(x.Code, "\"\"")).Count)).Where(x => x.Count > 0)
+            .ToDictionary(x => x.File, x => x.Count, StringComparer.Ordinal);
+        ArchitectureSource.AssertNotGrown(ArchitectureSource.Compare(found, AllowedInterfaceUses), nameof(ApiProcessorCallArchitectureTests),
+            "a job processor is run by the worker and by the inline runners only (ARC-007 F4); add a runner, not a caller.", output);
+    }
+
     [Fact]
     public void The_scan_counts_code_and_not_comments_or_text()
     {

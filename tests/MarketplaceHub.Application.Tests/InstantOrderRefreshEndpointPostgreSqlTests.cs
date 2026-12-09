@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -447,7 +448,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             var hanging = new HangingProcessor();
             using var shutdown = new CancellationTokenSource();
             await using var apiDb = NewContext();
-            var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), hanging, TimeProvider.System, new EphemeralDataProtectionProvider());
+            var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), hanging, TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<InstantOrderReadRunner>.Instance);
             var jobType = MarketplaceJobTypes.ForPlatform("PAZARAMA", MarketplaceJobTypes.OrderSync);
             var payload = JsonSerializer.Serialize(new { connectionId = seed.ConnectionId, externalOrderId = seed.OrderNumber, full = false });
             var request = runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, payload, "crash-read", shutdown.Token);
@@ -501,7 +502,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
             {
                 await using var apiDb = NewContext();
-                var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), TimeProvider.System, new EphemeralDataProtectionProvider());
+                var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<InstantOrderReadRunner>.Instance);
                 await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, "{}", "cut-short-read", CancellationToken.None));
                 await using var db = NewContext();
                 var job = await db.IntegrationJobs.AsNoTracking().OrderByDescending(x => x.CreatedAt).FirstAsync(x => x.ConnectionId == seed.ConnectionId);

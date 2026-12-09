@@ -181,7 +181,11 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
             var services = new ServiceCollection();
             services.AddSingleton(fixture.TimeProvider);
             services.AddSingleton<IDataProtectionProvider>(dataProtection);
+            services.AddLogging();
+            services.AddLogging();
             services.AddSingleton<IDataProtectionProvider>(dataProtection);
+            services.AddLogging();
+            services.AddLogging();
             services.AddScoped(_ => fixture.CreateContext());
             services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
             await using var provider = services.BuildServiceProvider();
@@ -287,6 +291,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         var services = new ServiceCollection();
         services.AddSingleton(fixture.TimeProvider);
         services.AddSingleton<IDataProtectionProvider>(dataProtection);
+        services.AddLogging();
         services.AddScoped(_ => fixture.CreateContext());
         services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
         await using var provider = services.BuildServiceProvider();

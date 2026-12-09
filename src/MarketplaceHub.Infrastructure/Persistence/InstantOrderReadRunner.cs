@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -15,7 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // click runs, the store's scheduled order reads wait their turn instead of meeting the processor's lock. No job id goes to the
 // processor on purpose: the answer of a busy store stays the one this call always gave (TARGETED_ORDER_SYNC_BUSY). The owner's own
 // failed read is no problem record (OpenJobFailures leaves it out), as it never was.
-public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor processor, TimeProvider timeProvider, IDataProtectionProvider protection) : IInstantOrderReadRunner
+public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor processor, TimeProvider timeProvider, IDataProtectionProvider protection, ILogger<InstantOrderReadRunner> logger) : IInstantOrderReadRunner
 {
     // The dedup key's prefix of these jobs (InlineJobKeys: the health readers leave jobs with it out).
     internal const string KeyPrefix = InlineJobKeys.InstantOrderRead;
@@ -29,5 +30,5 @@ public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService lea
             leased => processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken),
             cancellationToken,
             // The keys saved for the store are masked in the error text the job keeps (InlineRunSecrets).
-            await InlineRunSecrets.SavedAsync(db, protection, tenantId, connectionId, cancellationToken));
+            await InlineRunSecrets.ForRunAsync(db, protection, logger, tenantId, connectionId, null, cancellationToken));
 }

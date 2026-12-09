@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -14,17 +15,18 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // always gave. The owner's own failed test is no problem record (OpenJobFailures leaves it out). The keys saved for the connection
 // (and, for the credential save, the ones just typed) are masked in the error text the job keeps (InlineRunSecrets).
 public sealed class ConnectionTestInlineRunner(
-    AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor, TimeProvider timeProvider, IDataProtectionProvider protection) : IConnectionTestInlineRunner
+    AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor,
+    TimeProvider timeProvider, IDataProtectionProvider protection, ILogger<ConnectionTestInlineRunner> logger) : IConnectionTestInlineRunner
 {
     internal const int MaximumAttempts = InlineJobRunner.MaximumAttempts;
 
     public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(tenantId, connectionId, jobType, marketplace, correlationId, null, cancellationToken);
 
-    // typedSecrets: keys not saved yet that the test is run with (the credential form's), masked beside the saved ones.
-    internal async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, IReadOnlyCollection<string>? typedSecrets, CancellationToken cancellationToken)
+    // typed: the credential form whose keys the test is run with (not saved yet), masked beside the saved ones.
+    internal async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CredentialCommand? typed, CancellationToken cancellationToken)
     {
-        var secrets = InlineRunSecrets.Join(await InlineRunSecrets.SavedAsync(db, protection, tenantId, connectionId, cancellationToken), typedSecrets);
+        var secrets = await InlineRunSecrets.ForRunAsync(db, protection, logger, tenantId, connectionId, typed, cancellationToken);
         return await new InlineJobRunner(db, leases, timeProvider).RunAsync(
             new IntegrationJobRequest(tenantId, connectionId, jobType, "{}", $"{InlineJobKeys.ConnectionTest}{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
             {
