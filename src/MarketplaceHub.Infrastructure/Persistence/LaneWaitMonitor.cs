@@ -165,14 +165,27 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
 
     // Queued jobs a slot could take now (not waiting for a busy lock group, a quota backoff or the tenant's Paneli Tamamen
     // Sıfırla), with the moment the oldest of each group became runnable. Same rules as the lease (JobLeaseService).
+    // The steps that do not depend on the waiting job (busy, parked, panel_resets) are MATERIALIZED, as in QueueHealthService:
+    // with stale statistics PostgreSQL inlined busy into the per-row NOT EXISTS and scanned integration.jobs once per waiting
+    // job, probed it for the open resets once per job and unnested the parked jobs' lock groups once per job. Each is now read
+    // once and the per-row checks look at those few rows; the rows returned are the same.
     private Task<List<WaitingRow>> WaitingAsync(Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken, Guid[] parkedJobIds) =>
         db.Database.SqlQuery<WaitingRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
-                WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL)
+                WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL),
+            parked AS MATERIALIZED (
+                SELECT parked."Id", parked."ConnectionId", coalesce(parked."LockGroup", parked_group.lock_group) AS lock_group
+                FROM integration.jobs parked
+                LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group) ON parked_group.job_type = parked."JobType"
+                WHERE parked."Id" = ANY({parkedJobIds}::uuid[])),
+            panel_resets AS MATERIALIZED (
+                SELECT panel_reset."TenantId", panel_reset."Id", panel_reset."CreatedAt"
+                FROM integration.jobs panel_reset
+                WHERE panel_reset."JobType" = {PanelJobTypes.FactoryReset} AND panel_reset."Status" IN ('PENDING', 'LEASED', 'RETRY_SCHEDULED'))
             SELECT job."TenantId" AS "TenantId", job."JobType" AS "JobType", job."Priority" AS "Priority", job."ConnectionId" AS "ConnectionId",
                    min(greatest(job."AvailableAt", job."CreatedAt")) AS "RunnableSince"
             FROM integration.jobs job
@@ -184,16 +197,11 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
               AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff
                   WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > {now})
               AND NOT EXISTS (
-                  SELECT 1 FROM integration.jobs parked
-                  LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group) ON parked_group.job_type = parked."JobType"
-                  WHERE parked."Id" = ANY({parkedJobIds}::uuid[])
-                    AND (parked."Id" = job."Id" OR (parked."ConnectionId" = job."ConnectionId"
-                      AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(job."LockGroup", job_group.lock_group))))
+                  SELECT 1 FROM parked
+                  WHERE parked."Id" = job."Id" OR (parked."ConnectionId" = job."ConnectionId" AND parked.lock_group = coalesce(job."LockGroup", job_group.lock_group)))
               AND NOT EXISTS (
-                  SELECT 1 FROM integration.jobs panel_reset
+                  SELECT 1 FROM panel_resets panel_reset
                   WHERE panel_reset."TenantId" = job."TenantId"
-                    AND panel_reset."JobType" = {PanelJobTypes.FactoryReset}
-                    AND panel_reset."Status" IN ('PENDING', 'LEASED', 'RETRY_SCHEDULED')
                     AND panel_reset."Id" <> job."Id"
                     AND (job."JobType" <> {PanelJobTypes.FactoryReset}
                       OR (panel_reset."CreatedAt", panel_reset."Id") < (job."CreatedAt", job."Id")))
