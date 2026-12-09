@@ -79,7 +79,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogIm
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|13
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportMapping.cs|7
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportOptions.cs|6
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|19
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportVariants.cs|15
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs|1
@@ -125,7 +125,5 @@ long-lines|src/MarketplaceHub.Infrastructure/SizeCharts/SizeChartService.cs|1
 long-lines|src/MarketplaceHub.Worker/Worker.cs|10
 method|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|UpdateProductAsync|535
 method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
-method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|SyncProductsCore|713
-method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|UpsertCatalogProduct|464
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|SyncPriceInventoryOnce|440
 method|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|ApplyAsync|594

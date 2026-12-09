@@ -62,21 +62,6 @@ internal static class MarketplaceModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ResourceType }).IsUnique();
             entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
-        builder.Entity<ReconciliationRun>(entity =>
-        {
-            entity.ToTable("reconciliation_runs", "integration"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.Scope).HasMaxLength(96); entity.Property(x => x.Status).HasMaxLength(24); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.StartedAt });
-            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-        });
-        builder.Entity<ReconciliationDifference>(entity =>
-        {
-            entity.ToTable("reconciliation_differences", "integration"); entity.HasKey(x => x.Id);
-            entity.Property(x => x.EntityType).HasMaxLength(64); entity.Property(x => x.EntityKey).HasMaxLength(256);
-            entity.Property(x => x.FieldName).HasMaxLength(96); entity.Property(x => x.LocalValueHash).HasMaxLength(128);
-            entity.Property(x => x.RemoteValueHash).HasMaxLength(128); entity.Property(x => x.Resolution).HasMaxLength(32);
-            entity.HasIndex(x => new { x.TenantId, x.RunId, x.EntityType, x.EntityKey, x.FieldName }).IsUnique();
-            entity.HasOne<ReconciliationRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-        });
     }
 
     private static void ConfigureOrders(ModelBuilder builder)

@@ -40,8 +40,4 @@ public static class ConnectionDataInventory
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
         "sales.cargo_provider_mappings",
     ];
-
-    // ARC-016 (audit 6 Dec 2026): tables nothing writes or reads any more (always empty on live); the next release drops
-    // them. A reset no longer touches them, so the drop never meets a reset of this release.
-    public static readonly IReadOnlyList<string> Unused = ["integration.reconciliation_runs"];
 }

@@ -77,6 +77,13 @@ UTC, ISO with Z.
 - Fulfillment: CANCELLED → CANCELLED; OPEN/PENDING/IN_PROGRESS → PROCESSING; SUCCESS/FULFILLED → SHIPPED;
   ERROR/FAILURE → FULFILLMENT_FAILED; a DELIVERED event → DELIVERED.
 - Refund from `displayFinancialStatus`: REFUNDED, PARTIALLY_REFUNDED, NOT_REFUNDED.
+- Status set by hand in the panel (`ShopifyManualStatusPolicy`, history rows `MANUAL_SHOPIFY_STATUS:*`): the row records
+  the marketplace status the order had then. The panel status holds while that marketplace status stays the same (a note
+  or tag change does not revert it) or while the marketplace has not changed the order since. When the marketplace
+  changes the order but not that status, a new history row repeats the manual status at the marketplace's time (the
+  Manual lists read "not older than the last marketplace change"); `order_status_history` is append-only, so the manual
+  row is never moved (moving it was refused at save and dropped the whole order page; fixed 9 Dec 2026). A different
+  marketplace status ends it and the order follows the marketplace again.
 
 ## Quirks
 - One product per model family, every colour and size a variant: Yayınla sends the family's `productSet` again and a new
