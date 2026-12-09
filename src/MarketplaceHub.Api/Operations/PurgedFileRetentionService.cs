@@ -24,14 +24,19 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
             do
             {
                 var orphans = await StepAsync("orphan files", (services, now) => FileAssetReferences.MarkOrphansAsync(services.GetRequiredService<AppDbContext>(), now, stoppingToken), stoppingToken);
-                var purged = await StepAsync("purged files", (services, now) => PurgedFileRetention.SweepAsync(services.GetRequiredService<AppDbContext>(), services.GetRequiredService<IPrivateFileStorage>(), now, stoppingToken, services.GetService<ProductMediaRenditions>()), stoppingToken);
+                var purged = await StepAsync("purged files",
+                    (services, now) =>
+                        PurgedFileRetention.SweepAsync(services.GetRequiredService<AppDbContext>(),
+                            services.GetRequiredService<IPrivateFileStorage>(), now, stoppingToken, services.GetService<ProductMediaRenditions>()),
+                    stoppingToken);
                 var keys = await StepAsync("replaced keys", (services, _) => ConnectionLeftovers.RemoveRevokedCredentialsAsync(services.GetRequiredService<AppDbContext>(), stoppingToken), stoppingToken);
                 var connections = await StepAsync("deleted connections", (services, now) => ConnectionLeftovers.SweepDeletedConnectionsAsync(services.GetRequiredService<AppDbContext>(), now, stoppingToken), stoppingToken);
                 var staged = await StepAsync("uncommitted files", (services, now) => SweepStagedAsync(services, now, stoppingToken), stoppingToken);
                 // The picture archive's copies of pictures whose rows the purge above (or a reset) removed, whether the archive
                 // is switched on or not (ProductMediaArchiveService.RemoveOrphansAsync).
                 var archived = await StepAsync("archived pictures of removed rows", (services, _) => RemoveArchiveOrphansAsync(services, stoppingToken), stoppingToken);
-                logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed, {Archived} archived pictures of removed rows deleted.", orphans, purged, staged, keys, connections, archived);
+                logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed, {Archived} archived pictures of removed rows deleted.",
+                    orphans, purged, staged, keys, connections, archived);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

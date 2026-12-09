@@ -44,7 +44,19 @@ public static partial class MarketplaceEndpoints
             buffer.Position = 0;
             // The file gets its final name only after its row is saved (disposing it uncommitted removes it).
             await using var staged = await storage.StageAsync(tenant.TenantId, $"{id:N}{extension}", mimeType, buffer, maximumBytes, http.RequestAborted);
-            asset = new FileAsset { Id = id, TenantId = tenant.TenantId, Classification = "RETURN_EVIDENCE", RelativePath = staged.RelativePath, OriginalNameSafe = Path.GetFileName(file.FileName), MimeType = mimeType, SizeBytes = bytes.LongLength, Sha256 = hash, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() };
+            asset = new FileAsset
+            {
+                Id = id,
+                TenantId = tenant.TenantId,
+                Classification = "RETURN_EVIDENCE",
+                RelativePath = staged.RelativePath,
+                OriginalNameSafe = Path.GetFileName(file.FileName),
+                MimeType = mimeType,
+                SizeBytes = bytes.LongLength,
+                Sha256 = hash,
+                Status = "ACTIVE",
+                CreatedAt = timeProvider.GetUtcNow()
+            };
             db.FileAssets.Add(asset);
             await db.SaveChangesAsync(http.RequestAborted);
             staged.Commit();

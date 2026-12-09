@@ -159,7 +159,8 @@ public static class ReturnClaimStateMachine
         {
             // A marketplace can accept and refund in one step (Hepsiburada lists the claim straight under Refunded),
             // so an open claim may close as Completed without passing through Approved.
-            [ReturnClaimStatus.Requested] = [ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Cancelled, ReturnClaimStatus.Completed],
+            [ReturnClaimStatus.Requested] = [ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired,
+                ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Cancelled, ReturnClaimStatus.Completed],
             [ReturnClaimStatus.AwaitingShipment] = [ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Cancelled, ReturnClaimStatus.Completed],
             [ReturnClaimStatus.InTransit] = [ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Disputed, ReturnClaimStatus.Completed],
             [ReturnClaimStatus.ActionRequired] = [ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed, ReturnClaimStatus.Completed],
@@ -167,7 +168,9 @@ public static class ReturnClaimStateMachine
             [ReturnClaimStatus.Rejected] = [ReturnClaimStatus.Disputed, ReturnClaimStatus.Completed],
             [ReturnClaimStatus.Disputed] = [ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Completed],
             // An unknown status settles to whatever the next read knows.
-            [ReturnClaimStatus.Unknown] = [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed, ReturnClaimStatus.Completed, ReturnClaimStatus.Cancelled]
+            [ReturnClaimStatus.Unknown] = [ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit,
+                ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed,
+                ReturnClaimStatus.Completed, ReturnClaimStatus.Cancelled]
         };
 
     // An open claim the marketplace now reports with an unknown word becomes Unknown, so its buttons go away. A decided
