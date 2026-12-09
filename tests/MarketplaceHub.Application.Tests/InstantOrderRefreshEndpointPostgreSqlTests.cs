@@ -146,7 +146,8 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
     {
         await using var db = NewContext();
         var orderIds = await db.Orders.AsNoTracking().Where(x => x.ConnectionId == connectionId).Select(x => x.Id).ToListAsync();
-        var cursors = await db.SyncCursors.AsNoTracking().Where(x => x.ConnectionId == connectionId).OrderBy(x => x.ResourceType).Select(x => x.ResourceType).ToListAsync();
+        // Sorted here, ordinally: the database's own ordering of "_" against letters depends on its collation.
+        var cursors = (await db.SyncCursors.AsNoTracking().Where(x => x.ConnectionId == connectionId).Select(x => x.ResourceType).ToListAsync()).Order(StringComparer.Ordinal).ToList();
         return new(orderIds.Count,
             await db.OrderLines.CountAsync(x => orderIds.Contains(x.OrderId)),
             await db.ShipmentPackages.CountAsync(x => x.ConnectionId == connectionId),
