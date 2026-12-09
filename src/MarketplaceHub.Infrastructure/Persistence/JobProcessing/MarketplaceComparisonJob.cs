@@ -30,7 +30,7 @@ internal sealed class MarketplaceComparisonJob(
 
     internal sealed record Payload(Guid RunId);
 
-    private sealed record LinkCodes(Guid VariantId, string ExternalId, string? ExternalSku, string? ExternalBarcode, bool? FulfilledByMarketplace, string? HealthStatus);
+    internal sealed record LinkCodes(Guid VariantId, string ExternalId, string? ExternalSku, string? ExternalBarcode, bool? FulfilledByMarketplace, string? HealthStatus);
 
     internal async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string payloadJson, Guid? jobId, string correlationId, CancellationToken cancellationToken)
     {
@@ -231,7 +231,7 @@ internal sealed class MarketplaceComparisonJob(
         {
             if (listedByValues.Contains(product)) continue;
             var notLive = product.IsPendingApproval;
-            var (variantId, note, related) = Match(variant, product, links, pttModels);
+            var (variantId, note, related) = Match(connection.PlatformCode, variant, product, links, pttModels);
             // A listing the panel does not know that is not on sale is not a result of its own.
             if (variantId is not { } id) { if (scope is null && !notLive) db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
             var link = links.FirstOrDefault(item => item.VariantId == id);
@@ -591,15 +591,24 @@ internal sealed class MarketplaceComparisonJob(
     // The matching key of a code: trimmed and upper-cased (SQL upper() and ToUpperInvariant agree on codes).
     private static string? Key(string? code) => string.IsNullOrWhiteSpace(code) ? null : Short(code.Trim(), 256).ToUpperInvariant();
 
+    // The key of a code that names a listing: none for a listing placeholder.
+    private static string? Code(string? code) => MarketplaceVariantLinkHealth.IsListingPlaceholder(code) ? null : Key(code);
+
     // The panel variant of one listing variant: the link whose id is the listing's own id, else the one variant whose link
     // carries any of the listing's codes; more than one is ambiguous (never guessed).
-    private static (Guid? VariantId, string? Note, IReadOnlyCollection<Guid>? Related) Match(RemoteCatalogVariant variant, RemoteCatalogProduct product, IReadOnlyList<LinkCodes> links, IReadOnlyDictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>> pttModels)
+    internal static (Guid? VariantId, string? Note, IReadOnlyCollection<Guid>? Related) Match(string platformCode, RemoteCatalogVariant variant, RemoteCatalogProduct product, IReadOnlyList<LinkCodes> links, IReadOnlyDictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>> pttModels)
     {
         var id = Key(variant.ExternalVariantId);
-        var byId = links.Where(link => Key(link.ExternalId) == id).Select(link => link.VariantId).Distinct().ToList();
+        // Trendyol's listing is its barcode (the price/stock send addresses it); its variantId can name more than one barcode
+        // (live 9 Dec 2026: 18 variantIds with 2-53 barcodes each, all but the linked one unknown to the panel). A link
+        // holding another barcode is another listing's: matching it by the shared variantId showed each copy as "İkinci İlan".
+        var barcode = platformCode == "TRENDYOL" ? Code(variant.Barcode) : null;
+        bool OtherListing(LinkCodes link) => barcode is not null && Code(link.ExternalBarcode) is { } linked && linked != barcode;
+        var own = links.Where(link => !OtherListing(link)).ToList();
+        var byId = own.Where(link => Key(link.ExternalId) == id).Select(link => link.VariantId).Distinct().ToList();
         if (byId.Count == 1) return (byId[0], null, null);
         var codes = Codes(variant).ToHashSet(StringComparer.Ordinal);
-        var candidates = links
+        var candidates = own
             .Where(link => new[] { link.ExternalId, link.ExternalSku, link.ExternalBarcode }.Any(code => Key(code) is { } key && codes.Contains(key)))
             .Select(link => link.VariantId).Distinct().ToList();
         if (candidates.Count == 1) return (candidates[0], null, null);

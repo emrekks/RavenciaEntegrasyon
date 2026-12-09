@@ -555,6 +555,42 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
     }
 
     [PostgreSqlFact]
+    public async Task A_trendyol_variant_id_listed_under_other_barcodes_shows_them_unmatched_never_as_second_listings()
+    {
+        // Live 9 Dec 2026: Trendyol variantId 1013134938 carries the panel's barcode and two others the panel does not know
+        // (one on sale with stock 1, one archived). The link holds the variantId as its id and the barcode the send addresses.
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Higher.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "1013134938"));
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            RemoteCoded("1013134938", "0101010101421", "0101010101421", 1m),
+            RemoteCoded("1013134938", "TYBU1UAP2DEKDB6M94", "TYBU1UAP2DEKDB6M94", 0m, archived: true),
+            RemoteCoded("1013134938", "SC-HIGHER", seed.Higher.Barcode, 2m),
+            // The same barcode read twice (archived) is a real second listing, as before.
+            RemoteCoded("1013134938", "SC-HIGHER", seed.Higher.Barcode, 0m, archived: true),
+            Remote(seed.Safety.Barcode!, 4m), Remote(seed.Lower.Barcode!, 3m), Remote(seed.NoStock.Barcode!, null), Remote(seed.Missing.Barcode!, 2m)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        // The panel's barcode is the compared listing: panel 0, Trendyol 2.
+        var compared = rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome != MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, "2", "1013134938"), (compared.Outcome, compared.MarketplaceValue, compared.ExternalCode));
+        var second = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((seed.Higher.Id, "0"), (second.VariantId!.Value, second.MarketplaceValue));
+        // The other barcodes are listings of their own the panel does not know; the one with stock is flagged on sale.
+        var unmatched = rows.Where(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched).OrderBy(x => x.Barcode).ToList();
+        Assert.Equal(["0101010101421", "TYBU1UAP2DEKDB6M94"], unmatched.Select(x => x.Barcode!).ToArray());
+        Assert.All(unmatched, row => Assert.Equal((MarketplaceComparisonNotes.NoLink, (Guid?)null, "1013134938"), (row.Note, row.VariantId, row.ExternalCode)));
+        Assert.Equal((MarketplaceComparisonDirections.MarketplaceOnSale, (string?)null), (unmatched[0].Direction, unmatched[1].Direction));
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((1, 2, (int?)0), (comparison.SecondListing, comparison.Unmatched, comparison.Missing));
+    }
+
+    [PostgreSqlFact]
     public async Task Chosen_models_compare_the_chosen_fields_one_row_per_variant_naming_what_differs()
     {
         var seed = await Seed();
