@@ -14,6 +14,7 @@ definition="$(sed -n '/^is_live() {/,/^}/p' "$repository_root/.claude/skills/shi
 [[ -n "$definition" ]] || { echo "is_live not found in ship.sh" >&2; exit 1; }
 eval "$definition"
 # The commit and the web-only check: this test has no repository history, so a release of another sha is never web-only.
+# shellcheck disable=SC2034 # read by the is_live definition eval'd above
 full="aaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 # shellcheck disable=SC2317,SC2329 # called by is_live
 web_only_change() { return 1; }
