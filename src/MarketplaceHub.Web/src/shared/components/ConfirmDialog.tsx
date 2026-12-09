@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Modal } from './DesignSystem'
+import './prompt-dialog.css'
 
 // The panel's own confirmation and short-answer windows, in place of the browser's confirm() and prompt(): they follow
 // the theme, trap focus, close on Escape and can say plainly what will happen. They open on the page body: asked from
