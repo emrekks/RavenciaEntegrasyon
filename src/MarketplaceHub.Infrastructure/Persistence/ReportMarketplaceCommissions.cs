@@ -35,9 +35,10 @@ internal static class ReportMarketplaceCommissions
     internal sealed record Order(Guid Id, Guid ConnectionId, string PlatformCode, string OrderNumber, int ActiveLines, IReadOnlyCollection<string> Packages);
 
     // A finance record as the reports read it. PackageNumber: Hepsiburada's packageNumber (ShipmentPackageId).
-    // CommissionRate: n11's settlement rate (N11SettlementSyncJobHandler.Commission).
+    // CommissionRate: n11's settlement rate (N11SettlementSyncJobHandler.Commission); N11RawJson: an n11 settlement line
+    // as read, which alone carries its seller discount (N11SettlementSyncJobHandler.SellerDiscount).
     internal sealed record Record(Guid ConnectionId, string Source, string ExternalId, string? TransactionType, string Category, string? OrderNumber, string? PackageNumber,
-        decimal Debt, decimal Credit, decimal? CommissionAmount, decimal? CommissionRate = null);
+        decimal Debt, decimal Credit, decimal? CommissionAmount, decimal? CommissionRate = null, string? N11RawJson = null);
 
     public static Dictionary<Guid, decimal> ByOrder(IReadOnlyList<Order> orders, IReadOnlyList<Record> records)
     {
@@ -76,9 +77,11 @@ internal static class ReportMarketplaceCommissions
 
     // n11: each order item's settlement line carries its commission rate (n11's "commission" is a per-cent rate; a fee
     // it leaves out is read as 0, N11SettlementMapper); the commission is the line's paid amount at that rate, charged
-    // on a sale line and given back on a return line (N11SettlementSyncJobHandler.Commission). Real only when n11
-    // settled at least as many items as the order has lines (an order whose items settle on different days is not cut
-    // short) and when some line names a rate: all 0 is n11 leaving it out.
+    // on a sale line and given back on a return line (N11SettlementSyncJobHandler.Commission), on the paid amount less
+    // the seller's discount read from the stored line, so rows stored before 9 Dec 2026 count right too. Real only when
+    // n11 settled at least as many items as the order has lines (an order whose items settle on different days is not
+    // cut short), when some line names a rate (all 0 is n11 leaving it out) and when no line naming a rate has an
+    // unknown commission (its seller discount unreadable).
     private static decimal? N11(IReadOnlyList<Record> own, int activeLines)
     {
         var lines = own.Where(record => record.Source == N11SettlementSyncJobHandler.Source).ToList();
@@ -87,7 +90,11 @@ internal static class ReportMarketplaceCommissions
         var items = lines.Where(record => record.Category != Domain.MarketplaceFinanceCategories.Return)
             .Select(record => ItemId(record.ExternalId)).Distinct(StringComparer.Ordinal).Count();
         if (items < activeLines) return null;
-        return lines.Sum(record => N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category) ?? 0m);
+        var commissions = lines.Where(record => (Rate(record) ?? 0m) != 0m)
+            .Select(record => N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category,
+                N11SettlementSyncJobHandler.SellerDiscount(record.N11RawJson)))
+            .ToList();
+        return commissions.Any(commission => commission is null) ? null : commissions.Sum(commission => commission!.Value);
     }
 
     // Hepsiburada: the commission records of the order, net (an expense is debt, an income credit). Real only with a

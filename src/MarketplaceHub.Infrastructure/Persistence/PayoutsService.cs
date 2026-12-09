@@ -258,7 +258,8 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
                 Country = x.Country,
                 Affiliate = x.Affiliate,
                 Currency = x.Currency,
-                PazaramaRawJson = x.Source == PazaramaFinanceSyncJobHandler.Source ? x.RawJson : null
+                PazaramaRawJson = x.Source == PazaramaFinanceSyncJobHandler.Source ? x.RawJson : null,
+                N11RawJson = x.Source == N11SettlementSyncJobHandler.Source ? x.RawJson : null
             });
 
     private async Task<(Dictionary<Guid, PayoutStore> Stores, DateOnly Today)> ScopeAsync(Guid tenantId, PayoutQuery query, CancellationToken cancellationToken)
@@ -330,6 +331,8 @@ internal sealed record PayoutRow
     // (PayoutBuilder.WithPazaramaCargoDebts) with the state of the payout day it stands on.
     public string? PazaramaRawJson { get; init; }
     public bool PazaramaCargoDebt { get; init; }
+    // An n11 settlement line as read: its seller discount is only there (N11SettlementSyncJobHandler.SellerDiscount).
+    public string? N11RawJson { get; init; }
     public string? StatusOverride { get; init; }
 }
 
@@ -644,9 +647,11 @@ internal static class PayoutBuilder
             : Day(due);
 
     // The record's commission in lira. n11 sends a rate, not an amount: its line's commission is worked out from it
-    // (N11SettlementSyncJobHandler.Commission; a row stored before 5 Nov 2026 holds the rate in CommissionAmount).
+    // (N11SettlementSyncJobHandler.Commission; a row stored before 5 Nov 2026 holds the rate in CommissionAmount), on the
+    // paid amount less the seller's discount read from the line itself, so a row stored before 9 Dec 2026 is right too.
     internal static decimal? Commission(PayoutRow row) => row.Source == N11SettlementSyncJobHandler.Source
-        ? N11SettlementSyncJobHandler.Commission(row.CommissionRate, row.CommissionRate is null ? row.CommissionAmount : null, row.Credit, row.Category)
+        ? N11SettlementSyncJobHandler.Commission(row.CommissionRate, row.CommissionRate is null ? row.CommissionAmount : null, row.Credit, row.Category,
+            N11SettlementSyncJobHandler.SellerDiscount(row.N11RawJson))
         : row.CommissionAmount;
 
     // Whether a record still waits for its payout: not paid, whatever its due day (Avrupa is paid about monthly, so a

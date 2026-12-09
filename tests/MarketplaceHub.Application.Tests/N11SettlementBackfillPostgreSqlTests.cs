@@ -148,6 +148,59 @@ public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // 9 Dec 2026: n11 charges its commission on the paid amount less the seller's discount. A new line is stored so, and a
+    // line stored before with the old amount (same line, same status) is written again when its day is read again.
+    [PostgreSqlFact]
+    public async Task A_discounted_n11_line_stores_its_commission_on_the_discounted_amount_and_an_old_one_is_rewritten()
+    {
+        var (tenant, connection) = await SeedAsync();
+        try
+        {
+            var port = new Port();
+            var (fresh, stale) = (new DateOnly(2026, 11, 10), new DateOnly(2026, 11, 12));
+            port.Days[fresh] = "479000010";
+            port.Days[stale] = "479000011";
+            port.Discounted.Add(fresh);
+            port.Discounted.Add(stale);
+            await using (var db = fixture.CreateContext())
+            {
+                db.MarketplaceFinanceTransactions.Add(new MarketplaceFinanceTransaction
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    ConnectionId = connection.Id,
+                    PlatformCode = "N11",
+                    Source = N11SettlementSyncJobHandler.Source,
+                    ExternalId = "479000011:20261112",
+                    RequestedType = N11SettlementSyncJobHandler.RequestedType,
+                    Category = MarketplaceFinanceCategories.Sale,
+                    TransactionType = "Success",
+                    TransactionDate = Now,
+                    Credit = 899m,
+                    Debt = 285.76m,
+                    CommissionRate = 20.34m,
+                    CommissionAmount = 182.86m,
+                    RawJson = Port.DiscountedRaw("479000011"),
+                    FirstSeenAt = Now,
+                    UpdatedAt = Now
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var outcome = await RunAsync(tenant.Id, connection.Id, port);
+            Assert.True(outcome.Result.Succeeded || outcome.Result.Continues, outcome.Result.ErrorSummary);
+            await using var read = fixture.CreateContext();
+            var stored = await read.MarketplaceFinanceTransactions.Where(x => x.TenantId == tenant.Id && x.ExternalId.StartsWith("47900001"))
+                .ToDictionaryAsync(x => x.ExternalId, x => x.CommissionAmount);
+            Assert.Equal(162.52m, stored["479000010:20261110"]);
+            Assert.Equal(162.52m, stored["479000011:20261112"]);
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     private async Task<(Tenant Tenant, PlatformConnection Connection)> SeedAsync()
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"n11bf-{Guid.NewGuid():N}"[..20], DisplayName = "n11", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Now, UpdatedAt = Now, Version = 1 };
@@ -201,6 +254,11 @@ public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolati
         // Every page says more pages follow (the day list, or a day's lines).
         public bool EndlessList { get; set; }
         public bool EndlessItems { get; set; }
+        // Days whose line has the live shape of a discounted sale: 899 paid, 100 seller discount, rate 20.34.
+        public HashSet<DateOnly> Discounted { get; } = [];
+
+        public static string DiscountedRaw(string id) =>
+            $"{{\"commission\":\"20.34\",\"deductionAmount\":\"285.76\",\"orderItemId\":\"{id}\",\"paymentAmount\":\"899\",\"sellerCouponDiscount\":\"0\",\"sellerDiscount\":\"100\",\"settlementAmount\":\"613.24\"}}";
 
         public Task<AdapterResult<RemoteSettlementDayPage>> GetSettlementDaysAsync(AdapterContext context, DateOnly start, DateOnly end, int page, CancellationToken cancellationToken)
         {
@@ -213,9 +271,9 @@ public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolati
 
         public Task<AdapterResult<RemoteSettlementItemPage>> GetSettlementItemsAsync(AdapterContext context, DateOnly day, int page, CancellationToken cancellationToken)
         {
-            List<RemoteSettlementItem> items = Days.TryGetValue(day, out var id)
-                ? [new(id, $"o{id}", 20.34m, 0m, 0m, 0m, 0m, 200m, 799m, 599m, null, day, day.AddDays(7), day.AddDays(7), $"{{\"orderItemId\":\"{id}\"}}")]
-                : [];
+            List<RemoteSettlementItem> items = !Days.TryGetValue(day, out var id) ? []
+                : Discounted.Contains(day) ? [new(id, $"o{id}", 20.34m, 6.39m, 9.59m, 0m, 100m, 285.76m, 899m, 613.24m, null, day, day.AddDays(7), day.AddDays(7), DiscountedRaw(id))]
+                : [new(id, $"o{id}", 20.34m, 0m, 0m, 0m, 0m, 200m, 799m, 599m, null, day, day.AddDays(7), day.AddDays(7), $"{{\"orderItemId\":\"{id}\"}}")];
             return Task.FromResult(AdapterResult<RemoteSettlementItemPage>.Success(new(items, page, EndlessItems ? int.MaxValue : 1, "Success")));
         }
     }
