@@ -13,7 +13,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // runs the test again. No job id goes to the processor on purpose: the answer of a busy connection stays the one this call
 // always gave. The owner's own failed test is no problem record (OpenJobFailures leaves it out). The keys saved for the connection
 // (and, for the credential save, the ones just typed) are masked in the error text the job keeps (InlineRunSecrets).
-public sealed class ConnectionTestInlineRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor, TimeProvider timeProvider, IDataProtectionProvider protection) : IConnectionTestInlineRunner
+public sealed class ConnectionTestInlineRunner(
+    AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor, TimeProvider timeProvider, IDataProtectionProvider protection) : IConnectionTestInlineRunner
 {
     internal const int MaximumAttempts = InlineJobRunner.MaximumAttempts;
 
