@@ -378,7 +378,8 @@ public sealed record MarketplaceComparisonCounts(int Same, int Different, int Sk
 
 public sealed record MarketplaceComparisonColourGroup(string Key, string? Colour, string? Title, MarketplaceComparisonCounts Counts, decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonRowView> Rows);
 
-public sealed record MarketplaceComparisonModelGroup(string Key, string? ModelCode, string? Brand, MarketplaceComparisonCounts Counts, decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonColourGroup> Colours);
+public sealed record MarketplaceComparisonModelGroup(string Key, string? ModelCode, string? Brand, MarketplaceComparisonCounts Counts,
+    decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonColourGroup> Colours);
 
 public sealed record MarketplaceComparisonGroups(IReadOnlyList<MarketplaceComparisonModelGroup> Models, IReadOnlyList<MarketplaceComparisonModelGroup> Unmatched, int RowCount, bool Truncated);
 

@@ -48,7 +48,9 @@ public static class OffsiteBackupEndpoints
         group.MapPost("/google/complete", CompleteAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).NotIdempotent("redeems Google's one-time authorization code, which works once").Produces<OffsiteBackupSettingsView>();
         group.MapPost("/google/disconnect", DisconnectAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("forgets the Google connection; a repeat finds none").Produces<OffsiteBackupSettingsView>();
         group.MapPost("/test", TestAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireGate(ApiGate.Elevated).Idempotent("reads a fresh token and the Drive folder; a repeat finds the same folder").Produces<OffsiteBackupTestView>();
-        group.MapPost("/run", RunAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireGate(ApiGate.Elevated).Idempotent("sets the run-requested mark the host timer reads; a repeat sets it again").Produces<OffsiteBackupRunRequestedView>(StatusCodes.Status202Accepted);
+        group.MapPost("/run", RunAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).RequireGate(ApiGate.Elevated)
+            .Idempotent("sets the run-requested mark the host timer reads; a repeat sets it again")
+            .Produces<OffsiteBackupRunRequestedView>(StatusCodes.Status202Accepted);
         return endpoints;
     }
 
@@ -66,12 +68,16 @@ public static class OffsiteBackupEndpoints
         var before = await service.GetAsync(tenant.TenantId, http.RequestAborted);
         if (expected is null && before.Version > 0) return SettingsEndpoints.PreconditionRequired(http);
         if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
-        var (view, problem) = await SaveSettingsAsync(tenant.TenantId, tenant.UserId, new SetupSettings(request.Enabled, request.AgeRecipient, request.FolderMode, request.FolderValue, request.KeepDays, request.KeepMonths, request.ClientId, request.ClientSecret), expected, before, http, service, alert);
+        var (view, problem) = await SaveSettingsAsync(tenant.TenantId, tenant.UserId,
+            new SetupSettings(request.Enabled, request.AgeRecipient, request.FolderMode, request.FolderValue, request.KeepDays, request.KeepMonths,
+                request.ClientId, request.ClientSecret),
+            expected, before, http, service, alert);
         return view is not null ? Versioned(http, view, configuration) : problem!;
     }
 
     // Saves the settings after the caller has checked If-Match and re-authenticated; the owner is alerted of a change.
-    private static async Task<(OffsiteBackupView? View, IResult? Problem)> SaveSettingsAsync(Guid tenantId, Guid userId, SetupSettings settings, long? expected, OffsiteBackupView before, HttpContext http, OffsiteBackupSettingsService service, OffsiteBackupChangeAlert alert)
+    private static async Task<(OffsiteBackupView? View, IResult? Problem)> SaveSettingsAsync(Guid tenantId, Guid userId, SetupSettings settings,
+        long? expected, OffsiteBackupView before, HttpContext http, OffsiteBackupSettingsService service, OffsiteBackupChangeAlert alert)
     {
         try
         {

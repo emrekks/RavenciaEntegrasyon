@@ -17,7 +17,10 @@ public static class ProductActivityEndpoints
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return Unauthorized(http);
             var result = await service.PageAsync(tenant.TenantId,
-                new ProductActivityQuery(limit, after, List(kinds), JobEndpoints.Platforms(platform, platforms), EndpointHelpers.Unified(dateFrom, from), EndpointHelpers.Unified(dateTo, to), search, List(movements), includeInitialPrices == true), http.RequestAborted);
+                new ProductActivityQuery(limit, after, List(kinds), JobEndpoints.Platforms(platform, platforms),
+                    EndpointHelpers.Unified(dateFrom, from), EndpointHelpers.Unified(dateTo, to), search, List(movements),
+                    includeInitialPrices == true),
+                    http.RequestAborted);
             // A cost change's before and after are masked for READONLY (CostProfitVisibility, B14B-I03).
             return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).RequireGate(ApiGate.SignedIn).Produces<PageResult<ProductActivityView>>();
@@ -28,7 +31,10 @@ public static class ProductActivityEndpoints
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return Unauthorized(http);
             var result = await service.CountsAsync(tenant.TenantId,
-                new ProductActivityQuery(Platforms: JobEndpoints.Platforms(platform, platforms), From: EndpointHelpers.Unified(dateFrom, from), To: EndpointHelpers.Unified(dateTo, to), Search: search, Movements: List(movements), IncludeInitialPrices: includeInitialPrices == true), http.RequestAborted);
+                new ProductActivityQuery(Platforms: JobEndpoints.Platforms(platform, platforms), From: EndpointHelpers.Unified(dateFrom, from),
+                    To: EndpointHelpers.Unified(dateTo, to), Search: search, Movements: List(movements),
+                    IncludeInitialPrices: includeInitialPrices == true),
+                    http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).RequireGate(ApiGate.SignedIn).Produces<IReadOnlyList<ProductActivityCount>>();
         return endpoints;

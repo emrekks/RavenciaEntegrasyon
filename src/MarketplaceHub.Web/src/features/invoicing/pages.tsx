@@ -1,11 +1,9 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cardCountText } from '../../shared/metric-value'
 import { useMetricSource } from '../marketplace/use-metric-source'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { needsOrderNumberSearch } from './invoice-order-number-search'
 import { platformDisplayNames } from '../../shared/platform-names'
-import { copyText } from '../../shared/copy-text'
-import { createPortal } from 'react-dom'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
@@ -14,14 +12,13 @@ import { readUrlList, readUrlNumber, readUrlText, useChangeEffect, useListUrlSyn
 import { useListSelection } from '../../shared/list/useListSelection'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../shared/hooks/useCanSendInvoices'
-import { ValueBadge } from '../../shared/components/ValueBadge'
 import { handSetInvoiceStatus, handSetInvoiceStatusNote, setManualInvoiceStatus } from './manual-invoice-status'
 import { ShopifyInvoiceStatusDialog } from './ShopifyInvoiceStatusDialog'
 import { invoiceDueText } from './invoice-due-text'
 import { invoicePreviewNotice } from './invoice-preview-notice'
-import { Busy, CardBackgroundIcon, CargoProviderIcon, cargoFilterOptions, CountUp, ErrorBox, InvoiceStatusBadge, Modal, Pager, StickyActionBar, TitleHint, useBackTarget, useDockHost, UiIcon, DialogSurface } from '../../shared/components'
-import { buyerRejectedInvoiceStatus, fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
-import { appendNotification, notificationError, notificationLinks, notificationPlatformName, type NotificationContext } from '../../shared/notifications'
+import { Busy, CardBackgroundIcon, CargoProviderIcon, cargoFilterOptions, CountUp, ErrorBox, InvoiceStatusBadge, Pager, StickyActionBar, TitleHint, useBackTarget, useDockHost, UiIcon, DialogSurface } from '../../shared/components'
+import { buyerRejectedInvoiceStatus, invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
+import { appendNotification, notificationLinks, notificationPlatformName, type NotificationContext } from '../../shared/notifications'
 import { useJobOutcomeNotice } from '../../shared/job-outcome-notice'
 import { NoticeToast } from '../../shared/components/NoticeToast'
 import { resolveInvoiceTab } from '../../shared/dashboard-operational-links'
@@ -40,333 +37,59 @@ import { InvoiceReviewMarkModal, ReviewMarkLine, ReviewReasonLine, useClearRevie
 import { invoiceReferenceMarketplaceHref, platformInvoiceLinkUnavailable, safeInvoiceReferenceUrl } from './invoice-reference-document-link'
 import { marketplacePlatformOptions } from '../marketplace/marketplace-platform-support'
 import { formatPackageLabel } from '../../shared/package-label'
-import { RrAnchor, RrColumnPop, RrFilterCard, RrIcon, RrImagePreview, RrPageSize } from '../../shared/ui/rr-components'
+import { RrAnchor, RrColumnPop, RrFilterCard, RrIcon, RrPageSize } from '../../shared/ui/rr-components'
 import { waitForReferenceSyncJobs } from '../marketplace/reference-value-sync'
 import { ReturnPlatformPop } from '../marketplace/shared'
 import './invoice-detail-ui.css'
 import './manual-invoice-document.css'
 import './invoices-responsive.css'
 import './invoices-sade.css'
-import { InvoiceGlyph, StatusRing, type InvoiceGlyphKind, badgeGlyphKind, invoiceGlyphKind, invoiceStatusProgress, orderStatusProgress } from '../../shared/ui/invoice-state-glyph'
+import { InvoiceGlyph, StatusRing, badgeGlyphKind, invoiceGlyphKind, invoiceStatusProgress, orderStatusProgress } from '../../shared/ui/invoice-state-glyph'
 import { invoiceFailureGuidance, invoiceFailureReason } from './invoice-failure-reasons'
 import { ViewTabsWithMore, viewTabLabel } from '../../shared/view-tabs'
 import { PendingRows, useProgressiveRows } from '../../shared/progressive-rows'
 import { useTabSlide } from '../../shared/tab-slide'
-import { formatDate, formatDateTime, formatIstanbul, fromDateTimeLocal, istanbulDayBoundary, toDateTimeLocal } from '../../shared/format-date'
+import { formatDate, formatDateTime, formatIstanbul, istanbulDayBoundary, toDateTimeLocal } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
 import { InvoiceLinkRevocationPanel } from './InvoiceLinkRevocationPanel'
 import { invoiceWorkspaceStatus, isInvoiceFailureStatus } from './invoice-workspace-status'
-import { adjustmentRequiredStatus, invoiceCancellationWarning, handSetInvoiceStatusPlatforms, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceDeliveryRetryDetail, invoiceDeliveryRetryText, invoiceDetailActionLabel, invoiceErrorText, invoiceReopenNote, localValidationNotice, manualDeliveryIdempotencyKey, providerAnswerAwaitedStatus, sendInvoiceDocumentUpload, returnedLineText, saleReturnTitle, type SaleReturnScope } from './invoice-copy'
-import { cancelledLineText, cancelledTab, invoiceStatusFilterOptionLabel, returnChipLabel, returnsTab, reviewTab } from './invoice-review-copy'
+import { adjustmentRequiredStatus, invoiceCancellationWarning, handSetInvoiceStatusPlatforms, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceDeliveryRetryDetail, invoiceDeliveryRetryText, invoiceDetailActionLabel, invoiceErrorText, invoiceReopenNote, localValidationNotice, manualDeliveryIdempotencyKey, providerAnswerAwaitedStatus, sendInvoiceDocumentUpload, returnedLineText } from './invoice-copy'
+import { cancelledTab, invoiceStatusFilterOptionLabel, returnChipLabel, returnsTab, reviewTab } from './invoice-review-copy'
 import { isLinkRevocationStatus, linkRevocationStatusLabel } from './invoice-link-revocation'
-import { useDismissable } from '../../shared/hooks/useDismissable'
-import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import { unknownCount } from '../../shared/tab-counts'
 import { personName } from '../../shared/person-name'
 import { ListEmptyState } from '../../shared/components/EmptyState'
 import { connectionQueries, invoiceCopies, queryKeys } from '../../shared/api/query-keys'
-// Platforms whose invoice state is kept by hand (the API server's ManualInvoiceStatusPlatforms): Shopify has no invoice
-// of its own; N11, PttAVM and Pazarama report only invoices sent through their API, not ones uploaded in their panel.
-const manualInvoiceStatusPlatforms = new Set(['SHOPIFY', 'N11', 'PTTAVM', 'PAZARAMA'])
-
-type InvoiceWorkspaceAnswer = ApiAnswer<'getInvoiceWorkspacePage'>
-// CONTRACT: the API declares saleReturnScope as a string; InvoicingBillingService.WorkspaceSaleReturn writes FULL or PARTIAL.
-type InvoiceWorkspace = Omit<InvoiceWorkspaceAnswer['items'][number], 'saleReturnScope'> & { saleReturnScope: SaleReturnScope | null }
-type InvoiceWorkspacePage = Omit<InvoiceWorkspaceAnswer, 'items'> & { items: InvoiceWorkspace[] }
-type InvoiceDetail = ApiAnswer<'getInvoicesById'>
-type Connection = ApiAnswer<'getConnections'>['items'][number]
-type InvoiceNoticeKind = 'success' | 'error' | 'info' | 'warning' | 'pending'
-// The order an invoice notice is about, with its marketplace and store; a failure keeps the server's code.
-function invoiceOrderContext(item: Pick<InvoiceWorkspace, 'orderNumber' | 'platformCode' | 'marketplaceConnectionId'>, title: string, operation: string, reason?: unknown): NotificationContext {
-  return { title, operation, platformCode: item.platformCode, connectionId: item.marketplaceConnectionId ?? undefined, code: reason === undefined ? undefined : notificationError(reason, '').code, subject: { kind: 'order', id: item.orderNumber, label: `#${item.orderNumber}`, href: notificationLinks.order(item.orderNumber) } }
-}
-const invoiceCreationDisabledHelp = 'Fatura oluşturmak için Entegrasyonlar > bu bağlantı ayarlarından “Fatura oluşturma” seçeneğini açın.'
-
-function displayInvoiceOrderNumber(value: string) { return `#${value.trim().replace(/^#+/, '') || '—'}` }
-
-function InvoiceOrderNumber({ item }: { item: InvoiceWorkspace }) {
-  const [copied, setCopied] = useState(false)
-  async function copyOrderNumber() {
-    if (!await copyText(item.orderNumber)) { setCopied(false); return }
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1400)
-  }
-  const tooltipId = `invoice-order-copy-tooltip-${item.packageId}`
-  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- touch shortcut on phones (tap the number to copy); the row actions serve keyboards
-  return <span className="order-number invoice-order-number"><strong onClick={event => { if (window.matchMedia('(max-width: 760px)').matches) { event.stopPropagation(); void copyOrderNumber() } }}>{displayInvoiceOrderNumber(item.orderNumber)}</strong><button type="button" className="order-number-copy" onClick={copyOrderNumber} aria-label={copied ? `Sipariş numarası ${item.orderNumber} kopyalandı` : `Sipariş numarası ${item.orderNumber} kopyala`} aria-describedby={tooltipId}><UiIcon name="copy" /><span id={tooltipId} className={`order-copy-tooltip${copied ? ' is-copied' : ''}`} role="status" aria-live="polite" aria-hidden={!copied}>{copied ? 'Kopyalandı' : 'Kopyala'}</span></button></span>
-}
-function invoiceCustomerDisplayName(item: Pick<InvoiceWorkspace, 'customerName' | 'cargoTrackingNumber'>) {
-  const name = item.customerName.trim()
-  const trackingNumber = item.cargoTrackingNumber?.trim()
-  if (!trackingNumber || !name.toLocaleLowerCase('tr-TR').endsWith(trackingNumber.toLocaleLowerCase('tr-TR'))) return personName(name) || '—'
-  return personName(name.slice(0, -trackingNumber.length).replace(/[\s·,;:-]+$/u, '').trim()) || '—'
-}
-function manualInvoiceDeliveryLabel(status: string | null) {
-  switch (status) {
-    case 'CONFIRMED': return 'Pazaryerinde doğrulandı'
-    case 'QUEUED': return 'Platforma iletim sırada'
-    case 'STARTED': return 'Platforma iletiliyor'
-    case 'UNKNOWN': return 'Sonuç doğrulanıyor'
-    case 'MANUAL_REVIEW': return 'İnceleme gerekli'
-    case 'RETRYABLE_FAILURE': return 'Güvenli tekrar bekliyor'
-    case 'FAILED': return 'İletim başarısız'
-    default: return 'Henüz iletilmedi'
-  }
-}
-function manualInvoiceDeliveryActionLabel(status: string | null) {
-  if (status === 'UNKNOWN' || status === 'STARTED') return 'Sonucu Denetle'
-  if (status === 'MANUAL_REVIEW') return 'Pazaryeri Durumunu Denetle'
-  if (status) return 'Kontrol Et ve Tekrar İlet'
-  return 'Platforma İlet'
-}
-
-function InvoiceProductSummary({ item }: { item: InvoiceWorkspace }) {
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const tooltipRef = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState({ left: 16, top: 16 })
-  const tooltipId = `invoice-products-${item.packageId}`
-  useDismissable(open, [triggerRef, tooltipRef], () => setOpen(false))
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const updatePosition = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect()
-      // The layout size, not the drawn one: the list grows in from .92 as it opens, and a size read mid-animation
-      // would place it too far right on a phone.
-      const tooltip = tooltipRef.current
-      if (!trigger) return
-      const width = tooltip?.offsetWidth || Math.min(340, window.innerWidth - 32)
-      const height = tooltip?.offsetHeight || 120
-      const below = trigger.bottom + 8
-      // The room under it ends at the phone's bottom dock, not at the window's edge.
-      const top = viewportBottomEdge() - below >= height + 12 || trigger.top <= height + 20
-        ? below
-        : Math.max(12, trigger.top - height - 8)
-      const left = Math.min(Math.max(16, trigger.left), Math.max(16, window.innerWidth - width - 16))
-      setPosition({ left, top })
-    }
-    const frame = window.requestAnimationFrame(updatePosition)
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
-    }
-  }, [open, item.lines])
-
-  return <>
-    {/* The product list opens on a click (not on hover) and closes on the next click, outside or with Escape. */}
-    <button ref={triggerRef} type="button" className="invoice-reference-product-summary" aria-expanded={open} aria-controls={tooltipId} onClick={event => { event.stopPropagation(); setOpen(value => !value) }}>
-      <small>{item.productCount} adet · {item.lines?.length ?? 1} çeşit</small><UiIcon name="chevronDown" size={12} />
-    </button>
-    {open && createPortal(<div ref={tooltipRef} className="invoice-reference-product-tooltip invoice-reference-product-tooltip-portal" id={tooltipId} role="dialog" aria-label="Paketteki ürünler" style={{ left: position.left, top: position.top }}>
-      {item.lines?.length ? item.lines.map((line, index) => <article key={`${line.sku}-${index}`} className={line.quantity <= 0 && (line.cancelledQuantity ?? 0) > 0 ? 'invoice-line-cancelled' : undefined}>{line.imageUrl || (index === 0 ? item.primaryImageUrl : null) ? <img src={line.imageUrl || (index === 0 ? item.primaryImageUrl ?? undefined : undefined)} alt="" /> : <span className="invoice-reference-product-image-placeholder"><UiIcon name="image" size={18} /></span>}<span><strong>{line.description || line.sku || 'Ürün'}</strong><small>{cancelledLineText(line) ?? `${line.quantity} adet · Birim ${formatMoney(line.unitPrice, item.currency)}`}</small>{returnedLineText(line) && <small className="invoice-line-returned">{returnedLineText(line)}</small>}<small>Stok Kodu: {line.sku || '—'} · Barkod: {line.barcode || '—'}</small></span></article>) : <p>Sipariş ürün ayrıntısı bu kayıtta bulunmuyor.</p>}
-    </div>, document.body)}
-  </>
-}
-
-async function uploadManualInvoiceDocument(item: InvoiceWorkspace, file: File | null, invoiceUrl: string, invoiceNumber: string, issuedAt: string) {
-  if (file && file.size > 10 * 1024 * 1024) throw new Error('Fatura dosyası en fazla 10 MB olabilir.')
-  if (file && !/\.pdf$/i.test(file.name)) throw new Error('Yalnız PDF dosyası yükleyebilirsiniz.')
-  if (Boolean(file) === Boolean(invoiceUrl.trim())) throw new Error('PDF dosyası veya HTTPS fatura bağlantısından yalnızca birini girin.')
-  if (!issuedAt) throw new Error('Fatura tarihi gereklidir.')
-  const form = new FormData()
-  form.append('orderId', item.orderId)
-  form.append('invoiceUrl', invoiceUrl.trim())
-  form.append('invoiceNumber', invoiceNumber.trim())
-  form.append('issuedAt', fromDateTimeLocal(issuedAt))
-  if (file) form.append('file', file)
-  await hubApi('/invoice-workspace/manual-documents', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(`manual-invoice-document:${item.orderId}`) }, body: form })
-}
-const interactiveRowTargets = 'button, a, input, select, textarea, label, .invoice-order-number'
-function isPhoneViewport() { return window.matchMedia('(max-width: 760px)').matches }
-function requiresInvoiceAction(item: InvoiceWorkspace) { return item.canCreateInvoice || item.invoiceStatus === 'FATURA_REDDEDILDI' }
-function Badge({ value, tone, label }: { value: string; tone?: 'good' | 'warn' | 'neutral'; label?: string }) { const normalized = value.trim().toUpperCase(); const resolvedTone = tone ?? (['READY', 'ACCEPTED', 'COMPLETED', 'ACTIVE', 'SUPPORTED', 'CANCELLED', 'DELIVERED', 'SUCCESS', 'CONFIRMED'].includes(normalized) ? 'good' : ['UNKNOWN_RESULT', 'VALIDATION_FAILED', 'MANUAL_REVIEW', 'UNAPPROVED', 'UNKNOWN', 'CANCELLATION_PENDING', 'FAILED', 'RETRYABLE_FAILURE', 'MARKETPLACE_FAILED'].includes(normalized) ? 'warn' : 'neutral'); return <ValueBadge value={value} tone={resolvedTone} label={label} icon={<InvoiceGlyph kind={badgeGlyphKind(value, resolvedTone)} />} /> }
-// Detail line under the status rings of the table (proposal M): how long it has waited, which invoice it got. The carrier is not repeated here; the Kargo column shows it.
-function orderRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind) {
-  if (kind === 'packing') return 'Paketleniyor'
-  if (kind === 'done') return item.deliveredAt ? `Teslim: ${formatDate(item.deliveredAt)}` : undefined
-  if (kind === 'cancelled') return 'Sipariş kapandı'
-  return undefined
-}
-function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind, failed: boolean) {
-  if (failed) return invoiceFailureReason(item.invoiceErrorCode ?? null)
-  if (kind === 'waiting') return item.invoiceDueAt ? invoiceDueText(item.invoiceDueAt).text : undefined
-  if (kind === 'sending') return 'Yanıt bekleniyor'
-  if (kind === 'done') return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
-  if (kind === 'cancelled') return item.invoiceStatus === fullyReturnedNoInvoiceStatus ? 'Tüm Ürünler İade Edildi' : item.invoiceStatus === fullyCancelledNoInvoiceStatus ? 'Tüm Ürünler İptal Edildi' : 'İptal Edildi'
-  if (!item.invoiceId && item.invoiceStatus === 'FATURA_BILINMIYOR') return 'Pazaryeri bildirmiyor'
-  if (!item.invoiceId && item.invoiceStatus === 'FATURA_DOGRULANAMADI') return 'Panelde yüklediyseniz işaretleyin'
-  return undefined
-}
-function invoiceDeliveryLabel(status: string | null | undefined) {
-  if (!status) return 'Platforma aktarım başlatılmadı'
-  return ({ STARTED: 'Aktarım başlatıldı', SUBMITTED: 'Platforma gönderildi', CONFIRMATION_RETRYABLE: 'Platform doğrulaması bekleniyor', CONFIRMED: 'Platformda doğrulandı', RETRYABLE_FAILURE: 'Yeniden denenecek', FAILED: 'Platform aktarımı başarısız', UNKNOWN: 'Aktarım sonucu bekleniyor', REVOKED: 'Platformdaki fatura kaldırıldı', REVIEW_REQUIRED: 'Platformdaki fatura kontrol edilmeli', REVOCATION_REQUIRED: 'İptal edilen faturanın bağlantısı pazaryerinden kaldırılmalı', REVOCATION_STARTED: 'İptal edilen faturanın bağlantısı kaldırılıyor', REVOCATION_UNKNOWN: 'Bağlantı kaldırma sonucu bekleniyor', LINK_REMOVED: 'İptal edilen faturanın bağlantısı kaldırıldı' } as Record<string, string>)[status] ?? statusLabel(status)
-}
-function invoiceDeliveryTone(status: string | null | undefined): 'good' | 'warn' | 'neutral' {
-  if (status === 'CONFIRMED') return 'good'
-  if (status) return 'warn'
-  return 'neutral'
-}
-function normalizeAddressText(value: string) { return value.toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim() }
-function addressLines(value: string | null | undefined) {
-  if (!value) return []
-  try {
-    const parsed = JSON.parse(value) as unknown
-    const labels: Record<string, string> = {
-      fulladdress: 'Adres', address: 'Adres', addressline1: 'Adres satırı', addressline2: 'Adres satırı', address1: 'Adres satırı', address2: 'Adres satırı', address_line_1: 'Adres satırı', address_line_2: 'Adres satırı', street: 'Cadde / sokak',
-      neighborhood: 'Mahalle', neighbourhood: 'Mahalle', neighborhoodname: 'Mahalle', district: 'İlçe', districtname: 'İlçe',
-      city: 'İl', cityname: 'İl', province: 'İl', provincename: 'İl', state: 'İl', postalcode: 'Posta kodu', postal_code: 'Posta kodu', zipcode: 'Posta kodu', zip: 'Posta kodu', postcode: 'Posta kodu',
-      country: 'Ülke', countryname: 'Ülke', phone: 'Telefon'
-    }
-    const values: Array<{ label: string; value: string }> = []
-    const visit = (node: unknown) => {
-      if (typeof node !== 'object' || node === null) return
-      if (Array.isArray(node)) { node.forEach(visit); return }
-      const record = node as Record<string, unknown>
-      Object.entries(record).forEach(([key, item]) => {
-        const label = labels[key.toLocaleLowerCase('en-US')]
-        if (!label || typeof item !== 'string' || !item.trim()) return
-        const value = item.trim()
-        // The same street text often arrives twice, once as a line and once inside the full address; show it once.
-        const normalized = normalizeAddressText(value)
-        const streetLabel = ['Adres', 'Adres satırı', 'Cadde / sokak'].includes(label)
-        if (values.some(line => line.value === value || (streetLabel && ['Adres', 'Adres satırı', 'Cadde / sokak'].includes(line.label) && (normalizeAddressText(line.value).includes(normalized) || normalized.includes(normalizeAddressText(line.value)))))) return
-        values.push({ label, value })
-      })
-      Object.values(record).forEach(child => { if (typeof child === 'object') visit(child) })
-    }
-    visit(parsed)
-    return values.slice(0, 8)
-  } catch { return [] }
-}
-
-function InvoiceDetailLineImage({ url, title }: { url: string; title: string }) {
-  const [previewOpen, setPreviewOpen] = useState(false)
-  return <>
-    <button type="button" className="invoice-detail-line-media invoice-detail-line-image-button" onClick={() => setPreviewOpen(true)} aria-label={`${title} görselini büyüt`} title="Büyütmek için tıklayın">
-      <img src={url} alt="" loading="lazy" decoding="async" />
-    </button>
-    {previewOpen && <RrImagePreview title={title} sources={[url]} onClose={() => setPreviewOpen(false)} />}
-  </>
-}
-
-function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, canRefreshInvoiceStatus, invoiceStatusRefreshing, retryDeliveryPending, deliverySending, deliveryPending, returnMovePending, onCreateInvoice, onRetryDelivery, onSyncOrder, onRefreshInvoiceStatus, onReturnMove, onConfirmNoRemoteInvoice, onReplaceCancelledInvoice, onReplaceRejectedInvoice, onConfirmDelivered, onAddManualInvoice, onSendManualInvoice, onMarkReviewed, onClearReviewMark }: {
-  item: InvoiceWorkspace
-  // İncelenecekler: the owner's "Çözüldü Olarak İşaretle" (a mark only) and its undo.
-  onMarkReviewed: () => void
-  onClearReviewMark: () => void
-  canCreateInvoice: boolean
-  canSyncOrder: boolean
-  canRefreshInvoiceStatus: boolean
-  invoiceStatusRefreshing: boolean
-  // This row's confirmed Tekrar Gönder is on its way: a second one would queue a second delivery beside it.
-  retryDeliveryPending: boolean
-  // This row's manual delivery request is on its way (Kuyruğa Alınıyor…); deliveryPending also covers a queued one.
-  deliverySending: boolean
-  deliveryPending: boolean
-  // İadeler: "İadeler'e Taşı" (a returned order without an invoice) and its "Geri Al".
-  returnMovePending: boolean
-  onReturnMove: (undo: boolean) => void
-  onCreateInvoice: () => void
-  onRetryDelivery: () => void
-  onSyncOrder: () => void
-  onRefreshInvoiceStatus: () => void
-  onConfirmNoRemoteInvoice: () => void
-  onReplaceCancelledInvoice: () => void
-  onReplaceRejectedInvoice: () => void
-  onConfirmDelivered: () => void
-  onAddManualInvoice: () => void
-  onSendManualInvoice: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState({ left: 8, top: 8, minWidth: 0 })
-  // Sending an invoice to the marketplace and overriding the fiscal record are for the owner and administrators.
-  const canSend = useCanSendInvoices()
-  const hasManualDocument = Boolean(item.manualInvoiceDocumentId)
-  const canSendManual = hasManualDocument && item.manualInvoiceDeliveryStatus !== 'CONFIRMED'
-  // E-Faturam 105: the buyer rejected the commercial invoice, which E-Faturam holds. Nothing is re-sent and it cannot be
-  // cancelled on the portal (only an e-Archive is): no "Tekrar Dene" (the server refuses it, INVOICE_BUYER_REJECTED); the
-  // row's reason says the way on (Manuel Fatura Ekle).
-  const buyerRejected = isBuyerRejectedInvoice(item)
-  const canRetryInvoice = Boolean(item.platformCode !== 'SHOPIFY' && item.invoiceId && isInvoiceFailureStatus(item.invoiceStatus) && isInvoiceCreationActionVisible(item)) && !buyerRejected
-  // An issued invoice in the delivery retry (missing document or a failed delivery): "Tekrar Gönder" fetches its
-  // document again and delivers it, instead of the preview that would need a stored document.
-  const canRetryDelivery = Boolean(item.platformCode !== 'SHOPIFY' && item.invoiceId && item.deliveryRetry && item.deliveryRetry.state !== 'IN_PROGRESS')
-  // "İptal ve İade" (owner, 1 Dec 2026): the order needs no invoice; "Fatura Oluştur" opens the preview, which asks
-  // "Bu Sipariş İçin Fatura Gerekmiyor" first.
-  const invoiceActionAvailable = canCreateInvoice || canRetryInvoice || canRetryDelivery || Boolean(item.noInvoiceDue)
-  const invoiceActionLabel = canRetryDelivery
-    ? 'Tekrar Gönder'
-    : canRetryInvoice
-      ? item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' ? 'Platforma Tekrar Gönder' : 'Tekrar Dene'
-      : 'Fatura Oluştur'
-  const manualDeliveryDisabled = !canSend || deliveryPending || !canSendManual || !item.manualInvoiceIssuedAt
-  const manualDeliveryTitle = !canSend
-    ? invoiceSendDeniedReason
-    : deliveryPending
-    ? 'Fatura iletimi zaten sırada.'
-    : !hasManualDocument
-      ? 'Önce manuel fatura belgesi ekleyin.'
-      : item.manualInvoiceDeliveryStatus === 'CONFIRMED'
-        ? 'Manuel fatura pazaryerine zaten iletildi.'
-        : !item.manualInvoiceIssuedAt
-          ? 'Pazaryerine iletmek için fatura tarihi gerekli.'
-          : item.manualInvoiceDeliveryErrorCode ?? undefined
-  useLayoutEffect(() => {
-    if (!open) return
-    const updatePosition = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect()
-      // Layout size: the menu grows in from .92 as it opens (styles/motion.css).
-      const menu = menuRef.current
-      if (!trigger) return
-      const width = Math.max(menu?.offsetWidth || 220, trigger.width)
-      const height = menu?.offsetHeight || 150
-      const below = trigger.bottom + 5
-      // The room under it ends at the phone's bottom dock (viewportBottomEdge), not at the window's edge.
-      const top = viewportBottomEdge() - below >= height + 8 || trigger.top <= height + 12
-        ? below
-        : Math.max(8, trigger.top - height - 5)
-      // Left edges aligned with the trigger, kept inside the screen.
-      const left = Math.max(8, Math.min(trigger.left, window.innerWidth - width - 8))
-      setPosition({ left, top, minWidth: trigger.width })
-    }
-    const frame = window.requestAnimationFrame(updatePosition)
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
-    }
-  }, [open])
-  useDismissable(open, [triggerRef, menuRef], () => setOpen(false), { triggerRef })
-  return <div className="invoice-reference-actions-menu">
-    <button ref={triggerRef} type="button" className="invoice-reference-actions-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <span>İşlemler</span><UiIcon name="chevronDown" />
-    </button>
-    {open && createPortal(<div ref={menuRef} className="invoice-reference-actions-popover" role="menu" aria-label={`${displayInvoiceOrderNumber(item.orderNumber)} sipariş işlemleri`} style={{ left: position.left, top: position.top, minWidth: position.minWidth || undefined }}>
-      <button type="button" role="menuitem" disabled={!invoiceActionAvailable || canRetryDelivery && (!canSend || retryDeliveryPending)} title={!invoiceActionAvailable ? buyerRejected ? buyerRejectedActionTitle : 'Bu sipariş için fatura oluşturma şu anda uygun değil.' : canRetryDelivery && !canSend ? invoiceSendDeniedReason : canRetryDelivery && retryDeliveryPending ? 'Yeniden gönderim başlatılıyor.' : undefined} onClick={() => { setOpen(false); if (canRetryDelivery) onRetryDelivery(); else onCreateInvoice() }}><UiIcon name="invoice" size={16} />{invoiceActionLabel}</button>
-      {(item.movedToReturns || item.returnChip === 'TAM_IPTAL' || item.returnChip === 'KISMI_IPTAL') && <button type="button" role="menuitem" disabled={!canSend || returnMovePending} title={!canSend ? invoiceSendDeniedReason : item.movedToReturns ? 'Siparişi İadeler’den çıkarıp Fatura Bekliyor listesine geri alır.' : 'Faturası olmayan iade siparişini İadeler listesine taşır; fatura durumunu değiştirmez.'} onClick={() => { setOpen(false); onReturnMove(item.movedToReturns === true) }}><UiIcon name={item.movedToReturns ? 'undo' : 'returns'} size={16} />{item.movedToReturns ? 'Geri Al' : 'İadeler’e Taşı'}</button>}
-      {item.platformCode !== 'SHOPIFY' && item.platformCode !== 'TRENDYOL' && <button type="button" role="menuitem" disabled={!canSyncOrder} title={!canSyncOrder ? 'Pazaryeri sipariş bilgileri bulunamadı veya bağlantı etkin değil.' : undefined} onClick={() => { setOpen(false); onSyncOrder() }}><UiIcon name="refresh" size={16} />Sipariş Durumunu Güncelle</button>}
-      <button type="button" role="menuitem" disabled={!canRefreshInvoiceStatus || invoiceStatusRefreshing} title={handSetInvoiceStatusPlatforms.has(item.platformCode) ? 'Bu pazaryeri siparişteki faturayı bildirmez; fatura durumunu elle değiştirirsiniz. İptal edilen faturanın yerine yenisi için “Fatura Bekliyor”u seçin.' : canRefreshInvoiceStatus ? 'Fatura durumunu pazaryerinden yeniden okur; hiçbir şey göndermez.' : 'Pazaryeri bağlantısı etkin değil veya sipariş bilgileri eksik.'} onClick={() => { setOpen(false); onRefreshInvoiceStatus() }}><UiIcon name="refresh" size={16} />{invoiceStatusRefreshing ? 'Fatura Durumu Güncelleniyor…' : 'Fatura Durumu Güncelle'}</button>
-      {item.platformCode !== 'SHOPIFY' && ['FATURA_ISLENIYOR', 'FATURA_REDDEDILDI', 'FATURA_BELIRSIZ'].includes(item.invoiceStatus ?? '') && !invoiceAwaitsProviderAnswer(item.invoiceStatus, item.invoiceErrorCode) && !providerHoldsInvoiceRecord(item) && <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : "Gönderim sonucu kaybolmuş ve sağlayıcı portalında fatura görünmüyorsa yeniden gönderimi açar."} onClick={() => { setOpen(false); onConfirmNoRemoteInvoice() }}><UiIcon name="refresh" size={16} />Sağlayıcıda Fatura Yok, Yeniden Gönder</button>}
-      {item.platformCode !== 'SHOPIFY' && item.invoiceId && item.invoiceNumber && ['FATURA_PLATFORMA_AKTARILMADI', 'FATURA_REDDEDILDI', 'FATURA_PLATFORMA_BEKLIYOR'].includes(item.invoiceStatus ?? '') && !buyerRejected && <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : "Faturayı pazaryerinin satıcı panelinde gördüyseniz tamamlandı olarak işaretler."} onClick={() => { setOpen(false); onConfirmDelivered() }}><UiIcon name="circleCheck" size={16} />{deliveryUnderReview(item) ? 'İletildi Say' : 'Pazaryerinde Gördüm, Tamamla'}</button>}
-      {item.platformCode !== 'SHOPIFY' && item.invoiceId && (['FATURA_PLATFORMA_AKTARILMADI', 'FATURA_KONTROLDE'].includes(item.invoiceStatus ?? '') || hasProviderRefusal(item)) && !buyerRejected && <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : "Faturayı E-Faturam portalında iptal ettiyseniz bu kaydı kapatır ve yeni fatura kesmenize izin verir."} onClick={() => { setOpen(false); onReplaceCancelledInvoice() }}><UiIcon name="undo" size={16} />Portalda İptal Ettim, Yeni Fatura Kes</button>}
-      {item.platformCode !== 'SHOPIFY' && item.invoiceId && isProviderRejectedInvoice(item) && <button type="button" role="menuitem" disabled={!canSend || item.invoiceType === 'EARSIVFATURA'} title={!canSend ? invoiceSendDeniedReason : item.invoiceType === 'EARSIVFATURA' ? eArchiveReissueClosedReason : 'E-Faturam faturayı hatalı bildirdi. Durum E-Faturam’dan yeniden okunur; hâlâ hatalıysa bu kayıt kapanır ve yeni fatura kesebilirsiniz.'} onClick={() => { setOpen(false); onReplaceRejectedInvoice() }}><UiIcon name="undo" size={16} />Sağlayıcı Reddetti, Yeni Fatura Kes</button>}
-      {item.reviewMark
-        ? <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : 'Satırı yeniden İncelenecekler’e alır.'} onClick={() => { setOpen(false); onClearReviewMark() }}><UiIcon name="undo" size={16} />İşareti Kaldır</button>
-        : item.reviewReason && <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : 'Yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam’a bir şey göndermez.'} onClick={() => { setOpen(false); onMarkReviewed() }}><UiIcon name="circleCheck" size={16} />Çözüldü Olarak İşaretle</button>}
-      <hr className="invoice-reference-actions-separator" /><button type="button" role="menuitem" disabled={buyerRejected && !canSend} title={buyerRejected && !canSend ? buyerRejectedManualDeniedReason : undefined} onClick={() => { setOpen(false); onAddManualInvoice() }}><UiIcon name="upload" size={16} />{hasManualDocument ? 'Manuel Faturayı Değiştir' : 'Manuel Fatura Ekle'}</button>
-      <button type="button" role="menuitem" disabled={manualDeliveryDisabled} title={manualDeliveryDisabled ? manualDeliveryTitle : undefined} onClick={() => { setOpen(false); onSendManualInvoice() }}><UiIcon name="link" size={16} />{deliverySending ? 'Kuyruğa Alınıyor…' : 'Manuel Faturayı Pazaryerine Gönder'}</button>
-    </div>, document.body)}
-  </div>
-}
-
+import {
+  manualInvoiceStatusPlatforms,
+  type InvoiceWorkspace,
+  type InvoiceWorkspacePage,
+  type InvoiceDetail,
+  type Connection,
+  type InvoiceNoticeKind,
+  invoiceOrderContext,
+  invoiceCreationDisabledHelp,
+  displayInvoiceOrderNumber,
+  invoiceCustomerDisplayName,
+  manualInvoiceDeliveryLabel,
+  manualInvoiceDeliveryActionLabel,
+  uploadManualInvoiceDocument,
+  interactiveRowTargets,
+  isPhoneViewport,
+  requiresInvoiceAction,
+  orderRingDetail,
+  invoiceRingDetail,
+  invoiceDeliveryLabel,
+  invoiceDeliveryTone,
+  addressLines,
+  type ManualConfirmationKind,
+  deliveryUnderReview,
+  isProviderRejectedInvoice,
+  invoiceSendActions
+} from './invoice-workspace-model'
+import { InvoiceOrderNumber, InvoiceProductSummary, Badge, InvoiceDetailLineImage, ReturnDocumentCallout, SaleReturnCallout } from './InvoiceWorkspaceParts'
+import { InvoiceReferenceActionsMenu } from './InvoiceReferenceActionsMenu'
+import { InvoiceManualConfirmationModal } from './InvoiceManualConfirmationModal'
 export function InvoicesPage() {
   // İncelenecekler (owner, 29 Nov 2026): every row that needs the owner's eyes (InvoiceReviewPolicy), opened by its card too;
   // Gizlenenler sits in "Diğer" so the strip keeps it on one line at 1280 px.
@@ -760,74 +483,6 @@ export function InvoicesPage() {
   </section>
 }
 
-type ManualConfirmationKind = 'delivered' | 'reviewDelivered' | 'replace' | 'replaceRejected' | 'noRemote' | 'retryDelivery'
-// A delivery the marketplace read sent to review (REVIEW_REQUIRED): the operator checked the seller panel. Only the
-// panel record changes; nothing is sent to the marketplace or to E-Faturam.
-function deliveryUnderReview(item: Pick<InvoiceWorkspace, 'deliveryStatus' | 'invoiceDeliveryStatus'>) { return (item.deliveryStatus ?? item.invoiceDeliveryStatus) === 'REVIEW_REQUIRED' }
-// B14A-05 (audit 6 Dec 2026): E-Faturam read the invoice as a document error (29) or faulty (405), so no valid document
-// exists. The owner may close the record and invoice the order anew; the server reads the status again first and refuses
-// anything else (InvoiceProviderRejectionPolicy).
-// Third review: an e-Archive is never re-issued here (every documented gibStatus keeps it with the tax authority); the
-// action stays visible but closed, with the way that works.
-const eArchiveReissueClosedReason = 'e-Arşivde yeni fatura kesimi buradan açılmaz: E-Faturam belgeyi GİB raporlamasında gösteriyor. Faturayı E-Faturam portalında iptal edip “Portalda İptal Ettim, Yeni Fatura Kes”i kullanın.'
-// The provider read the invoice and refused it (REMOTE_STATUS_*), or reads it as valid while the order holds a manual
-// invoice document (MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS, a surplus invoice the owner may cancel on the portal): it has
-// a provider id, so "Portalda İptal Ettim" applies (the server reads the status first and replaces it only if cancelled).
-function hasProviderRefusal(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
-  return item.invoiceStatus === 'FATURA_REDDEDILDI'
-    && (Boolean(item.invoiceErrorCode?.startsWith('REMOTE_STATUS_')) || item.invoiceErrorCode === 'MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS')
-}
-// The provider holds a record of this invoice: "Sağlayıcıda Fatura Yok" is always refused there, so it is not offered.
-function providerHoldsInvoiceRecord(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
-  return hasProviderRefusal(item) || item.invoiceErrorCode === 'INVOICE_ISSUE_DATE_UNVERIFIED'
-}
-// E-Faturam 105 (Reddedildi, "Yanıt verilenler için"): the buyer rejected the commercial invoice (InvoiceProblemNoticePolicy.
-// BuyerRejectedCode). The provider holds it and only an e-Archive is cancelled on the portal: no retry, no portal cancellation.
-function isBuyerRejectedInvoice(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
-  return item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceErrorCode === 'REMOTE_STATUS_105'
-}
-// The server sets such a record aside only for the owner and the administrators (BuyerRejectedInvoices.ElevatedRequiredCode).
-const buyerRejectedManualDeniedReason = 'Alıcının reddettiği faturanın yerine manuel belge eklemek yalnız sahip ve yöneticiler içindir.'
-const buyerRejectedActionTitle = 'Alıcı faturayı reddetti; panel yeni fatura kesmez. Yeni fatura gerekiyorsa E-Faturam portalında düzenleyip Manuel Fatura Ekle ile ekleyin.'
-function isProviderRejectedInvoice(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
-  return item.invoiceStatus === 'FATURA_REDDEDILDI' && (item.invoiceErrorCode === 'REMOTE_STATUS_29' || item.invoiceErrorCode === 'REMOTE_STATUS_405')
-}
-
-const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; confirm: string; tone: 'primary' | 'warn' | 'danger'; note: string }> = {
-  delivered: { title: 'Pazaryerinde Gördüm, Tamamla', confirm: 'Faturayı Tamamla', tone: 'primary' as const, note: 'Onaylarsanız fatura tamamlandı olarak işaretlenir ve tekrar gönderilmez.' },
-  reviewDelivered: { title: 'İletildi Say', confirm: 'İletildi Say', tone: 'primary' as const, note: 'Onaylarsanız yalnız paneldeki kayıt “iletildi” olarak tamamlanır. Pazaryerine veya E-Faturam’a hiçbir şey gönderilmez.' },
-  replace: { title: 'Portalda İptal Ettim, Yeni Fatura Kes', confirm: 'İptal Edildi, Yeni Fatura Kes', tone: 'warn' as const, note: 'Onaylarsanız bu fatura panelde iptal olarak kapanır ve aynı siparişe yeni fatura kesebilirsiniz. Portalda iptal edilmemiş bir fatura için bunu yapmayın.' },
-  replaceRejected: { title: 'Sağlayıcı Reddetti, Yeni Fatura Kes', confirm: 'Kaydı Kapat, Yeni Fatura Kes', tone: 'warn' as const, note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır ve aynı siparişe yeni fatura kesebilirsiniz; başka bir durumda kayıt değiştirilmez. Yeni fatura ayrıca onayınızla kesilir.' },
-  noRemote: { title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder', confirm: 'Yeniden Gönderilebilir Yap', tone: 'danger' as const, note: 'Onaylarsanız bu fatura yeniden gönderilebilir hâle gelir. Portalda fatura varsa mükerrer fatura oluşur.' },
-  retryDelivery: { title: 'Tekrar Gönder', confirm: 'Tekrar Gönder', tone: 'primary' as const, note: 'Yeni fatura kesilmez. Kesilmiş faturanın belgesi gerekirse E-Faturam’dan yeniden alınır ve pazaryerine iletilir; pazaryerine ulaşmış olabilecek bir iletim tekrar gönderilmez.' },
-}
-
-// The manual invoice confirmations, formerly browser dialogs: the order, the invoice and what the choice does.
-function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; onCancel: () => void; onConfirm: () => void }) {
-  const copy = manualConfirmationCopy[kind]
-  const searchRequired = kind === 'noRemote' && needsOrderNumberSearch(item)
-  const [searched, setSearched] = useState(false)
-  const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
-  const description = kind === 'reviewDelivered'
-    ? `${orderNumber} siparişinde pazaryerinde görünen fatura ${item.invoiceNumber ?? 'bu fatura'} mı? Pazaryeri satıcı panelinde kontrol ettiyseniz iletildi sayın.`
-    : kind === 'delivered'
-    ? `${orderNumber} siparişinde ${item.invoiceNumber ?? 'mevcut'} numaralı faturayı pazaryerinin satıcı panelinde gördünüz mü?`
-    : kind === 'replace'
-      ? `${orderNumber} için ${item.invoiceNumber ?? 'mevcut'} numaralı faturayı E-Faturam portalında iptal ettiniz mi?`
-      : kind === 'replaceRejected'
-        ? `E-Faturam ${orderNumber} siparişinin ${item.invoiceNumber ?? 'mevcut'} numaralı faturasını hatalı belge olarak bildirdi. Bu kayıt kapatılıp siparişe yeni fatura kesilmesi açılsın mı?`
-      : kind === 'retryDelivery'
-        ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
-        : searchRequired
-          ? `E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panel faturanın kesilmediğini bilemez. E-Faturam portalında ${orderNumber} sipariş numarasıyla arayıp fatura olmadığını gördünüz mü?`
-          : `${orderNumber} için E-Faturam portalında fatura olmadığını doğruladınız mı?`
-  return <Modal open title={copy.title} description={description} className="invoice-confirm-modal" onClose={onCancel} footer={<><button type="button" className="secondary" onClick={onCancel}>Vazgeç</button><button type="button" className={copy.tone === 'danger' ? 'destructive' : 'primary'} disabled={searchRequired && !searched} onClick={onConfirm}>{copy.confirm}</button></>}>
-    <div className="invoice-confirm-order"><PlatformMark code={item.platformCode} name={item.platformDisplayName} /><span><strong>{orderNumber}</strong><small>{invoiceCustomerDisplayName(item)}{item.invoiceNumber ? ` · ${item.invoiceNumber}` : ''}</small></span><InvoiceStatusBadge icon={<InvoiceGlyph kind={invoiceGlyphKind(item.invoiceStatus)} />} status={item.invoiceStatus} /></div>
-    <p className={`invoice-confirm-note is-${copy.tone}`}><UiIcon name="alert" />{copy.note}</p>
-    {searchRequired && <label className="check"><input type="checkbox" checked={searched} onChange={event => setSearched(event.target.checked)} /> E-Faturam portalında {orderNumber} sipariş numarasıyla aradım, fatura yok.</label>}
-  </Modal>
-}
-
 function InvoiceWorkspaceBulkStatusModal({ items, onClose, onFeedback }: { items: InvoiceWorkspace[]; onClose: () => void; onFeedback: (message: string, kind: InvoiceNoticeKind, context?: NotificationContext) => void }) {
   const client = useQueryClient()
   const [status, setStatus] = useState<'PENDING' | 'UPLOADED'>('PENDING')
@@ -894,9 +549,6 @@ function InvoiceWorkspaceUploadModal({ item, onClose, onFeedback }: { item: Invo
   </DialogSurface></div>
 }
 
-// Issuing, cancelling and sending to the marketplace: owner and administrators only (RoleAuthorizationMiddleware).
-const invoiceSendActions = new Set(['SUBMIT', 'CANCEL', 'DELIVER', 'RETRY_DELIVERY'])
-
 export function InvoiceDetailPage() {
   const shellBack = useBackTarget({ to: '/invoices', label: 'Faturalar' })
   const { id = '' } = useParams(); const [searchParams] = useSearchParams(); const client = useQueryClient(); const [notice, setNoticeState] = useState(''); const [noticeKind, setNoticeKind] = useState<InvoiceNoticeKind>('info'); const [confirmed, setConfirmed] = useState(false); const [uploadFile, setUploadFile] = useState<File | null>(null)
@@ -953,15 +605,4 @@ export function InvoiceDetailPage() {
     {protectedActions.length > 0 && <form className="panel form-panel" onSubmit={event => event.preventDefault()}><h2>Dış Mali İşlem Onayı<TitleHint label="Dış Mali İşlem Onayı">Canlı ortamdaki mali işlemler açık onayınızı ister; bağlantı ve yazma ayarları da ayrıca denetlenir.</TitleHint></h2>{protectedActions.includes('CANCEL') && <p className="invoice-confirm-note is-warn invoice-cancel-warning" role="note"><UiIcon name="alert" />{invoiceCancellationWarning}</p>}<label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Bu dış mali işlemi açıkça onaylıyorum.</label></form>}
     <div className="panel"><h2>Kullanılabilir İşlemler{invoice.allowedActions.length ? <TitleHint label="Kullanılabilir İşlemler">Belge hazırsa “Pazaryerine Fatura Linkini İlet”, güvenli bağlantıyı siparişin pazaryerindeki paketine gönderir.</TitleHint> : null}</h2>{invoice.allowedActions.length ? <><div className="button-row">{invoice.allowedActions.map(action => <button key={action} type="button" onClick={() => operation.mutate({ action, invoice })} disabled={operation.isPending || (protectedActions.includes(action) && !confirmed) || (!canSend && invoiceSendActions.has(action))} title={!canSend && invoiceSendActions.has(action) ? invoiceSendDeniedReason : undefined}>{invoiceDetailActionLabel(action, invoice.status)}</button>)}</div>{invoice.allowedActions.includes('CANCEL') && !protectedActions.includes('CANCEL') && <p className="invoice-confirm-note is-warn invoice-cancel-warning" role="note"><UiIcon name="alert" />{invoiceCancellationWarning}</p>}</> : <div className="unknown"><strong>Dış İşlemler Kapalı</strong><p>Bağlantı, teknik doğrulama ve güvenli yazma koşulları işlem öncesi denetlenir.</p></div>}</div>
   </section>
-}
-
-// "İade Belgesi Gerekli": some invoiced lines were returned; the invoice stays and is still delivered (InvoiceAdjustmentTracking).
-function ReturnDocumentCallout({ note }: { note: string }) {
-  return <div className="invoice-detail-callout invoice-return-document" role="status"><UiIcon name="alert" /><span><strong>İade Belgesi Gerekli</strong> {note}</span></div>
-}
-
-// Returns before the order was invoiced (owner's rule of 6 Nov 2026): every unit back, no sale invoice; some back, the
-// invoice leaves them out. No return invoice is issued either way.
-function SaleReturnCallout({ scope, note }: { scope: SaleReturnScope; note: string }) {
-  return <div className="invoice-detail-callout invoice-return-document" role="status"><UiIcon name="alert" /><span><strong>{saleReturnTitle(scope)}</strong> {note}</span></div>
 }
