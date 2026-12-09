@@ -1,0 +1,1156 @@
+{
+  "Runs": [
+    {
+      "Step": "1. not-found",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 404,
+        "Code": "RESOURCE_NOT_FOUND",
+        "Message": "Kayıt bulunamadı.",
+        "FieldErrors": null
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "2. stale-version",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 412,
+        "Code": "CONCURRENCY_CONFLICT",
+        "Message": "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.",
+        "FieldErrors": null
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "3. negative-list",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Fiyat negatif olamaz.",
+        "FieldErrors": {
+          "prices": [
+            "Fiyat negatif olamaz."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "4. negative-sale",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Fiyat negatif olamaz.",
+        "FieldErrors": {
+          "prices": [
+            "Fiyat negatif olamaz."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "5. warranty-range",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Garanti süresi 0-240 ay arasında olmalıdır.",
+        "FieldErrors": {
+          "warrantyMonths": [
+            "Garanti süresi 0-240 ay arasında olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "6. warranty-clear-conflict",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Garanti süresi aynı kayıtta hem girilip hem boşaltılamaz.",
+        "FieldErrors": {
+          "warrantyMonths": [
+            "Garanti süresi aynı kayıtta hem girilip hem boşaltılamaz."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "7. delivery-days",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.",
+        "FieldErrors": {
+          "deliveryDays": [
+            "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "8. status-unknown",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır.",
+        "FieldErrors": {
+          "status": [
+            "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "9. active-to-draft",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 409,
+        "Code": "PRODUCT_DRAFT_NOT_ALLOWED",
+        "Message": "Yalnız yeni ürünler ve taslaklar taslak olarak kaydedilebilir; satışa açık veya kapalı bir ürün taslağa alınamaz.",
+        "FieldErrors": null
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "10. vat-required",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "KDV oranı zorunludur.",
+        "FieldErrors": {
+          "vatRate": [
+            "KDV oranı zorunludur."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "11. vat-inclusion-required",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "KDV dahil bilgisi zorunludur.",
+        "FieldErrors": {
+          "vatInclusion": [
+            "KDV dahil bilgisi zorunludur."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "12. vat-range",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "KDV oranı 0 ile 100 arasında olmalıdır.",
+        "FieldErrors": {
+          "vatRate": [
+            "KDV oranı 0 ile 100 arasında olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "13. vat-inclusion-word",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "KDV dahil bilgisi INCLUDED veya EXCLUDED olmalıdır.",
+        "FieldErrors": {
+          "vatInclusion": [
+            "KDV dahil bilgisi INCLUDED veya EXCLUDED olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "14. web-color-missing",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Trendyol Web Color değeri bulunamadı.",
+        "FieldErrors": {
+          "trendyolWebColorValueId": [
+            "Trendyol Web Color değeri bulunamadı."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "15. list-below-sale",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Liste fiyatı satış fiyatından küçük olamaz.",
+        "FieldErrors": {
+          "prices": [
+            "Liste fiyatı satış fiyatından küçük olamaz."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "16. title-empty",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "PRODUCT_VALIDATION_FAILED",
+        "Message": "Ürün başlığı geçersizdir.",
+        "FieldErrors": {
+          "title": [
+            "Başlık zorunludur ve en fazla 320 karakterdir."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "17. title-too-long",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "PRODUCT_VALIDATION_FAILED",
+        "Message": "Ürün başlığı geçersizdir.",
+        "FieldErrors": {
+          "title": [
+            "Başlık zorunludur ve en fazla 320 karakterdir."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "18. category-not-leaf",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "CATEGORY_LEAF_REQUIRED",
+        "Message": "Yalnız etkin yaprak kategori seçilebilir.",
+        "FieldErrors": {
+          "categoryId": [
+            "Kategori etkin bir yaprak olmalıdır."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "19. brand-inactive",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "BRAND_ACTIVE_REQUIRED",
+        "Message": "Seçilen marka etkin değildir.",
+        "FieldErrors": {
+          "brandId": [
+            "Etkin marka seçin."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "20. required-brand-missing",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "PRODUCT_REQUIRED_FIELDS_MISSING",
+        "Message": "Zorunlu alanları doldurun: Marka.",
+        "FieldErrors": {
+          "brandId": [
+            "Marka zorunludur."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "21. draft-prices-list-below-sale",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Liste fiyatı satış fiyatından küçük olamaz.",
+        "FieldErrors": {
+          "prices": [
+            "Liste fiyatı satış fiyatından küçük olamaz."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "22. draft-needs-no-vat",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:D",
+        "Title": "Taslak Bluz",
+        "Description": "Açıklama",
+        "Status": "DRAFT",
+        "Version": 2,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": null,
+        "VatInclusion": null,
+        "WarrantyMonths": null,
+        "DeliveryDays": 1,
+        "DefaultListPrice": 20.0000,
+        "DefaultSalePrice": 10.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:D"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:D",
+            "Version": 2
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:TSL-SY-L",
+            "Sku": "TSL-SY-L",
+            "Barcode": "BC-TSL-SY-L",
+            "ModelCode": "TSL",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "DRAFT",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": null,
+            "DefaultSalePrice": null,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:TSL-SY-M",
+            "Sku": "TSL-SY-M",
+            "Barcode": "BC-TSL-SY-M",
+            "ModelCode": "TSL",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "DRAFT",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": null,
+            "DefaultSalePrice": null,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Added ProductChangeEntry x1, Modified Product x1"
+      ]
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "AttributeDefinition",
+      "Rows": [
+        {
+          "Code": "beden",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "Text",
+          "Id": "attribute:Beden",
+          "IsActive": true,
+          "Name": "Beden",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "kumas",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "SingleSelect",
+          "Id": "attribute:Kumas",
+          "IsActive": true,
+          "Name": "Kumaş",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "renk",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "Text",
+          "Id": "attribute:Renk",
+          "IsActive": true,
+          "Name": "Renk",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "webcolor",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "SingleSelect",
+          "Id": "attribute:WebColor",
+          "IsActive": true,
+          "Name": "Web Color",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "AttributeValue",
+      "Rows": [
+        {
+          "AttributeId": "attribute:Kumas",
+          "Id": "value:Keten",
+          "IsActive": true,
+          "NormalizedValue": "KETEN",
+          "SortOrder": 1,
+          "TenantId": "tenant",
+          "Value": "Keten",
+          "Version": 1
+        },
+        {
+          "AttributeId": "attribute:Kumas",
+          "Id": "value:Pamuk",
+          "IsActive": true,
+          "NormalizedValue": "PAMUK",
+          "SortOrder": 0,
+          "TenantId": "tenant",
+          "Value": "Pamuk",
+          "Version": 1
+        },
+        {
+          "AttributeId": "attribute:WebColor",
+          "Id": "value:Siyah",
+          "IsActive": true,
+          "NormalizedValue": "SIYAH",
+          "SortOrder": 0,
+          "TenantId": "tenant",
+          "Value": "Siyah",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Brand",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Diger",
+          "IsActive": true,
+          "Name": "Diğer Marka",
+          "NormalizedName": "DIĞER MARKA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Pasif",
+          "IsActive": false,
+          "Name": "Pasif Marka",
+          "NormalizedName": "PASIF MARKA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Ravencia",
+          "IsActive": true,
+          "Name": "Ravencia",
+          "NormalizedName": "RAVENCIA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Category",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Bluz",
+          "IsActive": true,
+          "IsLeaf": true,
+          "Name": "Bluz",
+          "NormalizedName": "BLUZ",
+          "ParentId": null,
+          "Path": "Bluz",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Elbise",
+          "IsActive": true,
+          "IsLeaf": true,
+          "Name": "Elbise",
+          "NormalizedName": "ELBISE",
+          "ParentId": null,
+          "Path": "Elbise",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Giyim",
+          "IsActive": true,
+          "IsLeaf": false,
+          "Name": "Giyim",
+          "NormalizedName": "GIYIM",
+          "ParentId": null,
+          "Path": "Giyim",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "CategoryAttributeRequirement",
+      "Rows": [
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Beden",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 1,
+          "Id": "id1",
+          "IsPanelScoped": false,
+          "IsRequired": true,
+          "Role": "OPTION",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Kumas",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 0,
+          "Id": "requirement:Kumas",
+          "IsPanelScoped": true,
+          "IsRequired": true,
+          "Role": "ATTRIBUTE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Renk",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 0,
+          "Id": "id2",
+          "IsPanelScoped": false,
+          "IsRequired": true,
+          "Role": "OPTION",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "InventoryItem",
+      "Rows": [
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:BLZ-SY-L",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:BLZ-SY-M",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:TSL-SY-L",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-L",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:TSL-SY-M",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-M",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "InventoryLocation",
+      "Rows": [
+        {
+          "Code": "MAIN",
+          "Id": "id3",
+          "Name": "Ana Depo",
+          "Priority": 1,
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Product",
+      "Rows": [
+        {
+          "ArchivedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "DescriptionOverride": null,
+          "FamilyId": "model:BLZ",
+          "Id": "card:A",
+          "SourcePolicyVersion": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "Title": "Bluz Siyah",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 1,
+          "WarrantyMonths": 12
+        },
+        {
+          "ArchivedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 20.0000,
+          "DefaultSalePrice": 10.0000,
+          "DeliveryDays": 1,
+          "Description": "Açıklama",
+          "DescriptionOverride": null,
+          "FamilyId": "model:TSL",
+          "Id": "card:D",
+          "SourcePolicyVersion": 1,
+          "Status": "Draft",
+          "TenantId": "tenant",
+          "Title": "Taslak Bluz",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": null,
+          "VatRate": null,
+          "Version": 2,
+          "WarrantyMonths": null
+        }
+      ]
+    },
+    {
+      "Table": "ProductChangeEntry",
+      "Rows": [
+        {
+          "ActorUserId": "actor",
+          "ConnectionId": null,
+          "CorrelationId": "corr-22",
+          "Field": null,
+          "Id": "id4",
+          "Kind": "DEFAULT_PRICE",
+          "NewListPrice": 20.0000,
+          "NewSalePrice": 10.0000,
+          "NewStatus": null,
+          "NewValue": null,
+          "Note": null,
+          "OccurredAt": "T+00:00:00",
+          "PreviousListPrice": null,
+          "PreviousSalePrice": null,
+          "PreviousStatus": null,
+          "PreviousValue": null,
+          "ProductId": "card:D",
+          "Source": "EDITOR",
+          "TenantId": "tenant",
+          "VariantId": null
+        }
+      ]
+    },
+    {
+      "Table": "ProductModel",
+      "Rows": [
+        {
+          "AttributesSavedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DeliveryDays": 1,
+          "Description": "Açıklama",
+          "Desi": 1.0000,
+          "FieldsSavedAt": null,
+          "Id": "model:TSL",
+          "ModelCode": "TSL",
+          "ModelCodeKey": "TSL",
+          "TenantId": "tenant",
+          "Title": "Taslak Bluz",
+          "TitleColor": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": null,
+          "VatRate": null,
+          "Version": 2,
+          "WarrantyMonths": null
+        },
+        {
+          "AttributesSavedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "Desi": 1.0000,
+          "FieldsSavedAt": null,
+          "Id": "model:BLZ",
+          "ModelCode": "BLZ",
+          "ModelCodeKey": "BLZ",
+          "TenantId": "tenant",
+          "Title": "Bluz Siyah",
+          "TitleColor": "Siyah",
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 2,
+          "WarrantyMonths": 12
+        }
+      ]
+    },
+    {
+      "Table": "ProductOption",
+      "Rows": [
+        {
+          "Id": "option:card:A/BEDEN",
+          "Label": "Beden",
+          "NormalizedKey": "BEDEN",
+          "ProductId": "card:A",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option:card:A/RENK",
+          "Label": "Renk",
+          "NormalizedKey": "RENK",
+          "ProductId": "card:A",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option:card:D/BEDEN",
+          "Label": "Beden",
+          "NormalizedKey": "BEDEN",
+          "ProductId": "card:D",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option:card:D/RENK",
+          "Label": "Renk",
+          "NormalizedKey": "RENK",
+          "ProductId": "card:D",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "ProductOptionValue",
+      "Rows": [
+        {
+          "Id": "option-value:option:card:A/BEDEN/L",
+          "Label": "L",
+          "NormalizedKey": "L",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/BEDEN/M",
+          "Label": "M",
+          "NormalizedKey": "M",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/RENK/SIYAH",
+          "Label": "Siyah",
+          "NormalizedKey": "SIYAH",
+          "OptionId": "option:card:A/RENK",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:D/BEDEN/L",
+          "Label": "L",
+          "NormalizedKey": "L",
+          "OptionId": "option:card:D/BEDEN",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:D/BEDEN/M",
+          "Label": "M",
+          "NormalizedKey": "M",
+          "OptionId": "option:card:D/BEDEN",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:D/RENK/SIYAH",
+          "Label": "Siyah",
+          "NormalizedKey": "SIYAH",
+          "OptionId": "option:card:D/RENK",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "ProductVariant",
+      "Rows": [
+        {
+          "Barcode": "BC-BLZ-SY-L",
+          "BarcodeNormalized": "BC-BLZ-SY-L",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "Height": null,
+          "Id": "variant:BLZ-SY-L",
+          "Length": null,
+          "ModelCode": "BLZ",
+          "OptionSignature": "Renk: Siyah | Beden: L",
+          "ProductId": "card:A",
+          "Sku": "BLZ-SY-L",
+          "SkuNormalized": "BLZ-SY-L",
+          "SortOrder": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "BC-BLZ-SY-M",
+          "BarcodeNormalized": "BC-BLZ-SY-M",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "Height": null,
+          "Id": "variant:BLZ-SY-M",
+          "Length": null,
+          "ModelCode": "BLZ",
+          "OptionSignature": "Renk: Siyah | Beden: M",
+          "ProductId": "card:A",
+          "Sku": "BLZ-SY-M",
+          "SkuNormalized": "BLZ-SY-M",
+          "SortOrder": 0,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "BC-TSL-SY-L",
+          "BarcodeNormalized": "BC-TSL-SY-L",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": null,
+          "DefaultSalePrice": null,
+          "Height": null,
+          "Id": "variant:TSL-SY-L",
+          "Length": null,
+          "ModelCode": "TSL",
+          "OptionSignature": "Renk: Siyah | Beden: L",
+          "ProductId": "card:D",
+          "Sku": "TSL-SY-L",
+          "SkuNormalized": "TSL-SY-L",
+          "SortOrder": 1,
+          "Status": "Draft",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "BC-TSL-SY-M",
+          "BarcodeNormalized": "BC-TSL-SY-M",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": null,
+          "DefaultSalePrice": null,
+          "Height": null,
+          "Id": "variant:TSL-SY-M",
+          "Length": null,
+          "ModelCode": "TSL",
+          "OptionSignature": "Renk: Siyah | Beden: M",
+          "ProductId": "card:D",
+          "Sku": "TSL-SY-M",
+          "SkuNormalized": "TSL-SY-M",
+          "SortOrder": 0,
+          "Status": "Draft",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        }
+      ]
+    },
+    {
+      "Table": "StockLedgerEntry",
+      "Rows": [
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-A",
+          "Id": "id5",
+          "IdempotencyKey": "editor-opening:variant:BLZ-SY-L",
+          "InventoryItemId": "inventory:variant:BLZ-SY-L",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:BLZ-SY-L",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        },
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-A",
+          "Id": "id6",
+          "IdempotencyKey": "editor-opening:variant:BLZ-SY-M",
+          "InventoryItemId": "inventory:variant:BLZ-SY-M",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:BLZ-SY-M",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        },
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-D",
+          "Id": "id7",
+          "IdempotencyKey": "editor-opening:variant:TSL-SY-L",
+          "InventoryItemId": "inventory:variant:TSL-SY-L",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:TSL-SY-L",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        },
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-D",
+          "Id": "id8",
+          "IdempotencyKey": "editor-opening:variant:TSL-SY-M",
+          "InventoryItemId": "inventory:variant:TSL-SY-M",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:TSL-SY-M",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "VariantOptionValue",
+      "Rows": [
+        {
+          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/BEDEN",
+          "OptionId": "option:card:A/BEDEN",
+          "OptionValueId": "option-value:option:card:A/BEDEN/L",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/RENK",
+          "OptionId": "option:card:A/RENK",
+          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/BEDEN",
+          "OptionId": "option:card:A/BEDEN",
+          "OptionValueId": "option-value:option:card:A/BEDEN/M",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/RENK",
+          "OptionId": "option:card:A/RENK",
+          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M"
+        },
+        {
+          "Id": "variant-option:variant:TSL-SY-L/option:card:D/BEDEN",
+          "OptionId": "option:card:D/BEDEN",
+          "OptionValueId": "option-value:option:card:D/BEDEN/L",
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:TSL-SY-L/option:card:D/RENK",
+          "OptionId": "option:card:D/RENK",
+          "OptionValueId": "option-value:option:card:D/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:TSL-SY-M/option:card:D/BEDEN",
+          "OptionId": "option:card:D/BEDEN",
+          "OptionValueId": "option-value:option:card:D/BEDEN/M",
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-M"
+        },
+        {
+          "Id": "variant-option:variant:TSL-SY-M/option:card:D/RENK",
+          "OptionId": "option:card:D/RENK",
+          "OptionValueId": "option-value:option:card:D/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:TSL-SY-M"
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "inventory InventoryItem created x4",
+        "products Product created x2",
+        "products Product updated x1"
+      ]
+    }
+  ]
+}

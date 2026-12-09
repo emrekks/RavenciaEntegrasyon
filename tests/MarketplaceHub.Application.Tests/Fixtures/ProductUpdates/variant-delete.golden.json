@@ -1,0 +1,1523 @@
+{
+  "Runs": [
+    {
+      "Step": "1. delete-not-in-family",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Silinecek varyant bu ürün ailesinde bulunamadı.",
+        "FieldErrors": {
+          "variantIdsToDelete": [
+            "Silinecek varyant bu ürün ailesinde bulunamadı."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "2. delete-and-update",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Aynı varyant hem güncellenip hem silinemez.",
+        "FieldErrors": {
+          "variantIdsToDelete": [
+            "Aynı varyant hem güncellenip hem silinemez."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "3. delete-every-row",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 422,
+        "Code": "VALIDATION_FAILED",
+        "Message": "Ürünün en az bir varyantı kalmalıdır; silmeden önce yeni varyant oluşturun.",
+        "FieldErrors": {
+          "variantIdsToDelete": [
+            "Ürünün en az bir varyantı kalmalıdır; silmeden önce yeni varyant oluşturun."
+          ]
+        }
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "4. delete-tied-variant",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:A",
+        "Title": "Bluz Siyah",
+        "Description": "Açıklama",
+        "Status": "ACTIVE",
+        "Version": 2,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": 10.0000,
+        "VatInclusion": "INCLUDED",
+        "WarrantyMonths": 12,
+        "DeliveryDays": 2,
+        "DefaultListPrice": 120.0000,
+        "DefaultSalePrice": 100.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:A",
+          "card:B",
+          "card:C"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:A",
+            "Version": 2
+          },
+          {
+            "Card": "card:B",
+            "Version": 1
+          },
+          {
+            "Card": "card:C",
+            "Version": 1
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:BLZ-BR-L",
+            "Sku": "BLZ-BR-L",
+            "Barcode": "BC-BLZ-BR-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-BR-M",
+            "Sku": "BLZ-BR-M",
+            "Barcode": "BC-BLZ-BR-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-GR-M",
+            "Sku": "BLZ-GR-M",
+            "Barcode": "BC-BLZ-GR-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Gri | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-L",
+            "Sku": "BLZ-SY-L",
+            "Barcode": "BC-BLZ-SY-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-M",
+            "Sku": "BLZ-SY-M",
+            "Barcode": "BC-BLZ-SY-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-XL",
+            "Sku": "BLZ-SY-XL",
+            "Barcode": "BC-BLZ-SY-XL",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: XL",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Product x1, Modified ProductVariant x3"
+      ]
+    },
+    {
+      "Step": "5. delete-with-order-stock-history",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 409,
+        "Code": "VARIANT_DELETE_BLOCKED",
+        "Message": "Varyant sipariş stok hareketine bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.",
+        "FieldErrors": null
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "6. delete-with-return-disposition",
+      "Succeeded": false,
+      "Thrown": null,
+      "Error": {
+        "Status": 409,
+        "Code": "VARIANT_DELETE_BLOCKED",
+        "Message": "Varyant iade stok hareketine bağlı olduğu için silinemiyor.",
+        "FieldErrors": null
+      },
+      "Result": null,
+      "Saves": []
+    },
+    {
+      "Step": "7. delete-with-manual-stock-history",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:A",
+        "Title": "Bluz Siyah",
+        "Description": "Açıklama",
+        "Status": "ACTIVE",
+        "Version": 3,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": 10.0000,
+        "VatInclusion": "INCLUDED",
+        "WarrantyMonths": 12,
+        "DeliveryDays": 2,
+        "DefaultListPrice": 120.0000,
+        "DefaultSalePrice": 100.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:A",
+          "card:B",
+          "card:C"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:A",
+            "Version": 3
+          },
+          {
+            "Card": "card:B",
+            "Version": 1
+          },
+          {
+            "Card": "card:C",
+            "Version": 1
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:BLZ-BR-L",
+            "Sku": "BLZ-BR-L",
+            "Barcode": "BC-BLZ-BR-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-BR-M",
+            "Sku": "BLZ-BR-M",
+            "Barcode": "BC-BLZ-BR-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-GR-M",
+            "Sku": "BLZ-GR-M",
+            "Barcode": "BC-BLZ-GR-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Gri | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-L",
+            "Sku": "BLZ-SY-L",
+            "Barcode": "BC-BLZ-SY-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-M",
+            "Sku": "BLZ-SY-M",
+            "Barcode": "BC-BLZ-SY-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Product x1"
+      ]
+    },
+    {
+      "Step": "8. delete-one-row-of-a-sibling-colour",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:A",
+        "Title": "Bluz Siyah",
+        "Description": "Açıklama",
+        "Status": "ACTIVE",
+        "Version": 4,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": 10.0000,
+        "VatInclusion": "INCLUDED",
+        "WarrantyMonths": 12,
+        "DeliveryDays": 2,
+        "DefaultListPrice": 120.0000,
+        "DefaultSalePrice": 100.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:A",
+          "card:B",
+          "card:C"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:A",
+            "Version": 4
+          },
+          {
+            "Card": "card:B",
+            "Version": 2
+          },
+          {
+            "Card": "card:C",
+            "Version": 1
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:BLZ-BR-L",
+            "Sku": "BLZ-BR-L",
+            "Barcode": "BC-BLZ-BR-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-GR-M",
+            "Sku": "BLZ-GR-M",
+            "Barcode": "BC-BLZ-GR-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Gri | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-L",
+            "Sku": "BLZ-SY-L",
+            "Barcode": "BC-BLZ-SY-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-M",
+            "Sku": "BLZ-SY-M",
+            "Barcode": "BC-BLZ-SY-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "transaction: Added AuditLog x1, Added IntegrationOutboxEvent x2, Modified Product x2"
+      ]
+    },
+    {
+      "Step": "9. delete-every-row-of-a-sibling-colour-archives-it",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:A",
+        "Title": "Bluz Siyah",
+        "Description": "Açıklama",
+        "Status": "ACTIVE",
+        "Version": 5,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": 10.0000,
+        "VatInclusion": "INCLUDED",
+        "WarrantyMonths": 12,
+        "DeliveryDays": 2,
+        "DefaultListPrice": 120.0000,
+        "DefaultSalePrice": 100.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:A",
+          "card:B"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:A",
+            "Version": 5
+          },
+          {
+            "Card": "card:B",
+            "Version": 2
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:BLZ-BR-L",
+            "Sku": "BLZ-BR-L",
+            "Barcode": "BC-BLZ-BR-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-L",
+            "Sku": "BLZ-SY-L",
+            "Barcode": "BC-BLZ-SY-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-M",
+            "Sku": "BLZ-SY-M",
+            "Barcode": "BC-BLZ-SY-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "transaction: Added AuditLog x1, Added IntegrationOutboxEvent x2, Added ProductChangeEntry x1, Modified Product x2"
+      ]
+    },
+    {
+      "Step": "10. placeholder-removed",
+      "Succeeded": true,
+      "Thrown": null,
+      "Error": null,
+      "Result": {
+        "Id": "card:A",
+        "Title": "Bluz Siyah",
+        "Description": "Açıklama",
+        "Status": "ACTIVE",
+        "Version": 6,
+        "BrandId": "brand:Ravencia",
+        "CategoryId": "category:Bluz",
+        "VatRate": 10.0000,
+        "VatInclusion": "INCLUDED",
+        "WarrantyMonths": 12,
+        "DeliveryDays": 2,
+        "DefaultListPrice": 120.0000,
+        "DefaultSalePrice": 100.0000,
+        "TrendyolWebColorValueId": null,
+        "FamilyProductIds": [
+          "card:A",
+          "card:B"
+        ],
+        "FamilyVersions": [
+          {
+            "Card": "card:A",
+            "Version": 6
+          },
+          {
+            "Card": "card:B",
+            "Version": 2
+          }
+        ],
+        "Attributes": [],
+        "Variants": [
+          {
+            "Id": "variant:BLZ-BR-L",
+            "Sku": "BLZ-BR-L",
+            "Barcode": "BC-BLZ-BR-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Bordo | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 1,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-L",
+            "Sku": "BLZ-SY-L",
+            "Barcode": "BC-BLZ-SY-L",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: L",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          },
+          {
+            "Id": "variant:BLZ-SY-M",
+            "Sku": "BLZ-SY-M",
+            "Barcode": "BC-BLZ-SY-M",
+            "ModelCode": "BLZ",
+            "OptionSignature": "Renk: Siyah | Beden: M",
+            "Status": "ACTIVE",
+            "Version": 2,
+            "Desi": 1.0000,
+            "CostPrice": 50.0000,
+            "OnHand": 5.0000,
+            "DefaultListPrice": 120.0000,
+            "DefaultSalePrice": 100.0000,
+            "Attributes": null
+          }
+        ]
+      },
+      "Saves": [
+        "transaction: Added AuditLog x1, Added IntegrationOutboxEvent x1, Modified Product x1"
+      ]
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "AttributeDefinition",
+      "Rows": [
+        {
+          "Code": "beden",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "Text",
+          "Id": "attribute:Beden",
+          "IsActive": true,
+          "Name": "Beden",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "kumas",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "SingleSelect",
+          "Id": "attribute:Kumas",
+          "IsActive": true,
+          "Name": "Kumaş",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "renk",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "Text",
+          "Id": "attribute:Renk",
+          "IsActive": true,
+          "Name": "Renk",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "Code": "webcolor",
+          "CreatedAt": "T+00:00:00",
+          "DataType": "SingleSelect",
+          "Id": "attribute:WebColor",
+          "IsActive": true,
+          "Name": "Web Color",
+          "SelectionMode": null,
+          "TenantId": "tenant",
+          "Unit": null,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "AttributeValue",
+      "Rows": [
+        {
+          "AttributeId": "attribute:Kumas",
+          "Id": "value:Keten",
+          "IsActive": true,
+          "NormalizedValue": "KETEN",
+          "SortOrder": 1,
+          "TenantId": "tenant",
+          "Value": "Keten",
+          "Version": 1
+        },
+        {
+          "AttributeId": "attribute:Kumas",
+          "Id": "value:Pamuk",
+          "IsActive": true,
+          "NormalizedValue": "PAMUK",
+          "SortOrder": 0,
+          "TenantId": "tenant",
+          "Value": "Pamuk",
+          "Version": 1
+        },
+        {
+          "AttributeId": "attribute:WebColor",
+          "Id": "value:Siyah",
+          "IsActive": true,
+          "NormalizedValue": "SIYAH",
+          "SortOrder": 0,
+          "TenantId": "tenant",
+          "Value": "Siyah",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "AuditLog",
+      "Rows": [
+        {
+          "Action": "VARIANT_DELETED",
+          "ActorUserId": "actor",
+          "CorrelationId": "corr-10",
+          "CreatedAt": "T+00:00:00",
+          "Id": "<sequence>",
+          "Reason": "Kalıcı silindi: PLACEHOLDER (-); ürün card:A",
+          "TargetId": "id1",
+          "TargetType": "ProductVariant",
+          "TenantId": "tenant"
+        },
+        {
+          "Action": "VARIANT_DELETED",
+          "ActorUserId": "actor",
+          "CorrelationId": "corr-4",
+          "CreatedAt": "T+00:00:00",
+          "Id": "<sequence>",
+          "Reason": "Kalıcı silindi: BLZ-SY-S (Renk: Siyah | Beden: S); ürün card:A",
+          "TargetId": "variant:BLZ-SY-S",
+          "TargetType": "ProductVariant",
+          "TenantId": "tenant"
+        },
+        {
+          "Action": "VARIANT_DELETED",
+          "ActorUserId": "actor",
+          "CorrelationId": "corr-7",
+          "CreatedAt": "T+00:00:00",
+          "Id": "<sequence>",
+          "Reason": "Kalıcı silindi: BLZ-SY-XL (Renk: Siyah | Beden: XL); ürün card:A",
+          "TargetId": "variant:BLZ-SY-XL",
+          "TargetType": "ProductVariant",
+          "TenantId": "tenant"
+        },
+        {
+          "Action": "VARIANT_DELETED",
+          "ActorUserId": "actor",
+          "CorrelationId": "corr-8",
+          "CreatedAt": "T+00:00:00",
+          "Id": "<sequence>",
+          "Reason": "Kalıcı silindi: BLZ-BR-M (Renk: Bordo | Beden: M); ürün card:B",
+          "TargetId": "variant:BLZ-BR-M",
+          "TargetType": "ProductVariant",
+          "TenantId": "tenant"
+        },
+        {
+          "Action": "VARIANT_DELETED",
+          "ActorUserId": "actor",
+          "CorrelationId": "corr-9",
+          "CreatedAt": "T+00:00:00",
+          "Id": "<sequence>",
+          "Reason": "Kalıcı silindi: BLZ-GR-M (Renk: Gri | Beden: M); ürün card:C",
+          "TargetId": "variant:BLZ-GR-M",
+          "TargetType": "ProductVariant",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "Brand",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Diger",
+          "IsActive": true,
+          "Name": "Diğer Marka",
+          "NormalizedName": "DIĞER MARKA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Pasif",
+          "IsActive": false,
+          "Name": "Pasif Marka",
+          "NormalizedName": "PASIF MARKA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Id": "brand:Ravencia",
+          "IsActive": true,
+          "Name": "Ravencia",
+          "NormalizedName": "RAVENCIA",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Category",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Bluz",
+          "IsActive": true,
+          "IsLeaf": true,
+          "Name": "Bluz",
+          "NormalizedName": "BLUZ",
+          "ParentId": null,
+          "Path": "Bluz",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Elbise",
+          "IsActive": true,
+          "IsLeaf": true,
+          "Name": "Elbise",
+          "NormalizedName": "ELBISE",
+          "ParentId": null,
+          "Path": "Elbise",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "Depth": 0,
+          "Id": "category:Giyim",
+          "IsActive": true,
+          "IsLeaf": false,
+          "Name": "Giyim",
+          "NormalizedName": "GIYIM",
+          "ParentId": null,
+          "Path": "Giyim",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "CategoryAttributeRequirement",
+      "Rows": [
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Beden",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 1,
+          "Id": "id2",
+          "IsPanelScoped": false,
+          "IsRequired": true,
+          "Role": "OPTION",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Kumas",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 0,
+          "Id": "requirement:Kumas",
+          "IsPanelScoped": true,
+          "IsRequired": true,
+          "Role": "ATTRIBUTE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "AllowsCustomValue": false,
+          "AttributeId": "attribute:Renk",
+          "CategoryId": "category:Elbise",
+          "DisplayOrder": 0,
+          "Id": "id3",
+          "IsPanelScoped": false,
+          "IsRequired": true,
+          "Role": "OPTION",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "InventoryItem",
+      "Rows": [
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:BLZ-BR-L",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-BR-L",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:BLZ-SY-L",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory:variant:BLZ-SY-M",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "InventoryLocation",
+      "Rows": [
+        {
+          "Code": "MAIN",
+          "Id": "id4",
+          "Name": "Ana Depo",
+          "Priority": 1,
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Order",
+      "Rows": [
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection-return",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "—",
+          "CustomerSearchStamp": "id5",
+          "CustomerSnapshotJson": {},
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "golden-order",
+          "GrossAmount": 100.0000,
+          "Id": "id6",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T+00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "golden-order",
+          "OrderedAt": "T+00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "OrderLine",
+      "Rows": [
+        {
+          "Barcode": null,
+          "CancelSeenAt": null,
+          "CancelledAt": null,
+          "CancelledQuantity": 0.0000,
+          "DeliveredQuantity": 0.0000,
+          "DesiSnapshot": null,
+          "ExternalLineId": "golden-line",
+          "Id": "id7",
+          "OrderId": "id6",
+          "OrderedQuantity": 1.0000,
+          "PlatformDiscount": null,
+          "RawStatus": "Delivered",
+          "ReturnedQuantity": 0.0000,
+          "ShippedQuantity": 0.0000,
+          "Sku": "BLZ-SY-L",
+          "SourceSnapshotJson": null,
+          "TenantId": "tenant",
+          "TitleSnapshot": "Golden",
+          "UnitCostSnapshot": null,
+          "UnitPrice": 100.0000,
+          "VariantId": "variant:BLZ-SY-L",
+          "VatRate": 10.0000,
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PlatformConnection",
+      "Rows": [
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "HEPSIBURADA",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-return",
+          "Id": "connection-return",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "HEPSIBURADA",
+          "PublicId": "id8",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "TRENDYOL",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-golden",
+          "Id": "connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "TRENDYOL",
+          "PublicId": "id9",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Product",
+      "Rows": [
+        {
+          "ArchivedAt": "T+00:00:00",
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:02:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "DescriptionOverride": null,
+          "FamilyId": "model-of:card:C",
+          "Id": "card:C",
+          "SourcePolicyVersion": 1,
+          "Status": "Archived",
+          "TenantId": "tenant",
+          "Title": "Bluz Gri",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 2,
+          "WarrantyMonths": 12
+        },
+        {
+          "ArchivedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "DescriptionOverride": null,
+          "FamilyId": "model:BLZ",
+          "Id": "card:A",
+          "SourcePolicyVersion": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "Title": "Bluz Siyah",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 6,
+          "WarrantyMonths": 12
+        },
+        {
+          "ArchivedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:01:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "DescriptionOverride": null,
+          "FamilyId": "model:BLZ",
+          "Id": "card:B",
+          "SourcePolicyVersion": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "Title": "Bluz Bordo",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 2,
+          "WarrantyMonths": 12
+        }
+      ]
+    },
+    {
+      "Table": "ProductChangeEntry",
+      "Rows": [
+        {
+          "ActorUserId": "actor",
+          "ConnectionId": null,
+          "CorrelationId": "corr-9",
+          "Field": null,
+          "Id": "id10",
+          "Kind": "STATUS",
+          "NewListPrice": null,
+          "NewSalePrice": null,
+          "NewStatus": "ARCHIVED",
+          "NewValue": null,
+          "Note": "Tüm varyantları silindi",
+          "OccurredAt": "T+00:00:00",
+          "PreviousListPrice": null,
+          "PreviousSalePrice": null,
+          "PreviousStatus": "ACTIVE",
+          "PreviousValue": null,
+          "ProductId": "card:C",
+          "Source": "EDITOR",
+          "TenantId": "tenant",
+          "VariantId": null
+        }
+      ]
+    },
+    {
+      "Table": "ProductModel",
+      "Rows": [
+        {
+          "AttributesSavedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "Desi": 1.0000,
+          "FieldsSavedAt": null,
+          "Id": "model-of:card:C",
+          "ModelCode": "",
+          "ModelCodeKey": "#card:C",
+          "TenantId": "tenant",
+          "Title": "Bluz Gri",
+          "TitleColor": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 1,
+          "WarrantyMonths": 12
+        },
+        {
+          "AttributesSavedAt": null,
+          "BrandId": "brand:Ravencia",
+          "CategoryId": "category:Bluz",
+          "CreatedAt": "T+00:00:00",
+          "DeliveryDays": 2,
+          "Description": "Açıklama",
+          "Desi": 1.0000,
+          "FieldsSavedAt": null,
+          "Id": "model:BLZ",
+          "ModelCode": "BLZ",
+          "ModelCodeKey": "BLZ",
+          "TenantId": "tenant",
+          "Title": "Bluz Siyah",
+          "TitleColor": "Siyah",
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 10.0000,
+          "Version": 2,
+          "WarrantyMonths": 12
+        }
+      ]
+    },
+    {
+      "Table": "ProductOption",
+      "Rows": [
+        {
+          "Id": "option:card:A/BEDEN",
+          "Label": "Beden",
+          "NormalizedKey": "BEDEN",
+          "ProductId": "card:A",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option:card:A/RENK",
+          "Label": "Renk",
+          "NormalizedKey": "RENK",
+          "ProductId": "card:A",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "ProductOptionValue",
+      "Rows": [
+        {
+          "Id": "option-value:option:card:A/BEDEN/L",
+          "Label": "L",
+          "NormalizedKey": "L",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 2,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/BEDEN/M",
+          "Label": "M",
+          "NormalizedKey": "M",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 1,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/BEDEN/S",
+          "Label": "S",
+          "NormalizedKey": "S",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/BEDEN/XL",
+          "Label": "XL",
+          "NormalizedKey": "XL",
+          "OptionId": "option:card:A/BEDEN",
+          "SortOrder": 3,
+          "TenantId": "tenant"
+        },
+        {
+          "Id": "option-value:option:card:A/RENK/SIYAH",
+          "Label": "Siyah",
+          "NormalizedKey": "SIYAH",
+          "OptionId": "option:card:A/RENK",
+          "SortOrder": 0,
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "ProductVariant",
+      "Rows": [
+        {
+          "Barcode": "BC-BLZ-BR-L",
+          "BarcodeNormalized": "BC-BLZ-BR-L",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "Height": null,
+          "Id": "variant:BLZ-BR-L",
+          "Length": null,
+          "ModelCode": "BLZ",
+          "OptionSignature": "Renk: Bordo | Beden: L",
+          "ProductId": "card:B",
+          "Sku": "BLZ-BR-L",
+          "SkuNormalized": "BLZ-BR-L",
+          "SortOrder": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "BC-BLZ-SY-L",
+          "BarcodeNormalized": "BC-BLZ-SY-L",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "Height": null,
+          "Id": "variant:BLZ-SY-L",
+          "Length": null,
+          "ModelCode": "BLZ",
+          "OptionSignature": "Renk: Siyah | Beden: L",
+          "ProductId": "card:A",
+          "Sku": "BLZ-SY-L",
+          "SkuNormalized": "BLZ-SY-L",
+          "SortOrder": 0,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 2,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "BC-BLZ-SY-M",
+          "BarcodeNormalized": "BC-BLZ-SY-M",
+          "CostPrice": 50.0000,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": 120.0000,
+          "DefaultSalePrice": 100.0000,
+          "Height": null,
+          "Id": "variant:BLZ-SY-M",
+          "Length": null,
+          "ModelCode": "BLZ",
+          "OptionSignature": "Renk: Siyah | Beden: M",
+          "ProductId": "card:A",
+          "Sku": "BLZ-SY-M",
+          "SkuNormalized": "BLZ-SY-M",
+          "SortOrder": 0,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 2,
+          "Weight": null,
+          "Width": null
+        }
+      ]
+    },
+    {
+      "Table": "ReturnClaim",
+      "Rows": [
+        {
+          "ActionDueAt": null,
+          "ActionDueAtEstimated": false,
+          "ApprovedAt": null,
+          "CardSplit": false,
+          "CargoProviderName": null,
+          "CargoTrackingLink": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection-return",
+          "CreatedAt": "T+00:00:00",
+          "CustomerRequest": null,
+          "DecidedAt": null,
+          "ExternalClaimId": "golden-claim",
+          "Id": "id11",
+          "LastRemoteModifiedAt": "T+00:00:00",
+          "OrderId": "id6",
+          "RawStatus": "WaitingInAction",
+          "ReasonCode": null,
+          "ReasonText": null,
+          "RefundAmount": null,
+          "RejectedPackageState": null,
+          "ReplacementCargoProviderName": null,
+          "ReplacementCargoTrackingLink": null,
+          "ReplacementCargoTrackingNumber": null,
+          "ReplacementPackageId": null,
+          "ReplacementShippedAt": null,
+          "ReplacementShippedSource": null,
+          "RequestedAt": null,
+          "ResolvedWith": null,
+          "ResolvedWithSource": null,
+          "Status": "ActionRequired",
+          "TabGroup": "ACTION_REQUIRED",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "ReturnLine",
+      "Rows": [
+        {
+          "AcceptDetail": null,
+          "AcceptedBySeller": null,
+          "ClaimId": "id11",
+          "ExternalLineId": "golden-return-line",
+          "Id": "id12",
+          "MarketplaceNote": null,
+          "OrderLineId": "id7",
+          "Quantity": 1.0000,
+          "RawStatus": null,
+          "Resolved": null,
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "ReturnStockDisposition",
+      "Rows": [
+        {
+          "ActorUserId": "actor",
+          "ClaimId": "id11",
+          "CreatedAt": "T+00:00:00",
+          "Disposition": "Pass",
+          "Id": "id13",
+          "IdempotencyKey": "golden-disposition-BLZ-SY-L",
+          "InventoryItemId": "inventory:variant:BLZ-SY-L",
+          "Quantity": 1.0000,
+          "Reason": "golden",
+          "ReturnLineId": "id12",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "StockLedgerEntry",
+      "Rows": [
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-A",
+          "Id": "id14",
+          "IdempotencyKey": "editor-opening:variant:BLZ-SY-L",
+          "InventoryItemId": "inventory:variant:BLZ-SY-L",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:BLZ-SY-L",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        },
+        {
+          "ActorUserId": "actor",
+          "CorrelationId": "seed-A",
+          "Id": "id15",
+          "IdempotencyKey": "editor-opening:variant:BLZ-SY-M",
+          "InventoryItemId": "inventory:variant:BLZ-SY-M",
+          "MovementType": "IMPORT_OPENING",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": 5.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "editor-opening:variant:BLZ-SY-M",
+          "SourceId": "İlk ürün stoğu",
+          "SourceType": "PRODUCT_EDITOR",
+          "TenantId": "tenant"
+        },
+        {
+          "ActorUserId": null,
+          "CorrelationId": "golden",
+          "Id": "id16",
+          "IdempotencyKey": "golden-ORDER_LINE-BLZ-SY-M",
+          "InventoryItemId": "inventory:variant:BLZ-SY-M",
+          "MovementType": "ADJUST",
+          "OccurredAt": "T+00:00:00",
+          "QuantityDelta": -1.0000,
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "evt-ORDER_LINE-BLZ-SY-M",
+          "SourceId": "src-ORDER_LINE",
+          "SourceType": "ORDER_LINE",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "VariantOptionValue",
+      "Rows": [
+        {
+          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/BEDEN",
+          "OptionId": "option:card:A/BEDEN",
+          "OptionValueId": "option-value:option:card:A/BEDEN/L",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-L/option:card:A/RENK",
+          "OptionId": "option:card:A/RENK",
+          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-L"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/BEDEN",
+          "OptionId": "option:card:A/BEDEN",
+          "OptionValueId": "option-value:option:card:A/BEDEN/M",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M"
+        },
+        {
+          "Id": "variant-option:variant:BLZ-SY-M/option:card:A/RENK",
+          "OptionId": "option:card:A/RENK",
+          "OptionValueId": "option-value:option:card:A/RENK/SIYAH",
+          "TenantId": "tenant",
+          "VariantId": "variant:BLZ-SY-M"
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "connections PlatformConnection created x2",
+        "inventory InventoryItem created x9",
+        "orders Order created x1",
+        "products Product created x4",
+        "products Product updated x7",
+        "returns ReturnClaim created x1"
+      ]
+    }
+  ]
+}
