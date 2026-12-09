@@ -66,7 +66,14 @@ public sealed class SizeChartService(AppDbContext db, ClaudeService claude, IPri
                                                                  select modelChart.MeasurementsJson).FirstOrDefaultAsync(cancellationToken);
         var stored = Read(measurementsJson);
         var measurements = stored is null ? null : new SizeChartMeasurementsView(stored.Columns,
-            stored.Rows.Select(row => new SizeChartMeasurementRowView(row.Size, row.Values.Select(value => decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), out var number) ? number : (decimal?)null).ToList())).ToList());
+            stored.Rows.Select(row =>
+                new SizeChartMeasurementRowView(row.Size,
+                    row.Values.Select(value =>
+                        decimal.TryParse(value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.GetCultureInfo("tr-TR"),
+                            out var number)
+                        ? number : (decimal?)null)
+                        .ToList()))
+                .ToList());
         // KATALOG-14 phase D4: a colour without a chart picture of its own shows its model's.
         var modelAssetId = chart?.FileAssetId is null
             ? await (from product in db.Products.AsNoTracking()
@@ -317,7 +324,9 @@ public sealed class SizeChartService(AppDbContext db, ClaudeService claude, IPri
     private static SizeChartException NoImage(ClaudeSkillResult result) =>
         result.Text is { } text && (text.Contains("playwright", StringComparison.OrdinalIgnoreCase) || text.Contains("chromium", StringComparison.OrdinalIgnoreCase))
             ? new("AI_RENDERER_MISSING", $"Beceri dosyasındaki çizici (Playwright/Chromium) Claude'un kod ortamında çalışmadı; görsel eklenmedi. Yanıt: {Short(text)}", 502)
-            : new("AI_NO_IMAGE", $"Claude görsel dosyası üretmedi; görsel eklenmedi. Yeniden Oluştur ile tekrar deneyin.{(result.Files.Count == 0 ? "" : $" Gelen dosyalar: {string.Join(", ", result.Files.Select(file => file.FileName))}.")}{(string.IsNullOrWhiteSpace(result.Text) ? "" : $" Yanıt: {Short(result.Text)}")}", 502);
+            : new("AI_NO_IMAGE",
+                $"Claude görsel dosyası üretmedi; görsel eklenmedi. Yeniden Oluştur ile tekrar deneyin.{(result.Files.Count == 0 ? "" : $" Gelen dosyalar: {string.Join(", ", result.Files.Select(file => file.FileName))}.")}{(string.IsNullOrWhiteSpace(result.Text) ? "" : $" Yanıt: {Short(result.Text)}")}",
+                502);
 
     private async Task<byte[]> JpegFromRunAsync(AiCredentials credentials, ClaudeSkillResult result, SizeChartTable table, CancellationToken cancellationToken)
     {
@@ -438,7 +447,19 @@ public sealed class SizeChartService(AppDbContext db, ClaudeService claude, IPri
         using var content = new MemoryStream(bytes);
         // The file gets its final name only after its row is saved (disposing it uncommitted removes it).
         await using var staged = await storage.StageAsync(tenantId, $"{id:N}.{(png ? "png" : "jpg")}", mime, content, MaxImageBytes, cancellationToken);
-        var asset = new FileAsset { Id = id, TenantId = tenantId, Classification = "PRODUCT_MEDIA", RelativePath = staged.RelativePath, OriginalNameSafe = GeneratedFileName(productId, png), MimeType = mime, SizeBytes = bytes.Length, Sha256 = hash, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() };
+        var asset = new FileAsset
+        {
+            Id = id,
+            TenantId = tenantId,
+            Classification = "PRODUCT_MEDIA",
+            RelativePath = staged.RelativePath,
+            OriginalNameSafe = GeneratedFileName(productId, png),
+            MimeType = mime,
+            SizeBytes = bytes.Length,
+            Sha256 = hash,
+            Status = "ACTIVE",
+            CreatedAt = timeProvider.GetUtcNow()
+        };
         db.FileAssets.Add(asset);
         await db.SaveChangesAsync(cancellationToken);
         staged.Commit();

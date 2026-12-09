@@ -22,7 +22,8 @@ public sealed partial class HepsiburadaHttpClient
             || !await authentication.HasVerifiedWriteEvidenceAsync(account.Connection, cancellationToken, MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite))
             return await Unsupported<RemoteOperationRef>("Hepsiburada fiyat/stok yüklemesi yalnız dış yazma kapıları ve mağaza/ortam kapsamlı PRICE_WRITE/INVENTORY_WRITE SIT kanıtları sağlandığında kullanılabilir.");
         if (!ValidPriceInventoryPayload(payloadJson, account.Connection.ExternalStoreId))
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_PAYLOAD_INVALID", "Hepsiburada fiyat/stok yüklemesi merchantId, hbSku, merchantSku, fiyat ve adet sözleşmesini sağlamıyor.", HttpStatusCode.BadRequest);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_PAYLOAD_INVALID",
+                "Hepsiburada fiyat/stok yüklemesi merchantId, hbSku, merchantSku, fiyat ve adet sözleşmesini sağlamıyor.", HttpStatusCode.BadRequest);
         payloadJson = WithHepsiburadaSkus(payloadJson, await StageHepsiburadaSkusAsync(account, cancellationToken));
         if (!ValidPriceInventoryPayload(payloadJson, account.Connection.ExternalStoreId))
             return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_PAYLOAD_INVALID", "Hepsiburada listing hbSku eşlemesi fiyat/stok yüklemesinde yinelenen hbSku üretti.", HttpStatusCode.BadRequest);
@@ -239,7 +240,10 @@ public sealed partial class HepsiburadaHttpClient
         var texts = errors.EnumerateArray().Select(entry => entry.ValueKind switch
         {
             JsonValueKind.String => entry.GetString()?.Trim(),
-            JsonValueKind.Object => string.Join(" ", new[] { Field(entry, "merchantSku", "hepsiburadaSku", "hbSku", "sku"), Field(entry, "code", "errorCode"), Field(entry, "message", "description", "error", "reason") }.Where(part => !string.IsNullOrWhiteSpace(part))),
+            JsonValueKind.Object =>
+                string.Join(" ",
+                    new[] { Field(entry, "merchantSku", "hepsiburadaSku", "hbSku", "sku"), Field(entry, "code", "errorCode"),
+                        Field(entry, "message", "description", "error", "reason") }.Where(part => !string.IsNullOrWhiteSpace(part))),
             _ => entry.ToString()
         }).Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!).ToList();
         if (texts.Count == 0) return $"{errors.GetArrayLength()} hata kaydı, metin yok";

@@ -83,7 +83,8 @@ internal static class FullStockReconcileHourly
     private static readonly string[] NotLines = [NightlyReadKinds.Same, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
 
     // The plan of an hourly cycle from its complete read. Null: the run moved to SEND and the caller sends now.
-    internal static async Task<JobExecutionResult?> PlanAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult?> PlanAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run,
+        PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var connectionId = run.ConnectionId;
@@ -289,7 +290,8 @@ internal static class FullStockReconcileHourly
     // job, re-armed); then each parked raise is judged from scratch (K3, K5, order activity, the order sync now) by the
     // values its read saw, and those decided "send" go as a further batch of this run (planned like the first pass, with
     // every composer exclusion and WithholdAtSendAsync at the send). Null: no parked raise (the run ends as before).
-    internal static async Task<JobExecutionResult?> ParkedAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult?> ParkedAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run,
+        PlatformConnection connection, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
         var parked = await db.FullStockReconcileLines.Where(x => x.TenantId == run.TenantId && x.RunId == run.Id && x.Outcome == HourlyDecisions.WaitOrderSync).ToListAsync(cancellationToken);
         if (parked.Count == 0) return null;

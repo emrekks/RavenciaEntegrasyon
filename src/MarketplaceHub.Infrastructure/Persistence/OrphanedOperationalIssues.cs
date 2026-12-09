@@ -354,7 +354,9 @@ public static class OrphanedOperationalIssues
 
     // Resolves the open issues the rules match, of one tenant (null: every tenant), at most batchSize x maxBatches per rule;
     // subjectGoneOnly keeps to the SubjectGone rules (a delete). Returns how many per code and reason. Idempotent.
-    public static async Task<IReadOnlyDictionary<(string Code, string Reason), int>> ResolveAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, int batchSize, int maxBatches, string actor, CancellationToken cancellationToken, bool subjectGoneOnly = false)
+    public static async Task<IReadOnlyDictionary<(string Code, string Reason),
+        int>> ResolveAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, int batchSize, int maxBatches, string actor,
+            CancellationToken cancellationToken, bool subjectGoneOnly = false)
     {
         var resolvedAt = now.ToUniversalTime();
         var counts = new Dictionary<(string Code, string Reason), int>();

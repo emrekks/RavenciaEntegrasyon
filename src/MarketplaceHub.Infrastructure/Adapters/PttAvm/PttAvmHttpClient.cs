@@ -64,7 +64,8 @@ public sealed partial class PttAvmHttpClient(
         if (!result.IsSuccess) return AdapterResult<ConnectionIdentity>.Failure(result.Error!, result.RateLimit);
         var supplier = Supplier(result.Value!);
         if (supplier is null)
-            return Failure<ConnectionIdentity>(AdapterErrorClass.ContractViolation, "PTTAVM_CONNECTION_CONTRACT_INVALID", $"PttAVM tedarikçi bilgisi yanıtı beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
+            return Failure<ConnectionIdentity>(AdapterErrorClass.ContractViolation, "PTTAVM_CONNECTION_CONTRACT_INVALID",
+                $"PttAVM tedarikçi bilgisi yanıtı beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
         if (storeId is not null && long.Parse(supplier.Value.Id, CultureInfo.InvariantCulture) != long.Parse(storeId, CultureInfo.InvariantCulture))
             return Failure<ConnectionIdentity>(AdapterErrorClass.Validation, "PTTAVM_STORE_MISMATCH",
                 $"Bu API kullanıcısı başka bir PttAVM mağazasına ait (Mağaza ID {supplier.Value.Id}); bağlantıda Mağaza ID {storeId} yazılı. Entegrasyon Bilgileri ekranındaki Mağaza ID'yi girin ya da o mağazanın API kullanıcısını kullanın.", HttpStatusCode.Conflict);
@@ -104,12 +105,17 @@ public sealed partial class PttAvmHttpClient(
 
         IReadOnlyList<CapabilityEvidence> evidence =
         [
-            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "listeleme-entegrasyonu_soap/tedarikci-bilgisi_soap", "soap", null, null, "PttAVM API kullanıcı adı ve şifresi kabul edildi; Mağaza ID tedarikçi bilgisinden doğrulandı.", null, now),
-            new(MarketplaceCapabilities.ReferenceRead, categoriesError is null ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "katalog-entegrasyonu_soap/ana-kategori-listesi_soap", "soap", null, null,
+            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId,
+                DocumentationHost + "listeleme-entegrasyonu_soap/tedarikci-bilgisi_soap", "soap", null, null,
+                "PttAVM API kullanıcı adı ve şifresi kabul edildi; Mağaza ID tedarikçi bilgisinden doğrulandı.", null, now),
+            new(MarketplaceCapabilities.ReferenceRead, categoriesError is null ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment,
+                identity.ExternalStoreId, DocumentationHost + "katalog-entegrasyonu_soap/ana-kategori-listesi_soap", "soap", null, null,
                 categoriesError is null ? "Ana kategori listesi salt okunur okundu." : $"Ana kategori listesi okunamadı ({categoriesError}); yetenek UNKNOWN bırakıldı.", null, now),
-            new(MarketplaceCapabilities.OrderRead, orders.IsSuccess ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "siparis-entegrasyonu_soap/siparis-kontrol-v2_soap", "soap", null, null,
+            new(MarketplaceCapabilities.OrderRead, orders.IsSuccess ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment,
+                identity.ExternalStoreId, DocumentationHost + "siparis-entegrasyonu_soap/siparis-kontrol-v2_soap", "soap", null, null,
                 orders.IsSuccess ? "Dünün ve bugünün siparişleri salt okunur listelendi." : $"Sipariş listeleme denemesi tamamlanamadı ({orders.Error!.Code}); yetenek UNKNOWN bırakıldı.", null, now),
-            new(MarketplaceCapabilities.ProductRead, products.IsSuccess ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "listeleme-entegrasyonu_soap/stok-kontrol-listesi_soap", "soap", null, null,
+            new(MarketplaceCapabilities.ProductRead, products.IsSuccess ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment,
+                identity.ExternalStoreId, DocumentationHost + "listeleme-entegrasyonu_soap/stok-kontrol-listesi_soap", "soap", null, null,
                 products.IsSuccess ? "Stok kontrol listesinin ilk sayfası salt okunur okundu." : $"Stok kontrol listesi okunamadı ({products.Error!.Code}); yetenek UNKNOWN bırakıldı.", null, now)
         ];
         return AdapterResult<IReadOnlyList<CapabilityEvidence>>.Success(evidence, connection.RateLimit ?? orders.RateLimit);

@@ -35,7 +35,10 @@ public sealed partial class CatalogService
         if (value.Field == BulkProductFields.Category)
         {
             var categoryPath = await db.Categories.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == value.Id && x.IsActive && x.IsLeaf).Select(x => x.Path).FirstOrDefaultAsync(cancellationToken);
-            if (categoryPath is null) return ServiceResult<BulkProductFieldResult>.Fail("CATEGORY_LEAF_REQUIRED", "Yalnız etkin yaprak kategori seçilebilir.", 422, new Dictionary<string, string[]> { ["value"] = ["Kategori etkin bir yaprak olmalıdır."] });
+            if (categoryPath is null) return ServiceResult<BulkProductFieldResult>
+                .Fail("CATEGORY_LEAF_REQUIRED", "Yalnız etkin yaprak kategori seçilebilir.", 422, new Dictionary<string,
+                    string[]>
+                { ["value"] = ["Kategori etkin bir yaprak olmalıdır."] });
             display = categoryPath;
         }
 
@@ -248,7 +251,17 @@ public sealed partial class CatalogService
                 product.UpdatedAt = now;
                 product.BumpVersion();
             }
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = BulkFieldAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = Truncate(reason, 512), CorrelationId = correlation, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = actorUserId,
+                Action = BulkFieldAuditAction,
+                TargetType = "Product",
+                TargetId = product.Id.ToString("D"),
+                Reason = Truncate(reason, 512),
+                CorrelationId = correlation,
+                CreatedAt = now
+            });
         }
         if (value.Field is not (BulkProductFields.Status or BulkProductFields.SafetyStock) && changedProducts.Count > 0)
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [.. changedProducts.Select(product => product.Id)], CatalogLocalEdits.ProductField, cancellationToken);

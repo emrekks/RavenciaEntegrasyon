@@ -600,13 +600,20 @@ jobs:
 
   # The production images are built on the server during deploy; building them
   # here first means a Dockerfile/project-layout break turns Validate red instead
-  # of failing on the 2-vCPU host in the middle of a deploy. Images are not pushed
-  # (GHCR publishing is a later step, see docs/CI-CD-DEPLOY.md).
+  # of failing on the 2-vCPU host in the middle of a deploy. After the checks the image is also pushed to GHCR on
+  # trusted pushes (docs/CI-CD-DEPLOY.md "GHCR'a itme (F1)"); the deploy does not use it yet. packages: write is
+  # granted on these two jobs only.
   image-app:
     needs: plan
     if: needs.plan.outputs.backend_needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_digest: ${{ steps.push.outputs.digest }}
+      image_ref: ${{ steps.push.outputs.ref }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -646,11 +653,74 @@ jobs:
           exit-code: "1"
           format: table
 
+      # GHCR step F1 (docs/CI-CD-DEPLOY.md "GHCR'a itme (F1)"): the image pushed is the very one the checks above just
+      # passed. Only trusted contexts push: a push event on main or codex/*, never pull_request (fork or Dependabot).
+      # The deploy does not use the registry image yet, so a failed push must not turn Validate red; the next step
+      # says so in the summary. The token goes in over stdin, never on a command line. The push is off until the owner
+      # sets the repository variable GHCR_PUSH to "true" (the packages start public; he decides their visibility first).
+      - name: Push application image to GHCR (deploy does not use it yet)
+        id: push
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/')) && vars.GHCR_PUSH == 'true'
+        continue-on-error: true
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ravencia-app
+          LOCAL_IMAGE: marketplacehub-app:ci-runtime
+          IMAGE_LABEL: application
+        run: |
+          set -Eeuo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repository="ghcr.io/${owner}/${IMAGE_NAME}"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$LOCAL_IMAGE" "${repository}:${GITHUB_SHA}"
+          docker push "${repository}:${GITHUB_SHA}"
+          digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${repository}:${GITHUB_SHA}" | grep -F "${repository}@sha256:" | head -n 1)"
+          digest="${digest#*@}"
+          case "$digest" in
+            sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo "No sha256 digest for ${repository}:${GITHUB_SHA} after the push." >&2; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "ref=${repository}@${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### GHCR: $IMAGE_LABEL image pushed"
+            echo ""
+            echo "- tag: \`${repository}:${GITHUB_SHA}\`"
+            echo "- digest: \`$digest\`"
+            echo "- by digest: \`${repository}@${digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note that the GHCR push is off (application)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/')) && vars.GHCR_PUSH != 'true'
+        run: |
+          {
+            echo "### GHCR itme kapalı (vars.GHCR_PUSH)"
+            echo ""
+            echo "The application image was not pushed: the repository variable GHCR_PUSH is not \"true\"."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn when the GHCR push failed (application)
+        if: steps.push.outcome == 'failure'
+        run: |
+          echo "::warning title=GHCR push failed::The application image was not pushed to GHCR; the deploy does not use it yet, so Validate stays green."
+          {
+            echo "### GHCR: application image NOT pushed"
+            echo ""
+            echo "The push step failed (see its log). The deploy still builds on the server, so nothing is blocked."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   image-edge:
     needs: plan
     if: needs.plan.outputs.frontend_needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_digest: ${{ steps.push.outputs.digest }}
+      image_ref: ${{ steps.push.outputs.ref }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -682,6 +752,63 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
+
+      # GHCR step F1 (docs/CI-CD-DEPLOY.md "GHCR'a itme (F1)"): the image pushed is the very one the checks above just
+      # passed. Only trusted contexts push: a push event on main or codex/*, never pull_request (fork or Dependabot).
+      # The deploy does not use the registry image yet, so a failed push must not turn Validate red; the next step
+      # says so in the summary. The token goes in over stdin, never on a command line. The push is off until the owner
+      # sets the repository variable GHCR_PUSH to "true" (the packages start public; he decides their visibility first).
+      - name: Push edge image to GHCR (deploy does not use it yet)
+        id: push
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/')) && vars.GHCR_PUSH == 'true'
+        continue-on-error: true
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ravencia-edge
+          LOCAL_IMAGE: marketplacehub-edge:ci-build
+          IMAGE_LABEL: edge
+        run: |
+          set -Eeuo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repository="ghcr.io/${owner}/${IMAGE_NAME}"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$LOCAL_IMAGE" "${repository}:${GITHUB_SHA}"
+          docker push "${repository}:${GITHUB_SHA}"
+          digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${repository}:${GITHUB_SHA}" | grep -F "${repository}@sha256:" | head -n 1)"
+          digest="${digest#*@}"
+          case "$digest" in
+            sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo "No sha256 digest for ${repository}:${GITHUB_SHA} after the push." >&2; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "ref=${repository}@${digest}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### GHCR: $IMAGE_LABEL image pushed"
+            echo ""
+            echo "- tag: \`${repository}:${GITHUB_SHA}\`"
+            echo "- digest: \`$digest\`"
+            echo "- by digest: \`${repository}@${digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note that the GHCR push is off (edge)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/')) && vars.GHCR_PUSH != 'true'
+        run: |
+          {
+            echo "### GHCR itme kapalı (vars.GHCR_PUSH)"
+            echo ""
+            echo "The edge image was not pushed: the repository variable GHCR_PUSH is not \"true\"."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn when the GHCR push failed (edge)
+        if: steps.push.outcome == 'failure'
+        run: |
+          echo "::warning title=GHCR push failed::The edge image was not pushed to GHCR; the deploy does not use it yet, so Validate stays green."
+          {
+            echo "### GHCR: edge image NOT pushed"
+            echo ""
+            echo "The push step failed (see its log). The deploy still builds on the server, so nothing is blocked."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     needs: plan

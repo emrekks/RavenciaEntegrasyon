@@ -319,13 +319,15 @@ public sealed class PttAvmRestReadProbe(
     {
         var winner = attempts.FirstOrDefault(x => x.Outcome == verdict)?.Label;
         var sample = samples.FirstOrDefault(x => x is { Kind: "VARIANT", Found: true, VariantQuantity: not null });
-        var example = sample is null ? "" : $" Örnek: {sample.Barcode} stok {sample.VariantQuantity!.Value.ToString(CultureInfo.InvariantCulture)}{(sample.VariantPrice is { } price ? $", fiyat farkı/fiyat {price.ToString(CultureInfo.InvariantCulture)}" : "")}.";
+        var example = sample is null ? ""
+            : $" Örnek: {sample.Barcode} stok {sample.VariantQuantity!.Value.ToString(CultureInfo.InvariantCulture)}{(sample.VariantPrice is { } price ? $", fiyat farkı/fiyat {price.ToString(CultureInfo.InvariantCulture)}" : "")}.";
         return verdict switch
         {
             OkWithVariants => $"PttAVM REST okuması çalıştı ({winner}): get-by-barcodes, {model} için varyant barkodu ve stok döndürdü.{example} Varyant bazında saatlik stok ve fiyat kontrolü bu uçla yapılabilir.",
             OkWithoutVariants => $"PttAVM REST yanıt verdi ({winner}) ama varyant barkodu ile stok birlikte gelmedi. Saatlik varyant kontrolü bu yanıtla yapılamaz.",
             NotFound => $"PttAVM REST kimliği kabul etti ({winner}) ama örnek barkodlar ({model}, {variant}) bulunamadı. Saatlik kontrol için bu sonuç yeterli kanıt değil.",
-            AuthRefused => $"PttAVM REST, kayıtlı API kullanıcı adı ve şifresini {attempts.Count(x => x.Outcome == AuthRefused)} denemede de reddetti. REST okuması için satıcı panelinin Entegrasyon Bilgileri ekranında entegratöre verilen Api-Key ve token gerekir; saatlik kontrol bu bilgilerle mümkün değil.",
+            AuthRefused =>
+                $"PttAVM REST, kayıtlı API kullanıcı adı ve şifresini {attempts.Count(x => x.Outcome == AuthRefused)} denemede de reddetti. REST okuması için satıcı panelinin Entegrasyon Bilgileri ekranında entegratöre verilen Api-Key ve token gerekir; saatlik kontrol bu bilgilerle mümkün değil.",
             TimedOut => "PttAVM REST zaman sınırı içinde yanıt vermedi; sonuç belirsiz. Daha sonra yeniden deneyin.",
             _ => "PttAVM REST beklenmeyen bir yanıt verdi; ayrıntı denemelerde. Saatlik kontrol için kanıt yok."
         };

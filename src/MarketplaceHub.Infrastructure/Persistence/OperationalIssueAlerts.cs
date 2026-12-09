@@ -30,7 +30,9 @@ public static class OperationalIssueAlerts
     public const int DailyCap = JobFailureAlertPolicy.DailyCap;
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
-    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff];
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled,
+        OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing,
+        OperationalIssueKinds.ReconcileOpenDiff];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 

@@ -42,7 +42,9 @@ internal sealed partial class OrderReadService
         var open = await (from package in db.ShipmentPackages.AsNoTracking()
                           join order in db.Orders.AsNoTracking()
                               on new { package.TenantId, package.OrderId } equals new { order.TenantId, OrderId = order.Id }
-                          where package.TenantId == tenantId && package.ConnectionId == connectionId && package.Status != ShipmentPackageStatus.Delivered && package.Status != ShipmentPackageStatus.Cancelled && package.Status != ShipmentPackageStatus.Returned
+                          where package.TenantId == tenantId && package.ConnectionId == connectionId
+                              && package.Status != ShipmentPackageStatus.Delivered && package.Status != ShipmentPackageStatus.Cancelled
+                              && package.Status != ShipmentPackageStatus.Returned
                           // Least lately read first: an unchanged read moves only the invoice "last checked" time (SyncNoOpWrites).
                           select new { order.ExternalOrderId, order.OrderedAt, UpdatedAt = package.MarketplaceInvoiceObservedAt > package.UpdatedAt ? package.MarketplaceInvoiceObservedAt!.Value : package.UpdatedAt })
             .ToListAsync(cancellationToken);

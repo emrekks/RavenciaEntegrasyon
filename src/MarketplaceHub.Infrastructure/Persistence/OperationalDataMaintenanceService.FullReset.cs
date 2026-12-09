@@ -31,7 +31,8 @@ public sealed partial class OperationalDataMaintenanceService
         return ServiceResult<ConnectionFullResetView>.Ok(await FullResetViewAsync(tenantId, connectionId, cancellationToken));
     }
 
-    public async Task<ServiceResult<ConnectionFullResetView>> RequestFullResetAsync(Guid tenantId, Guid actorUserId, Guid connectionId, long expectedVersion, FullResetConnectionCommand command, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ConnectionFullResetView>> RequestFullResetAsync(Guid tenantId, Guid actorUserId, Guid connectionId,
+        long expectedVersion, FullResetConnectionCommand command, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken);
         if (connection is null) return ServiceResult<ConnectionFullResetView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
@@ -39,14 +40,19 @@ public sealed partial class OperationalDataMaintenanceService
         if (!SupportsFullReset(connection.PlatformCode))
             return ServiceResult<ConnectionFullResetView>.Fail("FULL_RESET_UNSUPPORTED", "Tam sıfırlama yalnız pazaryeri bağlantılarında kullanılabilir.", 422);
         if (!ConfirmationText.Matches(command.Confirmation, connection.DisplayName))
-            return ServiceResult<ConnectionFullResetView>.Fail("VALIDATION_FAILED", $"Onay alanına bağlantı adını tam olarak yazın: {connection.DisplayName}", 422, new Dictionary<string, string[]> { ["confirmation"] = [$"Onay alanına bağlantı adını tam olarak yazın: {connection.DisplayName}"] });
+            return ServiceResult<ConnectionFullResetView>
+                .Fail("VALIDATION_FAILED", $"Onay alanına bağlantı adını tam olarak yazın: {connection.DisplayName}", 422, new Dictionary<string,
+                    string[]>
+                { ["confirmation"] = [$"Onay alanına bağlantı adını tam olarak yazın: {connection.DisplayName}"] });
 
         // A second request while one is queued or running answers with that one.
         if (!await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ConnectionFullReset && OpenJobStatuses.Contains(x.Status), cancellationToken))
         {
             var now = timeProvider.GetUtcNow();
             await CancelWaitingJobsAsync(tenantId, connectionId, null, now, cancellationToken);
-            var job = ConnectionReferencePlan.NewJob(tenantId, connectionId, MarketplaceJobTypes.ConnectionFullReset, $"connection-full-reset:{connectionId:D}:{Guid.CreateVersion7():N}", "{}", correlationId, JobPriorityPolicy.ForUser(MarketplaceJobTypes.ConnectionFullReset), "user", now);
+            var job = ConnectionReferencePlan.NewJob(tenantId, connectionId, MarketplaceJobTypes.ConnectionFullReset,
+                $"connection-full-reset:{connectionId:D}:{Guid.CreateVersion7():N}", "{}", correlationId,
+                JobPriorityPolicy.ForUser(MarketplaceJobTypes.ConnectionFullReset), "user", now);
             job.ProgressLabel = "Sıfırlama sırada bekliyor";
             db.IntegrationJobs.Add(job);
             db.AuditLogs.Add(Audit(tenantId, actorUserId, "CONNECTION_FULL_RESET_REQUESTED", "PlatformConnection", connectionId.ToString("D"), $"{connection.PlatformCode}:{connection.ExternalStoreId}", correlationId));
@@ -89,7 +95,8 @@ public sealed partial class OperationalDataMaintenanceService
                 await ReportFullResetProgressAsync(tenantId, jobId, 1, "Siparişler, iadeler, faturalar ve ürün bağları siliniyor", cancellationToken);
                 await DeleteFullResetRecordsAsync(tenantId, connectionId, jobId, cancellationToken);
                 await ReportFullResetProgressAsync(tenantId, jobId, 2, "Fiyat geçmişi ve kanal kayıtları siliniyor", cancellationToken);
-                await DeleteInBatchesAsync($"""DELETE FROM inventory.channel_price_history WHERE "Id" IN (SELECT h."Id" FROM inventory.channel_price_history h JOIN inventory.channel_offers o ON o."TenantId"=h."TenantId" AND o."Id"=h."OfferId" WHERE o."TenantId"={tenantId} AND o."ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
+                await DeleteInBatchesAsync($"""DELETE FROM inventory.channel_price_history WHERE "Id" IN (SELECT h."Id" FROM inventory.channel_price_history h JOIN inventory.channel_offers o ON o."TenantId"=h."TenantId" AND o."Id"=h."OfferId" WHERE o."TenantId"={tenantId} AND o."ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""",
+                    cancellationToken);
                 await db.Database.ExecuteSqlInterpolatedAsync($$"""
                     DELETE FROM inventory.offer_write_states WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     DELETE FROM inventory.channel_offers WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
@@ -99,16 +106,21 @@ public sealed partial class OperationalDataMaintenanceService
                     DELETE FROM catalog.marketplace_comparison_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     """, cancellationToken);
                 await ReportFullResetProgressAsync(tenantId, jobId, 3, "Finans hareketleri ve kargo faturası kalemleri siliniyor", cancellationToken);
-                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_finance_transactions WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_finance_transactions WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
-                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_cargo_invoice_items WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_cargo_invoice_items WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
-                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_payout_orders WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_payout_orders WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
+                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_finance_transactions WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_finance_transactions WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""",
+                    cancellationToken);
+                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_cargo_invoice_items WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_cargo_invoice_items WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""",
+                    cancellationToken);
+                await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_payout_orders WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_payout_orders WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""",
+                    cancellationToken);
                 await ReportFullResetProgressAsync(tenantId, jobId, 4, "Ürün çekim kayıtları siliniyor", cancellationToken);
-                await DeleteInBatchesAsync($"""DELETE FROM catalog.product_import_staging_records WHERE "Id" IN (SELECT "Id" FROM catalog.product_import_staging_records WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
+                await DeleteInBatchesAsync($"""DELETE FROM catalog.product_import_staging_records WHERE "Id" IN (SELECT "Id" FROM catalog.product_import_staging_records WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""",
+                    cancellationToken);
                 await ReportFullResetProgressAsync(tenantId, jobId, 5, "Kategori, özellik ve marka listeleri siliniyor", cancellationToken);
                 // A list's values go in batches before the list itself: deleting a list cascades to all of its values at once.
                 foreach (var snapshotId in await db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId).Select(x => x.Id).ToListAsync(cancellationToken))
                 {
-                    await DeleteInBatchesAsync($"""DELETE FROM integration.reference_items WHERE "Id" IN (SELECT "Id" FROM integration.reference_items WHERE "TenantId"={tenantId} AND "SnapshotId"={snapshotId} LIMIT {FullResetBatchSize})""", cancellationToken);
+                    await DeleteInBatchesAsync($"""DELETE FROM integration.reference_items WHERE "Id" IN (SELECT "Id" FROM integration.reference_items WHERE "TenantId"={tenantId} AND "SnapshotId"={snapshotId} LIMIT {FullResetBatchSize})""",
+                        cancellationToken);
                     await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.reference_snapshots WHERE "TenantId"={tenantId} AND "Id"={snapshotId}""", cancellationToken);
                 }
                 await ReportFullResetProgressAsync(tenantId, jobId, FullResetSteps, "Tam sıfırlama tamamlandı", cancellationToken);
@@ -220,7 +232,17 @@ public sealed partial class OperationalDataMaintenanceService
                    AND EXISTS (SELECT 1 FROM purge_order_lines x WHERE x."Key" = substring(i."DedupeKey" FROM 25)));
             """, cancellationToken);
         await ArchivePurgedFilesAsync(tenantId, cancellationToken);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "CONNECTION_FULL_RESET", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = jobId is { } id ? $"job:{id:D}" : "full-reset", CorrelationId = jobId?.ToString("D") ?? Guid.CreateVersion7().ToString("D"), CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = "CONNECTION_FULL_RESET",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = jobId is { } id ? $"job:{id:D}" : "full-reset",
+            CorrelationId = jobId?.ToString("D")
+            ?? Guid.CreateVersion7().ToString("D"),
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         AnnounceReset(tenantId, "connections", "PlatformConnection", connectionId);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -246,7 +268,10 @@ public sealed partial class OperationalDataMaintenanceService
     {
         var orders = await db.Orders.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
         var returns = await db.ReturnClaims.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
-        var invoices = await db.Invoices.CountAsync(x => x.TenantId == tenantId && (x.ProviderConnectionId == connectionId || db.Orders.Any(order => order.TenantId == tenantId && order.Id == x.OrderId && order.ConnectionId == connectionId)), cancellationToken);
+        var invoices = await db.Invoices.CountAsync(x => x.TenantId == tenantId
+            && (x.ProviderConnectionId == connectionId
+                || db.Orders.Any(order => order.TenantId == tenantId && order.Id == x.OrderId && order.ConnectionId == connectionId)),
+            cancellationToken);
         var questions = await db.MarketplaceQuestions.CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
         var linkedProducts = await db.MarketplaceProductLinks.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId).Select(x => x.ProductId).Distinct().CountAsync(cancellationToken);
         var removedProducts = await ImportedProductCountAsync(tenantId, connectionId, cancellationToken);
@@ -280,7 +305,9 @@ public sealed partial class OperationalDataMaintenanceService
             new("MAPPINGS", mappings), new("COMMISSION_TARIFFS", commissionTariffs), new("PROMOTION_OFFERS", promotionOffers), new("JOBS", jobs),
         ],
             linkedProducts - removedProducts,
-            job is null ? null : new(job.Id, FullResetJobStatus(job.Status), job.Status is JobStatus.Dead or JobStatus.Blocked or JobStatus.ManualReview ? job.LastErrorSummary ?? job.ProgressLabel : job.ProgressLabel, job.ProgressPercent, job.CreatedAt));
+            job is null ? null
+                : new(job.Id, FullResetJobStatus(job.Status), job.Status is JobStatus.Dead or JobStatus.Blocked or JobStatus.ManualReview
+                    ? job.LastErrorSummary ?? job.ProgressLabel : job.ProgressLabel, job.ProgressPercent, job.CreatedAt));
     }
 
     private static string FullResetJobStatus(JobStatus status) => status switch

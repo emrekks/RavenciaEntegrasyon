@@ -25,7 +25,9 @@ internal sealed partial class SalesJobService
         return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.OrderRead, type, JsonSerializer.Serialize(new { connectionId, externalOrderId, full, packageNumber = normalizedPackageNumber }), correlationId, cancellationToken);
     }
 
-    public async Task<ServiceResult<Guid>> EnqueueProductSyncAsync(Guid tenantId, Guid connectionId, bool full, bool newOnly, bool existingOnly, bool mappingOnly, bool optionsOnly, bool includeArchived, bool includeDrafts, bool includePendingApproval, bool updateExistingProducts, bool updatePrices, bool updateStock, string? productLookup, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<Guid>> EnqueueProductSyncAsync(Guid tenantId, Guid connectionId, bool full, bool newOnly, bool existingOnly,
+        bool mappingOnly, bool optionsOnly, bool includeArchived, bool includeDrafts, bool includePendingApproval, bool updateExistingProducts,
+        bool updatePrices, bool updateStock, string? productLookup, string correlationId, CancellationToken cancellationToken)
     {
         var platform = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Id == connectionId)
@@ -68,7 +70,11 @@ internal sealed partial class SalesJobService
             optionsOnly = false;
         }
         // A single product looked up by its code may take its marketplace price and stock too (owner, 5 Nov 2026).
-        var priceStockAllowed = (full || existingOnly || !string.IsNullOrWhiteSpace(productLookup)) && !newOnly && !mappingOnly && !optionsOnly && !string.Equals(platform, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase) && !string.Equals(platform, "N11", StringComparison.OrdinalIgnoreCase) && !string.Equals(platform, "PAZARAMA", StringComparison.OrdinalIgnoreCase) && !string.Equals(platform, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+        var priceStockAllowed = (full || existingOnly || !string.IsNullOrWhiteSpace(productLookup)) && !newOnly && !mappingOnly && !optionsOnly
+            && !string.Equals(platform, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, "N11", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, "PAZARAMA", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, "PTTAVM", StringComparison.OrdinalIgnoreCase);
         updatePrices = updatePrices && priceStockAllowed;
         updateStock = updateStock && priceStockAllowed;
         // "Mevcut Ürünleri Güncelle" on Trendyol with none of its three choices ticked would read the whole catalog to
@@ -76,7 +82,24 @@ internal sealed partial class SalesJobService
         if (ProductImportScanPolicy.ExistingUpdateSelectsNothing(platform, existingOnly && !optionsOnly && string.IsNullOrWhiteSpace(productLookup), updateExistingProducts, updatePrices, updateStock))
             return ServiceResult<Guid>.Fail("PRODUCT_SYNC_NOTHING_SELECTED", "En az bir seçenek işaretleyin: Mevcut Ürün Bilgilerini Güncelle, Fiyatları Güncelle veya Stokları Güncelle.", 400);
         var type = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.ProductSync);
-        return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ProductRead, type, JsonSerializer.Serialize(new { connectionId, full, newOnly, existingOnly, mappingOnly, optionsOnly, includeArchived, includeDrafts, includePendingApproval, updateExistingProducts, updatePrices, updateStock, productLookup }), correlationId, cancellationToken);
+        return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ProductRead, type,
+            JsonSerializer.Serialize(new
+            {
+                connectionId,
+                full,
+                newOnly,
+                existingOnly,
+                mappingOnly,
+                optionsOnly,
+                includeArchived,
+                includeDrafts,
+                includePendingApproval,
+                updateExistingProducts,
+                updatePrices,
+                updateStock,
+                productLookup
+            }),
+            correlationId, cancellationToken);
     }
 
     public async Task<ServiceResult<CatalogStructureRunView>> EnqueueCatalogStructureAsync(Guid tenantId, Guid connectionId, string mode, string correlationId, CancellationToken cancellationToken)
@@ -101,7 +124,8 @@ internal sealed partial class SalesJobService
         var run = new CatalogStructureRun { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Mode = normalizedMode, Status = "QUEUED", CreatedAt = timeProvider.GetUtcNow(), Version = 1 };
         db.CatalogStructureRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
-        var queued = await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ProductRead, MarketplaceJobTypes.CatalogStructureImport, JsonSerializer.Serialize(new { connectionId, runId = run.Id, mode = normalizedMode }), correlationId, cancellationToken);
+        var queued = await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ProductRead, MarketplaceJobTypes.CatalogStructureImport,
+            JsonSerializer.Serialize(new { connectionId, runId = run.Id, mode = normalizedMode }), correlationId, cancellationToken);
         if (!queued.Succeeded)
         {
             db.CatalogStructureRuns.Remove(run);
@@ -152,7 +176,9 @@ internal sealed partial class SalesJobService
             _ => false
         };
         return valid
-            ? EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReferenceRead, MarketplaceJobTypes.ReferenceSync, JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId, cancellationToken)
+            ? EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReferenceRead, MarketplaceJobTypes.ReferenceSync,
+                JsonSerializer.Serialize(new { connectionId, resourceType = normalized, parentExternalId = parent }), correlationId,
+                cancellationToken)
             : Task.FromResult(ServiceResult<Guid>.Fail("REFERENCE_RESOURCE_UNSUPPORTED", "Bu liste için kategori ya da özellik seçimi hatalı; sayfayı yenileyip yeniden deneyin.", 422));
     }
 
@@ -197,18 +223,38 @@ internal sealed partial class SalesJobService
         var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7(); var payload = JsonSerializer.Serialize(new StageTestOrderJobPayload(jobId, actorUserId, barcode, now, hepsiburadaSku));
         var job = NewJob(tenantId, connectionId, MarketplaceJobTypes.StageTestOrder, $"stage-test-order:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey)))}", payload, correlationId);
         job.Id = jobId; job.EffectIdempotencyKey = normalizedKey; job.MaxAttempts = 1; db.IntegrationJobs.Add(job);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = "STAGE_TEST_ORDER_ENQUEUED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = $"official-stage-test-order-fixture:{connection.PlatformCode}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = actorUserId,
+            Action = "STAGE_TEST_ORDER_ENQUEUED",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = $"official-stage-test-order-fixture:{connection.PlatformCode}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(jobId);
     }
 
-    public Task<ServiceResult<Guid>> EnqueueReturnSyncAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReturnRead, MarketplaceJobTypes.ReturnSync, JsonSerializer.Serialize(new { connectionId, forceFull = true }), correlationId, cancellationToken);
+    public Task<ServiceResult<Guid>> EnqueueReturnSyncAsync(Guid tenantId, Guid connectionId, string correlationId,
+        CancellationToken cancellationToken) =>
+        EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ReturnRead, MarketplaceJobTypes.ReturnSync,
+            JsonSerializer.Serialize(new { connectionId, forceFull = true }), correlationId, cancellationToken);
 
-    public Task<ServiceResult<Guid>> EnqueueQuestionSyncAsync(Guid tenantId, Guid connectionId, string? kind, string correlationId, CancellationToken cancellationToken) => EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.QuestionRead, MarketplaceJobTypes.QuestionSync, JsonSerializer.Serialize(new { connectionId, kind }), correlationId, cancellationToken);
+    public Task<ServiceResult<Guid>> EnqueueQuestionSyncAsync(Guid tenantId, Guid connectionId, string? kind, string correlationId,
+        CancellationToken cancellationToken) =>
+        EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.QuestionRead, MarketplaceJobTypes.QuestionSync,
+            JsonSerializer.Serialize(new { connectionId, kind }), correlationId, cancellationToken);
 
     private async Task<ServiceResult<Guid>> EnqueueRead(Guid tenantId, Guid connectionId, string capability, string type, string payload, string correlationId, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM") && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
+                    || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM")
+                && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Aktif veya doğrulanmış marketplace bağlantısı gerekir.", 422);
         if (!IntegrationRuntimePolicy.AllowsManualRead(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Okuma yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         type = MarketplaceJobTypes.ForPlatform(connection.PlatformCode, type);
@@ -402,7 +448,10 @@ internal sealed partial class SalesJobService
         }
         catch (JsonException) { return null; }
     }
-    internal IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) => IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()) { Priority = Priority(type), TriggerType = "user" });
+    internal IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) =>
+        IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId,
+            timeProvider.GetUtcNow())
+        { Priority = Priority(type), TriggerType = "user" });
     internal static int Priority(string type) => JobPriorityPolicy.ForUser(type);
     internal Task<bool> Supported(Guid tenantId, Guid connectionId, string code, CancellationToken cancellationToken) => sales.Supported(tenantId, connectionId, code, cancellationToken);
 }

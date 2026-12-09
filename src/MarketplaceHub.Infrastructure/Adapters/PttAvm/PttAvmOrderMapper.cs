@@ -101,7 +101,8 @@ public static class PttAvmOrderMapper
         // PTT AVM sends no order total, only line amounts (pttavm-api-son.md:1597-1632): with a line unread the order's
         // amount is the read lines' sum and may be short. The order shows it (MarketplaceSalesService.AmountMayBeIncomplete).
         if (unreadable > 0)
-            issues.Add(new(UnreadableOrderLines.AmountIssueCode, $"order:{orderNumber}", $"PttAVM siparişi {orderNumber}: {unreadable} ürün satırı okunamadı ve PttAVM sipariş toplamı göndermiyor; sipariş tutarı yalnız okunan satırların toplamı, eksik olabilir."));
+            issues.Add(new(UnreadableOrderLines.AmountIssueCode, $"order:{orderNumber}",
+                $"PttAVM siparişi {orderNumber}: {unreadable} ürün satırı okunamadı ve PttAVM sipariş toplamı göndermiyor; sipariş tutarı yalnız okunan satırların toplamı, eksik olabilir."));
 
         if (hasLiveLine) (gross, discount) = (liveGross, liveDiscount);
         discount = Math.Clamp(discount, 0, gross);
@@ -109,7 +110,8 @@ public static class PttAvmOrderMapper
         var packageStatus = PackageStatus(lineStatuses);
         var trackingNumber = Value(order, "KargoBarkod") ?? CargoBarcodes(order).FirstOrDefault();
         var occurredAt = StatusObservedAt(ordered.Value, packageStatus);
-        var package = new RemotePackage($"order:{orderNumber}", null, packageStatus, occurredAt, trackingNumber is null ? null : "PTT Kargo", trackingNumber, allocations, gross, discount, net, StatusTimeUnknown: true, UnreadableLineCount: unreadable);
+        var package = new RemotePackage($"order:{orderNumber}", null, packageStatus, occurredAt, trackingNumber is null ? null : "PTT Kargo",
+            trackingNumber, allocations, gross, discount, net, StatusTimeUnknown: true, UnreadableLineCount: unreadable);
         var remote = new RemoteOrder(orderNumber, orderNumber, ordered.Value, occurredAt, "TRY", gross, discount, net,
             CustomerSnapshot(order), Address(order, "Siparis", Value(order, "MusteriAdi"), Value(order, "MusteriSoyadi")),
             Address(order, "Fatura", Value(order, "FaturaMusteriAdi") ?? Value(order, "MusteriAdi"), Value(order, "FaturaMusteriSoyadi") ?? Value(order, "MusteriSoyadi")),

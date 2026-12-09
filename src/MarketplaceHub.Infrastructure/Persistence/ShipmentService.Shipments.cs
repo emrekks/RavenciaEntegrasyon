@@ -15,7 +15,10 @@ internal sealed partial class ShipmentService
 
     public async Task<PageResult<ShipmentView>> ShipmentsAsync(Guid tenantId, int limit, string? after, string? status, CancellationToken cancellationToken)
     {
-        var query = CurrentShipmentPackages().Where(x => x.TenantId == tenantId && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
+        var query = CurrentShipmentPackages()
+            .Where(x => x.TenantId == tenantId
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId
+                    && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
         if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
         {
             var parsed = ShipmentStatusFilter(status) ?? throw new ArgumentException("Gönderi durumu filtresi tanınmıyor.", nameof(status));
@@ -46,7 +49,32 @@ internal sealed partial class ShipmentService
 
     public async Task<ServiceResult<ShipmentDetailView>> ShipmentAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
-        var row = await (from package in db.ShipmentPackages.AsNoTracking() where package.TenantId == tenantId && package.Id == id && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == package.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")) join order in db.Orders.AsNoTracking() on new { package.TenantId, package.OrderId } equals new { order.TenantId, OrderId = order.Id } join connection in db.PlatformConnections.AsNoTracking() on new { package.TenantId, ConnectionId = package.ConnectionId } equals new { connection.TenantId, ConnectionId = connection.Id } select new { Package = package, order.OrderNumber, connection.PlatformCode }).SingleOrDefaultAsync(cancellationToken); if (row is null) return NotFound<ShipmentDetailView>();
+        var row = await (from package in db.ShipmentPackages.AsNoTracking()
+                         where package.TenantId == tenantId && package.Id == id
+            && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == package.ConnectionId
+                && (connection.Status == "ACTIVE"
+                    || connection.Status == "VERIFIED"))
+                         join order in db.Orders.AsNoTracking() on new
+                         {
+                             package.TenantId,
+                             package.OrderId
+                         } equals new
+                         {
+                             order.TenantId,
+                             OrderId = order.Id
+                         }
+                         join connection in db.PlatformConnections.AsNoTracking() on new
+                         {
+                             package.TenantId,
+                             ConnectionId = package.ConnectionId
+                         } equals new
+                         {
+                             connection.TenantId,
+                             ConnectionId = connection.Id
+                         }
+                         select new { Package = package, order.OrderNumber, connection.PlatformCode })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (row is null) return NotFound<ShipmentDetailView>();
         var stage = await IsStageConnection(tenantId, row.Package.ConnectionId, cancellationToken);
         var actions = stage
             ? row.PlatformCode == "HEPSIBURADA" ? HepsiburadaShipmentActionsFor(row.Package) : ShipmentActions
@@ -90,7 +118,10 @@ internal sealed partial class ShipmentService
                 ? StageLabelFormats
                 : await CapabilityValues(tenantId, row.Package.ConnectionId, MarketplaceCapabilities.LabelRead, "formats", cancellationToken);
         }
-        var documents = await db.ShipmentDocuments.AsNoTracking().Where(x => x.TenantId == tenantId && x.PackageId == id).OrderByDescending(x => x.DocumentVersion).Select(x => new ShipmentDocumentView(x.Id, x.DocumentKind, x.Format, x.Source, x.DocumentVersion, x.CreatedAt, x.ExpiresAt)).ToListAsync(cancellationToken);
+        var documents = await db.ShipmentDocuments.AsNoTracking().Where(x => x.TenantId == tenantId && x.PackageId == id)
+            .OrderByDescending(x => x.DocumentVersion)
+            .Select(x => new ShipmentDocumentView(x.Id, x.DocumentKind, x.Format, x.Source, x.DocumentVersion, x.CreatedAt, x.ExpiresAt))
+            .ToListAsync(cancellationToken);
         return ServiceResult<ShipmentDetailView>.Ok(new(Map(row.Package, row.OrderNumber), actions, formats, stage, documents, row.PlatformCode));
     }
 
@@ -107,17 +138,22 @@ internal sealed partial class ShipmentService
             cancellationToken);
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<RemoteCargoCompany>>.Ok(result.Value!)
-            : ServiceResult<IReadOnlyList<RemoteCargoCompany>>.Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.SafeMessage ?? "Hepsiburada kargo firmaları okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
+            : ServiceResult<IReadOnlyList<RemoteCargoCompany>>
+                .Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.SafeMessage
+                    ?? "Hepsiburada kargo firmaları okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
     }
 
-    public async Task<ServiceResult<CreateOrderPackageResult>> CreateOrderPackageInstantAsync(Guid tenantId, Guid orderId, long expectedVersion, OrderPackageCreateRequest command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<CreateOrderPackageResult>> CreateOrderPackageInstantAsync(Guid tenantId, Guid orderId, long expectedVersion,
+        OrderPackageCreateRequest command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 256) return Invalid<CreateOrderPackageResult>("idempotencyKey", "1 ile 256 karakter arasında Idempotency-Key başlığı gereklidir.");
         if (command is null) return Invalid<CreateOrderPackageResult>("package", "Paket alanları gereklidir.");
         var order = await db.Orders.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == orderId, cancellationToken);
         if (order is null) return NotFound<CreateOrderPackageResult>();
         if (order.Version != expectedVersion) return Precondition<CreateOrderPackageResult>(order.Version);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId && x.PlatformCode == "HEPSIBURADA" && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId && x.PlatformCode == "HEPSIBURADA"
+                && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         if (connection is null) return ServiceResult<CreateOrderPackageResult>.Fail("HEPSIBURADA_CONNECTION_REQUIRED", "Sipariş etkin Hepsiburada bağlantısına bağlı olmalıdır.", 422);
         if (!PackageCreateFieldsValid(command)) return Invalid<CreateOrderPackageResult>("package", "Paket başlığı ve en az bir geçerli sipariş kalemi gereklidir.");
 
@@ -139,7 +175,10 @@ internal sealed partial class ShipmentService
         }
 
         var stage = string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase);
-        if (!stage && !string.Equals(connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase)) return ServiceResult<CreateOrderPackageResult>.Fail("ENVIRONMENT_INVALID", "Paket oluşturma yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
+        if (!stage
+            && !string.Equals(connection.Environment, "PRODUCTION",
+                StringComparison.OrdinalIgnoreCase)) return ServiceResult<CreateOrderPackageResult>
+            .Fail("ENVIRONMENT_INVALID", "Paket oluşturma yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         if (!stage && !await WritesEnabled(tenantId, connection.Id, cancellationToken)) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         var policy = await ExternalWritePolicyAsync(tenantId, connection.Id, MarketplaceExternalWritePolicies.Shipment, cancellationToken);
         if (!policy.Enabled) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
@@ -192,12 +231,15 @@ internal sealed partial class ShipmentService
         var seed = remoteLines[0];
         var eligible = await orders.GetPackageableLineItemsAsync(new AdapterContext(tenantId, connection.Id, correlationId, $"{normalizedKey}:eligible", timeProvider.GetUtcNow().AddSeconds(30)), seed.LineItemId, cancellationToken);
         if (!eligible.IsSuccess && eligible.Error?.Class != AdapterErrorClass.NotFound)
-            return ServiceResult<CreateOrderPackageResult>.Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.SafeMessage ?? "Paketlenebilir kalemler okunamadı.", eligible.Error?.HttpStatus is >= 400 and <= 599 ? eligible.Error.HttpStatus.Value : 502);
+            return ServiceResult<CreateOrderPackageResult>
+                .Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.SafeMessage ?? "Paketlenebilir kalemler okunamadı.",
+                    eligible.Error?.HttpStatus is >= 400 and <= 599 ? eligible.Error.HttpStatus.Value : 502);
         // Hepsiburada returns 404 when no *additional* lines can join the seed.
         // The seed itself can still be packaged, so preserve it as eligible.
         var eligibleLines = eligible.IsSuccess ? eligible.Value! : Array.Empty<RemotePackageableLine>();
         var compatibleIds = eligibleLines.Select(line => line.LineItemId).Append(seed.LineItemId).ToHashSet(StringComparer.Ordinal);
-        if (remoteLines.Skip(1).Any(line => !compatibleIds.Contains(line.LineItemId))) return ServiceResult<CreateOrderPackageResult>.Fail("HEPSIBURADA_PACKAGE_LINES_NOT_COMPATIBLE", "Seçili kalemlerden biri Hepsiburada yanıtına göre aynı pakete eklenemez.", 422);
+        if (remoteLines.Skip(1).Any(line => !compatibleIds.Contains(line.LineItemId))) return ServiceResult<CreateOrderPackageResult>
+            .Fail("HEPSIBURADA_PACKAGE_LINES_NOT_COMPATIBLE", "Seçili kalemlerden biri Hepsiburada yanıtına göre aynı pakete eklenemez.", 422);
 
         var packagesBefore = await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken);
         var effects = new ExternalEffectGuard(db, timeProvider);
@@ -238,7 +280,8 @@ internal sealed partial class ShipmentService
     // written on the order version the operator saw, under the order jobs' lock, once per request
     // key, and it names the status the marketplace data gave at that moment: it stays until that
     // marketplace status changes (ShopifyManualStatusPolicy).
-    public async Task<ServiceResult<ShopifyOrderStatusResult>> SetShopifyOrderStatusAsync(Guid tenantId, Guid userId, Guid orderId, long expectedVersion, string? status, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ShopifyOrderStatusResult>> SetShopifyOrderStatusAsync(Guid tenantId, Guid userId, Guid orderId,
+        long expectedVersion, string? status, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var normalizedStatus = status?.Trim().ToUpperInvariant();
         if (normalizedStatus is not ("NEW" or "PROCESSING" or "ON_HOLD" or "READY_TO_SHIP" or "SHIPPED" or "UNDELIVERED" or "DELIVERED" or "RETURN_IN_TRANSIT" or "RETURNED" or "CANCELLED"))
@@ -250,7 +293,10 @@ internal sealed partial class ShipmentService
 
         await using var ordersLock = await OrdersProjectionLockAsync(connectionId.Value, cancellationToken);
         var order = await db.Orders.SingleAsync(x => x.TenantId == tenantId && x.Id == orderId, cancellationToken);
-        var sourceEventId = ShopifyManualStatusPolicy.SourceEventId(RemoteDerivedStatus(await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId).ToListAsync(cancellationToken), await RemoteOrderStatusAsync(order, cancellationToken)), idempotencyKey);
+        var sourceEventId = ShopifyManualStatusPolicy.SourceEventId(RemoteDerivedStatus(await db.ShipmentPackages.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.OrderId == orderId).ToListAsync(cancellationToken),
+            await RemoteOrderStatusAsync(order, cancellationToken)),
+            idempotencyKey);
         // The same request again (same key): it was applied; answer with the order as it is.
         var replay = await db.OrderStatusHistory.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId && x.SourceEventId.EndsWith(ShopifyManualStatusPolicy.KeySuffix(idempotencyKey)))
             .Select(x => x.CanonicalStatus).FirstOrDefaultAsync(cancellationToken);
@@ -261,8 +307,28 @@ internal sealed partial class ShipmentService
         order.DerivedStatus = normalizedStatus;
         order.UpdatedAt = now;
         order.BumpVersion();
-        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, CanonicalStatus = normalizedStatus, RawStatus = $"{ShopifyManualStatusPolicy.RawStatusPrefix}{normalizedStatus}", SourceEventId = sourceEventId, OccurredAt = now, RecordedAt = now });
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "SHOPIFY_ORDER_STATUS_MANUAL", TargetType = "Order", TargetId = orderId.ToString("D"), Reason = normalizedStatus, CorrelationId = correlationId, CreatedAt = now });
+        db.OrderStatusHistory.Add(new OrderStatusHistory
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            OrderId = order.Id,
+            CanonicalStatus = normalizedStatus,
+            RawStatus = $"{ShopifyManualStatusPolicy.RawStatusPrefix}{normalizedStatus}",
+            SourceEventId = sourceEventId,
+            OccurredAt = now,
+            RecordedAt = now
+        });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "SHOPIFY_ORDER_STATUS_MANUAL",
+            TargetType = "Order",
+            TargetId = orderId.ToString("D"),
+            Reason = normalizedStatus,
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException)
         {

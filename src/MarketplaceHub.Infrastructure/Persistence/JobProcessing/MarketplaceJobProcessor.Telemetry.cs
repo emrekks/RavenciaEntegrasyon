@@ -164,7 +164,8 @@ public sealed partial class MarketplaceJobProcessor
     internal static string ReadRecordLabel(JobReadCounts counts) =>
         counts.Received == 0
             ? "Pazaryerinden yeni kayıt gelmedi"
-            : $"{counts.Received} kayıt okundu · {counts.Inserted} yeni · {counts.Updated} güncellendi · {counts.Unchanged} değişmedi" + (counts.Skipped > 0 ? $" · {counts.Skipped} atlandı" : "") + (counts.Failed > 0 ? $" · {counts.Failed} hatalı" : "");
+            : $"{counts.Received} kayıt okundu · {counts.Inserted} yeni · {counts.Updated} güncellendi · {counts.Unchanged} değişmedi"
+                + (counts.Skipped > 0 ? $" · {counts.Skipped} atlandı" : "") + (counts.Failed > 0 ? $" · {counts.Failed} hatalı" : "");
 
     // An open-order status scan that could not read an order or package (a passing or connection error on that read,
     // OpenOrderReadTally) says so, without a count: a request can carry fifty packages and a "not found" is an answer,

@@ -14,7 +14,8 @@ public sealed partial class MarketplaceSalesService
         Shipments.ShipmentAsync(tenantId, id, cancellationToken);
     public Task<ServiceResult<IReadOnlyList<RemoteCargoCompany>>> ChangeableCargoCompaniesAsync(Guid tenantId, Guid packageId, string correlationId, CancellationToken cancellationToken) =>
         Shipments.ChangeableCargoCompaniesAsync(tenantId, packageId, correlationId, cancellationToken);
-    public Task<ServiceResult<CreateOrderPackageResult>> CreateOrderPackageInstantAsync(Guid tenantId, Guid orderId, long expectedVersion, OrderPackageCreateRequest command, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+    public Task<ServiceResult<CreateOrderPackageResult>> CreateOrderPackageInstantAsync(Guid tenantId, Guid orderId, long expectedVersion,
+        OrderPackageCreateRequest command, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         Shipments.CreateOrderPackageInstantAsync(tenantId, orderId, expectedVersion, command, idempotencyKey, correlationId, cancellationToken);
     public Task<ServiceResult<ShopifyOrderStatusResult>> SetShopifyOrderStatusAsync(Guid tenantId, Guid userId, Guid orderId, long expectedVersion, string? status, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         Shipments.SetShopifyOrderStatusAsync(tenantId, userId, orderId, expectedVersion, status, idempotencyKey, correlationId, cancellationToken);
@@ -28,8 +29,11 @@ public sealed partial class MarketplaceSalesService
         Shipments.ProcessShipmentInstantAsync(tenantId, packageId, expectedVersion, idempotencyKey, correlationId, cancellationToken);
     public Task<ServiceResult<ShipmentView>> ChangeCargoProviderInstantAsync(Guid tenantId, Guid packageId, long expectedVersion, ShipmentActionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         Shipments.ChangeCargoProviderInstantAsync(tenantId, packageId, expectedVersion, command, idempotencyKey, correlationId, cancellationToken);
-    public Task<ServiceResult<Guid>> EnqueueCommonLabelAsync(Guid tenantId, Guid packageId, long expectedVersion, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string format = "ZPL") =>
+    public Task<ServiceResult<Guid>> EnqueueCommonLabelAsync(Guid tenantId, Guid packageId, long expectedVersion, int boxQuantity,
+        decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string format = "ZPL") =>
         Shipments.EnqueueCommonLabelAsync(tenantId, packageId, expectedVersion, boxQuantity, volumetricHeight, idempotencyKey, correlationId, cancellationToken, format);
-    public Task<ServiceResult<Guid>> EnqueueLabelCapabilityProbeAsync(Guid tenantId, Guid actorUserId, Guid packageId, long expectedVersion, string capabilityCode, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+    public Task<ServiceResult<Guid>> EnqueueLabelCapabilityProbeAsync(Guid tenantId, Guid actorUserId, Guid packageId, long expectedVersion,
+        string capabilityCode, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId,
+        CancellationToken cancellationToken) =>
         Shipments.EnqueueLabelCapabilityProbeAsync(tenantId, actorUserId, packageId, expectedVersion, capabilityCode, boxQuantity, volumetricHeight, idempotencyKey, correlationId, cancellationToken);
 }

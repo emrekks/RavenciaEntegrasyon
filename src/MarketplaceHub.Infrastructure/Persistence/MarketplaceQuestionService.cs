@@ -282,7 +282,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             state.LastError = $"{exception.Error.Code} ({httpStatus}{failedRequestContext ?? "istek ayrıntısı yok"})";
             state.ProgressStatus = "FAILED"; state.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            logger.LogWarning("Soru eşitleme başarısız. TenantId: {TenantId}, ConnectionId: {ConnectionId}, Code: {Code}, HttpStatus: {HttpStatus}, Request: {Request}, RemoteRequestId: {RemoteRequestId}", tenantId, connectionId, exception.Error.Code, exception.Error.HttpStatus, failedRequestContext, exception.Error.RemoteRequestId);
+            logger.LogWarning("Soru eşitleme başarısız. TenantId: {TenantId}, ConnectionId: {ConnectionId}, Code: {Code}, HttpStatus: {HttpStatus}, Request: {Request}, RemoteRequestId: {RemoteRequestId}",
+                tenantId, connectionId, exception.Error.Code, exception.Error.HttpStatus, failedRequestContext, exception.Error.RemoteRequestId);
             return new(added, updated, now, exception.Error.SafeMessage, exception.Error);
         }
     }
@@ -419,7 +420,17 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         // A retry of this key after an open result, when a sync has meanwhile shown the question as reported.
         if (attempts.Contains(QuestionReportAudit.Started) && question.Status == capability.ResultStatus)
         {
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Reported, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = QuestionReportAudit.Reason(connection.PlatformCode, command.ReasonCode ?? "", keyHash), CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = QuestionReportAudit.Reported,
+                TargetType = QuestionReportAudit.TargetType,
+                TargetId = target,
+                Reason = QuestionReportAudit.Reason(connection.PlatformCode, command.ReasonCode ?? "", keyHash),
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
             await db.SaveChangesAsync(cancellationToken);
             return ServiceResult<MarketplaceQuestionView>.Ok(await WithProductImageAsync(tenantId, Map(question, connection.PlatformCode, connection.DisplayName), cancellationToken));
         }
@@ -449,7 +460,17 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             // This key's earlier attempt, whose result was unknown, did reach the marketplace: it is settled as reported.
             if (reportedRemotely && attempts.Contains(QuestionReportAudit.Started))
             {
-                db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Reported, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = QuestionReportAudit.Reason(connection.PlatformCode, reason.Code, keyHash), CorrelationId = correlationId, CreatedAt = now });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    TenantId = tenantId,
+                    ActorUserId = userId,
+                    Action = QuestionReportAudit.Reported,
+                    TargetType = QuestionReportAudit.TargetType,
+                    TargetId = target,
+                    Reason = QuestionReportAudit.Reason(connection.PlatformCode, reason.Code, keyHash),
+                    CorrelationId = correlationId,
+                    CreatedAt = now
+                });
                 await db.SaveChangesAsync(cancellationToken);
                 return ServiceResult<MarketplaceQuestionView>.Ok(await WithProductImageAsync(tenantId, Map(question, connection.PlatformCode, connection.DisplayName), cancellationToken));
             }
@@ -460,7 +481,17 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         }
 
         var auditReason = QuestionReportAudit.Reason(connection.PlatformCode, reason.Code, keyHash);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Started, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = QuestionReportAudit.Started,
+            TargetType = QuestionReportAudit.TargetType,
+            TargetId = target,
+            Reason = auditReason,
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         question.BumpVersion();
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_STALE", "Bu soru başka bir işlem tarafından güncellendi.", 409); }
@@ -475,13 +506,33 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         }
         catch (Exception exception) when (!handedToPort || NeverReachedMarketplace(exception))
         {
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Failed, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = QuestionReportAudit.Failed,
+                TargetType = QuestionReportAudit.TargetType,
+                TargetId = target,
+                Reason = auditReason,
+                CorrelationId = correlationId,
+                CreatedAt = timeProvider.GetUtcNow()
+            });
             await db.SaveChangesAsync(CancellationToken.None);
             return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_REPORT_NOT_SENT", "Bildirim pazaryerine gönderilemedi; yeniden deneyebilirsiniz.", 503);
         }
         catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or TimeoutException)
         {
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Unknown, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = QuestionReportAudit.Unknown,
+                TargetType = QuestionReportAudit.TargetType,
+                TargetId = target,
+                Reason = auditReason,
+                CorrelationId = correlationId,
+                CreatedAt = timeProvider.GetUtcNow()
+            });
             await db.SaveChangesAsync(CancellationToken.None);
             logger.LogWarning(exception, "Soru bildiriminin uzak sonucu kesinleşmedi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}", tenantId, question.ConnectionId, question.Id);
             return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_REPORT_RESULT_UNKNOWN", "Bildirim isteği kesildi; sonuç bir sonraki soru çekiminde görünecek.", 409);
@@ -489,14 +540,35 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         if (!sent.IsSuccess)
         {
             var uncertain = sent.Error!.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx;
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = uncertain ? QuestionReportAudit.Unknown : QuestionReportAudit.Failed, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = Truncate($"{auditReason};{sent.Error.Code}"), CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = uncertain ? QuestionReportAudit.Unknown
+                : QuestionReportAudit.Failed,
+                TargetType = QuestionReportAudit.TargetType,
+                TargetId = target,
+                Reason = Truncate($"{auditReason};{sent.Error.Code}"),
+                CorrelationId = correlationId,
+                CreatedAt = timeProvider.GetUtcNow()
+            });
             await db.SaveChangesAsync(CancellationToken.None);
             return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.SafeMessage, sent.Error.HttpStatus ?? 502);
         }
 
         question.Status = capability.ResultStatus ?? question.Status;
         question.BumpVersion();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = QuestionReportAudit.Reported, TargetType = QuestionReportAudit.TargetType, TargetId = target, Reason = auditReason, CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = QuestionReportAudit.Reported,
+            TargetType = QuestionReportAudit.TargetType,
+            TargetId = target,
+            Reason = auditReason,
+            CorrelationId = correlationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         await db.SaveChangesAsync(CancellationToken.None);
         logger.LogInformation("Soru pazaryerine bildirildi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}, Reason: {Reason}", tenantId, question.ConnectionId, question.Id, reason.Code);
         return ServiceResult<MarketplaceQuestionView>.Ok(await WithProductImageAsync(tenantId, Map(question, connection.PlatformCode, connection.DisplayName), cancellationToken));
@@ -599,7 +671,10 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         return updated;
     }
 
-    public async Task<IReadOnlyList<MarketplaceQuestionTemplateView>> TemplatesAsync(Guid tenantId, CancellationToken cancellationToken) => await db.MarketplaceQuestionTemplates.AsNoTracking().Where(row => row.TenantId == tenantId).OrderBy(row => row.Title).Select(row => new MarketplaceQuestionTemplateView(row.Id, row.Title, row.Text, row.CreatedAt, row.UpdatedAt, row.Version)).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<MarketplaceQuestionTemplateView>> TemplatesAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        await db.MarketplaceQuestionTemplates.AsNoTracking().Where(row => row.TenantId == tenantId).OrderBy(row => row.Title)
+            .Select(row => new MarketplaceQuestionTemplateView(row.Id, row.Title, row.Text, row.CreatedAt, row.UpdatedAt, row.Version))
+            .ToListAsync(cancellationToken);
 
     public async Task<ServiceResult<MarketplaceQuestionTemplateView>> SaveTemplateAsync(Guid tenantId, Guid? id, long? expectedVersion, SaveQuestionTemplateCommand command, CancellationToken cancellationToken)
     {
@@ -608,7 +683,9 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         var now = timeProvider.GetUtcNow(); MarketplaceQuestionTemplate row;
         if (id is null)
         {
-            if (await db.MarketplaceQuestionTemplates.AnyAsync(candidate => candidate.TenantId == tenantId && candidate.Title == title, cancellationToken)) return ServiceResult<MarketplaceQuestionTemplateView>.Fail("QUESTION_TEMPLATE_TITLE_EXISTS", "Bu başlıkta hazır cevap zaten bulunuyor.", 409);
+            if (await db.MarketplaceQuestionTemplates.AnyAsync(candidate => candidate.TenantId == tenantId && candidate.Title == title,
+                cancellationToken)) return ServiceResult<MarketplaceQuestionTemplateView>
+                .Fail("QUESTION_TEMPLATE_TITLE_EXISTS", "Bu başlıkta hazır cevap zaten bulunuyor.", 409);
             row = new() { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = title, Text = text, CreatedAt = now, UpdatedAt = now }; db.MarketplaceQuestionTemplates.Add(row);
         }
         else
@@ -635,7 +712,9 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         await (from connection in db.PlatformConnections.AsNoTracking()
                join state in db.MarketplaceQuestionSyncStates.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { state.TenantId, ConnectionId = state.ConnectionId } into states
                from state in states.DefaultIfEmpty()
-               where connection.TenantId == tenantId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED") && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA")
+               where connection.TenantId == tenantId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+                   && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11"
+                       || connection.PlatformCode == "PAZARAMA")
                select new MarketplaceQuestionSyncStateView(connection.Id, connection.PlatformCode, connection.DisplayName, state != null && state.HistoryImported, state == null ? null : state.HistoryStartedAt,
                    state == null ? "QUEUED" : state.ProgressStatus, state == null ? 0 : state.ImportedCount, state == null ? null : state.LastRunStartedAt,
                    state == null ? null : state.LastSuccessAt, state == null ? null : state.LastError,
@@ -651,13 +730,28 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         lastQuestionStale = true;
         var row = await db.MarketplaceQuestions.SingleOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.ConnectionId == connectionId && candidate.ExternalQuestionId == remote.Id, cancellationToken);
         var isNew = row is null;
-        row ??= new MarketplaceQuestion { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalQuestionId = remote.Id, Kind = remote.Kind, QuestionText = remote.Text, QuestionSubject = remote.Subject, Status = remote.Status, CreatedAt = remote.CreatedAt, LastRemoteModifiedAt = remote.LastModifiedAt };
+        row ??= new MarketplaceQuestion
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            ExternalQuestionId = remote.Id,
+            Kind = remote.Kind,
+            QuestionText = remote.Text,
+            QuestionSubject = remote.Subject,
+            Status = remote.Status,
+            CreatedAt = remote.CreatedAt,
+            LastRemoteModifiedAt = remote.LastModifiedAt
+        };
         // A read without a change time cannot be called stale: unknown stays unknown, so it is taken as fresh.
         if (remote.LastModifiedAt is not { } remoteModifiedAt || row.LastRemoteModifiedAt is not { } storedModifiedAt || remoteModifiedAt >= storedModifiedAt)
         {
             row.Kind = remote.Kind; row.Status = StatusAfterRead(isNew ? null : row.Status, remote.Status);
             if (remote.Text.Length > 0) { row.QuestionText = remote.Text; row.QuestionSubject = remote.Subject; }
-            row.ProductName = remote.ProductName; row.ProductImageUrl = remote.ProductImageUrl; row.ProductSku = remote.ProductSku; row.ProductBarcode = remote.ProductBarcode; row.ProductModelCode = remote.ProductModelCode; row.ProductExternalId = remote.ProductExternalId ?? row.ProductExternalId; row.ProductUrl = remote.ProductUrl ?? row.ProductUrl; row.CustomerName = remote.CustomerName; row.ExternalOrderNumber = remote.OrderNumber;
+            row.ProductName = remote.ProductName; row.ProductImageUrl = remote.ProductImageUrl; row.ProductSku = remote.ProductSku;
+            row.ProductBarcode = remote.ProductBarcode; row.ProductModelCode = remote.ProductModelCode;
+            row.ProductExternalId = remote.ProductExternalId ?? row.ProductExternalId; row.ProductUrl = remote.ProductUrl ?? row.ProductUrl;
+            row.CustomerName = remote.CustomerName; row.ExternalOrderNumber = remote.OrderNumber;
             // A read without the customer's number (another call of the marketplace) keeps the one already known.
             row.CustomerKey = remote.CustomerKey ?? row.CustomerKey;
             // HistoryJson is jsonb, so it comes back with PostgreSQL's key order and spacing; compare it in our own
@@ -745,14 +839,25 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         }
         return history.Count == 0 ? null : JsonSerializer.Serialize(history.OrderBy(message => message.CreatedAt is null).ThenBy(message => message.CreatedAt));
     }
-    private static IReadOnlyList<RemoteQuestionConversation> ReadHistory(string? json) { try { return MarketplaceQuestionHistory.Deduplicate(json is null ? [] : JsonSerializer.Deserialize<RemoteQuestionConversation[]>(json, JsonOptions) ?? []); } catch (JsonException) { return []; } }
+    private static IReadOnlyList<RemoteQuestionConversation> ReadHistory(string? json)
+    {
+        try
+        {
+            return MarketplaceQuestionHistory.Deduplicate(json is null
+        ? [] : JsonSerializer.Deserialize<RemoteQuestionConversation[]>(json, JsonOptions) ?? []);
+        }
+        catch (JsonException) { return []; }
+    }
     private async Task<MarketplaceQuestionView> WithProductImageAsync(Guid tenantId, MarketplaceQuestionView view, CancellationToken cancellationToken) =>
         (await QuestionProductImages.FillAsync(db, tenantId, [view], cancellationToken))[0];
 
     private static MarketplaceQuestionView Map(MarketplaceQuestion row, string platformCode, string storeName)
     {
         var (subject, text) = SubjectAndText(platformCode, row.QuestionSubject, row.QuestionText);
-        return new(row.Id, row.ConnectionId, platformCode, storeName, row.ExternalQuestionId, row.Kind, row.Status, text, row.ProductName, row.ProductImageUrl, row.ProductSku, row.ProductBarcode, row.ProductModelCode, row.CustomerName, row.ExternalOrderNumber, ReadHistory(row.HistoryJson), row.CreatedAt, row.ExpiresAt, row.LastRemoteModifiedAt, row.LastSyncedAt, row.Version, row.ProductUrl, row.AnswerSubmissionStatus, row.AnswerSubmissionStatus == "NOT_DELIVERED" ? row.PendingAnswerText : null, subject);
+        return new(row.Id, row.ConnectionId, platformCode, storeName, row.ExternalQuestionId, row.Kind, row.Status, text, row.ProductName,
+            row.ProductImageUrl, row.ProductSku, row.ProductBarcode, row.ProductModelCode, row.CustomerName, row.ExternalOrderNumber,
+            ReadHistory(row.HistoryJson), row.CreatedAt, row.ExpiresAt, row.LastRemoteModifiedAt, row.LastSyncedAt, row.Version, row.ProductUrl,
+            row.AnswerSubmissionStatus, row.AnswerSubmissionStatus == "NOT_DELIVERED" ? row.PendingAnswerText : null, subject);
     }
 
     // n11 questions read before the subject was kept apart were stored as "{questionSubject}: {question}" by the

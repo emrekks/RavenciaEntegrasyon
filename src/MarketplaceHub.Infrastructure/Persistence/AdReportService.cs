@@ -73,7 +73,17 @@ public sealed class AdReportService(AppDbContext db, TimeProvider timeProvider) 
             CampaignsJson = JsonSerializer.Serialize(parsed.Campaigns, Json)
         };
         db.AdReportFiles.Add(file);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "AD_REPORT_UPLOADED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = $"{safeName}: {parsed.Campaigns.Count} kampanya", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "AD_REPORT_UPLOADED",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = $"{safeName}: {parsed.Campaigns.Count} kampanya",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         var warnings = fromName ? parsed.Warnings : [.. parsed.Warnings, "Dosya adında rapor zamanı yok; yükleme zamanı rapor zamanı sayıldı."];
         return ServiceResult<AdReportUploadResult>.Ok(new(View(file, connection.DisplayName), warnings));

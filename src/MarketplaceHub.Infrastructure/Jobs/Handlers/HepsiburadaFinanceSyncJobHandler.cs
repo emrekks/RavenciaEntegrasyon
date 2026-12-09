@@ -189,7 +189,8 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
         }
         var named = string.Join(", ", dropped.Take(10).Select(x => x.OrderNumber is null ? x.ExternalId : $"{x.ExternalId} (sipariş {x.OrderNumber})"));
         await new IssueRecorder(db).RecordAsync(request.TenantId, DroppedKey(request.ConnectionId), DroppedCode,
-            Short($"Hepsiburada ödenecek (WillBePaid) {dropped.Count} muhasebe kaydını artık listelemiyor ve ödendiğini de bildirmedi: {named}{(dropped.Count > 10 ? " ve diğerleri" : "")}. Kayıtlar silinmedi ve hakediş bakiyesinde duruyor; Hepsiburada panelinden kontrol edin.", 1000)!,
+            Short($"Hepsiburada ödenecek (WillBePaid) {dropped.Count} muhasebe kaydını artık listelemiyor ve ödendiğini de bildirmedi: {named}{(dropped.Count > 10 ? " ve diğerleri" : "")}. Kayıtlar silinmedi ve hakediş bakiyesinde duruyor; Hepsiburada panelinden kontrol edin.",
+                1000)!,
             now, cancellationToken);
     }
 

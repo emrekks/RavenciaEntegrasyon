@@ -29,7 +29,10 @@ public sealed partial class ShopifyHttpClient
         if (InvoiceMetafieldsMatch(current.Value!, delivery.InvoiceLink))
             return AdapterResult<InvoiceDeliveryResult>.Success(new(delivery.OrderId, "INVOICED", true, delivery.InvoiceNumber, delivery.InvoiceLink), current.RateLimit);
         if (HasAnyInvoiceMetafield(current.Value!))
-            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_CONFLICT", "Siparişte Ravencia fatura bilgisi mevcut ve seçilen faturayla eşleşmiyor; mevcut bağlantı üzerine yazılmadı.", (int)HttpStatusCode.Conflict, null, null), current.RateLimit);
+            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_CONFLICT",
+                "Siparişte Ravencia fatura bilgisi mevcut ve seçilen faturayla eşleşmiyor; mevcut bağlantı üzerine yazılmadı.",
+                (int)HttpStatusCode.Conflict, null, null),
+                current.RateLimit);
 
         const string mutation = "mutation($metafields:[MetafieldsSetInput!]!){metafieldsSet(metafields:$metafields){userErrors{field message code}}}";
         var inputs = BuildInvoiceMetafieldSetInputs(delivery.OrderId, delivery.InvoiceLink, current.Value!.PdfUrl?.CompareDigest);
@@ -37,14 +40,18 @@ public sealed partial class ShopifyHttpClient
         if (!written.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(written.Error!, written.RateLimit);
         var mutationPayload = written.Value.GetProperty("metafieldsSet");
         if (HasUserErrors(mutationPayload, out var userError))
-            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_WRITE_REJECTED", userError ?? "Shopify fatura metafield yazımını reddetti.", (int)HttpStatusCode.Conflict, null, null), written.RateLimit);
+            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_WRITE_REJECTED", userError
+                ?? "Shopify fatura metafield yazımını reddetti.", (int)HttpStatusCode.Conflict, null, null),
+                written.RateLimit);
 
         // A successful mutation response is not enough to mark delivery. Read
         // the link back and verify the exact permanent URL.
         var verified = await ReadInvoiceMetafieldsAsync(shop, delivery.OrderId, cancellationToken);
         if (!verified.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(verified.Error!, verified.RateLimit);
         if (!InvoiceMetafieldsMatch(verified.Value!, delivery.InvoiceLink))
-            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_READBACK_MISMATCH", "Shopify metafield yazımı doğrulanamadı; kayıt incelemede bırakıldı ve tekrar yazılmadı.", (int)HttpStatusCode.Conflict, null, null), verified.RateLimit);
+            return Failure<InvoiceDeliveryResult>(new(AdapterErrorClass.BusinessConflict, "SHOPIFY_INVOICE_METAFIELD_READBACK_MISMATCH",
+                "Shopify metafield yazımı doğrulanamadı; kayıt incelemede bırakıldı ve tekrar yazılmadı.", (int)HttpStatusCode.Conflict, null, null),
+                verified.RateLimit);
         return AdapterResult<InvoiceDeliveryResult>.Success(new(delivery.OrderId, "INVOICED", true, delivery.InvoiceNumber, delivery.InvoiceLink), verified.RateLimit ?? written.RateLimit);
     }
 

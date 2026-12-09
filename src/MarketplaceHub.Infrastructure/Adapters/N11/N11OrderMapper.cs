@@ -98,7 +98,8 @@ public static class N11OrderMapper
                 var totalDiscount = Math.Clamp(Decimal(package, "totalDiscountAmount") ?? 0m, 0m, totalAmount);
                 (gross, net) = (totalAmount, totalAmount - totalDiscount);
             }
-            else issues.Add(new(UnreadableOrderLines.AmountIssueCode, packageId, $"N11 sipariş paketi {orderNumber}: okunamayan ürün satırı var ve n11 paket toplamı (totalAmount) gelmedi; sipariş tutarı yalnız okunan satırların toplamı, eksik olabilir."));
+            else issues.Add(new(UnreadableOrderLines.AmountIssueCode, packageId,
+                $"N11 sipariş paketi {orderNumber}: okunamayan ürün satırı var ve n11 paket toplamı (totalAmount) gelmedi; sipariş tutarı yalnız okunan satırların toplamı, eksik olabilir."));
         }
         // No silent fallbacks (5 Nov 2026): the order date is the package's creation in its history; a package without
         // one is not dated by its last change, the page records it and the order is read again (RefusedOrders).

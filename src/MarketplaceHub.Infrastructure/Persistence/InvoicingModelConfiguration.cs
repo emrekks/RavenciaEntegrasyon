@@ -45,7 +45,8 @@ internal static class InvoicingModelConfiguration
             entity.ToTable("invoices", "billing", table =>
             {
                 table.HasCheckConstraint("ck_invoice_totals_nonnegative", "\"TaxExclusiveTotal\" >= 0 AND \"DiscountTotal\" >= 0 AND \"TaxTotal\" >= 0 AND \"PayableTotal\" >= 0");
-                table.HasCheckConstraint("ck_invoices_status", "\"Status\" IN ('Draft', 'Validating', 'ValidationFailed', 'Ready', 'Submitting', 'UnknownResult', 'Submitted', 'Accepted', 'Rejected', 'MarketplacePending', 'MarketplaceFailed', 'Completed', 'CancellationPending', 'Cancelled', 'CancellationRejected', 'AdjustmentRequired', 'ManualReview', 'CancelledLocal')");
+                table.HasCheckConstraint("ck_invoices_status",
+                    "\"Status\" IN ('Draft', 'Validating', 'ValidationFailed', 'Ready', 'Submitting', 'UnknownResult', 'Submitted', 'Accepted', 'Rejected', 'MarketplacePending', 'MarketplaceFailed', 'Completed', 'CancellationPending', 'Cancelled', 'CancellationRejected', 'AdjustmentRequired', 'ManualReview', 'CancelledLocal')");
             });
             entity.HasKey(x => x.Id);
             entity.HasAlternateKey(x => new { x.TenantId, x.Id });
@@ -99,7 +100,10 @@ internal static class InvoicingModelConfiguration
 
         builder.Entity<InvoiceLine>(entity =>
         {
-            entity.ToTable("invoice_lines", "billing", table => table.HasCheckConstraint("ck_invoice_line_values", "\"LineSequence\" > 0 AND \"Quantity\" > 0 AND \"UnitPrice\" >= 0 AND \"DiscountAmount\" >= 0 AND \"VatRate\" >= 0 AND \"VatAmount\" >= 0 AND \"LineTotal\" >= 0"));
+            entity.ToTable("invoice_lines", "billing",
+                table =>
+                    table.HasCheckConstraint("ck_invoice_line_values",
+                        "\"LineSequence\" > 0 AND \"Quantity\" > 0 AND \"UnitPrice\" >= 0 AND \"DiscountAmount\" >= 0 AND \"VatRate\" >= 0 AND \"VatAmount\" >= 0 AND \"LineTotal\" >= 0"));
             entity.HasKey(x => x.Id);
             entity.Property(x => x.DescriptionSnapshot).HasMaxLength(1024);
             entity.Property(x => x.SkuSnapshot).HasMaxLength(160);

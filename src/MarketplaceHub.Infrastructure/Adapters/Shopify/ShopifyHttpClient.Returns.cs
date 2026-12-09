@@ -11,7 +11,8 @@ public sealed partial class ShopifyHttpClient
     {
         var shop = await authentication.LoadAsync(context.TenantId, context.ConnectionId, settings.ApiVersion, cancellationToken);
         if (shop is null) return CredentialFailure(Fail<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.Authentication, "SHOPIFY_CREDENTIAL_INVALID", "Shopify yetkilendirmesi bulunamadı.", HttpStatusCode.Unauthorized));
-        if (!IntegrationRuntimePolicy.AllowsManualRead(shop.Connection)) return Fail<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.NotSupported, "SHOPIFY_CONNECTION_INACTIVE", "Shopify iadeleri yalnızca etkin bağlantıdan okunabilir.", HttpStatusCode.Forbidden);
+        if (!IntegrationRuntimePolicy.AllowsManualRead(shop.Connection)) return Fail<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.NotSupported,
+            "SHOPIFY_CONNECTION_INACTIVE", "Shopify iadeleri yalnızca etkin bağlantıdan okunabilir.", HttpStatusCode.Forbidden);
         return await PollReturnsAsync(shop, window, page, cancellationToken);
     }
 
@@ -22,7 +23,8 @@ public sealed partial class ShopifyHttpClient
     // so it is asked through an inline fragment (C1). returnReason is deprecated: returnReasonDefinition replaces it (C26).
     internal const string ReturnLineFields = "nodes{id quantity returnReasonNote returnReasonDefinition{handle name} ... on ReturnLineItem{fulfillmentLineItem{id lineItem{id}}}} pageInfo{hasNextPage endCursor}";
     internal const string ReturnFields = "id status createdAt returnLineItems(first:50){" + ReturnLineFields + "}";
-    internal const string ReturnPageQuery = "query($first:Int!,$after:String,$query:String){orders(first:$first,after:$after,query:$query,sortKey:UPDATED_AT,reverse:false){edges{node{id name createdAt updatedAt returns(first:20){nodes{" + ReturnFields + "} pageInfo{hasNextPage endCursor}}}} pageInfo{hasNextPage endCursor}}}";
+    internal const string ReturnPageQuery = "query($first:Int!,$after:String,$query:String){orders(first:$first,after:$after,query:$query,sortKey:UPDATED_AT,reverse:false){edges{node{id name createdAt updatedAt returns(first:20){nodes{"
+        + ReturnFields + "} pageInfo{hasNextPage endCursor}}}} pageInfo{hasNextPage endCursor}}}";
     internal const string OrderReturnsContinuationQuery = "query($id:ID!,$after:String){order(id:$id){id name createdAt returns(first:20,after:$after){nodes{" + ReturnFields + "} pageInfo{hasNextPage endCursor}}}}";
     internal const string ReturnLinesContinuationQuery = "query($id:ID!,$after:String){return(id:$id){id returnLineItems(first:100,after:$after){" + ReturnLineFields + "}}}";
     internal const string SingleReturnQuery = "query($id:ID!){return(id:$id){id status createdAt order{id name createdAt} returnLineItems(first:100){" + ReturnLineFields + "}}}";
@@ -184,7 +186,8 @@ public sealed partial class ShopifyHttpClient
             _ => null
         };
         if (query is null) return Fail<ReturnActionResult>(AdapterErrorClass.NotSupported, "SHOPIFY_RETURN_ACTION_UNSUPPORTED", "Shopify iade işlemi APPROVE veya REJECT olmalıdır.", HttpStatusCode.NotImplemented);
-        if (action == "REJECT" && string.IsNullOrWhiteSpace(command.Explanation)) return Fail<ReturnActionResult>(AdapterErrorClass.Validation, "SHOPIFY_RETURN_DECLINE_NOTE_REQUIRED", "İade reddi için müşteriye gönderilecek açıklama zorunludur.", HttpStatusCode.BadRequest);
+        if (action == "REJECT" && string.IsNullOrWhiteSpace(command.Explanation)) return Fail<ReturnActionResult>(AdapterErrorClass.Validation,
+            "SHOPIFY_RETURN_DECLINE_NOTE_REQUIRED", "İade reddi için müşteriye gönderilecek açıklama zorunludur.", HttpStatusCode.BadRequest);
         var variables = ReturnActionVariables(action, id, command.Explanation);
         var result = await QueryAsync(shop, query, variables, cancellationToken);
         if (!result.IsSuccess) return AdapterResult<ReturnActionResult>.Failure(result.Error!, result.RateLimit);
@@ -210,6 +213,7 @@ public sealed partial class ShopifyHttpClient
         var reasonLine = lineNodes.FirstOrDefault(line => NestedText(line, "returnReasonDefinition", "handle") is not null || TextValue(line, "returnReasonNote") is not null);
         var reasonCode = reasonLine.ValueKind == JsonValueKind.Object ? NestedText(reasonLine, "returnReasonDefinition", "handle") : null;
         var reasonText = reasonLine.ValueKind == JsonValueKind.Object ? TextValue(reasonLine, "returnReasonNote") ?? NestedText(reasonLine, "returnReasonDefinition", "name") : null;
-        return new(ShortId(TextValue(item, "id")), ShortId(TextValue(order, "id")), TextValue(item, "status") ?? "UNKNOWN", reasonCode, reasonText, null, createdAt, lines, item.GetRawText(), OrderCreatedAt: order.GetProperty("createdAt").GetDateTimeOffset(), RequestedAt: createdAt);
+        return new(ShortId(TextValue(item, "id")), ShortId(TextValue(order, "id")), TextValue(item, "status") ?? "UNKNOWN", reasonCode, reasonText,
+            null, createdAt, lines, item.GetRawText(), OrderCreatedAt: order.GetProperty("createdAt").GetDateTimeOffset(), RequestedAt: createdAt);
     }
 }

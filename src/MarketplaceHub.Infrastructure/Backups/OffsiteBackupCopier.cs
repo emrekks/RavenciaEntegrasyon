@@ -96,7 +96,12 @@ public sealed class OffsiteBackupCopier(
                     }
                     remote.Add(uploaded);
                     result = OffsiteBackupRunResult.Uploaded;
-                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; extras: {Extras})", set.Name, size, set.PlainBytes, string.Join(", ", set.Files.Select(file => file.Name).Where(file => file.StartsWith("extra/", StringComparison.Ordinal))) is { Length: > 0 } extraNames ? extraNames : "none");
+                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; extras: {Extras})",
+                        set.Name, size, set.PlainBytes,
+                        string.Join(", ",
+                            set.Files.Select(file => file.Name)
+                                .Where(file => file.StartsWith("extra/", StringComparison.Ordinal))) is { Length: > 0 } extraNames
+                        ? extraNames : "none");
                 }
 
                 // Retention only after this run's copy is safely there.

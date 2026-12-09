@@ -425,7 +425,8 @@ public static class ProductModelLinks
     // the model's: every variant of the model still holding the old code takes the new one in the save's transaction, so
     // the reconcile keeps the model under its new code (KATALOG-2's re-key). A code another model holds is refused (the
     // editor and the Excel file refuse it first; this is the last guard). Returns the keys to reconcile.
-    private static async Task<HashSet<string>> PropagateCodeChangesAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, (string? Before, string? After)> changes, IReadOnlyDictionary<Guid, Guid?> brandChanges, CancellationToken cancellationToken)
+    private static async Task<HashSet<string>> PropagateCodeChangesAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid,
+        (string? Before, string? After)> changes, IReadOnlyDictionary<Guid, Guid?> brandChanges, CancellationToken cancellationToken)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var cardIds = changes.Keys.ToArray();
@@ -556,7 +557,12 @@ public static class ProductModelLinks
                 new NpgsqlParameter("keys", keyArray ?? []))
             .ToListAsync(cancellationToken);
         var cardKeys = rows.GroupBy(x => x.ProductId)
-            .Select(card => (ProductId: card.Key, Key: CardKey(card), Color: card.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)), Code: card.Where(x => !string.IsNullOrWhiteSpace(x.ModelCode)).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).First().ModelCode!.Trim()))
+            .Select(card =>
+                (ProductId: card.Key, Key: CardKey(card),
+                    Color: card.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature))
+                        .FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)),
+                    Code: card.Where(x => !string.IsNullOrWhiteSpace(x.ModelCode)).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).First()
+                        .ModelCode!.Trim()))
             .Where(card => card.Key is not null)
             .ToList();
         var targetKeys = new HashSet<string>(keyArray ?? cardKeys.Select(x => x.Key!), StringComparer.Ordinal);
@@ -596,7 +602,22 @@ public static class ProductModelLinks
                                  })
                 .ToListAsync(cancellationToken);
         var actualFamilies = productRows.ToDictionary(x => x.Id, x => x.FamilyId);
-        var products = productRows.Select(x => new { x.Id, x.BrandId, FamilyId = x.FamilyId is Guid family && fresh.Contains(family) ? null : x.FamilyId, x.CreatedAt, x.Title, x.Description, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays, x.Desi })
+        var products = productRows.Select(x =>
+            new
+            {
+                x.Id,
+                x.BrandId,
+                FamilyId = x.FamilyId is Guid family && fresh.Contains(family) ? null : x.FamilyId,
+                x.CreatedAt,
+                x.Title,
+                x.Description,
+                x.CategoryId,
+                x.VatRate,
+                x.VatInclusion,
+                x.WarrantyMonths,
+                x.DeliveryDays,
+                x.Desi
+            })
             .ToDictionary(x => x.Id);
         var targetKeyArray = targetKeys.ToArray();
         var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && targetKeyArray.Contains(x.ModelCodeKey) && !freshIds.Contains(x.Id))
@@ -605,7 +626,10 @@ public static class ProductModelLinks
         var linkedElsewhere = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId != null && modelIds.Contains(x.FamilyId.Value))
             .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken);
 
-        var openIssueKeys = (await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Code == AmbiguousCode && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        var openIssueKeys = (await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Code == AmbiguousCode && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey)
+            .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
         var desired = new Dictionary<Guid, Guid?>();
         var ownModelIds = models.Where(x => IsOwnModelKey(x.ModelCodeKey)).Select(x => x.Id).ToHashSet();
         // Models given another key in this run (KATALOG-2): no longer a model of the key they were read under.
@@ -653,7 +677,10 @@ public static class ProductModelLinks
                 // KATALOG-14 phase D5b review: a model left without a colour (its cards deleted or re-coded) is deleted, never
                 // reused: the cards that come to its brand and code open a new model from their own values.
                 if (current is not null && !linkedElsewhere.Any(x => x.FamilyId == current.Id)
-                    && await DeleteModelsWithoutCardsAsync(db, db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == current.Id && !db.Products.Any(product => product.TenantId == tenantId && product.FamilyId == x.Id)), cancellationToken) == 1)
+                    && await DeleteModelsWithoutCardsAsync(db,
+                        db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == current.Id
+                            && !db.Products.Any(product => product.TenantId == tenantId && product.FamilyId == x.Id)),
+                        cancellationToken) == 1)
                 {
                     rekeyed.Add(current.Id);
                     target = null;
@@ -664,10 +691,15 @@ public static class ProductModelLinks
                 // saved attributes stay. Cards of another model or of none may join it.
                 // Owner (17 Nov 2026): every field from the first card brought in (else the oldest card that knows it).
                 var fields = ProductFamilySharedFields.NewModelValues(
-                    [.. cards.Select(x => new ProductFamilySharedFields.CardFields(x.Card.Id, x.Color, x.Card.Title, x.Card.Description, x.Card.BrandId, x.Card.CategoryId, x.Card.VatRate, x.Card.VatInclusion, x.Card.WarrantyMonths, x.Card.DeliveryDays))]);
+                    [.. cards.Select(x =>
+                        new ProductFamilySharedFields.CardFields(x.Card.Id, x.Color, x.Card.Title, x.Card.Description, x.Card.BrandId,
+                            x.Card.CategoryId, x.Card.VatRate, x.Card.VatInclusion, x.Card.WarrantyMonths, x.Card.DeliveryDays))]);
                 var titleCard = cards.FirstOrDefault(x => x.Card.Title.Trim() == fields.Title);
                 // KATALOG-14 phase D5b: the colour word the name holds, whichever colour card it came from (a copy can hold another colour's).
-                var titleColor = (titleCard.Color is { } color && ProductFamilyNewColorCard.HasColorWord(fields.Title, color) ? color : cards.Select(x => x.Color).FirstOrDefault(other => other is not null && ProductFamilyNewColorCard.HasColorWord(fields.Title, other))) is { } word ? Short(word.Trim(), 120) : null;
+                var titleColor = (titleCard.Color is { } color && ProductFamilyNewColorCard.HasColorWord(fields.Title, color) ? color
+                    : cards.Select(x => x.Color)
+                        .FirstOrDefault(other => other is not null && ProductFamilyNewColorCard.HasColorWord(fields.Title, other))) is { } word
+                    ? Short(word.Trim(), 120) : null;
                 // KATALOG-14 D5 step B1 (review, 18 Nov 2026): a model of its own ("#<card id>", a card that had no code) is re-keyed
                 // too, so its saved fields, attributes, size chart and marketplace model links stay; it then takes the name and
                 // colour word the code's model opens with (NewModelValues: the first card brought in), never the name of whichever
@@ -1074,7 +1106,10 @@ public static class ProductModelLinks
 
     // Faz 2 (editor read): the model record's category attributes (without colour), when the editor saved them after the
     // last change of every card and the opened card still holds exactly that set; null otherwise (the cards' majority).
-    public static async Task<IReadOnlyList<ProductModelAttribute>?> SavedAttributesAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, IReadOnlyCollection<(Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue)> openedCardAttributes, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<ProductModelAttribute>?> SavedAttributesAsync(AppDbContext db, Guid tenantId, Guid? familyId,
+        IReadOnlyCollection<CatalogCard> cards,
+        IReadOnlyCollection<(Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue)> openedCardAttributes,
+        CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
         var savedAt = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == modelId).Select(x => x.AttributesSavedAt).SingleOrDefaultAsync(cancellationToken);

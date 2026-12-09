@@ -35,7 +35,8 @@ internal sealed partial class ProductJobService
     }
 
     // Null: the card goes alone (no other card of its send is ready and none is on its way), on the usual path.
-    private async Task<JobExecutionResult?> SubmitTrendyolGroupAsync(Guid tenantId, Guid connectionId, IntegrationJob job, ProductUpdateJobPayload payload, ChannelListingProfile profile, string phase, string correlationId, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult?> SubmitTrendyolGroupAsync(Guid tenantId, Guid connectionId, IntegrationJob job,
+        ProductUpdateJobPayload payload, ChannelListingProfile profile, string phase, string correlationId, CancellationToken cancellationToken)
     {
         var groupId = payload.SendGroupId!.Value;
         var siblings = await LoadSendGroupAsync(tenantId, connectionId, groupId, job.Id, cancellationToken);
@@ -87,7 +88,11 @@ internal sealed partial class ProductJobService
             {
                 // Every card of the request keeps its effect record: its own run stops it for review, none is sent again.
                 await WakeJobsAsync(others.Select(card => card.Job.Id).ToList(), cancellationToken);
-                return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS", JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", $"{selected.Count} kartın ortak ürün güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", error.RemoteRequestId), cancellationToken);
+                return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                        $"{selected.Count} kartın ortak ürün güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.",
+                        error.RemoteRequestId),
+                    cancellationToken);
             }
             // The panel's own open circuit is not told apart here: it goes the way of a quota answer (retry, others kept).
             effectGuard.Release(effects);
@@ -127,7 +132,9 @@ internal sealed partial class ProductJobService
 
     // A card that went in a shared request: the sending card polls the batch id once for all; a card whose sender is no
     // longer running (stopped, cancelled) polls in its place.
-    private async Task<JobExecutionResult> PollTrendyolGroupAsync(Guid tenantId, Guid connectionId, IntegrationJob job, ProductUpdateJobPayload payload, ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states, string phase, string correlationId, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult> PollTrendyolGroupAsync(Guid tenantId, Guid connectionId, IntegrationJob job,
+        ProductUpdateJobPayload payload, ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid,
+        MarketplaceListingState> states, string phase, string correlationId, CancellationToken cancellationToken)
     {
         var leaderId = payload.GroupLeaderJobId!.Value;
         if (leaderId != job.Id)
@@ -288,7 +295,10 @@ internal sealed partial class ProductJobService
     {
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profileId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         var variantIds = listings.Select(x => x.VariantId).ToArray();
-        var states = variantIds.Length == 0 ? new Dictionary<Guid, MarketplaceListingState>() : await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
+        var states = variantIds.Length == 0 ? new Dictionary<Guid, MarketplaceListingState>()
+            : await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && variantIds.Contains(x.VariantId))
+                .ToDictionaryAsync(x => x.VariantId, cancellationToken);
         return (listings, states);
     }
 

@@ -108,7 +108,9 @@ internal sealed partial class ReturnQueryService
         // (ReturnInvoiceLabelRows).
         var packages = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId)).OrderByDescending(x => x.StatusOccurredAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
         var invoices = await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId) && x.OriginalInvoiceId == null
-            && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
+            && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
+                && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
+                .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
         var invoiceIds = invoices.Select(invoice => invoice.Id).ToArray();
         var returnDeliveryStates = invoiceIds.Length == 0
             ? []
@@ -174,16 +176,28 @@ internal sealed partial class ReturnQueryService
                     string.IsNullOrWhiteSpace(line.Barcode) ? string.IsNullOrWhiteSpace(line.Sku) ? variant?.Barcode : line.Sku : line.Barcode, claim.ConnectionId);
                 // The card shows the returned units: they are the line's ordered quantity here, and the order's cancelled units
                 // are not taken off them (the page shows ordered minus cancelled; a partly cancelled order showed "0 adet", C-4).
-                return new OrderLineView(line.Id, line.Sku, line.Barcode ?? variant?.Barcode, line.TitleSnapshot, returnLine.Quantity, 0m, line.ShippedQuantity, line.DeliveredQuantity, line.ReturnedQuantity, line.UnitPrice, line.VatRate, line.RawStatus, line.VariantId ?? variant?.Id, ReturnLineModelCode(variant, source.ModelCode), variant?.OptionSignature ?? source.OptionSignature, images.ImageUrl,
+                return new OrderLineView(line.Id, line.Sku, line.Barcode ?? variant?.Barcode, line.TitleSnapshot, returnLine.Quantity, 0m,
+                    line.ShippedQuantity, line.DeliveredQuantity, line.ReturnedQuantity, line.UnitPrice, line.VatRate, line.RawStatus, line.VariantId
+                    ?? variant?.Id, ReturnLineModelCode(variant, source.ModelCode), variant?.OptionSignature ?? source.OptionSignature,
+                    images.ImageUrl,
                     FallbackImageUrl: images.FallbackImageUrl,
                     ReturnAmounts: ReturnMarketplaceAmounts.Line(platformCode, line.SourceSnapshotJson, returnLine.Quantity, claim.ExternalClaimId, claimLines.Count == 1 ? claim.RefundAmount : null, claim.RawStatus));
             }).Where(line => line is not null).Select(line => line!).ToList();
-            return new ReturnListView(claim.Id, claim.ExternalClaimId, order?.OrderNumber ?? "—", ReturnStatusWire(claim.Status, claimLines.Select(x => x.RawStatus).ToList(), ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith)), claim.RawStatus, claim.ReasonText, ReturnActionDueAt(platformCode, claim.RawStatus, claim.ActionDueAt, claim.LastRemoteModifiedAt), claim.Version,
+            return new ReturnListView(claim.Id, claim.ExternalClaimId, order?.OrderNumber ?? "—",
+                ReturnStatusWire(claim.Status, claimLines.Select(x => x.RawStatus).ToList(),
+                    ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith)),
+                claim.RawStatus, claim.ReasonText, ReturnActionDueAt(platformCode, claim.RawStatus, claim.ActionDueAt, claim.LastRemoteModifiedAt),
+                claim.Version,
                 order is null ? "—" : Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson).Name,
                 order?.OrderedAt, order?.NetAmount ?? 0, order?.Currency ?? "TRY", claim.CargoProviderName, claim.CargoTrackingNumber, lineViews.FirstOrDefault()?.ImageUrl, claimLines.Count, firstLine?.Barcode ?? firstVariant?.Barcode,
-                lineViews, package?.ExternalPackageId, order is null ? "FATURA_BEKLIYOR" : InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, package is null ? [] : [package.RawStatus], platformCode, packageDeliveryConfirmed), order?.GrossAmount ?? 0, order?.DiscountAmount ?? 0,
+                lineViews, package?.ExternalPackageId, order is null ? "FATURA_BEKLIYOR"
+                    : InvoiceLabelPolicy.PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, package is null ? []
+                        : [package.RawStatus], platformCode, packageDeliveryConfirmed),
+                    order?.GrossAmount ?? 0, order?.DiscountAmount ?? 0,
                 order is not null && IsMicroExport(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson),
-                claimConnection?.Id ?? connection?.Id, platformCode, claimConnection?.DisplayName ?? connection?.DisplayName ?? "Trendyol", outboundPackage?.CargoProviderExternalId, outboundPackage?.CargoTrackingNumber, claim.ReasonCode, approvedAt, claim.CargoTrackingLink,
+                claimConnection?.Id ?? connection?.Id, platformCode, claimConnection?.DisplayName ?? connection?.DisplayName ?? "Trendyol",
+                    outboundPackage?.CargoProviderExternalId, outboundPackage?.CargoTrackingNumber, claim.ReasonCode, approvedAt,
+                    claim.CargoTrackingLink,
                 claimLines.Where(x => !string.IsNullOrWhiteSpace(x.RawStatus)).GroupBy(x => x.OrderLineId).ToDictionary(x => x.Key, x => Wire(MarketplaceReturnStatus.Canonicalize(x.First().RawStatus))),
                 IsEstimatedReturnDueAt(platformCode, claim),
                 ReturnClaimAmounts(claimLines.Count, lineViews),
@@ -277,11 +291,15 @@ internal sealed partial class ReturnQueryService
                 || (claim.ReasonCode != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonCode)!, folded, LikeEscape))
                 || (claim.ReasonText != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonText)!, folded, LikeEscape))
                 || db.Orders.Any(order => order.TenantId == claim.TenantId && order.Id == claim.OrderId
-                    && (EF.Functions.ILike(order.OrderNumber, asTyped, LikeEscape) || (customerPattern != null && customerNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerPattern))
+                    && (EF.Functions.ILike(order.OrderNumber, asTyped, LikeEscape)
+                        || (customerPattern != null && customerNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerNeedle)
+                            && Regex.IsMatch(order.CustomerSnapshotJson, customerPattern))
                         || (namePattern != null && order.CustomerSearchName != null && Regex.IsMatch(order.CustomerSearchName, namePattern))))
                 || db.ReturnLines.Any(returnLine => returnLine.TenantId == claim.TenantId && returnLine.ClaimId == claim.Id
                     && db.OrderLines.Any(line => line.TenantId == returnLine.TenantId && line.Id == returnLine.OrderLineId
-                        && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape)))));
+                        && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape)
+                            || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape))
+                            || EF.Functions.ILike(line.Sku, asTyped, LikeEscape)))));
         }
 
         var customer = TurkishSearchText.Bounded(options.Customer);
@@ -294,7 +312,12 @@ internal sealed partial class ReturnQueryService
             var customerFilterPattern = customerSnapshot ? CustomerSnapshotSearchPattern(customer) : null;
             var customerFilterNeedle = customerSnapshot ? CustomerSnapshotSearchNeedle(customer) : null;
             var customerNumber = SearchPatterns(customer).AsTyped;
-            query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && ((customerFilterPattern != null && customerFilterNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern)) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
+            query = query.Where(x =>
+                db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId
+                    && ((customerFilterPattern != null && customerFilterNeedle != null
+                        && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterNeedle)
+                        && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern))
+                        || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
         }
         var orderNumber = options.OrderNumber?.Trim();
         if (!string.IsNullOrWhiteSpace(orderNumber))
@@ -303,7 +326,10 @@ internal sealed partial class ReturnQueryService
         if (!string.IsNullOrWhiteSpace(claimCode)) query = query.Where(x => x.ExternalClaimId.Contains(claimCode));
         var barcode = options.Barcode?.Trim();
         if (!string.IsNullOrWhiteSpace(barcode))
-            query = query.Where(x => db.ReturnLines.Any(returnLine => returnLine.TenantId == x.TenantId && returnLine.ClaimId == x.Id && db.OrderLines.Any(line => line.TenantId == x.TenantId && line.Id == returnLine.OrderLineId && ((line.Barcode != null && line.Barcode.Contains(barcode)) || line.Sku.Contains(barcode)))));
+            query = query.Where(x =>
+                db.ReturnLines.Any(returnLine => returnLine.TenantId == x.TenantId && returnLine.ClaimId == x.Id
+                    && db.OrderLines.Any(line => line.TenantId == x.TenantId && line.Id == returnLine.OrderLineId
+                        && ((line.Barcode != null && line.Barcode.Contains(barcode)) || line.Sku.Contains(barcode)))));
         var reason = options.Reason?.Trim();
         if (!string.IsNullOrWhiteSpace(reason)) query = query.Where(x => x.ReasonCode == reason || (x.ReasonText != null && x.ReasonText.Contains(reason)));
         // "İade Talep Tarihi" (owner, 11 Nov 2026): the marketplace's own request date of the claim (ReturnClaim.RequestedAt), the

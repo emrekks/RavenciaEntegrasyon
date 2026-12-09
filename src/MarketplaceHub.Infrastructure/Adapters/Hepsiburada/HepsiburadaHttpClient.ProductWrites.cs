@@ -94,7 +94,9 @@ public sealed partial class HepsiburadaHttpClient
             || !await authentication.HasVerifiedWriteEvidenceAsync(account.Connection, cancellationToken, HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(account.Connection)))
             return await Unsupported<RemoteOperationRef>("Hepsiburada teslimat süresi yalnız dış yazma kapıları ve mağaza/ortam kapsamlı fiyat ve stok yazma kanıtı sağlandığında gönderilebilir.");
         if (!ValidShippingInfoPayload(payloadJson, account.Connection.ExternalStoreId))
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_SHIPPING_INFO_PAYLOAD_INVALID", "Hepsiburada teslimat süresi yüklemesi merchantId, hbSku, merchantSku ve dispatchTime sözleşmesini sağlamıyor.", HttpStatusCode.BadRequest);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_SHIPPING_INFO_PAYLOAD_INVALID",
+                "Hepsiburada teslimat süresi yüklemesi merchantId, hbSku, merchantSku ve dispatchTime sözleşmesini sağlamıyor.",
+                HttpStatusCode.BadRequest);
         payloadJson = WithHepsiburadaSkus(payloadJson, await StageHepsiburadaSkusAsync(account, cancellationToken));
         if (!ValidShippingInfoPayload(payloadJson, account.Connection.ExternalStoreId))
             return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_SHIPPING_INFO_PAYLOAD_INVALID", "Hepsiburada listing hbSku eşlemesi teslimat süresi yüklemesinde yinelenen hbSku üretti.", HttpStatusCode.BadRequest);
@@ -160,7 +162,8 @@ public sealed partial class HepsiburadaHttpClient
             try { return AdapterResult<RemoteOperationStatus>.Success(HepsiburadaJsonMapper.InventoryUploadStatus(shippingResponse.Value!.RootElement, shippingUploadId, ShippingInfoUploadPrefix), shippingResponse.RateLimit); }
             catch (JsonException)
             {
-                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_SHIPPING_INFO_STATUS_CONTRACT_INVALID", "Hepsiburada teslimat süresi güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_SHIPPING_INFO_STATUS_CONTRACT_INVALID",
+                    "Hepsiburada teslimat süresi güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
             }
         }
         var isInventoryUpload = externalOperationId.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal);
@@ -209,7 +212,9 @@ public sealed partial class HepsiburadaHttpClient
             }
             catch (JsonException exception)
             {
-                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", $"Hepsiburada ürün import durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})", HttpStatusCode.BadGateway);
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
+                    $"Hepsiburada ürün import durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})",
+                    HttpStatusCode.BadGateway);
             }
         }
         if (totalCount is { } expectedCount && allLines.Count != expectedCount)
@@ -248,7 +253,9 @@ public sealed partial class HepsiburadaHttpClient
             }
             catch (JsonException exception)
             {
-                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", $"Hepsiburada ürün güncelleme durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductUpdateStatusShape(response.Value!.RootElement)})", HttpStatusCode.BadGateway);
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
+                    $"Hepsiburada ürün güncelleme durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductUpdateStatusShape(response.Value!.RootElement)})",
+                    HttpStatusCode.BadGateway);
             }
         }
         if (allLines.Count > 1000 || allLines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
@@ -256,10 +263,14 @@ public sealed partial class HepsiburadaHttpClient
         return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", allLines), rate);
     }
 
-    public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => Unsupported<RemotePublicationStatus>("Hepsiburada ürün durum okuması bu aşamada desteklenmiyor.");
-    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Hepsiburada ürün yazması SIT kanıtı ve ayrı yetenek kapısı açılana kadar kapalıdır.");
+    public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode,
+        CancellationToken cancellationToken) =>
+        Unsupported<RemotePublicationStatus>("Hepsiburada ürün durum okuması bu aşamada desteklenmiyor.");
+    public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
+        Unsupported<RemoteOperationRef>("Hepsiburada ürün yazması SIT kanıtı ve ayrı yetenek kapısı açılana kadar kapalıdır.");
     internal static string ProductImportUpload() => "api/products/import?version=1";
-    internal static string ProductImportStatus(string trackingId, int page, int size) => $"api/products/status/{Uri.EscapeDataString(trackingId)}?version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
+    internal static string ProductImportStatus(string trackingId, int page, int size) =>
+        $"api/products/status/{Uri.EscapeDataString(trackingId)}?version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
     internal static bool IsProductUpdatePath(string path) => path.Contains("/ticket-api/", StringComparison.OrdinalIgnoreCase);
 
     // C21: the mpop ticket-api schema names Bearer authentication while the panel sends Basic. A 401 there is
@@ -268,7 +279,8 @@ public sealed partial class HepsiburadaHttpClient
         "Hepsiburada ürün güncelleme servisi (ticket-api) Basic kimliği reddetti (401). Servis Bearer token bekliyor olabilir; sipariş ve listeleme kimliği bundan etkilenmez.", 401, null, requestId);
 
     internal static string ProductUpdateUpload() => "/ticket-api/api/integrator/import?version=1";
-    internal static string ProductUpdateStatus(string trackingId, int page, int size) => $"/ticket-api/api/integrator/status/{Uri.EscapeDataString(trackingId)}?version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
+    internal static string ProductUpdateStatus(string trackingId, int page, int size) =>
+        $"/ticket-api/api/integrator/status/{Uri.EscapeDataString(trackingId)}?version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
     // Listing Teslimat Güncelleme (uploadShippingInfo) and its status read (getShippingInfoUpload).
     internal const string ShippingInfoUploadPrefix = "LISTING_SHIPPING:";
     internal static string ShippingInfoUpload(HepsiburadaRequestContext context) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}/shipping-info-uploads";
@@ -338,7 +350,8 @@ public sealed partial class HepsiburadaHttpClient
                     // The ticket-api file names an attribute by its own id (renk_variant_property, malzeme), as the
                     // import file does; Hepsiburada's request sample carries no "attribute-" prefix.
                     foreach (var attribute in attributes.EnumerateObject())
-                        if (MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.AttributeImportKey(attribute.Name) is null || attribute.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)) return false;
+                        if (MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.AttributeImportKey(attribute.Name) is null
+                            || attribute.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)) return false;
                 }
                 for (var imageIndex = 1; imageIndex <= 10; imageIndex++)
                 {
@@ -371,16 +384,29 @@ public sealed partial class HepsiburadaHttpClient
                 if (!attributes.TryGetProperty("VaryantGroupID", out var groupValue) || groupValue.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(groupValue.GetString())) return false;
                 variantGroupId ??= groupValue.GetString();
                 if (!string.Equals(groupValue.GetString(), variantGroupId, StringComparison.Ordinal)) return false;
-                if (!attributes.TryGetProperty("Barcode", out var barcodeValue) || barcodeValue.ValueKind != JsonValueKind.String || !MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.IsValidBarcode(barcodeValue.GetString()) || !barcodes.Add(barcodeValue.GetString()!)) return false;
-                if (!attributes.TryGetProperty("UrunAdi", out var titleValue) || titleValue.ValueKind != JsonValueKind.String || !attributes.TryGetProperty("Marka", out var brandValue) || brandValue.ValueKind != JsonValueKind.String || !StartsWithBrand(titleValue.GetString(), brandValue.GetString())) return false;
+                if (!attributes.TryGetProperty("Barcode", out var barcodeValue) || barcodeValue.ValueKind != JsonValueKind.String
+                    || !MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.IsValidBarcode(barcodeValue.GetString())
+                    || !barcodes.Add(barcodeValue.GetString()!)) return false;
+                if (!attributes.TryGetProperty("UrunAdi", out var titleValue) || titleValue.ValueKind != JsonValueKind.String
+                    || !attributes.TryGetProperty("Marka", out var brandValue) || brandValue.ValueKind != JsonValueKind.String
+                    || !StartsWithBrand(titleValue.GetString(), brandValue.GetString())) return false;
                 if (!attributes.TryGetProperty("UrunAciklamasi", out var descriptionValue) || descriptionValue.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(descriptionValue.GetString())) return false;
-                if (!attributes.TryGetProperty("tax_vat_rate", out var vatValue) || vatValue.ValueKind != JsonValueKind.String || !int.TryParse(vatValue.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var vatRate) || vatRate is < 0 or > 100) return false;
-                if (!attributes.TryGetProperty("price", out var priceValue) || priceValue.ValueKind != JsonValueKind.String || !decimal.TryParse(priceValue.GetString(), NumberStyles.Number, CultureInfo.GetCultureInfo("tr-TR"), out var price) || price <= 0 || price != decimal.Round(price, 2) || priceValue.GetString() != price.ToString("0.00", CultureInfo.GetCultureInfo("tr-TR"))) return false;
-                if (!attributes.TryGetProperty("stock", out var stockValue) || stockValue.ValueKind != JsonValueKind.String || !int.TryParse(stockValue.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var stock) || stock < 0) return false;
+                if (!attributes.TryGetProperty("tax_vat_rate", out var vatValue) || vatValue.ValueKind != JsonValueKind.String
+                    || !int.TryParse(vatValue.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var vatRate)
+                    || vatRate is < 0 or > 100) return false;
+                if (!attributes.TryGetProperty("price", out var priceValue) || priceValue.ValueKind != JsonValueKind.String
+                    || !decimal.TryParse(priceValue.GetString(), NumberStyles.Number, CultureInfo.GetCultureInfo("tr-TR"), out var price)
+                    || price <= 0 || price != decimal.Round(price, 2)
+                    || priceValue.GetString() != price.ToString("0.00", CultureInfo.GetCultureInfo("tr-TR"))) return false;
+                if (!attributes.TryGetProperty("stock", out var stockValue) || stockValue.ValueKind != JsonValueKind.String
+                    || !int.TryParse(stockValue.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var stock)
+                    || stock < 0) return false;
                 var imageCount = 0;
                 foreach (var imageProperty in attributes.EnumerateObject().Where(property => property.Name.StartsWith("Image", StringComparison.Ordinal)))
                 {
-                    if (!int.TryParse(imageProperty.Name.AsSpan("Image".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var imageIndex) || imageIndex is < 1 or > 5 || imageProperty.Value.ValueKind != JsonValueKind.String || !IsPublicHttpsUri(imageProperty.Value.GetString())) return false;
+                    if (!int.TryParse(imageProperty.Name.AsSpan("Image".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var imageIndex)
+                        || imageIndex is < 1 or > 5 || imageProperty.Value.ValueKind != JsonValueKind.String
+                        || !IsPublicHttpsUri(imageProperty.Value.GetString())) return false;
                     imageCount++;
                 }
                 if (imageCount == 0 || attributes.EnumerateObject().Any(property => property.Value.ValueKind == JsonValueKind.Array)) return false;

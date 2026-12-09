@@ -340,7 +340,9 @@ public sealed partial class TrendyolHttpClient
         using (content)
         {
             // C2: package writes go to the package's own storefront (micro-export / DE / AE packages are not TR).
-            var response = await SendAsync(authorized, method, endpoint, content, cancellationToken, storeFrontCode: WriteStoreFront(command.StoreFrontCode)); if (!response.IsSuccess) return AdapterResult<PackageActionResult>.Failure(response.Error!, response.RateLimit);
+            var response = await SendAsync(authorized, method, endpoint, content, cancellationToken,
+                storeFrontCode: WriteStoreFront(command.StoreFrontCode));
+            if (!response.IsSuccess) return AdapterResult<PackageActionResult>.Failure(response.Error!, response.RateLimit);
             return AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "ACCEPTED", response.Error?.RemoteRequestId), response.RateLimit);
         }
     }
@@ -349,14 +351,18 @@ public sealed partial class TrendyolHttpClient
         Task.FromResult(AdapterResult<IReadOnlyList<RemoteCargoCompany>>.Failure(new(AdapterErrorClass.NotSupported, "TRENDYOL_CARGO_COMPANY_LIST_UNSUPPORTED", "Bu bağlantı kargo firması listesini sağlamıyor.", 501, null, null)));
 
     public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken) =>
-        Task.FromResult(AdapterResult<IReadOnlyList<RemotePackageableLine>>.Failure(new(AdapterErrorClass.NotSupported, "TRENDYOL_PACKAGEABLE_LINES_UNSUPPORTED", "Bu bağlantı Hepsiburada paketlenebilir kalem listesini sağlamıyor.", 501, null, null)));
+        Task.FromResult(AdapterResult<IReadOnlyList<RemotePackageableLine>>
+            .Failure(new(AdapterErrorClass.NotSupported, "TRENDYOL_PACKAGEABLE_LINES_UNSUPPORTED",
+                "Bu bağlantı Hepsiburada paketlenebilir kalem listesini sağlamıyor.", 501, null, null)));
 
     public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken) =>
         Task.FromResult(AdapterResult<CreateOrderPackageResult>.Failure(new(AdapterErrorClass.NotSupported, "TRENDYOL_PACKAGE_CREATE_UNSUPPORTED", "Bu bağlantı Hepsiburada paket oluşturma işlemini sağlamıyor.", 501, null, null)));
 
     public async Task<AdapterResult<bool>> CreateCommonLabelAsync(AdapterContext context, CommonLabelRequest request, CancellationToken cancellationToken)
     {
-        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<bool>.Failure(TrendyolErrorMapper.Configuration()); if (!CanWrite(authorized, context)) return AdapterResult<bool>.Failure(TrendyolErrorMapper.WriteClosed());
+        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (authorized is null) return AdapterResult<bool>.Failure(TrendyolErrorMapper.Configuration());
+        if (!CanWrite(authorized, context)) return AdapterResult<bool>.Failure(TrendyolErrorMapper.WriteClosed());
         if (string.IsNullOrWhiteSpace(request.CargoTrackingNumber) || request.BoxQuantity < 1 || request.VolumetricHeight <= 0) return AdapterResult<bool>.Failure(TrendyolErrorMapper.Contract());
         var body = JsonContent.Create(new { format = "ZPL", boxQuantity = request.BoxQuantity, volumetricHeight = request.VolumetricHeight });
         var response = await SendAsync(authorized, HttpMethod.Post, TrendyolEndpoints.CommonLabel(authorized.Connection.ExternalStoreId, request.CargoTrackingNumber), body, cancellationToken);
@@ -366,14 +372,19 @@ public sealed partial class TrendyolHttpClient
     public async Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber, CancellationToken cancellationToken, string requestedFormat = "ZPL")
     {
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<CommonLabelDocument>.Failure(TrendyolErrorMapper.Configuration());
-        var response = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.CommonLabel(authorized.Connection.ExternalStoreId, cargoTrackingNumber), null, cancellationToken); if (!response.IsSuccess) return AdapterResult<CommonLabelDocument>.Failure(response.Error!, response.RateLimit);
+        var response = await SendAsync(authorized, HttpMethod.Get,
+            TrendyolEndpoints.CommonLabel(authorized.Connection.ExternalStoreId, cargoTrackingNumber), null, cancellationToken);
+        if (!response.IsSuccess) return AdapterResult<CommonLabelDocument>.Failure(response.Error!, response.RateLimit);
         try
         {
             using var document = JsonDocument.Parse(response.Value!);
             if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return AdapterResult<CommonLabelDocument>.Failure(TrendyolErrorMapper.Contract());
             var labels = data.EnumerateArray().Select(x => x.TryGetProperty("label", out var label) ? label.GetString() : null).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
             var format = data.GetArrayLength() > 0 && data[0].TryGetProperty("format", out var formatValue) ? formatValue.GetString() : "ZPL";
-            return labels.Length == 0 ? AdapterResult<CommonLabelDocument>.Failure(TrendyolErrorMapper.Contract()) : AdapterResult<CommonLabelDocument>.Success(new(cargoTrackingNumber, format ?? "ZPL", Encoding.UTF8.GetBytes(string.Join(Environment.NewLine, labels))), response.RateLimit);
+            return labels.Length == 0 ? AdapterResult<CommonLabelDocument>.Failure(TrendyolErrorMapper.Contract())
+                : AdapterResult<CommonLabelDocument>
+                    .Success(new(cargoTrackingNumber, format ?? "ZPL", Encoding.UTF8.GetBytes(string.Join(Environment.NewLine, labels))),
+                        response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<CommonLabelDocument>.Failure(TrendyolErrorMapper.Contract()); }
     }

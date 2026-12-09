@@ -78,7 +78,10 @@ internal sealed partial class OrderIngestionService
         {
             if (!itemByVariant.TryGetValue(line.VariantId!.Value, out var itemId) || sourceKeys[line.Id].Any(recorded.Contains)) continue;
             var sourceId = line.Id.ToString("D");
-            StockMovementWriter.Record(db, tenantId, itemId, OrderLineLateMatchStockPolicy.AdoptedBaseline(line.OrderedQuantity, line.CancelledQuantity, line.ShippedQuantity, line.DeliveredQuantity), BaselineSource(itemId, sourceId, line.OrderId, now, now));
+            StockMovementWriter.Record(db, tenantId, itemId,
+                OrderLineLateMatchStockPolicy.AdoptedBaseline(line.OrderedQuantity, line.CancelledQuantity, line.ShippedQuantity,
+                    line.DeliveredQuantity),
+                BaselineSource(itemId, sourceId, line.OrderId, now, now));
             recorded.Add(sourceId);
         }
     }
@@ -152,7 +155,10 @@ internal sealed partial class OrderIngestionService
         {
             var key = issuePrefix + group.Key;
             openKeys.Add(key);
-            await RecordUnmatchedOrderLineIssue(tenantId, key, UnmatchedOrderLineSummary(platformCode, codes[group.First().Line.Id], group.First().Line.TitleSnapshot, group.Select(x => x.OrderNumber).ToList(), group.Any(x => x.Kind == OrderLineMatchKind.Ambiguous)), cancellationToken, multiBatchPass ? passStartedAt : null);
+            await RecordUnmatchedOrderLineIssue(tenantId, key,
+                UnmatchedOrderLineSummary(platformCode, codes[group.First().Line.Id], group.First().Line.TitleSnapshot,
+                    group.Select(x => x.OrderNumber).ToList(), group.Any(x => x.Kind == OrderLineMatchKind.Ambiguous)),
+                cancellationToken, multiBatchPass ? passStartedAt : null);
         }
         // Issues of codes that now match (or whose lines are gone) are resolved once a whole pass was read: a pass of one
         // batch resolves every issue it did not see; the last batch of a longer pass those no batch of it saw
@@ -160,7 +166,9 @@ internal sealed partial class OrderIngestionService
         var resolvable = !passEnded
             ? await QueryResolvableIssues(matched.Select(x => issuePrefix + UnmatchedOrderLineIssueKey(codes[x.Line.Id])).Distinct(StringComparer.Ordinal).ToArray())
             : multiBatchPass
-                ? await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == UnmatchedOrderLineIssueCode && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(issuePrefix) && x.LastSeenAt < passStartedAt).ToListAsync(cancellationToken)
+                ? await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == UnmatchedOrderLineIssueCode
+                    && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(issuePrefix) && x.LastSeenAt < passStartedAt)
+                    .ToListAsync(cancellationToken)
                 : await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == UnmatchedOrderLineIssueCode && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(issuePrefix)).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         foreach (var issue in resolvable.Where(issue => !openKeys.Contains(issue.DedupeKey)))
@@ -233,7 +241,18 @@ internal sealed partial class OrderIngestionService
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
         if (issue is null)
         {
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = UnmatchedOrderLineIssueCode, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = UnmatchedOrderLineIssueCode,
+                Summary = summary,
+                Status = IssueStatus.Open,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1
+            });
             return;
         }
         if (issue.Status == IssueStatus.Resolved || !string.Equals(issue.Summary, summary, StringComparison.Ordinal))
@@ -274,12 +293,25 @@ internal sealed partial class OrderIngestionService
     // write the event the package's status was just set to (or one the line has no allocation for yet), so the row
     // always names the package's current event, the one the line projection reads (PackageLineProjectionPolicy).
     // Returns true when a row was added.
-    private bool UpsertLineAllocation(Guid tenantId, Guid packageId, Guid orderLineId, string eventId, decimal allocated, decimal cancelled, decimal shipped, decimal delivered, decimal returned, Dictionary<string, PackageLineAllocation> allocationsByKey)
+    private bool UpsertLineAllocation(Guid tenantId, Guid packageId, Guid orderLineId, string eventId, decimal allocated, decimal cancelled,
+        decimal shipped, decimal delivered, decimal returned, Dictionary<string, PackageLineAllocation> allocationsByKey)
     {
         var key = AllocationKey(packageId, orderLineId);
         if (allocationsByKey.GetValueOrDefault(key) is not { } held)
         {
-            var added = new PackageLineAllocation { Id = Guid.CreateVersion7(), TenantId = tenantId, PackageId = packageId, OrderLineId = orderLineId, SourceEventId = eventId, AllocatedQuantity = allocated, CancelledQuantity = cancelled, ShippedQuantity = shipped, DeliveredQuantity = delivered, ReturnedQuantity = returned };
+            var added = new PackageLineAllocation
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                PackageId = packageId,
+                OrderLineId = orderLineId,
+                SourceEventId = eventId,
+                AllocatedQuantity = allocated,
+                CancelledQuantity = cancelled,
+                ShippedQuantity = shipped,
+                DeliveredQuantity = delivered,
+                ReturnedQuantity = returned
+            };
             db.PackageLineAllocations.Add(added);
             allocationsByKey[key] = added;
             return true;
@@ -491,7 +523,9 @@ internal sealed partial class OrderIngestionService
             if (shipmentDelta > 0)
             {
                 var shipmentEventId = $"{line.Id:N}:shipment-progress:{targetShipped.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}";
-                StockMovementWriter.Record(db, tenantId, item.Id, -shipmentDelta, OrderLineSource("ORDER_SHIPMENT_PROGRESS", sourceId, shipmentEventId, $"order-shipment-progress:{item.Id:N}:{shipmentEventId}", line.OrderId, modifiedAtByLine[line.Id], now));
+                StockMovementWriter.Record(db, tenantId, item.Id, -shipmentDelta,
+                    OrderLineSource("ORDER_SHIPMENT_PROGRESS", sourceId, shipmentEventId, $"order-shipment-progress:{item.Id:N}:{shipmentEventId}",
+                        line.OrderId, modifiedAtByLine[line.Id], now));
                 shippedLedger[sourceId] = consumedShipped + shipmentDelta;
             }
         }

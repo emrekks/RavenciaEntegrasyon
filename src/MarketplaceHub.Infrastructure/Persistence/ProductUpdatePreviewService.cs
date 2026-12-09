@@ -148,7 +148,9 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
         return values;
     }
 
-    internal static ProductUpdatePreviewModel Model(IReadOnlyList<Card> cards, IReadOnlyList<VariantRow> variants, IReadOnlyDictionary<Guid, SentValues> sent, IReadOnlyDictionary<Guid, KnownListingValues> known, IReadOnlyList<string> compared, List<(string Source, DateTimeOffset At)> used)
+    internal static ProductUpdatePreviewModel Model(IReadOnlyList<Card> cards, IReadOnlyList<VariantRow> variants, IReadOnlyDictionary<Guid,
+        SentValues> sent, IReadOnlyDictionary<Guid, KnownListingValues> known, IReadOnlyList<string> compared,
+        List<(string Source, DateTimeOffset At)> used)
     {
         var first = cards[0];
         var label = !string.IsNullOrWhiteSpace(first.ModelCode) ? first.ModelCode.Trim()
@@ -213,7 +215,8 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
     }
 
     private static ProductUpdatePreviewField Field(string field, string unit, int changed, int same, int unknown, int sentSame, IReadOnlyList<ProductUpdatePreviewChange> changes) =>
-        new(field, unit, changed > 0 ? ProductUpdatePreviewStates.Changes : unknown > 0 ? ProductUpdatePreviewStates.Unknown : sentSame > 0 ? ProductUpdatePreviewStates.SentSame : ProductUpdatePreviewStates.Same, changed, same, unknown, changes, sentSame);
+        new(field, unit, changed > 0 ? ProductUpdatePreviewStates.Changes : unknown > 0 ? ProductUpdatePreviewStates.Unknown : sentSame > 0
+            ? ProductUpdatePreviewStates.SentSame : ProductUpdatePreviewStates.Same, changed, same, unknown, changes, sentSame);
 
     // The colour word of a card ("Renk: Siyah | Beden: M" → Siyah); its title when the variants name no colour.
     private static string ColourLabel(Card card, IReadOnlyList<VariantRow> variants)
@@ -243,7 +246,9 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
         return [.. FieldOrder.Where(given.Contains)];
     }
 
-    private static readonly string[] FieldOrder = [ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes, ProductUpdateFields.Desi, ProductUpdateFields.VatRate, ProductUpdateFields.Delivery, ProductUpdateFields.Warranty];
+    private static readonly string[] FieldOrder = [ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images,
+        ProductUpdateFields.Attributes, ProductUpdateFields.Desi, ProductUpdateFields.VatRate, ProductUpdateFields.Delivery,
+        ProductUpdateFields.Warranty];
 
     private static string? Text(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
