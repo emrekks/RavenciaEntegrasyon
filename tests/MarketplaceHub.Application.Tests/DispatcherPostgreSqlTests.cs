@@ -324,6 +324,13 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 Assert.True(census.CteLoops.GetValueOrDefault("runnable") <= 1, $"{state}: the census scanned its runnable rows in {census.CteLoops.GetValueOrDefault("runnable")} loops");
                 // The bulkhead holders are read once, not joined to the running jobs for every runnable row.
                 Assert.True(census.JobsLoops <= 1, $"{state}: the census scanned integration.jobs in {census.JobsLoops} loops");
+                // The queue depth (RunnableDepthAsync) and /health/queues (OldestRunnableAvailableAtAsync) have the same busy step: read once too.
+                var depth = await PlanOfAsync("AS \"Count\"", db => QueueHealthService.RunnableDepthAsync(db, tenantIds[0], DateTimeOffset.UtcNow, CancellationToken.None));
+                var oldest = await PlanOfAsync("\"OldestAvailableAt\"", async db => await QueueHealthService.OldestRunnableAvailableAtAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+                output.WriteLine($"{state}: runnable depth {depth.Buffers} buffers, jobs scans in up to {depth.JobsLoops} loops, {depth.Milliseconds:0} ms; " +
+                    $"oldest runnable {oldest.Buffers} buffers, up to {oldest.JobsLoops} loops, {oldest.Milliseconds:0} ms");
+                Assert.True(depth.JobsLoops <= 1, $"{state}: the runnable depth scanned integration.jobs in {depth.JobsLoops} loops");
+                Assert.True(oldest.JobsLoops <= 1, $"{state}: the oldest runnable scanned integration.jobs in {oldest.JobsLoops} loops");
             }
 
             Task<PlanFacts> LeasePlanAsync(bool withDeferral) => PlanOfAsync("FOR UPDATE OF job SKIP LOCKED", async db =>

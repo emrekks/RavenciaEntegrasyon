@@ -128,10 +128,11 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
 
     // Running jobs and the queued jobs a slot could take now, per job type, priority and connection. A runnable
     // job whose connection lock group is busy or in a quota backoff waits for that, not for a slot, so it is not
-    // queue depth. The per-type metrics use the same rows.
+    // queue depth. The per-type metrics use the same rows. busy is MATERIALIZED as in the census (RunnableJobKindsAsync):
+    // the running jobs are read once whatever the statistics say, never once per queued job.
     internal static Task<List<RunnableDepthRow>> RunnableDepthAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<RunnableDepthRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
@@ -290,11 +291,11 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
 
     // The oldest AvailableAt among queued jobs a slot could take now, across every tenant, for /health/queues. Same
     // rule as RunnableDepthAsync (keep the two in step): a job waiting for its connection's busy lock group or a quota
-    // backoff is waiting by design, so it does not make the queue look stuck.
+    // backoff is waiting by design, so it does not make the queue look stuck. busy is MATERIALIZED (read once).
     public static async Task<DateTimeOffset?> OldestRunnableAvailableAtAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<OldestRunnableRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
