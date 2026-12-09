@@ -83,9 +83,12 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         foreach (var member in members)
             if (!variants.Any(variant => variant.ProductId == member.Id))
                 return Fail("PRODUCT_VARIANT_REQUIRED", $"Shopify yayını için '{member.Title}' kartında en az bir etkin varyant gerekir.");
-        if (variants.Count > MaximumVariantCount) return Fail("PRODUCT_VARIANT_LIMIT_EXCEEDED", $"Shopify bağlantısı için tek yayın isteğinde en fazla {MaximumVariantCount} varyant gönderilebilir; model ailesinin kartlarında {variants.Count} varyant var.");
+        if (variants.Count > MaximumVariantCount) return Fail("PRODUCT_VARIANT_LIMIT_EXCEEDED",
+            $"Shopify bağlantısı için tek yayın isteğinde en fazla {MaximumVariantCount} varyant gönderilebilir; model ailesinin kartlarında {variants.Count} varyant var.");
         if (variants.Any(variant => string.IsNullOrWhiteSpace(variant.Sku) || variant.Sku.Trim().Length > 100)) return Fail("SKU_INVALID", "Tüm Shopify varyantlarda en fazla 100 karakterlik SKU bulunmalıdır.", field: "variants");
-        if (variants.Select(variant => variant.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count) return Fail("SKU_DUPLICATE", "Shopify ürünündeki varyant SKU değerleri model ailesinin tüm kartlarında benzersiz olmalıdır.", field: "variants");
+        if (variants.Select(variant => variant.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count() != variants.Count) return Fail("SKU_DUPLICATE",
+            "Shopify ürünündeki varyant SKU değerleri model ailesinin tüm kartlarında benzersiz olmalıdır.", field: "variants");
         if (variants.Any(variant => !string.IsNullOrWhiteSpace(variant.Barcode)
                 && (variant.Barcode.Trim().Length > 40 || !variant.Barcode.Trim().All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))))
             return Fail("BARCODE_INVALID", "Shopify varyant barkodu en fazla 40 karakter olabilir ve yalnızca harf, rakam, nokta, tire veya alt çizgi içerebilir.", field: "variants");

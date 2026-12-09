@@ -105,7 +105,9 @@ internal sealed partial class ReturnQueryService
     // The split claims' cards decided from their rows, as MatchesReturnSearch decides them on the view: the claim's fields,
     // the first line's barcode (PrimaryBarcode), and the card's own lines. Null for a claim only its view can decide (no
     // kept customer name, or a needed barcode the catalog lends by other keys while one may match).
-    private async Task<Dictionary<Guid, Func<IReadOnlyCollection<Guid>, bool>?>> SplitCardSearchAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReturnClaimRow> rows, ReturnSearchTerm term, bool lentBarcodeMayMatch, bool personal, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, Func<IReadOnlyCollection<Guid>,
+        bool>?>> SplitCardSearchAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReturnClaimRow> rows, ReturnSearchTerm term, bool lentBarcodeMayMatch,
+            bool personal, CancellationToken cancellationToken)
     {
         var result = new Dictionary<Guid, Func<IReadOnlyCollection<Guid>, bool>?>();
         if (rows.Count == 0) return result;

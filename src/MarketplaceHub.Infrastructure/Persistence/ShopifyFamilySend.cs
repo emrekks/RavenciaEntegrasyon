@@ -33,7 +33,8 @@ internal static class ShopifyFamilySend
 
     // The sends of this connection's other product jobs of the same round (a resend is asked for because an earlier
     // round did not do what it should, so it is never answered by that round) that are waiting or done.
-    internal static async Task<ProductPublicationJobPayload?> CoveringSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, DateTimeOffset jobCreatedAt, ProductPublicationJobPayload own, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<ProductPublicationJobPayload?> CoveringSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId,
+        DateTimeOffset jobCreatedAt, ProductPublicationJobPayload own, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = PttAvmFamilySend.RoundStart(jobCreatedAt);
         var payloads = await db.IntegrationJobs.AsNoTracking()

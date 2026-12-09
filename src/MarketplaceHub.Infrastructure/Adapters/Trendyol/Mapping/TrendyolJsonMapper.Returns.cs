@@ -65,7 +65,9 @@ public static partial class TrendyolJsonMapper
         var actionDueAt = remoteDueAt
             ?? (IsWaitingInAction(status) && lastModifiedAt is { } waitingInActionAt ? (DateTimeOffset?)waitingInActionAt.AddHours(48) : null)
             ?? (claimDate is { } requestedAt ? (DateTimeOffset?)requestedAt.AddDays(7) : null);
-        return new(claimId, orderNumber, status, ClaimReasonCode(claim), ClaimReasonText(claim), actionDueAt, lastModifiedAt, lines, claim.GetRawText(), ReturnCargoProvider(claim), ReturnCargoField(claim, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber"), ReturnCargoField(claim, "cargoTrackingLink", "trackingLink"),
+        return new(claimId, orderNumber, status, ClaimReasonCode(claim), ClaimReasonText(claim), actionDueAt, lastModifiedAt, lines,
+            claim.GetRawText(), ReturnCargoProvider(claim), ReturnCargoField(claim, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber"),
+            ReturnCargoField(claim, "cargoTrackingLink", "trackingLink"),
             ActionDueAtEstimated: remoteDueAt is null && actionDueAt is not null, RejectedPackageState: RejectedPackageState(claim, status),
             // The request date is the documented claimDate only (GMT epoch milliseconds); no other field stands in.
             RequestedAt: FlexibleInstant(claim, "claimDate"),
@@ -123,7 +125,9 @@ public static partial class TrendyolJsonMapper
             // O9: a null or text date is no date (TryGetInt64 would throw on it); the entry is left out like a missing one.
             if (string.IsNullOrWhiteSpace(newStatus) || !item.TryGetProperty("date", out var date) || RemoteJson.EpochMilliseconds(date) is not { } at) continue;
             var user = item.TryGetProperty("userInfoDocument", out var info) && info.ValueKind == JsonValueKind.Object ? info : default;
-            audits.Add(new(Clip(NullText(item, "previousStatus"), 64), newStatus.Trim(), user.ValueKind == JsonValueKind.Object ? Clip(NullText(user, "executorApp"), 64) : null, user.ValueKind == JsonValueKind.Object ? Clip(NullText(user, "executorUser"), 128) : null, at));
+            audits.Add(new(Clip(NullText(item, "previousStatus"), 64), newStatus.Trim(), user.ValueKind == JsonValueKind.Object
+                ? Clip(NullText(user, "executorApp"), 64) : null, user.ValueKind == JsonValueKind.Object ? Clip(NullText(user, "executorUser"), 128)
+                : null, at));
         }
         return audits.OrderBy(x => x.At).ToList();
     }
@@ -137,7 +141,9 @@ public static partial class TrendyolJsonMapper
             var quantity = Decimal(entry.Item, "quantity", "returnedQuantity");
             if (quantity <= 0) quantity = 1;
             if (lineId.Length > 0 && entry.ExternalOrderLineId.Length > 0)
-                lines.Add(new(lineId, entry.ExternalOrderLineId, quantity, entry.AlternateExternalOrderLineIds, ItemStatus(entry.Item), Clip(NullText(entry.Item, "acceptDetail"), 32), Clip(NullText(entry.Item, "note"), 1000), Flag(entry.Item, "resolved"), Flag(entry.Item, "acceptedBySeller")));
+                lines.Add(new(lineId, entry.ExternalOrderLineId, quantity, entry.AlternateExternalOrderLineIds, ItemStatus(entry.Item),
+                    Clip(NullText(entry.Item, "acceptDetail"), 32), Clip(NullText(entry.Item, "note"), 1000), Flag(entry.Item, "resolved"),
+                    Flag(entry.Item, "acceptedBySeller")));
         }
         return lines
             .GroupBy(x => $"{x.ExternalLineId}:{x.ExternalOrderLineId}", StringComparer.Ordinal)
@@ -376,7 +382,15 @@ public static partial class TrendyolJsonMapper
         var text = status.ValueKind == JsonValueKind.Object ? Text(status, "name") : status.ValueKind == JsonValueKind.String ? status.GetString() : null;
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
-    private static string ClaimStatus(JsonElement claim) { if (claim.TryGetProperty("claimItemStatus", out var value)) return value.ValueKind == JsonValueKind.Object ? Text(value, "name") : value.ToString(); foreach (var item in ClaimItems(claim)) if (item.TryGetProperty("claimItemStatus", out var status)) return status.ValueKind == JsonValueKind.Object ? Text(status, "name") : status.ToString(); return ""; }
+    private static string ClaimStatus(JsonElement claim)
+    {
+        if (claim.TryGetProperty("claimItemStatus",
+        out var value)) return value.ValueKind == JsonValueKind.Object
+        ? Text(value, "name") : value.ToString();
+        foreach (var item in ClaimItems(claim)) if (item.TryGetProperty("claimItemStatus",
+            out var status)) return status.ValueKind == JsonValueKind.Object
+        ? Text(status, "name") : status.ToString(); return "";
+    }
     private static bool IsWaitingInAction(string status) => string.Equals(status, "WaitingInAction", StringComparison.OrdinalIgnoreCase)
         || string.Equals(status, "WAITING_IN_ACTION", StringComparison.OrdinalIgnoreCase);
     private static string? ClaimReasonCode(JsonElement claim) => NestedReason(claim, "code");

@@ -10,11 +10,18 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
     {
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<ReferenceDataView>();
         var scope = string.IsNullOrWhiteSpace(parentExternalId) ? "" : parentExternalId.Trim();
-        var snapshot = await db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == resourceType && x.ScopeExternalId == scope && x.IsCurrent).OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == resourceType && x.ScopeExternalId == scope
+                && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null) return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
         var query = db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == resourceType);
         if (parentExternalId is not null) query = query.Where(x => x.ParentExternalId == parentExternalId);
-        var rows = await query.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).Select(x => new ReferenceItemView(x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues)).ToListAsync(cancellationToken);
+        var rows = await query.OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+            .Select(x =>
+                new ReferenceItemView(x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired,
+                    x.AllowsCustomValue, x.AllowsMultipleValues))
+            .ToListAsync(cancellationToken);
         return ServiceResult<ReferenceDataView>.Ok(new(snapshot.Id, snapshot.ResourceType, snapshot.FetchedAt, rows));
     }
 
@@ -27,13 +34,24 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<ReferenceDataView>();
         var id = (externalId ?? "").Trim();
         if (id.Length is 0 or > 256) return ServiceResult<ReferenceDataView>.Fail("VALIDATION_FAILED", "Kategori kimliği 1-256 karakter olmalıdır.", 422);
-        var snapshot = await db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ScopeExternalId == "" && x.IsCurrent).OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ScopeExternalId == ""
+                && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null) return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
-        var rows = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "CATEGORIES" && x.ExternalId == id).OrderBy(x => x.SortOrder).ThenBy(x => x.Name).Select(x => new ReferenceItemView(x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues)).ToListAsync(cancellationToken);
+        var rows = await db.ReferenceItems.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "CATEGORIES" && x.ExternalId == id)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
+            .Select(x =>
+                new ReferenceItemView(x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired,
+                    x.AllowsCustomValue, x.AllowsMultipleValues))
+            .ToListAsync(cancellationToken);
         return ServiceResult<ReferenceDataView>.Ok(new(snapshot.Id, snapshot.ResourceType, snapshot.FetchedAt, rows));
     }
 
-    public async Task<ServiceResult<IReadOnlyDictionary<string, ReferenceDataView>>> ListAttributeValueReferencesAsync(Guid tenantId, Guid connectionId, string categoryExternalId, IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken)
+    public async Task<ServiceResult<IReadOnlyDictionary<string,
+        ReferenceDataView>>> ListAttributeValueReferencesAsync(Guid tenantId, Guid connectionId, string categoryExternalId,
+            IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken)
     {
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<IReadOnlyDictionary<string, ReferenceDataView>>();
         var request = BatchScopes(categoryExternalId, attributeExternalIds);
@@ -59,7 +77,9 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         return ServiceResult<IReadOnlyDictionary<string, ReferenceDataView>>.Ok(result);
     }
 
-    public async Task<ServiceResult<IReadOnlyDictionary<string, IReadOnlyList<CatalogMappingView>>>> ListAttributeValueMappingsAsync(Guid tenantId, Guid connectionId, string categoryExternalId, IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken)
+    public async Task<ServiceResult<IReadOnlyDictionary<string,
+        IReadOnlyList<CatalogMappingView>>>> ListAttributeValueMappingsAsync(Guid tenantId, Guid connectionId, string categoryExternalId,
+            IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken)
     {
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<IReadOnlyDictionary<string, IReadOnlyList<CatalogMappingView>>>();
         var request = BatchScopes(categoryExternalId, attributeExternalIds);
@@ -408,7 +428,8 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == command.ConnectionId && x.Id == command.SnapshotId && x.IsCurrent, cancellationToken);
         if (snapshot is null) return ServiceResult<CatalogMappingView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Eşleme için bu mağazanın güncel kategori ve özellik listesi gerekir; listeyi yenileyip yeniden deneyin.", 422);
         var expectedResource = mappingType switch { "categories" => "CATEGORIES", "brands" => "BRANDS", "attributes" => "CATEGORY_ATTRIBUTES", "attribute-values" => "ATTRIBUTE_VALUES", _ => "" };
-        if (!string.Equals(snapshot.ResourceType, expectedResource, StringComparison.Ordinal)) return ServiceResult<CatalogMappingView>.Fail("REFERENCE_RESOURCE_MISMATCH", "Seçilen liste bu eşleme türüyle uyuşmuyor; sayfayı yenileyip yeniden deneyin.", 422);
+        if (!string.Equals(snapshot.ResourceType, expectedResource, StringComparison.Ordinal)) return ServiceResult<CatalogMappingView>
+            .Fail("REFERENCE_RESOURCE_MISMATCH", "Seçilen liste bu eşleme türüyle uyuşmuyor; sayfayı yenileyip yeniden deneyin.", 422);
         var external = await db.ReferenceItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.SnapshotId == command.SnapshotId && x.ResourceType == expectedResource && x.ExternalId == command.ExternalId, cancellationToken);
         // Shopify's categories are the store's product types (free text): a type the user types that the store does not
         // hold yet joins the list and the first publication creates it in the store (owner decision 14 Nov 2026).
@@ -425,7 +446,9 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         if (mappingType == "brands" && (external is null || command.ExternalName is null || !string.Equals(external.Name, command.ExternalName, StringComparison.Ordinal)))
             return ServiceResult<CatalogMappingView>.Fail(BrandReferenceChangedCode, BrandReferenceChangedMessage, 409);
         if (external is null) return ServiceResult<CatalogMappingView>.Fail("EXTERNAL_REFERENCE_NOT_FOUND", "Seçilen pazaryeri değeri güncel listede bulunamadı; listeyi yenileyip yeniden seçin.", 422);
-        if (mappingType == "categories" && (!external.IsLeaf || !external.IsActive)) return ServiceResult<CatalogMappingView>.Fail("ACTIVE_LEAF_CATEGORY_REQUIRED", "Ürün eşlemesi yalnız etkin, en alt düzeydeki bir kategoriye yapılabilir; alt kategori seçin.", 422);
+        if (mappingType == "categories" && (!external.IsLeaf || !external.IsActive)) return ServiceResult<CatalogMappingView>
+            .Fail("ACTIVE_LEAF_CATEGORY_REQUIRED", "Ürün eşlemesi yalnız etkin, en alt düzeydeki bir kategoriye yapılabilir; alt kategori seçin.",
+                422);
 
         var scope = snapshot.ScopeExternalId;
         // A Shopify product type is kept exactly as the store holds it: publication sends it back as productType.
@@ -521,7 +544,9 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                         Version = 1
                     });
                 }
-                else if (!requirement.IsPanelScoped || requirement.Role != role || requirement.IsRequired != (external.IsRequired == true) || requirement.AllowsCustomValue != (external.AllowsCustomValue == true) || requirement.DisplayOrder != (external.SortOrder ?? requirement.DisplayOrder))
+                else if (!requirement.IsPanelScoped || requirement.Role != role || requirement.IsRequired != (external.IsRequired == true)
+                    || requirement.AllowsCustomValue != (external.AllowsCustomValue == true)
+                    || requirement.DisplayOrder != (external.SortOrder ?? requirement.DisplayOrder))
                 {
                     requirement.IsPanelScoped = true;
                     requirement.Role = role;
@@ -769,7 +794,9 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         return removed == 0 ? NotFound<bool>() : ServiceResult<bool>.Ok(true);
     }
 
-    private static ConnectionAttributeDefaultView MapDefault(ConnectionAttributeDefault value) => new(value.ExternalAttributeId, value.AttributeName, value.ExternalValueId, value.ValueName, value.CustomValue, value.UpdatedAt, value.Version, value.SourceField);
+    private static ConnectionAttributeDefaultView MapDefault(ConnectionAttributeDefault value) =>
+        new(value.ExternalAttributeId, value.AttributeName, value.ExternalValueId, value.ValueName, value.CustomValue, value.UpdatedAt,
+            value.Version, value.SourceField);
 
     private Task<bool> IsShopifyAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "SHOPIFY", cancellationToken);
@@ -833,7 +860,19 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         {
             var now = timeProvider.GetUtcNow();
             foreach (var match in plan.Matches)
-                db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, SnapshotId = snapshot.Id, LocalId = match.CategoryId, ScopeExternalId = "", ExternalId = match.ProductType, Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+                db.CategoryMappings.Add(new CategoryMapping
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    SnapshotId = snapshot.Id,
+                    LocalId = match.CategoryId,
+                    ScopeExternalId = "",
+                    ExternalId = match.ProductType,
+                    Status = "VERIFIED",
+                    VerifiedAt = now,
+                    Version = 1
+                });
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException)
             {
@@ -900,8 +939,12 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
     private Task<bool> VisibleConnectionAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
 
-    private static CatalogMappingView Map(CatalogMapping value, int? missingRequiredAttributeCount = null) => new(value.Id, value.ConnectionId, value.SnapshotId, value.LocalId, value.ScopeExternalId, value.ExternalId, value.Status, value.VerifiedAt, value.Version, missingRequiredAttributeCount,
+    private static CatalogMappingView Map(CatalogMapping value, int? missingRequiredAttributeCount = null) =>
+        new(value.Id, value.ConnectionId, value.SnapshotId, value.LocalId, value.ScopeExternalId, value.ExternalId, value.Status, value.VerifiedAt,
+            value.Version, missingRequiredAttributeCount,
         value switch { AttributeValueMapping valueMapping => valueMapping.Source, AttributeMapping attributeMapping => attributeMapping.Source, _ => null });
-    private static string NormalizeRequirementRole(string? value) => string.Equals(value?.Trim(), "OPTION", StringComparison.OrdinalIgnoreCase) ? "OPTION" : string.Equals(value?.Trim(), "ATTRIBUTE", StringComparison.OrdinalIgnoreCase) ? "ATTRIBUTE" : value?.Trim().ToUpperInvariant() ?? "";
+    private static string NormalizeRequirementRole(string? value) => string.Equals(value?.Trim(), "OPTION", StringComparison.OrdinalIgnoreCase)
+        ? "OPTION" : string.Equals(value?.Trim(), "ATTRIBUTE", StringComparison.OrdinalIgnoreCase) ? "ATTRIBUTE" : value?.Trim().ToUpperInvariant()
+        ?? "";
     private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
 }

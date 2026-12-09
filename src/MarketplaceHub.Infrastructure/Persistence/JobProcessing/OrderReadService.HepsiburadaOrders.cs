@@ -32,7 +32,9 @@ internal sealed partial class OrderReadService
                     throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.Validation, "HEPSIBURADA_PACKAGE_ORDER_MISMATCH", "Paket numarası girilen Hepsiburada siparişine ait değil; durum güncellenmedi.", 422, null, null));
                 if (string.IsNullOrWhiteSpace(tracking.Value.Status)
                     || HepsiburadaOrderLifecycleStatusPolicy.FromRemote(tracking.Value.Status) is null)
-                    throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PACKAGE_STATUS_UNSUPPORTED", "Hepsiburada paket durum yanıtı tanınmadı; sipariş durumu değiştirilmedi.", 502, null, null));
+                    throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.ContractViolation,
+                        "HEPSIBURADA_PACKAGE_STATUS_UNSUPPORTED", "Hepsiburada paket durum yanıtı tanınmadı; sipariş durumu değiştirilmedi.", 502,
+                        null, null));
 
                 // The direct package endpoint is a point-in-time GET and does
                 // not return the original delivery timestamp. Record the
@@ -282,7 +284,10 @@ internal sealed partial class OrderReadService
                     {
                         if (details.Error?.HttpStatus == 404)
                         {
-                            await RecordIssue(tenantId, $"package-status-order:{connectionId}:{orderPackagesForOrder.Key}", "HEPSIBURADA_STATUS_ORDER_DETAIL_NOT_FOUND", "Hepsiburada paket durumunda sipariş var ancak detay servisi siparişi bulamadı; paket durumu bu turda uygulanmadı.", cancellationToken);
+                            await RecordIssue(tenantId, $"package-status-order:{connectionId}:{orderPackagesForOrder.Key}",
+                                "HEPSIBURADA_STATUS_ORDER_DETAIL_NOT_FOUND",
+                                "Hepsiburada paket durumunda sipariş var ancak detay servisi siparişi bulamadı; paket durumu bu turda uygulanmadı.",
+                                cancellationToken);
                             continue;
                         }
                         TrackResultFailure(details.Error);
@@ -293,7 +298,10 @@ internal sealed partial class OrderReadService
                 }
                 if (mergedOrder is null)
                 {
-                    await RecordIssue(tenantId, $"package-order-snapshot:{connectionId}:{orderPackagesForOrder.Key}:{state.WindowIndex}:{state.Offset}", "HEPSIBURADA_PACKAGE_ORDER_SNAPSHOT_MISSING", "Hepsiburada paket yanıtından bağlı sipariş satırları oluşturulamadı; paket yerel siparişe uygulanmadı.", cancellationToken);
+                    await RecordIssue(tenantId,
+                        $"package-order-snapshot:{connectionId}:{orderPackagesForOrder.Key}:{state.WindowIndex}:{state.Offset}",
+                        "HEPSIBURADA_PACKAGE_ORDER_SNAPSHOT_MISSING",
+                        "Hepsiburada paket yanıtından bağlı sipariş satırları oluşturulamadı; paket yerel siparişe uygulanmadı.", cancellationToken);
                     continue;
                 }
 

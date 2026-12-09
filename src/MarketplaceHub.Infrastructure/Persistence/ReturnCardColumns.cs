@@ -35,7 +35,9 @@ public static class ReturnCardColumns
     public static DateTimeOffset? ApprovedAt(ReturnClaimStatus status, DateTimeOffset? lastApproval, DateTimeOffset? lastRemoteModifiedAt) =>
         status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed ? (lastApproval ?? lastRemoteModifiedAt)?.ToUniversalTime() : null;
 
-    public static (string TabGroup, bool CardSplit, DateTimeOffset? ApprovedAt) Values(ReturnClaimStatus status, DateTimeOffset? lastRemoteModifiedAt, IReadOnlyCollection<string?> lineRawStatuses, DateTimeOffset? lastApproval, bool exchangeMade = false) =>
+    public static (string TabGroup, bool CardSplit, DateTimeOffset? ApprovedAt) Values(ReturnClaimStatus status,
+        DateTimeOffset? lastRemoteModifiedAt, IReadOnlyCollection<string?> lineRawStatuses, DateTimeOffset? lastApproval,
+        bool exchangeMade = false) =>
         (TabGroup(status, lineRawStatuses, exchangeMade), CardSplit(status, lineRawStatuses), ApprovedAt(status, lastApproval, lastRemoteModifiedAt));
 
     // Before the save (after the context detected its changes): the claims the save itself adds or changes take their

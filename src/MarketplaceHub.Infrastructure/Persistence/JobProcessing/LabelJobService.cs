@@ -40,9 +40,14 @@ internal sealed class LabelJobService(
         CapabilityProbeJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<CapabilityProbeJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return JobExecutionResult.Blocked("CAPABILITY_PROBE_PAYLOAD_INVALID", "Stage capability canary payloadı geçersiz."); }
-        if (payload is null || payload.JobId == Guid.Empty || payload.PackageId == Guid.Empty || payload.ActorUserId == Guid.Empty || payload.CapabilityCode is not (MarketplaceCapabilities.LabelRead or MarketplaceCapabilities.LabelWrite)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_PAYLOAD_INVALID", "Stage capability canary zorunlu alanları geçersiz.");
+        if (payload is null || payload.JobId == Guid.Empty || payload.PackageId == Guid.Empty || payload.ActorUserId == Guid.Empty
+            || payload.CapabilityCode is not (MarketplaceCapabilities.LabelRead or MarketplaceCapabilities.LabelWrite)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_PAYLOAD_INVALID",
+            "Stage capability canary zorunlu alanları geçersiz.");
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL", cancellationToken);
-        if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) || !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_CONNECTION_REQUIRED", "Capability canary yalnız Trendyol STAGE seller 2738 bağlantısında çalışır.");
+        if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(connection.ExternalStoreId, "2738",
+                StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_CONNECTION_REQUIRED",
+            "Capability canary yalnız Trendyol STAGE seller 2738 bağlantısında çalışır.");
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
         if (package is null || string.IsNullOrWhiteSpace(package.CargoTrackingNumber)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_TARGET_INVALID", "Canary için takip numaralı Stage paketi bulunamadı.");
         var context = Context(tenantId, connectionId, correlationId, $"stage-capability-probe:{payload.JobId:N}") with { IsStageCapabilityProbe = true };
@@ -50,12 +55,28 @@ internal sealed class LabelJobService(
         {
             if (!CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return JobExecutionResult.Blocked("COMMON_LABEL_CARRIER_UNSUPPORTED", "LABEL_WRITE canary yalnız Trendyol öder Aras Kargo veya TEX Stage paketi üzerinde çalışır.");
             var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.OrderId, cancellationToken);
-            var latestFixture = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Action == "STAGE_TEST_ORDER_CREATED" && x.TargetType == "StageTestOrder").OrderByDescending(x => x.CreatedAt).Select(x => x.TargetId).FirstOrDefaultAsync(cancellationToken);
-            if (order is null || !string.Equals(order.OrderNumber, latestFixture, StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_LABEL_FRESH_FIXTURE_REQUIRED", "LABEL_WRITE canary yalnız en son oluşturulan auditli Stage Test Order paketi üzerinde çalışır.");
+            var latestFixture = await db.AuditLogs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.Action == "STAGE_TEST_ORDER_CREATED" && x.TargetType == "StageTestOrder")
+                .OrderByDescending(x => x.CreatedAt).Select(x => x.TargetId).FirstOrDefaultAsync(cancellationToken);
+            if (order is null
+                || !string.Equals(order.OrderNumber, latestFixture,
+                    StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_LABEL_FRESH_FIXTURE_REQUIRED",
+                "LABEL_WRITE canary yalnız en son oluşturulan auditli Stage Test Order paketi üzerinde çalışır.");
             var lines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == package.OrderId).Select(x => new { x.ExternalLineId, x.OrderedQuantity }).ToListAsync(cancellationToken);
-            if (lines.Count != 1 || !long.TryParse(lines[0].ExternalLineId, out var lineId) || lines[0].OrderedQuantity <= 0 || lines[0].OrderedQuantity != decimal.Truncate(lines[0].OrderedQuantity) || lines[0].OrderedQuantity > int.MaxValue) return JobExecutionResult.Blocked("STAGE_LABEL_PICKING_PAYLOAD_INVALID", "Taze Stage fixture için tek ve geçerli satır kimliği/miktarı gerekir.");
+            if (lines.Count != 1 || !long.TryParse(lines[0].ExternalLineId, out var lineId) || lines[0].OrderedQuantity <= 0
+                || lines[0].OrderedQuantity != decimal.Truncate(lines[0].OrderedQuantity)
+                || lines[0].OrderedQuantity > int.MaxValue) return JobExecutionResult.Blocked("STAGE_LABEL_PICKING_PAYLOAD_INVALID",
+                "Taze Stage fixture için tek ve geçerli satır kimliği/miktarı gerekir.");
             TrackRequest();
-            var picking = await orders.ExecutePackageActionAsync(context, new PackageActionCommand(package.ExternalPackageId, "PICKING", JsonSerializer.Serialize(new { lines = new[] { new { lineId, quantity = (int)lines[0].OrderedQuantity } }, @params = new { }, status = "Picking" })), cancellationToken);
+            var picking = await orders.ExecutePackageActionAsync(context,
+                new PackageActionCommand(package.ExternalPackageId, "PICKING",
+                    JsonSerializer.Serialize(new
+                    {
+                        lines = new[] { new { lineId, quantity = (int)lines[0].OrderedQuantity } },
+                        @params = new { },
+                        status = "Picking"
+                    })),
+                cancellationToken);
             if (!picking.IsSuccess) { TrackResultFailure(picking.Error); throw JobProcessingException.FromAdapter(picking.Error!); }
             TrackRequest();
             var created = await orders.CreateCommonLabelAsync(context, new CommonLabelRequest(package.CargoTrackingNumber, payload.BoxQuantity, payload.VolumetricHeight), cancellationToken);
@@ -73,7 +94,9 @@ internal sealed class LabelJobService(
             var capability = await db.PlatformCapabilities.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == code, cancellationToken);
             if (capability is null) continue;
             capability.SupportLevel = CapabilitySupportLevel.Supported;
-            capability.SourceUrl = code == MarketplaceCapabilities.LabelRead ? "https://developers.trendyol.com/v2.0/docs/common-label-barcode-get-integration" : "https://developers.trendyol.com/v2.0/docs/common-label-barcode-request-createcommonlabel";
+            capability.SourceUrl = code == MarketplaceCapabilities.LabelRead
+                ? "https://developers.trendyol.com/v2.0/docs/common-label-barcode-get-integration"
+                : "https://developers.trendyol.com/v2.0/docs/common-label-barcode-request-createcommonlabel";
             capability.SourceVersion = "V2";
             capability.Environment = connection.Environment;
             capability.StoreScope = connection.ExternalStoreId;
@@ -84,7 +107,17 @@ internal sealed class LabelJobService(
             capability.FixtureChecksum = hash;
             capability.VerifiedAt = now;
             capability.BumpVersion();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId, Action = "CAPABILITY_STAGE_PROBE_SUCCEEDED", TargetType = "PlatformCapability", TargetId = capability.Id.ToString("D"), Reason = $"{code}:package:{package.Id:D}", CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = payload.ActorUserId,
+                Action = "CAPABILITY_STAGE_PROBE_SUCCEEDED",
+                TargetType = "PlatformCapability",
+                TargetId = capability.Id.ToString("D"),
+                Reason = $"{code}:package:{package.Id:D}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         }
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Success();
@@ -95,7 +128,9 @@ internal sealed class LabelJobService(
         StageTestOrderJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<StageTestOrderJobPayload>(payloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
         catch (JsonException) { return JobExecutionResult.Blocked("STAGE_TEST_ORDER_PAYLOAD_INVALID", "Stage test siparişi payloadı geçersiz."); }
-        if (payload is null || payload.JobId == Guid.Empty || payload.ActorUserId == Guid.Empty || string.IsNullOrWhiteSpace(payload.Barcode)) return JobExecutionResult.Blocked("STAGE_TEST_ORDER_PAYLOAD_INVALID", "Stage test siparişi zorunlu alanları eksik.");
+        if (payload is null || payload.JobId == Guid.Empty || payload.ActorUserId == Guid.Empty
+            || string.IsNullOrWhiteSpace(payload.Barcode)) return JobExecutionResult.Blocked("STAGE_TEST_ORDER_PAYLOAD_INVALID",
+            "Stage test siparişi zorunlu alanları eksik.");
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA"), cancellationToken);
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
@@ -131,7 +166,17 @@ internal sealed class LabelJobService(
         var result = await orders.CreateStageTestOrderAsync(Context(tenantId, connectionId, correlationId, $"stage-test-order:{payload.JobId:N}") with { IsStageCapabilityProbe = true }, sku, cancellationToken);
         if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
         TrackReceived();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId, Action = "STAGE_TEST_ORDER_CREATED", TargetType = "StageTestOrder", TargetId = result.Value!.OrderNumber, Reason = $"fresh-label-write-fixture:{connection.PlatformCode}", CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = payload.ActorUserId,
+            Action = "STAGE_TEST_ORDER_CREATED",
+            TargetType = "StageTestOrder",
+            TargetId = result.Value!.OrderNumber,
+            Reason = $"fresh-label-write-fixture:{connection.PlatformCode}",
+            CorrelationId = correlationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Success();
     }
@@ -141,7 +186,10 @@ internal sealed class LabelJobService(
         CommonLabelJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<CommonLabelJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return JobExecutionResult.Blocked("COMMON_LABEL_PAYLOAD_INVALID", "Ortak etiket işi payload sözleşmesini sağlamıyor."); }
-        if (payload is null || payload.JobId == Guid.Empty || payload.PackageId == Guid.Empty || payload.BoxQuantity is < 1 or > 50 || payload.VolumetricHeight is < 0 or > 10000 || payload.DeadlineAt <= payload.StartedAt || string.IsNullOrWhiteSpace(payload.Phase)) return JobExecutionResult.Blocked("COMMON_LABEL_PAYLOAD_INVALID", "Ortak etiket işi zorunlu alanları eksik veya sınır dışında.");
+        if (payload is null || payload.JobId == Guid.Empty || payload.PackageId == Guid.Empty || payload.BoxQuantity is < 1 or > 50
+            || payload.VolumetricHeight is < 0 or > 10000 || payload.DeadlineAt <= payload.StartedAt
+            || string.IsNullOrWhiteSpace(payload.Phase)) return JobExecutionResult.Blocked("COMMON_LABEL_PAYLOAD_INVALID",
+            "Ortak etiket işi zorunlu alanları eksik veya sınır dışında.");
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.CommonLabel, cancellationToken);
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
         var attempt = await db.ShipmentDocumentAttempts.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == (job == null ? "" : job.EffectIdempotencyKey), cancellationToken);
@@ -155,8 +203,16 @@ internal sealed class LabelJobService(
         if (!validFormat) return JobExecutionResult.Blocked("COMMON_LABEL_FORMAT_UNSUPPORTED", "Ortak etiket işi desteklenmeyen biçim istiyor.");
         var labelLookupKey = hepsiburada ? package.ExternalPackageId : package.CargoTrackingNumber;
         if (string.IsNullOrWhiteSpace(labelLookupKey)) return JobExecutionResult.Blocked("CARGO_TRACKING_REQUIRED", "Etiket için paket veya kargo takip numarası gerekir.");
-        if (hepsiburada ? !CommonLabelCarrierPolicy.SupportsHepsiburada(package.CargoProviderExternalId) : !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return JobExecutionResult.Blocked("COMMON_LABEL_CARRIER_UNSUPPORTED", hepsiburada ? "Hepsiburada ortak etiket yalnız HepsiJet ve Aras paketlerinde desteklenir." : "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.");
-        if (timeProvider.GetUtcNow() > payload.DeadlineAt) { attempt.Status = "MANUAL_REVIEW"; attempt.ErrorCode = "COMMON_LABEL_DEADLINE_EXPIRED"; attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return JobExecutionResult.ManualReview("COMMON_LABEL_DEADLINE_EXPIRED", "Ortak etiket belirlenen pencerede hazır olmadı."); }
+        if (hepsiburada ? !CommonLabelCarrierPolicy.SupportsHepsiburada(package.CargoProviderExternalId)
+            : !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return JobExecutionResult.Blocked("COMMON_LABEL_CARRIER_UNSUPPORTED",
+            hepsiburada ? "Hepsiburada ortak etiket yalnız HepsiJet ve Aras paketlerinde desteklenir."
+            : "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.");
+        if (timeProvider.GetUtcNow() > payload.DeadlineAt)
+        {
+            attempt.Status = "MANUAL_REVIEW"; attempt.ErrorCode = "COMMON_LABEL_DEADLINE_EXPIRED";
+            attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
+            return JobExecutionResult.ManualReview("COMMON_LABEL_DEADLINE_EXPIRED", "Ortak etiket belirlenen pencerede hazır olmadı.");
+        }
         var phase = payload.Phase.Trim().ToUpperInvariant();
         if (phase == "SUBMIT")
         {
@@ -171,7 +227,9 @@ internal sealed class LabelJobService(
                 return JobExecutionResult.Retry("COMMON_LABEL_READ_PENDING", "Hepsiburada paket etiketi salt okunur API’den alınıyor.", TimeSpan.FromSeconds(1));
             }
             // Any record stops the send (open, unresolved or done).
-            if (await effectGuard.ExistsAsync(tenantId, MarketplaceJobTypes.CommonLabel, job.EffectIdempotencyKey, cancellationToken)) return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.");
+            if (await effectGuard.ExistsAsync(tenantId, MarketplaceJobTypes.CommonLabel, job.EffectIdempotencyKey,
+                cancellationToken)) return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                "Önceki ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.");
             var effect = effectGuard.New(tenantId, MarketplaceJobTypes.CommonLabel, job.EffectIdempotencyKey);
             var send = await effectGuard.SendAsync(effect, () =>
             {
@@ -182,7 +240,14 @@ internal sealed class LabelJobService(
             {
                 var error = send.Error;
                 TrackResultFailure(error);
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) { attempt.Status = "MANUAL_REVIEW"; attempt.ErrorCode = "EXTERNAL_EFFECT_AMBIGUOUS"; attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.", error.RemoteRequestId); }
+                if (send.Outcome == ExternalEffectSendOutcome.Uncertain)
+                {
+                    attempt.Status = "MANUAL_REVIEW";
+                    attempt.ErrorCode = "EXTERNAL_EFFECT_AMBIGUOUS"; attempt.CompletedAt = timeProvider.GetUtcNow();
+                    await db.SaveChangesAsync(cancellationToken);
+                    return JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                        "Ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.", error.RemoteRequestId);
+                }
                 effectGuard.Release(effect);
                 // Never sent (the panel's own circuit is open), or refused for now (a quota answer) and sent again by the job's
                 // retry: the attempt stays open, so the label does not show failed while the job still sends it (J2, 15 Nov
@@ -203,7 +268,9 @@ internal sealed class LabelJobService(
             TrackResultFailure(documentResult.Error);
             var error = documentResult.Error!;
             var mapped = JobExecutionResult.FromAdapterError(error);
-            if (mapped.Kind == JobCompletionKind.Retry || error.Class == AdapterErrorClass.NotFound) return JobExecutionResult.Retry("COMMON_LABEL_PENDING", $"{(hepsiburada ? "Hepsiburada" : "Trendyol")} ortak etiketi henüz hazır değil.", TimeSpan.FromSeconds(20), error.RemoteRequestId);
+            if (mapped.Kind == JobCompletionKind.Retry
+                || error.Class == AdapterErrorClass.NotFound) return JobExecutionResult.Retry("COMMON_LABEL_PENDING",
+                $"{(hepsiburada ? "Hepsiburada" : "Trendyol")} ortak etiketi henüz hazır değil.", TimeSpan.FromSeconds(20), error.RemoteRequestId);
             attempt.Status = mapped.Kind == JobCompletionKind.ManualReview ? "MANUAL_REVIEW" : "FAILED"; attempt.ErrorCode = error.Code; attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return mapped;
         }
         var document = documentResult.Value!;
@@ -227,11 +294,38 @@ internal sealed class LabelJobService(
         {
             var safeLabelName = new string(labelLookupKey.Where(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_').Take(100).ToArray());
             if (string.IsNullOrWhiteSpace(safeLabelName)) safeLabelName = "package-label";
-            var assetId = Guid.CreateVersion7(); await using var stream = new MemoryStream(document.Content, writable: false); var stored = await files.SaveAsync(tenantId, $"{assetId:N}-common-label.{extension}", mimeType, stream, 5 * 1024 * 1024, cancellationToken);
-            var asset = new FileAsset { Id = assetId, TenantId = tenantId, Classification = "SHIPMENT_LABEL", RelativePath = stored, OriginalNameSafe = $"{safeLabelName}.{extension}", MimeType = mimeType, SizeBytes = document.Content.LongLength, Sha256 = checksum, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() };
+            var assetId = Guid.CreateVersion7(); await using var stream = new MemoryStream(document.Content, writable: false);
+            var stored = await files.SaveAsync(tenantId, $"{assetId:N}-common-label.{extension}", mimeType, stream, 5 * 1024 * 1024,
+                cancellationToken);
+            var asset = new FileAsset
+            {
+                Id = assetId,
+                TenantId = tenantId,
+                Classification = "SHIPMENT_LABEL",
+                RelativePath = stored,
+                OriginalNameSafe = $"{safeLabelName}.{extension}",
+                MimeType = mimeType,
+                SizeBytes = document.Content.LongLength,
+                Sha256 = checksum,
+                Status = "ACTIVE",
+                CreatedAt = timeProvider.GetUtcNow()
+            };
             db.FileAssets.Add(asset);
             var version = await db.ShipmentDocuments.Where(x => x.TenantId == tenantId && x.PackageId == package.Id && x.DocumentKind == "COMMON_LABEL").Select(x => (int?)x.DocumentVersion).MaxAsync(cancellationToken) ?? 0;
-            existing = new ShipmentDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, PackageId = package.Id, FileAssetId = assetId, DocumentKind = "COMMON_LABEL", Format = requestedFormat, Source = hepsiburada ? "HEPSIBURADA" : "TRENDYOL", Checksum = checksum, DocumentVersion = version + 1, CreatedAt = timeProvider.GetUtcNow() };
+            existing = new ShipmentDocument
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                PackageId = package.Id,
+                FileAssetId = assetId,
+                DocumentKind = "COMMON_LABEL",
+                Format = requestedFormat,
+                Source = hepsiburada ? "HEPSIBURADA" : "TRENDYOL",
+                Checksum = checksum,
+                DocumentVersion = version + 1,
+                CreatedAt = timeProvider.GetUtcNow()
+            };
             db.ShipmentDocuments.Add(existing);
         }
         attempt.DocumentId = existing.Id; attempt.Status = "SUCCEEDED"; attempt.ErrorCode = null; attempt.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return JobExecutionResult.Success();

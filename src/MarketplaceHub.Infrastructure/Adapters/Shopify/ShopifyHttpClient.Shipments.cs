@@ -25,17 +25,29 @@ public sealed partial class ShopifyHttpClient
             if (string.IsNullOrWhiteSpace(number) || number.Length > 255 || url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var trackingUri) || trackingUri.Scheme != Uri.UriSchemeHttps))
                 return Fail<PackageActionResult>(AdapterErrorClass.Validation, "SHOPIFY_TRACKING_PAYLOAD_INVALID", "Geçerli takip numarası ve varsa HTTPS takip bağlantısı zorunludur.", HttpStatusCode.BadRequest);
             var fulfillmentId = command.ExternalPackageId.StartsWith("gid://", StringComparison.Ordinal) ? command.ExternalPackageId : $"gid://shopify/Fulfillment/{command.ExternalPackageId}";
-            var result = await QueryAsync(shop, "mutation($fulfillmentId:ID!,$trackingInfoInput:FulfillmentTrackingInput!){fulfillmentTrackingInfoUpdate(fulfillmentId:$fulfillmentId,trackingInfoInput:$trackingInfoInput,notifyCustomer:false){fulfillment{id} userErrors{field message}}}", new { fulfillmentId, trackingInfoInput = new { number, url, company } }, cancellationToken);
+            var result = await QueryAsync(shop,
+                "mutation($fulfillmentId:ID!,$trackingInfoInput:FulfillmentTrackingInput!){fulfillmentTrackingInfoUpdate(fulfillmentId:$fulfillmentId,trackingInfoInput:$trackingInfoInput,notifyCustomer:false){fulfillment{id} userErrors{field message}}}",
+                new { fulfillmentId, trackingInfoInput = new { number, url, company } }, cancellationToken);
             if (!result.IsSuccess) return AdapterResult<PackageActionResult>.Failure(result.Error!, result.RateLimit);
             var response = result.Value.GetProperty("fulfillmentTrackingInfoUpdate");
             if (HasUserErrors(response, out var error)) return Fail<PackageActionResult>(AdapterErrorClass.Validation, "SHOPIFY_TRACKING_UPDATE_REJECTED", error ?? "Shopify kargo takip bilgisini güncellemedi.", HttpStatusCode.UnprocessableEntity);
             return AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "TRACKING_UPDATED", null), result.RateLimit);
         }
     }
-    public Task<AdapterResult<IReadOnlyList<RemoteCargoCompany>>> GetChangeableCargoCompaniesAsync(AdapterContext context, string externalPackageId, CancellationToken cancellationToken) => Unsupported<IReadOnlyList<RemoteCargoCompany>>("Shopify kargo firması listesi sağlamaz.");
-    public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken) => Unsupported<IReadOnlyList<RemotePackageableLine>>("Shopify Hepsiburada paketlenebilir kalem listesini sağlamaz.");
-    public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken) => Unsupported<CreateOrderPackageResult>("Shopify Hepsiburada paket oluşturma işlemini sağlamaz.");
+    public Task<AdapterResult<IReadOnlyList<RemoteCargoCompany>>> GetChangeableCargoCompaniesAsync(AdapterContext context, string externalPackageId,
+        CancellationToken cancellationToken) =>
+        Unsupported<IReadOnlyList<RemoteCargoCompany>>("Shopify kargo firması listesi sağlamaz.");
+    public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId,
+        CancellationToken cancellationToken) =>
+        Unsupported<IReadOnlyList<RemotePackageableLine>>("Shopify Hepsiburada paketlenebilir kalem listesini sağlamaz.");
+    public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command,
+        CancellationToken cancellationToken) =>
+        Unsupported<CreateOrderPackageResult>("Shopify Hepsiburada paket oluşturma işlemini sağlamaz.");
     public Task<AdapterResult<bool>> CreateCommonLabelAsync(AdapterContext context, CommonLabelRequest request, CancellationToken cancellationToken) => Unsupported<bool>("Shopify etiket işlemi ilk sürümde kapalıdır.");
-    public Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber, CancellationToken cancellationToken, string format = "ZPL") => Unsupported<CommonLabelDocument>("Shopify etiket işlemi ilk sürümde kapalıdır.");
-    public Task<AdapterResult<StageTestOrderResult>> CreateStageTestOrderAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => Unsupported<StageTestOrderResult>("Shopify test siparişi oluşturma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber,
+        CancellationToken cancellationToken, string format = "ZPL") =>
+        Unsupported<CommonLabelDocument>("Shopify etiket işlemi ilk sürümde kapalıdır.");
+    public Task<AdapterResult<StageTestOrderResult>> CreateStageTestOrderAsync(AdapterContext context, string barcode,
+        CancellationToken cancellationToken) =>
+        Unsupported<StageTestOrderResult>("Shopify test siparişi oluşturma ilk sürümde kapalıdır.");
 }

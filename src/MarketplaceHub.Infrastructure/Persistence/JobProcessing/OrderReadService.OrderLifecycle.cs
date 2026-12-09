@@ -315,7 +315,9 @@ internal sealed partial class OrderReadService
         // The daily pass over older packages; one that is under way (a saved position) is finished first.
         if (position.After is not null || olderCursor.LastSuccessAt is not { } lastOlderRead || now - lastOlderRead >= TimeSpan.FromDays(1))
         {
-            var older = open.Where(package => package.OrderedAt < v2Cutoff || ShipmentPackageSupersession.IsPlaceholder(package.ExternalPackageId)).GroupBy(package => package.ExternalOrderId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+            var older = open.Where(package => package.OrderedAt < v2Cutoff || ShipmentPackageSupersession.IsPlaceholder(package.ExternalPackageId))
+                .GroupBy(package => package.ExternalOrderId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             foreach (var chunk in TrendyolOpenScanRemaining(older.Keys, position.After).Chunk(TrendyolOpenScanOlderChunk))
             {
                 var received = new List<RemoteOrder>();

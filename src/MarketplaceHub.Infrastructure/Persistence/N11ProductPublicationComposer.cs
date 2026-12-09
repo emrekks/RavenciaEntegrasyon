@@ -11,7 +11,9 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed record N11SkuAttribute(long Id, long? ValueId, string? CustomValue);
-internal sealed record N11SkuDraft(string Title, string Description, long CategoryId, string ProductMainId, int PreparingDay, string ShipmentTemplate, string StockCode, string? Barcode, int Quantity, IReadOnlyList<string> Images, IReadOnlyList<N11SkuAttribute> Attributes, decimal SalePrice, decimal ListPrice, int VatRate);
+internal sealed record N11SkuDraft(string Title, string Description, long CategoryId, string ProductMainId, int PreparingDay,
+    string ShipmentTemplate, string StockCode, string? Barcode, int Quantity, IReadOnlyList<string> Images,
+    IReadOnlyList<N11SkuAttribute> Attributes, decimal SalePrice, decimal ListPrice, int VatRate);
 
 // n11 product create body (developer.n11.com "Ürün Yükleme"). Every variant is one SKU
 // keyed by its stock code (the variant SKU, which price/stock writes use too); SKUs that
@@ -40,7 +42,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var (shipmentTemplate, connectionPreparingDay) = PublishSettings(connection.SettingsJson);
         // The product card's Teslimat Süresi; the connection's preparing day only for a card without one.
         var preparingDay = PreparingDay(product.DeliveryDays, connectionPreparingDay);
-        if (shipmentTemplate is null) return Fail("N11_SHIPMENT_TEMPLATE_REQUIRED", "N11'de ürün açmak için kargo şablonu seçilmemiş. Sol menüden Entegrasyonlar sayfasını açın, N11 bağlantısının kartındaki Yönet düğmesine basın, açılan pencerede Araçlar sekmesine geçin. N11 Ürün Açma Ayarları bölümündeki Kargo Şablonu listesinden (şablonlar N11 satıcı panelinizden okunur) birini seçip Ayarları Kaydet'e basın, sonra ürünü N11'e yeniden yayınlayın.");
+        if (shipmentTemplate is null) return Fail("N11_SHIPMENT_TEMPLATE_REQUIRED",
+            "N11'de ürün açmak için kargo şablonu seçilmemiş. Sol menüden Entegrasyonlar sayfasını açın, N11 bağlantısının kartındaki Yönet düğmesine basın, açılan pencerede Araçlar sekmesine geçin. N11 Ürün Açma Ayarları bölümündeki Kargo Şablonu listesinden (şablonlar N11 satıcı panelinizden okunur) birini seçip Ayarları Kaydet'e basın, sonra ürünü N11'e yeniden yayınlayın.");
         if (preparingDay is < 1 or > MaxPreparingDay) return Fail("N11_PREPARING_DAY_INVALID", $"Ürün kartındaki teslimat süresi (yoksa N11 bağlantısındaki hazırlık süresi) 1-{MaxPreparingDay} gün arasında olmalıdır.");
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("N11"));
@@ -90,7 +93,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var colours = await PublicationColours.LoadAsync(db, tenantId, product, variants, cancellationToken);
         var media = await (from productMedia in db.ProductMedia.AsNoTracking()
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
-                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE"
+                               && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
+                               && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                            orderby productMedia.SortOrder, productMedia.Id
                            select new { productMedia.VariantId, asset.Id, asset.Classification, asset.RelativePath }).ToListAsync(cancellationToken);
         // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
@@ -164,7 +169,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
+                .Join(db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         if (categoryMapping is null) return Refuse<AttributeContext>("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel N11 kategori eşlemesi gerekir.", "categoryId");
@@ -173,13 +180,20 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Refuse<AttributeContext>("CATEGORY_MAPPING_INVALID", "N11 kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
         // n11 lists products only on leaf categories.
-        if (!await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES" && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
+        if (!await db.ReferenceItems.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
+                && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Refuse<AttributeContext>("CATEGORY_LEAF_REQUIRED", "N11'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
 
-        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
+        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
+                && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Refuse<AttributeContext>("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen N11 kategorisinin güncel özellik snapshot'ı gerekir.");
         var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
-        var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
+        var attributeMappings = await db.AttributeMappings.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
+                && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
+            .ToListAsync(cancellationToken);
         if (attributeMappings.GroupBy(x => x.ExternalId, StringComparer.Ordinal).Any(group => group.Count() > 1))
             return Refuse<AttributeContext>("ATTRIBUTE_MAPPING_AMBIGUOUS", "Aynı N11 kategori özelliğine birden fazla yerel özellik eşlenmiş.", status: 409);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
@@ -212,7 +226,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .Where(x => mappingsByLocalId.ContainsKey(x.AttributeId)).ToList();
         var localAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.Id)).ToListAsync(cancellationToken);
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
-        return ServiceResult<AttributeContext>.Ok(new(categoryMapping.ExternalId, remoteCategoryId, remoteAttributes, remoteById, mappingsByLocalId, attributeDefaults, fieldDefaults, assignments, localAttributes, localValues, brand.Name.Trim(), tenantId, connectionId));
+        return ServiceResult<AttributeContext>
+            .Ok(new(categoryMapping.ExternalId, remoteCategoryId, remoteAttributes, remoteById, mappingsByLocalId, attributeDefaults, fieldDefaults,
+                assignments, localAttributes, localValues, brand.Name.Trim(), tenantId, connectionId));
     }
 
     internal async Task<IReadOnlyList<OptionRow>> LoadOptionRowsAsync(Guid tenantId, Guid productId, Guid[] variantIds, CancellationToken cancellationToken) =>
@@ -233,7 +249,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var emittedIds = new HashSet<long> { attributes[0].Id };
         foreach (var group in VariantAttributeAssignments.ForVariant(context.Assignments, variant.Id))
         {
-            if (!context.MappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış N11 eşlemesi bulunamadı.");
+            if (!context.MappingsByLocalId.TryGetValue(group.Key, out var mappings)
+                || mappings.Count == 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_REQUIRED",
+                "Üründe kullanılan özellik için doğrulanmış N11 eşlemesi bulunamadı.");
             if (mappings.Count != 1) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_AMBIGUOUS", "Üründe kullanılan panel özelliği birden fazla N11 özelliğine eşlenmiş; tek bir özellik seçilmelidir.", status: 409);
             var mapping = mappings[0];
             // The product brand is the n11 brand; a panel attribute mapped to it is not sent.
@@ -251,7 +269,10 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         foreach (var option in optionRows.Where(x => x.VariantId == variant.Id).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase))
         {
             var localAttribute = context.LocalAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
-            if (localAttribute is null || !context.MappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için N11 özellik eşlemesi gerekir.");
+            if (localAttribute is null
+                || !context.MappingsByLocalId.TryGetValue(localAttribute.Id,
+                    out var optionMappings)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
+                $"'{option.Label}' varyant seçeneği için N11 özellik eşlemesi gerekir.");
             if (optionMappings.Count != 1) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_AMBIGUOUS", $"'{option.Label}' varyant seçeneği birden fazla N11 özelliğine eşlenmiş; tek bir özellik seçilmelidir.", status: 409);
             var optionMapping = optionMappings[0];
             if (optionMapping.ExternalId == BrandAttributeId) continue;
@@ -290,7 +311,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .Where(x => x.IsRequired == true && (!long.TryParse(x.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredId) || !emittedIds.Contains(requiredId)))
             .Select(x => x.Name)
             .ToList();
-        if (missingRequired.Count > 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için N11'in zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
+        if (missingRequired.Count > 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING",
+            $"'{variant.Sku}' için N11'in zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
         return ServiceResult<IReadOnlyList<N11SkuAttribute>>.Ok(attributes);
     }
 
@@ -361,7 +383,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     }
 
     // A list value goes by its mapped n11 value id; free text only where the attribute takes it.
-    private async Task<ServiceResult<N11SkuAttribute>> ResolveAssignmentAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, ProductAttributeAssignment assignment, ReferenceItem remote, IReadOnlyList<AttributeValue> localValues, CancellationToken cancellationToken)
+    private async Task<ServiceResult<N11SkuAttribute>> ResolveAssignmentAsync(Guid tenantId, Guid connectionId, string categoryId,
+        string attributeId, ProductAttributeAssignment assignment, ReferenceItem remote, IReadOnlyList<AttributeValue> localValues,
+        CancellationToken cancellationToken)
     {
         var remoteAttributeId = long.Parse(attributeId, NumberStyles.None, CultureInfo.InvariantCulture);
         if (assignment.ValueId is Guid valueId)
@@ -377,7 +401,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var custom = assignment.TextValue?.Trim()
             ?? assignment.NumberValue?.ToString(CultureInfo.InvariantCulture)
             ?? assignment.BooleanValue?.ToString().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(custom) || remote.AllowsCustomValue != true) return ServiceResult<N11SkuAttribute>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış N11 değer eşlemesi gerekir.", 422);
+        if (string.IsNullOrWhiteSpace(custom) || remote.AllowsCustomValue != true) return ServiceResult<N11SkuAttribute>
+            .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{remote.Name}' serbest değer kabul etmiyor; doğrulanmış N11 değer eşlemesi gerekir.", 422);
         return ServiceResult<N11SkuAttribute>.Ok(new(remoteAttributeId, null, custom));
     }
 

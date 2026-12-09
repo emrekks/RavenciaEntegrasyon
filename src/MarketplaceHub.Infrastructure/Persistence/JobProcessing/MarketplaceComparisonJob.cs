@@ -173,7 +173,9 @@ internal sealed class MarketplaceComparisonJob(
         var links = codes.Length == 0 ? [] : await LinksByCode(db, tenantId, connectionId, codes)
             .Select(x => new LinkCodes(x.VariantId, x.ExternalId, x.ExternalSku, x.ExternalBarcode, x.FulfilledByMarketplace, x.HealthStatus))
             .ToListAsync(cancellationToken);
-        var pttModels = connection.PlatformCode == "PTTAVM" ? await PttModelVariantsAsync(tenantId, connectionId, listings.Select(item => item.Product), cancellationToken) : new Dictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
+        var pttModels = connection.PlatformCode == "PTTAVM"
+            ? await PttModelVariantsAsync(tenantId, connectionId, listings.Select(item => item.Product), cancellationToken) : new Dictionary<string,
+            IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
         var candidateIds = links.Select(link => link.VariantId).Concat(pttModels.Values.SelectMany(list => list.Select(item => item.Id))).Distinct().ToArray();
         // One listing per variant is compared (its "primary"); a further listing of the same variant is named beside it
         // ("İkinci İlan"). The primary is the listing the stock send writes to: the one carrying the link's code (the
@@ -182,7 +184,11 @@ internal sealed class MarketplaceComparisonJob(
         var earlier = await db.MarketplaceComparisonRows
             .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.VariantId != null && candidateIds.Contains(x.VariantId.Value) && x.Outcome != MarketplaceComparisonOutcomes.SecondListing)
             .ToListAsync(cancellationToken);
-        var primaries = earlier.GroupBy(x => x.VariantId!.Value).ToDictionary(group => group.Key, group => (Code: group.First().ExternalCode, Rank: group.First().PrimaryRank ?? 0, Rows: group.ToList(), Kept: (MarketplaceComparisonSameLedger.Entry?)null));
+        var primaries = earlier.GroupBy(x => x.VariantId!.Value)
+            .ToDictionary(group => group.Key,
+                group =>
+                    (Code: group.First().ExternalCode, Rank: group.First().PrimaryRank ?? 0, Rows: group.ToList(),
+                        Kept: (MarketplaceComparisonSameLedger.Entry?)null));
         // An earlier page's "same" result kept beside the rows (an hourly check's read) is its variant's compared listing too.
         foreach (var candidate in candidateIds)
             if (!primaries.ContainsKey(candidate) && same!.TryGet(candidate, out var kept)) primaries[candidate] = (kept.ExternalCode, kept.Rank, [], kept);
@@ -596,7 +602,9 @@ internal sealed class MarketplaceComparisonJob(
 
     // The panel variant of one listing variant: the link whose id is the listing's own id, else the one variant whose link
     // carries any of the listing's codes; more than one is ambiguous (never guessed).
-    internal static (Guid? VariantId, string? Note, IReadOnlyCollection<Guid>? Related) Match(string platformCode, RemoteCatalogVariant variant, RemoteCatalogProduct product, IReadOnlyList<LinkCodes> links, IReadOnlyDictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>> pttModels)
+    internal static (Guid? VariantId, string? Note, IReadOnlyCollection<Guid>? Related) Match(string platformCode, RemoteCatalogVariant variant,
+        RemoteCatalogProduct product, IReadOnlyList<LinkCodes> links, IReadOnlyDictionary<string,
+        IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>> pttModels)
     {
         var id = Key(variant.ExternalVariantId);
         // Trendyol's listing is its barcode (the price/stock send addresses it); its variantId can name more than one barcode
@@ -665,7 +673,9 @@ internal sealed class MarketplaceComparisonJob(
     // The panel side of the fields beside the stock, as the sends would carry it for this connection: the price in force,
     // the codes, the card's (or the listing profile's) name and description, the model's VAT, brand, category and desi with
     // this connection's verified mappings, the colour and size, and the card's active pictures.
-    private async Task<Dictionary<Guid, MarketplaceComparisonCells.Panel>> PanelFactsAsync(Guid tenantId, PlatformConnection connection, IReadOnlyList<PanelVariant> panels, IReadOnlyDictionary<Guid, ChannelOffer> offers, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid,
+        MarketplaceComparisonCells.Panel>> PanelFactsAsync(Guid tenantId, PlatformConnection connection, IReadOnlyList<PanelVariant> panels,
+            IReadOnlyDictionary<Guid, ChannelOffer> offers, CancellationToken cancellationToken)
     {
         var connectionId = connection.Id;
         var variantIds = panels.Select(x => x.Id).ToArray();
@@ -685,7 +695,9 @@ internal sealed class MarketplaceComparisonJob(
         var brandMappings = Single((await db.BrandMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "VERIFIED" && brandIds.Contains(x.LocalId))
             .Select(x => new { x.LocalId, x.ExternalId }).ToListAsync(cancellationToken)).Select(x => (x.LocalId, x.ExternalId)));
         var categoryMappings = Single((await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "VERIFIED" && categoryIds.Contains(x.LocalId))
-            .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => new { mapping.LocalId, mapping.ExternalId })
+            .Join(db.ReferenceSnapshots.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => new { mapping.LocalId, mapping.ExternalId })
             .ToListAsync(cancellationToken)).Select(x => (x.LocalId, x.ExternalId)));
         // The card's pictures a publication would take (active, on an active asset).
         var pictures = await (from media in db.ProductMedia.AsNoTracking()

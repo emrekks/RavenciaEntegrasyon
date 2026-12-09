@@ -33,7 +33,17 @@ public static class BuyerRejectedInvoices
             invoice.OrderFiscalGuarded = false;
             invoice.UpdatedAt = now;
             invoice.BumpVersion();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = SetAsideAuditAction, TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"buyer-rejected-manual-document:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = actorUserId,
+                Action = SetAsideAuditAction,
+                TargetType = "Invoice",
+                TargetId = invoice.Id.ToString("D"),
+                Reason = $"buyer-rejected-manual-document:{invoice.InvoiceNumber}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         }
         return rejected;
     }

@@ -40,7 +40,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
+                .Join(db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel Pazarama kategori eşlemesi gerekir.", "categoryId");
@@ -48,25 +50,36 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             return Fail("CATEGORY_MAPPING_INVALID", "Pazarama kategori kimliği bir GUID olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
             return Fail("LISTING_MAPPING_CONFLICT", "Listing profile kategorisi güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
-        if (!await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES" && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
+        if (!await db.ReferenceItems.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
+                && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Fail("CATEGORY_LEAF_REQUIRED", "Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
 
         var brandMapping = product.BrandId is Guid brandId
             ? await db.BrandMappings.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == brandId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "BRANDS" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
+                .Join(db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "BRANDS" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (brandMapping is null) return Fail("BRAND_MAPPING_REQUIRED", "Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın.", "brandId");
+        if (brandMapping is null) return Fail("BRAND_MAPPING_REQUIRED",
+            "Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın.",
+            "brandId");
         if (!Guid.TryParse(brandMapping.ExternalId, out var remoteBrandId) || remoteBrandId == Guid.Empty)
             return Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama marka kimliği bir GUID olmalıdır.", "brandId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId)
             return Fail("LISTING_MAPPING_CONFLICT", "Listing profile markası güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
 
-        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
+        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
+                && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir.");
         var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
-        var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
+        var attributeMappings = await db.AttributeMappings.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
+                && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
+            .ToListAsync(cancellationToken);
         if (attributeMappings.GroupBy(x => x.ExternalId, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", "Aynı Pazarama kategori özelliğine birden fazla yerel özellik eşlenmiş.", status: 409);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.OrdinalIgnoreCase);
@@ -216,7 +229,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                 if (emittedIds.Add(attributeId)) attributes.Add(defaultAttribute);
 
             var missingRequired = remoteAttributes.Where(x => x.IsRequired == true && !emittedIds.Contains(x.ExternalId)).Select(x => x.Name).ToList();
-            if (missingRequired.Count > 0) return Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Pazarama'nın zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın.");
+            if (missingRequired.Count > 0) return Fail("REQUIRED_ATTRIBUTE_MISSING",
+                $"'{variant.Sku}' için Pazarama'nın zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın.");
 
             var quantity = PazaramaPriceInventoryRules.Quantity(inventories[variant.Id].Available - offer.SafetyStock);
             drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)offer.VatRate, listPrice, salePrice, imageUrls, attributes));
@@ -341,5 +355,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
 
     private static string Normalize(string value) => value.Trim().ToUpperInvariant();
     private static ServiceResult<ProductPublicationDraft> NotFound() => ServiceResult<ProductPublicationDraft>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
-    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) => ServiceResult<ProductPublicationDraft>.Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
+    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) =>
+        ServiceResult<ProductPublicationDraft>
+            .Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
 }

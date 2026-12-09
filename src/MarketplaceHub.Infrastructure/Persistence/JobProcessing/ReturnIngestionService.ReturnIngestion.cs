@@ -86,7 +86,13 @@ internal sealed partial class ReturnIngestionService
             (db.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<ReturnIngestionService>()
                 .LogInformation("Exchange claim {ExternalClaimId} read: replacementOutboundpackageinfo present={Present}, package id={HasPackageId}", remote.ExternalClaimId, replacementPresent, remote.ReplacementPackage is not null);
         var remoteIsFresh = claim is null || !IsStaleReturnObservation(claim.LastRemoteModifiedAt, remote.LastModifiedAt);
-        if (claim is null) { claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim); run.InsertedCount++; run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Return, tenantId, connectionId, remote.ExternalClaimId, claim.Id, remote.RequestedAt, now); }
+        if (claim is null)
+        {
+            claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim);
+            run.InsertedCount++;
+            run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Return, tenantId, connectionId, remote.ExternalClaimId, claim.Id,
+                remote.RequestedAt, now);
+        }
         else
         {
             var claimChanged = false;
@@ -249,7 +255,28 @@ internal sealed partial class ReturnIngestionService
             // The issue only stands for a line that was never stored; resolving it on the line's first store keeps the
             // lookup off every later read.
             if (line is null) await ResolveIssue(tenantId, quantityIssueKey, cancellationToken);
-            if (line is null) db.ReturnLines.Add(line = new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, OrderLineId = orderLine.Id, ExternalLineId = remoteLine.ExternalLineId, Quantity = remoteLine.Quantity, RawStatus = remoteLine.RawStatus, AcceptDetail = remoteLine.AcceptDetail, MarketplaceNote = remoteLine.Note, Resolved = remoteLine.Resolved, AcceptedBySeller = remoteLine.AcceptedBySeller }); else { line.Quantity = remoteLine.Quantity; if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus; line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote; line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller ?? line.AcceptedBySeller; }
+            if (line is null) db.ReturnLines.Add(line = new ReturnLine
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ClaimId = claim.Id,
+                OrderLineId = orderLine.Id,
+                ExternalLineId = remoteLine.ExternalLineId,
+                Quantity = remoteLine.Quantity,
+                RawStatus = remoteLine.RawStatus,
+                AcceptDetail = remoteLine.AcceptDetail,
+                MarketplaceNote = remoteLine.Note,
+                Resolved = remoteLine.Resolved,
+                AcceptedBySeller = remoteLine.AcceptedBySeller
+            });
+            else
+            {
+                line.Quantity = remoteLine.Quantity;
+                if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus;
+                line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote;
+                line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller
+                ?? line.AcceptedBySeller;
+            }
             lineStatuses[line.Id] = line.RawStatus;
         }
         await ReconcileReturnDecisionAsync(tenantId, claim.Id, target, remote.RawStatus, lineStatuses, now, cancellationToken);

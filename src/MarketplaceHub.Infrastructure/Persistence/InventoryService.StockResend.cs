@@ -92,13 +92,17 @@ public sealed partial class InventoryService
                 }
                 if (offer is null || !string.Equals(offer.Status, "ACTIVE", StringComparison.Ordinal) || !linked.Contains(variant.Id))
                 {
-                    rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer?.LastSentQuantity, offer?.LastSentAt, StockResendRowStates.NotLinked, "Bağlı değil", LastSentSalePrice: offer?.LastSentSalePrice, LastSentListPrice: offer?.LastSentListPrice, CardStatus: cardStatus));
+                    rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer?.LastSentQuantity, offer?.LastSentAt,
+                        StockResendRowStates.NotLinked, "Bağlı değil", LastSentSalePrice: offer?.LastSentSalePrice,
+                        LastSentListPrice: offer?.LastSentListPrice, CardStatus: cardStatus));
                     continue;
                 }
                 var reason = invalid.TryGetValue(variant.Id, out var message) ? message
                     : !available.ContainsKey(variant.Id) ? "Panelde bu varyantın stok kaydı yok; gönderilmez."
                     : "Gönderilmez: ilan bu mağazada canlı değil, kod pazaryerinde reddedilmiş ya da stok pazaryeri deposunda.";
-                rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer.LastSentQuantity, offer.LastSentAt, StockResendRowStates.NotSent, reason, LastSentSalePrice: offer.LastSentSalePrice, LastSentListPrice: offer.LastSentListPrice, CardStatus: cardStatus));
+                rows.Add(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer.LastSentQuantity, offer.LastSentAt,
+                    StockResendRowStates.NotSent, reason, LastSentSalePrice: offer.LastSentSalePrice, LastSentListPrice: offer.LastSentListPrice,
+                    CardStatus: cardStatus));
             }
             var rideAlongCards = rideAlong.GroupBy(x => x.ProductId).Select(group =>
             {
@@ -197,7 +201,9 @@ public sealed partial class InventoryService
     {
         var selected = (request.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
         if (selected.Length == 0) return ServiceResult<StockResendScope>.Fail("VALIDATION_FAILED", "En az bir ürün seçin.", 422);
-        if (selected.Length > StockResendPolicy.MaxCards) return ServiceResult<StockResendScope>.Fail(StockResendPolicy.TooManyModelsCode, $"Bir seferde en fazla {StockResendPolicy.MaxCards} ürün kartı seçilebilir; tüm ürünler için gönderim ayrı bir karardır.", 422);
+        if (selected.Length > StockResendPolicy.MaxCards) return ServiceResult<StockResendScope>
+            .Fail(StockResendPolicy.TooManyModelsCode,
+                $"Bir seferde en fazla {StockResendPolicy.MaxCards} ürün kartı seçilebilir; tüm ürünler için gönderim ayrı bir karardır.", 422);
         var known = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && selected.Contains(x.Id)).Select(x => x.Id).ToListAsync(cancellationToken);
         if (known.Count == 0) return ServiceResult<StockResendScope>.Fail("RESOURCE_NOT_FOUND", "Seçili ürünler bulunamadı.", 404);
         var composer = new PriceInventoryComposer(db);
@@ -217,7 +223,10 @@ public sealed partial class InventoryService
         var variantIds = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && productIds.Contains(x.ProductId)).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
         if (variantIds.Count == 0) return ServiceResult<StockResendScope>.Fail("VALIDATION_FAILED", "Seçili ürünlerde varyant yok.", 422);
         // One request carries every line in one marketplace request (1,000 lines at most on each), so the variants are capped too.
-        if (variantIds.Count > StockResendPolicy.MaxVariants) return ServiceResult<StockResendScope>.Fail(StockResendPolicy.TooManyModelsCode, $"Seçimde {variantIds.Count} varyant var; bir seferde en fazla {StockResendPolicy.MaxVariants} varyantın stoğu yeniden gönderilir.", 422);
+        if (variantIds.Count > StockResendPolicy.MaxVariants) return ServiceResult<StockResendScope>
+            .Fail(StockResendPolicy.TooManyModelsCode,
+                $"Seçimde {variantIds.Count} varyant var; bir seferde en fazla {StockResendPolicy.MaxVariants} varyantın stoğu yeniden gönderilir.",
+                422);
         var modelCount = families.Count(family => family.Any(productIds.Contains));
         return ServiceResult<StockResendScope>.Ok(new(modelCount, productIds.Length, variantIds, productIds));
     }

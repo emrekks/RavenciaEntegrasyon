@@ -45,7 +45,17 @@ public static class ReturnQuarantineActions
         {
             row.SeenAt = now;
             row.SeenByUserId = userId;
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = SeenAction, TargetType = "ReturnQuarantine", TargetId = row.Id.ToString("D"), Reason = $"{row.PlatformCode} · {row.ExternalClaimId}", CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = SeenAction,
+                TargetType = "ReturnQuarantine",
+                TargetId = row.Id.ToString("D"),
+                Reason = $"{row.PlatformCode} · {row.ExternalClaimId}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         }
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<ReturnQuarantineSeenResult>.Ok(new(rows.Count));

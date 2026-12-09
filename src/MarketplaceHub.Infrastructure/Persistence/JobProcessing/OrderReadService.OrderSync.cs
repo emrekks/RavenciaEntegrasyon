@@ -90,7 +90,8 @@ internal sealed partial class OrderReadService
 
     // The package fallback of a Trendyol single-order read: the requested and the known packages of the order are read
     // one by one and their order snapshots merged; nothing found ends the job with the order read's own error.
-    private async Task<bool> RecoverTrendyolOrderFromPackagesAsync(Guid tenantId, Guid connectionId, string correlationId, string externalOrderId, string? requestedPackageNumber, bool hasRequestedPackageNumber, AdapterError? orderReadError, CancellationToken cancellationToken)
+    private async Task<bool> RecoverTrendyolOrderFromPackagesAsync(Guid tenantId, Guid connectionId, string correlationId, string externalOrderId,
+        string? requestedPackageNumber, bool hasRequestedPackageNumber, AdapterError? orderReadError, CancellationToken cancellationToken)
     {
         // Trendyol's order-number lookup stops exposing older orders, while
         // their package endpoint can still return the complete order snapshot.
@@ -224,7 +225,9 @@ internal sealed partial class OrderReadService
             var storefronts = OrderSyncStorefronts(state);
             var storefront = storefronts[state.StoreFrontIndex];
             TrackRequest();
-            var result = await orders.PollAsync(Context(tenantId, connectionId, correlationId, $"order-sync:{storefront}:{state.NextCursor ?? state.WindowIndex.ToString()}"), new(modifiedAfter, modifiedBefore, storefront), new(state.NextCursor, 200), cancellationToken);
+            var result = await orders.PollAsync(Context(tenantId, connectionId, correlationId,
+                $"order-sync:{storefront}:{state.NextCursor ?? state.WindowIndex.ToString()}"),
+                new(modifiedAfter, modifiedBefore, storefront), new(state.NextCursor, 200), cancellationToken);
             if (!result.IsSuccess && !resetExpiredCursor && !string.IsNullOrWhiteSpace(state.NextCursor) && result.Error is { Class: AdapterErrorClass.Validation, HttpStatus: 400 })
             {
                 // Stream cursors can expire. Restart once from the durable watermark; preserve all other

@@ -156,7 +156,9 @@ public static class TrendyolTariffWorkbook
             {
                 row.ProductName, row.Barcode, row.SellerSku, row.Size, row.ModelCode, row.Category, row.Brand, row.Stock, row.Tier1Min, row.Tier2Max, row.Tier2Min, row.Tier3Max, row.Tier3Min, row.Tier4Max,
                 periodText, row.Rate1, row.Rate2, row.Rate3, row.Rate4, row.BasisPrice, row.CurrentRate, row.CurrentSalePrice, null, null, null,
-                picked ? decimal.Round(pick.Price, 2, MidpointRounding.AwayFromZero) : null, picked ? pick.Rate : null, picked ? (choiceDays?.TryGetValue(row.Id, out var rowDays) == true ? ChoiceFor(rowDays, []) : choice) : null, null, null, null, row.TariffGroup
+                picked ? decimal.Round(pick.Price, 2, MidpointRounding.AwayFromZero) : null, picked ? pick.Rate : null, picked
+                    ? (choiceDays?.TryGetValue(row.Id, out var rowDays) == true ? ChoiceFor(rowDays, []) : choice) : null, null, null, null,
+                    row.TariffGroup
             });
         }
         double[] widths = [48, 18, 18, 10, 16, 16, 14, 10, 14, 14, 14, 14, 14, 14, 30, 12, 12, 12, 12, 16, 14, 12, 16, 16, 24, 20, 20, 18, 14, 14, 14, 34];

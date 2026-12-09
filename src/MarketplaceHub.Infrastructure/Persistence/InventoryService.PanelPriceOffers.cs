@@ -24,7 +24,19 @@ public sealed partial class InventoryService
                             join card in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { card.TenantId, ProductId = card.Id }
                             where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
                             orderby variant.Sku, variant.Id
-                            select new { offer.VariantId, variant.Sku, offer.SalePrice, offer.ListPrice, offer.FollowsPanelPrice, offer.LastSentSalePrice, VariantSale = variant.DefaultSalePrice, CardSale = card.DefaultSalePrice, VariantList = variant.DefaultListPrice, CardList = card.DefaultListPrice })
+                            select new
+                            {
+                                offer.VariantId,
+                                variant.Sku,
+                                offer.SalePrice,
+                                offer.ListPrice,
+                                offer.FollowsPanelPrice,
+                                offer.LastSentSalePrice,
+                                VariantSale = variant.DefaultSalePrice,
+                                CardSale = card.DefaultSalePrice,
+                                VariantList = variant.DefaultListPrice,
+                                CardList = card.DefaultListPrice
+                            })
             .ToListAsync(cancellationToken);
         int following = 0, atOtherPrice = 0, withoutPanelPrice = 0, custom = 0;
         var differences = new List<PanelPriceOfferDifference>();
@@ -145,7 +157,10 @@ public sealed partial class InventoryService
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
         var plan = await PanelPriceFillPlanAsync(tenantId, cancellationToken);
         if (plan.Preview.Fillable != command.ExpectedCount)
-            return ServiceResult<PanelPriceFillApplied>.Fail("PANEL_PRICE_FILL_CHANGED", $"Önizlemeden sonra sayı değişti: şimdi {plan.Preview.Fillable} beden doldurulacaktı, önizlemede {command.ExpectedCount}. Hiçbir şey yazılmadı; önizlemeyi yenileyip tekrar deneyin.", 409);
+            return ServiceResult<PanelPriceFillApplied>
+                .Fail("PANEL_PRICE_FILL_CHANGED",
+                    $"Önizlemeden sonra sayı değişti: şimdi {plan.Preview.Fillable} beden doldurulacaktı, önizlemede {command.ExpectedCount}. Hiçbir şey yazılmadı; önizlemeyi yenileyip tekrar deneyin.",
+                    409);
         if (plan.Prices.Count == 0) return ServiceResult<PanelPriceFillApplied>.Ok(new(0, 0));
         var now = timeProvider.GetUtcNow();
         var filled = 0;
@@ -157,7 +172,8 @@ public sealed partial class InventoryService
             {
                 if (variant.DefaultSalePrice is > 0) continue;
                 var (list, sale) = plan.Prices[variant.Id];
-                if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, (variant.DefaultListPrice, variant.DefaultSalePrice), (list, sale), ProductChangeSources.BulkEdit, userId, correlationId, now, PanelPriceFillNote) is { } entry)
+                if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, (variant.DefaultListPrice, variant.DefaultSalePrice),
+                    (list, sale), ProductChangeSources.BulkEdit, userId, correlationId, now, PanelPriceFillNote) is { } entry)
                     db.ProductChangeEntries.Add(entry);
                 variant.DefaultListPrice = list;
                 variant.DefaultSalePrice = sale;
@@ -199,7 +215,9 @@ public sealed partial class InventoryService
                                 select link.VariantId).Distinct().ToListAsync(cancellationToken);
         var otherOffers = 0;
         foreach (var chunk in variantIds.Chunk(2_000))
-            otherOffers += await db.ChannelOffers.AsNoTracking().CountAsync(offer => offer.TenantId == tenantId && chunk.Contains(offer.VariantId) && !ids.Contains(offer.ConnectionId) && offer.Status == "ACTIVE" && offer.FollowsPanelPrice != false, cancellationToken);
+            otherOffers += await db.ChannelOffers.AsNoTracking()
+                .CountAsync(offer => offer.TenantId == tenantId && chunk.Contains(offer.VariantId) && !ids.Contains(offer.ConnectionId)
+                    && offer.Status == "ACTIVE" && offer.FollowsPanelPrice != false, cancellationToken);
         return new(variantIds.Count, otherOffers);
     }
 

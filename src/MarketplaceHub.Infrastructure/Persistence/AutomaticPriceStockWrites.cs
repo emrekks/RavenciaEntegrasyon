@@ -205,7 +205,8 @@ internal static class AutomaticPriceStockWrites
     // Owner rule of 18 Nov: switching the writes on also opens the connection's missing offers at the panel price
     // (PanelPriceOffers), marked as sent like every other offer, in the same save: nothing goes out when it opens. An
     // offer another request opened meanwhile (the unique index refuses the second) is read as there on the next attempt.
-    public static async Task<PanelPriceOffers.Counts?> SaveWithBaselineAsync(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, bool markBaseline, CancellationToken cancellationToken, Guid? actorUserId = null, DateTimeOffset? now = null)
+    public static async Task<PanelPriceOffers.Counts?> SaveWithBaselineAsync(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode,
+        bool markBaseline, CancellationToken cancellationToken, Guid? actorUserId = null, DateTimeOffset? now = null)
     {
         for (var attempt = 1; ; attempt++)
         {

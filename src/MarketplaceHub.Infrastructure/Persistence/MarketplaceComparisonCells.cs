@@ -50,7 +50,9 @@ public static class MarketplaceComparisonCells
         MarketplaceComparisonFields.Barcode => Codes(field, panel.Barcode, variant.Barcode),
         MarketplaceComparisonFields.StockCode => Codes(field, panel.Sku, variant.Sku),
         MarketplaceComparisonFields.SaleState => SaleState(panel.OfferActive, variant),
-        MarketplaceComparisonFields.Title => Texts(field, platformCode == "HEPSIBURADA" && panel.Title is { } title && !string.IsNullOrWhiteSpace(panel.BrandName) ? HepsiburadaProductPublicationComposer.TitleWithBrand(title, panel.BrandName) : panel.Title, product.Title, html: false),
+        MarketplaceComparisonFields.Title =>
+            Texts(field, platformCode == "HEPSIBURADA" && panel.Title is { } title && !string.IsNullOrWhiteSpace(panel.BrandName)
+                ? HepsiburadaProductPublicationComposer.TitleWithBrand(title, panel.BrandName) : panel.Title, product.Title, html: false),
         MarketplaceComparisonFields.Vat => Numbers(field, panel.Vat, variant.VatRate, 2),
         MarketplaceComparisonFields.Brand => Brand(platformCode, panel, product),
         MarketplaceComparisonFields.Category => Mapped(field, panel.CategoryExternalId, product.CategoryExternalId),

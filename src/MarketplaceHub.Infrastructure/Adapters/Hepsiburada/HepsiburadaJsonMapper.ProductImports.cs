@@ -237,7 +237,10 @@ internal static partial class HepsiburadaJsonMapper
         if (Text(entry, "rejectReason", "message") is { } reason && !string.IsNullOrWhiteSpace(reason)) return reason.Trim();
         var list = Find(entry, "rejectReasons", "rejectReasonsMessages");
         return list.ValueKind == JsonValueKind.Array
-            ? list.EnumerateArray().Select(value => value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Object ? Text(value, "message", "reason") : null).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
+            ? list.EnumerateArray()
+                .Select(value => value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Object
+                    ? Text(value, "message", "reason") : null)
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
             : null;
     }
 
@@ -270,7 +273,9 @@ internal static partial class HepsiburadaJsonMapper
         var data = root.ValueKind == JsonValueKind.Object ? Find(root, "data") : default;
         if (data.ValueKind != JsonValueKind.Array) return string.Join("; ", parts);
         parts.Add($"grup: {data.GetArrayLength()}");
-        var items = data.EnumerateArray().Where(group => group.ValueKind == JsonValueKind.Object).Select(group => Find(group, "items")).Where(list => list.ValueKind == JsonValueKind.Array).SelectMany(list => list.EnumerateArray()).Where(item => item.ValueKind == JsonValueKind.Object).ToList();
+        var items = data.EnumerateArray().Where(group => group.ValueKind == JsonValueKind.Object).Select(group => Find(group, "items"))
+            .Where(list => list.ValueKind == JsonValueKind.Array).SelectMany(list => list.EnumerateArray())
+            .Where(item => item.ValueKind == JsonValueKind.Object).ToList();
         parts.Add($"ürün satırı: {items.Count}");
         if (items.Sum(EmptyUpdateEntries) is > 0 and var empty) parts.Add($"boş kayıt: {empty}");
         var statuses = new SortedSet<string>(StringComparer.Ordinal);

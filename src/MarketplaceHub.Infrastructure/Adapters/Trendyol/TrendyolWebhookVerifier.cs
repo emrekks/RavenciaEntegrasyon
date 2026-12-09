@@ -16,8 +16,21 @@ public sealed class TrendyolWebhookVerifier(AppDbContext db, IDataProtectionProv
 
     public async ValueTask<AdapterResult<VerifiedWebhookEnvelope>> VerifyAsync(ReadOnlyMemory<byte> rawBody, IReadOnlyDictionary<string, string> headers, Guid connectionId, Guid subscriptionId, CancellationToken cancellationToken)
     {
-        var subscription = await db.WebhookSubscriptions.AsNoTracking().SingleOrDefaultAsync(x => x.ConnectionId == connectionId && x.Id == subscriptionId && x.Status == "ACTIVE", cancellationToken); if (subscription is null) return AdapterResult<VerifiedWebhookEnvelope>.Failure(AdapterErrors.Unsupported("Aktif webhook subscription bulunamadı."));
-        VerifierPayload? payload; try { payload = JsonSerializer.Deserialize<VerifierPayload>(BoundSecret.UnprotectForConnection(_protector, subscription.TenantId, subscription.ConnectionId, subscription.ProtectedVerifierSecret)); } catch (Exception exception) when (exception is CryptographicException or JsonException or ArgumentException) { return AdapterResult<VerifiedWebhookEnvelope>.Failure(AdapterErrors.Configuration()); }
+        var subscription = await db.WebhookSubscriptions.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.ConnectionId == connectionId && x.Id == subscriptionId && x.Status == "ACTIVE", cancellationToken);
+        if (subscription is null) return AdapterResult<VerifiedWebhookEnvelope>
+            .Failure(AdapterErrors.Unsupported("Aktif webhook subscription bulunamadı."));
+        VerifierPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<VerifierPayload>(BoundSecret.UnprotectForConnection(_protector, subscription.TenantId,
+            subscription.ConnectionId, subscription.ProtectedVerifierSecret));
+        }
+        catch (Exception exception) when (exception is CryptographicException or JsonException or ArgumentException)
+        {
+            return AdapterResult<VerifiedWebhookEnvelope>
+            .Failure(AdapterErrors.Configuration());
+        }
         if (payload is null || !Authorized(subscription.AuthenticationType, payload, headers)) return AdapterResult<VerifiedWebhookEnvelope>.Failure(WebhookAuth.AuthenticationFailed());
         var identity = TrendyolWebhookIdentity.Create(rawBody);
         if (identity is null) return AdapterResult<VerifiedWebhookEnvelope>.Failure(AdapterErrors.Contract());

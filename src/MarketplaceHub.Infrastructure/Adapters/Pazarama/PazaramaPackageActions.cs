@@ -31,7 +31,8 @@ public sealed partial class PazaramaHttpClient
     {
         var action = command.Action.Trim().ToUpperInvariant();
         if (!PazaramaPackageActionMapper.Actions.Contains(action, StringComparer.Ordinal))
-            return NotSupported<PackageActionResult>("PAZARAMA_PACKAGE_ACTION_UNSUPPORTED", "Pazarama için yalnız siparişi işleme alma, tedarik edilemedi, paket bölme/güncelleme, işçilik bedeli ve iptal talebi kararı desteklenir; diğer işlemleri Pazarama satıcı panelinden yapın.");
+            return NotSupported<PackageActionResult>("PAZARAMA_PACKAGE_ACTION_UNSUPPORTED",
+                "Pazarama için yalnız siparişi işleme alma, tedarik edilemedi, paket bölme/güncelleme, işçilik bedeli ve iptal talebi kararı desteklenir; diğer işlemleri Pazarama satıcı panelinden yapın.");
         if (!PazaramaPackageActionMapper.TryOrderNumber(command.ExternalPackageId, out var orderNumber))
             return Failure<PackageActionResult>(AdapterErrorClass.Validation, "PAZARAMA_PACKAGE_ID_INVALID", "Pazarama paket numarası order:{sipariş numarası} biçiminde olmalıdır.", HttpStatusCode.UnprocessableEntity);
         if (PazaramaPackageActionMapper.Validate(action, command.PayloadJson) is { } invalid)
@@ -200,7 +201,8 @@ public static class PazaramaPackageActionMapper
         try
         {
             using var document = JsonDocument.Parse(orderRawJson);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("orderId", out var value) && value.ValueKind == JsonValueKind.String && System.Guid.TryParse(value.GetString(), out var id) ? id.ToString() : null;
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("orderId", out var value)
+                && value.ValueKind == JsonValueKind.String && System.Guid.TryParse(value.GetString(), out var id) ? id.ToString() : null;
         }
         catch (JsonException) { return null; }
     }

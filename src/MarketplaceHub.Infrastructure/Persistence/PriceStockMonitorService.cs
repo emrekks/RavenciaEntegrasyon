@@ -368,7 +368,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
     // Stage 2 "Görüldü" (owner, 2 Dec 2026, decision 3): the broken link leaves the counters and stays listed (faded); the
     // mark sits on the link's LISTING_MISSING issue (opened here when the issue sync has not yet) and holds until the link
     // changes health again. Clear is its "Geri Al". One audit record per changed link; panel records only.
-    public async Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId,
+        IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
         if (LostLinkSelectionError<PriceStockLostLinksAcknowledgeView>(ids) is { } invalid) return invalid;

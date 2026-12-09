@@ -19,7 +19,8 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                     join variant in db.ProductVariants.AsNoTracking() on new { item.TenantId, Id = item.VariantId } equals new { variant.TenantId, variant.Id }
                     where item.TenantId == tenantId && (afterId == Guid.Empty || item.Id.CompareTo(afterId) > 0)
                     orderby item.Id
-                    select new InventoryItemView(item.Id, item.VariantId, variant.Sku, item.LocationCode, item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.ReconciledAt, item.Version, item.ObservedRemoteQuantity, item.ObservedRemoteAt);
+                    select new InventoryItemView(item.Id, item.VariantId, variant.Sku, item.LocationCode, item.OnHand, item.Reserved, item.Available,
+                        item.ProjectionVersion, item.ReconciledAt, item.Version, item.ObservedRemoteQuantity, item.ObservedRemoteAt);
         var rows = await query.Take(limit + 1).ToListAsync(cancellationToken);
         return Page(rows, limit, x => x.Id);
     }
@@ -44,7 +45,9 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (StockMovementWriter.NextOnHand(item.OnHand, command.QuantityDelta, StockMovementRounding.OnHandAndLedger) < 0) return Conflict<InventoryItemView>("NEGATIVE_STOCK_REJECTED", "MAIN stok miktarı negatif olamaz.");
         item.Reserved = await db.StockReservations.Where(x => x.TenantId == tenantId && x.InventoryItemId == item.Id && x.Status == ReservationStatus.Active).SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;
         var now = timeProvider.GetUtcNow();
-        var change = StockMovementWriter.Move(db, item, command.QuantityDelta, StockMovementRounding.OnHandAndLedger, ManualSource(userId, command.Reason, command.SourceEventId, idempotencyKey, correlationId, now), $"manual:{command.SourceEventId.Trim()}");
+        var change = StockMovementWriter.Move(db, item, command.QuantityDelta, StockMovementRounding.OnHandAndLedger,
+            ManualSource(userId, command.Reason, command.SourceEventId, idempotencyKey, correlationId, now),
+            $"manual:{command.SourceEventId.Trim()}");
         await StockMovementWriter.CloseShortfallNoticesAsync(db, tenantId, [item.Id], now, cancellationToken);
         // The new stock goes to every connection selling the variant, committed with the adjustment.
         await StockProjectionOutbox.EnqueueAsync(db, tenantId, [change], now, cancellationToken);
@@ -133,7 +136,10 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                 decimal.Round(command.SafetyStock, 4, MidpointRounding.ToEven), command.Status.Trim());
             if (change.Any)
                 return ServiceResult<ChannelOfferView>.Fail("CHANNEL_OFFER_EXISTS", "Bu varyantın bu kanalda fiyatı başka bir işlemle eklenmiş, ekrandaki fiyat güncel değil. Sayfayı yenileyip tekrar deneyin.", 409);
-            return await UpdateOfferAsync(tenantId, userId, existing.Id, existing.Version, new(command.ListPrice, command.SalePrice, command.Currency, command.VatRate, command.VatInclusion, command.RoundingMode, command.SafetyStock, command.Status, command.Reason, command.FollowsPanelPrice), cancellationToken);
+            return await UpdateOfferAsync(tenantId, userId, existing.Id, existing.Version,
+                new(command.ListPrice, command.SalePrice, command.Currency, command.VatRate, command.VatInclusion, command.RoundingMode,
+                    command.SafetyStock, command.Status, command.Reason, command.FollowsPanelPrice),
+                cancellationToken);
         }
 
         var connectionExists = await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == command.ConnectionId, cancellationToken);
@@ -145,7 +151,10 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var currency = command.Currency.Trim().ToUpperInvariant();
         try { _ = Money.Create(command.SalePrice, currency); } catch (ArgumentException) { return Invalid<ChannelOfferView>("currency", "Currency üç büyük harften oluşmalıdır."); }
         if (command.SafetyStock < 0 || command.VatRate < 0) return Invalid<ChannelOfferView>("safetyStock", "Güvenlik stoğu ve KDV negatif olamaz.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.VatInclusion) || string.IsNullOrWhiteSpace(command.RoundingMode) || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason", "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
+        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.VatInclusion)
+            || string.IsNullOrWhiteSpace(command.RoundingMode)
+            || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason",
+            "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
         if (ValidatePricing(command.VatInclusion, command.RoundingMode, command.VatRate) is { } pricingError) return pricingError;
 
         var offer = new ChannelOffer
@@ -167,7 +176,19 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             Version = 1
         };
         db.ChannelOffers.Add(offer);
-        db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = 1, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = command.Reason.Trim(), ActorSource = $"USER:{userId:D}", EffectiveAt = timeProvider.GetUtcNow() });
+        db.ChannelPriceHistory.Add(new ChannelPriceHistory
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            OfferId = offer.Id,
+            PriceVersion = 1,
+            ListPrice = offer.ListPrice,
+            SalePrice = offer.SalePrice,
+            Currency = offer.Currency,
+            Reason = command.Reason.Trim(),
+            ActorSource = $"USER:{userId:D}",
+            EffectiveAt = timeProvider.GetUtcNow()
+        });
         // E: the new price goes to the offer's connection when its automatic writes are on, committed with the edit.
         await StockProjectionOutbox.EnqueuePriceChangesAsync(db, tenantId, [offer], timeProvider.GetUtcNow(), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -184,7 +205,10 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var currency = command.Currency.Trim().ToUpperInvariant();
         try { _ = Money.Create(command.SalePrice, currency); } catch (ArgumentException) { return Invalid<ChannelOfferView>("currency", "Currency üç büyük harften oluşmalıdır."); }
         if (command.SafetyStock < 0 || command.VatRate < 0) return Invalid<ChannelOfferView>("safetyStock", "Safety stock ve VAT negatif olamaz.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.VatInclusion) || string.IsNullOrWhiteSpace(command.RoundingMode) || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason", "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
+        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.VatInclusion)
+            || string.IsNullOrWhiteSpace(command.RoundingMode)
+            || string.IsNullOrWhiteSpace(command.Status)) return Invalid<ChannelOfferView>("reason",
+            "Fiyat değişikliği nedeni ve teklif politikası alanları zorunludur.");
         if (ValidatePricing(command.VatInclusion, command.RoundingMode, command.VatRate) is { } pricingError) return pricingError;
 
         var listPrice = decimal.Round(command.ListPrice, 4, MidpointRounding.ToEven);
@@ -265,7 +289,12 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     // first controlled n11 write is made before the automatic flows are on.
     public async Task<ServiceResult<Guid>> EnqueuePriceInventorySyncAsync(Guid tenantId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string? stockCode = null)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" && x.Status == "ACTIVE" || (x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM" || x.PlatformCode == "HEPSIBURADA") && (x.Status == "ACTIVE" || x.Status == "VERIFIED")), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
+                && (x.PlatformCode == "TRENDYOL" && x.Status == "ACTIVE"
+                    || (x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM" || x.PlatformCode == "HEPSIBURADA")
+                    && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
+                cancellationToken);
         // Hepsiburada is accepted only for the SIT certification upload of a STAGE connection; any other
         // Hepsiburada connection (PRODUCTION) gets the same refusal as before.
         if (connection is not null && connection.PlatformCode == "HEPSIBURADA" && !HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) connection = null;
@@ -283,8 +312,15 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                     .Select(x => (Guid?)x.VariantId)
                     .SingleOrDefaultAsync(cancellationToken);
             if (variantId is null && connection.PlatformCode == "PTTAVM") return ServiceResult<Guid>.Fail("PTTAVM_BARCODE_NOT_LINKED", $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce PttAVM ürün eşleştirmesini çalıştırın.", 422);
-            if (variantId is null) return ServiceResult<Guid>.Fail(connection.PlatformCode == "PAZARAMA" ? "PAZARAMA_BARCODE_NOT_LINKED" : "N11_STOCK_CODE_NOT_LINKED", connection.PlatformCode == "PAZARAMA" ? $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce Pazarama ürün eşleştirmesini çalıştırın." : $"'{code}' stok kodu panelde bir varyanta bağlı değil. Önce N11 ürün eşleştirmesini çalıştırın.", 404);
-            if (connection.PlatformCode is not ("PAZARAMA" or "PTTAVM") && !await db.ConnectionSyncPolicies.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Stock && x.Enabled, cancellationToken))
+            if (variantId is null) return ServiceResult<Guid>
+                .Fail(connection.PlatformCode == "PAZARAMA" ? "PAZARAMA_BARCODE_NOT_LINKED" : "N11_STOCK_CODE_NOT_LINKED",
+                    connection.PlatformCode == "PAZARAMA"
+                    ? $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce Pazarama ürün eşleştirmesini çalıştırın."
+                    : $"'{code}' stok kodu panelde bir varyanta bağlı değil. Önce N11 ürün eşleştirmesini çalıştırın.", 404);
+            if (connection.PlatformCode is not ("PAZARAMA" or "PTTAVM")
+                && !await db.ConnectionSyncPolicies.AsNoTracking()
+                    .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                        && x.ResourceType == MarketplaceExternalWritePolicies.Stock && x.Enabled, cancellationToken))
                 return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Stok dış yazma akışı kapalı.", 422);
         }
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
@@ -312,7 +348,18 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var id = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, null, manual, Trigger: PriceStockSendTriggers.PanelSend));
         var writeDelay = pricePolicy is null || manual ? 0 : Math.Clamp(pricePolicy.IntervalSeconds, 0, 86_400);
-        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}", Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync), TriggerType = "user", MaxAttempts = 10, CreatedAt = now }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
+        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db,
+            new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId,
+                now.AddSeconds(writeDelay))
+            {
+                Id = id,
+                EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}",
+                Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync),
+                TriggerType = "user",
+                MaxAttempts = 10,
+                CreatedAt = now
+            },
+            JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
         if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(id);
     }
@@ -340,8 +387,12 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     // Idempotency-Key) makes a new upload, so a fresh inventoryUploadId can always be produced.
     private async Task<ServiceResult<Guid>> EnqueueHepsiburadaStagePriceInventoryAsync(Guid tenantId, PlatformConnection connection, string idempotencyKey, string correlationId, string? stockCode, CancellationToken cancellationToken)
     {
-        if (!IntegrationRuntimePolicy.IsOperationalStage(connection)) return ServiceResult<Guid>.Fail("STAGE_CONNECTION_NOT_READY", "Test fiyat-stok yüklemesi için bağlantı etkin olmalı ve son bağlantı testi hatasız bitmeli; önce bağlantıyı test edin.", 422);
-        if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>.Fail("HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada giriş bilgileri test hesabında doğrulanana kadar fiyat-stok gönderilemez.", 422);
+        if (!IntegrationRuntimePolicy.IsOperationalStage(connection)) return ServiceResult<Guid>
+            .Fail("STAGE_CONNECTION_NOT_READY",
+                "Test fiyat-stok yüklemesi için bağlantı etkin olmalı ve son bağlantı testi hatasız bitmeli; önce bağlantıyı test edin.", 422);
+        if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>
+            .Fail("HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada giriş bilgileri test hesabında doğrulanana kadar fiyat-stok gönderilemez.",
+                422);
         Guid? variantId = null;
         if (!string.IsNullOrWhiteSpace(stockCode))
         {
@@ -361,7 +412,17 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var id = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection.Id, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, null, Manual: true, Trigger: PriceStockSendTriggers.PanelSend));
         // Each click is its own upload (the key carries the Idempotency-Key): the same click again is that job, whatever its state.
-        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now) { Id = id, EffectIdempotencyKey = $"{dedup}:{Hash(key)}", Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync), TriggerType = "user", MaxAttempts = 10, CreatedAt = now }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
+        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db,
+            new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now)
+            {
+                Id = id,
+                EffectIdempotencyKey = $"{dedup}:{Hash(key)}",
+                Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync),
+                TriggerType = "user",
+                MaxAttempts = 10,
+                CreatedAt = now
+            },
+            JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
         if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(id);
@@ -375,8 +436,15 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         // A draft is never sent to a marketplace (ProductDraftPolicy).
         if (await EffectiveCatalog.Products(db).AnyAsync(x => x.TenantId == tenantId && x.Id == productId && x.Status == ProductStatus.Draft, cancellationToken))
             return ServiceResult<Guid>.Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage, 422);
-        if (await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM", cancellationToken)) return await EnqueuePttAvmProductPriceInventoryAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, price, stock, cancellationToken);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && ((x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11") && x.Status == "ACTIVE" || x.PlatformCode == "PAZARAMA" && (x.Status == "ACTIVE" || x.Status == "VERIFIED")), cancellationToken);
+        if (await db.PlatformConnections.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM",
+                cancellationToken)) return await EnqueuePttAvmProductPriceInventoryAsync(tenantId,
+            productId, connectionId, idempotencyKey, correlationId, price, stock, cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
+                && ((x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11") && x.Status == "ACTIVE"
+                    || x.PlatformCode == "PAZARAMA" && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
+                cancellationToken);
         if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için ACTIVE Trendyol, Hepsiburada veya N11 ya da aktif/doğrulanmış Pazarama bağlantısı gerekir.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         // A send the owner starts on a product is manual on every marketplace (PanelPriceStockSendPolicy): the general
@@ -391,8 +459,19 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines) + (price && stock ? "" : price ? ":price" : ":stock");
         var id = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
-        var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, null, productId, Manual: true, Trigger: PriceStockSendTriggers.PanelSend, HoldPrice: !price, HoldStock: !stock));
-        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now) { Id = id, EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}", Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync), TriggerType = "user", MaxAttempts = 10, CreatedAt = now }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
+        var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson,
+            draft.Lines, null, null, null, productId, Manual: true, Trigger: PriceStockSendTriggers.PanelSend, HoldPrice: !price, HoldStock: !stock));
+        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db,
+            new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now)
+            {
+                Id = id,
+                EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}",
+                Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync),
+                TriggerType = "user",
+                MaxAttempts = 10,
+                CreatedAt = now
+            },
+            JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
         if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(id);
@@ -431,8 +510,12 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
 
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
     private PageResult<T> Page<T>(List<T> rows, int limit, Func<T, Guid> id) { var hasMore = rows.Count > limit; var items = rows.Take(limit).ToList(); return new(items, hasMore ? cursors.Encode(id(items[^1])) : null, hasMore); }
-    private static InventoryItemView Map(InventoryItem value, string sku) => new(value.Id, value.VariantId, sku, value.LocationCode, value.OnHand, value.Reserved, value.Available, value.ProjectionVersion, value.ReconciledAt, value.Version, value.ObservedRemoteQuantity, value.ObservedRemoteAt);
-    private static ChannelOfferView Map(ChannelOffer value) => new(value.Id, value.ConnectionId, value.VariantId, value.ListPrice, value.SalePrice, value.Currency, value.VatRate, value.VatInclusion, value.RoundingMode, value.SafetyStock, value.Status, value.PriceVersion, value.Version, value.FollowsPanelPrice);
+    private static InventoryItemView Map(InventoryItem value, string sku) =>
+        new(value.Id, value.VariantId, sku, value.LocationCode, value.OnHand, value.Reserved, value.Available, value.ProjectionVersion,
+            value.ReconciledAt, value.Version, value.ObservedRemoteQuantity, value.ObservedRemoteAt);
+    private static ChannelOfferView Map(ChannelOffer value) =>
+        new(value.Id, value.ConnectionId, value.VariantId, value.ListPrice, value.SalePrice, value.Currency, value.VatRate, value.VatInclusion,
+            value.RoundingMode, value.SafetyStock, value.Status, value.PriceVersion, value.Version, value.FollowsPanelPrice);
     private static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
     private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     private static ServiceResult<T> Conflict<T>(string code, string message) => ServiceResult<T>.Fail(code, message, 409);

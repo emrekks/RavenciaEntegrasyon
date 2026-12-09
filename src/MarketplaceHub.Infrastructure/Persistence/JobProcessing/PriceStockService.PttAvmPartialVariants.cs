@@ -20,7 +20,8 @@ internal sealed partial class PriceStockService
     // SUBMIT: the checks of the request's partial products. Checks kept by an earlier attempt of the same job are reused: a
     // resent request must be judged against what PTT AVM held before the first one. Rebuild: the only products the request
     // may still carry partially (the others go whole), null when the request stays as built.
-    private async Task<(PriceInventoryJobPayload Payload, IReadOnlyList<string>? Rebuild)> PreparePttAvmPartialChecksAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
+    private async Task<(PriceInventoryJobPayload Payload, IReadOnlyList<string>? Rebuild)> PreparePttAvmPartialChecksAsync(Guid tenantId,
+        Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
     {
         if (payload.PttAvmPartial is not { Count: > 0 } partial) return (payload with { PttAvmChecks = null }, null);
         var (unsafeMarked, state) = await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken);
@@ -65,7 +66,8 @@ internal sealed partial class PriceStockService
 
     // POLL, before anything is recorded: the checked products read again. Null reads: nothing to check. A read that failed is
     // tried again later (the job waits without using an attempt) up to VerifyReadsMax times, then the result is unknown.
-    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads, JobExecutionResult? Wait)> ReadPttAvmAfterAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads, JobExecutionResult? Wait)> ReadPttAvmAfterAsync(Guid tenantId,
+        Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
     {
         if (payload.PttAvmChecks is not { Count: > 0 } checks) return (null, null);
         var reads = await ReadPttAvmProductsAsync(tenantId, connectionId, checks.Select(check => check.ProductCode).ToList(), correlationId, job.EffectIdempotencyKey, $"after:{payload.PttAvmVerifyReads}", cancellationToken);
@@ -78,12 +80,17 @@ internal sealed partial class PriceStockService
         job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
         await db.SaveChangesAsync(cancellationToken);
         var delay = PttAvmPartialVariantPolicy.VerifyDelay(failures);
-        return (null, JobExecutionResult.Deferred(PttAvmPartialVariantPolicy.VerifyPendingCode, $"PttAVM gönderimi aldı; ürünün gönderim sonrası durumu okunamadı, {delay.TotalMinutes:0} dakika sonra yeniden okunacak (deneme {failures}/{PttAvmPartialVariantPolicy.VerifyReadsMax}).", delay));
+        return (null,
+            JobExecutionResult.Deferred(PttAvmPartialVariantPolicy.VerifyPendingCode,
+                $"PttAVM gönderimi aldı; ürünün gönderim sonrası durumu okunamadı, {delay.TotalMinutes:0} dakika sonra yeniden okunacak (deneme {failures}/{PttAvmPartialVariantPolicy.VerifyReadsMax}).",
+                delay));
     }
 
     // POLL, after the lines were recorded: each checked product whose lines were applied is judged. Null: nothing to add to
     // the job's own result.
-    private async Task<JobExecutionResult?> SettlePttAvmPartialAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, IReadOnlySet<Guid> succeeded, IReadOnlyDictionary<string, PttAvmProductStockResult>? afterReads, string correlationId, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult?> SettlePttAvmPartialAsync(Guid tenantId, Guid connectionId, IntegrationJob job,
+        PriceInventoryJobPayload payload, IReadOnlySet<Guid> succeeded, IReadOnlyDictionary<string, PttAvmProductStockResult>? afterReads,
+        string correlationId, CancellationToken cancellationToken)
     {
         if (payload.PttAvmPartial is not { Count: > 0 } partial || payload.PttAvmChecks is not { Count: > 0 } checks) return null;
         try
@@ -114,7 +121,9 @@ internal sealed partial class PriceStockService
                 await RaisePttAvmPartialUnsafeNoticeAsync(tenantId, connectionId, codes, cancellationToken);
                 await RecordIssue(tenantId, $"pttavm-partial-unsafe:{connectionId:N}", PttAvmPartialVariantPolicy.UnsafeCode, Short($"{reason} {UnsafeTail}", 1000), cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
+                var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId,
+                    applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger
+                    ?? PriceStockSendTriggers.Reconcile, cancellationToken);
                 return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {UnsafeTail}{fallback}", payload.ExternalOperationId);
             }
             var pausedNow = false; var paused = false; var inconclusivePausedNow = false;
@@ -166,7 +175,8 @@ internal sealed partial class PriceStockService
                 // Review of 2 Dec 2026: nothing for the owner to decide, so no review job; one bell notice says it.
                 var state = (await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken)).State;
                 if (state.PausedAt is { } pausedAt) await RaisePttAvmPartialPausedNoticeAsync(tenantId, connectionId, pausedAt, cancellationToken);
-                return JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{notes} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackNote}");
+                return JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode,
+                    $"{notes} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackNote}");
             }
             return paused
                 ? JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{notes} Kısmi gönderim {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün daha beklemede.{fallbackNote}")
@@ -226,7 +236,9 @@ internal sealed partial class PriceStockService
 
     // The bell's notice for a pause after inconclusive results, once per pause (its key names the connection and its end).
     private Task RaisePttAvmPartialInconclusivePausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedUntil, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-inconclusive:{connectionId:N}:{pausedUntil.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Duraklatıldı", InconclusivePausedNoticeMessage, cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId,
+            $"pttavm-partial-inconclusive:{connectionId:N}:{pausedUntil.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning,
+            "PttAVM Kısmi Gönderim Duraklatıldı", InconclusivePausedNoticeMessage, cancellationToken);
 
     internal const string PausedNoticeMessage = "PttAVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
 
@@ -235,7 +247,8 @@ internal sealed partial class PriceStockService
 
     // The bell's notice for a pause, once per pause (its key names the connection and the pause's start).
     private Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}",
+            PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
 
     // The bell's notice that partial sends were found unsafe: once per connection, as the mark itself is for good.
     private Task RaisePttAvmPartialUnsafeNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
@@ -256,11 +269,15 @@ internal sealed partial class PriceStockService
     }
 
     // The products read on PTT AVM by code; null when the read failed as a whole (or the port cannot read).
-    private async Task<IReadOnlyDictionary<string, PttAvmProductStockResult>?> ReadPttAvmProductsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken) =>
+    private async Task<IReadOnlyDictionary<string,
+        PttAvmProductStockResult>?> ReadPttAvmProductsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes,
+            string correlationId, string idempotency, string step, CancellationToken cancellationToken) =>
         (await ReadPttAvmProductsDetailedAsync(tenantId, connectionId, productCodes, correlationId, idempotency, step, cancellationToken)).Reads;
 
     // The same, with the code the whole read failed with (null when it did not fail, or the port cannot read).
-    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads, string? ErrorCode)> ReadPttAvmProductsDetailedAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads,
+        string? ErrorCode)> ReadPttAvmProductsDetailedAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes,
+        string correlationId, string idempotency, string step, CancellationToken cancellationToken)
     {
         if (inventoryPrice is not IPttAvmProductStockPort reader || productCodes.Count == 0) return (null, null);
         TrackRequest();

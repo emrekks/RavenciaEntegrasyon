@@ -21,7 +21,9 @@ internal sealed partial class ReturnDecisionService(SalesContext sales, ReturnQu
 
     // The return view and the facts the decision checks, read from ReturnQueryService.
     private Task<ServiceResult<ReturnDetailView>> ReturnAsync(Guid tenantId, Guid id, CancellationToken cancellationToken) => returnsView.ReturnAsync(tenantId, id, cancellationToken);
-    private Task<IReadOnlyList<ReturnIssueReason>?> CachedIssueReasonsAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) => returnsView.CachedIssueReasonsAsync(tenantId, connectionId, correlationId, cancellationToken);
+    private Task<IReadOnlyList<ReturnIssueReason>?> CachedIssueReasonsAsync(Guid tenantId, Guid connectionId, string correlationId,
+        CancellationToken cancellationToken) =>
+        returnsView.CachedIssueReasonsAsync(tenantId, connectionId, correlationId, cancellationToken);
     private Task<bool> Supported(Guid tenantId, Guid connectionId, string code, CancellationToken cancellationToken) => sales.Supported(tenantId, connectionId, code, cancellationToken);
     private static bool RejectEvidenceRequired(string? reasonCode, IReadOnlyList<ReturnIssueReason>? reasons, string? platformCode) => ReturnQueryService.RejectEvidenceRequired(reasonCode, reasons, platformCode);
     private static bool IsN11(string? platformCode) => ReturnQueryService.IsN11(platformCode);

@@ -65,7 +65,17 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
             }
         };
         db.PromotionOfferFiles.Add(file);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "PROMOTION_OFFER_UPLOADED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = $"{parsed.Kind} {safeName}: {parsed.Rows.Count} satır", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "PROMOTION_OFFER_UPLOADED",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = $"{parsed.Kind} {safeName}: {parsed.Rows.Count} satır",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<PromotionOfferUploadResult>.Ok(new(await SummaryAsync(file, cancellationToken), parsed.SkippedRows, parsed.Warnings));
     }
@@ -145,7 +155,17 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
         var files = await db.PromotionOfferFiles.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Kind == kind).ToListAsync(cancellationToken);
         if (files.Count == 0) return ServiceResult<bool>.Fail("RESOURCE_NOT_FOUND", "Bu promosyon için yüklenmiş dosya yok.", 404);
         db.PromotionOfferFiles.RemoveRange(files);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "PROMOTION_OFFER_DELETED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = $"{kind} {files[0].FileName}", CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "PROMOTION_OFFER_DELETED",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = $"{kind} {files[0].FileName}",
+            CorrelationId = correlationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<bool>.Ok(true);
     }

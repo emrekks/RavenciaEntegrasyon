@@ -88,7 +88,8 @@ public sealed class HepsiburadaAuthenticationHandler(
         if (payload is null || string.IsNullOrWhiteSpace(payload.ApiSecret) || string.IsNullOrWhiteSpace(username)) return false;
         if (string.Equals(payload.ApiKey, username, StringComparison.Ordinal)) return true;
 
-        credential.ProtectedPayload = BoundSecret.ProtectForConnection(protector, credential.TenantId, credential.ConnectionId, JsonSerializer.Serialize(payload with { ApiKey = username, IntegratorName = payload.IntegratorName ?? payload.ApiKey.Trim() }));
+        credential.ProtectedPayload = BoundSecret.ProtectForConnection(protector, credential.TenantId, credential.ConnectionId,
+            JsonSerializer.Serialize(payload with { ApiKey = username, IntegratorName = payload.IntegratorName ?? payload.ApiKey.Trim() }));
         credential.BumpVersion();
         try
         {

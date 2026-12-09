@@ -60,7 +60,9 @@ internal static class PriceStockSendLogRecorder
     {
         var key = PriceStockSendLogPolicy.RequestKey(externalRequestId); var legacy = PriceStockSendLogPolicy.LegacyRequestKey(externalRequestId);
         return new(key is null ? new List<PriceStockSendLog>() : await db.PriceStockSendLogs
-            .Where(x => x.TenantId == tenantId && x.JobId == jobId && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
+            .Where(x => x.TenantId == tenantId && x.JobId == jobId
+                && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown
+                    && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
             .ToListAsync(cancellationToken), now);
     }
 
@@ -72,7 +74,9 @@ internal static class PriceStockSendLogRecorder
         var settled = new PriceStockSendLog { PlatformCode = "", Barcode = "", Currency = "", Trigger = "", Result = PriceStockSendResults.Submitted };
         PriceStockSendLogPolicy.Settle(settled, result, errorCode, errorMessage, now);
         return db.PriceStockSendLogs
-            .Where(x => x.TenantId == tenantId && x.JobId == jobId && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
+            .Where(x => x.TenantId == tenantId && x.JobId == jobId
+                && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown
+                    && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
             .ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.Result, settled.Result)
                 .SetProperty(x => x.ErrorCode, settled.ErrorCode)

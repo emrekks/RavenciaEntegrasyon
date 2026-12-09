@@ -36,7 +36,18 @@ internal static class CancelledReturnClaimCleanup
         var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key)
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
         if (issue is null)
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = RetainedIssueCode, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = RetainedIssueCode,
+                Summary = summary,
+                Status = IssueStatus.Open,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1
+            });
         else if (issue.Status != IssueStatus.Open)
         {
             issue.Status = IssueStatus.Open;

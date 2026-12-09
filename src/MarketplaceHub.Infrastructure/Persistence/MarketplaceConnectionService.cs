@@ -11,7 +11,9 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cursors, IDataProtectionProvider dataProtection, TokenHasher tokenHasher, TimeProvider timeProvider, IConfiguration configuration, IInstantNotificationService? instantNotifications = null) : IMarketplaceConnectionService
+public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cursors, IDataProtectionProvider dataProtection,
+    TokenHasher tokenHasher, TimeProvider timeProvider, IConfiguration configuration, IInstantNotificationService? instantNotifications = null)
+    : IMarketplaceConnectionService
 {
     internal const int InitialDataSyncPriority = -1;
     private static readonly string[] TrendyolCapabilityCodes =
@@ -70,13 +72,22 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         MarketplaceCapabilities.ReferenceRead, MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite,
         MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite
     ];
-    private static readonly HashSet<string> ResourceTypes = new(StringComparer.Ordinal) { "ORDERS", "ORDER_RECOVERY", "ORDER_LIFECYCLE", "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_MEDIUM", "ORDER_RECONCILE_DAILY", "ORDER_INVOICE_RECONCILIATION", "RETURNS", "RETURN_LIFECYCLE", "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_MEDIUM", "RETURN_RECONCILE_DAILY", "STOCK_RECONCILE_SHORT", "STOCK_RECONCILE_MEDIUM", "STOCK_RECONCILE_DAILY", "REFERENCE_DATA", "QUESTIONS", "FINANCE", MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return, MarketplaceExternalWritePolicies.Manual, ListingVerificationPolicy.ResourceType };
+    private static readonly HashSet<string> ResourceTypes = new(StringComparer.Ordinal) { "ORDERS", "ORDER_RECOVERY", "ORDER_LIFECYCLE",
+        "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_MEDIUM", "ORDER_RECONCILE_DAILY", "ORDER_INVOICE_RECONCILIATION", "RETURNS", "RETURN_LIFECYCLE",
+        "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_MEDIUM", "RETURN_RECONCILE_DAILY", "STOCK_RECONCILE_SHORT", "STOCK_RECONCILE_MEDIUM",
+        "STOCK_RECONCILE_DAILY", "REFERENCE_DATA", "QUESTIONS", "FINANCE", MarketplaceExternalWritePolicies.Price,
+        MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return,
+        MarketplaceExternalWritePolicies.Manual, ListingVerificationPolicy.ResourceType };
     private readonly IDataProtector _credentialProtector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
     private readonly IDataProtector _webhookProtector = dataProtection.CreateProtector("MarketplaceHub.WebhookVerifier.v1");
 
     public async Task<PageResult<ConnectionView>> ListAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
     {
-        var afterId = Decode(after); var query = db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"));
+        var afterId = Decode(after);
+        var query = db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Status != "DELETED"
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                    || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"));
         if (afterId != Guid.Empty) query = query.Where(x => x.Id.CompareTo(afterId) > 0);
         var rows = await query.OrderBy(x => x.Id).Take(limit + 1).ToListAsync(cancellationToken);
         var credentialIds = await ActiveCredentialConnectionIds(tenantId, rows.Select(x => x.Id), cancellationToken);
@@ -123,7 +134,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (platform == "PAZARAMA" && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Pazarama bağlantısı API sürümü V1 ile pinlenmelidir.");
         if (platform == "PTTAVM" && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "PttAVM bağlantısı API sürümü V1 ile pinlenmelidir.");
         if (platform == "TRENDYOL_EFATURAM" && !string.Equals(apiVersion, "1.0.0", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "E-Faturam bağlantısı doğrulanmış doküman sürümü 1.0.0 ile pinlenmelidir.");
-        if (string.IsNullOrWhiteSpace(command.DisplayName) || string.IsNullOrWhiteSpace(command.ExternalStoreId) || platform == "TRENDYOL" && string.IsNullOrWhiteSpace(command.UserAgentIdentity)) return Invalid<ConnectionView>("connection", "Ad ve mağaza kapsamı; Trendyol için ayrıca User-Agent kimliği zorunludur.");
+        if (string.IsNullOrWhiteSpace(command.DisplayName) || string.IsNullOrWhiteSpace(command.ExternalStoreId) || platform == "TRENDYOL"
+            && string.IsNullOrWhiteSpace(command.UserAgentIdentity)) return Invalid<ConnectionView>("connection",
+            "Ad ve mağaza kapsamı; Trendyol için ayrıca User-Agent kimliği zorunludur.");
         // Owner decision: a format other than "SatıcıID - FirmaAdı" is only a warning. An identity that cannot be sent
         // as a header at all (Turkish letters, control characters) is refused, since every request would fail.
         if (platform == "TRENDYOL" && !TrendyolUserAgentPolicy.IsHeaderSafe(command.UserAgentIdentity!.Trim())) return Invalid<ConnectionView>("userAgentIdentity", UnsendableUserAgentMessage);
@@ -153,7 +166,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var pttAvmPassword = platform == "PTTAVM" ? PttAvmPasswordValue(command.PttAvmPassword) : null;
         if (platform == "PTTAVM" && pttAvmUsername is null) return Invalid<ConnectionView>("pttAvmUsername", PttAvmInvalidCharacters("API Kullanıcı Adı"));
         if (platform == "PTTAVM" && pttAvmPassword is null) return Invalid<ConnectionView>("pttAvmPassword", PttAvmInvalidCharacters("API Şifresi"));
-        if (await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Status != "DELETED" && x.PlatformCode == platform && x.Environment == environment && x.ExternalStoreId == externalStoreId, cancellationToken)) return ServiceResult<ConnectionView>.Fail("CONNECTION_ALREADY_EXISTS", "Bu platform kapsamı ve environment için bağlantı zaten var.", 409);
+        if (await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Status != "DELETED" && x.PlatformCode == platform
+            && x.Environment == environment && x.ExternalStoreId == externalStoreId, cancellationToken)) return ServiceResult<ConnectionView>
+            .Fail("CONNECTION_ALREADY_EXISTS", "Bu platform kapsamı ve environment için bağlantı zaten var.", 409);
 
         var now = timeProvider.GetUtcNow(); var connection = new PlatformConnection
         {
@@ -166,7 +181,13 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             ExternalStoreId = externalStoreId!,
             ApiVersion = platform == "TRENDYOL" ? "V2" : platform == "SHOPIFY" ? "2026-10" : platform == "HEPSIBURADA" ? "V1.0" : platform is "N11" or "PAZARAMA" or "PTTAVM" ? "V1" : "1.0.0",
             Status = "DRAFT",
-            SettingsJson = platform == "TRENDYOL" ? JsonSerializer.Serialize(new ConnectionSettings(command.UserAgentIdentity!.Trim(), false, true)) : platform == "SHOPIFY" ? JsonSerializer.Serialize(new ShopifyConnectionSettings(false, true)) : platform == "HEPSIBURADA" ? JsonSerializer.Serialize(new HepsiburadaConnectionSettings(false, true)) : platform == "N11" ? JsonSerializer.Serialize(new N11ConnectionSettings(false)) : platform == "PAZARAMA" ? JsonSerializer.Serialize(new PazaramaConnectionSettings(false)) : platform == "PTTAVM" ? JsonSerializer.Serialize(new PttAvmConnectionSettings(false)) : JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(false)),
+            SettingsJson = platform == "TRENDYOL" ? JsonSerializer.Serialize(new ConnectionSettings(command.UserAgentIdentity!.Trim(), false, true))
+                : platform == "SHOPIFY" ? JsonSerializer.Serialize(new ShopifyConnectionSettings(false, true)) : platform == "HEPSIBURADA"
+                ? JsonSerializer.Serialize(new HepsiburadaConnectionSettings(false, true)) : platform == "N11"
+                ? JsonSerializer.Serialize(new N11ConnectionSettings(false)) : platform == "PAZARAMA"
+                ? JsonSerializer.Serialize(new PazaramaConnectionSettings(false)) : platform == "PTTAVM"
+                ? JsonSerializer.Serialize(new PttAvmConnectionSettings(false))
+                : JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(false)),
             Version = 1
         };
         db.PlatformConnections.Add(connection);
@@ -181,7 +202,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             ApiVersion = connection.ApiVersion,
             Environment = environment,
             StoreScope = connection.ExternalStoreId,
-            EvidenceNote = platform == "SHOPIFY" ? "Shopify canlı bağlantı doğrulaması bekleniyor." : platform == "N11" ? "N11 canlı mağaza doğrulaması bekleniyor." : platform == "PAZARAMA" ? "Pazarama canlı mağaza doğrulaması bekleniyor." : platform == "PTTAVM" ? "PttAVM canlı mağaza doğrulaması bekleniyor." : "Stage/SIT kanıtı bekleniyor.",
+            EvidenceNote = platform == "SHOPIFY" ? "Shopify canlı bağlantı doğrulaması bekleniyor." : platform == "N11"
+                ? "N11 canlı mağaza doğrulaması bekleniyor." : platform == "PAZARAMA" ? "Pazarama canlı mağaza doğrulaması bekleniyor."
+                : platform == "PTTAVM" ? "PttAVM canlı mağaza doğrulaması bekleniyor." : "Stage/SIT kanıtı bekleniyor.",
             Version = 1
         }));
         if (platform == "SHOPIFY")
@@ -272,7 +295,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<ConnectionView>> UpdateAsync(Guid tenantId, Guid id, long expectedVersion, UpdateConnectionCommand command, CancellationToken cancellationToken, bool elevated = true)
     {
-        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
+        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+            cancellationToken);
         if (connection is null) return NotFound<ConnectionView>();
         if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<ConnectionView>();
         if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
@@ -318,7 +344,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var n11Settings = connection.PlatformCode == "N11" ? ReadN11Settings(connection) : null;
         var pazaramaSettings = connection.PlatformCode == "PAZARAMA" ? ReadPazaramaSettings(connection) : null;
         var pttAvmSettings = connection.PlatformCode == "PTTAVM" ? ReadPttAvmSettings(connection) : null;
-        var currentExternalWrites = currentSettings?.ExternalWritesEnabled ?? hepsiburadaSettings?.ExternalWritesEnabled ?? shopifySettings?.ExternalWritesEnabled ?? efaturamSettings?.ExternalWritesEnabled ?? n11Settings?.ExternalWritesEnabled ?? pazaramaSettings?.ExternalWritesEnabled ?? pttAvmSettings?.ExternalWritesEnabled ?? false;
+        var currentExternalWrites = currentSettings?.ExternalWritesEnabled ?? hepsiburadaSettings?.ExternalWritesEnabled
+            ?? shopifySettings?.ExternalWritesEnabled ?? efaturamSettings?.ExternalWritesEnabled ?? n11Settings?.ExternalWritesEnabled
+            ?? pazaramaSettings?.ExternalWritesEnabled ?? pttAvmSettings?.ExternalWritesEnabled ?? false;
         if (!elevated && ConnectionSettingsChangePolicy.TouchesProtectedSettings(command, currentExternalWrites, invoiceCreationEnabled))
             return ServiceResult<ConnectionView>.Fail("PERMISSION_DENIED", "Dış yazma ve fatura oluşturma ayarlarını yalnız sahip veya yönetici değiştirebilir.", 403);
         var requestedUserAgent = string.IsNullOrWhiteSpace(command.UserAgentIdentity) ? null : command.UserAgentIdentity.Trim();
@@ -333,7 +361,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         {
             if (!await HasCredential(tenantId, id, cancellationToken))
                 return ServiceResult<ConnectionView>.Fail("CREDENTIAL_REQUIRED", "Dış yazmayı açmadan önce aktif pazar yeri kimlik bilgisi kaydedilmelidir.", 422);
-            var connectionTest = await db.PlatformCapabilities.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == MarketplaceCapabilities.ConnectionTest && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
+            var connectionTest = await db.PlatformCapabilities.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == MarketplaceCapabilities.ConnectionTest
+                    && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
             if (connection.LastSuccessAt is null || connectionTest?.SupportLevel != CapabilitySupportLevel.Supported)
                 return ServiceResult<ConnectionView>.Fail("CONNECTION_TEST_REQUIRED", "Dış yazmayı açmadan önce başarılı bağlantı testi ve destek kanıtı gerekir.", 422);
         }
@@ -348,7 +378,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         {
             if (!await HasCredential(tenantId, id, cancellationToken))
                 return ServiceResult<ConnectionView>.Fail("CREDENTIAL_REQUIRED", "Shopify dış yazmasını açmadan önce aktif mağaza tokenı kaydedilmelidir.", 422);
-            var connectionTest = await db.PlatformCapabilities.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == MarketplaceCapabilities.ConnectionTest && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
+            var connectionTest = await db.PlatformCapabilities.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == MarketplaceCapabilities.ConnectionTest
+                    && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
             if (connection.LastSuccessAt is null || connectionTest?.SupportLevel != CapabilitySupportLevel.Supported)
                 return ServiceResult<ConnectionView>.Fail("CONNECTION_TEST_REQUIRED", "Shopify dış yazmasını açmadan önce başarılı bağlantı testi gerekir.", 422);
             if (!await HasVerifiedWriteEvidenceAsync(connection, cancellationToken,
@@ -357,7 +389,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                     MarketplaceCapabilities.ProductWrite,
                     MarketplaceCapabilities.PublicationRead,
                     MarketplaceCapabilities.PublicationWrite))
-                return ServiceResult<ConnectionView>.Fail("SHOPIFY_WRITE_SCOPES_REQUIRED", "Shopify ürün yayınlama ve fiyat-stok dış yazması için tokenında write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.", 422);
+                return ServiceResult<ConnectionView>
+                    .Fail("SHOPIFY_WRITE_SCOPES_REQUIRED",
+                        "Shopify ürün yayınlama ve fiyat-stok dış yazması için tokenında write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.",
+                        422);
         }
         var userAgentChanged = currentSettings is not null && requestedUserAgent is not null && !string.Equals(currentSettings.UserAgentIdentity, requestedUserAgent, StringComparison.Ordinal);
         connection.DisplayName = command.DisplayName.Trim();
@@ -423,14 +458,23 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<ConnectionView>> RotateCredentialAsync(Guid tenantId, Guid id, long expectedVersion, CredentialCommand command, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken); if (connection is null) return NotFound<ConnectionView>(); if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<ConnectionView>(); if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
+        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+            cancellationToken);
+        if (connection is null) return NotFound<ConnectionView>();
+        if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<ConnectionView>();
+        if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
         if (connection.PlatformCode == "TRENDYOL" && (string.IsNullOrWhiteSpace(command.ApiKey) || string.IsNullOrWhiteSpace(command.ApiSecret))) return Invalid<ConnectionView>("credential", "Trendyol API kimliği ve gizli anahtarı zorunludur.");
         var hepsiburadaIntegratorUsername = command.HepsiburadaIntegratorUsername ?? command.ApiKey;
         var hepsiburadaServiceKey = command.HepsiburadaServiceKey ?? command.ApiSecret;
         if (connection.PlatformCode == "HEPSIBURADA" && string.IsNullOrWhiteSpace(hepsiburadaIntegratorUsername)) return Invalid<ConnectionView>("hepsiburadaIntegratorUsername", "Hepsiburada entegratör kullanıcı adı zorunludur.");
         if (connection.PlatformCode == "HEPSIBURADA" && string.IsNullOrWhiteSpace(hepsiburadaServiceKey)) return Invalid<ConnectionView>("hepsiburadaServiceKey", "Hepsiburada servis anahtarı zorunludur.");
         if (connection.PlatformCode == "SHOPIFY" && string.IsNullOrWhiteSpace(command.ShopifyAccessToken)) return Invalid<ConnectionView>("shopifyAccessToken", "Shopify uygulama tokenı zorunludur.");
-        if (connection.PlatformCode == "N11" && (string.IsNullOrWhiteSpace(command.ApiKey) || string.IsNullOrWhiteSpace(command.ApiSecret))) return Invalid<ConnectionView>("credential", "N11 API anahtarı (App Key) ve şifresi (App Secret) zorunludur.");
+        if (connection.PlatformCode == "N11"
+            && (string.IsNullOrWhiteSpace(command.ApiKey)
+                || string.IsNullOrWhiteSpace(command.ApiSecret))) return Invalid<ConnectionView>("credential",
+            "N11 API anahtarı (App Key) ve şifresi (App Secret) zorunludur.");
         var n11RotatedKey = connection.PlatformCode == "N11" ? N11CredentialFormat.Normalize(command.ApiKey) : null;
         var n11RotatedSecret = connection.PlatformCode == "N11" ? N11CredentialFormat.Normalize(command.ApiSecret) : null;
         if (connection.PlatformCode == "N11" && n11RotatedKey is null) return Invalid<ConnectionView>("apiKey", N11InvalidCharacters("App Key"));
@@ -443,7 +487,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // PTT AVM: the API user name comes as PttAvmUsername (or ApiKey), the API password as PttAvmPassword (or ApiSecret).
         var pttAvmRotatedUsernameInput = command.PttAvmUsername ?? command.ApiKey;
         var pttAvmRotatedPasswordInput = command.PttAvmPassword ?? command.ApiSecret;
-        if (connection.PlatformCode == "PTTAVM" && (string.IsNullOrWhiteSpace(pttAvmRotatedUsernameInput) || string.IsNullOrWhiteSpace(pttAvmRotatedPasswordInput))) return Invalid<ConnectionView>("credential", "PttAVM API Kullanıcı Adı ve API Şifresi zorunludur.");
+        if (connection.PlatformCode == "PTTAVM"
+            && (string.IsNullOrWhiteSpace(pttAvmRotatedUsernameInput)
+                || string.IsNullOrWhiteSpace(pttAvmRotatedPasswordInput))) return Invalid<ConnectionView>("credential",
+            "PttAVM API Kullanıcı Adı ve API Şifresi zorunludur.");
         var pttAvmRotatedUsername = connection.PlatformCode == "PTTAVM" ? N11CredentialFormat.Normalize(pttAvmRotatedUsernameInput) : null;
         var pttAvmRotatedPassword = connection.PlatformCode == "PTTAVM" ? PttAvmPasswordValue(pttAvmRotatedPasswordInput) : null;
         if (connection.PlatformCode == "PTTAVM" && pttAvmRotatedUsername is null) return Invalid<ConnectionView>("pttAvmUsername", PttAvmInvalidCharacters("API Kullanıcı Adı"));
@@ -477,8 +524,20 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             "PTTAVM" => Mask(pttAvmRotatedUsername!),
             _ => MaskEmail(efaturamCredential!.Email!)
         };
-        var credentialType = connection.PlatformCode is "TRENDYOL" or "HEPSIBURADA" ? "BASIC" : connection.PlatformCode == "SHOPIFY" ? "SHOPIFY_ACCESS_TOKEN" : connection.PlatformCode == "N11" ? "APP_KEY_SECRET" : connection.PlatformCode == "PAZARAMA" ? "CLIENT_CREDENTIALS" : connection.PlatformCode == "PTTAVM" ? "USERNAME_PASSWORD" : "EMAIL_PASSWORD";
-        db.PlatformCredentials.Add(new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, CredentialType = credentialType, ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, id, payload), MaskedHint = hint, CreatedAt = now, Version = 1 });
+        var credentialType = connection.PlatformCode is "TRENDYOL" or "HEPSIBURADA" ? "BASIC" : connection.PlatformCode == "SHOPIFY"
+            ? "SHOPIFY_ACCESS_TOKEN" : connection.PlatformCode == "N11" ? "APP_KEY_SECRET" : connection.PlatformCode == "PAZARAMA"
+            ? "CLIENT_CREDENTIALS" : connection.PlatformCode == "PTTAVM" ? "USERNAME_PASSWORD" : "EMAIL_PASSWORD";
+        db.PlatformCredentials.Add(new PlatformCredential
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = id,
+            CredentialType = credentialType,
+            ProtectedPayload = BoundSecret.ProtectForConnection(_credentialProtector, tenantId, id, payload),
+            MaskedHint = hint,
+            CreatedAt = now,
+            Version = 1
+        });
         if (connection.PlatformCode == "TRENDYOL_EFATURAM")
             connection.SettingsJson = JsonSerializer.Serialize(new TrendyolEFaturamConnectionSettings(ReadEfaturamSettings(connection).ExternalWritesEnabled));
         else if (connection.PlatformCode == "SHOPIFY")
@@ -487,7 +546,13 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
         // A connection the owner switched off (or whose data is hidden) stays so: new keys never switch a store on.
         connection.LastTestedAt = null; connection.LastSuccessAt = null; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status is not ("DISABLED" or "HIDDEN")) connection.Status = "DRAFT"; connection.BumpVersion();
-        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken)) { capability.SupportLevel = CapabilitySupportLevel.Unknown; capability.VerifiedAt = null; capability.EvidenceNote = "Credential rotasyonu sonrası yeniden doğrulama gerekiyor."; capability.BumpVersion(); }
+        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id)
+            .ToListAsync(cancellationToken))
+        {
+            capability.SupportLevel = CapabilitySupportLevel.Unknown;
+            capability.VerifiedAt = null; capability.EvidenceNote = "Credential rotasyonu sonrası yeniden doğrulama gerekiyor.";
+            capability.BumpVersion();
+        }
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(Map(connection, true));
     }
 
@@ -533,15 +598,26 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<ConnectionView>> SetActiveAsync(Guid tenantId, Guid id, long expectedVersion, bool active, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken); if (connection is null) return NotFound<ConnectionView>(); if (!ActiveIntegrationScope.Contains(connection.PlatformCode) && active) return Deferred<ConnectionView>(); if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
+        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+            cancellationToken);
+        if (connection is null) return NotFound<ConnectionView>();
+        if (!ActiveIntegrationScope.Contains(connection.PlatformCode) && active) return Deferred<ConnectionView>();
+        if (connection.Version != expectedVersion) return Precondition<ConnectionView>(connection.Version);
         var queueActivationBootstrap = false;
         if (active)
         {
             // Hidden data is shown again through the data visibility switch, never by activating directly.
             if (connection.Status == "HIDDEN") return ServiceResult<ConnectionView>.Fail("CONNECTION_HIDDEN", "Verileri gizlenmiş bağlantı doğrudan etkinleştirilemez; önce verilerini yeniden gösterin.", 409);
             var connectionTestCode = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode) ? MarketplaceCapabilities.ConnectionTest : InvoicingCapabilities.ConnectionTest;
-            var connectionTest = await db.PlatformCapabilities.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == connectionTestCode && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
-            if (connection.LastSuccessAt is null || connectionTest?.SupportLevel != CapabilitySupportLevel.Supported) return ServiceResult<ConnectionView>.Fail("CONNECTION_TEST_REQUIRED", "Bağlantıyı etkinleştirmeden önce bağlantı testinin başarılı olması gerekir; önce Bağlantıyı Test Et'e basın.", 422);
+            var connectionTest = await db.PlatformCapabilities.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.Code == connectionTestCode
+                    && x.Environment == connection.Environment && x.StoreScope == connection.ExternalStoreId, cancellationToken);
+            if (connection.LastSuccessAt is null
+                || connectionTest?.SupportLevel != CapabilitySupportLevel.Supported) return ServiceResult<ConnectionView>
+                .Fail("CONNECTION_TEST_REQUIRED",
+                    "Bağlantıyı etkinleştirmeden önce bağlantı testinin başarılı olması gerekir; önce Bağlantıyı Test Et'e basın.", 422);
             if (!ConnectionActivationPolicy.HasTestSinceDisabled(connection.LastSuccessAt, connection.DisabledAt))
                 return ServiceResult<ConnectionView>.Fail("CONNECTION_TEST_REQUIRED", "Pasife alınan bağlantıyı yeniden etkinleştirmeden önce yeni bir bağlantı testi gerekir.", 422);
             // Re-activation after data was hidden or purged must always rebuild the
@@ -597,7 +673,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<IReadOnlyList<CapabilityView>>> CapabilitiesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
+        var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+            cancellationToken);
         if (connection is null) return NotFound<IReadOnlyList<CapabilityView>>();
         await EnsureCapabilityRowsAsync(connection, cancellationToken);
         var capabilities = await db.PlatformCapabilities.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id).OrderBy(x => x.Code).ToListAsync(cancellationToken);
@@ -662,10 +741,17 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<IReadOnlyList<SyncPolicyView>>> SyncPoliciesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
+                    || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+                cancellationToken);
         if (connection is null) return NotFound<IReadOnlyList<SyncPolicyView>>();
         var externalWritesEnabled = WritesEnabled(connection.SettingsJson);
-        var policies = await db.ConnectionSyncPolicies.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.ResourceType != "PRODUCTS" && x.ResourceType != "PRODUCT_WRITE" && x.ResourceType != "PRICE_STOCK_WRITE").OrderBy(x => x.ResourceType).ToListAsync(cancellationToken);
+        var policies = await db.ConnectionSyncPolicies.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == id && x.ResourceType != "PRODUCTS" && x.ResourceType != "PRODUCT_WRITE"
+                && x.ResourceType != "PRICE_STOCK_WRITE")
+            .OrderBy(x => x.ResourceType).ToListAsync(cancellationToken);
         var cursors = await db.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var openJobStatuses = new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked };
@@ -718,7 +804,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             var cadence = CadenceView(x, connection.PlatformCode, connection.Environment, inputs, now);
             // Health keeps judging by the interval without the test-environment floor, as it did before.
             var intervalSeconds = cadence is null ? x.IntervalSeconds
-                : SyncCadencePolicy.EffectiveSeconds(connection.PlatformCode, x.ResourceType, null, x.IntervalSeconds, x.IdleBackoffEnabled, x.IdleIntervalSeconds, inputs.WebhookHealthy, inputs.LastQuestionAt, now, inputs.HasOpenReturns, inputs.LastNewReturnAt);
+                : SyncCadencePolicy.EffectiveSeconds(connection.PlatformCode, x.ResourceType, null, x.IntervalSeconds, x.IdleBackoffEnabled,
+                    x.IdleIntervalSeconds, inputs.WebhookHealthy, inputs.LastQuestionAt, now, inputs.HasOpenReturns, inputs.LastNewReturnAt);
             // Health allows for the longest interval a question or return read can stretch to, not this pass's step.
             if (x.IdleBackoffEnabled && x.ResourceType is "QUESTIONS" or "RETURNS")
                 intervalSeconds = Math.Max(intervalSeconds, SyncCadencePolicy.IdleSeconds(connection.PlatformCode, x.ResourceType, intervalSeconds, x.IdleIntervalSeconds));
@@ -752,12 +839,19 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             // The stock retry row shows what the scheduler runs: on while a retired row stands in for it (StockRetryEnabled).
             var enabled = x.ResourceType == ScheduledJobProducer.StockRetryPolicy ? ScheduledJobProducer.StockRetryEnabled(x.Enabled, x.UserDefined, retiredStockOn) : x.Enabled;
             var effectiveEnabled = enabled && (!requiresExternalWrites || externalWritesEnabled);
-            return new SyncPolicyView(x.Id, x.ResourceType, x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds, effectiveEnabled, x.Version, cursor?.LastSuccessAt, cursor?.LastModifiedWatermark, health, cursor?.LastAttemptAt, cursor?.ConsecutiveFailureCount ?? 0, cursor?.LastRequestCount ?? 0, cursor?.LastReceivedCount ?? 0, cursor?.LastChangedCount ?? 0, cursor?.LastInsertedCount ?? 0, cursor?.LastUpdatedCount ?? 0, cursor?.LastSkippedCount ?? 0, cursor?.LastFailedCount ?? 0, cursor?.LastRetryCount ?? 0, cursor?.LastRateLimitCount ?? 0, gap.Status, gap.Days, requiresExternalWrites, cursor?.LastDurationMs, connectionBacklog?.Count ?? 0, connectionBacklog?.OldestCreatedAt, manualReviewCount, deadJobCount24h, cursor?.LastCursorAdvancedAt, cursor?.CursorStagnantSince, cursorProgress, cadence);
+            return new SyncPolicyView(x.Id, x.ResourceType, x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds, effectiveEnabled, x.Version,
+                cursor?.LastSuccessAt, cursor?.LastModifiedWatermark, health, cursor?.LastAttemptAt, cursor?.ConsecutiveFailureCount ?? 0,
+                cursor?.LastRequestCount ?? 0, cursor?.LastReceivedCount ?? 0, cursor?.LastChangedCount ?? 0, cursor?.LastInsertedCount ?? 0,
+                cursor?.LastUpdatedCount ?? 0, cursor?.LastSkippedCount ?? 0, cursor?.LastFailedCount ?? 0, cursor?.LastRetryCount ?? 0,
+                cursor?.LastRateLimitCount ?? 0, gap.Status, gap.Days, requiresExternalWrites, cursor?.LastDurationMs, connectionBacklog?.Count ?? 0,
+                connectionBacklog?.OldestCreatedAt, manualReviewCount, deadJobCount24h, cursor?.LastCursorAdvancedAt, cursor?.CursorStagnantSince,
+                cursorProgress, cadence);
         }).ToList();
         return ServiceResult<IReadOnlyList<SyncPolicyView>>.Ok(rows);
     }
 
-    public async Task<ServiceResult<SyncPolicyView>> UpsertSyncPolicyAsync(Guid tenantId, Guid id, string resourceType, long? expectedVersion, UpdateSyncPolicyCommand command, CancellationToken cancellationToken, bool elevated = true, Guid? actorUserId = null)
+    public async Task<ServiceResult<SyncPolicyView>> UpsertSyncPolicyAsync(Guid tenantId, Guid id, string resourceType, long? expectedVersion,
+        UpdateSyncPolicyCommand command, CancellationToken cancellationToken, bool elevated = true, Guid? actorUserId = null)
     {
         var staged = await StageSyncPolicyAsync(tenantId, id, resourceType, expectedVersion, command, cancellationToken, elevated);
         if (staged.Error is { } error) return new(null, error);
@@ -791,7 +885,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             staged.Add(result.Value!);
         }
         var connection = staged[0].Connection;
-        await AutomaticPriceStockWrites.SaveWithBaselineAsync(db, tenantId, id, connection.PlatformCode, staged.Any(x => x.SwitchedOn && AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.Policy.ResourceType)), cancellationToken, actorUserId, timeProvider.GetUtcNow());
+        await AutomaticPriceStockWrites.SaveWithBaselineAsync(db, tenantId, id, connection.PlatformCode,
+            staged.Any(x => x.SwitchedOn && AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.Policy.ResourceType)), cancellationToken, actorUserId,
+            timeProvider.GetUtcNow());
         var views = new List<SyncPolicyView>(staged.Count);
         foreach (var value in staged) views.Add(await StagedViewAsync(value, cancellationToken));
         return ServiceResult<IReadOnlyList<SyncPolicyView>>.Ok(views);
@@ -816,11 +912,25 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // switch, so it is the owner's or an administrator's to change (YENİ-03), in either direction.
         if (!elevated && MarketplaceExternalWritePolicies.IsPermissionPolicy(normalized))
             return ServiceResult<StagedSyncPolicy>.Fail("PERMISSION_DENIED", "Dış yazma akışlarını yalnız sahip veya yönetici değiştirebilir.", 403);
-        if (normalized == "PRODUCTS") return ServiceResult<StagedSyncPolicy>.Fail("PRODUCT_SYNC_MANUAL_ONLY", "Ürün çekimi yalnızca panelden manuel başlatılabilir.", 422); if (!ResourceTypes.Contains(normalized)) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
+        if (normalized == "PRODUCTS") return ServiceResult<StagedSyncPolicy>
+            .Fail("PRODUCT_SYNC_MANUAL_ONLY", "Ürün çekimi yalnızca panelden manuel başlatılabilir.", 422);
+        if (!ResourceTypes.Contains(normalized)) return Invalid<StagedSyncPolicy>("resourceType",
+            "Bu bağlantı için desteklenen sync resource türü değil.");
         var minimumInterval = MarketplaceExternalWritePolicies.IsPermissionPolicy(normalized) ? 0 : 30;
         var maximumInterval = MarketplaceExternalWritePolicies.IsPermissionPolicy(normalized) ? 86_400 : ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds;
-        if (!command.ResetToDefault && (command.IntervalSeconds < minimumInterval || command.IntervalSeconds > maximumInterval || command.OverlapSeconds is < 0 or > 1_209_599 || command.JitterSeconds is < 0 or > 3_600)) return Invalid<StagedSyncPolicy>("interval", MarketplaceExternalWritePolicies.IsPermissionPolicy(normalized) ? "Dış yazma sıklığı anında veya 30 saniye-24 saat arasında olmalıdır." : "Sync aralığı 30 saniye-72 saat, overlap 0-14 gün ve jitter 0-1 saat arasında olmalıdır.");
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken); if (connection is null) return NotFound<StagedSyncPolicy>(); if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<StagedSyncPolicy>();
+        if (!command.ResetToDefault
+            && (command.IntervalSeconds < minimumInterval || command.IntervalSeconds > maximumInterval
+                || command.OverlapSeconds is < 0 or > 1_209_599
+                || command.JitterSeconds is < 0 or > 3_600)) return Invalid<StagedSyncPolicy>("interval",
+            MarketplaceExternalWritePolicies.IsPermissionPolicy(normalized) ? "Dış yazma sıklığı anında veya 30 saniye-24 saat arasında olmalıdır."
+            : "Sync aralığı 30 saniye-72 saat, overlap 0-14 gün ve jitter 0-1 saat arasında olmalıdır.");
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
+                    || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+                cancellationToken);
+        if (connection is null) return NotFound<StagedSyncPolicy>();
+        if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<StagedSyncPolicy>();
         if (normalized == MarketplaceExternalWritePolicies.Manual && connection.PlatformCode != "PTTAVM") return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
@@ -853,8 +963,25 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             if (idle < command.IntervalSeconds || idle > bounds.MaximumSeconds)
                 return Invalid<StagedSyncPolicy>("idleIntervalSeconds", $"Seyrek sıklık, akışın sıklığı ({CadenceText(command.IntervalSeconds)}) ile {CadenceText(bounds.MaximumSeconds)} arasında olmalıdır.");
         }
-        if (policy is null) { if (expectedVersion is not null) return NotFound<StagedSyncPolicy>(); policy = new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ResourceType = normalized, Version = 1 }; db.ConnectionSyncPolicies.Add(policy); }
-        else { if (expectedVersion is null) return ServiceResult<StagedSyncPolicy>.Fail("PRECONDITION_REQUIRED", "Senkronizasyon ayarının sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428); if (policy.Version != expectedVersion) return Precondition<StagedSyncPolicy>(policy.Version); policy.BumpVersion(); }
+        if (policy is null)
+        {
+            if (expectedVersion is not null) return NotFound<StagedSyncPolicy>();
+            policy = new ConnectionSyncPolicy
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = id,
+                ResourceType = normalized,
+                Version = 1
+            };
+            db.ConnectionSyncPolicies.Add(policy);
+        }
+        else
+        {
+            if (expectedVersion is null) return ServiceResult<StagedSyncPolicy>
+            .Fail("PRECONDITION_REQUIRED", "Senkronizasyon ayarının sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428);
+            if (policy.Version != expectedVersion) return Precondition<StagedSyncPolicy>(policy.Version); policy.BumpVersion();
+        }
         // Only a save that changes the cadence makes the policy the user's own (the scheduler then never upgrades it
         // to a newer default); a reset puts the default back and lets later defaults reach it again.
         var saved = command.ResetToDefault && defaults is { } reset ? reset : (command.IntervalSeconds, command.OverlapSeconds, command.JitterSeconds);
@@ -903,7 +1030,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (SyncCadencePolicy.For(platformCode, policy.ResourceType) is not { } bounds) return null;
         var baseSeconds = Math.Clamp(policy.IntervalSeconds, 30, ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds);
         var idleKind = SyncCadencePolicy.IdleKind(platformCode, policy.ResourceType);
-        var effective = SyncCadencePolicy.EffectiveSeconds(platformCode, policy.ResourceType, environment, baseSeconds, policy.IdleBackoffEnabled, policy.IdleIntervalSeconds, inputs.WebhookHealthy, inputs.LastQuestionAt, now, inputs.HasOpenReturns, inputs.LastNewReturnAt);
+        var effective = SyncCadencePolicy.EffectiveSeconds(platformCode, policy.ResourceType, environment, baseSeconds, policy.IdleBackoffEnabled,
+            policy.IdleIntervalSeconds, inputs.WebhookHealthy, inputs.LastQuestionAt, now, inputs.HasOpenReturns, inputs.LastNewReturnAt);
         var withoutIdle = SyncCadencePolicy.EffectiveSeconds(platformCode, policy.ResourceType, environment, baseSeconds, false, null, false, null, now);
         var withoutStage = SyncCadencePolicy.EffectiveSeconds(platformCode, policy.ResourceType, null, baseSeconds, false, null, false, null, now);
         // A scan the scheduler does not queue at all right now says why instead of an interval.
@@ -933,12 +1061,30 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
     public async Task<ServiceResult<CreatedWebhookSubscription>> CreateWebhookAsync(Guid tenantId, Guid id, CreateWebhookSubscriptionCommand command, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA"), cancellationToken); if (connection is null) return NotFound<CreatedWebhookSubscription>(); if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<CreatedWebhookSubscription>(); var type = command.AuthenticationType.Trim().ToUpperInvariant();
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA"), cancellationToken);
+        if (connection is null) return NotFound<CreatedWebhookSubscription>();
+        if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<CreatedWebhookSubscription>();
+        var type = command.AuthenticationType.Trim().ToUpperInvariant();
         WebhookVerifierPayload payload;
         if (type == "API_KEY" && !string.IsNullOrWhiteSpace(command.ApiKey)) payload = new(null, null, command.ApiKey, null);
         else if (type == "BASIC_AUTHENTICATION" && !string.IsNullOrWhiteSpace(command.Username) && !string.IsNullOrWhiteSpace(command.Password)) payload = new(command.Username, command.Password, null, null);
-        else return Invalid<CreatedWebhookSubscription>("authenticationType", connection.PlatformCode == "SHOPIFY" ? "Shopify için API_KEY alanına webhook signing secret zorunludur." : "API_KEY için apiKey; BASIC_AUTHENTICATION için username ve password zorunludur.");
-        var routeToken = TokenHasher.NewToken(); var subscription = new WebhookSubscription { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, RouteTokenHash = tokenHasher.Hash(routeToken), AuthenticationType = type, ProtectedVerifierSecret = BoundSecret.ProtectForConnection(_webhookProtector, tenantId, id, JsonSerializer.Serialize(payload)), Status = "ACTIVE", Version = 1 };
+        else return Invalid<CreatedWebhookSubscription>("authenticationType", connection.PlatformCode == "SHOPIFY"
+            ? "Shopify için API_KEY alanına webhook signing secret zorunludur."
+            : "API_KEY için apiKey; BASIC_AUTHENTICATION için username ve password zorunludur.");
+        var routeToken = TokenHasher.NewToken();
+        var subscription = new WebhookSubscription
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = id,
+            RouteTokenHash = tokenHasher.Hash(routeToken),
+            AuthenticationType = type,
+            ProtectedVerifierSecret = BoundSecret.ProtectForConnection(_webhookProtector, tenantId, id, JsonSerializer.Serialize(payload)),
+            Status = "ACTIVE",
+            Version = 1
+        };
         db.WebhookSubscriptions.Add(subscription); await db.SaveChangesAsync(cancellationToken); return ServiceResult<CreatedWebhookSubscription>.Ok(new(Map(subscription), connection.PublicId, routeToken));
     }
 
@@ -960,7 +1106,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         return ServiceResult<WebhookSubscriptionView>.Ok(Map(subscription));
     }
 
-    private Task<PlatformConnection?> Find(Guid tenantId, Guid id, CancellationToken cancellationToken) => db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
+    private Task<PlatformConnection?> Find(Guid tenantId, Guid id, CancellationToken cancellationToken) =>
+        db.PlatformConnections.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED"
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "TRENDYOL_EFATURAM" || x.PlatformCode == "SHOPIFY"
+                    || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+                cancellationToken);
     private async Task EnsureCapabilityRowsAsync(PlatformConnection connection, CancellationToken cancellationToken)
     {
         var expected = CapabilityCodesFor(connection.PlatformCode);
@@ -1165,9 +1316,19 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             && Uri.TryCreate(resolvedBaseAddress, UriKind.Absolute, out var address)
             && address.Scheme == Uri.UriSchemeHttps;
     }
-    private async Task<HashSet<Guid>> ActiveCredentialConnectionIds(Guid tenantId, IEnumerable<Guid> connectionIds, CancellationToken cancellationToken) => (await db.PlatformCredentials.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.RevokedAt == null).Select(x => x.ConnectionId).ToListAsync(cancellationToken)).ToHashSet();
+    private async Task<HashSet<Guid>> ActiveCredentialConnectionIds(Guid tenantId, IEnumerable<Guid> connectionIds,
+        CancellationToken cancellationToken) =>
+        (await db.PlatformCredentials.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.RevokedAt == null).Select(x => x.ConnectionId)
+            .ToListAsync(cancellationToken))
+            .ToHashSet();
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
-    private PageResult<TView> Page<TEntity, TView>(List<TEntity> rows, int limit, Func<TEntity, TView> map) where TEntity : class { var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(map).ToList(); var next = hasMore ? cursors.Encode((Guid)typeof(TEntity).GetProperty("Id")!.GetValue(rows[limit - 1])!) : null; return new(items, next, hasMore); }
+    private PageResult<TView> Page<TEntity, TView>(List<TEntity> rows, int limit, Func<TEntity, TView> map) where TEntity
+        : class
+    {
+        var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(map).ToList(); var next = hasMore
+            ? cursors.Encode((Guid)typeof(TEntity).GetProperty("Id")!.GetValue(rows[limit - 1])!) : null; return new(items, next, hasMore);
+    }
     private ConnectionView Map(PlatformConnection x, bool hasCredential)
     {
         var externalWritesEnabled = configuration.GetValue<bool>("FeatureFlags:ExternalWrites") && (x.PlatformCode == "TRENDYOL"
@@ -1185,13 +1346,33 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                         : x.PlatformCode == "TRENDYOL_EFATURAM" && ReadEfaturamSettings(x).ExternalWritesEnabled);
         var invoiceCreationEnabled = MarketplaceInvoiceCreationPolicy.IsEnabled(x.PlatformCode, x.SettingsJson);
         var n11Settings = x.PlatformCode == "N11" ? ReadN11Settings(x) : null;
-        return new(x.Id, x.PublicId, x.PlatformCode, x.Environment, x.DisplayName, x.ExternalStoreId, x.Status, x.ApiVersion, x.LastTestedAt, x.LastSuccessAt, x.LastErrorCode, hasCredential, externalWritesEnabled, x.Version, invoiceCreationEnabled, n11Settings?.N11ShipmentTemplate, n11Settings?.N11PreparingDay, x.DisabledAt);
+        return new(x.Id, x.PublicId, x.PlatformCode, x.Environment, x.DisplayName, x.ExternalStoreId, x.Status, x.ApiVersion, x.LastTestedAt,
+            x.LastSuccessAt, x.LastErrorCode, hasCredential, externalWritesEnabled, x.Version, invoiceCreationEnabled,
+            n11Settings?.N11ShipmentTemplate, n11Settings?.N11PreparingDay, x.DisabledAt);
     }
-    private static SyncPolicyView Map(ConnectionSyncPolicy x) => new(x.Id, x.ResourceType, x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds, x.Enabled, x.Version, RequiresExternalWrites: MarketplaceSyncPolicyRules.RequiresExternalWrites(x.ResourceType));
+    private static SyncPolicyView Map(ConnectionSyncPolicy x) =>
+        new(x.Id, x.ResourceType, x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds, x.Enabled, x.Version,
+            RequiresExternalWrites: MarketplaceSyncPolicyRules.RequiresExternalWrites(x.ResourceType));
     private static WebhookSubscriptionView Map(WebhookSubscription x) => new(x.Id, x.AuthenticationType, x.Status, x.ExternalSubscriptionId, x.VerifiedAt, x.LastReceivedAt, x.Version);
     private static ConnectionSettings ReadSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<ConnectionSettings>(value.SettingsJson) ?? new("", false); } catch (JsonException) { return new("", false); } }
-    private static ShopifyConnectionSettings ReadShopifySettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<ShopifyConnectionSettings>(value.SettingsJson) ?? new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); } catch (JsonException) { return new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); } }
-    private static HepsiburadaConnectionSettings ReadHepsiburadaSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<HepsiburadaConnectionSettings>(value.SettingsJson) ?? new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); } catch (JsonException) { return new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); } }
+    private static ShopifyConnectionSettings ReadShopifySettings(PlatformConnection value)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ShopifyConnectionSettings>(value.SettingsJson)
+        ?? new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson));
+        }
+        catch (JsonException) { return new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); }
+    }
+    private static HepsiburadaConnectionSettings ReadHepsiburadaSettings(PlatformConnection value)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HepsiburadaConnectionSettings>(value.SettingsJson)
+        ?? new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson));
+        }
+        catch (JsonException) { return new(false, MarketplaceInvoiceCreationPolicy.IsEnabled(value.PlatformCode, value.SettingsJson)); }
+    }
     private static N11ConnectionSettings ReadN11Settings(PlatformConnection value) { try { return JsonSerializer.Deserialize<N11ConnectionSettings>(value.SettingsJson) ?? new(false); } catch (JsonException) { return new(false); } }
     private static PazaramaConnectionSettings ReadPazaramaSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<PazaramaConnectionSettings>(value.SettingsJson) ?? new(false); } catch (JsonException) { return new(false); } }
     private static PttAvmConnectionSettings ReadPttAvmSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<PttAvmConnectionSettings>(value.SettingsJson) ?? new(false); } catch (JsonException) { return new(false); } }
@@ -1205,7 +1386,15 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         "PTTAVM" => PttAvmCapabilityCodes,
         _ => EfaturamCapabilityCodes
     };
-    private static TrendyolEFaturamConnectionSettings ReadEfaturamSettings(PlatformConnection value) { try { return JsonSerializer.Deserialize<TrendyolEFaturamConnectionSettings>(value.SettingsJson) ?? new(false); } catch (JsonException) { return new(false); } }
+    private static TrendyolEFaturamConnectionSettings ReadEfaturamSettings(PlatformConnection value)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<TrendyolEFaturamConnectionSettings>(value.SettingsJson)
+        ?? new(false);
+        }
+        catch (JsonException) { return new(false); }
+    }
     private bool WritesEnabled(string settingsJson)
     {
         if (!configuration.GetValue<bool>("FeatureFlags:ExternalWrites")) return false;
@@ -1213,8 +1402,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     }
     private static string Mask(string value) => value.Length <= 4 ? "****" : $"****{value[^4..]}";
     private static string N11InvalidCharacters(string field) => $"N11 {field} değerinde geçersiz karakter var. Değeri N11 satıcı panelindeki Hesabım → API Hesapları ekranından yeniden kopyalayın; yalnız harf, rakam ve işaretler kullanılabilir.";
-    private static string PazaramaInvalidCharacters(string field) => $"Pazarama {field} değerinde geçersiz karakter var. Değeri Pazarama satıcı panelindeki Hesabım → Entegrasyon Bilgileri ekranından yeniden kopyalayın; yalnız harf, rakam ve işaretler kullanılabilir.";
-    private static string PttAvmInvalidCharacters(string field) => $"PttAVM {field} değerinde geçersiz karakter var. Değeri PttAVM satıcı panelindeki Hesap Yönetimi › Entegrasyon Bilgileri ekranından yeniden kopyalayın; yalnız harf, rakam ve işaretler kullanılabilir.";
+    private static string PazaramaInvalidCharacters(string field) =>
+        $"Pazarama {field} değerinde geçersiz karakter var. Değeri Pazarama satıcı panelindeki Hesabım → Entegrasyon Bilgileri ekranından yeniden kopyalayın; yalnız harf, rakam ve işaretler kullanılabilir.";
+    private static string PttAvmInvalidCharacters(string field) =>
+        $"PttAVM {field} değerinde geçersiz karakter var. Değeri PttAVM satıcı panelindeki Hesap Yönetimi › Entegrasyon Bilgileri ekranından yeniden kopyalayın; yalnız harf, rakam ve işaretler kullanılabilir.";
     private const string PttAvmStoreIdMessage = Adapters.PttAvm.PttAvmErrorAdvice.StoreIdInvalid;
     private static string? PttAvmStoreId(string? value) => Adapters.PttAvm.PttAvmHttpClient.StoreId(value);
     // The API password is sent as typed (PasswordText): only invisible characters a copy may bring along and the
@@ -1240,7 +1431,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         && shop[^1] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
         && shop.All(value => value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-');
     private static string MaskEmail(string value) { var separator = value.IndexOf('@'); return separator <= 1 ? "***" : value[..1] + "***" + value[separator..]; }
-    private IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) => IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()));
+    private IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) =>
+        IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, dedup, correlationId, timeProvider.GetUtcNow()));
     internal const string UnsendableUserAgentMessage = "User-Agent kimliğinde Türkçe karakter (ç, ğ, ı, İ, ö, ş, ü) veya özel/kontrol karakteri kullanılamaz; bu kimlikle Trendyol’a hiçbir istek gönderilemez. Örn. “123456 - Ravencia”.";
 
     private static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });

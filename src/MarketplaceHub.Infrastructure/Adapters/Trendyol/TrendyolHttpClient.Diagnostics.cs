@@ -13,7 +13,9 @@ public sealed partial class TrendyolHttpClient : IOrderRawReadPort
 {
     internal const int MaxDiagnosticStreamPages = 10;
 
-    public async Task<AdapterResult<IReadOnlyList<RawOrderRead>>> ReadOrderRawAsync(AdapterContext context, string orderNumber, IReadOnlyList<string> packageIds, DateTimeOffset orderedAt, DateTimeOffset streamStart, DateTimeOffset streamEnd, CancellationToken cancellationToken)
+    public async Task<AdapterResult<IReadOnlyList<RawOrderRead>>> ReadOrderRawAsync(AdapterContext context, string orderNumber,
+        IReadOnlyList<string> packageIds, DateTimeOffset orderedAt, DateTimeOffset streamStart, DateTimeOffset streamEnd,
+        CancellationToken cancellationToken)
     {
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (authorized is null) return AdapterResult<IReadOnlyList<RawOrderRead>>.Failure(TrendyolErrorMapper.Configuration());

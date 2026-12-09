@@ -31,7 +31,9 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
         var refusals = await (from attempt in db.JobAttempts.AsNoTracking()
                               join job in db.IntegrationJobs.AsNoTracking() on attempt.JobId equals job.Id
                               where attempt.TenantId == tenantId && job.ConnectionId != null && ids.Contains(job.ConnectionId.Value) && attempt.StartedAt >= monthAgo && !attempt.Succeeded
-                                  && attempt.ErrorCode != null && (attempt.ErrorCode.EndsWith("_CREDENTIALS_REJECTED") || attempt.ErrorCode.EndsWith("_ACCESS_DENIED") || attempt.ErrorCode == "CREDENTIALS_REJECTED" || attempt.ErrorCode == "ACCESS_DENIED")
+                                  && attempt.ErrorCode != null
+                                      && (attempt.ErrorCode.EndsWith("_CREDENTIALS_REJECTED") || attempt.ErrorCode.EndsWith("_ACCESS_DENIED")
+                                          || attempt.ErrorCode == "CREDENTIALS_REJECTED" || attempt.ErrorCode == "ACCESS_DENIED")
                               select new { ConnectionId = job.ConnectionId!.Value, attempt.StartedAt, attempt.ErrorCode }).ToListAsync(cancellationToken);
         var successes = await (from attempt in db.JobAttempts.AsNoTracking()
                                join job in db.IntegrationJobs.AsNoTracking() on attempt.JobId equals job.Id
@@ -81,7 +83,9 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
                 var policy = policies.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == stream);
                 if (policy is null) return (Stream: stream, LastSuccessAt: (DateTimeOffset?)null, ExpectedSeconds: 0);
                 var cursor = cursors.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == MarketplaceSyncPolicyRules.CursorResourceType(stream));
-                var expected = SyncCadencePolicy.EffectiveSeconds(connection.PlatformCode, stream, connection.Environment, Math.Clamp(policy.IntervalSeconds, 30, ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds), policy.IdleBackoffEnabled, policy.IdleIntervalSeconds, healthy, null, now);
+                var expected = SyncCadencePolicy.EffectiveSeconds(connection.PlatformCode, stream, connection.Environment,
+                    Math.Clamp(policy.IntervalSeconds, 30, ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds), policy.IdleBackoffEnabled,
+                    policy.IdleIntervalSeconds, healthy, null, now);
                 return (Stream: stream, LastSuccessAt: cursor?.LastSuccessAt, ExpectedSeconds: expected);
             }).ToList();
             var lag = ApiHealthSignalPolicy.WorstLag(streams, now);
@@ -97,7 +101,8 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
 
             var ordersCursor = cursors.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == MarketplaceSyncPolicyRules.CursorResourceType("ORDERS"));
             var ordersStream = streams.First(x => x.Stream == "ORDERS");
-            var webhook = new ApiHealthWebhookSignal(subscriptions.ContainsKey(connection.Id), subscriptions.GetValueOrDefault(connection.Id), healthy, ordersCursor?.LastSuccessAt, ordersStream.ExpectedSeconds > 0 ? ordersStream.ExpectedSeconds : null);
+            var webhook = new ApiHealthWebhookSignal(subscriptions.ContainsKey(connection.Id), subscriptions.GetValueOrDefault(connection.Id),
+                healthy, ordersCursor?.LastSuccessAt, ordersStream.ExpectedSeconds > 0 ? ordersStream.ExpectedSeconds : null);
             return new ApiHealthConnectionSignals(connection.Id, connection.PlatformCode, connection.DisplayName, auth, lag, errorRate, rateLimit, queue, webhook);
         }).ToList();
         return new ApiHealthSignalsView(now, rows);

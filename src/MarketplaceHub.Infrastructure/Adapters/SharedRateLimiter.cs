@@ -84,7 +84,8 @@ public static class SharedRateLimits
     public static Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         WaitAsync(limiter, key, bucket, timeProvider, Jobs.QuotaPressure.Shared, cancellationToken, Jobs.QuotaLines.Shared);
 
-    internal static async Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, Jobs.QuotaPressure pressure, CancellationToken cancellationToken, Jobs.QuotaLines? lines = null)
+    internal static async Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket,
+        TimeProvider timeProvider, Jobs.QuotaPressure pressure, CancellationToken cancellationToken, Jobs.QuotaLines? lines = null)
     {
         if (lines is { Enabled: true })
         {

@@ -21,7 +21,9 @@ internal static class LabelInvoiceGate
 
     // The orders whose label must wait, each with its reason; an order missing here may be printed. packageIds names the
     // package a label is for (else the order's displayed package is judged).
-    public static async Task<IReadOnlyDictionary<Guid, string>> BlockReasonsAsync(AppDbContext db, IQueryable<ShipmentPackage> currentPackages, Guid tenantId, IReadOnlyCollection<Guid> orderIds, IReadOnlyDictionary<Guid, Guid>? packageIds, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyDictionary<Guid,
+        string>> BlockReasonsAsync(AppDbContext db, IQueryable<ShipmentPackage> currentPackages, Guid tenantId, IReadOnlyCollection<Guid> orderIds,
+            IReadOnlyDictionary<Guid, Guid>? packageIds, CancellationToken cancellationToken)
     {
         var ids = orderIds.Distinct().ToArray();
         var blocked = new Dictionary<Guid, string>();

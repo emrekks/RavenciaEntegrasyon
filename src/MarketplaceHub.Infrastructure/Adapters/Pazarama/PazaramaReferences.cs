@@ -34,7 +34,8 @@ public sealed partial class PazaramaHttpClient : IReferenceDataPort
         var categoryId = type == "ATTRIBUTE_VALUES" ? resource.ParentExternalId?.Split('/')[0] : resource.ParentExternalId;
         var attributeId = type == "ATTRIBUTE_VALUES" ? resource.ParentExternalId?.Split('/').ElementAtOrDefault(1) : null;
         if (type is "CATEGORY_ATTRIBUTES" or "ATTRIBUTE_VALUES" && (string.IsNullOrWhiteSpace(categoryId) || type == "ATTRIBUTE_VALUES" && string.IsNullOrWhiteSpace(attributeId)))
-            return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.Validation, "PAZARAMA_REFERENCE_SCOPE_INVALID", "Pazarama kategori özellikleri için kategori, değerler için kategori/özellik kapsamı gerekir.", HttpStatusCode.UnprocessableEntity);
+            return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.Validation, "PAZARAMA_REFERENCE_SCOPE_INVALID",
+                "Pazarama kategori özellikleri için kategori, değerler için kategori/özellik kapsamı gerekir.", HttpStatusCode.UnprocessableEntity);
 
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<AdapterPageResult<RemoteReferenceItem>>();

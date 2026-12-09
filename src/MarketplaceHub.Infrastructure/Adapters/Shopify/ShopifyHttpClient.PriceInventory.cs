@@ -65,7 +65,8 @@ public sealed partial class ShopifyHttpClient
                 var listPrice = DecimalOrNull(item, "listPrice");
                 // A stock change alone carries no prices: the variant's price is left as it is.
                 var priced = salePrice is not null || listPrice is not null;
-                if (string.IsNullOrWhiteSpace(barcode) || quantity is null || quantity < 0 || quantity != decimal.Truncate(quantity.Value) || quantity > int.MaxValue || priced && (salePrice is null || salePrice <= 0 || listPrice is null || listPrice < salePrice))
+                if (string.IsNullOrWhiteSpace(barcode) || quantity is null || quantity < 0 || quantity != decimal.Truncate(quantity.Value)
+                    || quantity > int.MaxValue || priced && (salePrice is null || salePrice <= 0 || listPrice is null || listPrice < salePrice))
                 {
                     results.Add(new(barcode ?? "", false, null, "SHOPIFY_PRICE_INVENTORY_LINE_INVALID", false, "REJECTED"));
                     continue;
@@ -129,7 +130,16 @@ public sealed partial class ShopifyHttpClient
                 string? priceRefusal = null;
                 if (priced)
                 {
-                    var priceMutation = await QueryAsync(shop, "mutation($productId:ID!,$variants:[ProductVariantsBulkInput!]!){productVariantsBulkUpdate(productId:$productId,variants:$variants){userErrors{field message}}}", new { productId, variants = new[] { new { id = variantId, price = salePrice!.Value.ToString("0.00##", CultureInfo.InvariantCulture), compareAtPrice = listPrice!.Value > salePrice.Value ? listPrice.Value.ToString("0.00##", CultureInfo.InvariantCulture) : null } } }, cancellationToken);
+                    var priceMutation = await QueryAsync(shop,
+                        "mutation($productId:ID!,$variants:[ProductVariantsBulkInput!]!){productVariantsBulkUpdate(productId:$productId,variants:$variants){userErrors{field message}}}",
+                        new
+                        {
+                            productId,
+                            variants = new[] { new { id = variantId, price = salePrice!.Value.ToString("0.00##", CultureInfo.InvariantCulture),
+                                compareAtPrice = listPrice!.Value > salePrice.Value
+                                ? listPrice.Value.ToString("0.00##", CultureInfo.InvariantCulture) : null } }
+                        },
+                        cancellationToken);
                     if (!priceMutation.IsSuccess) return Interrupted(index, priceMutation.Error!, priceMutation.RateLimit);
                     if (HasUserErrors(priceMutation.Value.GetProperty("productVariantsBulkUpdate"), out var priceError))
                         priceRefusal = priceError;
@@ -164,7 +174,8 @@ public sealed partial class ShopifyHttpClient
     // Whatever the error's class: a line Shopify applied stays applied, so a lasting error (Authentication, Validation)
     // no longer throws away the results of the lines written before it. notSent: the barcodes from the interrupted line
     // on, named NOT_SENT with the interrupting error's code; priceOnly: the interrupted line when its price was written.
-    internal static AdapterResult<RemoteOperationRef> InterruptedPriceInventory(IReadOnlyList<RemoteOperationLine> results, IReadOnlyList<string> notSent, RemoteOperationLine? priceOnly, AdapterError error, RateLimitMetadata? rateLimit, DateTimeOffset now)
+    internal static AdapterResult<RemoteOperationRef> InterruptedPriceInventory(IReadOnlyList<RemoteOperationLine> results,
+        IReadOnlyList<string> notSent, RemoteOperationLine? priceOnly, AdapterError error, RateLimitMetadata? rateLimit, DateTimeOffset now)
     {
         if (!results.Any(line => line.Succeeded) && priceOnly is null) return AdapterResult<RemoteOperationRef>.Failure(error, rateLimit);
         var lines = results.ToList();
@@ -188,11 +199,24 @@ public sealed partial class ShopifyHttpClient
     // effect key is applied once and a stock that moved in between is refused.
     internal const string InventorySetQuantitiesMutation = "mutation($input:InventorySetQuantitiesInput!,$idempotencyKey:String!){inventorySetQuantities(input:$input) @idempotent(key:$idempotencyKey){userErrors{field message}}}";
 
-    internal Task<AdapterResult<JsonElement>> SetAvailableQuantityAsync(ShopifyRequestContext shop, AdapterContext context, string barcode, string inventoryItemId, string locationId, int quantity, int compareQuantity, CancellationToken cancellationToken)
+    internal Task<AdapterResult<JsonElement>> SetAvailableQuantityAsync(ShopifyRequestContext shop, AdapterContext context, string barcode,
+        string inventoryItemId, string locationId, int quantity, int compareQuantity, CancellationToken cancellationToken)
     {
         var effect = string.IsNullOrWhiteSpace(context.IdempotencyKey) ? Guid.NewGuid().ToString("N") : context.IdempotencyKey;
         var key = IdempotencyKey(InventoryKeySource(effect, barcode, inventoryItemId, locationId, quantity));
-        return QueryAsync(shop, InventorySetQuantitiesMutation, new { input = new { name = "available", reason = "correction", referenceDocumentUri = $"marketplacehub://{context.TenantId:D}/{context.ConnectionId:D}/{barcode}", quantities = new[] { new { inventoryItemId, locationId, quantity, changeFromQuantity = compareQuantity } } }, idempotencyKey = key }, cancellationToken);
+        return QueryAsync(shop, InventorySetQuantitiesMutation,
+            new
+            {
+                input = new
+                {
+                    name = "available",
+                    reason = "correction",
+                    referenceDocumentUri = $"marketplacehub://{context.TenantId:D}/{context.ConnectionId:D}/{barcode}",
+                    quantities = new[] { new { inventoryItemId, locationId, quantity, changeFromQuantity = compareQuantity } }
+                },
+                idempotencyKey = key
+            },
+            cancellationToken);
     }
 
     // IND-006 (audit of 6 Dec 2026): the key names what the write sets (the item, the location and the quantity), not only the

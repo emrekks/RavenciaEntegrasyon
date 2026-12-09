@@ -66,7 +66,17 @@ public static class OrderQuarantineActions
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, OrderQuarantinePolicy.RereadRequested).SetProperty(x => x.RereadRequestedAt, now), cancellationToken);
             (outcome, message) = (OrderQuarantinePolicy.Queued, $"{entry.ExternalOrderId} numaralı siparişin okuması kuyruğa alındı; sonucu bu listede görünecek.");
         }
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = RereadAction, TargetType = "OrderQuarantine", TargetId = id.ToString("D"), Reason = $"{entry.PlatformCode} · {entry.ExternalOrderId}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = RereadAction,
+            TargetType = "OrderQuarantine",
+            TargetId = id.ToString("D"),
+            Reason = $"{entry.PlatformCode} · {entry.ExternalOrderId}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         await OrderQuarantine.ResolveStoredAsync(db, tenantId, entry.ConnectionId, cancellationToken);
         var row = await db.OrderQuarantine.AsNoTracking().Where(x => x.Id == entry.Id)
@@ -89,7 +99,17 @@ public static class OrderQuarantineActions
         {
             row.SeenAt = now;
             row.SeenByUserId = userId;
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = SeenAction, TargetType = "OrderQuarantine", TargetId = row.Id.ToString("D"), Reason = $"{row.PlatformCode} · {row.ExternalOrderId}", CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = SeenAction,
+                TargetType = "OrderQuarantine",
+                TargetId = row.Id.ToString("D"),
+                Reason = $"{row.PlatformCode} · {row.ExternalOrderId}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         }
         await db.SaveChangesAsync(cancellationToken);
         var keys = rows.Select(row => OrderQuarantinePolicy.NoticeKey(row.Id)).ToArray();

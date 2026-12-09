@@ -173,7 +173,8 @@ public static partial class ProductTransferFileParser
         var available = ProductTransferFields.All.Where(field => present[field]).ToList();
         if (sku < 0 && barcode < 0) throw new InvalidDataException("\"Stok Kodu\" ya da \"Barkod\" sütunu bulunamadı; Ravencia'dan indirilen ürün dosyasını kullanın.");
         // A barcode column is writable only beside a stock code column (a written barcode is matched by stock code).
-        if (available.Count == 0 || available is [ProductTransferFields.Barcode] && sku < 0) throw new InvalidDataException("Aktarılabilecek bir sütun (ürün adı, açıklama, marka, model kodu, fiyat, KDV, stok, maliyet, desi ya da mağaza fiyatı) bulunamadı; Ravencia'dan indirilen ürün dosyasını kullanın.");
+        if (available.Count == 0 || available is [ProductTransferFields.Barcode]
+            && sku < 0) throw new InvalidDataException("Aktarılabilecek bir sütun (ürün adı, açıklama, marka, model kodu, fiyat, KDV, stok, maliyet, desi ya da mağaza fiyatı) bulunamadı; Ravencia'dan indirilen ürün dosyasını kullanın.");
 
         var result = new List<ProductTransferFileRow>();
         foreach (var (rowNumber, cells, formulas) in rows)
@@ -404,7 +405,10 @@ public static class ProductTransferImportPlanner
     // different brands: the products and the message their rows get.
     private sealed record ProductConflicts(Dictionary<Guid, string> Title, Dictionary<Guid, string> Vat, Dictionary<Guid, string> Brand, Dictionary<Guid, string> ModelCode, Dictionary<Guid, string> Desi, Dictionary<Guid, string> Description);
 
-    public static ProductTransferImportPreview Plan(string fileName, IReadOnlyList<ProductTransferFileRow> rows, IReadOnlyList<ProductTransferCandidate> variants, IReadOnlyCollection<string>? fields = null, IReadOnlyList<ProductTransferStoreView>? stores = null, IReadOnlyList<string>? availableFields = null, IReadOnlyCollection<string>? switchedOffBrandKeys = null)
+    public static ProductTransferImportPreview Plan(string fileName, IReadOnlyList<ProductTransferFileRow> rows,
+        IReadOnlyList<ProductTransferCandidate> variants, IReadOnlyCollection<string>? fields = null,
+        IReadOnlyList<ProductTransferStoreView>? stores = null, IReadOnlyList<string>? availableFields = null,
+        IReadOnlyCollection<string>? switchedOffBrandKeys = null)
     {
         var switchedOff = (switchedOffBrandKeys ?? []).ToHashSet(StringComparer.Ordinal);
         var picked = (fields ?? [ProductTransferFields.Cost, ProductTransferFields.Desi]).ToHashSet(StringComparer.Ordinal);
@@ -431,7 +435,9 @@ public static class ProductTransferImportPlanner
         (string? Value, string? Error) Clean(string raw) => cleanedDescriptions.TryGetValue(raw, out var known) ? known : cleanedDescriptions[raw] = CleanDescription(raw);
 
         var bySku = variants.GroupBy(variant => CatalogKeyNormalizer.Key(variant.Sku)).Where(group => group.Key.Length > 0).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
-        var byBarcode = variants.Where(variant => !string.IsNullOrWhiteSpace(variant.Barcode)).GroupBy(variant => CatalogKeyNormalizer.Key(variant.Barcode)).Where(group => group.Key.Length > 0).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        var byBarcode = variants.Where(variant => !string.IsNullOrWhiteSpace(variant.Barcode))
+            .GroupBy(variant => CatalogKeyNormalizer.Key(variant.Barcode)).Where(group => group.Key.Length > 0)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
 
         var resolved = new List<(ProductTransferFileRow Row, ProductTransferCandidate? Variant, string Outcome, string? Message)>(masked.Count);
         var skipped = 0;
@@ -506,7 +512,14 @@ public static class ProductTransferImportPlanner
                 if (plan.Title.Change is not null || plan.Vat.Change is not null || plan.Brand.Change is not null || plan.Description.Change is not null)
                 {
                     var known = productChanges.GetValueOrDefault(variant.ProductId) ?? new ProductTransferProductChange(variant.ProductId, variant.ProductVersion, null, null);
-                    productChanges[variant.ProductId] = known with { Title = plan.Title.Value ?? known.Title, VatRate = plan.Vat.Value ?? known.VatRate, Brand = plan.Brand.Value ?? known.Brand, Description = plan.Description.Value ?? known.Description };
+                    productChanges[variant.ProductId] = known with
+                    {
+                        Title = plan.Title.Value ?? known.Title,
+                        VatRate = plan.Vat.Value
+                        ?? known.VatRate,
+                        Brand = plan.Brand.Value ?? known.Brand,
+                        Description = plan.Description.Value ?? known.Description
+                    };
                 }
             }
             foreach (var repeat in pending.Skip(1))
@@ -590,7 +603,11 @@ public static class ProductTransferImportPlanner
     // KATALOG-14 phase D5b review 6b: only the rows that CHANGE the field are compared (changes): a file exported and loaded
     // back with another column changed is no conflict though its rows carry the colours' differing values, and a row
     // changed alone gives its value to the model while the rows that keep the old value count as unchanged.
-    private static Dictionary<Guid, string> Disagreements(IEnumerable<(ProductTransferFileRow Row, ProductTransferCandidate Variant)> rows, Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), ProductTransferValue> value, Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), string> key, string label, Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), bool> changes)
+    private static Dictionary<Guid,
+        string> Disagreements(IEnumerable<(ProductTransferFileRow Row, ProductTransferCandidate Variant)> rows,
+            Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), ProductTransferValue> value,
+            Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), string> key, string label,
+            Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), bool> changes)
     {
         var result = new Dictionary<Guid, string>();
         foreach (var model in rows.Where(item => value(item).Kind == ProductTransferValueKind.Set && changes(item))
@@ -626,11 +643,17 @@ public static class ProductTransferImportPlanner
         new[] { row.Cost, row.Desi, row.Stock, row.Title, row.NewBarcode, row.ModelCode, row.PanelSale, row.PanelList, row.Vat, row.Brand, row.Description }.All(value => value.Kind == ProductTransferValueKind.Empty) && row.StorePrices.Count == 0;
 
     private static string Signature(ProductTransferFileRow row) =>
-        string.Join("|", new[] { row.Cost, row.Desi, row.Stock, row.Title, row.NewBarcode, row.ModelCode, row.PanelSale, row.PanelList, row.Vat, row.Brand, row.Description }.Select(Key).Concat(row.StorePrices.OrderBy(price => price.ConnectionId).Select(price => $"{price.ConnectionId:N}:{Key(price.Sale)}:{Key(price.List)}")));
+        string.Join("|",
+            new[] { row.Cost, row.Desi, row.Stock, row.Title, row.NewBarcode, row.ModelCode, row.PanelSale, row.PanelList, row.Vat, row.Brand,
+                row.Description }.Select(Key)
+                .Concat(row.StorePrices.OrderBy(price => price.ConnectionId)
+                    .Select(price => $"{price.ConnectionId:N}:{Key(price.Sale)}:{Key(price.List)}")));
 
     private static string Key(ProductTransferValue value) => $"{value.Kind}:{value.Amount?.ToString("0.##", CultureInfo.InvariantCulture)}:{value.Text}";
 
-    private static RowPlan PlanRow(ProductTransferFileRow row, ProductTransferCandidate variant, IReadOnlyDictionary<Guid, string> storeNames, Dictionary<string, ProductTransferCandidate[]> byBarcode, Dictionary<string, string> barcodeClaims, ProductConflicts conflicts, HashSet<string> switchedOffBrands, Func<string, (string? Value, string? Error)> clean)
+    private static RowPlan PlanRow(ProductTransferFileRow row, ProductTransferCandidate variant, IReadOnlyDictionary<Guid, string> storeNames,
+        Dictionary<string, ProductTransferCandidate[]> byBarcode, Dictionary<string, string> barcodeClaims, ProductConflicts conflicts,
+        HashSet<string> switchedOffBrands, Func<string, (string? Value, string? Error)> clean)
     {
         var cost = PlanField(row.Cost, variant.CostPrice);
         var desi = PlanField(row.Desi, variant.Desi);
