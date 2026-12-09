@@ -12,7 +12,8 @@ namespace MarketplaceHub.Application.Tests;
 // a literal or a constant. The few texts built from something else that the review read and found safe (table names from
 // information_schema, column names from the EF model, the fixed rule texts of a class) are listed in Reviewed with the
 // reason; a new one fails here until it is made constant (or parameterised), or reviewed and listed. The ExecuteSql /
-// SqlQuery / FromSql / *Interpolated calls are not scanned: their holes become parameters.
+// SqlQuery / FromSql / *Interpolated calls are not scanned: their holes become parameters; a FormattableStringFactory.Create
+// format given to them is (its text goes as written).
 public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     // file (from the repository root, forward slashes) | the SQL argument as written, whitespace collapsed -> why it is safe.
@@ -34,6 +35,9 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             "table and column from the class's fixed FileReferences list, the table quoted by Quote; the tenant is @tenant",
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|sql"] =
             "table names from information_schema or the class's FileReferences list, each quoted by Quote; tenant, job and ids are parameters",
+        // P6 review (9 Dec 2026), when FormattableStringFactory.Create joined the scan.
+        ["src/MarketplaceHub.Infrastructure/Persistence/OrderMicroExportRules.cs|StateSql"] =
+            "static readonly text of MicroExportRule's fixed patterns and field/storefront lists (Letters, Field, Strings, Quoted over literals) and enum numbers; tenant {0} and state {1} are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(sql)"] =
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(countSql)"] =
@@ -91,6 +95,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
     [InlineData("""var command = new NpgsqlBatchCommand(flag ? "SELECT 1" : text);""")]
     [InlineData("""string text = "SELECT 1"; text += user; db.Database.ExecuteSqlRaw(text);""")]
     [InlineData("""db.Database.ExecuteSqlRaw(Build(name));""")]
+    [InlineData("""db.Database.SqlQuery<int>(FormattableStringFactory.Create($"SELECT {column} FROM t WHERE x = {{0}}", input));""")]
+    [InlineData("""var sql = "SELECT 1 FROM " + table; db.Database.SqlQuery<int>(System.Runtime.CompilerServices.FormattableStringFactory.Create(sql, input));""")]
     public void A_seeded_violation_is_found(string source)
     {
         var scan = new RawSqlScan(new Dictionary<string, string> { ["src/Seeded.cs"] = $"class Seeded {{ void M() {{ {source} }} }}" });
@@ -106,6 +112,7 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
     [InlineData("""var sql = flag ? "SELECT 1" : "SELECT 2"; sql += " LIMIT 1"; db.Database.ExecuteSqlRaw(sql);""")]
     [InlineData("""command.CommandText = @"SELECT pg_try_advisory_lock(@key)";""")]
     [InlineData("""db.Database.ExecuteSqlRaw($"SELECT {nameof(Seeded)}, {42}");""")]
+    [InlineData("""db.Database.SqlQuery<int>(FormattableStringFactory.Create("SELECT 1 FROM t WHERE x = {0}", input));""")]
     public void A_text_of_constants_is_accepted(string source)
     {
         var scan = new RawSqlScan(new Dictionary<string, string> { ["src/Seeded.cs"] = $"class Seeded {{ void M() {{ {source} }} }}" });
@@ -169,8 +176,10 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
         [GeneratedRegex(@"\bstatic\s+readonly\s+(?:string|Lazy<string>)\s+([A-Za-z_]\w*)\s*=")]
         private static partial Regex ReadonlyDeclaration();
 
-        // ExecuteSqlRaw(Async), SqlQueryRaw<T>, FromSqlRaw, new NpgsqlCommand / NpgsqlBatchCommand: the first argument.
-        [GeneratedRegex(@"\b(?:ExecuteSqlRaw(?:Async)?|FromSqlRaw|SqlQueryRaw\s*<[^>()]*>|new\s+(?:Npgsql\.)?Npgsql(?:Batch)?Command)\s*\(")]
+        // ExecuteSqlRaw(Async), SqlQueryRaw<T>, FromSqlRaw, new NpgsqlCommand / NpgsqlBatchCommand and the format of
+        // FormattableStringFactory.Create (its text goes to SqlQuery / ExecuteSql as written, only its {N} become
+        // parameters): the first argument.
+        [GeneratedRegex(@"\b(?:ExecuteSqlRaw(?:Async)?|FromSqlRaw|SqlQueryRaw\s*<[^>()]*>|FormattableStringFactory\s*\.\s*Create|new\s+(?:Npgsql\.)?Npgsql(?:Batch)?Command)\s*\(")]
         private static partial Regex RawCall();
 
         [GeneratedRegex(@"\.CommandText\s*=(?!=)")]

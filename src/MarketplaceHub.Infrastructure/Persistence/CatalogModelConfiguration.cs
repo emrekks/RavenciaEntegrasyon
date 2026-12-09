@@ -405,6 +405,13 @@ internal static class CatalogModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.RunId, x.Outcome, x.Field });
             entity.HasOne<MarketplaceComparisonRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
+        builder.Entity<MarketplaceComparisonSamePage>(entity =>
+        {
+            entity.ToTable("marketplace_comparison_same_pages", "catalog"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Entries).HasColumnType("text");
+            entity.HasIndex(x => new { x.TenantId, x.RunId });
+            entity.HasOne<MarketplaceComparisonRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<ChannelPriceHistory>(entity =>
         {
             entity.ToTable("channel_price_history", "inventory"); entity.HasKey(x => x.Id); entity.Property(x => x.ListPrice).HasPrecision(19, 4); entity.Property(x => x.SalePrice).HasPrecision(19, 4); entity.Property(x => x.Currency).HasColumnType("char(3)"); entity.HasIndex(x => new { x.TenantId, x.OfferId, x.PriceVersion }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.EffectiveAt, x.Id }).IsDescending(false, true, true); entity.HasOne<ChannelOffer>().WithMany().HasForeignKey(x => new { x.TenantId, x.OfferId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

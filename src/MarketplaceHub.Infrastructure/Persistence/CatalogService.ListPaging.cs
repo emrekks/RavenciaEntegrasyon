@@ -7,12 +7,13 @@ using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// KATALOG-10: the product list (newest first, no stock / platform-state filter, no price or stock sort) pages its models in
-// SQL by the stored model link: a model is COALESCE(products.FamilyId, products.Id), its row the newest card (CreatedAt,
-// Id), and only the page's cards, variants and stock are read. The in-memory grouping (ProductFamilyKey: brand + the
-// first variant's model-code key, else the card alone) stays the rule: the SQL path runs only while the tenant's links
-// give exactly that grouping (FamilyIdMatchesModelCodeRuleAsync), so a link that is missing, late or ambiguous (KENE01's
-// two brands, a card whose link failed) sends the request down today's in-memory path instead of showing other rows.
+// KATALOG-10: the product list pages its models in SQL by the stored model link: a model is COALESCE(products.FamilyId,
+// products.Id), its row the newest card (CreatedAt, Id), and only the page's cards, variants and stock are read. The
+// in-memory grouping (ProductFamilyKey: brand + the first variant's model-code key, else the card alone) stays the rule:
+// the stored link is used only while the tenant's links give exactly that grouping (FamilyIdMatchesModelCodeRuleAsync).
+// P6 (PRF-015): a link that is late or ambiguous (KENE01's two brands, a card whose link failed) or a code SQL cannot key
+// no longer sends the request down the in-memory path: the cards then carry the rule's model, worked out in the database
+// (WithRuleModelsAsync), and the same SQL list runs over them.
 public sealed partial class CatalogService
 {
     // True when grouping the tenant's cards by COALESCE(FamilyId, Id) gives the same groups as the model-code rule: every
@@ -56,13 +57,77 @@ public sealed partial class CatalogService
         if (countCache.Get(key) is bool cached) return cached;
         var generation = CatalogListGenerations.Of(tenantId);
         var matches = await FamilyIdMatchesModelCodeRuleAsync(tenantId, cancellationToken);
-        // PRF-015: the product list then groups the whole filtered catalog in memory. Said once per check (at most every
-        // 15 s per tenant), so the logs show whether the fallback runs on live at all.
-        if (!matches) logger?.LogWarning("Product list falls back to in-memory model grouping for tenant {TenantId}: a card's stored model link does not follow the model-code rule.", tenantId);
+        // PRF-015: the product list then works out the rule's model of every card in the database (WithRuleModelsAsync), a
+        // slower query. Said once per check (at most every 15 s per tenant), so the logs show whether it runs on live.
+        if (!matches) logger?.LogWarning("Product list groups by the model-code rule in the database for tenant {TenantId}: a card's stored model link does not follow the rule, or a model code cannot be keyed in SQL.", tenantId);
         // A save during the check moved the generation: the answer is not kept.
         if (generation == CatalogListGenerations.Of(tenantId))
             countCache.Set(key, matches, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = FamilyRuleCacheLifetime, Size = 1 });
         return matches;
+    }
+
+    // P6 (PRF-015): the cards with the model-code rule's model in FamilyId instead of their stored link, so every query the
+    // list composes over COALESCE(FamilyId, Id) groups them as ProductFamilyKey does: the first variant (SortOrder, Id) whose
+    // code is not blank gives the key, under the card's brand; a card without one, or whose code keys to nothing, is a model
+    // of its own (FamilyId null). A code of ASCII and Turkish letters only is keyed in SQL (ProductModelLinks.SqlKey, the
+    // same key as CatalogKeyNormalizer.Key); any other code (accents, other scripts, a no-break space) is keyed here by the
+    // rule itself and passed in, with null for a code that is blank to .NET. A model's id is the md5 of its brand and key:
+    // only which cards share it matters, it is never shown.
+    private async Task<IQueryable<CatalogCard>> WithRuleModelsAsync(Guid tenantId, IQueryable<CatalogCard> query, CancellationToken cancellationToken)
+    {
+        var code = "v.\"ModelCode\"";
+        var codesSql = $"""SELECT DISTINCT v."ModelCode" AS "Value" FROM catalog.product_variants v WHERE v."TenantId" = @tenant AND v."ModelCode" IS NOT NULL AND NOT {ProductModelLinks.SqlKeySafe(code)}""";
+        var otherCodes = await db.Database.SqlQueryRaw<string>(codesSql, new NpgsqlParameter("tenant", tenantId)).ToArrayAsync(cancellationToken);
+        var otherKeys = otherCodes.Select(value => string.IsNullOrWhiteSpace(value) ? null : CatalogKeyNormalizer.Key(value)).ToArray();
+        var sql = $$"""
+            SELECT p."Id" AS "ProductId",
+                CASE WHEN f.key IS NULL OR f.key = '' THEN NULL
+                     ELSE md5('k:' || coalesce(p."BrandId"::text, '-') || ':' || f.key)::uuid END AS "ModelId"
+            FROM catalog.products p
+            LEFT JOIN LATERAL (
+                SELECT CASE WHEN {{ProductModelLinks.SqlKeySafe(code)}} THEN {{ProductModelLinks.SqlKey(code)}} ELSE x.key END AS key
+                FROM catalog.product_variants v
+                LEFT JOIN unnest({1}::text[], {2}::text[]) AS x(code, key) ON NOT {{ProductModelLinks.SqlKeySafe(code)}} AND x.code = v."ModelCode"
+                WHERE v."TenantId" = {0} AND v."ProductId" = p."Id" AND v."ModelCode" IS NOT NULL
+                    AND CASE WHEN {{ProductModelLinks.SqlKeySafe(code)}} THEN v."ModelCode" ~ '[^[:space:]]' ELSE x.key IS NOT NULL END
+                ORDER BY v."SortOrder", v."Id"
+                LIMIT 1) f ON true
+            WHERE p."TenantId" = {0}
+            """;
+        var models = db.Database.SqlQuery<RuleModelRow>(System.Runtime.CompilerServices.FormattableStringFactory.Create(sql, tenantId, otherCodes, otherKeys));
+        return from card in query
+               join model in models on card.Id equals model.ProductId
+               select new CatalogCard
+               {
+                   Id = card.Id,
+                   TenantId = card.TenantId,
+                   Title = card.Title,
+                   Description = card.Description,
+                   BrandId = card.BrandId,
+                   CategoryId = card.CategoryId,
+                   DefaultListPrice = card.DefaultListPrice,
+                   DefaultSalePrice = card.DefaultSalePrice,
+                   WarrantyMonths = card.WarrantyMonths,
+                   DeliveryDays = card.DeliveryDays,
+                   TrendyolWebColorValueId = card.TrendyolWebColorValueId,
+                   VatRate = card.VatRate,
+                   VatInclusion = card.VatInclusion,
+                   Status = card.Status,
+                   SourcePolicyVersion = card.SourcePolicyVersion,
+                   ArchivedAt = card.ArchivedAt,
+                   FamilyId = model.ModelId,
+                   TitleOverride = card.TitleOverride,
+                   DescriptionOverride = card.DescriptionOverride,
+                   CreatedAt = card.CreatedAt,
+                   UpdatedAt = card.UpdatedAt,
+                   Version = card.Version
+               };
+    }
+
+    private sealed class RuleModelRow
+    {
+        public Guid ProductId { get; set; }
+        public Guid? ModelId { get; set; }
     }
 
     // The cards of the filtered catalog whose model is in the platform state on the marketplace (or on any, "ALL"), by the
@@ -280,18 +345,16 @@ public sealed partial class CatalogService
 
     // Price and stock sorts: one metric per model, worked out in the database exactly as ListSortedProductFamiliesAsync works
     // it out (price: the lowest effective sale price of the model's variants, each variant's first offer active ones first;
-    // stock: the MAIN stock of the variants that have an item, null without one), then the models' narrow rows are ordered
-    // by the same comparer and one page of them is read.
+    // stock: the MAIN stock of the variants that have an item, null without one). P6: the models are ordered, cut after the
+    // cursor and counted in the database too, by ProductCatalogSort's order (a model without a metric last in both
+    // directions, then newest first), so only one page of model rows is read.
     private async Task<PageResult<ProductView>> ListSortedProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
     {
-        var heads = await query.Where(product => !query.Any(other => (other.FamilyId ?? other.Id) == (product.FamilyId ?? product.Id)
-                && (other.CreatedAt > product.CreatedAt || other.CreatedAt == product.CreatedAt && other.Id.CompareTo(product.Id) > 0)))
-            .Select(product => new FamilyHead(product.FamilyId ?? product.Id, product.Id, product.CreatedAt))
-            .ToListAsync(cancellationToken);
-        var totalCount = cachedCount ?? heads.Count;
+        var heads = FamilyHeads(query);
+        var totalCount = cachedCount ?? await heads.CountAsync(cancellationToken);
         if (cachedCount is null)
             countCache.Set(countKey, totalCount, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15), Size = 1 });
-        Dictionary<Guid, decimal?> metrics;
+        IQueryable<FamilyMetric> metrics;
         if (catalogSort.ByPrice)
         {
             var prices = from product in query
@@ -303,7 +366,7 @@ public sealed partial class CatalogService
                              Key = product.FamilyId ?? product.Id,
                              Price = offer > 0m ? offer : variant.DefaultSalePrice > 0m ? variant.DefaultSalePrice : product.DefaultSalePrice > 0m ? product.DefaultSalePrice : null
                          };
-            metrics = await prices.GroupBy(row => row.Key).Select(group => new { group.Key, Metric = group.Min(row => row.Price) }).ToDictionaryAsync(row => row.Key, row => row.Metric, cancellationToken);
+            metrics = prices.GroupBy(row => row.Key).Select(group => new FamilyMetric { Key = group.Key, Metric = group.Min(row => row.Price) });
         }
         else
         {
@@ -311,17 +374,61 @@ public sealed partial class CatalogService
                          from variant in db.ProductVariants.Where(variant => variant.TenantId == tenantId && variant.ProductId == product.Id)
                          from item in db.InventoryItems.Where(item => item.TenantId == tenantId && item.LocationCode == "MAIN" && item.VariantId == variant.Id)
                          select new { Key = product.FamilyId ?? product.Id, item.OnHand };
-            metrics = await stocks.GroupBy(row => row.Key).Select(group => new { group.Key, Metric = (decimal?)group.Sum(row => row.OnHand) }).ToDictionaryAsync(row => row.Key, row => row.Metric, cancellationToken);
+            metrics = stocks.GroupBy(row => row.Key).Select(group => new FamilyMetric { Key = group.Key, Metric = (decimal?)group.Sum(row => row.OnHand) });
         }
-        var ordered = heads
-            .Select(head => (Head: head, Key: new ProductCatalogSortKey(metrics.GetValueOrDefault(head.Key), head.CreatedAt, head.Id)))
-            .OrderBy(item => item.Key, catalogSort)
-            .ToList();
-        var pageItems = ordered
-            .Where(item => afterSortKey is not { } afterKey || catalogSort.Compare(item.Key, afterKey) > 0)
-            .Take(limit)
-            .ToList();
-        var keys = pageItems.Select(item => item.Head.Key).ToArray();
+        var rows = from head in heads
+                   join metric in metrics on head.FamilyId ?? head.Id equals metric.Key into headMetrics
+                   from metric in headMetrics.DefaultIfEmpty()
+                   select new SortedHead { Key = head.FamilyId ?? head.Id, Id = head.Id, CreatedAt = head.CreatedAt, Metric = metric == null ? null : metric.Metric };
+        if (afterSortKey is { } after)
+        {
+            // ProductCatalogSort.Compare(row, after) > 0, in SQL.
+            var afterCreatedAt = after.CreatedAt.ToUniversalTime();
+            var afterId = after.Id;
+            if (after.Metric is not { } afterMetric)
+                rows = rows.Where(row => row.Metric == null && (row.CreatedAt < afterCreatedAt || row.CreatedAt == afterCreatedAt && row.Id.CompareTo(afterId) < 0));
+            else if (catalogSort.Descending)
+                rows = rows.Where(row => row.Metric == null || row.Metric < afterMetric
+                    || row.Metric == afterMetric && (row.CreatedAt < afterCreatedAt || row.CreatedAt == afterCreatedAt && row.Id.CompareTo(afterId) < 0));
+            else
+                rows = rows.Where(row => row.Metric == null || row.Metric > afterMetric
+                    || row.Metric == afterMetric && (row.CreatedAt < afterCreatedAt || row.CreatedAt == afterCreatedAt && row.Id.CompareTo(afterId) < 0));
+        }
+        var byMetric = catalogSort.Descending
+            ? rows.OrderBy(row => row.Metric == null).ThenByDescending(row => row.Metric)
+            : rows.OrderBy(row => row.Metric == null).ThenBy(row => row.Metric);
+        var page = await byMetric.ThenByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id).Take(limit + 1).ToListAsync(cancellationToken);
+        var hasMore = page.Count > limit;
+        if (hasMore) page.RemoveAt(page.Count - 1);
+        var views = await FamilyPageViewsAsync(tenantId, query, [.. page.Select(row => row.Key)], cancellationToken);
+        var last = page.LastOrDefault();
+        return new(views, hasMore ? cursors.EncodeProductSort(catalogSort.Value, new ProductCatalogSortKey(last!.Metric, last.CreatedAt, last.Id)) : null, hasMore, totalCount);
+    }
+
+    private sealed class FamilyMetric
+    {
+        public Guid Key { get; init; }
+        public decimal? Metric { get; init; }
+    }
+
+    private sealed class SortedHead
+    {
+        public Guid Key { get; init; }
+        public Guid Id { get; init; }
+        public DateTimeOffset CreatedAt { get; init; }
+        public decimal? Metric { get; init; }
+    }
+
+    private sealed record FamilyHead(Guid Key, Guid Id, DateTimeOffset CreatedAt);
+
+    // A model's head is its newest visible card: no visible card of the same model is newer, or as new with a greater id.
+    private static IQueryable<CatalogCard> FamilyHeads(IQueryable<CatalogCard> query) =>
+        query.Where(product => !query.Any(other => (other.FamilyId ?? other.Id) == (product.FamilyId ?? product.Id)
+            && (other.CreatedAt > product.CreatedAt || other.CreatedAt == product.CreatedAt && other.Id.CompareTo(product.Id) > 0)));
+
+    // The page's models in the given order, each model's cards newest first (the in-memory list's order), as list views.
+    private async Task<IReadOnlyList<ProductView>> FamilyPageViewsAsync(Guid tenantId, IQueryable<CatalogCard> query, Guid[] keys, CancellationToken cancellationToken)
+    {
         var members = await query.Where(product => keys.Contains(product.FamilyId ?? product.Id))
             .Select(product => new { product.Id, Key = product.FamilyId ?? product.Id, product.CreatedAt })
             .ToListAsync(cancellationToken);
@@ -330,20 +437,15 @@ public sealed partial class CatalogService
         var fullProducts = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var products = pageProductIds.Where(fullProducts.ContainsKey).Select(productId => fullProducts[productId]).ToList();
         var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.ProductId)).ToListAsync(cancellationToken);
-        var views = await WithFamilyImagesAsync(tenantId, await BuildProductViewsAsync(tenantId, products, variants, cancellationToken, listShape: true), cancellationToken);
-        var hasMore = pageItems.Count > 0 && catalogSort.Compare(ordered[^1].Key, pageItems[^1].Key) > 0;
-        return new(views, hasMore ? cursors.EncodeProductSort(catalogSort.Value, pageItems[^1].Key) : null, hasMore, totalCount);
+        return await WithFamilyImagesAsync(tenantId, await BuildProductViewsAsync(tenantId, products, variants, cancellationToken, listShape: true), cancellationToken);
     }
-
-    private sealed record FamilyHead(Guid Key, Guid Id, DateTimeOffset CreatedAt);
 
     // The page of models after the cursor, read in SQL: a model's head is its newest visible card (no visible card of the
     // same model is newer, or as new with a greater id), the models in their heads' order (CreatedAt, Id descending).
     private async Task<PageResult<ProductView>> ListProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, DateTimeOffset afterCreatedAtAnyOffset, Guid afterId, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
     {
         var afterCreatedAt = afterCreatedAtAnyOffset.ToUniversalTime();
-        var heads = query.Where(product => !query.Any(other => (other.FamilyId ?? other.Id) == (product.FamilyId ?? product.Id)
-            && (other.CreatedAt > product.CreatedAt || other.CreatedAt == product.CreatedAt && other.Id.CompareTo(product.Id) > 0)));
+        var heads = FamilyHeads(query);
         var totalCount = cachedCount ?? await heads.CountAsync(cancellationToken);
         if (cachedCount is null)
             countCache.Set(countKey, totalCount, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15), Size = 1 });
@@ -355,17 +457,7 @@ public sealed partial class CatalogService
             .ToListAsync(cancellationToken);
         var hasMore = page.Count > limit;
         if (hasMore) page.RemoveAt(page.Count - 1);
-        var keys = page.Select(head => head.Key).ToArray();
-        var members = await query.Where(product => keys.Contains(product.FamilyId ?? product.Id))
-            .Select(product => new { product.Id, Key = product.FamilyId ?? product.Id, product.CreatedAt })
-            .ToListAsync(cancellationToken);
-        // The cards model by model, each model's cards newest first (the in-memory list's order).
-        var order = keys.Select((key, index) => (key, index)).ToDictionary(item => item.key, item => item.index);
-        var pageProductIds = members.OrderBy(member => order[member.Key]).ThenByDescending(member => member.CreatedAt).ThenByDescending(member => member.Id).Select(member => member.Id).ToArray();
-        var fullProducts = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
-        var products = pageProductIds.Where(fullProducts.ContainsKey).Select(productId => fullProducts[productId]).ToList();
-        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.ProductId)).ToListAsync(cancellationToken);
-        var views = await WithFamilyImagesAsync(tenantId, await BuildProductViewsAsync(tenantId, products, variants, cancellationToken, listShape: true), cancellationToken);
+        var views = await FamilyPageViewsAsync(tenantId, query, [.. page.Select(head => head.Key)], cancellationToken);
         var last = page.LastOrDefault();
         return new(views, hasMore ? cursors.EncodeProduct(last!.CreatedAt, last.Id) : null, hasMore, totalCount);
     }

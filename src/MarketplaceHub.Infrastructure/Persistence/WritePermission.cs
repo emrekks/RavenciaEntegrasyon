@@ -399,7 +399,7 @@ internal static class WritePermission
         // scopes, Hepsiburada's BASIC mode and its publication evidence, PTT AVM's MANUAL_WRITE.
         public void PublicationService(Chain chain)
         {
-            var marketplace = Platform is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
+            var marketplace = MarketplaceDisplayNames.Of(Platform) is not null;
             var ready = IntegrationRuntimePolicy.IsManualProductWriteReady(connection);
             var production = IntegrationRuntimePolicy.IsProduction(connection);
             var alwaysWrites = Platform is "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
