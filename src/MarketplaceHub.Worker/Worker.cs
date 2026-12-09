@@ -150,7 +150,6 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
         loops.Add(RunLeaseReaperAsync(stoppingToken));
         loops.Add(RunJobNotificationListenerAsync(stoppingToken));
         loops.Add(RunDueJobWakeAsync(stoppingToken));
-        // The scheduler and the upkeep loops run on the scheduler leader only (Worker.Leadership.cs).
         AddSchedulerLoops(loops, stoppingToken);
     }
 
@@ -446,7 +445,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
             logger.LogInformation("Lane wait alerts are off (Worker:LaneAlerts:Enabled): open lane alerts are resolved");
             return ResolveLaneWaitAlertsAsync(stoppingToken);
         }
-        logger.LogInformation("Lane wait alerts are on: every {EvaluateSeconds} s, p95 of the last {WindowMinutes} min against each lane's target, opened after {SustainMinutes} min, closed after {ClearMinutes} min",
+        LogOnce("Lane wait alerts are on: every {EvaluateSeconds} s, p95 of the last {WindowMinutes} min against each lane's target, opened after {SustainMinutes} min, closed after {ClearMinutes} min",
             settings.Evaluate.TotalSeconds, settings.Window.TotalMinutes, settings.Sustain.TotalMinutes, settings.Clear.TotalMinutes);
         // A lane not looked at for two passes starts its count again (LaneWaitAlarm.StaleAfter).
         var alarm = new MarketplaceHub.Infrastructure.Jobs.LaneWaitAlarm(settings.Sustain, settings.Clear, 2 * settings.Evaluate);
@@ -480,14 +479,13 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     // recovery runs them all once before the first scheduling pass.
     private Task RunPolicyMaintenanceAsync(CancellationToken stoppingToken)
     {
-        var lastDefaultsPass = DateTimeOffset.UtcNow;
         return RunPeriodicAsync(null, TimeSpan.FromMinutes(5), async token =>
         {
-            var includeDefaults = DateTimeOffset.UtcNow - lastDefaultsPass >= TimeSpan.FromHours(1);
+            var includeDefaults = DateTimeOffset.UtcNow - policyDefaultsPassAt >= TimeSpan.FromHours(1);
             await using var scope = scopeFactory.CreateAsyncScope();
             if (scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>() is ScheduledJobProducer producer)
                 await producer.MaintainPoliciesAsync(includeDefaults, token);
-            if (includeDefaults) lastDefaultsPass = DateTimeOffset.UtcNow;
+            if (includeDefaults) policyDefaultsPassAt = DateTimeOffset.UtcNow;
         }, exception => logger.LogError(exception, "Sync policy maintenance pass failed"), stoppingToken, "policy-maintenance");
     }
 
@@ -501,6 +499,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     {
         try
         {
+            firstPassAfter = PeriodicMemory.FirstDelay(loop, firstPassAfter, period, DateTimeOffset.UtcNow);
             if (firstPassAfter is { } delay) await Task.Delay(delay, stoppingToken);
             using var timer = new PeriodicTimer(period);
             if (firstPassAfter is not null) await RunPassAsync(loop, pass, onFailure, stoppingToken);
@@ -531,6 +530,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
         }
         finally
         {
+            if (outcome != "cancelled") PeriodicMemory.Passed(loop, DateTimeOffset.UtcNow);
             MarketplaceHub.Infrastructure.Telemetry.MarketplaceHubTelemetry.MaintenancePassDuration.Record(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
                 new System.Diagnostics.TagList { { "loop", loop }, { "outcome", outcome } });
         }

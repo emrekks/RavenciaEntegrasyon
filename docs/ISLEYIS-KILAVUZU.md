@@ -2222,12 +2222,18 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
 - Kilit havuzdan alınmayan, ayrı bir bağlantıdadır (`Pooling=false`, `application_name=marketplacehub-scheduler-leader`); bağlantı
   kapanınca, süreç ölünce ya da `pg_terminate_backend` ile öldürülünce sunucu kilidi kendiliğinden düşürür. Bağlantı ek olarak
   havuz dışıdır: Worker'ın bağlantı toplamına +1 ekler (kilidi tutmayan worker da kilidi denemek için bir bağlantı açık tutar).
-- Lider kilidi her `Worker:Leadership:CheckSeconds` (varsayılan 5 sn) bir `pg_locks` sorgusuyla doğrular. Sorgu hata verir, zaman
-  aşımına uğrar, kilit düşmüş çıkar ya da bir lider döngü hata ile biterse lider bırakılır: döngüler iptal edilir, bağlantı atılır,
-  aynı worker (ya da bir diğeri) kilidi yeniden dener; yeniden lider olan worker döngüleri baştan başlatır. Süre aşımına uğramayan
-  bir döngü yüzünden yeniden liderlik engellenmez (`Worker:Leadership:StopGraceSeconds`, varsayılan 20 sn sonra bırakılır).
+- Lider kilidi her `Worker:Leadership:CheckSeconds` (varsayılan 5 sn) bir `pg_locks` sorgusuyla doğrular. Kilit düşmüş çıkarsa ya da
+  bağlantı kopmuşsa (sunucu kilidi o zaman zaten düşürmüştür) lider hemen bırakılır. Bağlantı açıkken sorgu hata verir ya da zaman
+  aşımına uğrarsa lider kalır; art arda 3. hata bırakır (tek bir takılma 12 döngüyü baştan başlatmaz). Bir lider döngü hata ile
+  biterse de bırakılır. Bırakınca döngüler iptal edilir, bağlantı atılır, aynı worker (ya da bir diğeri) kilidi yeniden dener;
+  art arda kayıplarda bekleme ikiye katlanır (`RetrySeconds` × 2, 4, ... en çok `Worker:Leadership:MaxBackoffSeconds`, varsayılan
+  60 sn) ve `StableSeconds` (60 sn) sürmüş bir liderlikten sonra başa döner. Yeniden lider olan worker döngüleri yeniden başlatır ama
+  zamanlamaları korunur (`PeriodicMemory.cs` › `PeriodicMemory`: son geçiş süreç içi bellekte tutulur; 30 dakikada bir koşan döngünün
+  sayacı sıfırlanmaz, günlük iş hemen yeniden tetiklenmez; süreç yeniden başlarsa bellek sıfırlanır, eskisi gibi). Süre aşımına
+  uğramayan bir döngü yüzünden yeniden liderlik engellenmez (`Worker:Leadership:StopGraceSeconds`, varsayılan 20 sn sonra bırakılır).
   Veritabanına hiç ulaşılamıyorsa her deneme kısa sürer ve her `RetrySeconds`'ta tekrarlanır; zamanlama hiçbir yolda kalıcı olarak
-  durmaz.
+  durmaz. Bir döngü hiç başlatılamazsa (okuyamadığı bir ayar: yapılandırma hatası) worker eskisi gibi hata ile durur (`Worker.Leadership.cs` ›
+  `RunSchedulerLeadershipAsync`): sonsuz yeniden deneme yerine açılışta görünür hata tercih edildi.
 - Açılış toparlaması (süresi dolan kiraları toplama, politika bakımı, ilk zamanlama turu) lider olan worker'ındır; lider olmayan
   worker açılışta atlar ve kilidi devraldığında bir kez yapar. Kapanışta lider kilidi kendisi bırakır (`pg_advisory_unlock`).
 - Kilit çift üretimi azaltır, imkânsız kılmaz: eski lider kaybını ancak bir sonraki denetimde (en çok `CheckSeconds`) fark eder,
@@ -2237,12 +2243,18 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   saklama, uyarı ve onarım döngüleri).
 - İzleme: günlük `Scheduler leadership acquired after N s without a leader` / `lost: <neden>` / `released`; ölçümler
   `marketplacehub.scheduler.is_leader` (1 ise bu worker lider), `marketplacehub.scheduler.leadership.changes` (olay: acquired,
-  lost, released) ve `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü). 60 sn'den uzun
-  lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Canlıda doğrulama:
+  lost, released), `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü) ve
+  `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
+  60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
+  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
+  dakikada en çok bir kez yazılır: tek worker'lı canlıda bu, kilidi tutan hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir;
+  ikinci worker eklendiğinde takipçide sürekli görünmesi normaldir. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose'a eklenmesi (bağlantı havuzu ve yuva bölüşümü)
   bu fazda yapılmadı.
+- Bilinen sınır: lider yaşıyor ve kilidi tutuyor ama bir döngüsü takılmışsa (iptal edilmez, ilerlemez) kilit bunu görmez; bir ilerleme
+  nabzı F2'den (ikinci worker) önce yapılacak iştir. Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik değişince sıfırlanır.
 
 ### 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._

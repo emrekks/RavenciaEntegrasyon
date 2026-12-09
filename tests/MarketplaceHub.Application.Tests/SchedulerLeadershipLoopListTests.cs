@@ -1,0 +1,108 @@
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+using WorkerService = MarketplaceHub.Worker.Worker;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Big job 4, F1: which loops the scheduler leader runs, and that a loop's timing survives a restart under a changing leadership.
+public sealed class SchedulerLeadershipLoopListTests
+{
+    // The loops every worker runs (Worker.AddSupportLoops); every other Run*Async loop of the class belongs to the leader.
+    private static readonly string[] EveryWorkerLoops = ["RunHealthWatchdogAsync", "RunLeaseReaperAsync", "RunJobNotificationListenerAsync", "RunDueJobWakeAsync"];
+
+    private static readonly string[] LeaderLoops =
+    [
+        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
+        "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
+    ];
+
+    private static WorkerService NewWorker(params (string Key, string Value)[] values) =>
+        QuotaAwareWorkTests.NewWorker(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(item => item.Key, item => (string?)item.Value)).Build());
+
+    [Fact]
+    public void TheLeaderRunsEveryOneOfTheTwelveLoops()
+    {
+        var names = NewWorker().SchedulerLoops().Select(loop => loop.Name).ToArray();
+        Assert.Equal(LeaderLoops, names);
+    }
+
+    [Fact]
+    public void EveryRunLoopOfTheWorkerIsEitherTheLeadersOrOneEveryWorkerRuns()
+    {
+        // A new Run*Async loop that is wired in neither list would never start (or would start on every worker): this fails until it is placed.
+        var declared = typeof(WorkerService).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(method => method.Name.StartsWith("Run", StringComparison.Ordinal) && method.Name.EndsWith("Async", StringComparison.Ordinal)
+                && !method.IsStatic && method.ReturnType == typeof(Task)
+                && method.GetParameters() is [{ ParameterType: var only }] && only == typeof(CancellationToken))
+            .Select(method => method.Name)
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(EveryWorkerLoops.Concat(LeaderLoops).Order(StringComparer.Ordinal), declared);
+    }
+
+    [Fact]
+    public void SwitchedOffLoopsAreLeftOut_AndAWorkerWithoutTheSchedulerHasNone()
+    {
+        var reduced = NewWorker(("Worker:JobRetention:Enabled", "false"), ("Worker:IssueSync:Enabled", "false"), ("Worker:ProductModelScan:Enabled", "false"))
+            .SchedulerLoops().Select(loop => loop.Name).ToArray();
+        Assert.Equal(LeaderLoops.Except(["RunJobRetentionAsync", "RunIssueSyncAsync", "RunProductModelScanAsync"]), reduced);
+        Assert.Empty(NewWorker(("Worker:EnableScheduler", "false")).SchedulerLoops());
+    }
+
+    [Fact]
+    public void ALoopThatRanRecently_DoesNotStartItsFirstPassDelayAgain()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        var memory = new MarketplaceHub.Worker.PeriodicMemory();
+        var period = TimeSpan.FromMinutes(30);
+        // Never seen: what the loop asks for (its first-pass delay, or none for a loop whose first pass is one period away).
+        Assert.Equal(TimeSpan.FromMinutes(10), memory.Remaining("scan", TimeSpan.FromMinutes(10), period, now));
+        Assert.Null(memory.Remaining("scan", null, period, now));
+        // Ran ten seconds ago: twenty-nine minutes fifty seconds are left of the period, not the first-pass delay again.
+        memory.Record("scan", now - TimeSpan.FromSeconds(10));
+        Assert.Equal(TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(50), memory.Remaining("scan", TimeSpan.FromMinutes(10), period, now));
+        Assert.Equal(TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(50), memory.Remaining("scan", null, period, now));
+        // Last ran longer ago than a period: it is due at once.
+        memory.Record("daily", now - TimeSpan.FromHours(30));
+        Assert.Equal(TimeSpan.Zero, memory.Remaining("daily", TimeSpan.FromMinutes(30), TimeSpan.FromHours(24), now));
+        // A loop that is not named is never remembered.
+        memory.Record("unnamed", now);
+        Assert.Null(memory.Remaining("unnamed", null, period, now));
+    }
+
+    [Fact]
+    public async Task ARestartedLoop_GoesOnFromItsLastPassInsteadOfRunningAgainOrStartingOver()
+    {
+        var memory = new MarketplaceHub.Worker.PeriodicMemory();
+        memory.Use();
+        var passes = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        using var stopping = new CancellationTokenSource();
+        Task Loop(string name, TimeSpan? first, TimeSpan period) => WorkerService.RunPeriodicAsync(first, period,
+            _ => { passes.AddOrUpdate(name, 1, (_, count) => count + 1); return Task.CompletedTask; }, _ => { }, stopping.Token, name);
+
+        // "daily" ran a moment ago: a restart must not run it again (its period is a day).
+        memory.Record("daily", DateTimeOffset.UtcNow);
+        // "overdue" last ran two days ago: a restart runs it at once although its first-pass delay is ten minutes.
+        memory.Record("overdue", DateTimeOffset.UtcNow - TimeSpan.FromDays(2));
+        var loops = new[]
+        {
+            Loop("daily", TimeSpan.Zero, TimeSpan.FromDays(1)),
+            Loop("overdue", TimeSpan.FromMinutes(10), TimeSpan.FromDays(1)),
+            Loop("fresh", TimeSpan.Zero, TimeSpan.FromDays(1))
+        };
+
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while ((!passes.ContainsKey("overdue") || !passes.ContainsKey("fresh")) && DateTime.UtcNow < until) await Task.Delay(20);
+        Assert.Equal(1, passes.GetValueOrDefault("overdue"));
+        Assert.Equal(1, passes.GetValueOrDefault("fresh"));
+        // The same time that let the other loops run through their passes: "daily" has not run.
+        Assert.Equal(0, passes.GetValueOrDefault("daily"));
+
+        await stopping.CancelAsync();
+        await Task.WhenAll(loops).WaitAsync(TimeSpan.FromSeconds(10));
+        // A pass that ran is remembered for the next restart.
+        Assert.True(memory.Remaining("fresh", null, TimeSpan.FromDays(1), DateTimeOffset.UtcNow) > TimeSpan.FromHours(23));
+    }
+}

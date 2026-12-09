@@ -17,12 +17,13 @@ namespace MarketplaceHub.Application.Tests;
 // Big job 4, F1: the scheduler leadership (a PostgreSQL session advisory lock on a connection of its own) against a real
 // PostgreSQL. Each test works in a database of its own (advisory locks are per database), created and dropped here.
 [Collection("postgres-integration")]
-public sealed class SchedulerLeadershipPostgreSqlTests
+public sealed partial class SchedulerLeadershipPostgreSqlTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
-    private static SchedulerLeadershipSettings Settings(double retrySeconds = 0.2, double checkSeconds = 0.2, double graceSeconds = 3) =>
-        new(true, TimeSpan.FromSeconds(retrySeconds), TimeSpan.FromSeconds(checkSeconds), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(graceSeconds), TimeSpan.FromSeconds(60));
+    private static SchedulerLeadershipSettings Settings(double retrySeconds = 0.2, double checkSeconds = 0.2, double graceSeconds = 3, double heldWarnSeconds = 120, double stableSeconds = 60) =>
+        new(true, TimeSpan.FromSeconds(retrySeconds), TimeSpan.FromSeconds(checkSeconds), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(graceSeconds), TimeSpan.FromSeconds(60),
+            TimeSpan.FromSeconds(heldWarnSeconds), TimeSpan.FromSeconds(stableSeconds), TimeSpan.FromSeconds(60));
 
     [PostgreSqlFact]
     public async Task OneWorker_LeadsRunsEveryLoopAndGivesTheLockBackAtShutdown()
@@ -203,20 +204,18 @@ public sealed class SchedulerLeadershipPostgreSqlTests
     }
 
     // The real Worker twice over one database: only the scheduler leader calls the producer; when it stops, the other worker takes
-    // over, runs the startup recovery then and keeps scheduling. A single worker calls it as often as the two together.
+    // over, runs the startup recovery then and keeps scheduling. A single worker produces by the same loop (it calls the producer
+    // as soon as it is up).
     [PostgreSqlFact]
     public async Task TwoWorkers_OnlyTheLeaderProducesScheduledJobs_AndTheOtherTakesOverWhenItStops()
     {
         await using var scratch = await ScratchDatabase.CreateAsync(migrate: true);
-        const int seconds = 6;
 
         var single = new ConcurrentDictionary<string, int>();
         var only = NewWorker(scratch, "single", single);
         await only.StartAsync(CancellationToken.None);
-        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        await Eventually(() => single.Values.Sum() >= 3, "one worker keeps calling the producer");
         await only.StopAsync(CancellationToken.None);
-        var singleCalls = single.Values.Sum();
-        Assert.True(singleCalls >= 3, $"one worker called the producer {singleCalls} times");
         Assert.Equal(0, await scratch.LockHoldersAsync());
 
         var calls = new ConcurrentDictionary<string, int>();
@@ -224,12 +223,11 @@ public sealed class SchedulerLeadershipPostgreSqlTests
         var two = NewWorker(scratch, "two", calls);
         await one.StartAsync(CancellationToken.None);
         await two.StartAsync(CancellationToken.None);
-        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        await Eventually(() => calls.Values.Sum() >= 3, "the leader keeps calling the producer");
         var leader = calls.ContainsKey("one") ? "one" : "two";
         var follower = leader == "one" ? "two" : "one";
         Assert.False(calls.ContainsKey(follower), "the follower produced scheduled jobs while the leader was alive");
-        var together = calls.Values.Sum();
-        Assert.True(Math.Abs(together - singleCalls) <= 2, $"two workers called the producer {together} times, one worker {singleCalls}");
+        Assert.Equal(1, await scratch.LockHoldersAsync());
 
         await (leader == "one" ? one : two).StopAsync(CancellationToken.None);
         await Eventually(() => calls.TryGetValue(follower, out var count) && count >= 2, "the other worker takes over and keeps scheduling");
@@ -237,7 +235,7 @@ public sealed class SchedulerLeadershipPostgreSqlTests
         Assert.Equal(0, await scratch.LockHoldersAsync());
     }
 
-    private static WorkerService NewWorker(ScratchDatabase scratch, string name, ConcurrentDictionary<string, int> calls)
+    private static WorkerService NewWorker(ScratchDatabase scratch, string name, ConcurrentDictionary<string, int> calls, ILogger<WorkerService>? logger = null, Dictionary<string, string?>? settings = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(new NpgsqlConnectionStringBuilder(scratch.ConnectionString) { MaxPoolSize = 40 }.ConnectionString).Options;
         var services = new ServiceCollection()
@@ -248,15 +246,17 @@ public sealed class SchedulerLeadershipPostgreSqlTests
             .AddSingleton<IMarketplaceJobProcessor>(new IdleProcessor())
             .AddSingleton<IScheduledJobProducer>(new CountingProducer(name, calls))
             .BuildServiceProvider();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>
         {
             ["Worker:EnableScheduler"] = "true",
             ["Worker:SchedulerScanSeconds"] = "1",
             ["Worker:Leadership:RetrySeconds"] = "1",
             ["Worker:Leadership:CheckSeconds"] = "1",
             ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-leadership-{Guid.NewGuid():N}")
-        }).Build();
-        return new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, configuration, new Lifetime());
+        };
+        foreach (var (key, value) in settings ?? []) values[key] = value;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        return new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, configuration, new Lifetime());
     }
 
     private static async Task Eventually(Func<bool> condition, string what)
@@ -328,7 +328,7 @@ public sealed class SchedulerLeadershipPostgreSqlTests
         public void StopApplication() { }
     }
 
-    private sealed class ListLogger : ILogger
+    private class ListLogger : ILogger
     {
         private readonly ConcurrentQueue<string> messages = new();
         public IReadOnlyList<string> Messages => [.. messages];
@@ -336,6 +336,8 @@ public sealed class SchedulerLeadershipPostgreSqlTests
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => messages.Enqueue(formatter(state, exception));
     }
+
+    private sealed class ListLogger<T> : ListLogger, ILogger<T>;
 
     // A database of its own (advisory locks belong to one database), with the migrations when the real worker needs them.
     private sealed class ScratchDatabase : IAsyncDisposable
