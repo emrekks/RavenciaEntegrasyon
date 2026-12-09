@@ -1,7 +1,7 @@
 # Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.
 file|src/MarketplaceHub.Application/MarketplaceContracts.cs|2173
 file|src/MarketplaceHub.Application/SynchronizationPolicies.cs|1782
-file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3941
+file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3463
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|3059
 file|src/MarketplaceHub.Worker/Worker.cs|1699
@@ -63,7 +63,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/PazaramaFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|122
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|97
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
@@ -123,6 +123,5 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/SizeCharts/SizeChartService.cs|1
 long-lines|src/MarketplaceHub.Worker/Worker.cs|10
-method|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|UpdateProductAsync|535
 method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|SyncPriceInventoryOnce|440

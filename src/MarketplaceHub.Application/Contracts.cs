@@ -49,6 +49,8 @@ public interface IJobLeaseService
         string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null,
         JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null,
         JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null);
+    /// <summary>Adds a new job already leased to the caller (its row, first attempt and event go into the caller's next save); a worker never sees it queued.</summary>
+    LeasedJob AddLeased(IntegrationJobRequest request, TimeSpan leaseDuration) => throw new NotSupportedException();
     Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken);
     Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null);
     Task<int> ReapExpiredAsync(CancellationToken cancellationToken);
