@@ -347,28 +347,177 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
     }
 
+    // The lane wait monitor's waiting jobs (LaneWaitMonitor.WaitingAsync, every minute in the worker) have the same busy step as
+    // the census, and the open panel resets as a per-row subquery over integration.jobs: with the stale statistics above the
+    // earlier SQL scanned integration.jobs in 37 192 loops. On the same 40 000-job queue, with a quota backoff, parked jobs and
+    // an open panel reset, the plan reads integration.jobs once per step and keeps busy, parked and panel_resets as their own
+    // steps (structure asserted, times printed only), and the query returns exactly the rows of the earlier SQL (a verbatim
+    // copy) on the same data, clock and parked jobs.
+    [PostgreSqlFact]
+    public async Task TheLaneWaitMonitorReadsItsStepsOnceAndReturnsTheSameRowsAsBefore()
+    {
+        var tenants = Enumerable.Range(0, 60).Select(index => ScheduledPolicyIsolationTests.NewTenant($"lane-wait-plan-{index}")).ToList();
+        var tenantIds = tenants.Select(tenant => tenant.Id).ToArray();
+        var correlation = $"lane-wait-{Guid.NewGuid():N}";
+        var backedOff = Guid.Parse(Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(correlation + 7))));
+        await using var seed = fixture.CreateContext();
+        try
+        {
+            seed.Tenants.AddRange(tenants);
+            await seed.SaveChangesAsync();
+            string[] types = [MarketplaceJobTypes.StockReconciliation, MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.OrderStatusSync, MarketplaceJobTypes.ReferenceSync];
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt", "LeaseExpiresAt")
+                SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || 'stale' || (n % 600))::uuid, {MarketplaceJobTypes.StockReconciliation}, chr(123) || chr(125), 1, 'h',
+                       {correlation} || ':stale:' || n, {correlation} || ':stale:' || n, 4, 'LEASED', now(), 1, {correlation} || ':stale', 0, now(), now() + interval '10 minutes'
+                FROM generate_series(1, {StaleRunningJobs}) AS n
+                """);
+            await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
+            await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
+            // 40 000 waiting jobs over 60 tenants and 600 stores, a few running (their store's lock group is busy), and a panel
+            // reset queued for the first tenant (everything else of that tenant waits for it).
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt", "LeaseExpiresAt")
+                SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || (n % 600))::uuid,
+                       CASE WHEN n = 60 THEN {PanelJobTypes.FactoryReset} WHEN n % 6000 < 60 THEN {MarketplaceJobTypes.OrderSync} ELSE ({types}::text[])[1 + (n % 5)] END,
+                       chr(123) || chr(125), 1, 'h', {correlation} || ':' || n, {correlation} || ':' || n,
+                       CASE WHEN n % 6000 < 60 OR n % 5 = 3 THEN 0 ELSE 4 END, CASE WHEN n % 997 = 0 THEN 'LEASED' ELSE 'PENDING' END,
+                       now() - (n || ' seconds')::interval, 0, {correlation}, 0, now() - (n || ' seconds')::interval,
+                       CASE WHEN n % 997 = 0 THEN now() + interval '10 minutes' END
+                FROM generate_series(1, 40000) AS n
+                """);
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO integration.connection_backoffs ("ConnectionId", "LockGroup", "Until", "Reason")
+                VALUES ({backedOff}, {MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.StockReconciliation)}, now() + interval '5 minutes', 'test')
+                """);
+            var parkedIds = await seed.Database.SqlQuery<Guid>($"""
+                SELECT "Id" AS "Value" FROM integration.jobs WHERE "CorrelationId" = {correlation} AND "Status" = 'PENDING' AND "TenantId" <> {tenantIds[0]} ORDER BY "JobDedupKey" LIMIT 3
+                """).ToListAsync();
+            var parked = new JobQuotaPark(parkedIds);
+
+            foreach (var state in new[] { "as inserted (statistics stale: analyzed while many jobs ran)", "after ANALYZE" })
+            {
+                if (state == "after ANALYZE") await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
+                var now = DateTimeOffset.UtcNow;
+                var (plan, sql, parameters) = await PlanAndSqlOfAsync("\"RunnableSince\"", async db =>
+                    await new LaneWaitMonitor(db, new Contracts.FrozenClock(now)).SnapshotAsync(null, LaneWaitMonitor.DefaultWindow, CancellationToken.None, parked));
+                var earlierPlan = await ExplainAsync(EarlierLaneWaitingSql, EarlierLaneWaitingParameters(now, parkedIds));
+                output.WriteLine($"{state}: lane wait monitor {plan.Buffers} buffers, jobs scans in up to {plan.JobsLoops} loops, {plan.Milliseconds:0} ms; " +
+                    $"the earlier SQL {earlierPlan.Buffers} buffers, up to {earlierPlan.JobsLoops} loops, {earlierPlan.Milliseconds:0} ms");
+                Assert.True(plan.JobsLoops <= 1, $"{state}: the lane wait monitor scanned integration.jobs in {plan.JobsLoops} loops");
+                // Each job-independent step is its own materialized step (none: inlined into the per-row check).
+                foreach (var step in new[] { "busy", "parked", "panel_resets" })
+                    Assert.True(plan.CteLoops.ContainsKey(step), $"{state}: the lane wait monitor inlined {step}");
+
+                // The same rows as the earlier SQL (a verbatim copy below) on the same data, clock and parked jobs.
+                var before = await RowsOfAsync(EarlierLaneWaitingSql, EarlierLaneWaitingParameters(now, parkedIds));
+                var after = await RowsOfAsync(sql, parameters);
+                output.WriteLine($"{state}: {after.Count} waiting groups now, {before.Count} with the earlier SQL");
+                Assert.Equal(before, after);
+                var ours = after.Where(row => tenantIds.Any(tenant => row.StartsWith(tenant.ToString(), StringComparison.Ordinal))).ToList();
+                Assert.NotEmpty(ours);
+                // The filters are exercised: the reset's tenant waits for the reset only, the backed-off store's group is left out.
+                Assert.Single(ours, row => row.StartsWith(tenantIds[0].ToString(), StringComparison.Ordinal));
+                Assert.DoesNotContain(ours, row => row.Contains($"|{MarketplaceJobTypes.StockReconciliation}|", StringComparison.Ordinal) && row.Contains(backedOff.ToString(), StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"ConnectionId\" = {backedOff}");
+            await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"TenantId\" = ANY({tenantIds})");
+            await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iam.tenants WHERE \"Id\" = ANY({tenantIds})");
+        }
+    }
+
+    // LaneWaitMonitor.WaitingAsync before the busy, parked and panel_resets steps were materialized (main at 747e667d3), with
+    // named parameters for its interpolated values and the tenant filter off (the worker's call); the equivalence baseline.
+    private const string EarlierLaneWaitingSql = """
+        WITH busy AS (
+            SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
+            FROM integration.jobs running
+            LEFT JOIN unnest(@types::text[], @groups::text[]) AS running_group(job_type, lock_group)
+              ON running_group.job_type = running."JobType"
+            WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > @now AND running."ConnectionId" IS NOT NULL)
+        SELECT job."TenantId" AS "TenantId", job."JobType" AS "JobType", job."Priority" AS "Priority", job."ConnectionId" AS "ConnectionId",
+               min(greatest(job."AvailableAt", job."CreatedAt")) AS "RunnableSince"
+        FROM integration.jobs job
+        LEFT JOIN unnest(@types::text[], @groups::text[]) AS job_group(job_type, lock_group)
+          ON job_group.job_type = job."JobType"
+        WHERE (@tenant::uuid IS NULL OR job."TenantId" = @tenant::uuid)
+          AND job."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND job."AvailableAt" <= @now AND job."AttemptCount" < job."MaxAttempts"
+          AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = job."ConnectionId" AND busy.lock_group = coalesce(job."LockGroup", job_group.lock_group))
+          AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff
+              WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > @now)
+          AND NOT EXISTS (
+              SELECT 1 FROM integration.jobs parked
+              LEFT JOIN unnest(@types::text[], @groups::text[]) AS parked_group(job_type, lock_group) ON parked_group.job_type = parked."JobType"
+              WHERE parked."Id" = ANY(@parked::uuid[])
+                AND (parked."Id" = job."Id" OR (parked."ConnectionId" = job."ConnectionId"
+                  AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(job."LockGroup", job_group.lock_group))))
+          AND NOT EXISTS (
+              SELECT 1 FROM integration.jobs panel_reset
+              WHERE panel_reset."TenantId" = job."TenantId"
+                AND panel_reset."JobType" = @reset
+                AND panel_reset."Status" IN ('PENDING', 'LEASED', 'RETRY_SCHEDULED')
+                AND panel_reset."Id" <> job."Id"
+                AND (job."JobType" <> @reset
+                  OR (panel_reset."CreatedAt", panel_reset."Id") < (job."CreatedAt", job."Id")))
+        GROUP BY 1, 2, 3, 4
+        """;
+
+    private static List<Npgsql.NpgsqlParameter> EarlierLaneWaitingParameters(DateTimeOffset now, IReadOnlyList<Guid> parkedIds) =>
+    [
+        new("types", MarketplaceJobTypes.ProcessorJobTypes.ToArray()),
+        new("groups", MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor).ToArray()),
+        new("now", now),
+        new("tenant", DBNull.Value) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid },
+        new("parked", parkedIds.ToArray()),
+        new("reset", PanelJobTypes.FactoryReset)
+    ];
+
+    // Runs sql with the captured parameters in one read-only transaction and returns its rows as sorted text lines.
+    private static async Task<List<string>> RowsOfAsync(string sql, IReadOnlyList<Npgsql.NpgsqlParameter> parameters)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(sql, connection);
+        foreach (var parameter in parameters) command.Parameters.Add(parameter.Clone());
+        var rows = new List<string>();
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync())
+                rows.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(index => reader.IsDBNull(index) ? "" : Convert.ToString(reader.GetValue(index), System.Globalization.CultureInfo.InvariantCulture))));
+        rows.Sort(StringComparer.Ordinal);
+        return rows;
+    }
+
     private const int StaleRunningJobs = 50_000;
 
     private sealed record PlanFacts(long Buffers, long JobsLoops, Dictionary<string, long> CteLoops, double Milliseconds);
 
     // Runs the query once through a context whose command interceptor keeps the SQL that contains marker, then runs
     // EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) of that SQL with the same parameters in a transaction it rolls back.
-    private async Task<PlanFacts> PlanOfAsync(string marker, Func<AppDbContext, Task> run)
+    private async Task<PlanFacts> PlanOfAsync(string marker, Func<AppDbContext, Task> run) => (await PlanAndSqlOfAsync(marker, run)).Plan;
+
+    private async Task<(PlanFacts Plan, string Sql, IReadOnlyList<Npgsql.NpgsqlParameter> Parameters)> PlanAndSqlOfAsync(string marker, Func<AppDbContext, Task> run)
     {
         var capture = new CapturingInterceptor(marker);
-        var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(capture).Options))
+        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(capture).Options))
             await run(db);
         Assert.NotNull(capture.Text);
-        await using var connection = new Npgsql.NpgsqlConnection(connectionString);
+        return (await ExplainAsync(capture.Text, capture.Parameters, marker.StartsWith("FOR", StringComparison.Ordinal) ? "lease" : "census"), capture.Text, capture.Parameters);
+    }
+
+    private static async Task<PlanFacts> ExplainAsync(string sql, IReadOnlyList<Npgsql.NpgsqlParameter> parameters, string dumpName = "query")
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
-        await using var explain = new Npgsql.NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + capture.Text, connection, transaction);
-        foreach (var parameter in capture.Parameters) explain.Parameters.Add(parameter.Clone());
+        await using var explain = new Npgsql.NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, connection, transaction);
+        foreach (var parameter in parameters) explain.Parameters.Add(parameter.Clone());
         var json = (string)(await explain.ExecuteScalarAsync())!;
         await transaction.RollbackAsync();
         if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_PLAN_DUMP_DIR") is { Length: > 0 } dumpDirectory)
-            await File.WriteAllTextAsync(Path.Combine(dumpDirectory, $"plan-{DateTime.UtcNow:HHmmssfff}-{(marker.StartsWith("FOR", StringComparison.Ordinal) ? "lease" : "census")}.json"), json);
+            await File.WriteAllTextAsync(Path.Combine(dumpDirectory, $"plan-{DateTime.UtcNow:HHmmssfff}-{dumpName}.json"), json);
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement[0];
         var plan = root.GetProperty("Plan");
