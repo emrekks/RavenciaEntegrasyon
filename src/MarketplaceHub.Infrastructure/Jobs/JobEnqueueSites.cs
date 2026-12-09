@@ -120,6 +120,9 @@ public static class JobEnqueueSites
         new("JobLeaseService.AddLeased (ConnectionTestInlineRunner.RunAsync)", "TRENDYOL_CONNECTION_TEST", 3, true, true, null, CallerChecked,
             "The panel's own test of one connection: every request adds its own job, already leased to the request (a worker never sees it queued); "
             + "the key carries a new Guid (unique by construction); a test already running is answered busy by the processor's lock and the job is cancelled."),
+        new("JobLeaseService.AddLeased (InstantOrderReadRunner.RunAsync)", "TRENDYOL_ORDER_SYNC", -3, true, false, null, CallerChecked,
+            "The \"İşleme Al\" refresh of one order without a package: every request adds its own job, already leased to the request (a worker never sees it queued); "
+            + "the key carries a new Guid (unique by construction); a store whose orders lock is busy is answered busy by the processor and the job is cancelled."),
         new("ScheduledJobProducer.RunNowAsync", "TRENDYOL_ORDER_RECOVERY_SYNC", 6, true, true, null, CallerChecked,
             "A leased or due pending job on the scheduled or manual prefix is returned; Guid key."),
         new("StockProjectionOutbox.AddDispatchesAsync", "STOCK_PROJECTION_DISPATCH", 1, true, true, null, CallerChecked,

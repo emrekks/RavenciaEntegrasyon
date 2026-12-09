@@ -17,7 +17,7 @@ namespace MarketplaceHub.Api.Marketplace;
 
 public static partial class MarketplaceEndpoints
 {
-    private static async Task<IResult> InstantProcessOrderAsync(Guid id, TenantContext tenant, HttpContext http, AppDbContext db, IMarketplaceSalesService service, IMarketplaceJobProcessor marketplaceProcessor, CancellationToken cancellationToken)
+    private static async Task<IResult> InstantProcessOrderAsync(Guid id, TenantContext tenant, HttpContext http, AppDbContext db, IMarketplaceSalesService service, IInstantOrderReadRunner orderReads, CancellationToken cancellationToken)
     {
         var detail = await service.OrderAsync(tenant.TenantId, id, cancellationToken);
         if (!detail.Succeeded) return Problem(http, detail.Error!);
@@ -29,13 +29,13 @@ public static partial class MarketplaceEndpoints
             if (detail.Value.ConnectionId is not { } connectionId)
                 return Problem(http, new("ORDER_CONNECTION_REQUIRED", "Siparişin aktif platform bağlantısı bulunamadı.", 422));
 
-            // Refresh an order without creating a worker job, then continue the
-            // picking action in the same request.
+            // Refresh the order in this request (a job of the connection, leased to this request: InstantOrderReadRunner),
+            // then continue the picking action in the same request.
             var platform = await db.PlatformConnections.AsNoTracking()
                 .Where(x => x.TenantId == tenant.TenantId && x.Id == connectionId)
                 .Select(x => x.PlatformCode)
                 .SingleOrDefaultAsync(cancellationToken);
-            var sync = await marketplaceProcessor.ProcessAsync(
+            var sync = await orderReads.RunAsync(
                 tenant.TenantId,
                 connectionId,
                 MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.OrderSync),

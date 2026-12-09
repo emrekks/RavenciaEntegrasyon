@@ -26,14 +26,14 @@ public sealed partial class JobEnqueueSitesTests
     [Fact]
     public void EachSitesAutoFillVerdictMatchesThePriorityPolicy()
     {
-        // 55 since the panel's connection test became a job (ConnectionTestInlineRunner, ARC-007 F1); 54 before it, since the
-        // B14A-05 watch read of a replaced refused invoice (InvoicingJobProcessor.QueueRejectedReplacementWatch).
-        Assert.Equal(55, JobEnqueueSites.All.Count);
+        // 56 since the instant order refresh became a job (InstantOrderReadRunner, ARC-007 F2); 55 since the panel's connection test did (F1);
+        // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoicingJobProcessor.QueueRejectedReplacementWatch).
+        Assert.Equal(56, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),
                 $"{site.Location}: today {site.PriorityToday}, policy {JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)}, table says identical={site.AutoFillIdentical}");
-        // Auto-fill would change 23 sites, so the factory keeps taking the priority from the request.
-        Assert.Equal(23, JobEnqueueSites.All.Count(site => !site.AutoFillIdentical));
+        // Auto-fill would change 24 sites, so the factory keeps taking the priority from the request.
+        Assert.Equal(24, JobEnqueueSites.All.Count(site => !site.AutoFillIdentical));
     }
 
     [Fact]

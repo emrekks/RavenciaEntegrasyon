@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +29,13 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
     private sealed class Calls
     {
         public int Gets;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource? Gate;
     }
+
+    private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("instant-order-lease-key-32-bytes!!!"));
+
+    private static JobLeaseService Leases(AppDbContext db) => new(db, Hasher, TimeProvider.System);
 
     private WebApplicationFactory<SessionAuthMiddleware> Host(Outcome outcome, Calls calls, RemoteOrder? order) => fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
@@ -176,7 +184,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             Assert.Equal(1, calls.Gets);
             var footprint = await FootprintAsync(seed.ConnectionId);
             Assert.Equal((1, 1, 1), (footprint.Orders, footprint.Lines, footprint.Packages));
-            AssertJobs(footprint, 0, seed);
+            await AssertJobAsync(seed, JobStatus.Succeeded, null);
             // The read keeps the order-read cursor (and the line re-match one) as every order read does.
             Assert.Equal(("ORDERS_HOT,ORDER_LINE_REMATCH", null), (footprint.Cursors, footprint.ConnectionError));
         }
@@ -218,7 +226,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             Assert.Equal(1, calls.Gets);
             var footprint = await FootprintAsync(seed.ConnectionId);
             Assert.Equal((1, 0, 0), (footprint.Orders, footprint.Lines, footprint.Packages));
-            AssertJobs(footprint, 0, seed);
+            await AssertJobAsync(seed, outcome == Outcome.Refused ? JobStatus.Blocked : JobStatus.Dead, code);
             // A refused or failed read is counted on the order-read cursor, and refused keys show on the connection, as for any order read.
             Assert.Equal(("ORDERS_HOT", outcome == Outcome.Refused ? code : null), (footprint.Cursors, footprint.ConnectionError));
         }
@@ -245,7 +253,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             Assert.Equal(0, calls.Gets);
             var footprint = await FootprintAsync(seed.ConnectionId);
             Assert.Equal((1, 0, 0), (footprint.Orders, footprint.Lines, footprint.Packages));
-            AssertBusyJobs(footprint);
+            await AssertBusyJobAsync(seed);
         }
         finally { await CleanupAsync(seed); }
     }
@@ -271,6 +279,197 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             Assert.Equal("PERMISSION_DENIED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
         }
         Assert.Equal(0, calls.Gets);
+    }
+
+    private static IntegrationJob ScheduledRead(Guid tenantId, Guid connectionId, string orderNumber, string key, string trigger = "scheduled")
+    {
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, "PAZARAMA_ORDER_SYNC", JsonSerializer.Serialize(new { connectionId, externalOrderId = orderNumber, full = false }), key, "scheduled-read", DateTimeOffset.UtcNow.AddSeconds(-1))
+        { TriggerType = trigger, Priority = 0, MaxAttempts = 3 });
+        return job;
+    }
+
+    // The click and the store's scheduled order reads take turns: while the click's job is leased (it holds the store's "orders"
+    // group) a scheduled read of the store is not leased; once it ends the scheduled read is leasable at once. The click, in turn,
+    // finds a scheduled read that is running (it holds the orders lock) and is answered busy without a marketplace call, leaving
+    // that read untouched.
+    [PostgreSqlFact]
+    public async Task The_click_and_a_scheduled_order_read_take_turns_without_starving_each_other()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            Guid first, second;
+            await using (var setup = NewContext())
+            {
+                var a = ScheduledRead(fixture.TenantId, seed.ConnectionId, seed.OrderNumber, $"scheduled:orders:{seed.ConnectionId:N}:1");
+                var b = ScheduledRead(fixture.TenantId, seed.ConnectionId, seed.OrderNumber, $"scheduled:orders:{seed.ConnectionId:N}:2");
+                setup.IntegrationJobs.AddRange(a, b);
+                await setup.SaveChangesAsync();
+                (first, second) = (a.Id, b.Id);
+            }
+
+            // 1) A scheduled read is running (leased, and it holds the orders lock) when the click arrives: the click is answered
+            //    busy without a marketplace call, and the running read is left untouched; its turn then ends normally.
+            await using (var workerContext = NewContext())
+            {
+                var leased = await Leases(workerContext).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, first);
+                Assert.NotNull(leased);
+                await using var holder = NewContext();
+                await using var held = await MarketplaceSyncExecutionLock.TryAcquireAsync(holder, seed.ConnectionId, "PAZARAMA_ORDER_SYNC", CancellationToken.None);
+                Assert.NotNull(held);
+                var calls = new Calls();
+                using var busyHost = Host(Outcome.Found, calls, Remote(seed.OrderNumber));
+                var (status, body) = await PostAsync(busyHost, seed.OrderId);
+                Assert.Equal((HttpStatusCode.ServiceUnavailable, "TARGETED_ORDER_SYNC_BUSY", 0), (status, body.GetProperty("code").GetString(), calls.Gets));
+                await using var verify = NewContext();
+                var running = await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == first);
+                Assert.Equal((JobStatus.Leased, 1), (running.Status, running.AttemptCount));
+                Assert.True(await Leases(workerContext).CompleteAsync(leased.Id, leased.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
+            }
+
+            // 2) The click runs (its read waits at the marketplace): the next scheduled read cannot be leased meanwhile (the click's
+            //    job holds the store's orders group), and is leasable once the click ends.
+            var gated = new Calls { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            using (var host = Host(Outcome.Found, gated, Remote(seed.OrderNumber)))
+            {
+                var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+                using (client)
+                {
+                    var click = client.SendAsync(InstantRequest(seed.OrderId, csrf));
+                    await gated.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                    await using (var workerDb = NewContext())
+                        Assert.Null(await Leases(workerDb).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, second));
+                    gated.Gate!.SetResult();
+                    using var response = await click;
+                    Assert.Equal("EXTERNAL_WRITES_DISABLED", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+                }
+            }
+
+            await using var after = NewContext();
+            Assert.NotNull(await Leases(after).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, second));
+            Assert.Equal([JobStatus.Cancelled, JobStatus.Succeeded], await after.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId && x.JobDedupKey.StartsWith(InstantOrderReadRunner.KeyPrefix)).OrderBy(x => x.CreatedAt).Select(x => x.Status).ToListAsync());
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    // A failed click is no problem record, but a manual "Siparişleri Yenile" read that dies and a scheduled one still are.
+    [PostgreSqlFact]
+    public async Task Only_the_clicks_own_failed_read_is_left_out_of_the_open_job_failures()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            using (var host = Host(Outcome.Timeout, new Calls(), null))
+                await PostAsync(host, seed.OrderId);
+            await using var db = NewContext();
+            var manual = ScheduledRead(fixture.TenantId, seed.ConnectionId, seed.OrderNumber, $"pazarama_order_sync:{seed.ConnectionId}:manual", trigger: "user");
+            var scheduled = ScheduledRead(fixture.TenantId, seed.ConnectionId, seed.OrderNumber, $"scheduled:orders:{seed.ConnectionId:N}:2");
+            foreach (var failed in new[] { manual, scheduled })
+            {
+                failed.Status = JobStatus.Dead;
+                failed.CompletedAt = DateTimeOffset.UtcNow;
+                failed.LastErrorCode = "PAZARAMA_TIMEOUT";
+                db.IntegrationJobs.Add(failed);
+            }
+            await db.SaveChangesAsync();
+
+            var open = await OpenJobFailures.Query(db, fixture.TenantId, includeAcknowledged: true).Where(x => x.ConnectionId == seed.ConnectionId).Select(x => x.Id).ToListAsync();
+            Assert.Equal(new[] { manual.Id, scheduled.Id }.Order(), open.Order());
+            Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.ConnectionId == seed.ConnectionId && x.JobDedupKey.StartsWith(InstantOrderReadRunner.KeyPrefix) && x.Status == JobStatus.Dead));
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    // A server that dies mid-read (here: a request that never returns, its lease then expired) leaves the job to the reaper; the
+    // worker, which cannot lease it before, then runs the read again with the real processor, and the order is stored once.
+    [PostgreSqlFact]
+    public async Task A_server_that_dies_mid_read_leaves_the_read_to_the_worker_which_stores_the_order_once()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            var hanging = new HangingProcessor();
+            using var shutdown = new CancellationTokenSource();
+            await using var apiDb = NewContext();
+            var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), hanging, TimeProvider.System);
+            var jobType = MarketplaceJobTypes.ForPlatform("PAZARAMA", MarketplaceJobTypes.OrderSync);
+            var payload = JsonSerializer.Serialize(new { connectionId = seed.ConnectionId, externalOrderId = seed.OrderNumber, full = false });
+            var request = runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, payload, "crash-read", shutdown.Token);
+            await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            await using var db = NewContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.ConnectionId);
+            Assert.Equal((JobStatus.Leased, 1), (job.Status, job.AttemptCount));
+            // Born leased: the worker's general lease, with no job id, cannot take it.
+            await using (var workerDb = NewContext())
+            {
+                var general = await Leases(workerDb).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, jobType);
+                Assert.True(general is null || general.Id != job.Id);
+            }
+
+            await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            var worker = Leases(db);
+            Assert.True(await worker.ReapExpiredAsync(CancellationToken.None) >= 1);
+            await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+            db.ChangeTracker.Clear();
+            var leased = await worker.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id);
+            Assert.NotNull(leased);
+            var calls = new Calls();
+            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, new ScriptedOrderPort(Outcome.Found, calls, Remote(seed.OrderNumber)), null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), TimeProvider.System);
+            var result = await processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, CancellationToken.None, leased.Id);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+            Assert.True(await worker.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None));
+
+            db.ChangeTracker.Clear();
+            Assert.Equal((JobStatus.Succeeded, 2), ((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id)) is var done ? (done.Status, done.AttemptCount) : default));
+            var footprint = await FootprintAsync(seed.ConnectionId);
+            Assert.Equal((1, 1, 1, 1), (footprint.Orders, footprint.Lines, footprint.Packages, calls.Gets));
+
+            // The dead server's late completion is fenced.
+            shutdown.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.Equal(JobStatus.Succeeded, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id)).Status);
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    // The request's budget runs out or the server shuts down mid-read: the exception goes on (the budget's own 503), the job goes
+    // back to the queue for the worker with its try back; an unexpected failure is raised too and uses one of the two tries.
+    [PostgreSqlFact]
+    public async Task A_read_cut_short_by_the_server_returns_to_the_queue_and_an_unexpected_failure_is_still_raised()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            var jobType = MarketplaceJobTypes.ForPlatform("PAZARAMA", MarketplaceJobTypes.OrderSync);
+            foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
+            {
+                await using var apiDb = NewContext();
+                var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), TimeProvider.System);
+                await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, "{}", "cut-short-read", CancellationToken.None));
+                await using var db = NewContext();
+                var job = await db.IntegrationJobs.AsNoTracking().OrderByDescending(x => x.CreatedAt).FirstAsync(x => x.ConnectionId == seed.ConnectionId);
+                Assert.Equal((JobStatus.RetryScheduled, code, attempts), (job.Status, job.LastErrorCode, job.AttemptCount));
+            }
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    private sealed class FailingProcessor(Exception failure) : IMarketplaceJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null) => throw failure;
+    }
+
+    private sealed class HangingProcessor : IMarketplaceJobProcessor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null)
+        {
+            Entered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return JobExecutionResult.Success();
+        }
     }
 
     // The read is safe to run twice (a worker taking it over after the server died, a scheduled read of the same order): the
@@ -350,10 +549,33 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             await db.InventoryItems.Where(x => x.Id == itemId).Select(x => x.OnHand).SingleAsync());
     }
 
-    // What the read leaves in the queue. F0: nothing (the API ran the processor without a job row). F2 replaces these.
-    private static void AssertJobs(Footprint footprint, int tries, Seed seed) => Assert.Equal((0, 0), (footprint.Jobs, footprint.Attempts));
+    // ARC-007 F2: the read is one job of the connection (it was none before), added already leased to the request for one try and
+    // closed with the read's own outcome; once closed, no lease finds it, the worker's included. It is no open problem record.
+    private async Task AssertJobAsync(Seed seed, JobStatus status, string? errorCode)
+    {
+        await using var db = NewContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.ConnectionId);
+        Assert.Equal(("PAZARAMA_ORDER_SYNC", status, errorCode), (job.JobType, job.Status, job.LastErrorCode));
+        Assert.Equal(("user", 1, InlineJobRunnerAttempts, -3), (job.TriggerType, job.AttemptCount, job.MaxAttempts, job.Priority));
+        Assert.StartsWith(InstantOrderReadRunner.KeyPrefix, job.JobDedupKey, StringComparison.Ordinal);
+        Assert.Equal((null, true), (job.LockGroup, job.CompletedAt is not null && job.LeaseTokenHash is null));
+        Assert.Contains(seed.OrderNumber, job.PayloadJson, StringComparison.Ordinal);
+        var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == job.Id);
+        Assert.Equal((status == JobStatus.Succeeded, true), (attempt.Succeeded, attempt.CompletedAt is not null));
+        Assert.Null(await Leases(db).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id));
+        Assert.DoesNotContain(job.Id, await OpenJobFailures.Query(db, fixture.TenantId, includeAcknowledged: true).Select(x => x.Id).ToListAsync());
+    }
 
-    private static void AssertBusyJobs(Footprint footprint) => Assert.Equal((0, 0), (footprint.Jobs, footprint.Attempts));
+    private const int InlineJobRunnerAttempts = 2;
+
+    // A store whose orders lock is busy: the read did not start, the job is cancelled with the busy answer and holds no attempt.
+    private async Task AssertBusyJobAsync(Seed seed)
+    {
+        await using var db = NewContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.ConnectionId);
+        Assert.Equal((JobStatus.Cancelled, "TARGETED_ORDER_SYNC_BUSY", 0), (job.Status, job.LastErrorCode, job.AttemptCount));
+        Assert.Equal(0, await db.JobAttempts.CountAsync(x => x.JobId == job.Id));
+    }
 
     private sealed class ScriptedOrderPort(Outcome outcome, Calls calls, RemoteOrder? order) : IOrderPort
     {
@@ -362,6 +584,8 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref calls.Gets);
+            calls.Entered.TrySetResult();
+            if (calls.Gate is { } gate) gate.Task.Wait(cancellationToken);
             return Task.FromResult(outcome switch
             {
                 Outcome.Timeout => AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.TransientNetwork, "PAZARAMA_TIMEOUT", "Pazaryeri zamanında yanıt vermedi.", null, null, null)),

@@ -247,6 +247,7 @@ public static class DependencyInjection
         services.AddScoped<IInvoicingJobProcessor, InvoicingJobProcessor>();
         services.AddScoped<IInvoiceInlineRunner, InvoiceInlineRunner>();
         services.AddScoped<IConnectionTestInlineRunner, ConnectionTestInlineRunner>();
+        services.AddScoped<IInstantOrderReadRunner, InstantOrderReadRunner>();
         services.AddSingleton<IPrivateFileStorage>(new PrivateFileStorage(filesRoot));
         services.AddSingleton(provider => new ProductMediaRenditions(filesRoot, provider.GetService<Microsoft.Extensions.Logging.ILogger<ProductMediaRenditions>>()));
         // The picture archive (ProductMediaArchiveService): its files beside the tenant's other private files, read through the

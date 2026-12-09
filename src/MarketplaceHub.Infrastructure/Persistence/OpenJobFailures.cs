@@ -87,7 +87,7 @@ public static class OpenJobFailures
         var wanted = (statuses ?? FailedStatuses).Intersect(FailedStatuses).ToArray();
         var settingCodes = SettingBlockCodes;
         var replaced = ReplacedCodes;
-        const string userTrigger = "user", connectionTestSuffix = "_CONNECTION_TEST";
+        const string userTrigger = "user", connectionTestSuffix = "_CONNECTION_TEST", instantOrderReadKey = InstantOrderReadRunner.KeyPrefix;
         var flow = FlowJobTypes;
         var recoverable = RecoverableStatuses;
         var taken = TakenResults;
@@ -98,10 +98,10 @@ public static class OpenJobFailures
             .Where(x => wanted.Contains(x.Status))
             .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && settingCodes.Contains(x.LastErrorCode)))
             .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode))
-            // The owner's own "Bağlantıyı Test Et" (ARC-007: a job, so İşlem Takibi shows it) is no problem record: its failure is
-            // answered on screen and kept on the connection's last test; nothing here would close it after a later success. The
-            // worker's own retests (trigger "scheduled") count as before.
-            .Where(x => !(x.TriggerType == userTrigger && x.JobType.EndsWith(connectionTestSuffix)));
+            // The owner's own "Bağlantıyı Test Et" and "İşleme Al" order refresh (ARC-007: jobs, so İşlem Takibi shows them) are no
+            // problem record: their failure is answered on screen (and kept on the connection's last test), as before they were jobs.
+            // The worker's own retests (trigger "scheduled") and the manual "Siparişleri Yenile" read count as before.
+            .Where(x => !(x.TriggerType == userTrigger && x.JobType.EndsWith(connectionTestSuffix)) && !x.JobDedupKey.StartsWith(instantOrderReadKey));
         if (!includeAcknowledged)
             jobs = jobs.Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)));
         return jobs
