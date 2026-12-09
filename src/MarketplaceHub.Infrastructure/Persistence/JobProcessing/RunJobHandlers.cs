@@ -31,9 +31,15 @@ internal interface IRunDirectJobHandler : IRunJobHandler
 // allowed), the open-order scans and the order reconciliation; Trendyol's windowed reconciliation is the direct path.
 internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler, IRunDirectJobHandler
 {
-    public static readonly IReadOnlyCollection<string> SyncTypes = [MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.ShopifyOrderSync, MarketplaceJobTypes.HepsiburadaOrderSync, MarketplaceJobTypes.N11OrderSync, MarketplaceJobTypes.PazaramaOrderSync, MarketplaceJobTypes.PttAvmOrderSync];
-    public static readonly IReadOnlyCollection<string> RecoveryTypes = [MarketplaceJobTypes.OrderRecoverySync, MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.N11OrderRecoverySync, MarketplaceJobTypes.PazaramaOrderRecoverySync, MarketplaceJobTypes.PttAvmOrderRecoverySync];
-    public static readonly IReadOnlyCollection<string> StatusTypes = [MarketplaceJobTypes.OrderStatusSync, MarketplaceJobTypes.ShopifyOrderStatusSync, MarketplaceJobTypes.HepsiburadaOrderStatusSync, MarketplaceJobTypes.PazaramaOrderStatusSync, MarketplaceJobTypes.PttAvmOrderStatusSync];
+    public static readonly IReadOnlyCollection<string> SyncTypes = [MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.ShopifyOrderSync,
+        MarketplaceJobTypes.HepsiburadaOrderSync, MarketplaceJobTypes.N11OrderSync, MarketplaceJobTypes.PazaramaOrderSync,
+        MarketplaceJobTypes.PttAvmOrderSync];
+    public static readonly IReadOnlyCollection<string> RecoveryTypes = [MarketplaceJobTypes.OrderRecoverySync,
+        MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.N11OrderRecoverySync,
+        MarketplaceJobTypes.PazaramaOrderRecoverySync, MarketplaceJobTypes.PttAvmOrderRecoverySync];
+    public static readonly IReadOnlyCollection<string> StatusTypes = [MarketplaceJobTypes.OrderStatusSync,
+        MarketplaceJobTypes.ShopifyOrderStatusSync, MarketplaceJobTypes.HepsiburadaOrderStatusSync, MarketplaceJobTypes.PazaramaOrderStatusSync,
+        MarketplaceJobTypes.PttAvmOrderStatusSync];
     public static readonly IReadOnlyCollection<string> ReconciliationTypes = [MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.ShopifyOrderReconciliation];
     public static readonly IReadOnlyCollection<string> Types = [.. SyncTypes, .. RecoveryTypes, .. StatusTypes, .. ReconciliationTypes];
 
@@ -214,7 +220,9 @@ internal sealed class WebhookIngestRunHandler(Func<JobRunContext, JobRunServices
 // The connection test of every marketplace (ConnectionTestService).
 internal sealed class ConnectionTestRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
 {
-    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ConnectionTest, MarketplaceJobTypes.ShopifyConnectionTest, MarketplaceJobTypes.HepsiburadaConnectionTest, MarketplaceJobTypes.N11ConnectionTest, MarketplaceJobTypes.PazaramaConnectionTest, MarketplaceJobTypes.PttAvmConnectionTest];
+    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ConnectionTest, MarketplaceJobTypes.ShopifyConnectionTest,
+        MarketplaceJobTypes.HepsiburadaConnectionTest, MarketplaceJobTypes.N11ConnectionTest, MarketplaceJobTypes.PazaramaConnectionTest,
+        MarketplaceJobTypes.PttAvmConnectionTest];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
@@ -260,7 +268,8 @@ internal sealed class ProductSyncRunHandler(Func<JobRunContext, JobRunServices> 
 // list is read whole and the user maps it.
 internal sealed class ReferenceSyncRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
 {
-    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.HepsiburadaReferenceSync, MarketplaceJobTypes.N11ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.PttAvmReferenceSync];
+    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.HepsiburadaReferenceSync,
+        MarketplaceJobTypes.N11ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.PttAvmReferenceSync];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 

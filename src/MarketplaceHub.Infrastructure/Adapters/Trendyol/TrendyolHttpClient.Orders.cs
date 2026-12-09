@@ -12,7 +12,9 @@ public sealed partial class TrendyolHttpClient
 {
     public async Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
     {
-        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(TrendyolErrorMapper.Configuration()); var query = new List<string> { $"size={Math.Clamp(page.Limit, 1, 200)}" };
+        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (authorized is null) return AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(TrendyolErrorMapper.Configuration());
+        var query = new List<string> { $"size={Math.Clamp(page.Limit, 1, 200)}" };
         // packageItemStatuses is optional in the Stream contract. Omitting it makes this full-scan/incremental
         // reader receive every package status, including marketplace-specific micro-export states that may
         // not be represented by the public status list.
@@ -20,7 +22,9 @@ public sealed partial class TrendyolHttpClient
         if (window.ModifiedAfter is not null) query.Add("lastModifiedStartDate=" + window.ModifiedAfter.Value.ToUnixTimeMilliseconds());
         if (window.ModifiedBefore is not null) query.Add("lastModifiedEndDate=" + window.ModifiedBefore.Value.ToUnixTimeMilliseconds());
         var endpoint = TrendyolEndpoints.OrderStream(authorized.Connection.ExternalStoreId);
-        var response = await SendAsync(authorized, HttpMethod.Get, endpoint + "?" + string.Join('&', query), null, cancellationToken, storeFrontCode: window.StoreFrontCode); if (!response.IsSuccess) return AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(response.Error!, response.RateLimit);
+        var response = await SendAsync(authorized, HttpMethod.Get, endpoint + "?" + string.Join('&', query), null, cancellationToken,
+            storeFrontCode: window.StoreFrontCode);
+        if (!response.IsSuccess) return AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(response.Error!, response.RateLimit);
         LogOrderResponseShape(response.Value!);
         try
         {
@@ -58,10 +62,16 @@ public sealed partial class TrendyolHttpClient
             var dateFilters = $"startDate={window.Start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}&endDate={window.End.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)}";
             foreach (var storeFrontCode in storefronts)
             {
-                var response = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.Orders(authorized.Connection.ExternalStoreId) + $"?{dateFilters}&orderNumber={Uri.EscapeDataString(normalizedOrderNumber)}&page=0&size=200", null, cancellationToken, storeFrontCode: storeFrontCode);
+                var response = await SendAsync(authorized, HttpMethod.Get,
+                    TrendyolEndpoints.Orders(authorized.Connection.ExternalStoreId)
+                        + $"?{dateFilters}&orderNumber={Uri.EscapeDataString(normalizedOrderNumber)}&page=0&size=200",
+                    null, cancellationToken, storeFrontCode: storeFrontCode);
                 // Some order numbers are rejected unquoted; the quoted form is the documented fallback.
                 if (!response.IsSuccess && response.Error?.HttpStatus == 400)
-                    response = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.Orders(authorized.Connection.ExternalStoreId) + $"?{dateFilters}&orderNumber={Uri.EscapeDataString($"\"{normalizedOrderNumber}\"")}&page=0&size=200", null, cancellationToken, storeFrontCode: storeFrontCode);
+                    response = await SendAsync(authorized, HttpMethod.Get,
+                        TrendyolEndpoints.Orders(authorized.Connection.ExternalStoreId)
+                            + $"?{dateFilters}&orderNumber={Uri.EscapeDataString($"\"{normalizedOrderNumber}\"")}&page=0&size=200",
+                        null, cancellationToken, storeFrontCode: storeFrontCode);
                 if (!response.IsSuccess)
                 {
                     if (response.Error?.HttpStatus is 400 or 404) continue;
@@ -184,7 +194,8 @@ public sealed partial class TrendyolHttpClient
             var lineCounts = packageProperties.Where(x => first.TryGetProperty(x, out var value) && value.ValueKind == JsonValueKind.Array)
                 .Select(x => new { Name = x, Count = first.GetProperty(x).GetArrayLength() }).ToArray();
             // Debug: it was 14 lines every ten minutes on live; the outline is only needed when a mapping is investigated.
-            logger.LogDebug("Trendyol order response schema:RootProperties={RootProperties}; PackageCount={PackageCount}; FirstPackageProperties={FirstPackageProperties}; ArrayFields={ArrayFields}", rootProperties, packages.ValueKind == JsonValueKind.Array ? packages.GetArrayLength() : 0, packageProperties, lineCounts);
+            logger.LogDebug("Trendyol order response schema:RootProperties={RootProperties}; PackageCount={PackageCount}; FirstPackageProperties={FirstPackageProperties}; ArrayFields={ArrayFields}",
+                rootProperties, packages.ValueKind == JsonValueKind.Array ? packages.GetArrayLength() : 0, packageProperties, lineCounts);
         }
         catch (JsonException)
         {
@@ -196,13 +207,71 @@ public sealed partial class TrendyolHttpClient
     {
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (authorized is null) return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Configuration());
-        if (!context.IsStageCapabilityProbe || !string.Equals(authorized.Connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) || !string.Equals(authorized.Connection.ExternalStoreId, "2738", StringComparison.Ordinal)) return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.WriteClosed());
+        if (!context.IsStageCapabilityProbe || !string.Equals(authorized.Connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(authorized.Connection.ExternalStoreId, "2738", StringComparison.Ordinal)) return AdapterResult<StageTestOrderResult>
+            .Failure(TrendyolErrorMapper.WriteClosed());
         if (string.IsNullOrWhiteSpace(barcode)) return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Contract());
-        var address = new { addressText = "Stage test address", city = "Istanbul", company = "", district = "Kadikoy", email = "stage.fixture@example.invalid", latitude = "", longitude = "", neighborhood = "Test", phone = "5301234567", postalCode = "34710" };
-        var body = JsonContent.Create(new { customer = new { customerFirstName = "Stage", customerLastName = "Fixture" }, invoiceAddress = new { address.addressText, address.city, address.company, address.district, address.email, invoiceFirstName = "Stage", invoiceLastName = "Fixture", address.latitude, address.longitude, address.neighborhood, address.phone, address.postalCode, invoiceTaxNumber = "", invoiceTaxOffice = "" }, lines = new[] { new { barcode, quantity = 1, discountPercentage = 50, trendyolDiscountPercentage = 30 } }, seller = new { sellerId = 2738 }, shippingAddress = new { address.addressText, address.city, address.company, address.district, address.email, address.latitude, address.longitude, address.neighborhood, address.phone, address.postalCode, shippingFirstName = "Stage", shippingLastName = "Fixture" }, commercial = false });
+        var address = new
+        {
+            addressText = "Stage test address",
+            city = "Istanbul",
+            company = "",
+            district = "Kadikoy",
+            email = "stage.fixture@example.invalid",
+            latitude = "",
+            longitude = "",
+            neighborhood = "Test",
+            phone = "5301234567",
+            postalCode = "34710"
+        };
+        var body = JsonContent.Create(new
+        {
+            customer = new { customerFirstName = "Stage", customerLastName = "Fixture" },
+            invoiceAddress = new
+            {
+                address.addressText,
+                address.city,
+                address.company,
+                address.district,
+                address.email,
+                invoiceFirstName = "Stage",
+                invoiceLastName = "Fixture",
+                address.latitude,
+                address.longitude,
+                address.neighborhood,
+                address.phone,
+                address.postalCode,
+                invoiceTaxNumber = "",
+                invoiceTaxOffice = ""
+            },
+            lines = new[] { new { barcode, quantity = 1, discountPercentage = 50, trendyolDiscountPercentage = 30 } },
+            seller = new { sellerId = 2738 },
+            shippingAddress = new
+            {
+                address.addressText,
+                address.city,
+                address.company,
+                address.district,
+                address.email,
+                address.latitude,
+                address.longitude,
+                address.neighborhood,
+                address.phone,
+                address.postalCode,
+                shippingFirstName = "Stage",
+                shippingLastName = "Fixture"
+            },
+            commercial = false
+        });
         var response = await SendAsync(authorized, HttpMethod.Post, TrendyolEndpoints.StageTestOrder, body, cancellationToken, configure: request => request.Headers.TryAddWithoutValidation("sellerId", authorized.Connection.ExternalStoreId));
         if (!response.IsSuccess) return AdapterResult<StageTestOrderResult>.Failure(response.Error!, response.RateLimit);
-        try { using var document = JsonDocument.Parse(response.Value!); var orderNumber = document.RootElement.TryGetProperty("orderNumber", out var value) ? value.ToString() : null; return string.IsNullOrWhiteSpace(orderNumber) ? AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Contract()) : AdapterResult<StageTestOrderResult>.Success(new(orderNumber), response.RateLimit); }
+        try
+        {
+            using var document = JsonDocument.Parse(response.Value!);
+            var orderNumber = document.RootElement.TryGetProperty("orderNumber", out var value) ? value.ToString() : null;
+            return string.IsNullOrWhiteSpace(orderNumber) ? AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Contract())
+            : AdapterResult<StageTestOrderResult>.Success(new(orderNumber), response.RateLimit);
+        }
         catch (JsonException) { return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Contract()); }
     }
 }

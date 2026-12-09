@@ -84,8 +84,12 @@ public sealed partial class N11HttpClient(
         logger.LogWarning("N11 REST kimlik doğrulaması reddedildi; SOAP denemesi: {SoapResult}. ConnectionId: {ConnectionId}", soap?.ToString() ?? "belirsiz", account.Connection.Id);
         return soap switch
         {
-            true => new(AdapterErrorClass.Authentication, "N11_REST_ACCESS_DENIED", "App Key ve App Secret N11'in SOAP servislerinde geçerli, ancak REST servisleri (ürün ve sipariş) erişimi reddediyor. N11'den (sellerintegration@n11.com) bu API hesabı için REST erişiminin açılmasını isteyin.", restError.HttpStatus, null, null),
-            false => restError with { SafeMessage = "N11 App Key ve App Secret çiftini kabul etmedi (REST ve SOAP servisleri aynı yanıtı verdi). Hesabım → API Hesapları ekranındaki App Key ile aynı satırdaki App Secret'ı kaydedin; mağaza giriş şifresi App Secret yerine geçmez." },
+            true =>
+                new(AdapterErrorClass.Authentication, "N11_REST_ACCESS_DENIED",
+                    "App Key ve App Secret N11'in SOAP servislerinde geçerli, ancak REST servisleri (ürün ve sipariş) erişimi reddediyor. N11'den (sellerintegration@n11.com) bu API hesabı için REST erişiminin açılmasını isteyin.",
+                    restError.HttpStatus, null, null),
+            false =>
+                restError with { SafeMessage = "N11 App Key ve App Secret çiftini kabul etmedi (REST ve SOAP servisleri aynı yanıtı verdi). Hesabım → API Hesapları ekranındaki App Key ile aynı satırdaki App Secret'ı kaydedin; mağaza giriş şifresi App Secret yerine geçmez." },
             null => restError
         };
     }
@@ -149,7 +153,8 @@ public sealed partial class N11HttpClient(
         orders.Value?.Dispose();
         IReadOnlyList<CapabilityEvidence> evidence =
         [
-            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, ProductQueryGuide, "rest", null, null, "N11 satıcı ürün sorgulama servisi API anahtarıyla salt okunur yanıt verdi.", null, now),
+            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId,
+                ProductQueryGuide, "rest", null, null, "N11 satıcı ürün sorgulama servisi API anahtarıyla salt okunur yanıt verdi.", null, now),
             new(MarketplaceCapabilities.ProductRead, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, ProductQueryGuide, "rest", null, null, "Satıcı ürünleri sayfalı olarak salt okunur listelendi.", null, now),
             new(MarketplaceCapabilities.OrderRead, ordersReadable ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, OrderListGuide, "rest", null, null,
                 ordersReadable ? "Son 14 günün sipariş paketleri salt okunur listelendi." : $"Sipariş paketi listeleme denemesi tamamlanamadı ({orders.Error?.Code ?? "N11_CONTRACT_INVALID"}); yetenek UNKNOWN bırakıldı.", null, now)
@@ -160,7 +165,9 @@ public sealed partial class N11HttpClient(
     private async Task<AdapterResult<JsonDocument>> SendAsync(N11RequestContext context, HttpMethod method, string path, CancellationToken cancellationToken, HttpContent? content = null)
     {
         if (N11CredentialFormat.Normalize(context.AppKey) is null || N11CredentialFormat.Normalize(context.AppSecret) is null)
-            return Failure<JsonDocument>(AdapterErrorClass.Authentication, "N11_CREDENTIAL_FORMAT_INVALID", "Kayıtlı N11 App Key veya App Secret değerinde geçersiz karakter var. Değerleri N11 satıcı panelindeki Hesabım → API Hesapları ekranından yeniden kopyalayıp kaydedin.", HttpStatusCode.UnprocessableEntity);
+            return Failure<JsonDocument>(AdapterErrorClass.Authentication, "N11_CREDENTIAL_FORMAT_INVALID",
+                "Kayıtlı N11 App Key veya App Secret değerinde geçersiz karakter var. Değerleri N11 satıcı panelindeki Hesabım → API Hesapları ekranından yeniden kopyalayıp kaydedin.",
+                HttpStatusCode.UnprocessableEntity);
         using var request = new HttpRequestMessage(method, new Uri(settings.BaseAddress, path)) { Content = content };
         ApplyAuthentication(request, context);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

@@ -54,7 +54,8 @@ public sealed partial class PttAvmHttpClient : IOrderPort
         var result = await SendSoapAsync(account, Orders, OrderWindowParameters(firstDay, lastDay), cancellationToken);
         if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(result.Error!, result.RateLimit);
         if (!OrderListShape(result.Value!))
-            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.ContractViolation, "PTTAVM_ORDER_CONTRACT_INVALID", $"PttAVM sipariş yanıtı beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.ContractViolation, "PTTAVM_ORDER_CONTRACT_INVALID",
+                $"PttAVM sipariş yanıtı beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
         return AdapterResult<AdapterPageResult<RemoteOrder>>.Success(PttAvmOrderMapper.Page(result.Value!), result.RateLimit);
     }
 

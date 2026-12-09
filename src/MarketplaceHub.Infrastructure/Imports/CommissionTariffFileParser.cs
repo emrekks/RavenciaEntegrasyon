@@ -18,7 +18,11 @@ public static partial class CommissionTariffFileParser
     public static readonly TimeSpan TurkeyOffset = TurkeyClock.Offset;
     private const int MaximumWarnings = 20;
 
-    private enum Column { ProductName, Barcode, SellerSku, Size, ModelCode, Tier1Min, Tier2Max, Tier2Min, Tier3Max, Tier3Min, Tier4Max, Period, Rate1, Rate2, Rate3, Rate4, BasisPrice, CurrentRate, CurrentSalePrice, TariffGroup, Category, Brand, Stock }
+    private enum Column
+    {
+        ProductName, Barcode, SellerSku, Size, ModelCode, Tier1Min, Tier2Max, Tier2Min, Tier3Max, Tier3Min, Tier4Max, Period,
+        Rate1, Rate2, Rate3, Rate4, BasisPrice, CurrentRate, CurrentSalePrice, TariffGroup, Category, Brand, Stock
+    }
 
     private static readonly IReadOnlyDictionary<string, Column> Headers = new Dictionary<string, Column>(StringComparer.Ordinal)
     {
@@ -51,7 +55,8 @@ public static partial class CommissionTariffFileParser
     // range. Label: the header's parenthesis ("Tarih aralığı (3 Gün)" → "3 Gün"), null without one.
     private sealed record PeriodColumns(string? Label, Dictionary<Column, int> Columns);
 
-    private static readonly Column[] NumberColumns = [Column.Tier1Min, Column.Tier2Max, Column.Tier2Min, Column.Tier3Max, Column.Tier3Min, Column.Tier4Max, Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4, Column.BasisPrice, Column.CurrentRate, Column.CurrentSalePrice];
+    private static readonly Column[] NumberColumns = [Column.Tier1Min, Column.Tier2Max, Column.Tier2Min, Column.Tier3Max, Column.Tier3Min,
+        Column.Tier4Max, Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4, Column.BasisPrice, Column.CurrentRate, Column.CurrentSalePrice];
     private static readonly HashSet<Column> PeriodOwnColumns = [Column.Tier1Min, Column.Tier2Max, Column.Tier2Min, Column.Tier3Max, Column.Tier3Min, Column.Tier4Max, Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4];
 
     // A file may carry more than one period on each row: Trendyol's export of 31 Oct 2026 has "Tarih aralığı (3 Gün)"

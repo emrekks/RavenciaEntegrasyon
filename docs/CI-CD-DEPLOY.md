@@ -261,10 +261,10 @@ Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-de
 Yerel pilot (`compose.yaml` tek başına) `json-file` kullanmaya devam eder.
 
 ```bash
-journalctl CONTAINER_NAME=marketplacehub-api-1 --since -1h
+journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -1h
 journalctl CONTAINER_NAME=marketplacehub-worker-1 -f
 journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since today -o cat | jq .   # Caddy JSON erişim logu
-docker logs marketplacehub-api-1        # journald sürücüsüyle de çalışır
+docker logs $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1)      # journald sürücüsüyle de çalışır
 ```
 
 Saklama host'un journald sınırlarına bağlıdır; önerilen `/etc/systemd/journald.conf.d/ravencia.conf`:
@@ -373,7 +373,7 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 2. Diğer OWNER/ADMINISTRATOR hesapları da kurmuş olmalı (kurmayan değişiklik yapamaz).
 3. Sunucuda: `echo 'MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES=true' | sudo tee -a deploy/secrets/production.env`
 4. Yeniden deploy (Actions → Deploy → Run workflow, `redeploy`) ya da bir sonraki deploy.
-5. Doğrulama: `sudo docker exec marketplacehub-api-1 printenv Security__RequireMfaForElevatedRoles` → `true`;
+5. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Security__RequireMfaForElevatedRoles` → `true`;
    panelde bir ayar kaydı çalışır (sahipte MFA açık).
 6. Kapatmak: satırı `false` yapıp yeniden deploy. Sahip doğrulama cihazını kaybederse:
    `identity reset-mfa` (RUNBOOK-OLAY.md 2.2).
@@ -726,7 +726,7 @@ sertifika bitişi de artık orada izlenir.
 **Metrikler**: imaj yalnızca debugger/profiler eklemeyi kapatır
 (`DOTNET_EnableDiagnostics_Debugger=0`, `DOTNET_EnableDiagnostics_Profiler=0`); tanılama IPC soketi
 açıktır. Örnek: `dotnet-counters` aracını içeren geçici bir konteyneri aynı PID ad alanına bağlayıp
-(`--pid container:marketplacehub-api-1 --user 1654`, soket `/proc/1/root/tmp` altında; `/tmp` artık konteynere özel
+(`--pid container:$(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) --user 1654`, soket `/proc/1/root/tmp` altında; `/tmp` artık konteynere özel
 bir tmpfs olduğu için volume olarak paylaşılamaz) `dotnet-counters monitor -p 1 --counters MarketplaceHub`
 (araç imajda yoktur).
 
@@ -802,17 +802,27 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
 - **İzin:** `packages: write` yalnız bu iki işte (iş düzeyinde); workflow düzeyi `contents: read` kalır. Eylem eklenmedi:
   `docker login ghcr.io --password-stdin` (jeton `GITHUB_TOKEN`, ortam değişkeninden stdin'e; komut satırında ve günlükte
   görünmez) + `docker push`; böylece sabitlenecek yeni `uses:` yoktur (`tests/ops/workflow-guard.sh` geçer).
-- **İtme koşulu:** yalnız `push` olayı ve `main` ya da `codex/*` dalı. `pull_request` (fork ve Dependabot dahil) ve
-  `workflow_dispatch` itmez.
+- **İtme koşulu:** yalnız `push` olayı, `main` ya da `codex/*` dalı VE `vars.GHCR_PUSH == 'true'` (depo değişkeni).
+  **Değişken yoksa itme yoktur (varsayılan: kapalı)**; bu durumda iş özeti "GHCR itme kapalı (vars.GHCR_PUSH)" yazar.
+  `pull_request` (fork ve Dependabot dahil) ve `workflow_dispatch` hiçbir zaman itmez. Neden kapalı: GHCR paketleri ilk
+  itmede **herkese açık** oluştu (9 Aralık 2026, anonim jetonla `tags/list` 200 döndü); görünürlük sahibin hesap ayarıdır.
+- **İmaj içeriği:** imaj depoda zaten açık olandan fazlasını içermez: yalnız yayınlanmış API/worker çıktısı (derlenmiş
+  ikililer, `.pdb`, `appsettings.json`, gömülü `skills/` ve yazı tipleri) ve web `dist`'i (kaynak haritası yok); sır,
+  `.env`, anahtar, müşteri verisi ve `appsettings.Development.json` (API'de yayına girmez, CI denetler) imajda yoktur.
+  Bağlantı dizesi ve anahtarlar çalışma zamanında `production.env`'den gelir. Kaynak: `Dockerfile`,
+  `src/MarketplaceHub.Api/MarketplaceHub.Api.csproj` › `appsettings.Development.json`.
 - **Başarısızlık kapıyı düşürmez:** itme adımı `continue-on-error`; başarısız olursa sonraki adım `::warning` ve özet uyarısı
   yazar, Validate yeşil kalır (deploy imajı kullanmıyor). F2'de deploy imajı çekmeye başlayınca bu değişir.
 - **Sınır (F2'de çözülür):** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
   sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy bu imaja bağlanmadan önce yedek
   yol (sunucuda derleme) kalır.
-- **Sahibin kararı/adımı (depoda yapılmaz):** (1) paket görünürlüğü: varsayılan özel kalır; herkese açık yapılırsa yayınlanmış
-  ikililer (.pdb dahil) herkese açık olur, özel kalırsa F2'den önce sunucuda bir kez salt-okuma PAT'iyle
-  `docker login ghcr.io` gerekir; (2) GitHub Actions "select actions" ayarı açılırsa yeni eylem gerekmediği için ek izin
-  yok.
+- **Sahibin sırası (depoda yapılmaz):** (1) ilk itmede oluşan paketlerin görünürlüğünü seç: özel yapmak için GitHub ›
+  Packages › `ravencia-app` ve `ravencia-edge` › Package settings › Change visibility; ya da bilerek açık bırak
+  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa F2'den önce sunucuda bir kez salt-okuma PAT'iyle
+  `docker login ghcr.io` gerekir). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
+  adımı). (3) Ancak ondan sonra depo değişkenini aç: Settings › Secrets and variables › Actions › Variables ›
+  `GHCR_PUSH` = `true`. Geri almak için değişkeni sil. (4) GitHub Actions "select actions" ayarı açılırsa yeni eylem
+  gerekmediği için ek izin yok.
 - **Saklama (öneri, yazılmadı):** her `main`/`codex/*` itmesi yeni bir sha etiketi bırakır. Haftalık bir temizlik işi
   (GitHub paket sürümü silme API'si, ör. `actions/delete-package-versions`; SHA'sı resmi depodan doğrulanıp sabitlenerek)
   `main` imajlarından son 30 sha'yı ya da 60 günü, `codex/*` imajlarından 14 günü tutup gerisini silebilir; canlıda

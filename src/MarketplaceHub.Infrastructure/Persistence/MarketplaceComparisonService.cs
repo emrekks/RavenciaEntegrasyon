@@ -14,7 +14,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
 {
     private readonly MarketplaceComparisonRetention.Settings retention = MarketplaceComparisonRetention.Read(configuration);
 
-    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped,
+        MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing,
+        MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
 
     public async Task<IReadOnlyList<MarketplaceComparisonConnectionOption>> OptionsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
@@ -340,7 +342,8 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     // Differences first (the marketplace selling more than the panel holds before the rest), the largest first, then by
     // model and stock code; the id keeps pages stable.
     private static IQueryable<MarketplaceComparisonRow> Ordered(IQueryable<MarketplaceComparisonRow> rows) => rows
-        .OrderBy(x => x.Outcome == MarketplaceComparisonOutcomes.Different ? 0 : x.Outcome == MarketplaceComparisonOutcomes.Unreadable ? 1 : x.Outcome == MarketplaceComparisonOutcomes.Unmatched ? 2 : x.Outcome == MarketplaceComparisonOutcomes.Missing ? 3 : 4)
+        .OrderBy(x => x.Outcome == MarketplaceComparisonOutcomes.Different ? 0 : x.Outcome == MarketplaceComparisonOutcomes.Unreadable ? 1
+            : x.Outcome == MarketplaceComparisonOutcomes.Unmatched ? 2 : x.Outcome == MarketplaceComparisonOutcomes.Missing ? 3 : 4)
         .ThenBy(x => x.Direction == MarketplaceComparisonDirections.MarketplaceHigher ? 0 : 1)
         .ThenByDescending(x => x.Difference == null ? 0 : x.Difference < 0 ? -x.Difference : x.Difference)
         .ThenBy(x => x.ModelCode).ThenBy(x => x.Sku).ThenBy(x => x.Id);

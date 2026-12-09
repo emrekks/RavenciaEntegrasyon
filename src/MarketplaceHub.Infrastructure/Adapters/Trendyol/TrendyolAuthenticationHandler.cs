@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 
 public sealed class TrendyolAuthenticationHandler(AppDbContext db, IDataProtectionProvider dataProtection, IOptions<TrendyolOptions> options, ILogger<TrendyolAuthenticationHandler> logger)
 {
-    private readonly IDataProtector _protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector _protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<TrendyolRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
@@ -32,7 +32,12 @@ public sealed class TrendyolAuthenticationHandler(AppDbContext db, IDataProtecti
             return null;
         }
         CredentialPayload? payload; ConnectionSettings? settings;
-        try { payload = JsonSerializer.Deserialize<CredentialPayload>(BoundSecret.UnprotectForConnection(_protector, credential.TenantId, credential.ConnectionId, credential.ProtectedPayload)); settings = JsonSerializer.Deserialize<ConnectionSettings>(connection.SettingsJson); }
+        try
+        {
+            payload = JsonSerializer.Deserialize<CredentialPayload>(BoundSecret.UnprotectForConnection(_protector, credential.TenantId,
+            credential.ConnectionId, credential.ProtectedPayload));
+            settings = JsonSerializer.Deserialize<ConnectionSettings>(connection.SettingsJson);
+        }
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {
             logger.LogWarning(exception, "Trendyol credential veya bağlantı ayarları çözülemedi. ConnectionId: {ConnectionId}", connectionId);

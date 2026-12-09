@@ -333,9 +333,11 @@ internal sealed partial class ReturnReadService
     private static void ThrowAtReturnPageGuard(PagedReadEnd walk, string marketplace)
     {
         if (walk.Stop == PagedReadStop.PageCap)
-            throw PagedReadLoop.GuardFailure($"{marketplace.ToUpperInvariant()}_RETURN_PAGE_CAP", $"{marketplace} iade listesi bir pencerede {ReturnPageCap} sayfayı aştı; okuma durduruldu ve bu dönem okunmuş sayılmadı. Sonraki okuma aynı dönemi yeniden okuyacak.");
+            throw PagedReadLoop.GuardFailure($"{marketplace.ToUpperInvariant()}_RETURN_PAGE_CAP",
+                $"{marketplace} iade listesi bir pencerede {ReturnPageCap} sayfayı aştı; okuma durduruldu ve bu dönem okunmuş sayılmadı. Sonraki okuma aynı dönemi yeniden okuyacak.");
         if (walk.Stop == PagedReadStop.RepeatedPage)
-            throw PagedReadLoop.GuardFailure($"{marketplace.ToUpperInvariant()}_RETURN_PAGE_REPEATED", $"{marketplace} iade listesi sonraki sayfada aynı iadeleri döndürdü (sayfa numarası yok sayıldı); okuma durduruldu ve bu dönem okunmuş sayılmadı.");
+            throw PagedReadLoop.GuardFailure($"{marketplace.ToUpperInvariant()}_RETURN_PAGE_REPEATED",
+                $"{marketplace} iade listesi sonraki sayfada aynı iadeleri döndürdü (sayfa numarası yok sayıldı); okuma durduruldu ve bu dönem okunmuş sayılmadı.");
     }
 
     private static void NoteWideReturnRead(SyncCursor wideCursor, int lookbackDays, int wideDays, DateTimeOffset now)
@@ -513,7 +515,9 @@ internal sealed partial class ReturnReadService
         var matches = matched.Select(line => line.ExternalLineId).ToList();
         if (matches.Count == 0)
         {
-            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED", $"N11 iade talebi {claim.ExternalClaimId} (ürün {productId}) siparişteki hiçbir satırla eşleşmedi; iade satırı bağlanmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED",
+                $"N11 iade talebi {claim.ExternalClaimId} (ürün {productId}) siparişteki hiçbir satırla eşleşmedi; iade satırı bağlanmadı.",
+                cancellationToken);
             return claim;
         }
         // n11 sent no quantity: only an order line of one unit tells it (nothing else can come back); otherwise it stays

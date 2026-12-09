@@ -273,6 +273,43 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
   (`IntegrationPages.tsx` › `connectionTestHelp`).
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`SynchronizationPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
 
+**Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi bir iş olarak
+(`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) açar ve işi baştan kendisine kiralı yazar (`JobLeaseService.cs` › `AddLeased`), o anda
+çalıştırır ve işi testin sonucuyla kapatır (`ConnectionTestInlineRunner.cs` › `RunAsync`). Cevap eskisi gibi testin kendi sonucudur; fark, testin
+artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
+
+- **Tek deneme:** bir istek pazaryerine bir test yapar. Başarısız, reddedilmiş ya da zaman aşımına uğramış test iş listesinde başarısız bir iş olarak
+  görünür; arkasından kendiliğinden ikinci bir deneme çalışmaz (kendiliğinden yeniden test yalnız yukarıdaki 15 dk / 1 sa / 6 sa merdiveniyle gelir).
+  Worker'ın okuma amaçlı ikinci çağrısı yalnız istek testi bitiremezse olur: sunucu kapanır, süre sınırı dolar ya da işlemci beklenmedik bir istisna atarsa.
+- **Aynı bağlantıda iki test:** art arda iki tık iki ayrı testtir (her istek kendi işini açar). Biri sürerken gelen ikinci istek "Bu bağlantıda aynı
+  türde başka bir işlem sürüyor" cevabını alır, pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
+- **Worker ile çift çalışma yok:** iş hiçbir an sırada çalıştırılabilir durmaz (satır baştan istek tarafından kiralıdır; sıraya düşen iş Worker'ı hemen
+  uyandırır, o yüzden böyle açılmaz). Worker testi kapıp sonucu ekrandan saklayamaz. Kimlik reddinden doğan 5 dakikalık kota beklemesi
+  kullanıcının tıkını engellemez ve bu testler böyle bir bekleme bırakmaz.
+- **Sunucu testin ortasında kapanırsa:** test yalnız okur ve sonucunu bağlantıya yazar, yani tekrar çalışması zararsızdır. Kiralama 2 dakikada
+  dolar, Worker işi geri alıp bir kez daha çalıştırır (en çok 2 deneme). İstek süre sınırına takılırsa (503 `INLINE_BUDGET_EXHAUSTED`) iş sıraya geri alınır, sonucu İşlem Takibi'nde görülür.
+- **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
+  görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
+  tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
+- **Kimlik bilgisi kaydı da aynı testi bir iş olarak çalıştırır** (`ConnectionCredentialSave.cs` › `SaveAsync`): yeni anahtarlar bir işlemde saklanıp aynı işlemde test edilir (eskisi gibi:
+  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
+  İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
+  gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
+  - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)
+    `***` ile değişir; kullanıcıya dönen cevap metni eskisi gibi pazaryerinin yazdığıdır (`InlineRunSecrets.cs`, `InlineJobRunner.cs` › `RunAsync`). Aynı maskeleme Bağlantıyı Test Et ve İşleme Al'ın işleri için de geçerlidir (kayıtlı anahtarlarla).
+    Worker'ın kendi koştuğu işler (zamanlanmış yeniden testler, okumalar) bu maskelemeden geçmez: onların hata metni de adaptörün güvenli mesajıdır ve bir pazaryeri anahtarı alıntılarsa aynı risk orada da vardır (kapsam dışı, ayrı iş).
+  - **Maskelenen biçimler:** her anahtar yazıldığı gibi, kayıt işleminin normalize ettiği haliyle (Rotate'in kendi işlevleri: `N11CredentialFormat.Normalize`, `PttAvmPasswordValue`, kırpma), `Uri.EscapeDataString`,
+    Base64, JSON-kaçışlı biçimde ve adaptörlerin Basic başlığını kurduğu çiftte (Base64 "ilk:ikinci"; Hepsiburada için mağaza kimliğiyle de) maskelenir; çözme ya da desen eşleştirme yoktur (`InlineRunSecrets.cs`).
+    Kayıtlı kimlik çözülemezse işlem sır yazmadan sürer, formdaki değerler maskelenir ve bağlantı kimliği ile istisna TÜRÜ içeren tek bir WARNING satırı yazılır (mesaj yazılmaz). Koruyucu amacı tek sabittir:
+    `BoundSecret.cs` › `CredentialPurpose`.
+  - **Bağlantı satırı kilidi:** işin satırı bağlantı satırına yabancı anahtarla bağlıdır; kimlik işlemi bağlantının *anahtar* sütunlarını (kimlik, kiracı) güncellerse iş ekleyen ikinci bağlantı o işlemin
+    bitmesini (komut zaman aşımı 120 sn'ye kadar) bekler. Kayıt ve test bugün yalnız sıradan sütunları (sürüm, durum, son test ve hata) günceller, bekleme olmaz (`ConnectionCredentialSavePostgreSqlTests` ›
+    `AJobRowIsAddedFromASecondConnectionWithoutWaiting_WhileTheCredentialTransactionUpdatesTheConnectionRow`); anahtar sütunu güncellemesi gerekirse iş önce eklenmelidir.
+  - **Nadir yarım kalan hal:** iş SUCCEEDED yazıldıktan sonra kimlik işleminin commit'i düşerse (bağlantı kopması) iş başarılı görünür ama yeni anahtar kayıtsız kalır; kullanıcı hata cevabı alır ve yeniden kaydeder.
+  - **Mimari kural (Infrastructure ve Worker dahil):** işlemci arayüzlerini yalnız sabit bir dosya listesi anabilir (sözleşmeler, işlemciler, kayıt, satır içi çalıştırıcılar, Worker; `ApiProcessorCallArchitectureTests.cs` › `Only_the_listed_files_name_a_job_processor_interface`); yeni bir doğrudan çağıran testi düşürür.
+  - **Mimari kural:** API projesi iş işlemcisini (`IMarketplaceJobProcessor`, `IInvoicingJobProcessor`) hiçbir yerde anmaz (taban 0, `ApiProcessorCallArchitectureTests`); işi istek içinde yapmanın tek yolu satır içi çalıştırıcılardır
+    (`ConnectionTestInlineRunner`, `InstantOrderReadRunner`; fatura adımları kendi kiralamasıyla `InvoiceInlineRunner`, o işlemciyi anmaz ve kuralın dışında değil içinde: API onu işlemci olarak çağırmaz).
+
 ### 2.2 Entegrasyonlar sayfası
 _Son doğrulama: 9 Aralık 2026._
 
@@ -1540,7 +1577,14 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   düğme yoktur (`order-status-tabs.ts` › `canTakeOrderIntoWork`; `OrderReferenceRow.tsx` › `canTakeIntoWork`). Trendyol, N11 ve Pazarama'da pazaryerine "Picking"
   gönderir (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
   işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
-  (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Şart: dış yazma ana anahtarı ve **Kargo İşlemleri** izni açık.
+  (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
+  baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap eskisi gibi okumanın kendi sonucudur.
+  Tek deneme: Worker aynı okumayı ikinci kez yalnız sunucu testin ortasında kapanırsa, süre sınırı dolarsa ya da beklenmedik bir istisna olursa çalıştırır; okuma aynı siparişi
+  ikinci kez okuyunca satır, stok hareketi, bildirim ya da "oluştu" olayı eklemez (yalnız siparişin ve paketin güncelleme zamanı yenilenir). Mağazada sipariş kilidini tutan bir iş varsa
+  (zamanlanmış okuma, webhook) tık "sipariş okuması meşgul" (503) cevabı alır ve iş iptal edilir; tık sürerken o mağazanın zamanlanmış okumaları sırasını bekler. Elle başlatılan bu okumanın
+  başarısızlığı yalnız ekranda görünür, Sorun sütununa, Sorun Kayıtları'na ve zile düşmez (`OpenJobFailures.cs` › `Open`). Aynı kuralla (`InlineJobKeys.cs` › `ExcludingInlineRuns`)
+  Entegrasyon Durumu'nun hücreleri tıkın işini ne "son başarı" ne "sorun" sayar (tek siparişlik okuma takılmış bir akışı canlı göstermez, başarısızlığı hücreyi bozmaz), eski bir zamanlanmış hatayı da kapatmaz
+  ve zamanlayıcı onu "sırada bir okuma var" diye saymaz. Akışın sağlığını imleçten okuyanlar (sipariş tazelik kapısı, okuma takıldı alarmı, API Sağlığı gecikmesi) bu işlere zaten bakmaz. Şart: dış yazma ana anahtarı ve **Kargo İşlemleri** izni açık.
   Hepsiburada'da aynı düğme **Paket Oluştur**'u çalıştırır. Sunucu PttAVM'de yine de reddeder
   (`SHIPMENT_ACTION_UNSUPPORTED`, `ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`).
 - **Paket Oluştur**: yalnız Hepsiburada, sipariş henüz kargoya verilmemişse.
@@ -2373,7 +2417,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 | İş tipi | Panel adı | Yön | Tetikleyici |
 |---|---|---|---|
-| `*_CONNECTION_TEST` | Bağlantı Testi | Okuma | Kullanıcı; başarısız bağlantı kendiliğinden yeniden test edilir |
+| `*_CONNECTION_TEST` | Bağlantı Testi | Okuma | Kullanıcı (panel düğmesi isteği içinde çalıştırır; `ConnectionTestInlineRunner.cs`); başarısız bağlantı kendiliğinden yeniden test edilir |
 | `TRENDYOL_CAPABILITY_PROBE` / `EFATURAM_STAGE_CAPABILITY_PROBE` | Yetki Kontrolü / Test Ortamı Yetki Kontrolü | Okuma | Kullanıcı |
 | `TRENDYOL_STAGE_TEST_ORDER` | Test Siparişi Oluşturma | Yazma | Kullanıcı (yalnız test ortamı; Hepsiburada testi de bu tipte) |
 | `*_REFERENCE_SYNC` | Kategori ve Özellik Listesi Çekme | Okuma | Zamanlayıcı (Kategori ve Marka Listeleri), etkinleştirme, Kullanıcı |

@@ -14,7 +14,9 @@ public sealed partial class PazaramaHttpClient : IOrderPort
     public async Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
     {
         if (window.ModifiedAfter is not { } start || window.ModifiedBefore is not { } end || end <= start || end - start > TimeSpan.FromDays(31))
-            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "PAZARAMA_ORDER_WINDOW_INVALID", "Pazarama siparişleri en fazla bir aylık, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.", HttpStatusCode.UnprocessableEntity);
+            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "PAZARAMA_ORDER_WINDOW_INVALID",
+                "Pazarama siparişleri en fazla bir aylık, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.",
+                HttpStatusCode.UnprocessableEntity);
         var pageNumber = int.TryParse(page.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : 1;
         var size = Math.Clamp(page.Limit, 1, PazaramaOrderHistoryPolicy.PageSize);
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);

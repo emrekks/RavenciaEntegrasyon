@@ -17,7 +17,7 @@ public sealed class HepsiburadaAuthenticationHandler(
     IOptions<HepsiburadaOptions> options,
     ILogger<HepsiburadaAuthenticationHandler> logger)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
     private readonly HepsiburadaOptions settings = options.Value;
 
     public async Task<HepsiburadaRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -88,7 +88,8 @@ public sealed class HepsiburadaAuthenticationHandler(
         if (payload is null || string.IsNullOrWhiteSpace(payload.ApiSecret) || string.IsNullOrWhiteSpace(username)) return false;
         if (string.Equals(payload.ApiKey, username, StringComparison.Ordinal)) return true;
 
-        credential.ProtectedPayload = BoundSecret.ProtectForConnection(protector, credential.TenantId, credential.ConnectionId, JsonSerializer.Serialize(payload with { ApiKey = username, IntegratorName = payload.IntegratorName ?? payload.ApiKey.Trim() }));
+        credential.ProtectedPayload = BoundSecret.ProtectForConnection(protector, credential.TenantId, credential.ConnectionId,
+            JsonSerializer.Serialize(payload with { ApiKey = username, IntegratorName = payload.IntegratorName ?? payload.ApiKey.Trim() }));
         credential.BumpVersion();
         try
         {

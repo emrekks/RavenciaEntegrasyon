@@ -70,7 +70,16 @@ public sealed partial class InvoicingBillingService
 
         // The attempt is recorded before the request leaves, so a lost answer leaves a trace and a second click waits.
         InvoiceAdjustmentTracking.AppendDeliveryHistory(db, state, MarketplaceInvoiceLinkRevocationPolicy.Started, state.ExternalReference, null, now);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "INVOICE_MARKETPLACE_LINK_REVOCATION_STARTED", TargetType = "Invoice", TargetId = invoiceId.ToString("D"), Reason = $"package:{package.ExternalPackageId};key:{Hash(idempotencyKey)[..16]}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = "INVOICE_MARKETPLACE_LINK_REVOCATION_STARTED",
+            TargetType = "Invoice",
+            TargetId = invoiceId.ToString("D"),
+            Reason = $"package:{package.ExternalPackageId};key:{Hash(idempotencyKey)[..16]}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_LINK_REVOCATION_RUNNING", "Bu link için kaldırma isteği eşzamanlı başlatıldı. Sayfayı yenileyin.", 409); }
 
@@ -86,7 +95,16 @@ public sealed partial class InvoicingBillingService
         var unknown = MarketplaceInvoiceLinkRevocationPolicy.LeavesOutcomeUnknown(error);
         var failedAt = timeProvider.GetUtcNow();
         InvoiceAdjustmentTracking.AppendDeliveryHistory(db, state, unknown ? MarketplaceInvoiceLinkRevocationPolicy.Unknown : MarketplaceInvoiceLinkRevocationPolicy.Required, state.ExternalReference, error.Code, failedAt);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "INVOICE_MARKETPLACE_LINK_REVOCATION_FAILED", TargetType = "Invoice", TargetId = invoiceId.ToString("D"), Reason = $"package:{package.ExternalPackageId};{error.Code}", CorrelationId = correlationId, CreatedAt = failedAt });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = "INVOICE_MARKETPLACE_LINK_REVOCATION_FAILED",
+            TargetType = "Invoice",
+            TargetId = invoiceId.ToString("D"),
+            Reason = $"package:{package.ExternalPackageId};{error.Code}",
+            CorrelationId = correlationId,
+            CreatedAt = failedAt
+        });
         await db.SaveChangesAsync(cancellationToken);
         var message = unknown ? error.SafeMessage : $"{error.SafeMessage} {instructions}";
         return ServiceResult<MarketplaceLinkRevocationView>.Fail(error.Code, message, error.Class switch
@@ -105,7 +123,8 @@ public sealed partial class InvoicingBillingService
     // The link is gone: the delivery state ends as LINK_REMOVED, the package no longer shows the cancelled invoice,
     // and the operational issue closes once no other package of the invoice still holds a link.
     // False when another request finished the same removal first (its write won): nothing of this one is saved.
-    private async Task<bool> CompleteLinkRevocationAsync(Invoice invoice, MarketplaceDeliveryState state, ShipmentPackage package, string observedRawStatus, string outcome, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    private async Task<bool> CompleteLinkRevocationAsync(Invoice invoice, MarketplaceDeliveryState state, ShipmentPackage package,
+        string observedRawStatus, string outcome, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         InvoiceAdjustmentTracking.AppendDeliveryHistory(db, state, MarketplaceInvoiceLinkRevocationPolicy.Removed, state.ExternalReference, null, now);
@@ -118,7 +137,16 @@ public sealed partial class InvoicingBillingService
         package.MarketplaceInvoiceObservedAt = now;
         package.UpdatedAt = now;
         package.BumpVersion();
-        db.AuditLogs.Add(new AuditLog { TenantId = invoice.TenantId, Action = "INVOICE_MARKETPLACE_LINK_REVOKED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"package:{package.ExternalPackageId};{outcome};key:{Hash(idempotencyKey)[..16]}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = invoice.TenantId,
+            Action = "INVOICE_MARKETPLACE_LINK_REVOKED",
+            TargetType = "Invoice",
+            TargetId = invoice.Id.ToString("D"),
+            Reason = $"package:{package.ExternalPackageId};{outcome};key:{Hash(idempotencyKey)[..16]}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await InvoiceAdjustmentTracking.ResolveLinkRevocationIfDoneAsync(db, invoice.TenantId, invoice.Id, now, cancellationToken);
         try
         {

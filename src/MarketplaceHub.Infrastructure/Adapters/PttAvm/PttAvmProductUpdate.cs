@@ -35,7 +35,9 @@ public sealed partial class PttAvmHttpClient
         var listed = current.Value!.Items;
         // The upsert opens a new product under a barcode PTT AVM does not hold: an update goes only to a product it lists.
         if (PttAvmProductPayloadRules.FamilyProduct(draft.Barcode, listed) is null)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductUpdateRules.ProductNotFoundCode, $"PttAVM'de '{draft.Barcode}' barkodlu ürün bulunamadı; güncelleme yeni ürün açacağı için gönderilmedi. Ürünü önce yayınlayın veya eşleştirin.", HttpStatusCode.Conflict);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductUpdateRules.ProductNotFoundCode,
+                $"PttAVM'de '{draft.Barcode}' barkodlu ürün bulunamadı; güncelleme yeni ürün açacağı için gönderilmedi. Ürünü önce yayınlayın veya eşleştirin.",
+                HttpStatusCode.Conflict);
         // A product the panel holds without variants must not be a variant of a model on PTT AVM either.
         if (draft.Variants is null && PttAvmProductPayloadRules.RemoteVariantRisk(draft.Barcode, listed) is { } risk)
             return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, "PTTAVM_VARIANT_DELETION_RISK", risk, HttpStatusCode.Conflict);
@@ -53,7 +55,9 @@ public sealed partial class PttAvmHttpClient
         logger.LogInformation("PTT AVM product update request. DryRun: {DryRun}, ConnectionId: {ConnectionId}, Barcode: {Barcode}, Fields: {Fields}, RemoteVariants: {RemoteVariants}, CarriedVariants: {CarriedVariants}, Operation: {Operation}, Items: {Items}",
             carry.Variants.Count > 0 && PttAvmProductPayloadRules.VariantSendDryRun, account.Connection.Id, draft.Barcode, string.Join(",", draft.Fields), remote.Count, carry.Variants.Count, ProductUpsert, itemsXml);
         if (carry.Variants.Count > 0 && PttAvmProductPayloadRules.VariantSendDryRun)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, PttAvmProductPayloadRules.DryRunCode, $"Kuru çalıştırma: {carry.Variants.Count} varyantlı PttAVM güncellemesi hazırlandı, gönderilmedi.", HttpStatusCode.UnprocessableEntity);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, PttAvmProductPayloadRules.DryRunCode,
+                $"Kuru çalıştırma: {carry.Variants.Count} varyantlı PttAVM güncellemesi hazırlandı, gönderilmedi.",
+                HttpStatusCode.UnprocessableEntity);
         return await SendUpsertAsync(account, itemsXml, cancellationToken);
     }
 }
@@ -137,7 +141,10 @@ public static class PttAvmProductUpdateRules
                 _ when variants is not null && (variants.Count == 0 || variants.Any(x => x.Barcode.Length == 0 || x.Color.Length == 0 || x.Size.Length == 0)) => "Model ailesinin varyantları barkod, renk ve beden taşımalıdır.",
                 _ when Picked(ProductUpdateFields.Title) && draft.Name is not { Length: > 0 and <= PttAvmProductPayloadRules.MaxNameLength } => $"Ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır.",
                 _ when Picked(ProductUpdateFields.Description) && string.IsNullOrEmpty(draft.LongDescription) => "Ürün açıklaması boş olamaz.",
-                _ when Picked(ProductUpdateFields.Images) && (images is not { Count: > 0 } || images.Count > imageLimit || images.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)) => $"Görseller 1-{imageLimit} adet (renk başına {PttAvmProductPayloadRules.MaxImagesPerColour}) https adresi olmalıdır.",
+                _ when Picked(ProductUpdateFields.Images)
+                    && (images is not { Count: > 0 } || images.Count > imageLimit
+                        || images.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)) =>
+                        $"Görseller 1-{imageLimit} adet (renk başına {PttAvmProductPayloadRules.MaxImagesPerColour}) https adresi olmalıdır.",
                 _ when Picked(ProductUpdateFields.Warranty) && draft.WarrantyDuration is not (>= 0 and <= MaxWarrantyMonths) => $"PttAVM garanti süresi 0-{MaxWarrantyMonths} ay olmalıdır.",
                 _ when Picked(ProductUpdateFields.Desi) && draft.Desi is not (> 0 and <= MaxDesi) => "Desi 0'dan büyük ve en fazla 300 olmalıdır.",
                 _ when Picked(ProductUpdateFields.VatRate) && PttAvmPriceInventoryRules.VatRate(draft.VatRate) is null => "KDV oranı 0, 1, 10 veya 20 olmalıdır.",
@@ -175,7 +182,12 @@ public static class PttAvmProductUpdateRules
             PttAvmProductPayloadRules.VariantDraft? draft = null;
             if (variant.Quantity is { } quantity && quantity == decimal.Truncate(quantity) && quantity is >= 0 and <= PttAvmPriceInventoryRules.MaxQuantity)
             {
-                if (variant is { Barcode: { Length: > 0 and <= PttAvmPriceInventoryRules.MaxBarcodeLength } barcode, Color: { Length: > 0 and <= PttAvmProductPayloadRules.MaxVariantValueLength } color, Size: { Length: > 0 and <= PttAvmProductPayloadRules.MaxVariantValueLength } size })
+                if (variant is
+                    {
+                        Barcode: { Length: > 0 and <= PttAvmPriceInventoryRules.MaxBarcodeLength } barcode,
+                        Color: { Length: > 0 and <= PttAvmProductPayloadRules.MaxVariantValueLength } color,
+                        Size: { Length: > 0 and <= PttAvmProductPayloadRules.MaxVariantValueLength } size
+                    })
                     draft = new(barcode, color, size, (int)quantity, variant.PriceIsDifference != false ? variant.Price ?? 0m : 0m);
                 else if (variant.Barcode is null && variant.Name is { } name
                     && name.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is [var nameColor, var nameSize]

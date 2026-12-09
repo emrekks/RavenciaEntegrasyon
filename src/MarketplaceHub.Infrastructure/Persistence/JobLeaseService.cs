@@ -12,7 +12,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
     private static readonly string[] LockGroups = [.. MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor)];
 
-    public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
+    public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority,
+        CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null,
+        string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null,
+        JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
     {
         // Queue phase 3, quota-aware work (JobQuotaPark): off (null or empty) the park term is constant false.
         var parkOn = quotaPark is { IsEmpty: false };
@@ -405,6 +408,28 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             """, cancellationToken);
     }
 
+    // A new job that is leased by its caller from the first moment (ARC-007: the panel's own connection test): the row, its first
+    // attempt and its "started" event go into the caller's save as one unit, so there is no instant at which the job is queued
+    // and runnable for a worker (the insert would wake the lanes at once, and the caller's own lease could lose the race). The
+    // caller completes it with the returned token; if the caller dies, the lease runs out and the reaper hands the job back.
+    // Nothing is saved here, and the general lease query is not involved.
+    public LeasedJob AddLeased(IntegrationJobRequest request, TimeSpan leaseDuration)
+    {
+        var now = timeProvider.GetUtcNow();
+        var job = IntegrationJobFactory.New(request);
+        var token = TokenHasher.NewToken();
+        JobStateMachine.MoveTo(job, JobStatus.Leased);
+        job.LeaseTokenHash = hasher.Hash(token);
+        job.LeaseExpiresAt = now.Add(leaseDuration);
+        job.HeartbeatAt = now;
+        job.StartedAt = now;
+        job.AttemptCount = 1;
+        db.IntegrationJobs.Add(job);
+        db.JobAttempts.Add(new JobAttempt { Id = Guid.NewGuid(), TenantId = job.TenantId, JobId = job.Id, AttemptNumber = 1, StartedAt = now, EligibleAt = now });
+        AddOutboxEvent(job, now);
+        return new LeasedJob(job.Id, job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, token, TimeSpan.Zero, job.Priority, BusyLockGroupOf(job), now, job.TriggerType);
+    }
+
     public async Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
@@ -718,7 +743,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         {
             var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
             // At most MaximumHandovers free hand-overs per job (this one included); beyond that a plain expired lease below.
-            if (HandedOver(attempt) && await db.JobAttempts.CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code, cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers)
+            if (HandedOver(attempt)
+                && await db.JobAttempts.CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code,
+                    cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers)
             {
                 attempt!.CompletedAt = now; attempt.Succeeded = false;
                 job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;

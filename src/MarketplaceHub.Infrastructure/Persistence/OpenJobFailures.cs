@@ -47,7 +47,8 @@ public static class OpenJobFailures
     public static readonly string[] FlowJobTypes =
     [
         MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.ShopifyOrderSync, MarketplaceJobTypes.HepsiburadaOrderSync, MarketplaceJobTypes.N11OrderSync, MarketplaceJobTypes.PazaramaOrderSync, MarketplaceJobTypes.PttAvmOrderSync,
-        MarketplaceJobTypes.OrderRecoverySync, MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync, MarketplaceJobTypes.N11OrderRecoverySync, MarketplaceJobTypes.PazaramaOrderRecoverySync, MarketplaceJobTypes.PttAvmOrderRecoverySync,
+        MarketplaceJobTypes.OrderRecoverySync, MarketplaceJobTypes.ShopifyOrderRecoverySync, MarketplaceJobTypes.HepsiburadaOrderRecoverySync,
+            MarketplaceJobTypes.N11OrderRecoverySync, MarketplaceJobTypes.PazaramaOrderRecoverySync, MarketplaceJobTypes.PttAvmOrderRecoverySync,
         MarketplaceJobTypes.OrderStatusSync, MarketplaceJobTypes.ShopifyOrderStatusSync, MarketplaceJobTypes.HepsiburadaOrderStatusSync, MarketplaceJobTypes.PazaramaOrderStatusSync, MarketplaceJobTypes.PttAvmOrderStatusSync,
         MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.ShopifyOrderReconciliation, MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation,
         MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation,
@@ -96,13 +97,17 @@ public static class OpenJobFailures
         jobs = jobs
             .Where(x => wanted.Contains(x.Status))
             .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && settingCodes.Contains(x.LastErrorCode)))
-            .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode));
+            .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode))
+            // The owner's own "Bağlantıyı Test Et" and "İşleme Al" order refresh (ARC-007: jobs, so İşlem Takibi shows them) are no
+            // problem record: their failure is answered on screen (and kept on the connection's last test), as before they were jobs.
+            // The worker's own retests (trigger "scheduled") and the manual "Siparişleri Yenile" read count as before.
+            .ExcludingInlineRuns();
         if (!includeAcknowledged)
             jobs = jobs.Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)));
         return jobs
             .Where(x => !(recoverable.Contains(x.Status) && (
-                // Flow: the connection's stream ran successfully after the failure ended.
-                flow.Contains(x.JobType) && db.IntegrationJobs.Any(success => success.TenantId == x.TenantId && success.ConnectionId == x.ConnectionId && success.JobType == x.JobType
+                // Flow: the connection's stream ran successfully after the failure ended (the owner's own click is no run of the stream).
+                flow.Contains(x.JobType) && db.IntegrationJobs.ExcludingInlineRuns().Any(success => success.TenantId == x.TenantId && success.ConnectionId == x.ConnectionId && success.JobType == x.JobType
                     && success.Status == JobStatus.Succeeded && success.CompletedAt > (x.CompletedAt ?? x.CreatedAt)
                     && (success.LastErrorCode == null || success.LastErrorCode != coalesced))
                 // Variants: the job logged lines, and every line not taken was taken by a send logged after the job ended.

@@ -99,8 +99,11 @@ public sealed partial class PazaramaHttpClient(
 
         IReadOnlyList<CapabilityEvidence> evidence =
         [
-            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "token-alma", "rest", null, null, "Pazarama token alındı ve onaylı ürün listesi salt okunur yanıt verdi.", null, now),
-            new(MarketplaceCapabilities.ProductRead, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "onayli-onaysiz-urun-listeleme", "rest", null, null, "Onaylı ürünler salt okunur listelendi.", null, now),
+            new(MarketplaceCapabilities.ConnectionTest, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId,
+                DocumentationHost + "token-alma", "rest", null, null, "Pazarama token alındı ve onaylı ürün listesi salt okunur yanıt verdi.", null,
+                now),
+            new(MarketplaceCapabilities.ProductRead, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId,
+                DocumentationHost + "onayli-onaysiz-urun-listeleme", "rest", null, null, "Onaylı ürünler salt okunur listelendi.", null, now),
             new(MarketplaceCapabilities.OrderRead, ordersReadable ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "siparisler", "rest", null, null,
                 ordersReadable ? "Son günün siparişleri salt okunur listelendi." : $"Sipariş listeleme denemesi tamamlanamadı ({orders.Error?.Code ?? "PAZARAMA_CONTRACT_INVALID"}); yetenek UNKNOWN bırakıldı.", null, now),
             new(MarketplaceCapabilities.ReturnRead, refundsReadable ? "SUPPORTED" : "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, DocumentationHost + "iadeler", "rest", null, null,
@@ -161,7 +164,9 @@ public sealed partial class PazaramaHttpClient(
                 var error = LocalCircuitResponse.Refusal(response, "PAZARAMA", "Pazarama") ?? Error(response.StatusCode, text, retryAfter);
                 // The answer's outline (field names or "JSON değil", its type and size, never its values) tells a gateway
                 // or address block (an HTML page) from an API refusal when Pazarama sends no readable message.
-                logger.LogWarning("Pazarama API isteği reddedildi. ConnectionId: {ConnectionId}, Path: {Path}, Status: {Status}, Code: {Code}, Message: {Message}, Body: {BodyShape} ({ContentType}, {BodyLength} bayt)", account.Connection.Id, request.RequestUri!.AbsolutePath, (int)response.StatusCode, error.Code, error.SafeMessage, ShapeOf(text), response.Content.Headers.ContentType?.MediaType ?? "içerik tipi yok", text.Length);
+                logger.LogWarning("Pazarama API isteği reddedildi. ConnectionId: {ConnectionId}, Path: {Path}, Status: {Status}, Code: {Code}, Message: {Message}, Body: {BodyShape} ({ContentType}, {BodyLength} bayt)",
+                    account.Connection.Id, request.RequestUri!.AbsolutePath, (int)response.StatusCode, error.Code, error.SafeMessage, ShapeOf(text),
+                    response.Content.Headers.ContentType?.MediaType ?? "içerik tipi yok", text.Length);
                 return AdapterResult<JsonDocument>.Failure(error, rate);
             }
             JsonDocument document;
@@ -174,7 +179,9 @@ public sealed partial class PazaramaHttpClient(
             {
                 document.Dispose();
                 // "Listelenecek veri bulunamadı" is Pazarama's empty list (the brand list's end page): not a warning.
-                logger.Log(RefusalLogLevel(refused), "Pazarama isteği reddetti. ConnectionId: {ConnectionId}, Path: {Path}, Code: {Code}, Message: {Message}", account.Connection.Id, request.RequestUri!.AbsolutePath, refused.Code, refused.SafeMessage);
+                logger.Log(RefusalLogLevel(refused),
+                    "Pazarama isteği reddetti. ConnectionId: {ConnectionId}, Path: {Path}, Code: {Code}, Message: {Message}", account.Connection.Id,
+                    request.RequestUri!.AbsolutePath, refused.Code, refused.SafeMessage);
                 return AdapterResult<JsonDocument>.Failure(refused, rate);
             }
             return AdapterResult<JsonDocument>.Success(document, rate);
@@ -213,7 +220,10 @@ public sealed partial class PazaramaHttpClient(
     private async Task<PazaramaToken> IssueTokenOnceAsync(PazaramaRequestContext account, int attempt, CancellationToken cancellationToken)
     {
         if (N11CredentialFormat.Normalize(account.ClientId) is null || N11CredentialFormat.Normalize(account.ClientSecret) is null)
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.Authentication, "PAZARAMA_CREDENTIAL_FORMAT_INVALID", "Kayıtlı Pazarama Client Id veya Client Secret değerinde geçersiz karakter var. Değerleri Pazarama satıcı panelindeki Hesabım → Entegrasyon Bilgileri ekranından yeniden kopyalayıp kaydedin.", 422, null, null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.Authentication, "PAZARAMA_CREDENTIAL_FORMAT_INVALID",
+                    "Kayıtlı Pazarama Client Id veya Client Secret değerinde geçersiz karakter var. Değerleri Pazarama satıcı panelindeki Hesabım → Entegrasyon Bilgileri ekranından yeniden kopyalayıp kaydedin.",
+                    422, null, null));
         using var request = new HttpRequestMessage(HttpMethod.Post, settings.TokenAddress)
         {
             Content = new FormUrlEncodedContent([new("grant_type", "client_credentials"), new("scope", settings.Scope)])
@@ -233,7 +243,8 @@ public sealed partial class PazaramaHttpClient(
             // token) tells an empty answer from an unknown envelope or a refusal.
             if (!token.IsSuccess)
                 logger.LogWarning("Pazarama token alınamadı. ConnectionId: {ConnectionId}, Attempt: {Attempt}, Status: {Status}, Code: {Code}, OAuthError: {OAuthError}, Message: {Message}, Body: {BodyShape} ({ContentType}, {BodyLength} bayt)",
-                    account.Connection.Id, attempt, (int)response.StatusCode, token.Error?.Code, OAuthError(text) ?? "yok", token.Error?.SafeMessage, ShapeOf(text), response.Content.Headers.ContentType?.MediaType ?? "içerik tipi yok", Encoding.UTF8.GetByteCount(text));
+                    account.Connection.Id, attempt, (int)response.StatusCode, token.Error?.Code, OAuthError(text) ?? "yok", token.Error?.SafeMessage,
+                        ShapeOf(text), response.Content.Headers.ContentType?.MediaType ?? "içerik tipi yok", Encoding.UTF8.GetByteCount(text));
             return token;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -300,11 +311,17 @@ public sealed partial class PazaramaHttpClient(
         if ((int)status is >= 200 and < 300 && !string.IsNullOrWhiteSpace(accessToken) && !successFalse) return new(accessToken, expiresIn, null);
         // The token service behind the same gateway: a 403 that is an HTML page never reached it (see Error()).
         if (status == HttpStatusCode.Forbidden && LooksLikeHtml(body))
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.RateLimit, "PAZARAMA_GATEWAY_BLOCKED", "Pazarama'nın güvenlik geçidi oturum isteğini engelledi (API yerine HTML sayfa döndü). Geçici olabilir; 15 dakika sonra yeniden denenir. Sürerse Pazarama destekten sunucu adresinin izinli listeye alınmasını isteyin.", (int)status, TimeSpan.FromMinutes(15), null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.RateLimit, "PAZARAMA_GATEWAY_BLOCKED",
+                    "Pazarama'nın güvenlik geçidi oturum isteğini engelledi (API yerine HTML sayfa döndü). Geçici olabilir; 15 dakika sonra yeniden denenir. Sürerse Pazarama destekten sunucu adresinin izinli listeye alınmasını isteyin.",
+                    (int)status, TimeSpan.FromMinutes(15), null));
         // success:false with Pazarama's "try later" words is its busy answer, as on the order service (SaysTryLater): the
         // service could not answer now, which says nothing about the key.
         if (successFalse && SaysTryLater(userMessage))
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR", $"Pazarama oturum servisi şu an yanıt veremediğini bildirdi ({userMessage}); işlem yeniden denenecek.", (int)status, TimeSpan.FromSeconds(60), null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR",
+                    $"Pazarama oturum servisi şu an yanıt veremediğini bildirdi ({userMessage}); işlem yeniden denenecek.", (int)status,
+                    TimeSpan.FromSeconds(60), null));
         // A refusal of the key is only an OAuth refusal (invalid_client, unauthorized_client), a 401/403, or success:false
         // whose words say the key is wrong (SaysCredentialsRefused).
         if (error is "invalid_client" or "unauthorized_client" || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden || successFalse && SaysCredentialsRefused(userMessage))
@@ -312,7 +329,10 @@ public sealed partial class PazaramaHttpClient(
                 ? "Pazarama Client Id ve Client Secret çiftini kabul etmedi. Pazarama satıcı panelinde Hesabım → Entegrasyon Bilgileri'ndeki güncel değerleri girin; orada yeni anahtar üretildiyse eskisi geçersiz olur."
                 : $"Pazarama Client Id ve Client Secret çiftini kabul etmedi: {userMessage}", (int)status, null, null));
         if (error == "invalid_scope")
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.Authentication, "PAZARAMA_SCOPE_DENIED", "Pazarama bu API hesabına entegrasyon (merchantgatewayapi.fullaccess) yetkisi vermiyor. Pazarama destekle API erişimini açtırın.", (int)status, null, null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.Authentication, "PAZARAMA_SCOPE_DENIED",
+                    "Pazarama bu API hesabına entegrasyon (merchantgatewayapi.fullaccess) yetkisi vermiyor. Pazarama destekle API erişimini açtırın.",
+                    (int)status, null, null));
         if ((int)status == 429)
             return new(null, TimeSpan.Zero, new(AdapterErrorClass.RateLimit, "PAZARAMA_RATE_LIMITED", "Pazarama oturum servisi istek sınırına ulaştı; biraz sonra yeniden denenecek.", 429, TimeSpan.FromSeconds(60), null));
         // The token service's own server error keeps a token code: OpenOrderReadTally counts a token that could not be had
@@ -330,10 +350,16 @@ public sealed partial class PazaramaHttpClient(
         // An empty 2xx says nothing about the credentials or the contract: it came with 504s during a Pazarama outage
         // (17 Nov 2026) and is retried like a 5xx. An answer with fields but no token stays a contract question below.
         if ((int)status is >= 200 and < 300 && IsEmptyAnswer(body))
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR", "Pazarama oturum servisi boş yanıt verdi (token yok); geçici bir Pazarama arızası sayılır, işlem yeniden denenecek.", (int)status, TimeSpan.FromSeconds(60), null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR",
+                    "Pazarama oturum servisi boş yanıt verdi (token yok); geçici bir Pazarama arızası sayılır, işlem yeniden denenecek.",
+                    (int)status, TimeSpan.FromSeconds(60), null));
         // A 2xx that is an HTML page came from a gateway or maintenance page in front of the token service, not from it.
         if ((int)status is >= 200 and < 300 && LooksLikeHtml(body))
-            return new(null, TimeSpan.Zero, new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR", "Pazarama oturum servisi token yerine HTML sayfa döndü; geçici bir Pazarama arızası sayılır, işlem yeniden denenecek.", (int)status, TimeSpan.FromSeconds(60), null));
+            return new(null, TimeSpan.Zero,
+                new(AdapterErrorClass.Remote5xx, "PAZARAMA_TOKEN_REMOTE_ERROR",
+                    "Pazarama oturum servisi token yerine HTML sayfa döndü; geçici bir Pazarama arızası sayılır, işlem yeniden denenecek.",
+                    (int)status, TimeSpan.FromSeconds(60), null));
         // Anything else stays the contract question, a 400 with no body included: a 400 refuses the request as sent (no
         // outage seen on Pazarama looked like it), and with no body it does not say whether the key, the form or the
         // scope was refused, so it is neither retried as a passing error nor taken as a refused key.
@@ -350,7 +376,9 @@ public sealed partial class PazaramaHttpClient(
     // "Bad gateway, credential service unreachable", "Kimlik bilgisi doğrulama servisi hatalı yanıt verdi". A lone
     // "client", "istemci" or "anahtar", "Access denied" and "Erişim reddedildi" stay unknown too.
     // Matched in Turkish (İ/ı: "GEÇERSİZ İSTEMCİ KİMLİĞİ", "YETKİSİZ") and invariant lower case ("INVALID CLIENT ID").
-    private static readonly string[] CredentialPhrases = ["client id", "client_id", "clientid", "client secret", "client_secret", "clientsecret", "istemci kimliği", "istemci kimligi", "istemci id", "istemci anahtarı", "api key", "apikey", "api anahtar", "kimlik bilgi", "credential", "kullanıcı adı", "username", "şifre", "parola", "password", "secret"];
+    private static readonly string[] CredentialPhrases = ["client id", "client_id", "clientid", "client secret", "client_secret", "clientsecret",
+        "istemci kimliği", "istemci kimligi", "istemci id", "istemci anahtarı", "api key", "apikey", "api anahtar", "kimlik bilgi", "credential",
+        "kullanıcı adı", "username", "şifre", "parola", "password", "secret"];
     private static readonly string[] RefusalWords = ["geçersiz", "hatalı", "yanlış", "invalid", "wrong", "incorrect", "reddedildi", "eşleşmiyor"];
     private static readonly string[] PlainRefusals = ["bad credentials", "yetkisiz", "unauthorized"];
     private static readonly string[] ServiceFaultWords = ["servis", "service", "gateway", "unreachable", "ulaşılamıyor", "zaman aşımı", "timeout", "in progress", "yakında"];

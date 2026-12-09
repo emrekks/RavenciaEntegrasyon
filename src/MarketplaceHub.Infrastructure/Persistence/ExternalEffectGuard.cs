@@ -34,7 +34,19 @@ internal sealed class ExternalEffectGuard(AppDbContext db, TimeProvider timeProv
 
     // A new record; the context (connection, target, action, expected value) lets the sweep verify an unclear outcome.
     public ExternalEffectRecord New(Guid tenantId, string effectType, string idempotencyKey, Guid? connectionId = null, Guid? targetId = null, string? action = null, string? expectedValue = null, DateTimeOffset? createdAt = null) =>
-        new() { Id = Guid.CreateVersion7(), TenantId = tenantId, EffectType = effectType, IdempotencyKey = idempotencyKey, CreatedAt = createdAt ?? timeProvider.GetUtcNow(), ConnectionId = connectionId, TargetId = targetId, Action = action, ExpectedValue = expectedValue };
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            EffectType = effectType,
+            IdempotencyKey = idempotencyKey,
+            CreatedAt = createdAt
+            ?? timeProvider.GetUtcNow(),
+            ConnectionId = connectionId,
+            TargetId = targetId,
+            Action = action,
+            ExpectedValue = expectedValue
+        };
 
     // Saves the record (adding it when it is new; an existing one is saved as the caller left it) and sends. Nothing runs
     // between the save and the send. saveBeforeSend false only for a record already stored open and left as it was (a

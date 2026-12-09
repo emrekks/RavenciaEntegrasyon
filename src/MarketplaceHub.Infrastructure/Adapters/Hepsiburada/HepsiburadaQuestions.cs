@@ -9,7 +9,9 @@ public sealed partial class HepsiburadaHttpClient : IQuestionPort
     public async Task<AdapterResult<MarketplaceQuestionPage>> ListQuestionsAsync(AdapterContext context, QuestionPollRequest query, CancellationToken cancellationToken)
     {
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (account?.QuestionBaseAddress is null) return AdapterResult<MarketplaceQuestionPage>.Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS", "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
+        if (account?.QuestionBaseAddress is null) return AdapterResult<MarketplaceQuestionPage>
+            .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS",
+                "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
         var response = await SendAsync(account, account.QuestionBaseAddress, HttpMethod.Get, HepsiburadaQuestionRequestContract.ListPath(query), null, cancellationToken,
             request => request.Headers.TryAddWithoutValidation("merchantId", account.Connection.ExternalStoreId));
         using var responseDocument = response.Value;
@@ -21,7 +23,9 @@ public sealed partial class HepsiburadaHttpClient : IQuestionPort
     public async Task<AdapterResult<RemoteMarketplaceQuestion>> GetQuestionAsync(AdapterContext context, string questionId, string kind, CancellationToken cancellationToken)
     {
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS", "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
+        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteMarketplaceQuestion>
+            .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS",
+                "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
         var response = await SendAsync(account, account.QuestionBaseAddress, HttpMethod.Get, HepsiburadaQuestionRequestContract.DetailPath(questionId), null, cancellationToken,
             request => request.Headers.TryAddWithoutValidation("merchantId", account.Connection.ExternalStoreId));
         using var responseDocument = response.Value;
@@ -33,13 +37,21 @@ public sealed partial class HepsiburadaHttpClient : IQuestionPort
                 ? AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.NotFound, "QUESTION_NOT_FOUND_REMOTE", "Pazaryerinde soru bulunamadı veya artık erişilebilir değil.", 404, null, null), response.RateLimit)
                 : AdapterResult<RemoteMarketplaceQuestion>.Success(question, response.RateLimit);
         }
-        catch (JsonException) { return AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_QUESTION_CONTRACT", "Hepsiburada soru yanıtının biçimi tanınmadı.", null, null, null), response.RateLimit); }
+        catch (JsonException)
+        {
+            return AdapterResult<RemoteMarketplaceQuestion>
+            .Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_QUESTION_CONTRACT", "Hepsiburada soru yanıtının biçimi tanınmadı.", null,
+                null, null),
+                response.RateLimit);
+        }
     }
 
     public async Task<AdapterResult<RemoteQuestionAnswerResult>> AnswerQuestionAsync(AdapterContext context, string questionId, string kind, string answer, CancellationToken cancellationToken)
     {
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteQuestionAnswerResult>.Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS", "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
+        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteQuestionAnswerResult>
+            .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS",
+                "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
         if (!ExternalWriteGate.AllowsRuntimeWrite(account.Connection, context, GlobalWritesEnabled))
             return AdapterResult<RemoteQuestionAnswerResult>.Failure(new(AdapterErrorClass.Validation, "EXTERNAL_WRITES_DISABLED", "Bu bağlantıda veya ortamda pazaryerine cevap gönderme kapalı.", 403, null, null));
         if (!HepsiburadaQuestionRequestContract.ValidAnswer(answer)) return AdapterResult<RemoteQuestionAnswerResult>.Failure(new(AdapterErrorClass.Validation, "QUESTION_ANSWER_LENGTH", "Cevap 1–2000 karakter arasında olmalıdır.", 422, null, null));
@@ -59,7 +71,9 @@ public sealed partial class HepsiburadaHttpClient : IQuestionPort
     public async Task<AdapterResult<RemoteQuestionReportResult>> ReportQuestionAsync(AdapterContext context, string questionId, string kind, RemoteQuestionReport report, CancellationToken cancellationToken)
     {
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteQuestionReportResult>.Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS", "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
+        if (account?.QuestionBaseAddress is null) return AdapterResult<RemoteQuestionReportResult>
+            .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_QUESTION_CREDENTIALS",
+                "Hepsiburada soru bağlantısı veya servis anahtarı eksik.", 401, null, null));
         if (!ExternalWriteGate.AllowsRuntimeWrite(account.Connection, context, GlobalWritesEnabled))
             return AdapterResult<RemoteQuestionReportResult>.Failure(new(AdapterErrorClass.Validation, "EXTERNAL_WRITES_DISABLED", "Bu bağlantıda veya ortamda pazaryerine soru bildirme kapalı.", 403, null, null));
         var text = HepsiburadaQuestionRequestContract.RejectReasonText(report);
@@ -177,11 +191,20 @@ internal static class HepsiburadaQuestionMapper
         var lastChange = Date(item, "lastModifiedAt", "lastModifiedDate", "modifiedAt");
         if ((Date(item, "createdAt", "creationDate", "createdDate") ?? lastChange) is not { } created) return null;
         var modified = lastChange ?? created;
-        var conversations = FindArray(item, "conversations").Select(message => new RemoteQuestionConversation(Text(message, "from", "author", "sender") ?? "Customer", Text(message, "content", "text", "message") ?? "", Date(message, "createdAt", "creationDate", "date") ?? created, Text(message, "rejectReason", "rejectionReason", "reason"))).ToList();
-        if (conversations.Count == 0 && Text(item, "lastContent") is { Length: > 0 } latest) conversations.Add(new(status is "WAITING_FOR_ANSWER" or "UNKNOWN" ? "Customer" : "Merchant", latest, modified, Text(item, "rejectReason", "rejectionReason")));
+        var conversations = FindArray(item, "conversations")
+            .Select(message =>
+                new RemoteQuestionConversation(Text(message, "from", "author", "sender") ?? "Customer", Text(message, "content", "text", "message")
+                    ?? "", Date(message, "createdAt", "creationDate", "date") ?? created, Text(message, "rejectReason", "rejectionReason", "reason")))
+            .ToList();
+        if (conversations.Count == 0
+            && Text(item, "lastContent") is { Length: > 0 } latest) conversations.Add(new(status is "WAITING_FOR_ANSWER" or "UNKNOWN" ? "Customer"
+                : "Merchant", latest, modified, Text(item, "rejectReason", "rejectionReason")));
         var customerQuestion = conversations.FirstOrDefault(message => message.Author.Contains("customer", StringComparison.OrdinalIgnoreCase))?.Text
             ?? Text(item, "questionText", "question", "lastContent") ?? conversations.FirstOrDefault()?.Text ?? "";
-        return new(id, kind, status, customerQuestion, Text(product, "name", "productName", "title"), HepsiburadaJsonMapper.ImageUrl(product) ?? HepsiburadaJsonMapper.ImageUrl(item), Text(product, "stockCode", "sku", "merchantSku", "sellerSku"), Text(product, "barcode", "productBarcode"), Text(product, "modelCode"), Text(item, "customerName"), Text(item, "orderNumber", "orderNo", "orderId"), created, Date(item, "expireDate"), modified, conversations);
+        return new(id, kind, status, customerQuestion, Text(product, "name", "productName", "title"), HepsiburadaJsonMapper.ImageUrl(product)
+            ?? HepsiburadaJsonMapper.ImageUrl(item), Text(product, "stockCode", "sku", "merchantSku", "sellerSku"),
+            Text(product, "barcode", "productBarcode"), Text(product, "modelCode"), Text(item, "customerName"),
+            Text(item, "orderNumber", "orderNo", "orderId"), created, Date(item, "expireDate"), modified, conversations);
     }
     public static string ToRemoteStatus(string status) => status switch { "WAITING_FOR_ANSWER" => "1", "ANSWERED" => "2", "REJECTED" => "3", "EXPIRED" => "4", _ => status };
     private static JsonElement Property(JsonElement item, string name) => RemoteFields.TryFindIgnoringCase(item, out var value, name) ? value : default;
@@ -209,5 +232,20 @@ internal static class HepsiburadaQuestionMapper
         catch (ArgumentOutOfRangeException) { return null; }
     }
     private static int? Number(JsonElement item, params string[] names) => int.TryParse(Text(item, names), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
-    private static IEnumerable<JsonElement> FindArray(JsonElement item, params string[] names) { if (item.ValueKind == JsonValueKind.Array) return item.EnumerateArray().ToArray(); foreach (var name in names) { var value = Property(item, name); if (value.ValueKind == JsonValueKind.Array) return value.EnumerateArray().ToArray(); if (value.ValueKind == JsonValueKind.Object) { var nested = FindArray(value, "content", "items", "issues"); if (nested.Any()) return nested; } } return []; }
+    private static IEnumerable<JsonElement> FindArray(JsonElement item,
+        params string[] names)
+    {
+        if (item.ValueKind == JsonValueKind.Array) return item.EnumerateArray().ToArray();
+        foreach (var name in names)
+        {
+            var value = Property(item, name);
+            if (value.ValueKind == JsonValueKind.Array) return value.EnumerateArray().ToArray();
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                var nested = FindArray(value, "content", "items", "issues");
+                if (nested.Any()) return nested;
+            }
+        }
+        return [];
+    }
 }

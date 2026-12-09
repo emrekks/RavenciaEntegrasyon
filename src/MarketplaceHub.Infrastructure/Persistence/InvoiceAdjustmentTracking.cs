@@ -91,7 +91,9 @@ internal static class InvoiceAdjustmentTracking
                 if (cancelled) continue;
             }
             if (scope == InvoiceReturnScope.None) continue;
-            var what = cancelledUnits > 0 ? $"{returnedTitles.Count} ürün iptal ya da iade edildi ({cancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)" : $"{returnedTitles.Count} ürünün iadesi kabul edildi";
+            var what = cancelledUnits > 0
+                ? $"{returnedTitles.Count} ürün iptal ya da iade edildi ({cancelledUnits.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} adet iptal)"
+                : $"{returnedTitles.Count} ürünün iadesi kabul edildi";
             var summary = $"{candidate.OrderNumber} siparişinde fatura kesildikten sonra {what}"
                 + (returnedTitles.Count > 0 ? $" ({string.Join(", ", returnedTitles.Take(5))}{(returnedTitles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
                 + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status == InvoiceStatus.ManualReview ? "incelemede" : "pazaryerine iletilmeye devam ediyor")}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";

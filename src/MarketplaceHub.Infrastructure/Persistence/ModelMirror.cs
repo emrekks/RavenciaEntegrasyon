@@ -86,7 +86,8 @@ public static class ModelMirror
             var conflicts = new List<string>();
 
             // One field: the values the save gave (new colours only check the model's), the model's value and how to set it.
-            void Take<T>(string field, Func<FieldChange, bool> isSet, Func<(CardRow Card, FieldChange Change), T> valueOf, Func<T, string> key, T current, Func<Values, T, Values> with, Func<T, string>? show = null, Func<(CardRow Card, FieldChange Change), bool>? unknown = null)
+            void Take<T>(string field, Func<FieldChange, bool> isSet, Func<(CardRow Card, FieldChange Change), T> valueOf, Func<T, string> key,
+                T current, Func<Values, T, Values> with, Func<T, string>? show = null, Func<(CardRow Card, FieldChange Change), bool>? unknown = null)
             {
                 string Shown(T value) => show is null ? Show(value) : show(value);
                 var set = given.Where(x => isSet(x.Change)).ToList();
@@ -130,15 +131,20 @@ public static class ModelMirror
                 value => value.Item2 is null ? value.Item1.Trim() : TitleKey(value.Item1, value.Item2, colors), (target.Title, target.TitleColor),
                 (v, x) => v with { Title = Short(x.Item1.Trim(), 320), TitleColor = x.Item2 is { } color && ProductFamilyNewColorCard.HasColorWord(x.Item1, color) ? Short(color.Trim(), 120) : null },
                 unknown: x => string.IsNullOrWhiteSpace(x.Change.TitleText ?? x.Card.Title));
-            Take(ProductModelValues.Description, x => x.Description, x => x.Change.DescriptionText ?? "", value => value.Trim(), target.Description, (v, x) => v with { Description = x }, unknown: x => string.IsNullOrWhiteSpace(x.Change.DescriptionText));
-            Take(ProductModelValues.Vat, x => x.Vat, x => (x.Change.VatRate, x.Change.VatInclusion), value => $"{value.VatRate?.ToString("0.####", CultureInfo.InvariantCulture)}|{value.VatInclusion?.ToUpperInvariant()}", (target.VatRate, target.VatInclusion), (v, x) => v with { VatRate = x.VatRate, VatInclusion = x.VatInclusion }, unknown: x => x.Change.VatRate is null);
+            Take(ProductModelValues.Description, x => x.Description, x => x.Change.DescriptionText ?? "", value => value.Trim(), target.Description,
+                (v, x) => v with { Description = x }, unknown: x => string.IsNullOrWhiteSpace(x.Change.DescriptionText));
+            Take(ProductModelValues.Vat, x => x.Vat, x => (x.Change.VatRate, x.Change.VatInclusion),
+                value => $"{value.VatRate?.ToString("0.####", CultureInfo.InvariantCulture)}|{value.VatInclusion?.ToUpperInvariant()}",
+                (target.VatRate, target.VatInclusion), (v, x) => v with { VatRate = x.VatRate, VatInclusion = x.VatInclusion },
+                unknown: x => x.Change.VatRate is null);
             Take(ProductModelValues.Category, x => x.Category, x => x.Change.CategoryId, value => $"{value}", target.CategoryId, (v, x) => v with { CategoryId = x }, unknown: x => x.Change.CategoryId is null);
             // An emptied warranty (a draft saved with it emptied, 15-16 Nov 2026) is "not filled", not a value: it neither moves the
             // model nor reaches another colour. A new colour a marketplace import opens carries no warranty or delivery days of
             // the listing (0 and the card default 1 are placeholders): unknown, so no difference.
             Take(ProductModelValues.Warranty, x => x.Warranty && x.WarrantyMonths is not null, x => x.Change.WarrantyMonths, value => $"{value}", target.WarrantyMonths, (v, x) => v with { WarrantyMonths = x },
                 unknown: x => x.Change.Added && db.MarketplaceCatalogImport);
-            Take(ProductModelValues.DeliveryDays, x => x.Delivery, x => x.Change.DeliveryDays, value => $"{value}", target.DeliveryDays, (v, x) => v with { DeliveryDays = x }, unknown: x => x.Change.DeliveryDays is null || x.Change.Added && db.MarketplaceCatalogImport);
+            Take(ProductModelValues.DeliveryDays, x => x.Delivery, x => x.Change.DeliveryDays, value => $"{value}", target.DeliveryDays,
+                (v, x) => v with { DeliveryDays = x }, unknown: x => x.Change.DeliveryDays is null || x.Change.Added && db.MarketplaceCatalogImport);
             // The brand (KATALOG-14 phase D5b, model key change): an empty brand is not a value; a new colour without one takes
             // the model's.
             var brandIds = given.Select(x => x.Change.BrandId).Append(target.BrandId).OfType<Guid>().Distinct().ToArray();
@@ -210,7 +216,8 @@ public static class ModelMirror
     private static string Show<T>(T value) => value switch
     {
         null => "boş",
-        ValueTuple<decimal?, string?> vat => vat.Item1 is null ? "boş" : $"%{vat.Item1.Value.ToString("0.##", CultureInfo.InvariantCulture)}{(vat.Item2 is { } inclusion ? $" {(inclusion == "INCLUDED" ? "dahil" : inclusion == "EXCLUDED" ? "hariç" : inclusion)}" : "")}",
+        ValueTuple<decimal?, string?> vat => vat.Item1 is null ? "boş"
+            : $"%{vat.Item1.Value.ToString("0.##", CultureInfo.InvariantCulture)}{(vat.Item2 is { } inclusion ? $" {(inclusion == "INCLUDED" ? "dahil" : inclusion == "EXCLUDED" ? "hariç" : inclusion)}" : "")}",
         ValueTuple<string, string?> title => $"\"{Clip(title.Item1)}\"",
         string text => $"\"{Clip(text)}\"",
         decimal number => number.ToString("0.##", CultureInfo.InvariantCulture),
@@ -260,7 +267,9 @@ public static class ModelMirror
     // marks them (a link already marked keeps its version); not in a marketplace import, which only gives a colour its
     // model's value back (the listing's other value is reported, and marking the link would make the next import keep the
     // card whole as if the owner had edited it).
-    private static async Task MirrorAsync(AppDbContext db, Guid tenantId, Guid modelId, Values values, IReadOnlyDictionary<string, IReadOnlySet<Guid>?> fields, IReadOnlyList<CardRow> members, IReadOnlySet<Guid>? desiVariants, Marking marking, bool markLinks, CancellationToken cancellationToken)
+    private static async Task MirrorAsync(AppDbContext db, Guid tenantId, Guid modelId, Values values, IReadOnlyDictionary<string,
+        IReadOnlySet<Guid>?> fields, IReadOnlyList<CardRow> members, IReadOnlySet<Guid>? desiVariants, Marking marking, bool markLinks,
+        CancellationToken cancellationToken)
     {
         if (fields.Count == 0) return;
         var changedCards = new HashSet<Guid>();

@@ -182,7 +182,8 @@ public sealed partial class InvoicingBillingService
                         else if (amountsDiffer)
                         {
                             await transaction.RollbackAsync(cancellationToken);
-                            results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW", "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın."));
+                            results.Add(new(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
+                                "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın."));
                             continue;
                         }
                     }
@@ -261,7 +262,9 @@ public sealed partial class InvoicingBillingService
                             db.ChangeTracker.Clear();
                         }
                         else await transaction.CommitAsync(cancellationToken);
-                        results.Add(new(confirmation.PackageId, redraftedInvoiceId ?? invoice.Id, null, "VALIDATION_FAILED", "REVIEW", validated.Succeeded ? InvoiceIssuePolicy.DescribeValidationCode(validated.Value!.LastErrorCode) : validated.Error!.Message));
+                        results.Add(new(confirmation.PackageId, redraftedInvoiceId ?? invoice.Id, null, "VALIDATION_FAILED", "REVIEW",
+                            validated.Succeeded ? InvoiceIssuePolicy.DescribeValidationCode(validated.Value!.LastErrorCode)
+                            : validated.Error!.Message));
                         continue;
                     }
                     invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == invoice.Id, cancellationToken);
@@ -533,11 +536,39 @@ public sealed partial class InvoicingBillingService
             order.CustomerSnapshotJson,
             order.InvoiceAddressSnapshotJson,
             order.ShipmentAddressSnapshotJson,
-            Packages = activePackages.Select(item => new { item.Id, item.ExternalPackageId, item.NetAmount, item.GrossAmount, item.DiscountAmount, item.Status, item.StatusOccurredAt, item.CargoProviderExternalId, item.MarketplaceInvoiceStatus, item.MarketplaceInvoiceNumber, item.MarketplaceInvoiceUrl, item.MarketplaceInvoiceSourceUpdatedAt, item.MarketplaceInvoiceObservedAt }),
+            Packages = activePackages.Select(item =>
+                new
+                {
+                    item.Id,
+                    item.ExternalPackageId,
+                    item.NetAmount,
+                    item.GrossAmount,
+                    item.DiscountAmount,
+                    item.Status,
+                    item.StatusOccurredAt,
+                    item.CargoProviderExternalId,
+                    item.MarketplaceInvoiceStatus,
+                    item.MarketplaceInvoiceNumber,
+                    item.MarketplaceInvoiceUrl,
+                    item.MarketplaceInvoiceSourceUpdatedAt,
+                    item.MarketplaceInvoiceObservedAt
+                }),
             Marketplace = new { marketplace.PlatformCode, marketplace.Environment, marketplace.SettingsJson },
             Provider = new { provider.PlatformCode, provider.Environment },
             Allocations = allocations.OrderBy(item => item.PackageId).ThenBy(item => item.OrderLineId).ThenBy(item => item.SourceEventId).Select(item => new { item.PackageId, item.OrderLineId, item.AllocatedQuantity, item.SourceEventId }),
-            SourceLines = sourceLines.Select(line => new { line.Id, line.TitleSnapshot, line.Sku, line.OrderedQuantity, line.CancelledQuantity, line.UnitPrice, line.VatRate, InvoicedVatRate = lineVatRates.GetValueOrDefault(line.Id), Returned = returnedUnits.GetValueOrDefault(line.Id) }),
+            SourceLines = sourceLines.Select(line =>
+                new
+                {
+                    line.Id,
+                    line.TitleSnapshot,
+                    line.Sku,
+                    line.OrderedQuantity,
+                    line.CancelledQuantity,
+                    line.UnitPrice,
+                    line.VatRate,
+                    InvoicedVatRate = lineVatRates.GetValueOrDefault(line.Id),
+                    Returned = returnedUnits.GetValueOrDefault(line.Id)
+                }),
             Existing = orderInvoices.Select(item => new { item.Id, item.PackageId, item.Status, item.Version, item.InvoiceNumber, item.ExternalReference, item.LastErrorCode, item.OrderFiscalGuarded }),
             ManualDocument = manualDocument,
             includeInternetSalesInfo,
@@ -747,7 +778,16 @@ public sealed partial class InvoicingBillingService
         invoice.LastErrorCode = null;
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "INVOICE_MARKETPLACE_DELIVERY_OPERATOR_CONFIRMED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-saw-invoice-on-platform:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = "INVOICE_MARKETPLACE_DELIVERY_OPERATOR_CONFIRMED",
+            TargetType = "Invoice",
+            TargetId = invoice.Id.ToString("D"),
+            Reason = $"operator-saw-invoice-on-platform:{invoice.InvoiceNumber}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         // The invoice's delivery jobs that wait or stopped have nothing left to do once the owner confirmed the delivery.
         await InvoiceDeliveryJobHygiene.CloseWaitingJobsAsync(db, tenantId, invoice.Id, now, cancellationToken, ownerConfirmed: true);
@@ -792,8 +832,26 @@ public sealed partial class InvoicingBillingService
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
         db.AuditLogs.Add(providerRejected
-            ? new AuditLog { TenantId = tenantId, Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction, TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now }
-            : new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
+            ? new AuditLog
+            {
+                TenantId = tenantId,
+                Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction,
+                TargetType = "Invoice",
+                TargetId = invoice.Id.ToString("D"),
+                Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            }
+            : new AuditLog
+            {
+                TenantId = tenantId,
+                Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION",
+                TargetType = "Invoice",
+                TargetId = invoice.Id.ToString("D"),
+                Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // Its delivery jobs stopped for review, blocked or dead have nothing left to do.
@@ -893,7 +951,17 @@ public sealed partial class InvoicingBillingService
         invoice.LastErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = searchedByOrderNumber ? "operator-searched-provider-portal-by-order-number" : "operator-checked-provider-portal", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED",
+            TargetType = "Invoice",
+            TargetId = invoice.Id.ToString("D"),
+            Reason = searchedByOrderNumber ? "operator-searched-provider-portal-by-order-number"
+            : "operator-checked-provider-portal",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<bool>.Ok(true);
     }

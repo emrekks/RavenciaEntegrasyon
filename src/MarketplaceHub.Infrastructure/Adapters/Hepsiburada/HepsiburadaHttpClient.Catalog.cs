@@ -19,7 +19,8 @@ public sealed partial class HepsiburadaHttpClient
         switch (type)
         {
             case "CATEGORIES":
-                if (resource.ParentExternalId is not null) return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.Validation, "HEPSIBURADA_REFERENCE_SCOPE_INVALID", "Kategori listesi parent kapsamı kabul etmez.", HttpStatusCode.BadRequest);
+                if (resource.ParentExternalId is not null) return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.Validation,
+                    "HEPSIBURADA_REFERENCE_SCOPE_INVALID", "Kategori listesi parent kapsamı kabul etmez.", HttpStatusCode.BadRequest);
                 endpoint = Categories(pageNumber, limit);
                 break;
             case "CATEGORY_ATTRIBUTES":
@@ -64,7 +65,8 @@ public sealed partial class HepsiburadaHttpClient
             var message = exception.Message switch
             {
                 "Hepsiburada referans yanıtında veri listesi yok." => "Hepsiburada başarılı yanıtında kategori, özellik veya değer listesi bulunamadı.",
-                _ when exception.Message.StartsWith("Hepsiburada enum değerinde ", StringComparison.Ordinal) => $"Hepsiburada değer listesindeki bir seçeneğin alanları beklenen biçimde değil. {exception.Message[("Hepsiburada enum değerinde ".Length)..]}",
+                _ when exception.Message.StartsWith("Hepsiburada enum değerinde ", StringComparison.Ordinal) =>
+                    $"Hepsiburada değer listesindeki bir seçeneğin alanları beklenen biçimde değil. {exception.Message[("Hepsiburada enum değerinde ".Length)..]}",
                 _ => "Hepsiburada referans yanıtı beklenen veri sözleşmesiyle eşleşmiyor."
             };
             return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_REFERENCE_CONTRACT_INVALID", message, HttpStatusCode.BadGateway);
@@ -96,7 +98,8 @@ public sealed partial class HepsiburadaHttpClient
         }
     }
 
-    internal static string MerchantProducts(HepsiburadaRequestContext context, int page, int size) => $"api/products/all-products-of-merchant/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}?page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
+    internal static string MerchantProducts(HepsiburadaRequestContext context, int page, int size) =>
+        $"api/products/all-products-of-merchant/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}?page={page.ToString(CultureInfo.InvariantCulture)}&size={size.ToString(CultureInfo.InvariantCulture)}";
 
     public async Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
     {
@@ -179,9 +182,11 @@ public sealed partial class HepsiburadaHttpClient
         return AdapterResult<RemoteProduct?>.Success(product, page.RateLimit);
     }
     internal static string Listings(HepsiburadaRequestContext context, string query) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}?{query}";
-    internal static string Categories(int page, int limit) => $"api/categories/get-all-categories?leaf=true&status=ACTIVE&available=true&version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={limit.ToString(CultureInfo.InvariantCulture)}";
+    internal static string Categories(int page, int limit) =>
+        $"api/categories/get-all-categories?leaf=true&status=ACTIVE&available=true&version=1&page={page.ToString(CultureInfo.InvariantCulture)}&size={limit.ToString(CultureInfo.InvariantCulture)}";
     internal static string CategoryAttributes(string categoryId) => $"api/categories/{Uri.EscapeDataString(categoryId)}/attributes?version=2";
-    internal static string AttributeValues(string categoryId, string attributeId, int page, int limit) => $"api/categories/{Uri.EscapeDataString(categoryId)}/attribute/{Uri.EscapeDataString(attributeId)}/values?version=5&page={page.ToString(CultureInfo.InvariantCulture)}&size={limit.ToString(CultureInfo.InvariantCulture)}";
+    internal static string AttributeValues(string categoryId, string attributeId, int page, int limit) =>
+        $"api/categories/{Uri.EscapeDataString(categoryId)}/attribute/{Uri.EscapeDataString(attributeId)}/values?version=5&page={page.ToString(CultureInfo.InvariantCulture)}&size={limit.ToString(CultureInfo.InvariantCulture)}";
 
     private static (int Page, int Limit) ReferencePage(AdapterPageRequest page, int maximumLimit)
     {

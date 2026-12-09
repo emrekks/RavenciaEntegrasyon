@@ -157,7 +157,8 @@ internal sealed class ListingVerificationService(
     // nothing to ask by as unsupported), which the later runs read (scan 2 Dec 2026, UK-5: it used to say nothing changed).
     internal const string ObserveNote = "Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.";
 
-    private sealed record UnseenLink(Guid Id, Guid VariantId, string ExternalId, string? ExternalSku, string? ExternalBarcode, string? HealthStatus, DateTimeOffset? HealthChangedAt, DateTimeOffset? LastSeenAt, DateTimeOffset? LastLookupAt, string? LastLookupOutcome);
+    private sealed record UnseenLink(Guid Id, Guid VariantId, string ExternalId, string? ExternalSku, string? ExternalBarcode, string? HealthStatus,
+        DateTimeOffset? HealthChangedAt, DateTimeOffset? LastSeenAt, DateTimeOffset? LastLookupAt, string? LastLookupOutcome);
 
     // The end of a complete scan. With the short-scan guard passed, a code missed for the first time becomes suspect and
     // goes to a single-code lookup the same night; a suspect code missed again whose lookup could not tell (or that has
@@ -285,7 +286,9 @@ internal sealed class ListingVerificationService(
                 + (complete ? $"; {firstMisses:N0} kod şüpheli, {secondMisses:N0} kod bulunamadı işaretlenecekti, {queued.Count:N0} kod tekil sorguya alındı ({relookedUp:N0} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı.")
                 + " " + ObserveNote
             : $"{platformName} doğrulama taraması: {state.Received:N0} ürün okundu, bağlı {healthy:N0} koddan {seen:N0} tanesi görüldü"
-                + (complete ? $"; {firstMisses:N0} kod ilk kez görülmedi, {newlyNotFound.Count:N0} kod bulunamadı işaretlendi, {queued.Count:N0} kod tekil sorguya alındı ({relookedUp:N0} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı, hiçbir kod işaretlenmedi.");
+                + (complete
+                    ? $"; {firstMisses:N0} kod ilk kez görülmedi, {newlyNotFound.Count:N0} kod bulunamadı işaretlendi, {queued.Count:N0} kod tekil sorguya alındı ({relookedUp:N0} tanesi bulunamadı kodun yeniden sorgusu)."
+                    : "; tarama eksik sayıldı, hiçbir kod işaretlenmedi.");
         if (observe) await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE", summary, cancellationToken);
         // The first run that marks states ends the observe-only period: its notice describes nothing any more (scan 23 Nov
         // 2026: three stayed open after ten runs). Only the marketplaces that have an observe period ever wrote one.

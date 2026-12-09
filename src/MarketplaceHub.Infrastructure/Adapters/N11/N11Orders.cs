@@ -25,7 +25,9 @@ public sealed partial class N11HttpClient
     public async Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
     {
         if (window.ModifiedAfter is not { } start || window.ModifiedBefore is not { } end || end <= start || end - start > MaxOrderWindow)
-            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "N11_ORDER_WINDOW_INVALID", "N11 siparişleri en fazla 15 günlük, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.", HttpStatusCode.UnprocessableEntity);
+            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "N11_ORDER_WINDOW_INVALID",
+                "N11 siparişleri en fazla 15 günlük, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.",
+                HttpStatusCode.UnprocessableEntity);
         var pageNumber = int.TryParse(page.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<AdapterPageResult<RemoteOrder>>();

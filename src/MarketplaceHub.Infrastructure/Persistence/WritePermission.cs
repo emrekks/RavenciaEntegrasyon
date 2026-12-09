@@ -581,7 +581,9 @@ internal static class WritePermission
         public static WritePermissionReason NotProduction(string environment) => new("ENVIRONMENT_NOT_PRODUCTION", $"Bağlantı canlı ortamda değil (ortam: {environment}); bu yazma yalnız canlı (PRODUCTION) bağlantıda gider.");
         public static WritePermissionReason UnsupportedEnvironment(string environment) => new("ENVIRONMENT_UNSUPPORTED", $"Bağlantı ortamı desteklenmiyor (ortam: {environment}).");
         public static WritePermissionReason CapabilityMissing(IEnumerable<string> codes) => new("CAPABILITY_NOT_VERIFIED", $"Pazaryeri yazma izni bu mağaza ve ortam için doğrulanmadı: {string.Join(", ", codes)}.");
-        public static WritePermissionReason OrderFreshness(int maxWaitSeconds) => new("ORDER_READ_FRESHNESS", $"Değişiklikten sonra başlayan sipariş okuması bitene kadar (en çok {Math.Max(1, (maxWaitSeconds + 59) / 60)} dk) beklenir; araya düşen sipariş önce stoktan düşülür.");
+        public static WritePermissionReason OrderFreshness(int maxWaitSeconds) =>
+            new("ORDER_READ_FRESHNESS",
+                $"Değişiklikten sonra başlayan sipariş okuması bitene kadar (en çok {Math.Max(1, (maxWaitSeconds + 59) / 60)} dk) beklenir; araya düşen sipariş önce stoktan düşülür.");
         public static WritePermissionReason Fallback(string stage) => new($"GATE_CLOSED_{stage}", "Gönderim yolundaki bir kapı yazmayı kapalı tutuyor.");
     }
 }

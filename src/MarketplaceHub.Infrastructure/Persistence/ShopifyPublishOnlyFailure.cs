@@ -23,7 +23,8 @@ internal static class ShopifyPublishOnlyFailure
     // The code and summary a job screen shows.
     internal static (string? Code, string? Summary) Display(string jobType, string? errorCode, string? errorSummary) =>
         IsLegacyAmbiguous(jobType, errorCode, errorSummary)
-            ? (ShopifyHttpClient.PublishFailedCode, $"{ShopifyHttpClient.PublishFailedLabel}: Shopify ürünü oluşturdu ancak Online Store yayını yapılamadı. İşi Yeniden Dene ile tekrarlayın; ürün yeniden oluşturulmaz ve yazılmaz, yalnızca yayın adımı tekrarlanır.")
+            ? (ShopifyHttpClient.PublishFailedCode,
+                $"{ShopifyHttpClient.PublishFailedLabel}: Shopify ürünü oluşturdu ancak Online Store yayını yapılamadı. İşi Yeniden Dene ile tekrarlayın; ürün yeniden oluşturulmaz ve yazılmaz, yalnızca yayın adımı tekrarlanır.")
             : (errorCode, errorSummary);
 
     // Whether an earlier attempt of this job wrote the product and stopped at the publication.

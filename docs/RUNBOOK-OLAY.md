@@ -30,7 +30,7 @@ repo kökü `~/RavenciaEntegrasyon`. Deploy ve geri alma ayrıntıları: [CI-CD-
 | SSH girişleri | `journalctl -u ssh --since -24h \| grep -E 'Accepted\|Failed'`, `last -a \| head -30`, `sudo lastb \| head` |
 | `sudo` kullanımı | `journalctl _COMM=sudo --since -24h` |
 | Kenar erişim logu | `journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since -2h` (JSON; `remote_ip`, `uri`, `status`) |
-| Panel girişleri ve hatalar | `journalctl CONTAINER_NAME=marketplacehub-api-1 --since -2h \| grep -Ei 'sign.?in\|login\|mfa\|lock'` |
+| Panel girişleri ve hatalar | `journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -2h \| grep -Ei 'sign.?in\|login\|mfa\|lock'` |
 | Denetim kaydı | `ops.audit_logs` (aşağıdaki SQL) |
 | Ban sistemi | CrowdSec kurulduktan sonra: `sudo cscli alerts list`, `sudo cscli decisions list`; şimdilik `sudo fail2ban-client status sshd` |
 | GitHub | Repo → Settings → Security log / organization audit log; Actions → Deploy çalıştırmaları (beklenmeyen deploy?) |
@@ -75,10 +75,10 @@ Kendinizi kilitlerseniz giriş yolu Hostinger VNC konsoludur (root şifresi paro
 Tek hesap için (şifreyi de sıfırlar, oturumları kapatır, kilidi kaldırır, tek kullanımlık şifre basar):
 
 ```bash
-sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true marketplacehub-api-1 \
+sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) \
   dotnet api/MarketplaceHub.Api.dll identity reset-password <e-posta> "olay-<tarih>: <neden>"
 # Doğrulama uygulaması da şüpheliyse (yeniden kurulum gerekir):
-sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true marketplacehub-api-1 \
+sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) \
   dotnet api/MarketplaceHub.Api.dll identity reset-mfa <e-posta> "olay-<tarih>: <neden>"
 ```
 
@@ -121,7 +121,7 @@ eşleşen belirteç üretmeye yaklaşır; değiştirin. Sonuçları:
 sudo cp -a deploy/secrets/credential_key.txt ~/olay-kanit/credential_key.eski   # bölüm 3'teki kanıt klasörü
 openssl rand -base64 32 | tr -d '\r\n' | sudo tee deploy/secrets/credential_key.txt >/dev/null
 sudo chown root:1654 deploy/secrets/credential_key.txt && sudo chmod 0640 deploy/secrets/credential_key.txt
-sudo docker restart marketplacehub-api-1 marketplacehub-worker-1
+sudo docker restart $(sudo docker ps -aq --filter label=com.docker.compose.service=api) $(sudo docker ps -aq --filter label=com.docker.compose.service=worker)
 ```
 
 Sonra emanet kopyasını yenileyin (RUNBOOK-GERI-ALMA.md bölüm 5).

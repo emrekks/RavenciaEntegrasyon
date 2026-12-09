@@ -142,13 +142,25 @@ public sealed class TrendyolEFaturamHttpClient(
             if (download.RemoteStatus is { } status) return AdapterResult<RemoteInvoiceDocument>.Failure(TrendyolEFaturamErrorMapper.FromStatus(status, null, null));
             if (!download.Succeeded && SafeRemoteDocumentDownloader.IsDocumentNotReady(download.ErrorCode))
                 return AdapterResult<RemoteInvoiceDocument>.Failure(new(AdapterErrorClass.TransientNetwork, download.ErrorCode!, "E-Faturam belgesi henüz PDF olarak hazır değil; yeniden denenecek.", null, TimeSpan.FromMinutes(2), null));
-            if (!download.Succeeded) return AdapterResult<RemoteInvoiceDocument>.Failure(new(AdapterErrorClass.ContractViolation, download.ErrorCode ?? "EFATURAM_DOCUMENT_REJECTED", "E-Faturam belge adresi veya PDF içeriği güvenlik doğrulamasını geçemedi.", null, null, null));
+            if (!download.Succeeded) return AdapterResult<RemoteInvoiceDocument>
+                .Failure(new(AdapterErrorClass.ContractViolation, download.ErrorCode ?? "EFATURAM_DOCUMENT_REJECTED",
+                    "E-Faturam belge adresi veya PDF içeriği güvenlik doğrulamasını geçemedi.", null, null, null));
             // The URL E-Faturam answered is the permanent one the marketplaces get (MarketplaceInvoiceLinkPolicy); where a
             // redirect led is not kept, it may be a short-lived storage address. The download above verified it.
             return AdapterResult<RemoteInvoiceDocument>.Success(new("PDF", "application/pdf", $"invoice-{documentUuid}.pdf", download.Content!, documentUuid, permanentUrl), response.RateLimit);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return AdapterResult<RemoteInvoiceDocument>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_DOCUMENT_TIMEOUT", "E-Faturam belgesi zaman aşımı nedeniyle indirilemedi.", null, TimeSpan.FromSeconds(5), null)); }
-        catch (Exception exception) when (exception is HttpRequestException or SocketException) { return AdapterResult<RemoteInvoiceDocument>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_DOCUMENT_NETWORK_ERROR", "E-Faturam belgesi indirilemedi.", null, TimeSpan.FromSeconds(5), null)); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return AdapterResult<RemoteInvoiceDocument>
+            .Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_DOCUMENT_TIMEOUT", "E-Faturam belgesi zaman aşımı nedeniyle indirilemedi.",
+                null, TimeSpan.FromSeconds(5), null));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or SocketException)
+        {
+            return AdapterResult<RemoteInvoiceDocument>
+            .Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_DOCUMENT_NETWORK_ERROR", "E-Faturam belgesi indirilemedi.", null,
+                TimeSpan.FromSeconds(5), null));
+        }
     }
 
     public async Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken)
@@ -273,14 +285,20 @@ public sealed class TrendyolEFaturamHttpClient(
             if (!response.Headers.TryGetValues("x-access-token", out var tokens) || string.IsNullOrWhiteSpace(tokens.FirstOrDefault())) return AdapterResult<string>.Failure(TrendyolEFaturamErrorMapper.Contract(), rate);
             return AdapterResult<string>.Success(tokens.First(), rate);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return AdapterResult<string>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_TIMEOUT", "E-Faturam bağlantı isteği zaman aşımına uğradı.", null, TimeSpan.FromSeconds(5), null)); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return AdapterResult<string>
+            .Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_TIMEOUT", "E-Faturam bağlantı isteği zaman aşımına uğradı.", null,
+                TimeSpan.FromSeconds(5), null));
+        }
         catch (HttpRequestException) { return AdapterResult<string>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_NETWORK_ERROR", "E-Faturam ağına güvenli bağlantı kurulamadı.", null, TimeSpan.FromSeconds(5), null)); }
     }
     private bool CanWrite(TrendyolEFaturamRequestContext configured, AdapterContext context) =>
         IntegrationRuntimePolicy.IsManualStage(configured.Connection, context)
         || (IntegrationRuntimePolicy.IsProduction(configured.Connection) && GlobalWritesEnabled && configured.ExternalWritesEnabled);
 
-    internal async Task<AdapterResult<AuthorizedResponse>> SendAuthorized(TrendyolEFaturamRequestContext context, string token, HttpMethod method, string endpoint, HttpContent? content, CancellationToken cancellationToken, string acceptMediaType = "application/json")
+    internal async Task<AdapterResult<AuthorizedResponse>> SendAuthorized(TrendyolEFaturamRequestContext context, string token, HttpMethod method,
+        string endpoint, HttpContent? content, CancellationToken cancellationToken, string acceptMediaType = "application/json")
     {
         using var request = new HttpRequestMessage(method, new Uri(context.BaseAddress, endpoint)) { Content = content };
         request.Headers.Accept.ParseAdd(acceptMediaType);
@@ -317,7 +335,12 @@ public sealed class TrendyolEFaturamHttpClient(
             // one fails as a network error instead of filling memory.
             return AdapterResult<AuthorizedResponse>.Success(new(await response.Content.ReadBoundedStringAsync(linked.Token), remoteId), rate);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return AdapterResult<AuthorizedResponse>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_TIMEOUT", "E-Faturam isteği zaman aşımına uğradı.", null, TimeSpan.FromSeconds(5), null)); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return AdapterResult<AuthorizedResponse>
+            .Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_TIMEOUT", "E-Faturam isteği zaman aşımına uğradı.", null,
+                TimeSpan.FromSeconds(5), null));
+        }
         catch (HttpRequestException) { return AdapterResult<AuthorizedResponse>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_NETWORK_ERROR", "E-Faturam ağına güvenli bağlantı kurulamadı.", null, TimeSpan.FromSeconds(5), null)); }
     }
 

@@ -81,7 +81,10 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
     // has variants (17 of 63; the records look like colour and size values, not combinations). Which fields an answer
     // carries and how, never their values: "Name:set|zero|empty|nil|listN" per child element, at most 60.
     internal static string PresenceShape(XElement element) =>
-        string.Join(",", element.Elements().Take(60).Select(child => $"{child.Name.LocalName}:{(IsNil(child) ? "nil" : child.HasElements ? $"list{child.Elements().Count()}" : child.Value.Trim().Length == 0 ? "empty" : RemoteJson.ParseDecimal(child.Value.Trim()) == 0 ? "zero" : "set")}"));
+        string.Join(",",
+            element.Elements().Take(60)
+                .Select(child =>
+                    $"{child.Name.LocalName}:{(IsNil(child) ? "nil" : child.HasElements ? $"list{child.Elements().Count()}" : child.Value.Trim().Length == 0 ? "empty" : RemoteJson.ParseDecimal(child.Value.Trim()) == 0 ? "zero" : "set")}"));
 
     internal const string StockPriceUpdate = "UpdateProductsStockPrice";
     internal const string ProductsTracking = "GetProductsTrackingResult";
@@ -92,7 +95,9 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
     {
         var items = PttAvmPriceInventoryRules.Items(payloadJson);
         if (items is null)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PTTAVM_PRICE_STOCK_PAYLOAD_INVALID", $"PttAVM fiyat-stok içeriği beklenen yapıda değil (en fazla {PttAvmPriceInventoryRules.MaxItemsPerRequest} ürün, barkod ve geçerli değerler).", HttpStatusCode.UnprocessableEntity);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PTTAVM_PRICE_STOCK_PAYLOAD_INVALID",
+                $"PttAVM fiyat-stok içeriği beklenen yapıda değil (en fazla {PttAvmPriceInventoryRules.MaxItemsPerRequest} ürün, barkod ve geçerli değerler).",
+                HttpStatusCode.UnprocessableEntity);
         var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (load.Account is null) return CredentialFailure<RemoteOperationRef>(load);
         if (WriteBlocked<RemoteOperationRef>(load.Account, "fiyat-stok") is { } blocked) return blocked;
@@ -113,7 +118,10 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
         var message = ContractValue(answer, "Message");
         if (PttAvmProductPayloadRules.IsRepeatRequestRefusal(message))
             return AdapterResult<RemoteOperationRef>.Failure(PttAvmProductPayloadRules.RepeatRequestError((int)HttpStatusCode.TooManyRequests), new RateLimitMetadata(null, null, PttAvmProductPayloadRules.RepeatRequestWait));
-        return AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.Validation, "PTTAVM_PRICE_STOCK_REJECTED", $"PttAVM fiyat-stok isteğini kabul etmedi: {message ?? "gerekçe verilmedi"}.", (int)HttpStatusCode.UnprocessableEntity, null, null), rateLimit);
+        return AdapterResult<RemoteOperationRef>
+            .Failure(new(AdapterErrorClass.Validation, "PTTAVM_PRICE_STOCK_REJECTED",
+                $"PttAVM fiyat-stok isteğini kabul etmedi: {message ?? "gerekçe verilmedi"}.", (int)HttpStatusCode.UnprocessableEntity, null, null),
+                rateLimit);
     }
 
     // Serves the price/stock tracking ids ("t:{trackingId}"); product writes open with phase 7.

@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed partial class OrderQueryService
 {
     // The tabs the order summary counts; "ALL" is the list without a status tab.
-    internal static readonly string[] OrderSummaryTabs = ["ALL", "NEW", "PROCESSING", "SHIPPED", "DELIVERED", "RESENT", "ON_HOLD", "CANCELLED", "RETURNED", "RETURN_IN_TRANSIT", "PARTIALLY_CANCELLED", "MANUAL_REVIEW", "PENDING", "UNVERIFIED", "PAYMENT_PENDING", "UNDELIVERED", "LATE"];
+    internal static readonly string[] OrderSummaryTabs = ["ALL", "NEW", "PROCESSING", "SHIPPED", "DELIVERED", "RESENT", "ON_HOLD", "CANCELLED",
+        "RETURNED", "RETURN_IN_TRANSIT", "PARTIALLY_CANCELLED", "MANUAL_REVIEW", "PENDING", "UNVERIFIED", "PAYMENT_PENDING", "UNDELIVERED", "LATE"];
 
     public Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, string? platform, CancellationToken cancellationToken) =>
         OrderSummaryAsync(tenantId, new OrderListQuery(Platform: platform), cancellationToken);
@@ -70,7 +71,9 @@ internal sealed partial class OrderQueryService
         return await CachedOrderSummaryAsync(tenantId, options, requested, includeMicro, cancellationToken, stampOf: stamp);
     }
 
-    private async Task<OrderSummaryView> CachedOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro, CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null, Func<Task<string>>? stampOf = null)
+    private async Task<OrderSummaryView> CachedOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro,
+        CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null,
+        Func<Task<string>>? stampOf = null)
     {
         // Everything the answer depends on: the same tabs and filters with and without the micro-export detail (ALL asked
         // alone, or beside LATE) are two answers.
@@ -119,7 +122,8 @@ internal sealed partial class OrderQueryService
     }
 
     // summaryOrders: the orders a caller already matched for the same options (SummaryOrdersAsync), shared between counts.
-    private async Task<OrderSummaryView> CountOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro, CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null)
+    private async Task<OrderSummaryView> CountOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro,
+        CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null)
     {
         // One small query per tab, one after the other. They were one query of 16 tab queries joined by UNION ALL: EF
         // compiles such a query the first time it meets it, and the union took 9-12 s on live right after every deploy
@@ -146,7 +150,9 @@ internal sealed partial class OrderQueryService
             .GroupBy(order => order.ConnectionId).Select(group => new { ConnectionId = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.ConnectionId.ToString("D"), row => row.Count, cancellationToken);
         return new OrderSummaryView(Count("ALL"), Count("NEW"), Count("PROCESSING"), Count("SHIPPED"), Count("DELIVERED"), Count("RESENT"), Count("ON_HOLD"),
-            Count("CANCELLED"), Count("RETURNED"), Count("RETURN_IN_TRANSIT"), Count("PARTIALLY_CANCELLED"), Count("MANUAL_REVIEW"), Count("PENDING"), Count("UNVERIFIED"), Count("PAYMENT_PENDING"), Count("UNDELIVERED"), Count("LATE"), micro, microCountries, newUnits, processingUnits,
+            Count("CANCELLED"), Count("RETURNED"), Count("RETURN_IN_TRANSIT"), Count("PARTIALLY_CANCELLED"), Count("MANUAL_REVIEW"),
+                Count("PENDING"), Count("UNVERIFIED"), Count("PAYMENT_PENDING"), Count("UNDELIVERED"), Count("LATE"), micro, microCountries,
+                newUnits, processingUnits,
             lateStores ?? (requested.Contains("LATE") && !includeMicro ? new Dictionary<string, int>() : null), resentStores,
             !includeMicro && requested.Contains("NEW") ? await TabByCargoAsync(tenantId, orders, options, "NEW", cancellationToken) : null,
             !includeMicro && requested.Contains("PROCESSING") ? await TabByCargoAsync(tenantId, orders, options, "PROCESSING", cancellationToken) : null,

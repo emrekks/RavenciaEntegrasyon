@@ -49,7 +49,8 @@ internal sealed partial class ReferenceSyncService
     internal static UInt128 RemoteBrandDigest(RemoteReferenceItem item) =>
         BrandRowDigest(item.ExternalId, null, item.Name, item.Name.Trim().ToUpperInvariant(), item.Path, item.Depth, item.IsLeaf, item.IsActive, item.IsRequired, item.AllowsCustomValue, item.AllowsMultipleValues, Hash(item.RawJson));
 
-    private static UInt128 BrandRowDigest(string externalId, string? parentExternalId, string name, string normalizedName, string path, int depth, bool isLeaf, bool isActive, bool? isRequired, bool? allowsCustomValue, bool? allowsMultipleValues, string payloadHash)
+    private static UInt128 BrandRowDigest(string externalId, string? parentExternalId, string name, string normalizedName, string path, int depth,
+        bool isLeaf, bool isActive, bool? isRequired, bool? allowsCustomValue, bool? allowsMultipleValues, string payloadHash)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new object?[] { externalId, parentExternalId, name, normalizedName, path, depth, isLeaf, isActive, isRequired, allowsCustomValue, allowsMultipleValues, payloadHash });
         return BinaryPrimitives.ReadUInt128LittleEndian(SHA256.HashData(bytes));

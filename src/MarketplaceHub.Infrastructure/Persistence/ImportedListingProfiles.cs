@@ -65,7 +65,18 @@ internal static class ImportedListingProfiles
         {
             if (!profiles.TryGetValue(group.Key, out var profile))
             {
-                profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = group.Key, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "UNKNOWN", Source = ChannelListingProfileSource.MarketplaceImport, Version = 1 };
+                profile = new ChannelListingProfile
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    ProductId = group.Key,
+                    Enabled = true,
+                    DesiredStatus = "LIVE",
+                    ActualStatus = "UNKNOWN",
+                    Source = ChannelListingProfileSource.MarketplaceImport,
+                    Version = 1
+                };
                 db.ChannelListingProfiles.Add(profile);
                 created++;
             }

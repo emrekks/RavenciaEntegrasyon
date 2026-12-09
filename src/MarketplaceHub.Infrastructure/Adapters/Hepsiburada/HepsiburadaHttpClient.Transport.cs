@@ -35,7 +35,8 @@ public sealed partial class HepsiburadaHttpClient
         var rate = RateLimit(response);
         var requestId = response.Headers.TryGetValues("X-Request-Id", out var ids) ? ids.FirstOrDefault() : null;
         if (rate is not null)
-            logger.LogDebug("Hepsiburada yanıt hız sınırı başlıkları. ConnectionId: {ConnectionId}, Limit: {Limit}, Remaining: {Remaining}, ResetAt: {ResetAt}, RetryAfterSeconds: {RetryAfterSeconds}", context.Connection.Id, rate.Limit, rate.Remaining, rate.ResetAt, rate.RetryAfter?.TotalSeconds);
+            logger.LogDebug("Hepsiburada yanıt hız sınırı başlıkları. ConnectionId: {ConnectionId}, Limit: {Limit}, Remaining: {Remaining}, ResetAt: {ResetAt}, RetryAfterSeconds: {RetryAfterSeconds}",
+                context.Connection.Id, rate.Limit, rate.Remaining, rate.ResetAt, rate.RetryAfter?.TotalSeconds);
         if (!response.IsSuccessStatusCode)
         {
             var retryAfter = RetryAfter(response);
@@ -49,7 +50,9 @@ public sealed partial class HepsiburadaHttpClient
                 && path.EndsWith("/invoice", StringComparison.OrdinalIgnoreCase)
                 ? SafeInvoiceErrorDetails(body)
                 : null;
-            logger.LogWarning("Hepsiburada API isteği reddedildi. ConnectionId: {ConnectionId}, Status: {Status}, Code: {Code}, RequestId: {RequestId}, Limit: {Limit}, Remaining: {Remaining}, ResetAt: {ResetAt}, RetryAfterSeconds: {RetryAfterSeconds}, InvoiceErrorDetails: {InvoiceErrorDetails}", context.Connection.Id, (int)response.StatusCode, error.Code, requestId, rate?.Limit, rate?.Remaining, rate?.ResetAt, error.RetryAfter?.TotalSeconds ?? rate?.RetryAfter?.TotalSeconds, invoiceErrorDetails);
+            logger.LogWarning("Hepsiburada API isteği reddedildi. ConnectionId: {ConnectionId}, Status: {Status}, Code: {Code}, RequestId: {RequestId}, Limit: {Limit}, Remaining: {Remaining}, ResetAt: {ResetAt}, RetryAfterSeconds: {RetryAfterSeconds}, InvoiceErrorDetails: {InvoiceErrorDetails}",
+                context.Connection.Id, (int)response.StatusCode, error.Code, requestId, rate?.Limit, rate?.Remaining, rate?.ResetAt,
+                error.RetryAfter?.TotalSeconds ?? rate?.RetryAfter?.TotalSeconds, invoiceErrorDetails);
             return AdapterResult<JsonDocument>.Failure(error, rate);
         }
         try { return AdapterResult<JsonDocument>.Success(JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body), rate); }
@@ -110,10 +113,18 @@ public sealed partial class HepsiburadaHttpClient
 
     internal static AdapterError Error(HttpStatusCode status, TimeSpan? retryAfter, string? requestId) => status switch
     {
-        HttpStatusCode.Unauthorized => new(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIALS_REJECTED", "Hepsiburada HTTP 401: entegratör kullanıcı adı ve servis anahtarı bu ortama uymuyor. Aynı aktif Entegratörlerim kaydından alınan kullanıcı adı ve canlı servis anahtarını kontrol edin.", (int)status, null, requestId),
-        HttpStatusCode.Forbidden => new(AdapterErrorClass.Authentication, "HEPSIBURADA_ACCESS_FORBIDDEN", "Hepsiburada HTTP 403: mağaza veya endpoint erişim yetkisi reddedildi. Mağaza ID’sini ve entegratör erişim yetkisini kontrol edin.", (int)status, null, requestId),
+        HttpStatusCode.Unauthorized =>
+            new(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIALS_REJECTED",
+                "Hepsiburada HTTP 401: entegratör kullanıcı adı ve servis anahtarı bu ortama uymuyor. Aynı aktif Entegratörlerim kaydından alınan kullanıcı adı ve canlı servis anahtarını kontrol edin.",
+                (int)status, null, requestId),
+        HttpStatusCode.Forbidden =>
+            new(AdapterErrorClass.Authentication, "HEPSIBURADA_ACCESS_FORBIDDEN",
+                "Hepsiburada HTTP 403: mağaza veya endpoint erişim yetkisi reddedildi. Mağaza ID’sini ve entegratör erişim yetkisini kontrol edin.",
+                (int)status, null, requestId),
         // B-10: a rate limit header that says 0 (or less) is never "retry at once": at least one second.
-        HttpStatusCode.TooManyRequests => new(AdapterErrorClass.RateLimit, "HEPSIBURADA_RATE_LIMITED", "Hepsiburada istek sınırına ulaşıldı.", 429, retryAfter is { } wait ? (wait < MinimumRateLimitWait ? MinimumRateLimitWait : wait) : TimeSpan.FromSeconds(5), requestId),
+        HttpStatusCode.TooManyRequests =>
+            new(AdapterErrorClass.RateLimit, "HEPSIBURADA_RATE_LIMITED", "Hepsiburada istek sınırına ulaşıldı.", 429, retryAfter is { } wait
+                ? (wait < MinimumRateLimitWait ? MinimumRateLimitWait : wait) : TimeSpan.FromSeconds(5), requestId),
         HttpStatusCode.NotFound => new(AdapterErrorClass.NotFound, "HEPSIBURADA_RESOURCE_NOT_FOUND", "Hepsiburada kaynağı bulunamadı.", 404, null, requestId),
         HttpStatusCode.RequestTimeout => new(AdapterErrorClass.TransientNetwork, "HEPSIBURADA_REMOTE_TIMEOUT", "Hepsiburada isteği kendi tarafında zaman aşımına uğrattı; yeniden denenecek.", 408, retryAfter ?? TimeSpan.FromSeconds(15), requestId),
         HttpStatusCode.Conflict => new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_CONFLICT", "Hepsiburada isteği kaydın mevcut durumuyla çakıştığı için reddetti.", 409, null, requestId),

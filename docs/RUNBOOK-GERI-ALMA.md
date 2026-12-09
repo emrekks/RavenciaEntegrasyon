@@ -29,7 +29,7 @@ tail -n 5 ~/deploy-logs/releases.tsv          # zaman, tür, SHA, imajlar
 cat ~/deploy-logs/.last-success               # son doğrulanmış deploy
 ls -t ~/deploy-logs/deploy-*.log | head -3    # son deploy logları
 sudo docker image ls 'marketplacehub-*'       # mevcut ve N-1 manual-* imajları
-journalctl CONTAINER_NAME=marketplacehub-api-1 --since -30min
+journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min
 journalctl CONTAINER_NAME=marketplacehub-worker-1 --since -30min
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/queues
@@ -132,12 +132,12 @@ silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değil
    ```
 2. **Önce tatbikat**: seti izole ortamda dene (üretime dokunmaz):
    ```bash
-   sudo bash deploy/backup/restore-drill.sh <set> "$(sudo docker inspect --format '{{.Image}}' marketplacehub-api-1)" deploy/secrets
+   sudo bash deploy/backup/restore-drill.sh <set> "$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1))" deploy/secrets
    ```
 3. **Yazmaları durdur** ve kodu da setle uyumlu sürüme al (eski şemayı bekleyen kod):
    ```bash
    bash deploy/scripts/rollback.sh <setle-uyumlu-SHA> --allow-schema-drift --skip-backup
-   sudo docker stop marketplacehub-worker-1 marketplacehub-api-1
+   sudo docker stop $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)
    ```
 4. **Mevcut durumun yedeğini al** (geri dönüş için; adli inceleme için de gerekir):
    ```bash
@@ -175,7 +175,7 @@ silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değil
    karantina onları etkilemez. Karantinadaki yazma işleri İşlem Takibi'nde `RESTORE_QUARANTINE` koduyla
    görünür: her birini pazaryeri ve fatura sağlayıcısı panelinde kontrol et, yalnız **gerçekten
    gönderilmemiş** olanları yeniden çalıştır.
-7. **Başlat ve doğrula**: `sudo docker start marketplacehub-api-1 marketplacehub-worker-1`, sonra bölüm 1'deki
+7. **Başlat ve doğrula**: `sudo docker start $(sudo docker ps -aq --filter label=com.docker.compose.service=api) $(sudo docker ps -aq --filter label=com.docker.compose.service=worker)`, sonra bölüm 1'deki
    kontroller. Yedek ile şimdi arasındaki pazaryeri siparişleri sonraki senkronda yeniden çekilir;
    kesilmiş faturalar ve pazaryerine gönderilmiş durumlar **elle** karşılaştırılmalıdır.
 
@@ -225,10 +225,10 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
 kendisi yeniden başlatır ve alarm gönderir (en çok 30 dakikada bir). Döngüye girerse:
 
 ```bash
-sudo docker inspect --format '{{json .State.Health}}' marketplacehub-api-1 | jq '.Log[-3:]'
-journalctl CONTAINER_NAME=marketplacehub-api-1 --since -15min
+sudo docker inspect --format '{{json .State.Health}}' $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) | jq '.Log[-3:]'
+journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -15min
 sudo docker inspect --format '{{.State.Health.Status}}' marketplacehub-postgres-1
-sudo docker restart marketplacehub-api-1      # elle
+sudo docker restart $(sudo docker ps -aq --filter label=com.docker.compose.service=api)      # elle
 journalctl -u ravencia-healthwatch --since -1h
 ```
 
@@ -387,7 +387,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ```bash
    sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
    sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt
-   sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1
+   sudo docker restart -t 45 $(sudo docker ps -aq --filter label=com.docker.compose.service=worker) $(sudo docker ps -aq --filter label=com.docker.compose.service=api)
    ```
    Compose'un dosya sırları bağlama (bind mount) olarak her başlatmada dosyanın o anki hâlini alır; `docker restart`
    yeni bağlantıyı okutur (birkaç saniye API cevap vermez). `gh workflow run deploy.yml` tek başına yetmez: canlıdaki
@@ -412,7 +412,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
 
 **Geri dönüş** (adım 5'ten sonra herhangi bir anda; `42501` hataları ya da sağlıksız API/Worker):
 1. `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.superuser.txt deploy/secrets/app_db_connection.txt`
-2. `sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1` (API/Worker süper kullanıcıyla yeniden
+2. `sudo docker restart -t 45 $(sudo docker ps -aq --filter label=com.docker.compose.service=worker) $(sudo docker ps -aq --filter label=com.docker.compose.service=api)` (API/Worker süper kullanıcıyla yeniden
    açılır; süper kullanıcı her nesneye erişir, sahipliği geri almak gerekmez).
 3. Doğrula: `--check`'te oturumlar yeniden `marketplacehub`, `/prod-logs errors --since 30m` boş.
 Migrate de geri alınacaksa: `sudo mv deploy/secrets/migrate_db_connection.txt deploy/secrets/migrate_db_connection.off.txt`
@@ -607,43 +607,51 @@ Yamanın içeriği:
    yöntem için yeniden deneme serbest). `tests/ops/test-caddy-proxy.sh` iki dosyada da bunu arar.
 2. `deploy/scripts/fast-deploy.sh`: `release_services=(api worker caddy)` yerine `api_rollover`, ardından
    `release_services=(worker caddy)`. `tests/ops/test-fast-deploy-web-only.sh` yeni betiği de kopyalar.
-3. `deploy/compose/compose.production.yaml`: api'nin journald seçeneklerine `labels: "com.docker.compose.service"`
-   (kayıtlar `COM_DOCKER_COMPOSE_SERVICE=api` alanını taşır). `compose.yaml` değişmez: api'de `container_name` ve
-   yayımlanan port yok (ölçeklenebilir), `stop_grace_period: 45s` zaten var.
-4. `marketplacehub-api-1` adını anan yerler (16 Kasım taraması):
-   - Yamada değişenler: `deploy/scripts/readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`: konteynerler
-     Compose etiketiyle bulunur; `journal` eski `-1` adını, güncel adları ve `+` ile `COM_DOCKER_COMPOSE_SERVICE` alanını
-     birlikte sorar), `deploy/scripts/healthwatch.sh` (uyarı metnindeki `journalctl` komutu; konteyneri zaten etiketle
-     buluyor), `compose.production.yaml` baştaki yorum.
-   - Yama uygulandığında elle güncellenecek belgeler: `CLAUDE.md` (Live satırı), `.claude/skills/prod-logs/SKILL.md`,
-     `docs/CI-CD-DEPLOY.md` (journald örnekleri, MFA doğrulaması `docker exec`, `--pid container:` satırı),
-     `docs/ISLEYIS-KILAVUZU.md` (konteyner tablosu), `docs/RUNBOOK-OLAY.md` (`journalctl`, `docker exec`,
-     `docker restart`), bu runbook'un 1., 3. ve 4. bölümlerindeki `docker stop/start/restart/inspect
-     marketplacehub-api-1` komutları: hepsinde ad yerine
-     `$(sudo docker ps -q --filter label=com.docker.compose.service=api)`.
-   - Değişmesi gerekmeyenler: `rollback.sh` (`compose up -d --no-deps api worker caddy` tek kopyayı yeniden yaratır;
-     geri alma bugünkü gibi birkaç saniye Caddy'nin 45 sn beklemesiyle geçer), `lib.sh` `verify_stack` ve
-     `running_service_image` (etiketle buluyor), `ship.sh` (`ravencia-ro images` aynı üç satırı verir).
-5. Bellek: iki kopya birkaç saniye için 2 × 1,5 GB sınır; 16 GB sunucuda sorun değil.
-6. Yan etkiler: iki kopya birkaç saniye birlikte çalışır. API'nin arka plan servisleri (idempotency ve silinmiş dosya
+3. `compose.yaml` değişmez: api'de `container_name` ve yayımlanan port yok (ölçeklenebilir), `stop_grace_period: 45s`
+   zaten var.
+4. Bellek: iki kopya birkaç saniye için 2 × 1,5 GB sınır; 16 GB sunucuda sorun değil.
+5. Yan etkiler: iki kopya birkaç saniye birlikte çalışır. API'nin arka plan servisleri (idempotency ve silinmiş dosya
    saklaması, kategori değişikliği dinleyicisi, canlı yayın) aynı işi iki kez yapabilir; hepsi tekrarlanabilir silme ya
    da okuma. SignalR bağlantıları eski kopya kapanınca yeniden bağlanır (bugün de öyle). Data Protection anahtarları
    ortak volume'de (`dp_keys`). Kalan küçük risk: eski kopyaya açık bir keep-alive bağlantısında tam kapanış anında
    giden yazma isteği 502 alabilir (Go yalnız idempotent istekleri yeniden dener); 45 sn'lik kapanış süresi içinde
    Kestrel açık istekleri bitirir.
 
+**Hazırlık, depoda uygulandı (9 Aralık 2026, davranış değişmez):** yamanın "ada değil etikete göre bul" kısmı artık
+yama dışında, depodadır; tek kopyada çıktıları eskisiyle aynıdır (`tests/ops/test-readonly-entrypoint.sh`):
+
+- `deploy/scripts/readonly-entrypoint.sh` (`images`, `logs`, `errors`, `journal`): konteynerler Compose etiketiyle
+  bulunur; `journal` eski `-1` adını, güncel adları ve `+` ile `COM_DOCKER_COMPOSE_SERVICE` alanını birlikte sorar.
+- `deploy/compose/compose.production.yaml`: api'nin journald seçeneklerinde `labels: "com.docker.compose.service"`
+  (yeni kayıtlar `COM_DOCKER_COMPOSE_SERVICE=api` alanını taşır; eski kayıtlar yalnız `CONTAINER_NAME` taşır, bu yüzden
+  `journalctl` örnekleri ikisini `+` ile birlikte sorar) ve baştaki yorum.
+- `deploy/scripts/healthwatch.sh`: uyarı metnindeki `journalctl` komutu (konteyneri zaten etiketle buluyor).
+- `.claude/skills/prod-logs/SKILL.md`, bu runbook, `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-OLAY.md`,
+  `docs/RUNBOOK-FELAKET.md`: api/worker için `docker stop/start/restart/exec/inspect marketplacehub-<servis>-1`
+  komutları `$(sudo docker ps -q --filter label=com.docker.compose.service=<servis>)` biçimine çevrildi.
+- **Sahip adımı:** sunucudaki `ravencia-ro` kopyası root'a aittir ve deploy'la değişmez; yeni betik yalnız sunucuda
+  `ubuntu` olarak `bash deploy/scripts/install-readonly-access.sh` ile (anahtar vermeden) kurulur. Kurulana dek eski
+  betik çalışır, hiçbir şey bozulmaz.
+- Yama uygulanınca düzeltilecek kalan belgeler: `CLAUDE.md` (Live satırı) ve `docs/ISLEYIS-KILAVUZU.md` (konteyner
+  tablosu) `-1` adını anar; ad ancak o zaman değişir.
+
+Yamanın dışında kalan ve değişmesi gerekmeyenler:
+
+- `rollback.sh` (`compose up -d --no-deps api worker caddy` tek kopyayı yeniden yaratır; geri alma bugünkü gibi birkaç
+  saniye Caddy'nin 45 sn beklemesiyle geçer), `lib.sh` `verify_stack` ve `running_service_image` (etiketle buluyor),
+  `ship.sh` (`ravencia-ro images` tek kopyada aynı üç satırı verir; çalışan kopyalar virgülle birleşir, `is_live` hepsinin yeni sha olmasını ister).
+
 **Uygulama (sahip):**
 1. Yeni dalda `git apply docs/patches/VERITABANI-DAGITIM-4-api-rollover.patch` (başka bir yama önce uygulandıysa
-   `--3way`), yama dosyasını silip bu bölümü "uygulandı" diye güncelleyin, 4. maddedeki belgeleri düzeltin, Validate'i
-   bekleyip gönderin. Readonly erişim betiği sunucuya `install-readonly-access.sh` ile yeniden kurulur (kurulu kopya
-   deploy'la değişmez).
+   `--3way`), yama dosyasını silip bu bölümü "uygulandı" diye güncelleyin, "kalan belgeler" maddesindekileri düzeltin,
+   Validate'i bekleyip gönderin. `ravencia-ro` yeniden kurulmaz (hazırlık adımında kuruldu).
 2. Bir sonraki tam deploy sırasında: `while curl -fsS https://<site>/health/live >/dev/null; do sleep 0.2; done` hiç
    kesilmemeli; sonra `/prod-logs journal caddy --since <deploy zamanı> --grep '"status":502|connection refused'` boş,
    `/prod-logs status`'ta tek `marketplacehub-api-<n>`; `journalctl -o verbose COM_DOCKER_COMPOSE_SERVICE=api -n 1`
    alanı gösteriyor olmalı.
 
 **Geri dönüş:** yamanın commit'ini `git revert` edip gönderin; Caddy yeniden `api:8080` tek upstream'ine, deploy
-yeniden "eskiyi durdur, yeniyi başlat" akışına döner; readonly erişim betiği eski hâliyle yeniden kurulur. O deploy
+yeniden "eskiyi durdur, yeniyi başlat" akışına döner; etikete göre bulma (hazırlık) kalır. O deploy
 api'yi tek kopya olarak yeniden yaratır ama adı `marketplacehub-api-2` gibi kalabilir; geri alınmış betikler `-1` adını
 aradığından o durumda bir kez (birkaç saniyelik kesinti, bugünkü bir deploy kadar) Compose ile api'yi sıfıra indirip
 yeniden açın: `... up -d --no-build --no-deps --scale api=0 api`, ardından `... up -d --no-build --no-deps api`

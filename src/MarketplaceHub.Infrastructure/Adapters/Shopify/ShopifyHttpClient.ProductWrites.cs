@@ -54,7 +54,9 @@ public sealed partial class ShopifyHttpClient
         {
             var existingProduct = existingProductResult.Value.GetProperty("productByIdentifier");
             if (updateOnly && existingProduct.ValueKind != JsonValueKind.Object)
-                return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, UpdateTargetMissingCode, $"Shopify'da panelin bu ürüne verdiği adresle ({handle}) bir ürün yok; güncelleme yeni ürün açmaz. Ürün Shopify'dan silindiyse veya hiç gönderilmediyse Yayınla ile gönderin.", HttpStatusCode.UnprocessableEntity);
+                return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, UpdateTargetMissingCode,
+                    $"Shopify'da panelin bu ürüne verdiği adresle ({handle}) bir ürün yok; güncelleme yeni ürün açmaz. Ürün Shopify'dan silindiyse veya hiç gönderilmediyse Yayınla ile gönderin.",
+                    HttpStatusCode.UnprocessableEntity);
             if (existingProduct.ValueKind == JsonValueKind.Object)
             {
                 var ownerId = existingProduct.TryGetProperty("owner", out var owner) && owner.ValueKind == JsonValueKind.Object
@@ -65,7 +67,9 @@ public sealed partial class ShopifyHttpClient
                 // B-10: a product with more variants than one read holds is neither compared nor written: productSet takes
                 // at most 250 variants and would delete the ones this read never saw.
                 if (HasNextPage(existingProduct.GetProperty("variants")))
-                    return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, VariantListIncompleteCode, $"Shopify'daki {handle} ürününde 250'den fazla varyant var; varyant listesi tam okunamadığı için ürüne yazılmadı.", HttpStatusCode.UnprocessableEntity);
+                    return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, VariantListIncompleteCode,
+                        $"Shopify'daki {handle} ürününde 250'den fazla varyant var; varyant listesi tam okunamadığı için ürüne yazılmadı.",
+                        HttpStatusCode.UnprocessableEntity);
                 // Another card of the family already wrote this exact content: the product is not written again,
                 // but its Online Store publication below still runs, since that earlier write may have stopped there.
                 // A product whose pictures did not all arrive is written again.
@@ -77,7 +81,9 @@ public sealed partial class ShopifyHttpClient
                 unchangedProductId = unchangedLines is null ? null : TextValue(existingProduct, "id");
                 if (string.IsNullOrWhiteSpace(unchangedProductId)) unchangedLines = null;
                 if (publishOnly && unchangedLines is null)
-                    return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, PublishOnlyMismatchCode, $"Shopify'daki {handle} ürünü bu yayının varyantlarını taşımıyor veya etkin değil; yalnız yayın adımı yapılamadı ve ürüne yazılmadı. Kartı Platformlarda Güncelle ile gönderin.", HttpStatusCode.UnprocessableEntity);
+                    return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, PublishOnlyMismatchCode,
+                        $"Shopify'daki {handle} ürünü bu yayının varyantlarını taşımıyor veya etkin değil; yalnız yayın adımı yapılamadı ve ürüne yazılmadı. Kartı Platformlarda Güncelle ile gönderin.",
+                        HttpStatusCode.UnprocessableEntity);
             }
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or JsonException)
@@ -190,8 +196,10 @@ public sealed partial class ShopifyHttpClient
     internal const string MediaIncompleteCode = "SHOPIFY_PRODUCT_MEDIA_INCOMPLETE";
     internal const string MediaSelection = "media(first:$mediaFirst){nodes{status mediaErrors{message}}}";
     // Both reads of a product's variants ask whether more follow (B-10): a list cut at 250 is never taken as the product's.
-    internal const string ExistingProductQuery = "query($handle:String!,$ownerKey:String!,$mediaFirst:Int!){productByIdentifier(identifier:{handle:$handle}){id status owner:metafield(namespace:\"marketplacehub\",key:$ownerKey){value} payloadHash:metafield(namespace:\"marketplacehub\",key:\"payload_hash\"){value} " + MediaSelection + " variants(first:250){nodes{id sku}pageInfo{hasNextPage}}}}";
-    internal const string ProductSetMutation = "mutation($identifier:ProductSetIdentifiers!,$input:ProductSetInput!,$mediaFirst:Int!){productSet(identifier:$identifier,input:$input,synchronous:true){product{id status " + MediaSelection + " variants(first:250){nodes{id sku}pageInfo{hasNextPage}}}userErrors{field message}}}";
+    internal const string ExistingProductQuery = "query($handle:String!,$ownerKey:String!,$mediaFirst:Int!){productByIdentifier(identifier:{handle:$handle}){id status owner:metafield(namespace:\"marketplacehub\",key:$ownerKey){value} payloadHash:metafield(namespace:\"marketplacehub\",key:\"payload_hash\"){value} "
+        + MediaSelection + " variants(first:250){nodes{id sku}pageInfo{hasNextPage}}}}";
+    internal const string ProductSetMutation = "mutation($identifier:ProductSetIdentifiers!,$input:ProductSetInput!,$mediaFirst:Int!){productSet(identifier:$identifier,input:$input,synchronous:true){product{id status "
+        + MediaSelection + " variants(first:250){nodes{id sku}pageInfo{hasNextPage}}}userErrors{field message}}}";
     internal const string VariantListIncompleteCode = "SHOPIFY_PRODUCT_VARIANT_LIST_INCOMPLETE";
 
     // Shopify answers productSet with the media it created from the files (status UPLOADED while it fetches them): fewer
@@ -275,10 +283,18 @@ public sealed partial class ShopifyHttpClient
         return input.ToJsonString();
     }
 
-    public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
-    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication,
+        CancellationToken cancellationToken) =>
+        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication,
+        CancellationToken cancellationToken) =>
+        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication,
+        CancellationToken cancellationToken) =>
+        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+    public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication,
+        CancellationToken cancellationToken) =>
+        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
     public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
     {
         try

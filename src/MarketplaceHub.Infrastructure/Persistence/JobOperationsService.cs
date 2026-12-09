@@ -499,7 +499,9 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         }
         var scan = await ScanAsync(job, cancellationToken);
         var failureReasons = await ProductImportFailureReasonsAsync(job, cancellationToken);
-        var summary = Summary(job, failureTimes, relatedCount, attempts.FirstOrDefault()?.StartedAt, (job.ConnectionId is Guid relatedConnectionId ? (await ConnectionPlatformsAsync([job], cancellationToken)).GetValueOrDefault(relatedConnectionId) : null));
+        var summary = Summary(job, failureTimes, relatedCount, attempts.FirstOrDefault()?.StartedAt,
+            (job.ConnectionId is Guid relatedConnectionId
+                ? (await ConnectionPlatformsAsync([job], cancellationToken)).GetValueOrDefault(relatedConnectionId) : null));
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit && job.LastErrorCode == "EFATURAM_REQUEST_REJECTED")
         {
             var invoiceId = PayloadGuid(job.PayloadJson, "invoiceId");
@@ -1120,7 +1122,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (order is null) return null;
 
         var lineCount = await db.OrderLines.AsNoTracking().CountAsync(x => x.TenantId == job.TenantId && x.OrderId == order.Id, cancellationToken);
-        return new JobOrderContextView(order.Id, order.OrderNumber, order.ExternalOrderId, order.DerivedStatus, order.Currency, order.NetAmount, order.OrderedAt, externalPackageId, cargoProvider, cargoTrackingNumber, CustomerName(order.CustomerSnapshotJson), lineCount);
+        return new JobOrderContextView(order.Id, order.OrderNumber, order.ExternalOrderId, order.DerivedStatus, order.Currency, order.NetAmount,
+            order.OrderedAt, externalPackageId, cargoProvider, cargoTrackingNumber, CustomerName(order.CustomerSnapshotJson), lineCount);
     }
 
     private static Guid? PayloadGuid(string payloadJson, string field)
@@ -1293,7 +1296,10 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     }
 
     // A Shopify create stopped at its publication before the publish fix reads with the publish code ("Yayına alınamadı").
-    private static JobSummaryView Summary(IntegrationJob x, FailureTime? failure = null, int batchCount = 1, DateTimeOffset? lastAttemptStartedAt = null, string? platformCode = null) => Summary(x, PlainError(ShopifyPublishOnlyFailure.Display(x.JobType, x.LastErrorCode, x.LastErrorSummary)), failure, batchCount, lastAttemptStartedAt, platformCode);
+    private static JobSummaryView Summary(IntegrationJob x, FailureTime? failure = null, int batchCount = 1,
+        DateTimeOffset? lastAttemptStartedAt = null, string? platformCode = null) =>
+        Summary(x, PlainError(ShopifyPublishOnlyFailure.Display(x.JobType, x.LastErrorCode, x.LastErrorSummary)), failure, batchCount,
+            lastAttemptStartedAt, platformCode);
 
     // The code stays; a developer-worded summary reads as its plain sentence (JobErrorMessages).
     private static (string? Code, string? Summary) PlainError((string? Code, string? Summary) error) => (error.Code, JobErrorMessages.Display(error.Code, error.Summary));
@@ -1317,7 +1323,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private static JobChangeView? Change(IntegrationJob job)
     {
         var type = job.JobType.ToUpperInvariant();
-        if (type is MarketplaceJobTypes.OrderStatusSync or MarketplaceJobTypes.ShopifyOrderStatusSync or MarketplaceJobTypes.HepsiburadaOrderStatusSync or MarketplaceJobTypes.PazaramaOrderStatusSync or MarketplaceJobTypes.PttAvmOrderStatusSync) return new("Tarama türü", "Sipariş durum taraması", "Açık siparişlerin paket ve taşıma durumları kontrol edilerek yerel durum güncellendi.");
+        if (type is MarketplaceJobTypes.OrderStatusSync or MarketplaceJobTypes.ShopifyOrderStatusSync or MarketplaceJobTypes.HepsiburadaOrderStatusSync or MarketplaceJobTypes.PazaramaOrderStatusSync or MarketplaceJobTypes.PttAvmOrderStatusSync) return new("Tarama türü",
+            "Sipariş durum taraması", "Açık siparişlerin paket ve taşıma durumları kontrol edilerek yerel durum güncellendi.");
         if (type == MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation) return new("Tarama türü", "Trendyol kargo bilgi taraması", "Teslim edilen Trendyol paketlerinin kargo bilgileri salt okunur olarak yenilendi.");
         if (type == InvoicingJobTypes.InvoiceSubmit
             && (job.LastErrorCode == "EFATURAM_FISCAL_PAYLOAD_INVALID"
@@ -1336,12 +1343,20 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         // A job the owner closed by decision (OwnerAcceptsInvoiceLeftovers): its note says what happened, not this job.
         if (job.LastErrorCode == OwnerAcceptedCode)
             return new("Sonuç", "Sahip kararıyla kapatıldı", job.LastErrorSummary ?? "Sahip kararıyla kabul sayıldı.");
-        if (type is MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation) return new("Tarama türü", "Kapsamlı sipariş taraması", "Yerel siparişler ile pazaryeri kayıtları karşılaştırıldı; durum ve paket farklılıkları düzeltildi.");
-        if (type is MarketplaceJobTypes.OrderInvoiceReconciliation or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation) return new("Tarama türü", "Fatura durumu takibi", "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edildi.");
-        if (type is MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync or MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync) return new("Tarama türü", "Tam sipariş taraması", "Erişilebilen sipariş pencereleri taranarak eksik yerel kayıtlar tamamlandı.");
-        if (type is MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync) return new("Yapılan değişiklik", "Sipariş senkronizasyonu", "Sipariş bilgileri pazaryerinden eşitlendi.");
+        if (type is MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation) return new("Tarama türü",
+            "Kapsamlı sipariş taraması", "Yerel siparişler ile pazaryeri kayıtları karşılaştırıldı; durum ve paket farklılıkları düzeltildi.");
+        if (type is MarketplaceJobTypes.OrderInvoiceReconciliation or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation) return new("Tarama türü",
+            "Fatura durumu takibi", "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edildi.");
+        if (type is MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync or MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync) return new("Tarama türü",
+            "Tam sipariş taraması", "Erişilebilen sipariş pencereleri taranarak eksik yerel kayıtlar tamamlandı.");
+        if (type is MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync) return new("Yapılan değişiklik",
+            "Sipariş senkronizasyonu", "Sipariş bilgileri pazaryerinden eşitlendi.");
         if (type is MarketplaceJobTypes.ReferenceSync or MarketplaceJobTypes.HepsiburadaReferenceSync or MarketplaceJobTypes.N11ReferenceSync or MarketplaceJobTypes.PazaramaReferenceSync or MarketplaceJobTypes.PttAvmReferenceSync)
-            return new("Yapılan işlem", type == MarketplaceJobTypes.HepsiburadaReferenceSync ? "Hepsiburada kategori ve eşleştirme verisi" : type == MarketplaceJobTypes.N11ReferenceSync ? "N11 kategori ve eşleştirme verisi" : type == MarketplaceJobTypes.PttAvmReferenceSync ? "PttAVM kategori verisi" : type == MarketplaceJobTypes.PazaramaReferenceSync ? "Pazarama kategori, özellik ve marka verisi" : "Trendyol kategori ve eşleştirme verisi", "Kategori, özellik ve eşleştirme referansları salt okunur yenilendi; dış platforma veri gönderilmedi.");
+            return new("Yapılan işlem", type == MarketplaceJobTypes.HepsiburadaReferenceSync ? "Hepsiburada kategori ve eşleştirme verisi"
+                : type == MarketplaceJobTypes.N11ReferenceSync ? "N11 kategori ve eşleştirme verisi"
+                : type == MarketplaceJobTypes.PttAvmReferenceSync ? "PttAVM kategori verisi" : type == MarketplaceJobTypes.PazaramaReferenceSync
+                ? "Pazarama kategori, özellik ve marka verisi" : "Trendyol kategori ve eşleştirme verisi",
+                "Kategori, özellik ve eşleştirme referansları salt okunur yenilendi; dış platforma veri gönderilmedi.");
         if (ProductOrInvoiceChange(type) is { } explicitChange) return explicitChange;
 
         try

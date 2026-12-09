@@ -10,7 +10,8 @@ public sealed record AiCallContext(Guid TenantId, Guid? UserId, string Feature, 
 
 public sealed record AiSkillRun(ClaudeSkillResult Result, Guid LogId, string Model);
 
-public sealed record AiUsageLogView(Guid Id, DateTimeOffset CreatedAt, string Feature, string FeatureLabel, string? UserName, string? SubjectLabel, string Model, long? InputTokens, long? OutputTokens, decimal? CostUsd, string Status, string? Error, int DurationMs);
+public sealed record AiUsageLogView(Guid Id, DateTimeOffset CreatedAt, string Feature, string FeatureLabel, string? UserName, string? SubjectLabel,
+    string Model, long? InputTokens, long? OutputTokens, decimal? CostUsd, string Status, string? Error, int DurationMs);
 
 // List prices per million tokens (Claude API, 2026-10): input, output, cache read, cache write (5 minutes).
 public static class ClaudePricing
@@ -85,7 +86,8 @@ public sealed class ClaudeService(AiSettingsService settings, IClaudeClient clie
         return await settings.RecordSkillAsync(context.TenantId, context.UserId ?? Guid.Empty, correlationId, skill.Key, bundle, source, fileName, upload.Value, cancellationToken);
     }
 
-    public async Task<AiSkillRun> RunSkillAsync(AiCallContext context, AiCredentials credentials, string skillKey, string system, string prompt, string effort, int maxTokens, TimeSpan timeout, CancellationToken cancellationToken, IReadOnlyList<ClaudeImage>? images = null)
+    public async Task<AiSkillRun> RunSkillAsync(AiCallContext context, AiCredentials credentials, string skillKey, string system, string prompt,
+        string effort, int maxTokens, TimeSpan timeout, CancellationToken cancellationToken, IReadOnlyList<ClaudeImage>? images = null)
     {
         if (!credentials.Skills.TryGetValue(skillKey, out var skill))
             throw new ClaudeException("AI_SKILL_MISSING", "Beceri henüz yüklenmedi. Ayarlar › Yapay Zekâ bölümünde \"Beceriyi Yükle\" düğmesine basın.", 409);
@@ -130,7 +132,11 @@ public sealed class ClaudeService(AiSettingsService settings, IClaudeClient clie
                           where log.TenantId == tenantId
                           orderby log.CreatedAt descending, log.Id descending
                           select new { log, UserName = user == null ? null : user.DisplayName }).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken);
-        return rows.Select(row => new AiUsageLogView(row.log.Id, row.log.CreatedAt, row.log.Feature, FeatureLabels.GetValueOrDefault(row.log.Feature, row.log.Feature), row.UserName, row.log.SubjectLabel, row.log.Model, row.log.InputTokens, row.log.OutputTokens, row.log.CostUsd, row.log.Status, row.log.Error, row.log.DurationMs)).ToList();
+        return rows.Select(row =>
+            new AiUsageLogView(row.log.Id, row.log.CreatedAt, row.log.Feature, FeatureLabels.GetValueOrDefault(row.log.Feature, row.log.Feature),
+                row.UserName, row.log.SubjectLabel, row.log.Model, row.log.InputTokens, row.log.OutputTokens, row.log.CostUsd, row.log.Status,
+                row.log.Error, row.log.DurationMs))
+            .ToList();
     }
 
     private async Task<(T Value, Guid LogId)> Logged<T>(AiCallContext context, string model, Func<Task<T>> call, Func<T, ClaudeUsage?> usageOf, CancellationToken cancellationToken)

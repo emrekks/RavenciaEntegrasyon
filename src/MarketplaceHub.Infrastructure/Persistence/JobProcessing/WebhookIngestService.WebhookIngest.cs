@@ -12,7 +12,12 @@ internal sealed partial class WebhookIngestService
     internal async Task<bool> IngestWebhook(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         string raw; string externalMessageId; string resourceType;
-        try { using var payload = JsonDocument.Parse(payloadJson); raw = payload.RootElement.GetProperty("rawJson").GetString() ?? ""; externalMessageId = payload.RootElement.GetProperty("externalMessageId").GetString() ?? ""; resourceType = payload.RootElement.TryGetProperty("resourceType", out var type) ? type.GetString() ?? "" : ""; }
+        try
+        {
+            using var payload = JsonDocument.Parse(payloadJson); raw = payload.RootElement.GetProperty("rawJson").GetString() ?? "";
+            externalMessageId = payload.RootElement.GetProperty("externalMessageId").GetString() ?? "";
+            resourceType = payload.RootElement.TryGetProperty("resourceType", out var type) ? type.GetString() ?? "" : "";
+        }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException) { throw WebhookUnreadable(); }
 
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
@@ -97,7 +102,9 @@ internal sealed partial class WebhookIngestService
             await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
             await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
         }
-        var inbox = await db.InboxMessages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Source == source && x.ExternalMessageId == externalMessageId, cancellationToken); if (inbox is not null) inbox.ProcessedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return true;
+        var inbox = await db.InboxMessages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Source == source
+            && x.ExternalMessageId == externalMessageId, cancellationToken);
+        if (inbox is not null) inbox.ProcessedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return true;
     }
 
     // J1 (15 Nov 2026): a notice whose stored body cannot be read is the same body on every run, so it stays blocked with

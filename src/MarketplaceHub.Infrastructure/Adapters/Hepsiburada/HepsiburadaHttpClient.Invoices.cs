@@ -39,7 +39,10 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException exception)
         {
-            return Failure<AdapterPageResult<RemoteMissingInvoicePackage>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_MISSING_INVOICE_CONTRACT_INVALID", $"Hepsiburada eksik fatura listesi beklenen sipariş/paket sayfa sözleşmesiyle eşleşmiyor: {exception.Message}", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteMissingInvoicePackage>>(AdapterErrorClass.ContractViolation,
+                "HEPSIBURADA_MISSING_INVOICE_CONTRACT_INVALID",
+                $"Hepsiburada eksik fatura listesi beklenen sipariş/paket sayfa sözleşmesiyle eşleşmiyor: {exception.Message}",
+                HttpStatusCode.BadGateway);
         }
     }
 
@@ -65,7 +68,9 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<AdapterPageResult<RemoteCancelledOrderLine>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_CANCELLED_LIST_CONTRACT_INVALID", "Hepsiburada iptal edilen sipariş listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteCancelledOrderLine>>(AdapterErrorClass.ContractViolation,
+                "HEPSIBURADA_CANCELLED_LIST_CONTRACT_INVALID", "Hepsiburada iptal edilen sipariş listesi beklenen sayfa sözleşmesiyle eşleşmiyor.",
+                HttpStatusCode.BadGateway);
         }
     }
     public async Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
@@ -113,7 +118,11 @@ public sealed partial class HepsiburadaHttpClient
         var before = await QueryDeliveryAsync(context, new(invoice!.PackageNumber, invoice.OrderNumber), cancellationToken);
         if (!before.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(before.Error!, before.RateLimit);
         if (!string.Equals(before.Value!.RawStatus, "NOT_INVOICED", StringComparison.Ordinal))
-            return AdapterResult<InvoiceDeliveryResult>.Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_ALREADY_PRESENT", "Hepsiburada paketi faturalı görünüyor; faturanın bu mali belgeyle eşleştiği kanıtlanmadan üzerine yazılmadı.", (int)HttpStatusCode.Conflict, null, null), before.RateLimit);
+            return AdapterResult<InvoiceDeliveryResult>
+                .Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_ALREADY_PRESENT",
+                    "Hepsiburada paketi faturalı görünüyor; faturanın bu mali belgeyle eşleştiği kanıtlanmadan üzerine yazılmadı.",
+                    (int)HttpStatusCode.Conflict, null, null),
+                    before.RateLimit);
 
         var body = HepsiburadaInvoiceDeliveryPolicy.Body(invoice!);
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -126,7 +135,11 @@ public sealed partial class HepsiburadaHttpClient
             // It is read back and handed to reconciliation instead of being recorded as a failed delivery.
             var current = await QueryDeliveryAsync(context, new(invoice.PackageNumber, invoice.OrderNumber), cancellationToken);
             if (current.IsSuccess && string.Equals(current.Value!.RawStatus, "INVOICED", StringComparison.Ordinal))
-                return AdapterResult<InvoiceDeliveryResult>.Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_ALREADY_PRESENT", "Hepsiburada paketin zaten faturalı olduğunu bildirdi; fatura eşleşmesi kontrol edilecek.", (int)HttpStatusCode.Conflict, null, response.Error.RemoteRequestId), current.RateLimit ?? response.RateLimit);
+                return AdapterResult<InvoiceDeliveryResult>
+                    .Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_ALREADY_PRESENT",
+                        "Hepsiburada paketin zaten faturalı olduğunu bildirdi; fatura eşleşmesi kontrol edilecek.", (int)HttpStatusCode.Conflict,
+                        null, response.Error.RemoteRequestId),
+                        current.RateLimit ?? response.RateLimit);
         }
         if (!response.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(response.Error!, response.RateLimit);
         // Hepsiburada answers 204 before the order read shows the invoice (live 20 Oct 2026: still NOT_INVOICED
@@ -141,7 +154,11 @@ public sealed partial class HepsiburadaHttpClient
         }
         if (!after.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(after.Error!, after.RateLimit);
         if (!string.Equals(after.Value!.RawStatus, "INVOICED", StringComparison.Ordinal))
-            return AdapterResult<InvoiceDeliveryResult>.Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_DELIVERY_READBACK_MISSING", "Hepsiburada isteği kabul etti ancak pakette fatura bulunduğu doğrulanmadı; gönderim otomatik tekrarlanmayacak.", (int)HttpStatusCode.Conflict, null, null), after.RateLimit ?? response.RateLimit);
+            return AdapterResult<InvoiceDeliveryResult>
+                .Failure(new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_INVOICE_DELIVERY_READBACK_MISSING",
+                    "Hepsiburada isteği kabul etti ancak pakette fatura bulunduğu doğrulanmadı; gönderim otomatik tekrarlanmayacak.",
+                    (int)HttpStatusCode.Conflict, null, null),
+                    after.RateLimit ?? response.RateLimit);
         return AdapterResult<InvoiceDeliveryResult>.Success(new(invoice.PackageNumber, "INVOICED", true, invoice.InvoiceNumber, invoice.InvoiceLink.AbsoluteUri), after.RateLimit ?? response.RateLimit);
     }
 

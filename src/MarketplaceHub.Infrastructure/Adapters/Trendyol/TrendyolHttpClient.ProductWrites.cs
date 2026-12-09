@@ -40,11 +40,18 @@ public sealed partial class TrendyolHttpClient
     public async Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
     {
         logger.LogInformation("Trendyol PRODUCT_CREATE batch poll started for operation {ExternalOperationId}.", externalOperationId);
-        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<RemoteOperationStatus>.Failure(TrendyolErrorMapper.Configuration()); var response = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.BatchResult(authorized.Connection.ExternalStoreId, externalOperationId), null, cancellationToken); if (!response.IsSuccess) return AdapterResult<RemoteOperationStatus>.Failure(response.Error!, response.RateLimit);
+        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (authorized is null) return AdapterResult<RemoteOperationStatus>.Failure(TrendyolErrorMapper.Configuration());
+        var response = await SendAsync(authorized, HttpMethod.Get,
+            TrendyolEndpoints.BatchResult(authorized.Connection.ExternalStoreId, externalOperationId), null, cancellationToken);
+        if (!response.IsSuccess) return AdapterResult<RemoteOperationStatus>.Failure(response.Error!, response.RateLimit);
         try
         {
             var result = TrendyolJsonMapper.Batch(response.Value!, externalOperationId);
-            logger.LogInformation("Trendyol PRODUCT_CREATE batch poll completed for operation {ExternalOperationId}: status {Status}, itemCount {ItemCount}, lines {LineCount}, accepted {AcceptedCount}, rejected {RejectedCount}, failure reasons {FailureReasons}.", externalOperationId, result.Status, result.ReportedItemCount, result.Lines.Count, result.Lines.Count(x => x.Succeeded), result.Lines.Count(x => !x.Succeeded), string.Join(" | ", result.Lines.Where(x => !x.Succeeded).Select(x => $"{x.ExternalKey}: {x.ErrorCode}").Take(20)));
+            logger.LogInformation("Trendyol PRODUCT_CREATE batch poll completed for operation {ExternalOperationId}: status {Status}, itemCount {ItemCount}, lines {LineCount}, accepted {AcceptedCount}, rejected {RejectedCount}, failure reasons {FailureReasons}.",
+                externalOperationId, result.Status, result.ReportedItemCount, result.Lines.Count, result.Lines.Count(x => x.Succeeded),
+                result.Lines.Count(x => !x.Succeeded),
+                string.Join(" | ", result.Lines.Where(x => !x.Succeeded).Select(x => $"{x.ExternalKey}: {x.ErrorCode}").Take(20)));
             return AdapterResult<RemoteOperationStatus>.Success(result, response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<RemoteOperationStatus>.Failure(TrendyolErrorMapper.Contract()); }
@@ -82,11 +89,15 @@ public sealed partial class TrendyolHttpClient
 
     private async Task<AdapterResult<RemoteOperationRef>> SubmitBatchAsync(AdapterContext context, HttpMethod method, Func<string, string> endpointFactory, string payloadJson, string kind, CancellationToken cancellationToken)
     {
-        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.Configuration()); if (!CanWrite(authorized, context)) return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.WriteClosed());
+        var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (authorized is null) return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.Configuration());
+        if (!CanWrite(authorized, context)) return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.WriteClosed());
         JsonDocument payload; try { payload = JsonDocument.Parse(payloadJson); } catch (JsonException) { return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.Contract()); }
         using (payload)
         {
-            var response = await SendAsync(authorized, method, endpointFactory(authorized.Connection.ExternalStoreId), JsonContent.Create(payload.RootElement), cancellationToken); if (!response.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(response.Error!, response.RateLimit);
+            var response = await SendAsync(authorized, method, endpointFactory(authorized.Connection.ExternalStoreId),
+                JsonContent.Create(payload.RootElement), cancellationToken);
+            if (!response.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(response.Error!, response.RateLimit);
             try
             {
                 if (!TrendyolContractGuard.HasBatchRequestId(response.Value!)) return AdapterResult<RemoteOperationRef>.Failure(TrendyolErrorMapper.Contract());

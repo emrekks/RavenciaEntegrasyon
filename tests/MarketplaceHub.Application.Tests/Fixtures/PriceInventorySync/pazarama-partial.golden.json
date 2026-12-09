@@ -1,0 +1,625 @@
+{
+  "Runs": [
+    {
+      "Step": "1. send-0",
+      "Result": {
+        "Kind": "Retry",
+        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
+        "RetryAfter": "00:00:15",
+        "RemoteRequestId": "p:id-p:2|s:id-s:2",
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"price\\\":[{\\\"code\\\":\\\"869200000001\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00},{\\\"code\\\":\\\"869200000002\\\",\\\"listPrice\\\":150.00,\\\"salePrice\\\":120.00}],\\\"stock\\\":[{\\\"code\\\":\\\"869200000001\\\",\\\"stockCount\\\":5}]}\""
+      ],
+      "Saves": [
+        "no-transaction: Added SyncCursor x1",
+        "no-transaction: Added ExternalEffectRecord x1",
+        "no-transaction: Added PriceStockSendLog x2, Modified ExternalEffectRecord x1, Modified IntegrationJob x1",
+        "no-transaction: Modified SyncCursor x1"
+      ],
+      "ClockReads": 6
+    },
+    {
+      "Step": "2. send-1",
+      "Result": {
+        "Kind": "ManualReview",
+        "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
+        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
+        "RetryAfter": null,
+        "RemoteRequestId": "p:id-p:2|s:id-s:2",
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "products.GetOperation key=price-inventory:job-1:poll \"p:id-p:2|s:id-s:2\""
+      ],
+      "Saves": [
+        "no-transaction: Modified SyncCursor x1",
+        "no-transaction: Added OperationalIssue x1, Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+        "no-transaction: ",
+        "no-transaction: Modified SyncCursor x1"
+      ],
+      "ClockReads": 7
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "ChannelOffer",
+      "Rows": [
+        {
+          "ConnectionId": "connection",
+          "Currency": "TRY",
+          "FollowsPanelPrice": null,
+          "Id": "offer-PS-1",
+          "LastPriceHash": "<hash>",
+          "LastSentAt": "T+00:01:00",
+          "LastSentCode": "869200000001",
+          "LastSentListPrice": 150.0000,
+          "LastSentQuantity": 5.0000,
+          "LastSentSalePrice": 120.0000,
+          "LastStockProjectionVersion": 1,
+          "ListPrice": 150.0000,
+          "PriceVersion": 1,
+          "RoundingMode": "HALF_EVEN",
+          "SafetyStock": 0.0000,
+          "SalePrice": 120.0000,
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-1",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 20.0000,
+          "Version": 2
+        },
+        {
+          "ConnectionId": "connection",
+          "Currency": "TRY",
+          "FollowsPanelPrice": null,
+          "Id": "offer-PS-2",
+          "LastPriceHash": "<hash>",
+          "LastSentAt": "T-01:00:00",
+          "LastSentCode": "869200000002",
+          "LastSentListPrice": 130.0000,
+          "LastSentQuantity": 5.0000,
+          "LastSentSalePrice": 100.0000,
+          "LastStockProjectionVersion": 1,
+          "ListPrice": 150.0000,
+          "PriceVersion": 1,
+          "RoundingMode": "HALF_EVEN",
+          "SafetyStock": 0.0000,
+          "SalePrice": 120.0000,
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-2",
+          "VatInclusion": "INCLUDED",
+          "VatRate": 20.0000,
+          "Version": 2
+        }
+      ]
+    },
+    {
+      "Table": "ConnectionSyncPolicy",
+      "Rows": [
+        {
+          "ConnectionId": "connection",
+          "Enabled": true,
+          "EnabledAt": null,
+          "Id": "policy-PRICE_WRITE",
+          "IdleBackoffEnabled": true,
+          "IdleIntervalSeconds": null,
+          "IntervalSeconds": 0,
+          "JitterSeconds": 0,
+          "LastScheduledAt": null,
+          "OverlapSeconds": 0,
+          "ResourceType": "PRICE_WRITE",
+          "TenantId": "tenant",
+          "UserDefined": true,
+          "Version": 1
+        },
+        {
+          "ConnectionId": "connection",
+          "Enabled": true,
+          "EnabledAt": null,
+          "Id": "policy-STOCK_WRITE",
+          "IdleBackoffEnabled": true,
+          "IdleIntervalSeconds": null,
+          "IntervalSeconds": 0,
+          "JitterSeconds": 0,
+          "LastScheduledAt": null,
+          "OverlapSeconds": 0,
+          "ResourceType": "STOCK_WRITE",
+          "TenantId": "tenant",
+          "UserDefined": true,
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "ExternalEffectRecord",
+      "Rows": [
+        {
+          "Action": null,
+          "CompletedAt": "T+00:00:04",
+          "ConnectionId": null,
+          "CreatedAt": "T+00:00:02",
+          "EffectType": "PRICE_INVENTORY_SYNC",
+          "ExpectedValue": null,
+          "Id": "id1",
+          "IdempotencyKey": "price-inventory:job-1",
+          "LastCheckedAt": null,
+          "Outcome": null,
+          "SentAt": "T+00:00:04",
+          "TargetId": null,
+          "TenantId": "tenant",
+          "UnclearChecks": 0,
+          "VerificationSeconds": 0
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationJob",
+      "Rows": [
+        {
+          "AttemptCount": 1,
+          "AvailableAt": "T+00:00:00",
+          "CompletedAt": null,
+          "ConflictCount": 0,
+          "ConnectionId": "connection",
+          "CorrelationId": "golden",
+          "CreatedAt": "T+00:00:00",
+          "EffectIdempotencyKey": "price-inventory:job-1",
+          "HeartbeatAt": null,
+          "Id": "job-1",
+          "JobDedupKey": "golden-pi:job-1",
+          "JobType": "PRICE_INVENTORY_SYNC",
+          "LastErrorCode": null,
+          "LastErrorSummary": null,
+          "LeaseExpiresAt": null,
+          "LeaseTokenHash": null,
+          "LockGroup": null,
+          "MaxAttempts": 5,
+          "OperationType": "sync",
+          "PayloadHash": "<hash>",
+          "PayloadJson": {
+            "JobId": "job-1",
+            "ConnectionId": "connection",
+            "Phase": "POLL",
+            "PayloadHash": "0D0F12F8D1389CAAD21F1B72F9C8703629FB7483F0C377E7D0C696DD7EEE5FF9",
+            "PayloadJson": {
+              "price": [
+                {
+                  "code": "869200000001",
+                  "listPrice": 150.00,
+                  "salePrice": 120.00
+                },
+                {
+                  "code": "869200000002",
+                  "listPrice": 150.00,
+                  "salePrice": 120.00
+                }
+              ],
+              "stock": [
+                {
+                  "code": "869200000001",
+                  "stockCount": 5
+                }
+              ]
+            },
+            "Lines": [
+              {
+                "VariantId": "variant-PS-1",
+                "OfferId": "offer-PS-1",
+                "Barcode": "869200000001",
+                "Quantity": 5,
+                "ListPrice": 150.00,
+                "SalePrice": 120.00,
+                "Currency": "TRY",
+                "ProjectionVersion": 1,
+                "PriceVersion": 1,
+                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+                "MerchantSku": null,
+                "HepsiburadaSku": null,
+                "ExternalVariantId": null,
+                "QuantityOmitted": false,
+                "PriceOmitted": false,
+                "SafetyStock": 0.0000,
+                "PriceHeld": false,
+                "StockHeld": false
+              },
+              {
+                "VariantId": "variant-PS-2",
+                "OfferId": "offer-PS-2",
+                "Barcode": "869200000002",
+                "Quantity": 5,
+                "ListPrice": 150.00,
+                "SalePrice": 120.00,
+                "Currency": "TRY",
+                "ProjectionVersion": 1,
+                "PriceVersion": 1,
+                "PriceHash": "C6E7AF5672626C835F744179903D60DB10A97C02C546BBA5290977E60BAFFC8C",
+                "MerchantSku": null,
+                "HepsiburadaSku": null,
+                "ExternalVariantId": null,
+                "QuantityOmitted": true,
+                "PriceOmitted": false,
+                "SafetyStock": 0.0000,
+                "PriceHeld": false,
+                "StockHeld": false
+              }
+            ],
+            "ExternalOperationId": "p:id-p:2|s:id-s:2",
+            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+            "VariantId": null,
+            "ProductId": null,
+            "Manual": false,
+            "Automatic": true,
+            "Trigger": "AUTOMATIC",
+            "HoldPrice": false,
+            "HoldStock": false
+          },
+          "PayloadVersion": 1,
+          "Priority": 0,
+          "ProgressCurrent": 0,
+          "ProgressFailed": 0,
+          "ProgressLabel": null,
+          "ProgressPercent": null,
+          "ProgressProcessed": 0,
+          "ProgressReceived": 0,
+          "ProgressSkipped": 0,
+          "ProgressTotal": null,
+          "ResourceType": "inventory",
+          "RetriedAt": null,
+          "StartedAt": null,
+          "Status": "Leased",
+          "TenantId": "tenant",
+          "TriggerType": "scheduled",
+          "Version": 1,
+          "WaitingChecks": 0
+        }
+      ]
+    },
+    {
+      "Table": "InventoryItem",
+      "Rows": [
+        {
+          "Available": 5.0000,
+          "Id": "inventory-PS-1",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-1",
+          "Version": 1
+        },
+        {
+          "Available": 5.0000,
+          "Id": "inventory-PS-2",
+          "LocationCode": "MAIN",
+          "ObservedRemoteAt": null,
+          "ObservedRemoteQuantity": null,
+          "OnHand": 5.0000,
+          "ProjectionVersion": 1,
+          "ReconciledAt": null,
+          "Reserved": 0.0000,
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-2",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "MarketplaceVariantLink",
+      "Rows": [
+        {
+          "ConnectionId": "connection",
+          "ExternalBarcode": "869200000001",
+          "ExternalId": "869200000001",
+          "ExternalSku": "PS-1",
+          "FulfilledByMarketplace": null,
+          "HealthChangedAt": null,
+          "HealthReason": null,
+          "HealthStatus": null,
+          "Id": "link-PS-1",
+          "LastLookupAt": null,
+          "LastLookupOutcome": null,
+          "LastSeenAt": null,
+          "SaleState": null,
+          "SaleStateReadAt": null,
+          "SaleStateReason": null,
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-1",
+          "Version": 1
+        },
+        {
+          "ConnectionId": "connection",
+          "ExternalBarcode": "869200000002",
+          "ExternalId": "869200000002",
+          "ExternalSku": "PS-2",
+          "FulfilledByMarketplace": null,
+          "HealthChangedAt": null,
+          "HealthReason": null,
+          "HealthStatus": null,
+          "Id": "link-PS-2",
+          "LastLookupAt": null,
+          "LastLookupOutcome": null,
+          "LastSeenAt": null,
+          "SaleState": null,
+          "SaleStateReadAt": null,
+          "SaleStateReason": null,
+          "TenantId": "tenant",
+          "VariantId": "variant-PS-2",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "OperationalIssue",
+      "Rows": [
+        {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
+          "AcknowledgedStateCode": null,
+          "Code": "PAZARAMA_PRICE_REJECTED",
+          "ConnectionId": null,
+          "DedupeKey": "price-inventory:connection:869200000002:PAZARAMA_PRICE_REJECTED",
+          "FirstSeenAt": "T+00:00:41",
+          "Id": "id2",
+          "Kind": null,
+          "LastJobId": null,
+          "LastSeenAt": "T+00:00:41",
+          "NotifiedOpenCount": 0,
+          "OccurrenceCount": 1,
+          "OpenCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
+          "ResolvedAt": null,
+          "Status": "Open",
+          "Subject": null,
+          "Summary": "Pazarama fiyat güncellemesini almadı: 869200000002 — Fiyat reddedildi.",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "PlatformConnection",
+      "Rows": [
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "PAZARAMA",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-golden",
+          "Id": "connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "PAZARAMA",
+          "PublicId": "connection-public",
+          "SettingsJson": {
+            "ExternalWritesEnabled": true
+          },
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PriceStockSendLog",
+      "Rows": [
+        {
+          "Barcode": "869200000001",
+          "CompletedAt": "T+00:00:40",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:05",
+          "Currency": "TRY",
+          "ErrorCode": null,
+          "ErrorMessage": null,
+          "ExternalRequestId": "p:id-p:2|s:id-s:2",
+          "Id": "id3",
+          "JobId": "job-1",
+          "NewListPrice": 150.0000,
+          "NewQuantity": 5.0000,
+          "NewSalePrice": 120.0000,
+          "OfferId": "offer-PS-1",
+          "PlatformCode": "PAZARAMA",
+          "PreviousListPrice": 150.0000,
+          "PreviousQuantity": 3.0000,
+          "PreviousSalePrice": 120.0000,
+          "Result": "APPLIED",
+          "StockCode": null,
+          "TenantId": "tenant",
+          "Trigger": "AUTOMATIC",
+          "VariantId": "variant-PS-1"
+        },
+        {
+          "Barcode": "869200000002",
+          "CompletedAt": "T+00:00:40",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:05",
+          "Currency": "TRY",
+          "ErrorCode": "PAZARAMA_PRICE_REJECTED",
+          "ErrorMessage": "Pazarama fiyat güncellemesini almadı: 869200000002 — Fiyat reddedildi.",
+          "ExternalRequestId": "p:id-p:2|s:id-s:2",
+          "Id": "id4",
+          "JobId": "job-1",
+          "NewListPrice": 150.0000,
+          "NewQuantity": null,
+          "NewSalePrice": 120.0000,
+          "OfferId": "offer-PS-2",
+          "PlatformCode": "PAZARAMA",
+          "PreviousListPrice": 130.0000,
+          "PreviousQuantity": 5.0000,
+          "PreviousSalePrice": 100.0000,
+          "Result": "REJECTED",
+          "StockCode": null,
+          "TenantId": "tenant",
+          "Trigger": "AUTOMATIC",
+          "VariantId": "variant-PS-2"
+        }
+      ]
+    },
+    {
+      "Table": "Product",
+      "Rows": [
+        {
+          "ArchivedAt": null,
+          "BrandId": null,
+          "CategoryId": null,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": null,
+          "DefaultSalePrice": null,
+          "DeliveryDays": 1,
+          "Description": "golden",
+          "DescriptionOverride": null,
+          "FamilyId": "id5",
+          "Id": "product",
+          "SourcePolicyVersion": 1,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "Title": "Fiyat stok ürünü",
+          "TitleOverride": null,
+          "TrendyolWebColorValueId": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": null,
+          "VatRate": null,
+          "Version": 1,
+          "WarrantyMonths": 0
+        }
+      ]
+    },
+    {
+      "Table": "ProductModel",
+      "Rows": [
+        {
+          "AttributesSavedAt": null,
+          "BrandId": null,
+          "CategoryId": null,
+          "CreatedAt": "T+00:00:00",
+          "DeliveryDays": 1,
+          "Description": "golden",
+          "Desi": null,
+          "FieldsSavedAt": null,
+          "Id": "id5",
+          "ModelCode": "PS-MODEL",
+          "ModelCodeKey": "PS-MODEL",
+          "TenantId": "tenant",
+          "Title": "Fiyat stok ürünü",
+          "TitleColor": null,
+          "UpdatedAt": "T+00:00:00",
+          "VatInclusion": null,
+          "VatRate": null,
+          "Version": 1,
+          "WarrantyMonths": 0
+        }
+      ]
+    },
+    {
+      "Table": "ProductVariant",
+      "Rows": [
+        {
+          "Barcode": "869200000001",
+          "BarcodeNormalized": "869200000001",
+          "CostPrice": null,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": null,
+          "DefaultSalePrice": null,
+          "Height": null,
+          "Id": "variant-PS-1",
+          "Length": null,
+          "ModelCode": "PS-MODEL",
+          "OptionSignature": "Renk=Siyah|Beden=1",
+          "ProductId": "product",
+          "Sku": "PS-1",
+          "SkuNormalized": "PS-1",
+          "SortOrder": 0,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        },
+        {
+          "Barcode": "869200000002",
+          "BarcodeNormalized": "869200000002",
+          "CostPrice": null,
+          "CreatedAt": "T+00:00:00",
+          "DefaultListPrice": null,
+          "DefaultSalePrice": null,
+          "Height": null,
+          "Id": "variant-PS-2",
+          "Length": null,
+          "ModelCode": "PS-MODEL",
+          "OptionSignature": "Renk=Siyah|Beden=2",
+          "ProductId": "product",
+          "Sku": "PS-2",
+          "SkuNormalized": "PS-2",
+          "SortOrder": 0,
+          "Status": "Active",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1,
+          "Weight": null,
+          "Width": null
+        }
+      ]
+    },
+    {
+      "Table": "SyncCursor",
+      "Rows": [
+        {
+          "ConnectionId": "connection",
+          "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
+          "CursorStagnantSince": null,
+          "Id": "id6",
+          "LastAttemptAt": "T+00:00:37",
+          "LastChangedCount": 1,
+          "LastCursorAdvancedAt": null,
+          "LastDurationMs": "<duration>",
+          "LastError": "PRICE_INVENTORY_PARTIAL_FAILURE",
+          "LastErrorAt": "T+00:00:43",
+          "LastFailedCount": 1,
+          "LastInsertedCount": 0,
+          "LastModifiedWatermark": null,
+          "LastRateLimitCount": 0,
+          "LastReceivedCount": 1,
+          "LastRequestCount": 1,
+          "LastRetryCount": 1,
+          "LastSkippedCount": 0,
+          "LastSliceAt": "T+00:00:06",
+          "LastSuccessAt": null,
+          "LastUpdatedCount": 0,
+          "OpaqueCursor": null,
+          "ResourceType": "PRICE_INVENTORY",
+          "TenantId": "tenant",
+          "Version": 5
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "connections PlatformConnection created x1",
+        "inventory InventoryItem created x2",
+        "products Product created x1"
+      ]
+    }
+  ]
+}

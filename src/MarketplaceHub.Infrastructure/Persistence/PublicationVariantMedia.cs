@@ -158,7 +158,10 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
 
     // Each card's assignments: its variants' colours and the variant-level pictures (asset, variant's option signature)
     // of every product of its family.
-    internal static Dictionary<Guid, PublicationColours> ForCards(IReadOnlyCollection<(CatalogCard Product, IReadOnlyCollection<CatalogVariant> CardVariants)> cards, IReadOnlyDictionary<Guid, HashSet<Guid>> familyByCard, IReadOnlyCollection<(Guid ProductId, Guid AssetId, string? OptionSignature)> variantPictures)
+    internal static Dictionary<Guid,
+        PublicationColours> ForCards(IReadOnlyCollection<(CatalogCard Product, IReadOnlyCollection<CatalogVariant> CardVariants)> cards,
+            IReadOnlyDictionary<Guid, HashSet<Guid>> familyByCard,
+            IReadOnlyCollection<(Guid ProductId, Guid AssetId, string? OptionSignature)> variantPictures)
     {
         var assignmentsByProduct = variantPictures.GroupBy(row => row.ProductId).ToDictionary(group => group.Key, group => group.Select(row => (row.AssetId, Key(row.OptionSignature))).ToList());
         return cards.ToDictionary(card => card.Product.Id, card => new PublicationColours(

@@ -137,7 +137,9 @@ internal static class ReactivationCatchUpNotice
 
     // One row per activation: the "still running" note is inserted once; the final note inserts the row or turns the
     // running one into its final form, unread and back in the bell.
-    private static async Task WriteAsync(AppDbContext db, Guid tenantId, Guid connectionId, long version, PendingActivation pending, IReadOnlyList<CatchUpPart> parts, IReadOnlyList<StoppedWriteGroup> stopped, bool final, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task WriteAsync(AppDbContext db, Guid tenantId, Guid connectionId, long version, PendingActivation pending,
+        IReadOnlyList<CatchUpPart> parts, IReadOnlyList<StoppedWriteGroup> stopped, bool final, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         var clientKey = ReactivationCatchUpPolicy.ClientKey(connectionId, version);
         var platformCode = pending.PlatformCode.ToUpperInvariant();

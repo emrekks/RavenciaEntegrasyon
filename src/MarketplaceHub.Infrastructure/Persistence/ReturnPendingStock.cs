@@ -119,7 +119,17 @@ internal static class ReturnPendingStock
         // Restocked units go to every connection selling the variant, committed with the restock.
         await StockProjectionOutbox.EnqueueAsync(db, tenantId, changes, now, cancellationToken);
         if (changes.Count > 0)
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = decision.ActorUserId, Action = "RETURN_STOCK_DISPOSITION", TargetType = "ReturnClaim", TargetId = claim.Id.ToString("D"), Reason = force ? ImmediateReason : ConfirmedLaterReason, CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = decision.ActorUserId,
+                Action = "RETURN_STOCK_DISPOSITION",
+                TargetType = "ReturnClaim",
+                TargetId = claim.Id.ToString("D"),
+                Reason = force ? ImmediateReason : ConfirmedLaterReason,
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
         if (waiting) return;
         decision.StockStatus = applied ? ReturnPendingStockPolicy.Applied : ReturnPendingStockPolicy.Dropped;
         decision.StockSettledAt = now;
@@ -135,7 +145,9 @@ internal static class ReturnPendingStock
 
     // Applied: the line is back in stock (now or before, under this decision's key). False when nothing could be put
     // back (already received in full, or no MAIN stock row for its variant any more).
-    private static async Task<(bool Applied, StockProjectionChange? Change)> ApplyLineAsync(AppDbContext db, ReturnDecision decision, ReturnClaim claim, ReturnLine line, decimal? plannedUnits, string reason, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<(bool Applied, StockProjectionChange? Change)> ApplyLineAsync(AppDbContext db, ReturnDecision decision,
+        ReturnClaim claim, ReturnLine line, decimal? plannedUnits, string reason, string correlationId, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         var tenantId = decision.TenantId;
         var stockKey = StockKey(decision.IdempotencyKey, line.Id);
@@ -159,7 +171,20 @@ internal static class ReturnPendingStock
             await RecordRestockBeyondSoldAsync(db, tenantId, claim, line, receivable, room, now, cancellationToken);
             return (false, null);
         }
-        db.ReturnStockDispositions.Add(new ReturnStockDisposition { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, ReturnLineId = line.Id, InventoryItemId = item.Id, Disposition = ReturnStockDispositionKind.Pass, Quantity = receivable, IdempotencyKey = stockKey, Reason = reason, ActorUserId = decision.ActorUserId, CreatedAt = now });
+        db.ReturnStockDispositions.Add(new ReturnStockDisposition
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ClaimId = claim.Id,
+            ReturnLineId = line.Id,
+            InventoryItemId = item.Id,
+            Disposition = ReturnStockDispositionKind.Pass,
+            Quantity = receivable,
+            IdempotencyKey = stockKey,
+            Reason = reason,
+            ActorUserId = decision.ActorUserId,
+            CreatedAt = now
+        });
         return (true, StockMovementWriter.Move(db, item, receivable, StockMovementRounding.None, RestockSource(claim, stockKey, decision.ActorUserId, correlationId, now)));
     }
 
@@ -173,7 +198,18 @@ internal static class ReturnPendingStock
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
         if (issue is null)
         {
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = RestockBeyondSoldIssueCode, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = RestockBeyondSoldIssueCode,
+                Summary = summary,
+                Status = IssueStatus.Open,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1
+            });
             return;
         }
         issue.Summary = summary;

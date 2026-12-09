@@ -37,7 +37,8 @@ internal sealed partial class ReferenceSyncService
             if (!result.Value.HasMore) break;
             if (string.IsNullOrWhiteSpace(cursor) || !visitedCursors.Add(cursor)) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_CURSOR_INVALID", "Referans sayfalama imleci eksik veya yinelendi."));
             // ISLEYICI-11: empty pages under ever new cursors fill neither the item limit nor the visited set's repeat check.
-            if (visitedCursors.Count >= ReferencePageCap) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_PAGE_CAP", $"Referans listesi {ReferencePageCap} sayfayı aştı; okuma durduruldu, paneldeki mevcut liste korunuyor."));
+            if (visitedCursors.Count >= ReferencePageCap) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_PAGE_CAP",
+                $"Referans listesi {ReferencePageCap} sayfayı aştı; okuma durduruldu, paneldeki mevcut liste korunuyor."));
         } while (!cancellationToken.IsCancellationRequested);
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -55,8 +56,12 @@ internal sealed partial class ReferenceSyncService
             foreach (var mappedType in mappedTypes.Where(x => !listed.Contains(x) && ShopifyProductTypeNames.Clean(x) is not null))
                 items.Add(new RemoteReferenceItem("CATEGORIES", mappedType, null, mappedType.Trim(), mappedType.Trim(), 0, true, true, JsonSerializer.Serialize(mappedType)));
         }
-        if (items.Count == 0 && resourceType is "CATEGORIES" or "BRANDS" && !shopifyProductTypes) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", $"Marketplace {resourceType} salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
-        if (items.Any(x => !string.Equals(x.ResourceType, resourceType, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(x.ExternalId) || string.IsNullOrWhiteSpace(x.Name))) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_CONTRACT_INVALID", "Referans yanıtı zorunlu kimlik, ad veya kapsam sözleşmesini sağlamıyor."));
+        if (items.Count == 0 && resourceType is "CATEGORIES" or "BRANDS"
+            && !shopifyProductTypes) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE",
+                $"Marketplace {resourceType} salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
+        if (items.Any(x => !string.Equals(x.ResourceType, resourceType, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(x.ExternalId)
+            || string.IsNullOrWhiteSpace(x.Name))) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_CONTRACT_INVALID",
+            "Referans yanıtı zorunlu kimlik, ad veya kapsam sözleşmesini sağlamıyor."));
         var ordered = items.OrderBy(x => x.ExternalId, StringComparer.Ordinal).ToList();
         if (resourceType == "ATTRIBUTE_VALUES")
         {
@@ -64,7 +69,9 @@ internal sealed partial class ReferenceSyncService
                 throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_IDENTIFIERS_DUPLICATE", "Hepsiburada değer yanıtı aynı uzak kimliği farklı seçenek bilgileriyle döndürdü; snapshot korunuyor."));
             ordered = uniqueValues.ToList();
         }
-        if (ordered.Select(x => x.ExternalId).Distinct(StringComparer.Ordinal).Count() != ordered.Count) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_IDENTIFIERS_DUPLICATE", "Referans yanıtı yinelenen uzak kimlik içeriyor."));
+        if (ordered.Select(x => x.ExternalId).Distinct(StringComparer.Ordinal)
+            .Count() != ordered.Count) throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_IDENTIFIERS_DUPLICATE",
+                "Referans yanıtı yinelenen uzak kimlik içeriyor."));
         var identifiers = ordered.Select(x => x.ExternalId).ToHashSet(StringComparer.Ordinal);
         var scopeIsValid = resourceType == "CATEGORIES"
             ? ordered.All(x => x.ParentExternalId is null || (!string.Equals(x.ExternalId, x.ParentExternalId, StringComparison.Ordinal) && identifiers.Contains(x.ParentExternalId)))
@@ -73,7 +80,9 @@ internal sealed partial class ReferenceSyncService
         var canonical = JsonSerializer.Serialize(ordered.Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues }));
         var contentHash = Hash(canonical);
         var now = timeProvider.GetUtcNow();
-        var sourceVersion = await db.PlatformCapabilities.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead).Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
+        var sourceVersion = await db.PlatformCapabilities.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead)
+            .Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
             ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction.
@@ -87,12 +96,44 @@ internal sealed partial class ReferenceSyncService
         foreach (var current in snapshots.Where(x => x.IsCurrent && x.Id != snapshot?.Id)) current.IsCurrent = false;
         if (snapshot is null)
         {
-            snapshot = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = resourceType, ScopeExternalId = scope, SourceVersion = sourceVersion, ContentHash = contentHash, FetchedAt = now, IsCurrent = true, ItemCount = ordered.Count };
+            snapshot = new ReferenceSnapshot
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                ResourceType = resourceType,
+                ScopeExternalId = scope,
+                SourceVersion = sourceVersion,
+                ContentHash = contentHash,
+                FetchedAt = now,
+                IsCurrent = true,
+                ItemCount = ordered.Count
+            };
             db.ReferenceSnapshots.Add(snapshot);
             for (var index = 0; index < ordered.Count; index++)
             {
                 var item = ordered[index];
-                db.ReferenceItems.Add(new ReferenceItem { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, SnapshotId = snapshot.Id, ResourceType = resourceType, ExternalId = item.ExternalId, ParentExternalId = item.ParentExternalId, Name = item.Name, NormalizedName = item.Name.Trim().ToUpperInvariant(), Path = item.Path, Depth = item.Depth, IsLeaf = item.IsLeaf, IsActive = item.IsActive, IsRequired = item.IsRequired, AllowsCustomValue = item.AllowsCustomValue, AllowsMultipleValues = item.AllowsMultipleValues, PayloadHash = Hash(item.RawJson), SortOrder = index });
+                db.ReferenceItems.Add(new ReferenceItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    SnapshotId = snapshot.Id,
+                    ResourceType = resourceType,
+                    ExternalId = item.ExternalId,
+                    ParentExternalId = item.ParentExternalId,
+                    Name = item.Name,
+                    NormalizedName = item.Name.Trim().ToUpperInvariant(),
+                    Path = item.Path,
+                    Depth = item.Depth,
+                    IsLeaf = item.IsLeaf,
+                    IsActive = item.IsActive,
+                    IsRequired = item.IsRequired,
+                    AllowsCustomValue = item.AllowsCustomValue,
+                    AllowsMultipleValues = item.AllowsMultipleValues,
+                    PayloadHash = Hash(item.RawJson),
+                    SortOrder = index
+                });
             }
         }
         else
@@ -287,7 +328,9 @@ internal sealed partial class ReferenceSyncService
         // Kuyruk Faz 1B (27 Nov 2026): with the switch on (the default) a list read again changes the current snapshot in
         // place, row by row (ReferenceSyncService.BrandDiff); the first list of a connection is still stored whole below.
         if (brandDiffWrites && await SyncBrandReferencesByDiffAsync(tenantId, connectionId, correlationId, cancellationToken)) return true;
-        var sourceVersion = await db.PlatformCapabilities.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead).Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
+        var sourceVersion = await db.PlatformCapabilities.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead)
+            .Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
             ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         // While the read agrees with the current snapshot nothing is written (MarketplaceJobProcessor.BrandReferences).

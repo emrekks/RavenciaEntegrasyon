@@ -68,7 +68,8 @@ internal static class TrendyolEndpoints
     public static string ClaimItemAudit(string sellerId, string claimItemId) => $"order/sellers/{Uri.EscapeDataString(sellerId)}/claims/items/{Uri.EscapeDataString(claimItemId)}/audit";
     public static string ApproveClaim(string sellerId, string claimId) => $"order/sellers/{Uri.EscapeDataString(sellerId)}/claims/{Uri.EscapeDataString(claimId)}/items/approve";
     public const string ClaimIssueReasons = "order/claim-issue-reasons";
-    public static string RejectClaim(string sellerId, string claimId, string reasonId, IReadOnlyList<string> lineIds, string description) => $"order/sellers/{Uri.EscapeDataString(sellerId)}/claims/{Uri.EscapeDataString(claimId)}/issue?claimIssueReasonId={Uri.EscapeDataString(reasonId)}&claimItemIdList={Uri.EscapeDataString(string.Join(',', lineIds))}&description={Uri.EscapeDataString(description)}";
+    public static string RejectClaim(string sellerId, string claimId, string reasonId, IReadOnlyList<string> lineIds, string description) =>
+        $"order/sellers/{Uri.EscapeDataString(sellerId)}/claims/{Uri.EscapeDataString(claimId)}/issue?claimIssueReasonId={Uri.EscapeDataString(reasonId)}&claimItemIdList={Uri.EscapeDataString(string.Join(',', lineIds))}&description={Uri.EscapeDataString(description)}";
     public static string InvoiceLinks(string sellerId) => $"sellers/{Uri.EscapeDataString(sellerId)}/seller-invoice-links";
     // "Fatura Linki Silme": POST {serviceSourceId, channelId: 1, customerId}, 202 when accepted, 404 when no link is found.
     // https://developers.trendyol.com/v2.0/docs/delete-customer-invoice-link

@@ -1,5 +1,5 @@
 diff --git a/deploy/caddy/Caddyfile b/deploy/caddy/Caddyfile
-index c39e2bb47..8c63d5e24 100644
+index eff0801..ec04b7c 100644
 --- a/deploy/caddy/Caddyfile
 +++ b/deploy/caddy/Caddyfile
 @@ -54,9 +54,15 @@ http://127.0.0.1:8081 {
@@ -35,10 +35,10 @@ index c39e2bb47..8c63d5e24 100644
        lb_try_interval 500ms
      }
 diff --git a/deploy/caddy/Caddyfile.production b/deploy/caddy/Caddyfile.production
-index a872985af..720c948f6 100644
+index 0650a51..3998086 100644
 --- a/deploy/caddy/Caddyfile.production
 +++ b/deploy/caddy/Caddyfile.production
-@@ -133,12 +133,19 @@ http://127.0.0.1:8081 {
+@@ -139,12 +139,19 @@ http://127.0.0.1:8081 {
  
  	# Only a 401 from the authentication endpoints clears the browser cache; a 401
  	# elsewhere (expired session on a data call) must not wipe the whole site cache.
@@ -63,7 +63,7 @@ index a872985af..720c948f6 100644
  			lb_try_duration 45s
  			lb_try_interval 500ms
  			@unauthenticated status 401
-@@ -153,7 +160,12 @@ http://127.0.0.1:8081 {
+@@ -159,7 +166,12 @@ http://127.0.0.1:8081 {
  	# /internal/* is the host's alert settings sync (private sources only, see above, plus a host token).
  	@backend path /api/* /health/* /hubs/* /internal/*
  	handle @backend {
@@ -77,32 +77,9 @@ index a872985af..720c948f6 100644
  			lb_try_duration 45s
  			lb_try_interval 500ms
  		}
-diff --git a/deploy/compose/compose.production.yaml b/deploy/compose/compose.production.yaml
-index 80cfefa6b..463bc96ac 100644
---- a/deploy/compose/compose.production.yaml
-+++ b/deploy/compose/compose.production.yaml
-@@ -1,7 +1,7 @@
- # Production logging: journald instead of json-file. Every deploy re-creates the
- # containers, which deleted their json-file logs; journald keeps them across
- # releases. Read with e.g.
--#   journalctl CONTAINER_NAME=marketplacehub-api-1 --since -1h
-+#   journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -1h
- #   journalctl CONTAINER_NAME=marketplacehub-worker-1 -f
- # Retention follows the host journald limits (docs/CI-CD-DEPLOY.md).
- # `!override` replaces the base json-file block (its max-size/max-file options
-@@ -44,7 +44,8 @@ services:
-     secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password, alert_sync_token]
-     logging: !override
-       driver: journald
--      options: { tag: "{{.Name}}" }
-+      # VERITABANI-DAGITIM-4: the api runs as marketplacehub-api-<n>; its entries also carry COM_DOCKER_COMPOSE_SERVICE=api.
-+      options: { tag: "{{.Name}}", labels: "com.docker.compose.service" }
-   worker:
-     image: ${MARKETPLACEHUB_APP_IMAGE:?set immutable application image with digest}
-     build: null
 diff --git a/deploy/scripts/api-rollover.sh b/deploy/scripts/api-rollover.sh
 new file mode 100644
-index 000000000..632e52b3f
+index 0000000..632e52b
 --- /dev/null
 +++ b/deploy/scripts/api-rollover.sh
 @@ -0,0 +1,82 @@
@@ -189,10 +166,10 @@ index 000000000..632e52b3f
 +  echo "The api now runs as $new_id; the previous container stopped after its requests finished."
 +}
 diff --git a/deploy/scripts/fast-deploy.sh b/deploy/scripts/fast-deploy.sh
-index 577513716..ccedd170c 100755
+index d6fd89a..af9842f 100644
 --- a/deploy/scripts/fast-deploy.sh
 +++ b/deploy/scripts/fast-deploy.sh
-@@ -82,6 +82,8 @@ fi
+@@ -85,6 +85,8 @@ fi
  # changed, e.g. production.env), takes the full path below. A redeploy of the serving revision is always full.
  # shellcheck source=/dev/null
  source "$script_dir/release-scope.sh"
@@ -201,7 +178,7 @@ index 577513716..ccedd170c 100755
  deploy_mode="${RAVENCIA_DEPLOY_MODE:-auto}"
  [[ "$deploy_mode" =~ ^(auto|full)$ ]] || { echo "RAVENCIA_DEPLOY_MODE must be auto or full (got '$deploy_mode')." >&2; exit 1; }
  # Compose's config hash of api/worker as they would be created now, with the image they run, must equal the hash
-@@ -319,10 +321,19 @@ rollback_attempted=false
+@@ -335,10 +337,19 @@ rollback_attempted=false
  
  site_address="${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
  release_status=0
@@ -225,97 +202,8 @@ index 577513716..ccedd170c 100755
  if (( release_status == 0 )) && [[ "$verify" == true ]]; then
    verify_stack "$site_address" || release_status=$?
  fi
-diff --git a/deploy/scripts/healthwatch.sh b/deploy/scripts/healthwatch.sh
-index 04420d539..3745c117d 100755
---- a/deploy/scripts/healthwatch.sh
-+++ b/deploy/scripts/healthwatch.sh
-@@ -156,7 +156,7 @@ if [[ "$api_health" == "unhealthy" ]]; then
-       "${sudo_cmd[@]}" docker restart --time 30 "$(service_container api)" >/dev/null
-       write_state api_last_restart "$now"
-       write_state api_unhealthy_runs 0
--      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 --since -30min"
-+      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl COM_DOCKER_COMPOSE_SERVICE=api --since -30min"
-     else
-       echo "API is unhealthy but PostgreSQL is $postgres_health; not restarting the API."
-     fi
-diff --git a/deploy/scripts/readonly-entrypoint.sh b/deploy/scripts/readonly-entrypoint.sh
-index b56279266..57f4531d5 100755
---- a/deploy/scripts/readonly-entrypoint.sh
-+++ b/deploy/scripts/readonly-entrypoint.sh
-@@ -16,7 +16,7 @@
- #                                              docker logs, optionally filtered by a base64 extended regex
- #   errors <since>                             Error/Fatal lines of api and worker
- #   journal <service> <since> [<b64>|-] [<max>]
--#                                              journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
-+#                                              journalctl of the service's containers (by name and Compose label) -o cat
- #   logs and journal print the last <max> lines (default 400, at most 20000) of what matched.
- #   top-queries [<limit>]                      the slowest statements by total time from pg_stat_statements
- #                                              (says so when the extension is not installed; RUNBOOK §8)
-@@ -50,6 +50,16 @@
-   decoded="$(printf '%s' "$1" | base64 -d 2>/dev/null)" || fail "pattern must be base64"
-   printf '%s' "$decoded"
- }
-+# VERITABANI-DAGITIM-4: a deploy starts the new api next to the old one, so its container is marketplacehub-api-<n>; every
-+# container is found by its Compose service label (all of them, running first), never by the -1 name.
-+service_containers() {
-+  docker ps -a --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
-+    --format '{{.State}} {{.Names}}' | sort -k1,1r | cut -d' ' -f2
-+}
-+running_container() {
-+  docker ps --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
-+    --format '{{.Names}}' | sort | head -n 1
-+}
- filter() {
-   if [[ -n "$1" ]]; then grep -E -i -- "$1" || true; else cat; fi
- }
-@@ -110,7 +120,7 @@
-     ;;
-   images)
-     (( ${#words[@]} == 1 )) || fail "usage: images"
--    docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1 marketplacehub-api-1 marketplacehub-worker-1
-+    docker inspect -f '{{.Config.Image}}' "$(running_container caddy)" "$(running_container api)" "$(running_container worker)"
-     ;;
-   logs)
-     (( ${#words[@]} >= 3 && ${#words[@]} <= 6 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>|-] [<max lines>]"
-@@ -122,15 +132,18 @@
-     max="$(max_arg "${words[5]:-}")"
-     args=(--timestamps --since "$since")
-     [[ "$tail_n" == - ]] || args+=(--tail "$tail_n")
--    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n "$max"
-+    service_containers "$service" | while read -r container; do
-+      docker logs "${args[@]}" "$container" 2>&1
-+    done | filter "$pattern" | tail -n "$max"
-     ;;
-   errors)
-     (( ${#words[@]} == 2 )) || fail "usage: errors <since>"
-     since="$(since_arg "${words[1]}")"
-     for service in api worker; do
-       echo "== $service"
--      docker logs --timestamps --since "$since" "marketplacehub-$service-1" 2>&1 \
--        | grep -E '"@l":"(Error|Fatal)"' | cut -c1-500 | tail -n 80 || true
-+      service_containers "$service" | while read -r container; do
-+        docker logs --timestamps --since "$since" "$container" 2>&1
-+      done | grep -E '"@l":"(Error|Fatal)"' | cut -c1-500 | tail -n 80 || true
-     done
-     ;;
-   journal)
-@@ -140,7 +153,13 @@
-     pattern="$(pattern_arg "${words[3]:-}")"
-     max="$(max_arg "${words[4]:-}")"
-     [[ "$since" =~ ^[0-9]+[smhd]$ ]] && since="-$since"
--    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n "$max"
-+    # Entries of every container the service had: the -1 name (entries from before the rollover), the current names and,
-+    # ORed in with "+", the Compose service field compose.production.yaml's journald "labels" option adds.
-+    fields=("CONTAINER_NAME=marketplacehub-$service-1")
-+    while read -r container; do
-+      [[ -z "$container" ]] || fields+=("CONTAINER_NAME=$container")
-+    done < <(service_containers "$service")
-+    journalctl --no-pager -o cat --since "${since/T/ }" "${fields[@]}" + "COM_DOCKER_COMPOSE_SERVICE=$service" | filter "$pattern" | tail -n "$max"
-     ;;
-   host)
-     (( ${#words[@]} == 1 || ${#words[@]} == 2 )) || fail "usage: host [<since>]"
 diff --git a/tests/ops/test-caddy-proxy.sh b/tests/ops/test-caddy-proxy.sh
-index 3aa879c2f..3fbe95179 100644
+index 3aa879c..3fbe951 100644
 --- a/tests/ops/test-caddy-proxy.sh
 +++ b/tests/ops/test-caddy-proxy.sh
 @@ -36,7 +36,10 @@ for name in Caddyfile Caddyfile.production; do
@@ -330,7 +218,7 @@ index 3aa879c2f..3fbe95179 100644
  done
  
 diff --git a/tests/ops/test-fast-deploy-web-only.sh b/tests/ops/test-fast-deploy-web-only.sh
-index fc5bf2547..84e3d05d8 100644
+index fc43b9e..29ab500 100644
 --- a/tests/ops/test-fast-deploy-web-only.sh
 +++ b/tests/ops/test-fast-deploy-web-only.sh
 @@ -21,7 +21,7 @@ repo="$work/repo"
