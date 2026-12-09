@@ -83,7 +83,10 @@ internal static class TrendyolContentGroups
             .ToList();
         if (holders.Count == 0) return ServiceResult<TrendyolContentObservation?>.Ok(null);
         if (holders.Count > 1)
-            return ServiceResult<TrendyolContentObservation?>.Fail("PRODUCT_CONTENT_AMBIGUOUS", $"Trendyol '{barcode}' barkodunu birden fazla içerikte gösteriyor ({string.Join(", ", holders.Select(group => group.Key))}); yanlış ilana yazmamak için içerik güncellemesi gönderilmedi.", 409);
+            return ServiceResult<TrendyolContentObservation?>
+                .Fail("PRODUCT_CONTENT_AMBIGUOUS",
+                    $"Trendyol '{barcode}' barkodunu birden fazla içerikte gösteriyor ({string.Join(", ", holders.Select(group => group.Key))}); yanlış ilana yazmamak için içerik güncellemesi gönderilmedi.",
+                    409);
         var barcodes = holders[0]
             .SelectMany(content => content.Variants)
             .Where(variant => !variant.Archived || string.Equals(variant.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase))
@@ -133,11 +136,17 @@ internal static class TrendyolContentGroups
                 return ServiceResult<string>.Fail("REMOTE_CONTENT_ID_INVALID", "Trendyol'un bu ürüne verdiği ürün grubu numarası geçersiz; yanlış ürüne yazmamak için güncelleme durduruldu. Ürünün Trendyol kartında durumu yenileyin.", 409);
             var foreign = content.Barcodes.Where(barcode => !cardBarcodes.Contains(barcode)).Order(StringComparer.Ordinal).ToList();
             if (foreign.Count > 0)
-                return ServiceResult<string>.Fail("PRODUCT_CONTENT_SHARED", $"Trendyol'daki {content.ContentId} numaralı ürün grubu bu üründe olmayan barkodları da taşıyor ({string.Join(", ", foreign.Take(5))}); yanlış ilana yazmamak için içerik güncellemesi gönderilmedi.", 409);
+                return ServiceResult<string>
+                    .Fail("PRODUCT_CONTENT_SHARED",
+                        $"Trendyol'daki {content.ContentId} numaralı ürün grubu bu üründe olmayan barkodları da taşıyor ({string.Join(", ", foreign.Take(5))}); yanlış ilana yazmamak için içerik güncellemesi gönderilmedi.",
+                        409);
             var first = groupItems[0];
             var differing = groupItems.Skip(1).FirstOrDefault(item => !SameContent(first, item));
             if (differing is not null)
-                return ServiceResult<string>.Fail("PRODUCT_CONTENT_GROUP_MISMATCH", $"Trendyol'daki {content.ContentId} numaralı ürün grubundaki '{first["barcode"]}' ve '{differing["barcode"]}' varyantlarının panelde başlığı, açıklaması veya görselleri farklı; yanlış ilana yazmamak için güncelleme gönderilmedi. Bu varyantların bilgilerini aynı yapıp yeniden deneyin.", 409);
+                return ServiceResult<string>
+                    .Fail("PRODUCT_CONTENT_GROUP_MISMATCH",
+                        $"Trendyol'daki {content.ContentId} numaralı ürün grubundaki '{first["barcode"]}' ve '{differing["barcode"]}' varyantlarının panelde başlığı, açıklaması veya görselleri farklı; yanlış ilana yazmamak için güncelleme gönderilmedi. Bu varyantların bilgilerini aynı yapıp yeniden deneyin.",
+                        409);
             var attributes = ContentAttributes(groupItems, roles);
             if (!attributes.Succeeded)
                 return ServiceResult<string>.Fail("PRODUCT_CONTENT_GROUP_MISMATCH", $"Trendyol'daki {content.ContentId} numaralı ürün grubu: {attributes.Error!.Message}; yanlış ilana yazmamak için güncelleme gönderilmedi.", 409);

@@ -33,7 +33,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
+                .Join(db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel Hepsiburada kategori eşlemesi gerekir.", "categoryId");
@@ -42,10 +44,15 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (!int.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Fail("CATEGORY_MAPPING_INVALID", "Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
 
-        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
+        var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
+                && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik snapshot'ı gerekir.");
         var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
-        var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
+        var attributeMappings = await db.AttributeMappings.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
+                && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
+            .ToListAsync(cancellationToken);
         if (attributeMappings.GroupBy(x => x.ExternalId, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", "Aynı Hepsiburada kategori özelliğine birden fazla yerel özellik eşlenmiş.", status: 409);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
@@ -119,7 +126,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var colours = await PublicationColours.LoadAsync(db, tenantId, product, cardVariants, cancellationToken);
         var media = await (from productMedia in db.ProductMedia.AsNoTracking()
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
-                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE"
+                               && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
+                               && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                            orderby productMedia.SortOrder, productMedia.Id
                            select new { productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath, asset.MimeType }).ToListAsync(cancellationToken);
         // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
@@ -148,7 +157,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
             // Only uploaded files have a verified MIME type; a registered URL is stored as image/remote and
             // Hepsiburada fetches and checks it itself (K4).
-            if (relevantMedia.Any(item => item.Classification == "PRODUCT_MEDIA" && !string.Equals(item.MimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase) && !string.Equals(item.MimeType, "image/png", StringComparison.OrdinalIgnoreCase))) return Fail("PRODUCT_MEDIA_MIME_INVALID", $"'{variant.Sku}' ürün görselleri JPEG veya PNG olmalıdır.");
+            if (relevantMedia.Any(item => item.Classification == "PRODUCT_MEDIA"
+                && !string.Equals(item.MimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(item.MimeType, "image/png", StringComparison.OrdinalIgnoreCase))) return Fail("PRODUCT_MEDIA_MIME_INVALID",
+                $"'{variant.Sku}' ürün görselleri JPEG veya PNG olmalıdır.");
             var directUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
             if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url))) return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.");
             var pictureUrls = relevantMedia
@@ -298,7 +310,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         return resolved;
     }
 
-    internal async Task<ServiceResult<string>> ResolveAttributeValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, ProductAttributeAssignment assignment, ReferenceItem remote, IReadOnlyList<AttributeValue> localValues, CancellationToken cancellationToken)
+    internal async Task<ServiceResult<string>> ResolveAttributeValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId,
+        ProductAttributeAssignment assignment, ReferenceItem remote, IReadOnlyList<AttributeValue> localValues, CancellationToken cancellationToken)
     {
         if (assignment.ValueId is Guid valueId)
         {
@@ -322,18 +335,27 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .Select(snapshot => (Guid?)snapshot.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (snapshotId is null)
-            return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.", 422);
+            return ServiceResult<string>
+                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
+                    "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+                    422);
         var mappings = await db.AttributeValueMappings.AsNoTracking()
             .Where(mapping => mapping.TenantId == tenantId && mapping.ConnectionId == connectionId && mapping.LocalId == localValueId && mapping.ScopeExternalId == scope && mapping.SnapshotId == snapshotId && mapping.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
         if (mappings.Count == 0)
-            return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.", 422);
+            return ServiceResult<string>
+                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
+                    "Bu özellik değeri Hepsiburada'nın güncel değer listesinde eşlenmemiş; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden eşleyin.",
+                    422);
         var externalIds = mappings.Select(mapping => mapping.ExternalId).ToArray();
         var remoteValues = await db.ReferenceItems.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.SnapshotId == snapshotId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && externalIds.Contains(item.ExternalId))
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
-            return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "Hepsiburada değer eşlemesi güncel değer listesinde bulunamadı; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinde Pazaryerinden Güncelle ile listeyi yenileyip yeniden eşleyin.", 422);
+            return ServiceResult<string>
+                .Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED",
+                    "Hepsiburada değer eşlemesi güncel değer listesinde bulunamadı; Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinde Pazaryerinden Güncelle ile listeyi yenileyip yeniden eşleyin.",
+                    422);
         var selectedValueName = SelectOutboundEnumValue(localValue, remoteValues.Select(item => item.Name).ToArray());
         return selectedValueName is null
             ? ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "Bu panel değeri birden fazla Hepsiburada seçeneğine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.", 422)
@@ -386,5 +408,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     }
 
     private static ServiceResult<ProductPublicationDraft> NotFound() => ServiceResult<ProductPublicationDraft>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
-    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) => ServiceResult<ProductPublicationDraft>.Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
+    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) =>
+        ServiceResult<ProductPublicationDraft>
+            .Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
 }

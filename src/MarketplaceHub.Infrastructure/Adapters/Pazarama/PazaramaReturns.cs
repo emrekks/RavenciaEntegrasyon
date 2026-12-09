@@ -18,7 +18,9 @@ public sealed partial class PazaramaHttpClient : IReturnPort
     public async Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollAsync(AdapterContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
     {
         if (window.ModifiedAfter is not { } start || window.ModifiedBefore is not { } end || end <= start || end - start > TimeSpan.FromDays(31))
-            return Failure<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.Validation, "PAZARAMA_RETURN_WINDOW_INVALID", "Pazarama iadeleri en fazla bir aylık, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.", HttpStatusCode.UnprocessableEntity);
+            return Failure<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.Validation, "PAZARAMA_RETURN_WINDOW_INVALID",
+                "Pazarama iadeleri en fazla bir aylık, başlangıcı ve bitişi belli bir tarih aralığıyla sorgulanabilir.",
+                HttpStatusCode.UnprocessableEntity);
         var pageNumber = int.TryParse(page.Cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : 1;
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<AdapterPageResult<RemoteReturnClaim>>();

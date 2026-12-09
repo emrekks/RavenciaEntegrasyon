@@ -46,7 +46,11 @@ public static class ImportFileReader
     public static IEnumerable<ParsedImportRow> ReadXlsx(Stream stream, IReadOnlyDictionary<string, string> mappings, long maximumBytes)
     {
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true); ValidateArchive(archive, maximumBytes);
-        var sharedStrings = ReadSharedStrings(archive); var sheet = archive.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(entry => entry.FullName, StringComparer.Ordinal).FirstOrDefault() ?? throw new InvalidDataException("XLSX worksheet bulunamadı.");
+        var sharedStrings = ReadSharedStrings(archive);
+        var sheet = archive.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase)
+            && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(entry => entry.FullName, StringComparer.Ordinal).FirstOrDefault()
+        ?? throw new InvalidDataException("XLSX worksheet bulunamadı.");
         using var source = sheet.Open(); using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true });
         List<string>? headers = null; var rowNumber = 0; var budget = new XlsxBudget();
         while (reader.Read())
@@ -87,7 +91,11 @@ public static class ImportFileReader
     public static XlsxTable ReadXlsxTable(Stream stream, long maximumBytes)
     {
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true); ValidateArchive(archive, maximumBytes);
-        var sharedStrings = ReadSharedStrings(archive); var sheet = archive.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).OrderBy(entry => entry.FullName, StringComparer.Ordinal).FirstOrDefault() ?? throw new InvalidDataException("XLSX worksheet bulunamadı.");
+        var sharedStrings = ReadSharedStrings(archive);
+        var sheet = archive.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase)
+            && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(entry => entry.FullName, StringComparer.Ordinal).FirstOrDefault()
+        ?? throw new InvalidDataException("XLSX worksheet bulunamadı.");
         using var source = sheet.Open(); using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true });
         List<string>? headers = null; var rows = new List<XlsxTableRow>(); var rowNumber = 0; var budget = new XlsxBudget();
         while (reader.Read())
@@ -255,12 +263,26 @@ public static class ImportFileReader
             while (reader.Read())
             {
                 // A cell without a reference (it is optional) sits right after the one before it.
-                if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "c") continue; var reference = reader.GetAttribute("r"); var type = reader.GetAttribute("t"); var index = reference is null ? previous + 1 : ColumnIndex(reference); var value = string.Empty; var formula = false;
+                if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "c") continue; var reference = reader.GetAttribute("r");
+                var type = reader.GetAttribute("t"); var index = reference is null ? previous + 1 : ColumnIndex(reference);
+                var value = string.Empty; var formula = false;
                 if (index >= MaximumColumns) throw new InvalidDataException($"XLSX en fazla {MaximumColumns:N0} sütun içerebilir.");
                 if (++budget.Cells > MaximumCells) throw new InvalidDataException($"XLSX en fazla {MaximumCells:N0} hücre içerebilir; dosyayı bölerek yükleyin.");
                 previous = index;
-                using var cellReader = reader.ReadSubtree(); while (cellReader.Read()) { if (cellReader.NodeType == XmlNodeType.Element && cellReader.LocalName == "f") { formula = true; cellReader.Skip(); } else if (cellReader.NodeType == XmlNodeType.Element && cellReader.LocalName is "v" or "t") value = cellReader.ReadElementContentAsString(); }
-                if (type == "s" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var sharedIndex) && sharedIndex >= 0 && sharedIndex < sharedStrings.Count) value = sharedStrings[sharedIndex]; result[index] = new XlsxCell(value, formula, type is "s" or "inlineStr" or "str");
+                using var cellReader = reader.ReadSubtree();
+                while (cellReader.Read())
+                {
+                    if (cellReader.NodeType == XmlNodeType.Element && cellReader.LocalName == "f")
+                    {
+                        formula = true;
+                        cellReader.Skip();
+                    }
+                    else if (cellReader.NodeType == XmlNodeType.Element && cellReader.LocalName is "v"
+                        or "t") value = cellReader.ReadElementContentAsString();
+                }
+                if (type == "s" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var sharedIndex) && sharedIndex >= 0
+                    && sharedIndex < sharedStrings.Count) value = sharedStrings[sharedIndex];
+                result[index] = new XlsxCell(value, formula, type is "s" or "inlineStr" or "str");
             }
         }
         return result;
@@ -356,7 +378,13 @@ public static class ImportFileReader
         return true;
     }
 
-    private static void ValidateRequired(IReadOnlyDictionary<string, string> values, ICollection<string> errors) { if (!values.TryGetValue("title", out var title) || string.IsNullOrWhiteSpace(title)) errors.Add("title: zorunlu"); if (!values.TryGetValue("sku", out var sku) || string.IsNullOrWhiteSpace(sku)) errors.Add("sku: zorunlu"); }
+    private static void ValidateRequired(IReadOnlyDictionary<string, string> values,
+        ICollection<string> errors)
+    {
+        if (!values.TryGetValue("title", out var title)
+            || string.IsNullOrWhiteSpace(title)) errors.Add("title: zorunlu");
+        if (!values.TryGetValue("sku", out var sku) || string.IsNullOrWhiteSpace(sku)) errors.Add("sku: zorunlu");
+    }
 
     // A spreadsheet runs a cell that starts with '=', '@', or '+'/'-' followed by something that is not a
     // number. Plain signed numbers ("-5", "+90 532 000 00 00", "-12,5") and a lone "-" placeholder stay

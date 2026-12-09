@@ -47,7 +47,19 @@ internal sealed partial class OrderReadService
         var summary = JsonSerializer.Serialize(new { orderNumber = ResendDiagnosticOrderNumber, readAt = now, reads = read.Value });
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
         if (issue is null)
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = ResendDiagnosticIssueCode, Summary = summary, Status = IssueStatus.Resolved, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1, ResolvedAt = now });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = ResendDiagnosticIssueCode,
+                Summary = summary,
+                Status = IssueStatus.Resolved,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1,
+                ResolvedAt = now
+            });
         else
         {
             issue.Summary = summary;

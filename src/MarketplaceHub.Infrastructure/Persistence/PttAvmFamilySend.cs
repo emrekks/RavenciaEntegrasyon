@@ -54,7 +54,8 @@ internal static class PttAvmFamilySend
     // The family sends of this connection's other product jobs of the same round that may still be followed: waiting
     // for their tracking result or done. A refused, blocked or failed send, or one of an earlier round, is not
     // followed: this job then sends the family itself.
-    internal static async Task<ProductPublicationJobPayload?> CoveringSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, DateTimeOffset jobCreatedAt, string ownPayloadJson, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<ProductPublicationJobPayload?> CoveringSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId,
+        DateTimeOffset jobCreatedAt, string ownPayloadJson, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = RoundStart(jobCreatedAt);
         var payloads = await db.IntegrationJobs.AsNoTracking()

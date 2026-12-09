@@ -98,11 +98,24 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         var dedup = $"webhook:{connection.Id}:{envelope.ExternalMessageId}";
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new { connectionId = connection.Id, externalMessageId, resourceType = envelope.ResourceType, rawJson = envelope.RawJson });
-        var inbox = new InboxMessage { Id = Guid.CreateVersion7(), TenantId = connection.TenantId, Source = source, ExternalMessageId = externalMessageId, PayloadHash = envelope.PayloadHash, ReceivedAt = now, EventAt = EventTime(connection.PlatformCode, envelope.RawJson, headers, now) };
-        var job = IntegrationJobFactory.New(new IntegrationJobRequest(connection.TenantId, connection.Id, jobType, payload, dedup, correlationId, now) { TriggerType = "webhook", LockGroup = MarketplaceSyncExecutionLock.WebhookIngestGroup(envelope.ResourceType) });
+        var inbox = new InboxMessage
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = connection.TenantId,
+            Source = source,
+            ExternalMessageId = externalMessageId,
+            PayloadHash = envelope.PayloadHash,
+            ReceivedAt = now,
+            EventAt = EventTime(connection.PlatformCode, envelope.RawJson, headers, now)
+        };
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(connection.TenantId, connection.Id, jobType, payload, dedup, correlationId,
+            now)
+        { TriggerType = "webhook", LockGroup = MarketplaceSyncExecutionLock.WebhookIngestGroup(envelope.ResourceType) });
         // Either answer is 200: a repeated delivery (Trendyol sends the same package twice, milliseconds apart) is already queued.
         await WebhookInboxWriter.InsertAsync(db, inbox, job, cancellationToken);
-        await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscription.Id && x.Status == "ACTIVE").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+        await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscription.Id && x.Status == "ACTIVE")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1),
+                cancellationToken);
         await ResolveRejectedAsync(connection, now, cancellationToken);
         wrongTokens?.Reset(connection.Id);
         return ServiceResult<bool>.Ok(true);
@@ -139,12 +152,19 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         var dedup = $"webhook:listing-verify:{connection.Id:N}:{now.ToUnixTimeSeconds() / 600}";
         // J4 (KUYRUK-8): a verification with this key in any state is the verification.
         var payload = JsonSerializer.Serialize(new { connectionId = connection.Id });
-        if ((await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(connection.TenantId, connection.Id, MarketplaceJobTypes.ListingVerify, payload, dedup, correlationId, now) { Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ListingVerify, userInitiated: false), TriggerType = "webhook" }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken)).Created)
+        if ((await Jobs.JobEnqueuer.EnqueueAsync(db,
+            new IntegrationJobRequest(connection.TenantId, connection.Id, MarketplaceJobTypes.ListingVerify, payload, dedup, correlationId,
+                now)
+            { Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ListingVerify, userInitiated: false), TriggerType = "webhook" },
+            JobDedupPolicy.ReuseAnyWithKey, cancellationToken))
+            .Created)
         {
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException exception) when (IsDuplicateCandidate(exception)) { db.ChangeTracker.Clear(); }
         }
-        await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscriptionId && x.Status == "ACTIVE").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+        await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscriptionId && x.Status == "ACTIVE")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1),
+                cancellationToken);
         await ResolveRejectedAsync(connection, now, cancellationToken);
         wrongTokens?.Reset(connection.Id);
         return ServiceResult<bool>.Ok(true);
@@ -235,7 +255,18 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
                     .SetProperty(x => x.LastSeenAt, now)
                     .SetProperty(x => x.OccurrenceCount, x => x.OccurrenceCount + 1), cancellationToken);
             if (touched > 0 || await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == connection.TenantId && x.DedupeKey == key, cancellationToken)) return;
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = connection.TenantId, DedupeKey = key, Code = issueCode ?? (received ? code : "WEBHOOK_DELIVERY_REJECTED"), Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = connection.TenantId,
+                DedupeKey = key,
+                Code = issueCode ?? (received ? code : "WEBHOOK_DELIVERY_REJECTED"),
+                Summary = summary,
+                Status = IssueStatus.Open,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1
+            });
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (IsDuplicateCandidate(exception)) { db.ChangeTracker.Clear(); }

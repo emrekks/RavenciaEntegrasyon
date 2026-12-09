@@ -7,9 +7,12 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 
 public sealed partial class TrendyolHttpClient
 {
-    private async Task<AdapterResult<string>> SendAsync(TrendyolRequestContext context, HttpMethod method, string endpoint, HttpContent? content, CancellationToken cancellationToken, bool includeStoreFrontCode = true, Action<HttpRequestMessage>? configure = null, string? storeFrontCode = "TR")
+    private async Task<AdapterResult<string>> SendAsync(TrendyolRequestContext context, HttpMethod method, string endpoint, HttpContent? content,
+        CancellationToken cancellationToken, bool includeStoreFrontCode = true, Action<HttpRequestMessage>? configure = null,
+        string? storeFrontCode = "TR")
     {
-        using var request = TrendyolAuthenticationHandler.Create(context, method, endpoint, content, includeStoreFrontCode, storeFrontCode); configure?.Invoke(request); using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var request = TrendyolAuthenticationHandler.Create(context, method, endpoint, content, includeStoreFrontCode, storeFrontCode);
+        configure?.Invoke(request); using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         // The request timeout measures the exchange with Trendyol only. Waiting for the seller quota
         // (order reads are spaced 5 s apart and shared by every job) used to count towards it, so
         // queued reads were cancelled as REMOTE_TIMEOUT before they were ever sent. The timer starts
@@ -26,7 +29,10 @@ public sealed partial class TrendyolHttpClient
         CallerCancellation.Mark(request, cancellationToken);
         try
         {
-            using var response = await clients.CreateClient("Trendyol").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token); var retryAfter = RetryAfterDelay(response.Headers.RetryAfter, timeProvider.GetUtcNow()); var rate = new RateLimitMetadata(null, response.Headers.RetryAfter?.Date, retryAfter); var remoteRequestId = response.Headers.TryGetValues("x-request-id", out var values) ? values.FirstOrDefault() : null;
+            using var response = await clients.CreateClient("Trendyol").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            var retryAfter = RetryAfterDelay(response.Headers.RetryAfter, timeProvider.GetUtcNow());
+            var rate = new RateLimitMetadata(null, response.Headers.RetryAfter?.Date, retryAfter);
+            var remoteRequestId = response.Headers.TryGetValues("x-request-id", out var values) ? values.FirstOrDefault() : null;
             if (!response.IsSuccessStatusCode)
             {
                 // The panel's own open circuit refused it: never sent, so never an outcome-unknown write.

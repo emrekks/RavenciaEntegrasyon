@@ -729,7 +729,8 @@ public static class TrendyolEFaturamCanonicalPayload
 
     private static string FindTaxId(JsonElement source, int depth = 0)
     {
-        var value = TaxIdText(source, "customerTaxNumber", "taxNumber", "invoiceTaxNumber", "identityNumber", "identityNo", "customerIdentityNumber", "tcIdentityNumber", "turkishIdentityNumber", "taxId", "taxIdentifier", "nationalIdentityNumber", "tckn", "vkn");
+        var value = TaxIdText(source, "customerTaxNumber", "taxNumber", "invoiceTaxNumber", "identityNumber", "identityNo", "customerIdentityNumber",
+            "tcIdentityNumber", "turkishIdentityNumber", "taxId", "taxIdentifier", "nationalIdentityNumber", "tckn", "vkn");
         if ((ValidTaxId(value) && value != "11111111111") || depth >= 5) return value == "11111111111" ? "" : value;
         if (source.ValueKind == JsonValueKind.Object)
         {
@@ -749,7 +750,8 @@ public static class TrendyolEFaturamCanonicalPayload
         }
         return "";
     }
-    private static readonly System.Text.RegularExpressions.Regex MarketplaceId = new(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex MarketplaceId = new(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     // Marketplace feeds sometimes prefix the street text with the address record id; it must not reach the fiscal document.
     private static string WithoutMarketplaceIds(string value) => MarketplaceId.Replace(value, string.Empty).Trim();
     // The first of the keys that holds a valid number: a blank or unusable field earlier in the list does not hide a

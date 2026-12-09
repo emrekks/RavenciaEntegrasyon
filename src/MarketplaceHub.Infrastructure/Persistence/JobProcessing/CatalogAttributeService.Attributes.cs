@@ -23,7 +23,9 @@ internal sealed partial class CatalogAttributeService
         }
         catch (JobProcessingException exception)
         {
-            await RecordIssue(tenantId, $"product-reference-sync:{connectionId}:{resourceType}:{scope}", exception.Result.ErrorCode ?? "REFERENCE_SYNC_FAILED", exception.Result.ErrorSummary ?? "Pazar yeri kategori/özellik referansı eşitlenemedi; mevcut panel kayıtları korundu.", cancellationToken);
+            await RecordIssue(tenantId, $"product-reference-sync:{connectionId}:{resourceType}:{scope}", exception.Result.ErrorCode
+                ?? "REFERENCE_SYNC_FAILED", exception.Result.ErrorSummary
+                ?? "Pazar yeri kategori/özellik referansı eşitlenemedi; mevcut panel kayıtları korundu.", cancellationToken);
             return current;
         }
 
@@ -56,7 +58,8 @@ internal sealed partial class CatalogAttributeService
         var categoryItem = categoryItems.FirstOrDefault(x => string.Equals(x.ExternalId, externalCategoryId, StringComparison.Ordinal));
         if (categoryItem is null)
         {
-            await RecordIssue(tenantId, $"product-category-reference:{connectionId}:{externalCategoryId}", "PRODUCT_CATEGORY_REFERENCE_MISSING", "Ürünün kategori kimliği güncel pazar yeri snapshot'ında bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
+            await RecordIssue(tenantId, $"product-category-reference:{connectionId}:{externalCategoryId}", "PRODUCT_CATEGORY_REFERENCE_MISSING",
+                "Ürünün kategori kimliği güncel pazar yeri snapshot'ında bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
             return null;
         }
 
@@ -182,7 +185,9 @@ internal sealed partial class CatalogAttributeService
                     continue;
                 var valueKeys = CatalogLookupKeys(valueText, 320);
                 var value = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
-                    ?? await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && valueKeys.Contains(x.NormalizedValue)).OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+                    ?? await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id
+                        && valueKeys.Contains(x.NormalizedValue))
+                        .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
                 if (value is not null)
                 {
                     value.IsActive = true;
@@ -213,7 +218,9 @@ internal sealed partial class CatalogAttributeService
         if (string.IsNullOrWhiteSpace(normalized)) normalized = NormalizeCatalogKey(leafName, 160);
         var categoryKeys = CatalogLookupKeys(remoteCategory.Path).Concat(CatalogLookupKeys(remoteCategory.Name)).Concat(CatalogLookupKeys(leafName)).Distinct(StringComparer.Ordinal).ToArray();
         category ??= db.Categories.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ParentId is null && (CatalogKeyNormalizer.SameKey(x.NormalizedName, normalized) || CatalogKeyNormalizer.SameKey(x.NormalizedName, legacyNormalized)))
-            ?? await db.Categories.Where(x => x.TenantId == tenantId && x.ParentId == null && categoryKeys.Contains(x.NormalizedName)).OrderBy(x => x.NormalizedName == normalized ? 0 : x.NormalizedName == legacyNormalized ? 1 : 2).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+            ?? await db.Categories.Where(x => x.TenantId == tenantId && x.ParentId == null && categoryKeys.Contains(x.NormalizedName))
+                .OrderBy(x => x.NormalizedName == normalized ? 0 : x.NormalizedName == legacyNormalized ? 1 : 2).ThenBy(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
         // B-5: a panel category matched by its leaf name may already be mapped to another marketplace category of this scope
         // ("Kadın > Elbise" and "Çocuk > Elbise" both match "Elbise"). A second mapping to it breaks the unique index
         // (tenant, connection, local category, scope) and failed the model's import on every run; this one gets the panel
@@ -254,7 +261,19 @@ internal sealed partial class CatalogAttributeService
 
         if (mapping is null)
         {
-            mapping = new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, SnapshotId = categorySnapshot.Id, LocalId = category.Id, ScopeExternalId = categorySnapshot.ScopeExternalId, ExternalId = remoteCategory.ExternalId, Status = "VERIFIED", VerifiedAt = timeProvider.GetUtcNow(), Version = 1 };
+            mapping = new CategoryMapping
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                SnapshotId = categorySnapshot.Id,
+                LocalId = category.Id,
+                ScopeExternalId = categorySnapshot.ScopeExternalId,
+                ExternalId = remoteCategory.ExternalId,
+                Status = "VERIFIED",
+                VerifiedAt = timeProvider.GetUtcNow(),
+                Version = 1
+            };
             db.CategoryMappings.Add(mapping);
         }
         else
@@ -335,7 +354,20 @@ internal sealed partial class CatalogAttributeService
         }
         if (attribute is null)
         {
-            attribute = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = code, Name = canonicalName, DataType = dataType, SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect ? "SINGLE" : null, IsActive = true, CreatedAt = timeProvider.GetUtcNow(), UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
+            attribute = new AttributeDefinition
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                Code = code,
+                Name = canonicalName,
+                DataType = dataType,
+                SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect
+                ? "SINGLE" : null,
+                IsActive = true,
+                CreatedAt = timeProvider.GetUtcNow(),
+                UpdatedAt = timeProvider.GetUtcNow(),
+                Version = 1
+            };
             db.AttributeDefinitions.Add(attribute);
         }
         else
@@ -376,7 +408,19 @@ internal sealed partial class CatalogAttributeService
         // variant-option requirement to a plain attribute.
         var role = requirement?.Role == "OPTION" || IsVariantOptionName(remoteAttribute.Name) ? "OPTION" : "ATTRIBUTE";
         if (requirement is null)
-            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = tenantId, CategoryId = category.Id, AttributeId = attribute.Id, IsRequired = remoteAttribute.IsRequired == true, AllowsCustomValue = remoteAttribute.AllowsCustomValue == true, IsPanelScoped = true, DisplayOrder = remoteAttribute.SortOrder ?? 0, Role = role, Version = 1 });
+            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                CategoryId = category.Id,
+                AttributeId = attribute.Id,
+                IsRequired = remoteAttribute.IsRequired == true,
+                AllowsCustomValue = remoteAttribute.AllowsCustomValue == true,
+                IsPanelScoped = true,
+                DisplayOrder = remoteAttribute.SortOrder ?? 0,
+                Role = role,
+                Version = 1
+            });
         else
         {
             requirement.IsRequired = remoteAttribute.IsRequired == true;
@@ -397,9 +441,23 @@ internal sealed partial class CatalogAttributeService
                 && x.LocalId == attribute.Id
                 && x.ScopeExternalId == remoteCategory.ExternalId
                 && x.ExternalId == remoteAttribute.ExternalId)
-            ?? await db.AttributeMappings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == attribute.Id && x.ScopeExternalId == remoteCategory.ExternalId && x.ExternalId == remoteAttribute.ExternalId, cancellationToken);
+            ?? await db.AttributeMappings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && x.LocalId == attribute.Id && x.ScopeExternalId == remoteCategory.ExternalId && x.ExternalId == remoteAttribute.ExternalId,
+                cancellationToken);
         if (attributeMapping is null)
-            db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, SnapshotId = attributeSnapshot.Id, LocalId = attribute.Id, ScopeExternalId = remoteCategory.ExternalId, ExternalId = remoteAttribute.ExternalId, Status = "VERIFIED", VerifiedAt = timeProvider.GetUtcNow(), Version = 1 });
+            db.AttributeMappings.Add(new AttributeMapping
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                SnapshotId = attributeSnapshot.Id,
+                LocalId = attribute.Id,
+                ScopeExternalId = remoteCategory.ExternalId,
+                ExternalId = remoteAttribute.ExternalId,
+                Status = "VERIFIED",
+                VerifiedAt = timeProvider.GetUtcNow(),
+                Version = 1
+            });
         else
         {
             attributeMapping.SnapshotId = attributeSnapshot.Id;
@@ -424,7 +482,10 @@ internal sealed partial class CatalogAttributeService
         // its own queries used to return (StoredAttributeValues); nothing in this loop saves, so the rows stay as read.
         var valueScope = $"{remoteCategory.ExternalId}/{remoteAttribute.ExternalId}";
         var storedValues = await StoredAttributeValues.ReadAsync(db, tenantId, attribute.Id, values.SelectMany(remoteValue => CatalogLookupKeys(remoteValue.Name, 320)), cancellationToken);
-        var valueSnapshot = await db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "ATTRIBUTE_VALUES" && x.ScopeExternalId == valueScope && x.IsCurrent).OrderByDescending(x => x.FetchedAt).FirstOrDefaultAsync(cancellationToken);
+        var valueSnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "ATTRIBUTE_VALUES"
+                && x.ScopeExternalId == valueScope && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt).FirstOrDefaultAsync(cancellationToken);
         var storedMappings = valueSnapshot is null
             ? null
             : await StoredAttributeValueMappings.ReadAsync(db, tenantId, connectionId, valueScope, cancellationToken);
@@ -436,7 +497,17 @@ internal sealed partial class CatalogAttributeService
                 ?? storedValues.Track(storedValues.First(valueKeys, normalizedValue));
             if (value is null)
             {
-                value = new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = attribute.Id, Value = Short(remoteValue.Name, 320), NormalizedValue = normalizedValue, SortOrder = remoteValue.SortOrder ?? 0, IsActive = true, Version = 1 };
+                value = new AttributeValue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    AttributeId = attribute.Id,
+                    Value = Short(remoteValue.Name, 320),
+                    NormalizedValue = normalizedValue,
+                    SortOrder = remoteValue.SortOrder ?? 0,
+                    IsActive = true,
+                    Version = 1
+                };
                 db.AttributeValues.Add(value);
             }
             else
@@ -452,7 +523,19 @@ internal sealed partial class CatalogAttributeService
             valueMapping ??= db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
                 ?? storedMappings.Track(storedMappings.FirstByLocalId(remoteValue.ExternalId));
             if (valueMapping is null)
-                db.AttributeValueMappings.Add(new AttributeValueMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, SnapshotId = valueSnapshot.Id, LocalId = value.Id, ScopeExternalId = valueScope, ExternalId = remoteValue.ExternalId, Status = "VERIFIED", VerifiedAt = timeProvider.GetUtcNow(), Version = 1 });
+                db.AttributeValueMappings.Add(new AttributeValueMapping
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    SnapshotId = valueSnapshot.Id,
+                    LocalId = value.Id,
+                    ScopeExternalId = valueScope,
+                    ExternalId = remoteValue.ExternalId,
+                    Status = "VERIFIED",
+                    VerifiedAt = timeProvider.GetUtcNow(),
+                    Version = 1
+                });
             else
             {
                 valueMapping.SnapshotId = valueSnapshot.Id;
@@ -555,7 +638,8 @@ internal sealed partial class CatalogAttributeService
         }
     }
 
-    internal async Task UpsertProductAttributeAssignments(Guid tenantId, Guid connectionId, Product product, ProductVariant variant, IReadOnlyDictionary<string, string> options, CategoryAttributeContext categoryContext, CancellationToken cancellationToken)
+    internal async Task UpsertProductAttributeAssignments(Guid tenantId, Guid connectionId, Product product, ProductVariant variant,
+        IReadOnlyDictionary<string, string> options, CategoryAttributeContext categoryContext, CancellationToken cancellationToken)
     {
         var sortOrder = 0;
         foreach (var pair in options)
@@ -595,13 +679,17 @@ internal sealed partial class CatalogAttributeService
             }
             else
             {
-                await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için güncel panel değeri bulunamadı; atama yapılmadı.", cancellationToken);
+                await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}",
+                    "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED",
+                    $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için güncel panel değeri bulunamadı; atama yapılmadı.", cancellationToken);
                 sortOrder++;
                 continue;
             }
             if (valueId is null && textValue is null && numberValue is null && booleanValue is null)
             {
-                await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için panel değeri eşlenemedi; atama yapılmadı.", cancellationToken);
+                await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}",
+                    "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED",
+                    $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için panel değeri eşlenemedi; atama yapılmadı.", cancellationToken);
                 sortOrder++;
                 continue;
             }
@@ -610,7 +698,20 @@ internal sealed partial class CatalogAttributeService
                 ?? await db.ProductAttributeAssignments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == variant.Id && x.AttributeId == mapped.Definition.Id, cancellationToken);
             if (assignment is null)
             {
-                assignment = new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, VariantId = variant.Id, AttributeId = mapped.Definition.Id, ValueId = valueId, TextValue = textValue, NumberValue = numberValue, BooleanValue = booleanValue, SortOrder = sortOrder, Version = 1 };
+                assignment = new ProductAttributeAssignment
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ProductId = product.Id,
+                    VariantId = variant.Id,
+                    AttributeId = mapped.Definition.Id,
+                    ValueId = valueId,
+                    TextValue = textValue,
+                    NumberValue = numberValue,
+                    BooleanValue = booleanValue,
+                    SortOrder = sortOrder,
+                    Version = 1
+                };
                 db.ProductAttributeAssignments.Add(assignment);
             }
             else
@@ -650,14 +751,18 @@ internal sealed partial class CatalogAttributeService
         var localColorValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, colorAttribute, remoteColorValue, realColor.Value, cancellationToken);
         if (localColorValue is null)
         {
-            await RecordIssue(tenantId, $"product-web-color-value:{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}", "PRODUCT_WEBCOLOR_VALUE_UNMAPPED", $"Pazar yeri Renk değeri '{realColor.Value}' için panel Renk değeri bulunamadı; Web Color atanmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"product-web-color-value:{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
+                "PRODUCT_WEBCOLOR_VALUE_UNMAPPED",
+                $"Pazar yeri Renk değeri '{realColor.Value}' için panel Renk değeri bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
 
         var webColorExternalId = await ResolveWebColorExternalIdAsync(tenantId, connectionId, categoryContext, webColor, localColorValue, cancellationToken);
         if (string.IsNullOrWhiteSpace(webColorExternalId))
         {
-            await RecordIssue(tenantId, $"product-web-color-mapping:{product.Id}:{variant.Id}:{localColorValue.Id}", "PRODUCT_WEBCOLOR_MAPPING_REQUIRED", $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"product-web-color-mapping:{product.Id}:{variant.Id}:{localColorValue.Id}",
+                "PRODUCT_WEBCOLOR_MAPPING_REQUIRED",
+                $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
 
@@ -863,7 +968,10 @@ internal sealed partial class CatalogAttributeService
         }
         var normalizedKeys = CatalogLookupKeys(remoteValueText, 320);
         return db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
-            ?? await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive && normalizedKeys.Contains(x.NormalizedValue)).OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+            ?? await db.AttributeValues.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive
+                    && normalizedKeys.Contains(x.NormalizedValue))
+                .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
     }
 
     internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes)

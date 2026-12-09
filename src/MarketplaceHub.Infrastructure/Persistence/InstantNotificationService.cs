@@ -64,7 +64,10 @@ public sealed class InstantNotificationService(
             // A connection that is not active refuses every delivery (the address answers 404), so the panel says so
             // instead of waiting for Hepsiburada.
             if (connection.Status is not ("ACTIVE" or "VERIFIED"))
-                return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "CONNECTION_INACTIVE", "Bağlantı aktif değil; Hepsiburada'dan gelen bildirimler bağlantı etkinleşene kadar reddediliyor. Bağlantıyı kontrol edip etkinleştirin.", cancellationToken));
+                return ServiceResult<InstantNotificationView>
+                    .Ok(await ViewAsync(connection, subscription, "CONNECTION_INACTIVE",
+                        "Bağlantı aktif değil; Hepsiburada'dan gelen bildirimler bağlantı etkinleşene kadar reddediliyor. Bağlantıyı kontrol edip etkinleştirin.",
+                        cancellationToken));
             // Nothing to ask Hepsiburada: the first notification shows that it has set the address up. After that,
             // silence alone says nothing (a store without new orders sends nothing, 23 Oct 2026 on SIT): only an order
             // the regular read brought in with no notification since shows the notifications have stopped.
@@ -93,7 +96,10 @@ public sealed class InstantNotificationService(
         // A connection that is not active refuses every delivery (the receiver admits active connections only), so the
         // registration is not called open whatever the marketplace lists.
         if (connection.Status is not ("ACTIVE" or "VERIFIED"))
-            return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "CONNECTION_INACTIVE", $"Bağlantı aktif değil; {platform}'dan gelen bildirimler bağlantı etkinleşene kadar reddediliyor. Bağlantıyı kontrol edip etkinleştirin.", cancellationToken));
+            return ServiceResult<InstantNotificationView>
+                .Ok(await ViewAsync(connection, subscription, "CONNECTION_INACTIVE",
+                    $"Bağlantı aktif değil; {platform}'dan gelen bildirimler bağlantı etkinleşene kadar reddediliyor. Bağlantıyı kontrol edip etkinleştirin.",
+                    cancellationToken));
         var remote = await ListForStatusAsync(connection, subscription, correlationId, cancellationToken);
         if (!remote.IsSuccess)
             return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "UNKNOWN", $"{platform}'daki durum okunamadı: {remote.Error!.SafeMessage}", cancellationToken));
@@ -197,7 +203,10 @@ public sealed class InstantNotificationService(
             return ServiceResult<InstantNotificationView>.Fail("SHOPIFY_CLIENT_SECRET_INVALID", "Shopify gizli anahtarı geçersiz.", 422);
         // An access token typed in place of the secret would make every delivery fail its signature.
         if (connection.PlatformCode == "SHOPIFY" && clientSecret is not null && IsShopifyAccessToken(clientSecret))
-            return ServiceResult<InstantNotificationView>.Fail("SHOPIFY_CLIENT_SECRET_INVALID", "Webhook gizli anahtarı alanına erişim anahtarı girilmiş. Shopify bildirimleri uygulamanın API Secret Key'i ile imzalar; o anahtarı girin ya da alanı boş bırakın.", 422);
+            return ServiceResult<InstantNotificationView>
+                .Fail("SHOPIFY_CLIENT_SECRET_INVALID",
+                    "Webhook gizli anahtarı alanına erişim anahtarı girilmiş. Shopify bildirimleri uygulamanın API Secret Key'i ile imzalar; o anahtarı girin ya da alanı boş bırakın.",
+                    422);
         if (connection.Status is not ("ACTIVE" or "VERIFIED"))
             return ServiceResult<InstantNotificationView>.Fail("CONNECTION_INACTIVE", "Bağlantı pasif olduğu için anlık bildirim açılamaz.", 422);
         if (PublicBaseUrl() is not { } baseUrl)
@@ -255,7 +264,10 @@ public sealed class InstantNotificationService(
             {
                 var settled = await SettleRegistrationAsync(connection, subscription, correlationId, cancellationToken);
                 if (settled == RegistrationSettlement.Unknown)
-                    return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REGISTRATION_UNCERTAIN", $"{PlatformName(connection.PlatformCode)} bildirim kaydının sonucu belirsiz ({created.Error!.SafeMessage.TrimEnd('.')}). Panel kaydı {PlatformName(connection.PlatformCode)}'daki listeden saatte bir kontrol eder; varsa sahiplenir, yoksa kaldırır.", 502);
+                    return ServiceResult<InstantNotificationView>
+                        .Fail("WEBHOOK_REGISTRATION_UNCERTAIN",
+                            $"{PlatformName(connection.PlatformCode)} bildirim kaydının sonucu belirsiz ({created.Error!.SafeMessage.TrimEnd('.')}). Panel kaydı {PlatformName(connection.PlatformCode)}'daki listeden saatte bir kontrol eder; varsa sahiplenir, yoksa kaldırır.",
+                            502);
                 if (settled == RegistrationSettlement.Absent)
                     return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REGISTRATION_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.SafeMessage}", 502);
             }
@@ -263,7 +275,10 @@ public sealed class InstantNotificationService(
             {
                 db.WebhookSubscriptions.Remove(subscription);
                 await db.SaveChangesAsync(cancellationToken);
-                return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REGISTRATION_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.SafeMessage}", created.Error.HttpStatus is >= 400 and < 500 ? 422 : 502);
+                return ServiceResult<InstantNotificationView>
+                    .Fail("WEBHOOK_REGISTRATION_FAILED",
+                        $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.SafeMessage}",
+                        created.Error.HttpStatus is >= 400 and < 500 ? 422 : 502);
             }
         }
         else

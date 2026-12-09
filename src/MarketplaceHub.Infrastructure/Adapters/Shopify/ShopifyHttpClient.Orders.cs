@@ -22,15 +22,23 @@ public sealed partial class ShopifyHttpClient
     // taxesIncluded says whether the line prices carry the tax; each line's taxLines report its tax rates (fractions).
     private const string OrderLineFields = "id name sku quantity currentQuantity originalUnitPriceSet { shopMoney { amount currencyCode } } taxLines { rate } variant { sku barcodes(first:1) { nodes { value } } }";
     private const string FulfillmentLineFields = "id quantity lineItem { id }";
-    private const string OrderFinancialFields = " taxesIncluded currentTotalPriceSet { shopMoney { amount currencyCode } } totalDiscountsSet { shopMoney { amount currencyCode } } currentTotalDiscountsSet { shopMoney { amount currencyCode } } lineItems(first:250) { nodes { " + OrderLineFields + " } pageInfo { hasNextPage endCursor } } fulfillments(first:50) { id status displayStatus deliveredAt createdAt updatedAt trackingInfo { number company url } events(first:50) { nodes { status happenedAt } } fulfillmentLineItems(first:250) { nodes { " + FulfillmentLineFields + " } pageInfo { hasNextPage endCursor } } } refunds(first:100) { id createdAt totalRefundedSet { shopMoney { amount currencyCode } } }";
+    private const string OrderFinancialFields = " taxesIncluded currentTotalPriceSet { shopMoney { amount currencyCode } } totalDiscountsSet { shopMoney { amount currencyCode } } currentTotalDiscountsSet { shopMoney { amount currencyCode } } lineItems(first:250) { nodes { "
+        + OrderLineFields
+        + " } pageInfo { hasNextPage endCursor } } fulfillments(first:50) { id status displayStatus deliveredAt createdAt updatedAt trackingInfo { number company url } events(first:50) { nodes { status happenedAt } } fulfillmentLineItems(first:250) { nodes { "
+        + FulfillmentLineFields
+        + " } pageInfo { hasNextPage endCursor } } } refunds(first:100) { id createdAt totalRefundedSet { shopMoney { amount currencyCode } } }";
     // B-10: an order's lines and a fulfillment's lines beyond the first 250 are read on by the parent's id and cursor.
     internal const string OrderLineItemsContinuationQuery = "query($id:ID!, $after:String) { order(id:$id) { lineItems(first:250, after:$after) { nodes { " + OrderLineFields + " } pageInfo { hasNextPage endCursor } } } }";
-    internal const string FulfillmentLineItemsContinuationQuery = "query($id:ID!, $after:String) { fulfillment(id:$id) { fulfillmentLineItems(first:250, after:$after) { nodes { " + FulfillmentLineFields + " } pageInfo { hasNextPage endCursor } } } }";
+    internal const string FulfillmentLineItemsContinuationQuery = "query($id:ID!, $after:String) { fulfillment(id:$id) { fulfillmentLineItems(first:250, after:$after) { nodes { "
+        + FulfillmentLineFields + " } pageInfo { hasNextPage endCursor } } } }";
     internal const string OrderContinuationIncompleteCode = "SHOPIFY_ORDER_CONTINUATION_INCOMPLETE";
-    private static readonly AdapterError OrderContinuationIncomplete = new(AdapterErrorClass.ContractViolation, OrderContinuationIncompleteCode, "Shopify siparişinin devam eden satır sayfaları okunamadı; sipariş eksik satırla kaydedilmedi.", (int)HttpStatusCode.BadGateway, null, null);
+    private static readonly AdapterError OrderContinuationIncomplete = new(AdapterErrorClass.ContractViolation, OrderContinuationIncompleteCode,
+        "Shopify siparişinin devam eden satır sayfaları okunamadı; sipariş eksik satırla kaydedilmedi.", (int)HttpStatusCode.BadGateway, null, null);
 
     private static string OrderFields(string customerFields) => $"{OrderIdentityFields}{customerFields}{OrderFinancialFields}";
-    private static string OrderPageQuery(string fields) => "query($first:Int!, $after:String, $query:String) { " + ShopDomainField + "orders(first:$first, after:$after, query:$query, sortKey:UPDATED_AT, reverse:false) { edges { cursor node { " + fields + " } } pageInfo { hasNextPage endCursor } } }";
+    private static string OrderPageQuery(string fields) => "query($first:Int!, $after:String, $query:String) { " + ShopDomainField
+        + "orders(first:$first, after:$after, query:$query, sortKey:UPDATED_AT, reverse:false) { edges { cursor node { " + fields
+        + " } } pageInfo { hasNextPage endCursor } } }";
     private static string SingleOrderQuery(string fields) => "query($id:ID!) { " + ShopDomainField + "order(id:$id) { " + fields + " } }";
 
     // The shop's primary domain (https://...) from an order query's root; null when it is missing.

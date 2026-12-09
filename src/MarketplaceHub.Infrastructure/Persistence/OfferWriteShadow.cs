@@ -422,7 +422,9 @@ internal sealed class OfferWriteShadow
 
     // ---- job results ----
 
-    private sealed record SendRow(Guid Id, Guid OfferId, string Barcode, decimal? NewQuantity, decimal? NewSalePrice, decimal? NewListPrice, string Result, string? ErrorCode, long? StockDesiredVersion, long? PriceDesiredVersion, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+    private sealed record SendRow(Guid Id, Guid OfferId, string Barcode, decimal? NewQuantity, decimal? NewSalePrice, decimal? NewListPrice,
+        string Result, string? ErrorCode, long? StockDesiredVersion, long? PriceDesiredVersion, DateTimeOffset CreatedAt,
+        DateTimeOffset? CompletedAt);
 
     private async Task RecordJobCoreAsync(NpgsqlConnection connection, Guid tenantId, Guid connectionId, Guid jobId, DateTimeOffset now, CancellationToken token)
     {
@@ -674,7 +676,9 @@ internal sealed class OfferWriteShadow
     // A row seeded from the pipeline's own record (plan §5 F0): the desired values now (version 1), the confirmed values from
     // LastSent* as LEGACY; marks current with nothing confirmed is decision B's baseline (nothing goes until a change). Returns
     // a SEED_MISMATCH for a lane whose marks say sent while the value last confirmed is not the desired one (FS-1's trace).
-    internal static IEnumerable<OfferWriteShadowDiff> SeedLegacy(OfferWriteState row, OfferDesired desired, bool stockMarkCurrent, bool priceMarkCurrent, string? lastSentCode, decimal? lastSentQuantity, decimal? lastSentSale, decimal? lastSentList, DateTimeOffset? lastSentAt, DateTimeOffset now)
+    internal static IEnumerable<OfferWriteShadowDiff> SeedLegacy(OfferWriteState row, OfferDesired desired, bool stockMarkCurrent,
+        bool priceMarkCurrent, string? lastSentCode, decimal? lastSentQuantity, decimal? lastSentSale, decimal? lastSentList,
+        DateTimeOffset? lastSentAt, DateTimeOffset now)
     {
         var stock = OfferWriteStateMachine.Desire(OfferLane.Empty(), desired.StockMode, OfferLaneValue.Stock(desired.Quantity), desired.StockHash);
         var price = OfferWriteStateMachine.Desire(OfferLane.Empty(), desired.StockMode == OfferLaneModes.Blocked ? OfferLaneModes.Blocked : OfferLaneModes.Send, desired.PriceValue, desired.PriceHash);
@@ -750,7 +754,11 @@ internal sealed class OfferWriteShadow
         row.PriceDesiredHash,
         row.PriceDesiredVersion,
         row.PriceHoldReason,
-        row.PriceInFlightJobId is { } job ? new(job, row.PriceInFlightVersion ?? 0, OfferLaneValue.Price(row.PriceInFlightSale ?? 0, row.PriceInFlightList ?? row.PriceInFlightSale ?? 0), row.PriceInFlightPhase ?? OfferInFlightPhases.Submitted, row.PriceInFlightAt ?? row.UpdatedAt) : null,
+        row.PriceInFlightJobId is { } job
+            ? new(job, row.PriceInFlightVersion ?? 0,
+                OfferLaneValue.Price(row.PriceInFlightSale ?? 0, row.PriceInFlightList ?? row.PriceInFlightSale ?? 0), row.PriceInFlightPhase
+                ?? OfferInFlightPhases.Submitted, row.PriceInFlightAt ?? row.UpdatedAt)
+            : null,
         new(row.PriceConfirmedSale is { } confirmedSale ? OfferLaneValue.Price(confirmedSale, row.PriceConfirmedList ?? confirmedSale) : null, row.PriceConfirmedState, row.PriceConfirmedVersion, row.PriceConfirmedCode, row.PriceConfirmedAt),
         row.PriceSuppressedThrough,
         row.PriceRefusedHash,

@@ -144,7 +144,9 @@ internal sealed partial class ReturnQueryService
         var cargo = await set.First.GroupBy(_ => 1).Select(group => new
         {
             // An exchange Trendyol made answers Rejected but is no refused return (ReturnMetricsAsync, owner 18 Nov 2026).
-            AwaitingCargo = group.Count(x => x.Status == ReturnClaimStatus.Rejected && x.RejectedPackageState == ReturnRejectedPackageStates.AwaitingCargo && !(x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change)),
+            AwaitingCargo = group.Count(x => x.Status == ReturnClaimStatus.Rejected
+                && x.RejectedPackageState == ReturnRejectedPackageStates.AwaitingCargo
+                && !(x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change)),
             UnknownCargo = group.Count(x => x.Status == ReturnClaimStatus.Rejected && x.RejectedPackageState == null && !(x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change))
         }).SingleOrDefaultAsync(cancellationToken);
         var today = await set.Claims.Where(set.AnyCard).GroupBy(_ => 1).Select(group => new

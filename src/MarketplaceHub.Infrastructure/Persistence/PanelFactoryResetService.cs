@@ -86,7 +86,17 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         job.ProgressPercent = 0;
         job.ProgressLabel = "Sıfırlama sırada bekliyor";
         // Who asked for which categories and when, before anything goes (the run adds its own row with the counts).
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId == Guid.Empty ? null : actorUserId, Action = "PANEL_RESET_REQUESTED", TargetType = "Tenant", TargetId = tenantId.ToString("D"), Reason = string.Join(',', chosen.Select(x => x.Key)), CorrelationId = job.Id.ToString("D"), CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = actorUserId == Guid.Empty ? null : actorUserId,
+            Action = "PANEL_RESET_REQUESTED",
+            TargetType = "Tenant",
+            TargetId = tenantId.ToString("D"),
+            Reason = string.Join(',', chosen.Select(x => x.Key)),
+            CorrelationId = job.Id.ToString("D"),
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ServiceResult<PanelFactoryResetView>.Ok(await ViewAsync(tenantId, cancellationToken));
@@ -202,7 +212,17 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             // When, by whom, which categories and how many records of each: the audit log itself never goes in a reset
             // (SEC-002), so this row stands beside the earlier trail.
             var now = timeProvider.GetUtcNow();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId == Guid.Empty ? null : payload.ActorUserId, Action = full ? "PANEL_FACTORY_RESET" : "PANEL_DATA_RESET", TargetType = "Tenant", TargetId = tenantId.ToString("D"), Reason = DoneReason(chosenKeys, removed, removedByGroup), CorrelationId = jobId.ToString("D"), CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = payload.ActorUserId == Guid.Empty ? null : payload.ActorUserId,
+                Action = full ? "PANEL_FACTORY_RESET" : "PANEL_DATA_RESET",
+                TargetType = "Tenant",
+                TargetId = tenantId.ToString("D"),
+                Reason = DoneReason(chosenKeys, removed, removedByGroup),
+                CorrelationId = jobId.ToString("D"),
+                CreatedAt = now
+            });
             // The report cache and the open panels learn that everything changed (the deletes raise no events of their own).
             db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
             {

@@ -47,7 +47,16 @@ public sealed partial class CatalogService
         var jobId = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, "SUBMIT_UNAPPROVED", draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, "", "", "", null, null));
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, payload, dedup, correlationId, now) { Id = jobId, EffectIdempotencyKey = $"{dedup}:{NormalizeKey(idempotencyKey)}", Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), TriggerType = "user", MaxAttempts = 12, CreatedAt = now });
+        Jobs.JobEnqueuer.Add(db,
+            new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, payload, dedup, correlationId, now)
+            {
+                Id = jobId,
+                EffectIdempotencyKey = $"{dedup}:{NormalizeKey(idempotencyKey)}",
+                Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true),
+                TriggerType = "user",
+                MaxAttempts = 12,
+                CreatedAt = now
+            });
         return await SavePublicationJobAsync(transaction, tenantId, MarketplaceJobTypes.ProductUpdate, dedup, jobId, cancellationToken);
     }
 }

@@ -130,7 +130,9 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                                     join connection in db.PlatformConnections.AsNoTracking()
                                         on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
                                     where (policy.Enabled || policy.ResourceType == StockRetryPolicy) && policy.ResourceType != "PRODUCTS" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-                                        && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
+                                        && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY"
+                                            || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11"
+                                            || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
                                     select new { Policy = policy, Connection = connection }).ToListAsync(cancellationToken);
         var retiredStockOn = loadedPolicies.Where(row => row.Policy.Enabled && IsRetiredStockPolicy(row.Policy.ResourceType)).Select(row => row.Connection.Id).ToHashSet();
         // The order and return reconciliation's short and daily rows that are on, per connection (RetiredMediumReconcileRuns).
@@ -143,7 +145,12 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                     reconcileOn.Contains((row.Connection.Id, row.Policy.ResourceType.Replace("_MEDIUM", "_SHORT", StringComparison.Ordinal))),
                     reconcileOn.Contains((row.Connection.Id, row.Policy.ResourceType.Replace("_MEDIUM", "_DAILY", StringComparison.Ordinal)))))
                 && (row.Policy.ResourceType != StockRetryPolicy || StockRetryEnabled(row.Policy.Enabled, row.Policy.UserDefined, retiredStockOn.Contains(row.Connection.Id))))
-            .Where(row => row.Connection.PlatformCode == "TRENDYOL" || row.Connection.PlatformCode == "SHOPIFY" && (IsShopifyReadPolicy(row.Policy.ResourceType) || IsStockReconcilePolicy(row.Policy.ResourceType)) || row.Connection.PlatformCode == "HEPSIBURADA" && SupportsHepsiburadaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "N11" && SupportsN11ScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PAZARAMA" && SupportsPazaramaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PTTAVM" && SupportsPttAvmScheduledPolicy(row.Policy.ResourceType))
+            .Where(row => row.Connection.PlatformCode == "TRENDYOL" || row.Connection.PlatformCode == "SHOPIFY"
+                && (IsShopifyReadPolicy(row.Policy.ResourceType) || IsStockReconcilePolicy(row.Policy.ResourceType))
+                || row.Connection.PlatformCode == "HEPSIBURADA" && SupportsHepsiburadaScheduledPolicy(row.Policy.ResourceType)
+                || row.Connection.PlatformCode == "N11" && SupportsN11ScheduledPolicy(row.Policy.ResourceType)
+                || row.Connection.PlatformCode == "PAZARAMA" && SupportsPazaramaScheduledPolicy(row.Policy.ResourceType)
+                || row.Connection.PlatformCode == "PTTAVM" && SupportsPttAvmScheduledPolicy(row.Policy.ResourceType))
             // Keep the hot order stream ahead of lifecycle and reconciliation
             // scans. The query has no guaranteed row order, so an incidental
             // database order could otherwise enqueue a long lifecycle scan
@@ -211,7 +218,10 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                 {
                     if (row.Policy.LastScheduledAt is { } referenceQueuedAt && referenceQueuedAt >= slot) return Task.FromResult<DuePolicy?>(null);
                 }
-                else if (!isListingVerify && !MayBeDue(row.Policy.LastScheduledAt, ScheduledOrderPollingCadencePolicy.ForEnvironment(shortestInterval, row.Connection.Environment), jitterSeconds, now, isHotOrder)) return Task.FromResult<DuePolicy?>(null);
+                else if (!isListingVerify
+                    && !MayBeDue(row.Policy.LastScheduledAt,
+                        ScheduledOrderPollingCadencePolicy.ForEnvironment(shortestInterval, row.Connection.Environment), jitterSeconds, now,
+                        isHotOrder)) return Task.FromResult<DuePolicy?>(null);
                 // Questions are rare; a connection without a new question for a while is asked less often. Healthy order
                 // notifications make the order polls a slower safety net. Both thin out to the policy's idle interval and
                 // only while its idle rule is on (SyncCadencePolicy, set in the panel).
@@ -386,7 +396,9 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                 var open = planned.Jobs.Where(job => !takenKeys.Contains((planned.Policy.TenantId, planned.JobType, job.Dedup))).ToList();
                 if (open.Count > 0)
                 {
-                    JobEnqueuer.Add(db, NewJobRequest(planned.Policy.TenantId, planned.Connection.Id, planned.JobType, open[0].Dedup, open[0].PayloadJson, StartAt(now, atStartup, timing, planned.Connection.Id, planned.JobType), $"scheduler-{Guid.NewGuid():N}"));
+                    JobEnqueuer.Add(db,
+                        NewJobRequest(planned.Policy.TenantId, planned.Connection.Id, planned.JobType, open[0].Dedup, open[0].PayloadJson,
+                            StartAt(now, atStartup, timing, planned.Connection.Id, planned.JobType), $"scheduler-{Guid.NewGuid():N}"));
                     added++;
                     reservedReferenceTenants.Add(planned.Policy.TenantId);
                     reservedExecutionGroups.Add(planned.ReservationKey);
@@ -492,7 +504,8 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
 
     internal Task<bool> ConnectionsWithoutPoliciesExistAsync(CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking().AnyAsync(connection => (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-            && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
+            && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA"
+                || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
             && !db.ConnectionSyncPolicies.Any(policy => policy.TenantId == connection.TenantId && policy.ConnectionId == connection.Id && policy.ResourceType == "ORDERS"), cancellationToken);
 
     internal async Task<HashSet<Guid>> HealthyWebhookConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -965,14 +978,27 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     private async Task EnsureDefaultPoliciesAsync(CancellationToken cancellationToken)
     {
         var operationalConnections = await db.PlatformConnections.AsNoTracking()
-            .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"))
+            .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED")
+                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
+                    || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"))
             .Select(x => new { x.TenantId, ConnectionId = x.Id, x.PlatformCode })
             .ToListAsync(cancellationToken);
         if (operationalConnections.Count == 0) return;
 
         var connectionIds = operationalConnections.Select(x => x.ConnectionId).ToArray();
         var existing = await db.ConnectionSyncPolicies
-            .Where(x => connectionIds.Contains(x.ConnectionId) && (x.ResourceType == "ORDERS" || x.ResourceType == "ORDER_RECOVERY" || x.ResourceType == "ORDER_LIFECYCLE" || x.ResourceType == "ORDER_CARGO_INFO" || x.ResourceType == "ORDER_RECONCILE_SHORT" || x.ResourceType == "ORDER_RECONCILE_MEDIUM" || x.ResourceType == "ORDER_RECONCILE_DAILY" || x.ResourceType == "ORDER_INVOICE_RECONCILIATION" || x.ResourceType == "RETURNS" || x.ResourceType == "RETURN_LIFECYCLE" || x.ResourceType == "RETURN_RECONCILE_SHORT" || x.ResourceType == "RETURN_RECONCILE_MEDIUM" || x.ResourceType == "RETURN_RECONCILE_DAILY" || x.ResourceType == "REFERENCE_DATA" || x.ResourceType == "QUESTIONS" || x.ResourceType == "FINANCE" || x.ResourceType == "STOCK_RECONCILE_SHORT" || x.ResourceType == "STOCK_RECONCILE_MEDIUM" || x.ResourceType == "STOCK_RECONCILE_DAILY" || x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock || x.ResourceType == MarketplaceExternalWritePolicies.Shipment || x.ResourceType == MarketplaceExternalWritePolicies.Return || x.ResourceType == MarketplaceExternalWritePolicies.Manual || x.ResourceType == ListingVerificationPolicy.ResourceType))
+            .Where(x => connectionIds.Contains(x.ConnectionId)
+                && (x.ResourceType == "ORDERS" || x.ResourceType == "ORDER_RECOVERY" || x.ResourceType == "ORDER_LIFECYCLE"
+                    || x.ResourceType == "ORDER_CARGO_INFO" || x.ResourceType == "ORDER_RECONCILE_SHORT"
+                    || x.ResourceType == "ORDER_RECONCILE_MEDIUM" || x.ResourceType == "ORDER_RECONCILE_DAILY"
+                    || x.ResourceType == "ORDER_INVOICE_RECONCILIATION" || x.ResourceType == "RETURNS" || x.ResourceType == "RETURN_LIFECYCLE"
+                    || x.ResourceType == "RETURN_RECONCILE_SHORT" || x.ResourceType == "RETURN_RECONCILE_MEDIUM"
+                    || x.ResourceType == "RETURN_RECONCILE_DAILY" || x.ResourceType == "REFERENCE_DATA" || x.ResourceType == "QUESTIONS"
+                    || x.ResourceType == "FINANCE" || x.ResourceType == "STOCK_RECONCILE_SHORT" || x.ResourceType == "STOCK_RECONCILE_MEDIUM"
+                    || x.ResourceType == "STOCK_RECONCILE_DAILY" || x.ResourceType == MarketplaceExternalWritePolicies.Price
+                    || x.ResourceType == MarketplaceExternalWritePolicies.Stock || x.ResourceType == MarketplaceExternalWritePolicies.Shipment
+                    || x.ResourceType == MarketplaceExternalWritePolicies.Return || x.ResourceType == MarketplaceExternalWritePolicies.Manual
+                    || x.ResourceType == ListingVerificationPolicy.ResourceType))
             .ToListAsync(cancellationToken);
         var obsoleteProductPolicies = await (from policy in db.ConnectionSyncPolicies
                                              join connection in db.PlatformConnections
@@ -1051,7 +1077,9 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     internal static IReadOnlyList<PolicyDefaults> DefaultPolicies(IConfiguration configuration) =>
     [
         new("ORDERS", configuration.GetValue("MarketplaceSync:Orders:IntervalSeconds", 180), configuration.GetValue("MarketplaceSync:Orders:SafetyWindowSeconds", 600), configuration.GetValue("MarketplaceSync:Orders:JitterSeconds", 5)),
-        new("ORDER_RECOVERY", configuration.GetValue("MarketplaceSync:OrderRecovery:IntervalSeconds", 900), configuration.GetValue("MarketplaceSync:OrderRecovery:SafetyWindowSeconds", 600), configuration.GetValue("MarketplaceSync:OrderRecovery:JitterSeconds", 30)),
+        new("ORDER_RECOVERY", configuration.GetValue("MarketplaceSync:OrderRecovery:IntervalSeconds", 900),
+            configuration.GetValue("MarketplaceSync:OrderRecovery:SafetyWindowSeconds", 600),
+            configuration.GetValue("MarketplaceSync:OrderRecovery:JitterSeconds", 30)),
         new("ORDER_LIFECYCLE", configuration.GetValue("MarketplaceSync:OrderLifecycle:IntervalSeconds", 180), 0, configuration.GetValue("MarketplaceSync:OrderLifecycle:JitterSeconds", 10)),
         new("ORDER_CARGO_INFO", configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:IntervalSeconds", 300), 0, configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:JitterSeconds", 15)),
         new("ORDER_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortJitterSeconds", 30)),
@@ -1199,7 +1227,9 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         IsShopifyReadPolicy(resourceType) || IsStockReconcilePolicy(resourceType) || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 
     // FINANCE reads the accounting records (muhasebe, mpfinance-external) of production stores, read only.
-    internal static bool SupportsHepsiburadaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "ORDER_INVOICE_RECONCILIATION" or "RETURNS" or "RETURN_LIFECYCLE" or "REFERENCE_DATA" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType
+    internal static bool SupportsHepsiburadaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE"
+        or "ORDER_INVOICE_RECONCILIATION" or "RETURNS" or "RETURN_LIFECYCLE" or "REFERENCE_DATA" or "QUESTIONS" or "FINANCE"
+        or ListingVerificationPolicy.ResourceType
         || IsStockReconcilePolicy(resourceType)
         || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 

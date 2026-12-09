@@ -32,7 +32,9 @@ internal sealed partial class ReturnReadService
     private static ReturnSyncState? SavedReturnSyncState(SyncCursor cursor)
     {
         if (string.IsNullOrWhiteSpace(cursor.OpaqueCursor)) return null;
-        if (ResumableCursor.Read<ReturnSyncState>(cursor.OpaqueCursor, state => state is { Version: ReturnSyncStateVersion, StoreFrontIndex: >= 0, Page: >= 0 } && state.StoreFrontIndex < TrendyolReadStorefronts.ReturnCodes.Length) is not { } state) return null;
+        if (ResumableCursor.Read<ReturnSyncState>(cursor.OpaqueCursor,
+            state => state is { Version: ReturnSyncStateVersion, StoreFrontIndex: >= 0, Page: >= 0 }
+            && state.StoreFrontIndex < TrendyolReadStorefronts.ReturnCodes.Length) is not { } state) return null;
         return state.PageCursor is { } pageCursor && (string.IsNullOrWhiteSpace(pageCursor) || pageCursor.Length > MaximumReturnPageCursorLength)
             ? state with { PageCursor = null }
             : state;

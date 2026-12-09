@@ -73,8 +73,11 @@ internal sealed class ActionJobService(
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ShipmentAction, cancellationToken);
         if (job is null) throw ShipmentActionPayloadInvalid();
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
-        if (package is null) throw new JobProcessingException(JobExecutionResult.Blocked("SHIPMENT_PACKAGE_NOT_FOUND", "Paket panelde artık yok (mağaza verisi sıfırlanmış olabilir); pazaryerine bir şey gönderilmedi. Siparişi yenileyip işlemi yeniden başlatın."));
-        if (!await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Shipment, cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
+        if (package is null) throw new JobProcessingException(JobExecutionResult.Blocked("SHIPMENT_PACKAGE_NOT_FOUND",
+            "Paket panelde artık yok (mağaza verisi sıfırlanmış olabilir); pazaryerine bir şey gönderilmedi. Siparişi yenileyip işlemi yeniden başlatın."));
+        if (!await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Shipment,
+            cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED",
+            "Kargo dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
         var effect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ShipmentAction, job.EffectIdempotencyKey, cancellationToken);
         switch (ExternalEffectGuard.Gate(effect))
         {
@@ -97,7 +100,8 @@ internal sealed class ActionJobService(
         if (!send.Accepted)
         {
             TrackResultFailure(send.Error);
-            if (send.Outcome == ExternalEffectSendOutcome.Uncertain) throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId));
+            if (send.Outcome == ExternalEffectSendOutcome.Uncertain) throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId));
             await effectGuard.ReleaseAsync(effect, cancellationToken); throw JobProcessingException.FromAdapter(send.Error);
         }
         // KUYRUK-2 step 4: a record an effect check removed meanwhile is put back as applied instead of failing the save.
@@ -105,12 +109,20 @@ internal sealed class ActionJobService(
         if (string.Equals(payload.Action, "UNPACK", StringComparison.OrdinalIgnoreCase))
             await MarkHepsiburadaPackageUnpackedAsync(tenantId, connectionId, package.Id, effect.CompletedAt!.Value, cancellationToken);
         await RecordN11ShipmentWriteEvidenceAsync(tenantId, connectionId, payload.Action, cancellationToken);
-        var readbackOrder = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => new { x.OrderNumber, Hint = new OrderLookupHint(x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode) }).SingleAsync(cancellationToken);
+        var readbackOrder = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId)
+            .Select(x => new { x.OrderNumber, Hint = new OrderLookupHint(x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode) })
+            .SingleAsync(cancellationToken);
         TrackRequest();
         var readback = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:readback"), readbackOrder.OrderNumber, readbackOrder.Hint, cancellationToken);
         if (readback.IsSuccess) TrackReceived();
         if (readback.IsSuccess) await UpsertOrder(tenantId, connectionId, readback.Value!, cancellationToken);
-        else { await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{payload.Action}", "SHIPMENT_ACTION_READBACK_PENDING", "Paket aksiyonu kabul edildi ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken); await db.SaveChangesAsync(cancellationToken); }
+        else
+        {
+            await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{payload.Action}",
+            "SHIPMENT_ACTION_READBACK_PENDING",
+            "Paket aksiyonu kabul edildi ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         return true;
     }
 
@@ -167,7 +179,18 @@ internal sealed class ActionJobService(
         package.RawStatus = ShipmentPackageSupersession.LocallyUnpackedRawStatus;
         package.UpdatedAt = now;
         package.BumpVersion();
-        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = package.OrderId, PackageId = package.Id, CanonicalStatus = "CANCELLED", RawStatus = ShipmentPackageSupersession.LocallyUnpackedRawStatus, SourceEventId = $"panel-unpack:{package.Id:N}:{now.ToUnixTimeMilliseconds()}", OccurredAt = now, RecordedAt = now });
+        db.OrderStatusHistory.Add(new OrderStatusHistory
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            OrderId = package.OrderId,
+            PackageId = package.Id,
+            CanonicalStatus = "CANCELLED",
+            RawStatus = ShipmentPackageSupersession.LocallyUnpackedRawStatus,
+            SourceEventId = $"panel-unpack:{package.Id:N}:{now.ToUnixTimeMilliseconds()}",
+            OccurredAt = now,
+            RecordedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -222,18 +245,59 @@ internal sealed class ActionJobService(
         if (decision.Status == "MANUAL_REVIEW") throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode ?? "RETURN_ACTION_REVIEW_REQUIRED", "İade kararı manuel inceleme bekliyor.", decision.ExternalOperationId));
         var claim = await db.ReturnClaims.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == decision.ClaimId && x.ConnectionId == connectionId, cancellationToken);
         if (claim is null) throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_CLAIM_NOT_FOUND", "İade talebi panelde artık yok (müşteri iptal etmiş olabilir); pazaryerine bir şey gönderilmedi."));
-        if (!await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Return, cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
+        if (!await ExternalWriteAllowedAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Return,
+            cancellationToken)) throw new JobProcessingException(JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED",
+            "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi."));
         var returnLines = db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claim.Id);
         if (selectedReturnLineIds is not null) returnLines = returnLines.Where(x => selectedReturnLineIds.Contains(x.Id));
         var lineIds = await returnLines.OrderBy(x => x.Id).Select(x => x.ExternalLineId).ToListAsync(cancellationToken);
-        if (lineIds.Count == 0) { decision.Status = "FAILED"; decision.ErrorCode = "RETURN_LINES_REQUIRED"; decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_LINES_REQUIRED", "İade kararında seçili ürün satırı kalmadı; pazaryerine bir şey gönderilmedi. Satırları seçip kararı yeniden verin.")); }
-        var evidenceRows = await (from evidence in db.ReturnEvidence.AsNoTracking() where evidence.TenantId == tenantId && evidence.DecisionId == decisionId join asset in db.FileAssets.AsNoTracking() on new { evidence.TenantId, Id = evidence.FileAssetId } equals new { asset.TenantId, asset.Id } select asset).ToListAsync(cancellationToken);
+        if (lineIds.Count == 0)
+        {
+            decision.Status = "FAILED"; decision.ErrorCode = "RETURN_LINES_REQUIRED";
+            decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
+            throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_LINES_REQUIRED",
+                "İade kararında seçili ürün satırı kalmadı; pazaryerine bir şey gönderilmedi. Satırları seçip kararı yeniden verin."));
+        }
+        var evidenceRows = await (from evidence in db.ReturnEvidence.AsNoTracking()
+                                  where evidence.TenantId == tenantId
+            && evidence.DecisionId == decisionId
+                                  join asset in db.FileAssets.AsNoTracking() on new
+                                  {
+                                      evidence.TenantId,
+                                      Id = evidence.FileAssetId
+                                  } equals new { asset.TenantId, asset.Id }
+                                  select asset)
+            .ToListAsync(cancellationToken);
         var evidenceFiles = new List<ReturnEvidenceFile>(); long totalBytes = 0;
         foreach (var asset in evidenceRows)
         {
-            if (asset.SizeBytes <= 0 || asset.SizeBytes > 10 * 1024 * 1024 || totalBytes + asset.SizeBytes > 25 * 1024 * 1024) { decision.Status = "FAILED"; decision.ErrorCode = "RETURN_EVIDENCE_LIMIT_EXCEEDED"; decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_EVIDENCE_LIMIT_EXCEEDED", "İade kanıt dosyaları boyut sınırını aşıyor (dosya başına 10 MB, toplam 25 MB); pazaryerine bir şey gönderilmedi.")); }
-            await using var source = await files.OpenReadAsync(tenantId, asset.RelativePath, cancellationToken); await using var buffer = new MemoryStream(); await source.CopyToAsync(buffer, cancellationToken); if (buffer.Length != asset.SizeBytes) { decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "RETURN_EVIDENCE_SIZE_MISMATCH"; decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode, "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi.")); }
-            var bytes = buffer.ToArray(); var checksum = Convert.ToHexString(SHA256.HashData(bytes)); if (!string.Equals(checksum, asset.Sha256, StringComparison.OrdinalIgnoreCase)) { decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "RETURN_EVIDENCE_CHECKSUM_MISMATCH"; decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode, "İade kanıt dosyasının checksum doğrulaması başarısız oldu.")); }
+            if (asset.SizeBytes <= 0 || asset.SizeBytes > 10 * 1024 * 1024
+                || totalBytes + asset.SizeBytes > 25 * 1024 * 1024)
+            {
+                decision.Status = "FAILED";
+                decision.ErrorCode = "RETURN_EVIDENCE_LIMIT_EXCEEDED"; decision.CompletedAt = timeProvider.GetUtcNow();
+                await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_EVIDENCE_LIMIT_EXCEEDED",
+                    "İade kanıt dosyaları boyut sınırını aşıyor (dosya başına 10 MB, toplam 25 MB); pazaryerine bir şey gönderilmedi."));
+            }
+            await using var source = await files.OpenReadAsync(tenantId, asset.RelativePath, cancellationToken);
+            await using var buffer = new MemoryStream(); await source.CopyToAsync(buffer, cancellationToken);
+            if (buffer.Length != asset.SizeBytes)
+            {
+                decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "RETURN_EVIDENCE_SIZE_MISMATCH";
+                decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
+                    "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi."));
+            }
+            var bytes = buffer.ToArray(); var checksum = Convert.ToHexString(SHA256.HashData(bytes));
+            if (!string.Equals(checksum, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                decision.Status = "MANUAL_REVIEW";
+                decision.ErrorCode = "RETURN_EVIDENCE_CHECKSUM_MISMATCH"; decision.CompletedAt = timeProvider.GetUtcNow();
+                await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
+                    "İade kanıt dosyasının checksum doğrulaması başarısız oldu."));
+            }
             evidenceFiles.Add(new(asset.OriginalNameSafe ?? $"evidence-{asset.Id:N}", asset.MimeType, bytes)); totalBytes += bytes.LongLength;
         }
         var existingEffect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ReturnAction, decision.IdempotencyKey, cancellationToken);
@@ -246,7 +310,13 @@ internal sealed class ActionJobService(
             throw new JobProcessingException(JobExecutionResult.Blocked(ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedCode, ReturnCustomerRequestPolicy.TrendyolExchangeApproveBlockedMessage));
         }
         var gate = ExternalEffectGuard.Gate(existingEffect);
-        if (gate == ExternalEffectGate.Open) { decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "EXTERNAL_EFFECT_AMBIGUOUS"; decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode, "Önceki iade aksiyonunun sonucu kesinleştirilemedi; tekrar gönderim engellendi.")); }
+        if (gate == ExternalEffectGate.Open)
+        {
+            decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "EXTERNAL_EFFECT_AMBIGUOUS";
+            decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
+            throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
+                "Önceki iade aksiyonunun sonucu kesinleştirilemedi; tekrar gönderim engellendi."));
+        }
         // Q-2: a record closed as unresolved does not make the decision submitted. The claim is read once, and
         // that read settles the decision only when it shows the action's outcome; otherwise the job stays in
         // manual review and nothing is sent again.
@@ -266,7 +336,13 @@ internal sealed class ActionJobService(
             var readback = await returns.GetAsync(Context(tenantId, connectionId, correlationId, $"{decision.IdempotencyKey}:readback"), claim.ExternalClaimId, cancellationToken);
             if (readback.IsSuccess) TrackReceived();
             if (readback.IsSuccess) await UpsertReturn(tenantId, connectionId, readback.Value!, cancellationToken);
-            else { await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}", "RETURN_ACTION_READBACK_PENDING", "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken); await db.SaveChangesAsync(cancellationToken); }
+            else
+            {
+                await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
+                "RETURN_ACTION_READBACK_PENDING",
+                "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+            }
             return true;
         }
         // The claim and action are recorded as the instant return decision does, so the sweep can verify an unclear outcome.
@@ -286,7 +362,13 @@ internal sealed class ActionJobService(
             var readback = await returns.GetAsync(Context(tenantId, connectionId, correlationId, $"{decision.IdempotencyKey}:readback"), claim.ExternalClaimId, cancellationToken);
             if (readback.IsSuccess) TrackReceived();
             if (readback.IsSuccess) await UpsertReturn(tenantId, connectionId, readback.Value!, cancellationToken);
-            else { await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}", "RETURN_ACTION_READBACK_PENDING", "İade aksiyonu kabul edildi ancak anlık read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken); await db.SaveChangesAsync(cancellationToken); }
+            else
+            {
+                await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
+                "RETURN_ACTION_READBACK_PENDING",
+                "İade aksiyonu kabul edildi ancak anlık read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+            }
             return true;
         }
         var error = send.Error; decision.ErrorCode = error.Code; decision.ExternalOperationId ??= error.RemoteRequestId;

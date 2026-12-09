@@ -60,7 +60,8 @@ internal static class NewOrderNotice
         return written;
     }
 
-    internal static async Task UpsertAsync(AppDbContext db, Guid tenantId, string key, string severity, string title, string message, string href, string actionLabel, string platformCode, string? storeName, string? payload, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task UpsertAsync(AppDbContext db, Guid tenantId, string key, string severity, string title, string message, string href,
+        string actionLabel, string platformCode, string? storeName, string? payload, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var transaction = db.Database.CurrentTransaction;
         if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, cancellationToken);

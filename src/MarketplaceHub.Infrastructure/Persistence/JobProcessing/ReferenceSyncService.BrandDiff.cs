@@ -62,7 +62,8 @@ internal sealed partial class ReferenceSyncService
         public int Count => Ids.Length;
     }
 
-    internal readonly record struct BrandRow(string ExternalId, string Name, string NormalizedName, string Path, int Depth, bool IsLeaf, bool IsActive, bool? IsRequired, bool? AllowsCustomValue, bool? AllowsMultipleValues, string PayloadHash, int SortOrder);
+    internal readonly record struct BrandRow(string ExternalId, string Name, string NormalizedName, string Path, int Depth, bool IsLeaf,
+        bool IsActive, bool? IsRequired, bool? AllowsCustomValue, bool? AllowsMultipleValues, string PayloadHash, int SortOrder);
 
     internal static BrandRow ToBrandRow(RemoteReferenceItem item, int position) =>
         new(item.ExternalId, item.Name, item.Name.Trim().ToUpperInvariant(), item.Path, item.Depth, item.IsLeaf, item.IsActive, item.IsRequired, item.AllowsCustomValue, item.AllowsMultipleValues, Hash(item.RawJson), position);
@@ -184,7 +185,9 @@ internal sealed partial class ReferenceSyncService
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
         await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
-        var sourceVersion = await db.PlatformCapabilities.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead).Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
+        var sourceVersion = await db.PlatformCapabilities.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead)
+            .Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
             ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction: participate in it then.
@@ -210,7 +213,8 @@ internal sealed partial class ReferenceSyncService
             await InsertBrandRowsAsync(tenantId, connectionId, snapshot.Id, diff.Added, cancellationToken);
             var stored = await db.ReferenceItems.CountAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "BRANDS", cancellationToken);
             if (stored != diff.ReadCount)
-                throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_DIFF_MISMATCH", $"Marka listesi farkı uygulandıktan sonra {stored} kayıt kaldı, okunan {diff.ReadCount}; değişiklik geri alındı, paneldeki liste korunuyor."));
+                throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_DIFF_MISMATCH",
+                    $"Marka listesi farkı uygulandıktan sonra {stored} kayıt kaldı, okunan {diff.ReadCount}; değişiklik geri alındı, paneldeki liste korunuyor."));
             var contentHash = await HashReferenceItemsAsync(tenantId, snapshot.Id, cancellationToken);
             // The content hash is unique per connection list: an older snapshot of the same content gives its hash up.
             var clashes = await db.ReferenceSnapshots

@@ -170,7 +170,8 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                     state.PriceSourceStamp = desired.PriceStamp.Length > 300 ? desired.PriceStamp[..300] : desired.PriceStamp;
                     var stockMarkCurrent = row.Inventory is not null && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion;
                     var priceMarkCurrent = row.Offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platformCode, row.Offer);
-                    diffs.AddRange(OfferWriteShadow.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode, row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt, now));
+                    diffs.AddRange(OfferWriteShadow.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode,
+                        row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt, now));
                     if (sending.TryGetValue(row.Offer.Id, out var flight))
                     {
                         OfferWriteShadow.SeedInFlight(state, flight.JobId, flight.Line, flight.SubmittedAt);

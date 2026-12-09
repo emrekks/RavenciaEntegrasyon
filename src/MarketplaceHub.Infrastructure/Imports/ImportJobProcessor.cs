@@ -370,9 +370,13 @@ public sealed class ImportJobProcessor(
             var externalIds = rows.Select(row => row.ExternalRecordId).OfType<string>().Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
             foreach (var chunk in externalIds.Chunk(LookupChunk))
             {
-                foreach (var link in await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection && chunk.Contains(x.ExternalId)).Select(x => new { x.ExternalId, x.VariantId }).ToListAsync(cancellationToken))
+                foreach (var link in await db.MarketplaceVariantLinks.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connection && chunk.Contains(x.ExternalId))
+                    .Select(x => new { x.ExternalId, x.VariantId }).ToListAsync(cancellationToken))
                     linkedVariants.TryAdd(link.ExternalId, link.VariantId);
-                foreach (var alias in await db.ExternalIdentifierAliases.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection && x.EntityType == "VARIANT" && chunk.Contains(x.ExternalId)).Select(x => new { x.ExternalId, x.LocalId }).ToListAsync(cancellationToken))
+                foreach (var alias in await db.ExternalIdentifierAliases.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connection && x.EntityType == "VARIANT" && chunk.Contains(x.ExternalId))
+                    .Select(x => new { x.ExternalId, x.LocalId }).ToListAsync(cancellationToken))
                     aliasedVariants.TryAdd(alias.ExternalId, alias.LocalId);
             }
         }
@@ -418,7 +422,9 @@ public sealed class ImportJobProcessor(
         foreach (var chunk in lookup.Chunk(LookupChunk))
         {
             var rows = barcode
-                ? await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.BarcodeNormalized != null && chunk.Contains(x.BarcodeNormalized)).Select(x => new { x.Id, x.ProductId, Code = x.BarcodeNormalized! }).ToListAsync(cancellationToken)
+                ? await db.ProductVariants.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.BarcodeNormalized != null && chunk.Contains(x.BarcodeNormalized))
+                    .Select(x => new { x.Id, x.ProductId, Code = x.BarcodeNormalized! }).ToListAsync(cancellationToken)
                 : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && chunk.Contains(x.SkuNormalized)).Select(x => new { x.Id, x.ProductId, Code = x.SkuNormalized }).ToListAsync(cancellationToken);
             foreach (var row in rows)
             {
@@ -541,7 +547,15 @@ public sealed class ImportJobProcessor(
             var valueKey = CatalogKeyNormalizer.Key(valueLabel);
             if (!valuesByOption.TryGetValue((option.Id, valueKey), out var value))
             {
-                value = new ProductOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, OptionId = option.Id, Label = valueLabel[..Math.Min(valueLabel.Length, 160)], NormalizedKey = valueKey, SortOrder = valuesByOption.Keys.Count(key => key.Item1 == option.Id) };
+                value = new ProductOptionValue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    OptionId = option.Id,
+                    Label = valueLabel[..Math.Min(valueLabel.Length, 160)],
+                    NormalizedKey = valueKey,
+                    SortOrder = valuesByOption.Keys.Count(key => key.Item1 == option.Id)
+                };
                 db.ProductOptionValues.Add(value);
                 valuesByOption[(option.Id, valueKey)] = value;
             }
@@ -576,15 +590,31 @@ public sealed class ImportJobProcessor(
             Version = 1
         };
         db.ChannelOffers.Add(offer);
-        db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = 1, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = "IMPORT", ActorSource = "SYSTEM:IMPORT", EffectiveAt = now });
+        db.ChannelPriceHistory.Add(new ChannelPriceHistory
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            OfferId = offer.Id,
+            PriceVersion = 1,
+            ListPrice = offer.ListPrice,
+            SalePrice = offer.SalePrice,
+            Currency = offer.Currency,
+            Reason = "IMPORT",
+            ActorSource = "SYSTEM:IMPORT",
+            EffectiveAt = now
+        });
     }
 
     private async Task AddExternalLinksAsync(ImportSession session, ImportStagingRecord staging, Guid productId, Guid variantId, CancellationToken cancellationToken)
     {
         if (session.ConnectionId is not Guid connectionId || staging.ExternalRecordId is not { Length: > 0 } externalId) return;
-        if (!db.MarketplaceVariantLinks.Local.Any(x => x.ConnectionId == connectionId && x.ExternalId == externalId) && !await db.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == session.TenantId && x.ConnectionId == connectionId && x.ExternalId == externalId, cancellationToken))
+        if (!db.MarketplaceVariantLinks.Local.Any(x => x.ConnectionId == connectionId && x.ExternalId == externalId)
+            && !await db.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == session.TenantId && x.ConnectionId == connectionId
+                && x.ExternalId == externalId, cancellationToken))
             db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = session.TenantId, ConnectionId = connectionId, VariantId = variantId, ExternalId = externalId });
-        if (!db.MarketplaceProductLinks.Local.Any(x => x.ConnectionId == connectionId && x.ProductId == productId) && !await db.MarketplaceProductLinks.AnyAsync(x => x.TenantId == session.TenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken))
+        if (!db.MarketplaceProductLinks.Local.Any(x => x.ConnectionId == connectionId && x.ProductId == productId)
+            && !await db.MarketplaceProductLinks.AnyAsync(x => x.TenantId == session.TenantId && x.ConnectionId == connectionId
+                && x.ProductId == productId, cancellationToken))
             db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = session.TenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalId });
     }
 

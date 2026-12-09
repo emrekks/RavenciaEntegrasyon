@@ -14,12 +14,20 @@ public sealed partial class HepsiburadaHttpClient : IHepsiburadaFinancePort
     public async Task<AdapterResult<RemoteFinanceRecordPage>> GetFinanceRecordsAsync(AdapterContext context, string status, bool byDueDate, DateTimeOffset start, DateTimeOffset end, int offset, CancellationToken cancellationToken)
     {
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (account?.FinanceBaseAddress is null) return AdapterResult<RemoteFinanceRecordPage>.Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_FINANCE_CREDENTIALS", "Hepsiburada muhasebe bağlantısı veya servis anahtarı eksik.", 401, null, null));
+        if (account?.FinanceBaseAddress is null) return AdapterResult<RemoteFinanceRecordPage>
+            .Failure(new(AdapterErrorClass.Authentication, "HEPSIBURADA_FINANCE_CREDENTIALS",
+                "Hepsiburada muhasebe bağlantısı veya servis anahtarı eksik.", 401, null, null));
         var response = await SendAsync(account, account.FinanceBaseAddress, HttpMethod.Get, HepsiburadaFinanceRequestContract.Path(account.Connection.ExternalStoreId, status, byDueDate, start, end, offset), null, cancellationToken);
         if (!response.IsSuccess) return AdapterResult<RemoteFinanceRecordPage>.Failure(response.Error!, response.RateLimit);
         using var document = response.Value!;
         try { return AdapterResult<RemoteFinanceRecordPage>.Success(HepsiburadaFinanceMapper.Page(document.RootElement), response.RateLimit); }
-        catch (JsonException) { return AdapterResult<RemoteFinanceRecordPage>.Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_FINANCE_CONTRACT", "Hepsiburada muhasebe yanıtının biçimi tanınmadı.", null, null, null), response.RateLimit); }
+        catch (JsonException)
+        {
+            return AdapterResult<RemoteFinanceRecordPage>
+            .Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_FINANCE_CONTRACT", "Hepsiburada muhasebe yanıtının biçimi tanınmadı.",
+                null, null, null),
+                response.RateLimit);
+        }
     }
 }
 

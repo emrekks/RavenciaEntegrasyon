@@ -87,12 +87,18 @@ public sealed partial class PttAvmHttpClient : IProductFamilyStatusPort
     {
         var variantList = await VariantListAsync(account, refresh: true, cancellationToken);
         if (!variantList.IsSuccess && variantList.Error!.Code == VariantListIncompleteCode)
-            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantUnreadableCode, $"PttAVM'de '{barcode}' ürününün varyantlarının tamamı okunamadı ({variantList.Error.SafeMessage}); silinecek varyant olup olmadığı bilinmediği için {notSent}.", HttpStatusCode.Conflict);
+            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.BusinessConflict,
+                PttAvmProductPayloadRules.RemoteVariantUnreadableCode,
+                $"PttAVM'de '{barcode}' ürününün varyantlarının tamamı okunamadı ({variantList.Error.SafeMessage}); silinecek varyant olup olmadığı bilinmediği için {notSent}.",
+                HttpStatusCode.Conflict);
         if (!variantList.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(variantList.Error!, variantList.RateLimit);
         var current = await ReadProductPageAsync(account, null, barcode, cancellationToken);
         if (!current.IsSuccess) return current;
         if (PttAvmProductPayloadRules.VariantReadIncomplete(barcode, current.Value!.Issues))
-            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantUnreadableCode, $"PttAVM'de '{barcode}' ürününün varyantlarının tamamı okunamadı; silinecek varyant olup olmadığı bilinmediği için {notSent}.", HttpStatusCode.Conflict);
+            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.BusinessConflict,
+                PttAvmProductPayloadRules.RemoteVariantUnreadableCode,
+                $"PttAVM'de '{barcode}' ürününün varyantlarının tamamı okunamadı; silinecek varyant olup olmadığı bilinmediği için {notSent}.",
+                HttpStatusCode.Conflict);
         return current;
     }
 
@@ -237,7 +243,9 @@ public static class PttAvmProductPayloadRules
 
     // Variants is null for a product without variants. A model family's variants each carry their barcode, their
     // colour and size (PTT AVM's attributes "Renk" and "Beden") and their stock; the price is the product's.
-    public sealed record ProductDraft(string Barcode, string Name, string LongDescription, string CategoryId, string ProductCode, decimal PriceWithVat, decimal VatRate, int Quantity, decimal Desi, IReadOnlyList<string> Images, IReadOnlyList<VariantDraft>? Variants = null, string? Brand = null);
+    public sealed record ProductDraft(string Barcode, string Name, string LongDescription, string CategoryId, string ProductCode,
+        decimal PriceWithVat, decimal VatRate, int Quantity, decimal Desi, IReadOnlyList<string> Images,
+        IReadOnlyList<VariantDraft>? Variants = null, string? Brand = null);
 
     // PriceDifference: VAT-inclusive, added to the product price (VariantV3.Price); 0 is left out of the request.
     public sealed record VariantDraft(string Barcode, string Color, string Size, int Quantity, decimal PriceDifference = 0m);
@@ -348,7 +356,9 @@ public static class PttAvmProductPayloadRules
                 Number("priceWithVat") ?? 0, Number("vatRate") ?? -1, (int)(Number("quantity") ?? -1), Number("desi") ?? 0, images, variants, string.IsNullOrEmpty(Text("brand")) ? null : Text("brand"));
             error = draft switch
             {
-                _ when hasVariants && variants is null => $"Varyantların her biri barkod, renk, beden ve 0-9999 arası stok taşımalı; barkodlar ve renk/beden çiftleri tekrarlanmamalı, en fazla {PttAvmPriceInventoryRules.MaxVariantsPerProduct} varyant olmalıdır.",
+                _ when hasVariants
+                    && variants is null =>
+                        $"Varyantların her biri barkod, renk, beden ve 0-9999 arası stok taşımalı; barkodlar ve renk/beden çiftleri tekrarlanmamalı, en fazla {PttAvmPriceInventoryRules.MaxVariantsPerProduct} varyant olmalıdır.",
                 _ when variants is not null && variants.Any(x => string.Equals(x.Barcode, draft.Barcode, StringComparison.OrdinalIgnoreCase)) => "Varyant barkodu ürün barkoduyla aynı olamaz.",
                 { Barcode.Length: 0 or > PttAvmPriceInventoryRules.MaxBarcodeLength } => "Barkod boş veya çok uzun.",
                 { Name.Length: 0 or > MaxNameLength } => $"Ürün adı 1-{MaxNameLength} karakter olmalıdır.",
@@ -358,7 +368,9 @@ public static class PttAvmProductPayloadRules
                 { Desi: <= 0 or > 300 } => "Desi 0'dan büyük ve en fazla 300 olmalıdır.",
                 { Images.Count: 0 } => "En az bir görsel gerekir.",
                 _ when PttAvmPriceInventoryRules.VatRate(draft.VatRate) is null => "KDV oranı 0, 1, 10 veya 20 olmalıdır.",
-                _ when draft.Images.Count > ImageLimit(draft.Variants) || draft.Images.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) => $"Görseller en çok {ImageLimit(draft.Variants)} adet (renk başına {MaxImagesPerColour}) https adresi olmalıdır.",
+                _ when draft.Images.Count > ImageLimit(draft.Variants)
+                    || draft.Images.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) =>
+                        $"Görseller en çok {ImageLimit(draft.Variants)} adet (renk başına {MaxImagesPerColour}) https adresi olmalıdır.",
                 _ when !long.TryParse(draft.CategoryId, NumberStyles.None, CultureInfo.InvariantCulture, out _) => "Kategori kimliği sayı olmalıdır.",
                 _ => null
             };
@@ -491,7 +503,12 @@ public static class PttAvmProductPayloadRules
         var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var variant in remote)
         {
-            if (variant is not { Barcode: { Length: > 0 and <= PttAvmPriceInventoryRules.MaxBarcodeLength } barcode, Color: { Length: > 0 and <= MaxVariantValueLength } color, Size: { Length: > 0 and <= MaxVariantValueLength } size, Quantity: { } quantity }
+            if (variant is not
+                {
+                    Barcode: { Length: > 0 and <= PttAvmPriceInventoryRules.MaxBarcodeLength } barcode,
+                    Color: { Length: > 0 and <= MaxVariantValueLength } color, Size: { Length: > 0 and <= MaxVariantValueLength } size,
+                    Quantity: { } quantity
+                }
                 || quantity != decimal.Truncate(quantity) || quantity is < 0 or > PttAvmPriceInventoryRules.MaxQuantity
                 || !held.Add(barcode))
             {
@@ -529,7 +546,8 @@ public static class PttAvmProductPayloadRules
         // A panel variant with another barcode under a colour and size PTT AVM already holds would make two of one variant.
         var duplicate = merged.GroupBy(x => VariantLabel(x.Color, x.Size), StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
         if (duplicate is not null)
-            return ("PTTAVM_VARIANT_OPTION_CONFLICT", $"PttAVM'de '{duplicate.First().Color} / {duplicate.First().Size}' varyantı başka bir barkodla var ({string.Join(", ", duplicate.Select(x => x.Barcode))}); aynı renk ve beden iki kez gönderilemez. İstek gönderilmedi.");
+            return ("PTTAVM_VARIANT_OPTION_CONFLICT",
+                $"PttAVM'de '{duplicate.First().Color} / {duplicate.First().Size}' varyantı başka bir barkodla var ({string.Join(", ", duplicate.Select(x => x.Barcode))}); aynı renk ve beden iki kez gönderilemez. İstek gönderilmedi.");
         var total = merged.Sum(x => x.Quantity);
         if (total > PttAvmPriceInventoryRules.MaxQuantity)
             return ("PTTAVM_STOCK_TOTAL_TOO_HIGH", $"PttAVM bir ürünün stoğunu en fazla {PttAvmPriceInventoryRules.MaxQuantity} tutar; PttAVM'deki varyantlarla birlikte toplam {total} adet oluyor. İstek gönderilmedi.");

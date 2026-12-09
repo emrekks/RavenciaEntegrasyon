@@ -49,7 +49,9 @@ public static class ProductModelValues
     public const string Desi = "desi";
     public const string SizeChart = "beden tablosu";
 
-    public sealed record Card(Guid Id, DateTimeOffset CreatedAt, string? Color, string Title, string Description, Guid? BrandId, Guid? CategoryId, decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays, string? TitleOverride = null, string? DescriptionOverride = null);
+    public sealed record Card(Guid Id, DateTimeOffset CreatedAt, string? Color, string Title, string Description, Guid? BrandId, Guid? CategoryId,
+        decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays, string? TitleOverride = null,
+        string? DescriptionOverride = null);
 
     // The desi a model without one takes (KATALOG-14 phase D5b, owner 17 Nov 2026: "KDV ve desi de öyle olsun"): the first
     // known one (above 0) in the order given, the oldest card first and each card's variants in their order, so the first
@@ -205,7 +207,10 @@ public static class ProductModelValues
     {
         var cards = snapshot.CardsByModel[model.Id].ToList();
         if (cards.Count == 0) return null;
-        var fields = ProductFamilySharedFields.ModelValues([.. cards.Select(x => new ProductFamilySharedFields.CardFields(x.Id, x.Color, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays))], null);
+        var fields = ProductFamilySharedFields.ModelValues([.. cards.Select(x =>
+            new ProductFamilySharedFields.CardFields(x.Id, x.Color, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion,
+                x.WarrantyMonths, x.DeliveryDays))],
+            null);
         var titleCard = cards.FirstOrDefault(x => x.Title.Trim() == fields.Title);
         var cardsTitle = Short(fields.Title, 320);
         var cardsTitleColor = titleCard?.Color is { } color && ProductFamilyNewColorCard.HasColorWord(fields.Title, color) ? Short(color.Trim(), 120) : null;
@@ -461,7 +466,9 @@ public static class ProductModelValues
     // today: what the editor showed before phase C (ProductModelLinks.SavedFieldsAsync, else the cards' majority). The
     // record is used only where it is that value, so no model shows anything else; phase D drops the fallback once the
     // nightly scan reports no model whose cards or record disagree.
-    public static async Task<ProductFamilySharedFields.ModelFields?> RecordFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, IReadOnlyList<ProductFamilySharedFields.CardFields> cardFields, string? openedColor, ProductFamilySharedFields.ModelFields today, CancellationToken cancellationToken)
+    public static async Task<ProductFamilySharedFields.ModelFields?> RecordFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId,
+        IReadOnlyCollection<CatalogCard> cards, IReadOnlyList<ProductFamilySharedFields.CardFields> cardFields, string? openedColor,
+        ProductFamilySharedFields.ModelFields today, CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
         var asCards = cardFields.Select(x => new Card(x.ProductId, default, x.Color, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays)).ToList();

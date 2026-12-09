@@ -56,7 +56,10 @@ public static class MarketplaceComparisonRetention
 
     // The plan of every connection's finished runs, grouped by connection and purpose (null: the owner's own); the owner's
     // runs go by settings, the nightly ones by nightly.
-    public static (IReadOnlyList<Guid> Remove, IReadOnlyList<Guid> PurgeRows) PlanAll(IEnumerable<(Guid Id, Guid TenantId, Guid ConnectionId, string? Purpose, DateTimeOffset CreatedAt, bool RowsPurged)> finished, Settings settings, Settings nightly, DateTimeOffset now)
+    public static (IReadOnlyList<Guid> Remove,
+        IReadOnlyList<Guid> PurgeRows) PlanAll(IEnumerable<(Guid Id, Guid TenantId, Guid ConnectionId, string? Purpose, DateTimeOffset CreatedAt,
+            bool RowsPurged)> finished,
+        Settings settings, Settings nightly, DateTimeOffset now)
     {
         var remove = new List<Guid>();
         var purge = new List<Guid>();

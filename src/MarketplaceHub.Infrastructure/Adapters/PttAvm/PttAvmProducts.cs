@@ -38,7 +38,8 @@ public sealed partial class PttAvmHttpClient : IProductPort
         var result = await SendSoapAsync(account, StockList, StockListParameters(account.Connection.ExternalStoreId, pageIndex, barcode), cancellationToken);
         if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
         if (!IsNil(result.Value!) && result.Value!.Elements().Any(x => x.Name.LocalName != "StokKontrolDetay"))
-            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "PTTAVM_PRODUCT_CONTRACT_INVALID", $"PttAVM ürün listesi beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "PTTAVM_PRODUCT_CONTRACT_INVALID",
+                $"PttAVM ürün listesi beklenen yapıda değil (yanıt öğeleri: {ElementShape(result.Value)}).", HttpStatusCode.BadGateway);
         // The variants of model products come from GetProductsWithVariants: read on the first page of a scan, reused by
         // its later pages. A failure there leaves the products without their variants and is reported, not fatal.
         var variantList = await VariantListAsync(account, refresh: pageIndex == 0 && barcode is null, cancellationToken);

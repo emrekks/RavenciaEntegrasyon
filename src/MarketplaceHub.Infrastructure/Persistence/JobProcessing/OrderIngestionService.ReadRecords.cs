@@ -57,7 +57,9 @@ internal sealed partial class OrderIngestionService
                          .Select(x => new { x.Id, x.ExternalPackageId, x.Status, x.RawStatus, x.CargoTrackingNumber, x.MarketplaceInvoiceStatus, x.MarketplaceInvoiceNumber }).ToListAsync(cancellationToken))
                 packages[row.Id] = (row.ExternalPackageId, $"{row.ExternalPackageId}|{row.Status}|{row.RawStatus}|{row.CargoTrackingNumber}|{row.MarketplaceInvoiceStatus}|{row.MarketplaceInvoiceNumber}", row.MarketplaceInvoiceStatus.ToString());
         foreach (var package in db.ShipmentPackages.Local.Where(x => x.TenantId == tenantId && x.OrderId == orderId))
-            packages[package.Id] = (package.ExternalPackageId, $"{package.ExternalPackageId}|{package.Status}|{package.RawStatus}|{package.CargoTrackingNumber}|{package.MarketplaceInvoiceStatus}|{package.MarketplaceInvoiceNumber}", package.MarketplaceInvoiceStatus.ToString());
+            packages[package.Id] = (package.ExternalPackageId,
+                $"{package.ExternalPackageId}|{package.Status}|{package.RawStatus}|{package.CargoTrackingNumber}|{package.MarketplaceInvoiceStatus}|{package.MarketplaceInvoiceNumber}",
+                package.MarketplaceInvoiceStatus.ToString());
         // The comparison holds the tracking number; the stored text shows only package numbers, at most three.
         var key = string.Join(";", packages.Values.Select(x => x.Key).Order(StringComparer.Ordinal));
         var numbers = packages.Values.Select(x => x.Number).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();

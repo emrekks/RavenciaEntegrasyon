@@ -221,7 +221,9 @@ internal sealed partial class ReturnReadService
                     // the claim is named, never dropped silently, so a late return is seen.
                     TrackSkipped();
                     await RecordIssue(tenantId, $"hepsiburada-return-outside-history:{connectionId}:{Short(claim.ExternalClaimId, 120)}", "HEPSIBURADA_RETURN_ORDER_OUTSIDE_HISTORY",
-                        Short($"Hepsiburada iade talebi {claim.ExternalClaimId} ({claim.ExternalOrderId} numaralı sipariş) panele alınmadı: sipariş panelde yok ve tarihi {(orderCreatedAt is null ? "bilinmiyor" : "son 30 günün dışında")}. Talebi Hepsiburada satıcı panelinden kontrol edin.", 1000)!, cancellationToken);
+                        Short($"Hepsiburada iade talebi {claim.ExternalClaimId} ({claim.ExternalOrderId} numaralı sipariş) panele alınmadı: sipariş panelde yok ve tarihi {(orderCreatedAt is null ? "bilinmiyor" : "son 30 günün dışında")}. Talebi Hepsiburada satıcı panelinden kontrol edin.",
+                            1000)!,
+                            cancellationToken);
                     continue;
                 }
                 await ResolveIssue(tenantId, $"hepsiburada-return:{connectionId}:{status}:{claim.ExternalClaimId}", cancellationToken);
@@ -517,7 +519,8 @@ internal sealed partial class ReturnReadService
     internal async Task<bool> ReconcileReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         if (!string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), "TRENDYOL", StringComparison.OrdinalIgnoreCase))
-            throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED", "İade kontrolü yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
+            throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED",
+                "İade kontrolü yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 3, 1, 90);
         var end = timeProvider.GetUtcNow();
         // A tier resumes where its last complete pass ended (ReconciliationTierPolicy.WindowStart); a job that names no

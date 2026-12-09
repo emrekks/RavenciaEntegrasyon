@@ -72,12 +72,19 @@ public sealed partial class HepsiburadaHttpClient
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", "Hepsiburada bağlantı bilgileri bulunamadı.", HttpStatusCode.Unauthorized);
         if (!IntegrationRuntimePolicy.AllowsManualRead(account.Connection)) return await Unsupported<IReadOnlyList<RemoteCargoCompany>>("Hepsiburada kargo firmaları yalnız etkin veya doğrulanmış bağlantıdan okunabilir.");
-        if (string.IsNullOrWhiteSpace(externalPackageId) || externalPackageId.Any(char.IsWhiteSpace)) return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.Validation, "HEPSIBURADA_PACKAGE_ID_INVALID", "Paket numarası geçersiz.", HttpStatusCode.BadRequest);
+        if (string.IsNullOrWhiteSpace(externalPackageId)
+            || externalPackageId.Any(char.IsWhiteSpace)) return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.Validation,
+            "HEPSIBURADA_PACKAGE_ID_INVALID", "Paket numarası geçersiz.", HttpStatusCode.BadRequest);
         var response = await SendAsync(account, account.OmsBaseAddress, HttpMethod.Get, ChangeableCargoCompanies(account.Connection.ExternalStoreId, externalPackageId), cancellationToken);
         using var responseDocument = response.Value;
         if (!response.IsSuccess) return AdapterResult<IReadOnlyList<RemoteCargoCompany>>.Failure(response.Error!, response.RateLimit);
         try { return AdapterResult<IReadOnlyList<RemoteCargoCompany>>.Success(HepsiburadaJsonMapper.ChangeableCargoCompanies(response.Value!.RootElement), response.RateLimit); }
-        catch (JsonException) { return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_CARGO_COMPANY_CONTRACT_INVALID", "Hepsiburada değiştirilebilir kargo firması yanıtı beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway); }
+        catch (JsonException)
+        {
+            return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.ContractViolation,
+            "HEPSIBURADA_CARGO_COMPANY_CONTRACT_INVALID", "Hepsiburada değiştirilebilir kargo firması yanıtı beklenen sözleşmeyle eşleşmiyor.",
+            HttpStatusCode.BadGateway);
+        }
     }
 
     public async Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken)
@@ -87,12 +94,19 @@ public sealed partial class HepsiburadaHttpClient
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", "Hepsiburada bağlantı bilgileri bulunamadı.", HttpStatusCode.Unauthorized);
         if (!IntegrationRuntimePolicy.AllowsManualRead(account.Connection)) return await Unsupported<IReadOnlyList<RemotePackageableLine>>("Hepsiburada paketlenebilir kalemleri yalnız etkin veya doğrulanmış bağlantıdan okunabilir.");
-        if (string.IsNullOrWhiteSpace(externalLineItemId) || externalLineItemId.Any(char.IsWhiteSpace)) return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.Validation, "HEPSIBURADA_LINE_ITEM_ID_INVALID", "Sipariş kalemi kimliği geçersiz.", HttpStatusCode.BadRequest);
+        if (string.IsNullOrWhiteSpace(externalLineItemId)
+            || externalLineItemId.Any(char.IsWhiteSpace)) return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.Validation,
+            "HEPSIBURADA_LINE_ITEM_ID_INVALID", "Sipariş kalemi kimliği geçersiz.", HttpStatusCode.BadRequest);
         var response = await SendAsync(account, account.OmsBaseAddress, HttpMethod.Get, PackageableLineItems(account.Connection.ExternalStoreId, externalLineItemId), cancellationToken);
         using var responseDocument = response.Value;
         if (!response.IsSuccess) return AdapterResult<IReadOnlyList<RemotePackageableLine>>.Failure(response.Error!, response.RateLimit);
         try { return AdapterResult<IReadOnlyList<RemotePackageableLine>>.Success(HepsiburadaJsonMapper.PackageableLineItems(response.Value!.RootElement), response.RateLimit); }
-        catch (JsonException) { return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PACKAGEABLE_LINES_CONTRACT_INVALID", "Hepsiburada paketlenebilir kalem yanıtı beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway); }
+        catch (JsonException)
+        {
+            return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.ContractViolation,
+            "HEPSIBURADA_PACKAGEABLE_LINES_CONTRACT_INVALID", "Hepsiburada paketlenebilir kalem yanıtı beklenen sözleşmeyle eşleşmiyor.",
+            HttpStatusCode.BadGateway);
+        }
     }
 
     public async Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken)
@@ -142,7 +156,9 @@ public sealed partial class HepsiburadaHttpClient
     internal async Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(HepsiburadaRequestContext account, string cargoTrackingNumber, string format, CancellationToken cancellationToken)
     {
         if (!IntegrationRuntimePolicy.AllowsManualRead(account.Connection)) return await Unsupported<CommonLabelDocument>("Hepsiburada etiketi yalnız etkin veya doğrulanmış bağlantıdan okunabilir.");
-        if (string.IsNullOrWhiteSpace(cargoTrackingNumber) || cargoTrackingNumber.Any(char.IsWhiteSpace)) return Failure<CommonLabelDocument>(AdapterErrorClass.Validation, "HEPSIBURADA_PACKAGE_ID_INVALID", "Paket numarası geçersiz.", HttpStatusCode.BadRequest);
+        if (string.IsNullOrWhiteSpace(cargoTrackingNumber)
+            || cargoTrackingNumber.Any(char.IsWhiteSpace)) return Failure<CommonLabelDocument>(AdapterErrorClass.Validation,
+            "HEPSIBURADA_PACKAGE_ID_INVALID", "Paket numarası geçersiz.", HttpStatusCode.BadRequest);
         var normalizedFormat = (format ?? string.Empty).Trim().ToUpperInvariant();
         if (normalizedFormat is not ("ZPL" or "BASE64ZPL" or "PDF" or "PNG" or "JPG"))
             return Failure<CommonLabelDocument>(AdapterErrorClass.Validation, "HEPSIBURADA_LABEL_FORMAT_UNSUPPORTED", "Etiket biçimi ZPL, BASE64ZPL, PDF, PNG veya JPG olmalıdır.", HttpStatusCode.BadRequest);
@@ -151,9 +167,12 @@ public sealed partial class HepsiburadaHttpClient
         // A PDF/PNG/JPG answer holds one file per parcel; only ZPL joins them into one print job.
         // Returning the first file alone would leave the other parcels without a label.
         if (normalizedFormat is "PDF" or "PNG" or "JPG" && LabelParcelCount(response.Value!) is > 1 and var parcels)
-            return Failure<CommonLabelDocument>(AdapterErrorClass.Validation, "HEPSIBURADA_LABEL_MULTI_PARCEL", $"Bu paketin {parcels} parça etiketi var; {normalizedFormat} biçimi tek dosya döner. Tüm parçaların etiketi için ZPL veya Base64 ZPL biçimini seçin.", HttpStatusCode.UnprocessableEntity);
+            return Failure<CommonLabelDocument>(AdapterErrorClass.Validation, "HEPSIBURADA_LABEL_MULTI_PARCEL",
+                $"Bu paketin {parcels} parça etiketi var; {normalizedFormat} biçimi tek dosya döner. Tüm parçaların etiketi için ZPL veya Base64 ZPL biçimini seçin.",
+                HttpStatusCode.UnprocessableEntity);
         var label = LabelContent(response.Value!, normalizedFormat);
-        if (label is null || label.Length is 0 or > 5 * 1024 * 1024) return Failure<CommonLabelDocument>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_LABEL_CONTRACT_INVALID", "Hepsiburada etiket içeriği boş, okunamadı veya 5 MiB sınırını aşıyor.", HttpStatusCode.BadGateway);
+        if (label is null || label.Length is 0 or > 5 * 1024 * 1024) return Failure<CommonLabelDocument>(AdapterErrorClass.ContractViolation,
+            "HEPSIBURADA_LABEL_CONTRACT_INVALID", "Hepsiburada etiket içeriği boş, okunamadı veya 5 MiB sınırını aşıyor.", HttpStatusCode.BadGateway);
         return AdapterResult<CommonLabelDocument>.Success(new(cargoTrackingNumber, normalizedFormat, label), response.RateLimit);
     }
 

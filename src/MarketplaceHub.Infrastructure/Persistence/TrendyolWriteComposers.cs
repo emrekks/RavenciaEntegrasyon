@@ -86,7 +86,10 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // (live 14.11.2026: MZ056 Kahverengi/Mürdüm, rejected, must go to unapproved-bulk-update, not content-bulk-update).
         var variantIds = draft.Variants.Select(variant => variant.VariantId).ToArray();
         var heldVariantIds = await HeldVariantIdsAsync(db, tenantId, connectionId, variantIds, cancellationToken);
-        var splitContents = productLink is null && await db.MarketplaceVariantLinks.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && !heldVariantIds.Contains(x.VariantId), cancellationToken);
+        var splitContents = productLink is null
+            && await db.MarketplaceVariantLinks.AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)
+                    && !heldVariantIds.Contains(x.VariantId), cancellationToken);
         if (SalesDataIssue(draft, sections) is { } salesDataIssue)
             return ServiceResult<ProductUpdateDraft>.Fail(salesDataIssue.Code, salesDataIssue.Message, salesDataIssue.Status, salesDataIssue.FieldErrors);
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
@@ -301,7 +304,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         var resend = options.ResendVariantIds?.Distinct().ToArray();
         heldPrices = options.PriceHeldVariantIds is { Count: > 0 } held ? held.ToHashSet() : [];
         observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
-        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, options.VariantId, options.ProductId, automatic, invalid, holdPrice, holdStock, resend, options.ResendRideAlong, options.ResendPrice, options.PttAvmPartialAllowed);
+        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken,
+            options.VariantId, options.ProductId, automatic, invalid, holdPrice, holdStock, resend, options.ResendRideAlong, options.ResendPrice,
+            options.PttAvmPartialAllowed);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
     }
@@ -369,7 +374,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         return [opened, .. siblings.Where(id => !drafts.Contains(id))];
     }
 
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic, List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong, bool resendPrice = false, IReadOnlyCollection<string>? pttAvmPartialAllowed = null)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId,
+        Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic,
+        List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong, bool resendPrice = false,
+        IReadOnlyCollection<string>? pttAvmPartialAllowed = null)
     {
         var force = resend is not null;
         var connection = new { PlatformCode = platformCode, ExternalStoreId = externalStoreId };
@@ -397,7 +405,12 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                                join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                                join listingState in db.MarketplaceListingStates.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { listingState.TenantId, listingState.ConnectionId, listingState.VariantId }
                                join profile in db.ChannelListingProfiles.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, ProductId = variant.ProductId } equals new { profile.TenantId, profile.ConnectionId, profile.ProductId }
-                               join listingVariant in db.ChannelListingVariants.AsNoTracking() on new { profile.TenantId, ProfileId = profile.Id, VariantId = variant.Id } equals new { listingVariant.TenantId, listingVariant.ProfileId, listingVariant.VariantId }
+                               join listingVariant in db.ChannelListingVariants.AsNoTracking() on new
+                               {
+                                   profile.TenantId,
+                                   ProfileId = profile.Id,
+                                   VariantId = variant.Id
+                               } equals new { listingVariant.TenantId, listingVariant.ProfileId, listingVariant.VariantId }
                                join remoteLink in db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId)
                                    on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { remoteLink.TenantId, remoteLink.ConnectionId, remoteLink.VariantId } into remoteLinks
                                from remoteLink in remoteLinks.DefaultIfEmpty()
@@ -547,7 +560,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
             // settled, so the price mark keeps saying the price did not go.
             if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
-            lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(), quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
+            lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
+                row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
+                quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
                 quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
         observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
@@ -633,7 +648,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                     .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
     }
 
-    private sealed record GenericPriceInventoryRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Barcode, string? MerchantSku, string? HepsiburadaSku, bool MarketplaceCodes, string? ExternalVariantId = null, bool? FulfilledByMarketplace = null);
+    private sealed record GenericPriceInventoryRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Barcode,
+        string? MerchantSku, string? HepsiburadaSku, bool MarketplaceCodes, string? ExternalVariantId = null, bool? FulfilledByMarketplace = null);
 
     // Hepsiburada SIT certification (STAGE connection, manual send from the panel only). The inventory
     // products Hepsiburada loads into the SIT account reach the panel through the product import (a
@@ -695,7 +711,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // n11 has no listing profile in the panel: an n11 offer is sent when its
     // variant is linked to an n11 stock code. Prices go with two decimals and
     // listPrice >= salePrice, stock is capped at n11's 999,999.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildN11Async(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendPrice = false)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildN11Async(Guid tenantId, Guid connectionId, CancellationToken cancellationToken,
+        Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend,
+        bool resendPrice = false)
     {
         var force = resend is not null;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
@@ -745,14 +763,18 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             if (force && resendPrice && !heldPrices.Contains(row.Variant.Id))
             {
                 if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) continue;
-                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
+                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
+                    row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown,
+                    SafetyStock: row.Offer.SafetyStock,
                     PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
                 continue;
             }
             if (force)
             {
                 if (depot) continue;
-                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true));
+                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
+                    row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock,
+                    PriceHeld: true));
                 continue;
             }
             if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, row.Inventory.ProjectionVersion)); continue; }
@@ -762,10 +784,13 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             {
                 firstPricesHeld.Add(row.Variant.Id);
                 if (depot || row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
-                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true));
+                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
+                    row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock,
+                    PriceHeld: true));
                 continue;
             }
-            lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
+            lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
+                row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
         observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
@@ -779,7 +804,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // Pazarama has no listing profile in the panel either: an offer is sent when its variant is linked
     // to a Pazarama barcode (the variant link carries it). Price and stock go as two requests built
     // from the same lines; prices keep two decimals with listPrice >= salePrice.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildPazaramaAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendPrice = false)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildPazaramaAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken,
+        Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend,
+        bool resendPrice = false)
     {
         var force = resend is not null;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
@@ -833,7 +860,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             // A stock Pazarama already holds is refused as held and counts as sent (PazaramaBatchMapper.AlreadyHeldMarker).
             if (force && (!resendPrice || heldPrices.Contains(row.Variant.Id)))
             {
-                lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true), false, true));
+                lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
+                    row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true),
+                    false, true));
                 continue;
             }
             if (!priceChanged && !stockChanged) continue;
@@ -860,7 +889,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PazaramaOfferRefusal(row.Variant.Sku)) is { } refused) return refused;
                 continue;
             }
-            lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock, PriceHeld: firstPriceHeld,
+            lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
+                row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock,
+                PriceHeld: firstPriceHeld,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null), sendsPrice, stockChanged));
         }
         observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId), firstPricesHeld);
@@ -883,7 +914,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // (PttAvmPartialVariantPolicy), as many products per request as the policy allows; a send from the panel, the catch-up
     // scan (partialOnly empty), a resend, a full reconciliation and any price change go whole, as does every send of a
     // connection whose partial sends were found unsafe.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendRideAlong, IReadOnlyCollection<string>? partialOnly)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken,
+        Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend,
+        bool resendRideAlong, IReadOnlyCollection<string>? partialOnly)
     {
         // The connection's partial-send state: found unsafe (for good), paused after unproven checks, products sent whole.
         var partialState = await db.SyncCursors.AsNoTracking()
@@ -1036,7 +1069,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 // PTT AVM last confirmed this code at the price in force: a stock-only send leaves that price as it is.
                 var sameCode = string.Equals(row.Offer.LastSentCode, code, StringComparison.Ordinal);
                 var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice;
-                priced.Add((new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock), vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? row.Offer.LastSentQuantity : null));
+                priced.Add((new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
+                    row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
+                    vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? row.Offer.LastSentQuantity : null));
             }
             // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
             if (productRefused && resend is not null)
@@ -1131,7 +1166,14 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         observations?.Decided(lines, [], firstPricesHeld);
         if (items.Count == 0) return NoChanges(missingInventory);
         var payload = PttAvmPriceInventoryRules.Payload(items);
-        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory, PttAvmPartial = partialProducts.Count > 0 ? partialProducts : null, PttAvmMixedPrices = mixedPrices.Count > 0 ? mixedPrices : null });
+        return ServiceResult<PriceInventoryDraft>
+            .Ok(new(Hash(payload), payload, lines)
+            {
+                MissingInventorySkus = missingInventory,
+                PttAvmPartial = partialProducts.Count > 0
+                ? partialProducts : null,
+                PttAvmMixedPrices = mixedPrices.Count > 0 ? mixedPrices : null
+            });
     }
 
 
@@ -1209,7 +1251,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
 
     // The outbound prices in force of a Trendyol, Hepsiburada or Shopify line, with whether they can be sent; without a
     // price in force, the stored outbound prices (left out of the request).
-    internal static (decimal ListPrice, decimal SalePrice, bool Known) OutboundInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, decimal storedList, decimal storedSale)
+    internal static (decimal ListPrice, decimal SalePrice, bool Known) OutboundInForce(string platformCode, ChannelOffer offer,
+        ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, decimal storedList, decimal storedSale)
     {
         if (PricedInForce(platformCode, offer, variant, cards) is not { } inForce) return (storedList, storedSale, false);
         var sale = OutboundSalePrice(inForce);

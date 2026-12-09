@@ -14,7 +14,9 @@ internal sealed partial class ProductJobService
     // a product PTT AVM does not hold, the switches) marks the card's update, never its listings: what PTT AVM holds did
     // not change. The tracking result answers per product barcode, so a family's parent line answers for each of the
     // card's variants (PttAvmProductPayloadRules.FamilyResultLines).
-    private async Task<JobExecutionResult> UpdatePttAvmProduct(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload, IntegrationJob job, ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states, string correlationId, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult> UpdatePttAvmProduct(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload, IntegrationJob job,
+        ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states,
+        string correlationId, CancellationToken cancellationToken)
     {
         var phase = payload.Phase.Trim().ToUpperInvariant();
         if (phase == "SUBMIT_UNAPPROVED")
@@ -28,9 +30,13 @@ internal sealed partial class ProductJobService
             var effectKey = $"{job.EffectIdempotencyKey}:{phase}";
             // Any record stops the send (open, unresolved or done).
             if (await effectGuard.ExistsAsync(tenantId, effectType, effectKey, cancellationToken))
-                return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS", JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki PttAVM güncelleme çağrısının sonucu kesinleştirilemedi; tekrar gönderim engellendi."), cancellationToken);
+                return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                        "Önceki PttAVM güncelleme çağrısının sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
+                    cancellationToken);
             var effect = effectGuard.New(tenantId, effectType, effectKey);
-            var publication = new ProductUpdatePublication(payload.ProductId, payload.Mode, payload.PayloadHash, payload.UnapprovedPayloadJson, payload.ApprovedContentPayloadJson, payload.ApprovedVariantPayloadJson, payload.ApprovedDeliveryPayloadJson);
+            var publication = new ProductUpdatePublication(payload.ProductId, payload.Mode, payload.PayloadHash, payload.UnapprovedPayloadJson,
+                payload.ApprovedContentPayloadJson, payload.ApprovedVariantPayloadJson, payload.ApprovedDeliveryPayloadJson);
             var send = await effectGuard.SendAsync(effect, () =>
             {
                 TrackRequest();
@@ -40,7 +46,11 @@ internal sealed partial class ProductJobService
             {
                 TrackResultFailure(send.Error);
                 var error = send.Error;
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS", JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "PttAVM güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", error.RemoteRequestId), cancellationToken);
+                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW",
+                    "EXTERNAL_EFFECT_AMBIGUOUS",
+                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                        "PttAVM güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", error.RemoteRequestId),
+                    cancellationToken);
                 // The panel's own open circuit is not told apart here: the card shows UPDATE_QUEUED while the job retries.
                 await effectGuard.ReleaseAsync(effect, cancellationToken);
                 if (error.Code == PttAvmProductPayloadRules.DryRunCode)
@@ -61,7 +71,10 @@ internal sealed partial class ProductJobService
         if (phase != "POLL_UNAPPROVED" || string.IsNullOrWhiteSpace(payload.ExternalOperationId) || payload.SubmittedAt is null)
             return JobExecutionResult.Blocked("PRODUCT_UPDATE_PHASE_INVALID", "Ürün güncelleme işi bilinmeyen bir fazda.");
         if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > TimeSpan.FromHours(4))
-            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "PttAVM güncelleme sonucu dört saatlik pencerede alınamadı.", payload.ExternalOperationId), cancellationToken);
+            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED",
+                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "PttAVM güncelleme sonucu dört saatlik pencerede alınamadı.",
+                    payload.ExternalOperationId),
+                cancellationToken);
 
         TrackRequest();
         var operationResult = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:{phase}:poll"), payload.ExternalOperationId, cancellationToken);
@@ -76,16 +89,27 @@ internal sealed partial class ProductJobService
             return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", "PttAVM ürün güncellemesi işleniyor.", ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
         // PTT AVM cancelled the whole request: nothing was applied.
         if (string.Equals(status.Status, "REJECTED", StringComparison.OrdinalIgnoreCase))
-            return await MarkPttAvmUpdate(profile, "UPDATE_REJECTED", "PTTAVM_PRODUCT_UPDATE_REJECTED", JobExecutionResult.Blocked("PTTAVM_PRODUCT_UPDATE_REJECTED", "PttAVM ürün güncellemesini iptal etti; hiçbir alan değişmedi. Nedeni PttAVM satıcı panelinde görülebilir.", payload.ExternalOperationId), cancellationToken);
+            return await MarkPttAvmUpdate(profile, "UPDATE_REJECTED", "PTTAVM_PRODUCT_UPDATE_REJECTED",
+                JobExecutionResult.Blocked("PTTAVM_PRODUCT_UPDATE_REJECTED",
+                    "PttAVM ürün güncellemesini iptal etti; hiçbir alan değişmedi. Nedeni PttAVM satıcı panelinde görülebilir.",
+                    payload.ExternalOperationId),
+                cancellationToken);
         if (!string.Equals(status.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
-            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "PttAVM takip sonucu tanınmayan bir durum döndürdü.", payload.ExternalOperationId), cancellationToken);
+            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
+                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "PttAVM takip sonucu tanınmayan bir durum döndürdü.",
+                    payload.ExternalOperationId),
+                cancellationToken);
 
         var parent = PttAvmProductUpdateRules.Barcode(payload.UnapprovedPayloadJson);
         var lines = status.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Last(), StringComparer.OrdinalIgnoreCase);
         var keys = listings.Select(x => x.ExternalBarcode ?? "").ToList();
         var byListing = parent is null ? new Dictionary<string, RemoteOperationLine>(StringComparer.OrdinalIgnoreCase) : PttAvmProductPayloadRules.FamilyResultLines(parent, lines, keys);
         if (keys.Any(string.IsNullOrWhiteSpace) || keys.Any(key => !byListing.ContainsKey(key)))
-            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "PttAVM takip sonucu kartın barkodları için satır içermiyor; güncellemenin sonucu PttAVM satıcı panelinden kontrol edilmeli.", payload.ExternalOperationId), cancellationToken);
+            return await MarkPttAvmUpdate(profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
+                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
+                    "PttAVM takip sonucu kartın barkodları için satır içermiyor; güncellemenin sonucu PttAVM satıcı panelinden kontrol edilmeli.",
+                    payload.ExternalOperationId),
+                cancellationToken);
 
         var rejected = 0;
         foreach (var listing in listings)

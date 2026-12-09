@@ -36,7 +36,12 @@ public sealed partial class TrendyolHttpClient
         if (response.Error?.HttpStatus == (int)HttpStatusCode.NotFound && string.Equals(authorized.Connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase))
             return await PollClaimsByStatusAsync(authorized, window, page, cancellationToken);
         if (!response.IsSuccess) return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(response.Error!, response.RateLimit);
-        try { return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(TrendyolJsonMapper.Returns(response.Value!, ClaimPageSize(page.Limit), Page(page.Cursor)), response.RateLimit); } catch (JsonException) { return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(TrendyolErrorMapper.Contract()); }
+        try
+        {
+            return AdapterResult<AdapterPageResult<RemoteReturnClaim>>
+            .Success(TrendyolJsonMapper.Returns(response.Value!, ClaimPageSize(page.Limit), Page(page.Cursor)), response.RateLimit);
+        }
+        catch (JsonException) { return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(TrendyolErrorMapper.Contract()); }
     }
 
     async Task<AdapterResult<RemoteReturnClaim>> IReturnPort.GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken)
@@ -50,8 +55,16 @@ public sealed partial class TrendyolHttpClient
             var page = TrendyolJsonMapper.Returns(response.Value!);
             var claim = page.Items.FirstOrDefault(x => string.Equals(x.ExternalClaimId, externalReturnId, StringComparison.OrdinalIgnoreCase));
             // A claim the mapper could not read is unknown, never "not found".
-            if (claim is null && page.Issues?.Any(issue => issue.Code == ReturnQuarantinePolicy.ClaimContractInvalid && string.Equals(issue.Identity, externalReturnId, StringComparison.OrdinalIgnoreCase)) == true) return AdapterResult<RemoteReturnClaim>.Failure(TrendyolErrorMapper.Contract(), response.RateLimit);
-            return claim is null ? AdapterResult<RemoteReturnClaim>.Failure(new(AdapterErrorClass.NotFound, "REMOTE_RETURN_NOT_FOUND", "Platform iade kaydı bulunamadı.", 404, null, null), response.RateLimit) : AdapterResult<RemoteReturnClaim>.Success(claim, response.RateLimit);
+            if (claim is null
+                && page.Issues?.Any(issue => issue.Code == ReturnQuarantinePolicy.ClaimContractInvalid
+                    && string.Equals(issue.Identity, externalReturnId,
+                        StringComparison.OrdinalIgnoreCase)) == true) return AdapterResult<RemoteReturnClaim>
+                .Failure(TrendyolErrorMapper.Contract(), response.RateLimit);
+            return claim is null
+                ? AdapterResult<RemoteReturnClaim>
+                    .Failure(new(AdapterErrorClass.NotFound, "REMOTE_RETURN_NOT_FOUND", "Platform iade kaydı bulunamadı.", 404, null, null),
+                        response.RateLimit)
+                : AdapterResult<RemoteReturnClaim>.Success(claim, response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<RemoteReturnClaim>.Failure(TrendyolErrorMapper.Contract()); }
     }
@@ -107,10 +120,14 @@ public sealed partial class TrendyolHttpClient
         var action = command.Action.Trim().ToUpperInvariant();
         if (action == "APPROVE")
         {
-            var response = await SendAsync(authorized, HttpMethod.Put, TrendyolEndpoints.ApproveClaim(authorized.Connection.ExternalStoreId, command.ExternalClaimId), JsonContent.Create(new { claimLineItemIdList = command.ExternalLineItemIds, @params = new { } }), cancellationToken);
+            var response = await SendAsync(authorized, HttpMethod.Put,
+                TrendyolEndpoints.ApproveClaim(authorized.Connection.ExternalStoreId, command.ExternalClaimId),
+                JsonContent.Create(new { claimLineItemIdList = command.ExternalLineItemIds, @params = new { } }), cancellationToken);
             return response.IsSuccess ? AdapterResult<ReturnActionResult>.Success(new(command.ExternalClaimId, "ACCEPTED", null), response.RateLimit) : AdapterResult<ReturnActionResult>.Failure(response.Error!, response.RateLimit);
         }
-        if (action != "REJECT" || string.IsNullOrWhiteSpace(command.ReasonCode) || string.IsNullOrWhiteSpace(command.Explanation) || command.Explanation.Trim().Length > 500) return AdapterResult<ReturnActionResult>.Failure(TrendyolErrorMapper.Contract());
+        if (action != "REJECT" || string.IsNullOrWhiteSpace(command.ReasonCode) || string.IsNullOrWhiteSpace(command.Explanation)
+            || command.Explanation.Trim().Length > 500) return AdapterResult<ReturnActionResult>
+            .Failure(TrendyolErrorMapper.Contract());
         var evidenceOptional = command.ReasonCode is "1651" or "451" or "2101";
         if (!evidenceOptional && command.EvidenceFiles.Count == 0) return AdapterResult<ReturnActionResult>.Failure(TrendyolErrorMapper.Unsupported("Bu ret nedeni için kanıt dosyası zorunludur."));
         // C11: createClaimIssue accepts evidence files of at most 5 MB each; a bigger file is refused here, not by Trendyol.

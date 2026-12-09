@@ -283,8 +283,13 @@ public static class PazaramaProductPayloadRules
         if (!Integer(product, "stockCount", out var stock) || stock < 0) return "stok adedi (stockCount) 0 veya daha büyük bir tam sayı olmalıdır.";
         if (!Integer(product, "vatRate", out var vat) || vat is < 0 or > 100) return "KDV oranı (vatRate) tam sayı olmalıdır.";
         if (!Number(product, "salePrice", out var sale) || sale <= 0 || !Number(product, "listPrice", out var list) || list < sale) return "liste fiyatı satış fiyatından küçük olamaz ve satış fiyatı sıfırdan büyük olmalıdır.";
-        if (product["images"] is not JsonArray { Count: > 0 } images || images.Any(image => image is not JsonObject item || Text(item, "imageurl") is not { Length: > 0 and <= 500 })) return "en az bir görsel (images[].imageurl, en fazla 500 karakter) gerekir.";
-        if (product["attributes"] is not JsonArray attributes || attributes.Any(attribute => attribute is not JsonObject item || !IsGuid(item, "attributeId") || !IsGuid(item, "attributeValueId"))) return "özellikler (attributes) attributeId ve attributeValueId GUID çiftleri olmalıdır.";
+        if (product["images"] is not JsonArray { Count: > 0 } images
+            || images.Any(image => image is not JsonObject item
+                || Text(item,
+                    "imageurl") is not { Length: > 0 and <= 500 })) return "en az bir görsel (images[].imageurl, en fazla 500 karakter) gerekir.";
+        if (product["attributes"] is not JsonArray attributes
+            || attributes.Any(attribute => attribute is not JsonObject item || !IsGuid(item, "attributeId")
+                || !IsGuid(item, "attributeValueId"))) return "özellikler (attributes) attributeId ve attributeValueId GUID çiftleri olmalıdır.";
         return null;
     }
 
@@ -409,7 +414,9 @@ public static class PazaramaProductWriteMapper
             var changes = new List<(string, bool)>();
             foreach (var node in items)
             {
-                if (node is not JsonObject item || item["barcode"] is not JsonValue code || !code.TryGetValue<string>(out var text) || string.IsNullOrWhiteSpace(text) || item["archived"] is not JsonValue flag || !flag.TryGetValue<bool>(out var close)) return null;
+                if (node is not JsonObject item || item["barcode"] is not JsonValue code || !code.TryGetValue<string>(out var text)
+                    || string.IsNullOrWhiteSpace(text) || item["archived"] is not JsonValue flag
+                    || !flag.TryGetValue<bool>(out var close)) return null;
                 changes.Add((text.Trim(), close));
             }
             return changes.Select(x => x.Item1).Distinct(StringComparer.OrdinalIgnoreCase).Count() == changes.Count ? changes : null;

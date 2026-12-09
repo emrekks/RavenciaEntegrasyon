@@ -41,7 +41,9 @@ internal sealed partial class ReturnDecisionService
                 var line = await db.ReturnLines.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClaimId == claimId && x.Id == command.ReturnLineId, token);
                 if (line is null) return NotFound<ReturnDetailView>();
                 // Decided per line: a line approved on its own takes stock while the claim's other lines still wait.
-                if (!ReturnCustomerRequestPolicy.StockDispositionAllowed(claim.Status, line.RawStatus, ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith))) return ServiceResult<ReturnDetailView>.Fail("RETURN_DISPOSITION_NOT_ALLOWED", "Stok kararı yalnız onaylanan iade ürünlerine uygulanabilir.", 409);
+                if (!ReturnCustomerRequestPolicy.StockDispositionAllowed(claim.Status, line.RawStatus,
+                    ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith))) return ServiceResult<ReturnDetailView>
+                    .Fail("RETURN_DISPOSITION_NOT_ALLOWED", "Stok kararı yalnız onaylanan iade ürünlerine uygulanabilir.", 409);
                 var already = await ReturnPendingStock.DisposedQuantityAsync(db, tenantId, line.Id, token);
                 if (already + command.Quantity > line.Quantity) return ServiceResult<ReturnDetailView>.Fail("RETURN_QUANTITY_EXCEEDED", "Disposition toplamı iade satırı miktarını aşamaz.", 409);
                 var variantId = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == line.OrderLineId).Select(x => x.VariantId).SingleAsync(token);
@@ -51,15 +53,41 @@ internal sealed partial class ReturnDecisionService
                 // SIPARIS-STOK-6: with the other claims of the same order line, never more back in stock than was sold.
                 if (disposition == ReturnStockDispositionKind.Pass
                     && await StockMovementWriter.ReturnRestockRoomAsync(db, tenantId, line.OrderLineId, token) is var room && command.Quantity > room.Left)
-                    return ServiceResult<ReturnDetailView>.Fail("RETURN_ORDER_LINE_QUANTITY_EXCEEDED", $"Bu sipariş satırından {StockMovementWriter.Units(room.Sold)} adet satıldı ve iade taleplerinden {StockMovementWriter.Units(room.Restocked)} adedi zaten stoğa eklendi; en fazla {StockMovementWriter.Units(room.Left)} adet daha stoğa eklenebilir.", 409);
+                    return ServiceResult<ReturnDetailView>
+                        .Fail("RETURN_ORDER_LINE_QUANTITY_EXCEEDED",
+                            $"Bu sipariş satırından {StockMovementWriter.Units(room.Sold)} adet satıldı ve iade taleplerinden {StockMovementWriter.Units(room.Restocked)} adedi zaten stoğa eklendi; en fazla {StockMovementWriter.Units(room.Left)} adet daha stoğa eklenebilir.",
+                            409);
                 var now = timeProvider.GetUtcNow();
-                db.ReturnStockDispositions.Add(new ReturnStockDisposition { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claimId, ReturnLineId = line.Id, InventoryItemId = item.Id, Disposition = disposition, Quantity = command.Quantity, IdempotencyKey = idempotencyKey, Reason = command.Reason.Trim(), ActorUserId = userId, CreatedAt = now });
+                db.ReturnStockDispositions.Add(new ReturnStockDisposition
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ClaimId = claimId,
+                    ReturnLineId = line.Id,
+                    InventoryItemId = item.Id,
+                    Disposition = disposition,
+                    Quantity = command.Quantity,
+                    IdempotencyKey = idempotencyKey,
+                    Reason = command.Reason.Trim(),
+                    ActorUserId = userId,
+                    CreatedAt = now
+                });
                 if (disposition == ReturnStockDispositionKind.Pass)
                 {
                     var change = StockMovementWriter.Move(db, item, command.Quantity, StockMovementRounding.None, ReturnPendingStock.RestockSource(claim, idempotencyKey, userId, correlationId, now));
                     await StockProjectionOutbox.EnqueueAsync(db, tenantId, [change], now, token);
                 }
-                db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "RETURN_STOCK_DISPOSITION", TargetType = "ReturnClaim", TargetId = claimId.ToString("D"), Reason = command.Reason.Trim(), CorrelationId = correlationId, CreatedAt = now });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    TenantId = tenantId,
+                    ActorUserId = userId,
+                    Action = "RETURN_STOCK_DISPOSITION",
+                    TargetType = "ReturnClaim",
+                    TargetId = claimId.ToString("D"),
+                    Reason = command.Reason.Trim(),
+                    CorrelationId = correlationId,
+                    CreatedAt = now
+                });
                 await db.SaveChangesAsync(token);
                 await transaction.CommitAsync(token);
             }
