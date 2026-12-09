@@ -812,7 +812,7 @@ ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
-  (iki şerit), `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
+  (iki şerit), `backup-chain`, `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
   `ui-design`) ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
@@ -836,6 +836,17 @@ ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 - `backend` işi PostgreSQL'siz testlerle birlikte `DocReferenceTests`'i de koşar: bu belgede ve `docs/ISLEYIS-KILAVUZU.md`'de
   geçen her dosya yolu depoda olmalı, `dosya` › `sembol` atfındaki sembol o dosyada geçmeli, `dosya.uzantı:satır` biçimi
   yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
+- **Yedek zinciri** (`backup-chain` işi, zorunlu): `BackupChainEndToEndTests` gerçek `backup.sh` (pg_dump), Worker'ın set
+  denetimi ve tar'ı, gerçek `age`, sahte Drive'a yükleme, `offsite-drill.sh` (indirme tarafı: şifre çözme, denetimler) ve `pg_restore` ile
+  uçtan uca koşar, geri yüklenen veritabanını kaynakla karşılaştırır. Bozuk bir halka, yanlış anahtar ya da hasarlı kopya sesle kırar.
+  İş `gate`'in `needs` listesindedir: kırmızıysa Validate ve Deploy durur. Backend karma işaretine bağlı değildir (`deploy/backup/` backend girdisi
+  değildir), o klasördeki değişiklik de bu işi koşturur; `backend` işi bu testleri `Category!=BackupChain` ile dışarıda bırakır.
+  (`.github/workflows/ci.yml` › `backup-chain`)
+- **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında `CodeSizeRatchetTests` (`backend` işinde, PostgreSQL'siz) src/ altında
+  250 karakterden uzun satırları, 400 satırı aşan yöntemleri ve 1500 satırı aşan dosyaları sayar; ön yüzde `frontend` işinin
+  `npm run check:size` adımı aynı ölçüyü TS/TSX için uygular (satır 250, işlev 300, dosya 800). Mevcut borç `CodeSizeBaseline.txt` ve
+  `size-baseline.json`’da tutulur; yeni bir uzun satır, yöntem ya da dosya Validate'i kırar, düşüş hata değildir (taban düşürülür).
+  (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `size-lib.mjs` › `limits`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları, ölçülü CSS sözleşmeleri) ve `ui-design` (tasarım taraması, telefon

@@ -608,6 +608,19 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (gece) okuma bütün satırları tutar. `MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows=true` eski davranışı (satır olarak
   tutma) geri getirir (`FullStockReconcileHourly.cs` › `DropSameRowsAsync`; `MarketplaceComparisonSameLedger.cs` › `MarketplaceComparisonSameLedger`;
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
+- **Liste kayması ve "Okunamadı"** (9 Ara 2026): Hepsiburada ilanları sıra numarasıyla sayfalanır (sıralama ya da imleç yok); 8 Aralık'ta
+  bir ilan iki kez okunup komşusu hiç okunmadığı için bağlı bir varyant "Pazaryerinde Yok" göründü. Bir okumada aynı
+  `hepsiburadaSku` ikinci kez gelirse düşürülür; sıra numarasıyla okunan her pazaryerinde (Hepsiburada, n11, Trendyol, PttAVM) tekrar
+  gelen ilan ya da sayfalar arasında değişen toplam, okumanın `ListShifts` sayacına (karşılaştırma okuması kaydında; ekranda sayaç yok) yazılır. Sayı 0'ın üstündeyse
+  okumanın görmediği bağlı varyant "Pazaryerinde Yok" değil **Okunamadı** olur ("Okunamadı: pazaryeri listesi okuma sırasında
+  kaydı…" notuyla). Planlar onu eskiden Yok'a verdikleri kararla ele alır: derin (gece) tur gönderir (`UNREADABLE_SENT`), saatlik tur
+  tutar (`HOURLY_UNREADABLE_HELD`), kanıt okuması kanıtlanmamış sayar. Okumanın hatası boş kalır, ek pazaryeri isteği yapılmaz
+  (`MarketplaceComparisonPolicy.cs` › `ListShifted`; `MarketplaceComparisonJob.cs` › `ListShifts`).
+- **Trendyol'da ilan barkoddur** (9 Ara 2026): Trendyol tek `variantId` altında 2-53 barkod listeler (canlıda 18 variantId, 198 fazla satır;
+  bağlı olan dışındakilerin hepsi panelce bilinmez). Bağlantının barkodundan farklı bir barkodlu ilan artık o varyantın ikinci ilanı
+  değil, ayrı ilandır: Karşılaştırma'da **Panelde Eşleşme Yok** görünür (stoğu varsa işaretlenir). Bağlı varyantın satış durumu da kendi
+  barkodundan okunur. Gönderimler değişmedi (bağlantının barkoduna gider) (`MarketplaceComparisonJob.cs` › `Match`;
+  `ListingSaleStateReads.cs` › `ListingSaleStateReads`).
 - Platform sınırları: Trendyol aynı isteği 15 dk tekrar kabul etmez, barkod başına stok ≤20.000; Hepsiburada sonuçta yalnız
   reddedilen SKU'ları sayar; N11'de `listPrice ≥ salePrice`, n11depom SKU'su yalnız fiyat alır; Pazarama mevcut değere eşit
   fiyat/stoğu reddeder, %70+ indirim onaya düşer; PttAVM aynı istek 5 dk tekrar edilemez.
@@ -1553,7 +1566,7 @@ _Son doğrulama: 9 Aralık 2026._
 |---|---|---|
 | Requested | NEWREQUEST, takip linki olmayan CREATED | Talep Oluşturuldu |
 | InTransit | takip linki olan CREATED | Taşımada |
-| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, INANALYSIS, WAITINGFRAUDCHECK, Shopify REQUESTED | Aksiyon Bekliyor |
+| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, INANALYSIS, WAITINGFRAUDCHECK, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
 | Approved | ACCEPTED/APPROVED, Shopify OPEN | Onaylandı |
 | Rejected | REJECTED, Shopify DECLINED | Reddedildi |
 | Disputed | UNRESOLVED, INDISPUTE | İhtilaflı |
@@ -1561,6 +1574,11 @@ _Son doğrulama: 9 Aralık 2026._
 | AwaitingShipment | müşteri iadeyi henüz göndermemiş | Kargo Bekliyor (`status-labels.ts` › `AWAITING_SHIPMENT`) |
 | Unknown | tanınmayan her ham durum; Onayla/Reddet çıkmaz, sorun kaydı açılır | Bilinmiyor |
 | (görünüm) | Talebin satırlarından bir kısmı onaylanmış, bir kısmı reddedilmiş | **Kısmen Onaylandı** |
+
+**n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
+Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Daha önce "Talep Oluşturuldu"ya düşüp işlemsiz kalıyordu; artık **Aksiyon Bekleyen**'dedir
+ve onay/ret düğmeleri çıkar. n11'in belgelerinde olmayan her durum kelimesi **Bilinmiyor** kalır (başka pazaryerinin tanıdık bir kelimesi
+olsa bile n11'e ait işaretlenir, tanınmış sayılmaz) (`N11Returns.cs` › `CanonicalStatus`; `ReturnModels.cs` › `MarketplaceReturnStatus`).
 
 "Kısmen Onaylandı" **iade talebinin** durumudur, faturanın değil. N11 ve Pazarama her ürün için ayrı talep açtığı için
 kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `OrderReturnPartialApprovalPolicy`).
@@ -2101,9 +2119,16 @@ yazılmaz. Trendyol tahmini ile Trendyol'un kendi ekranı arasında açıklanama
 | n11, 3 Ara 2026 perşembe | 1.553,61 | paymentAmount 2.300,00 − deductionAmount 534,74 − cargoPrice 211,65 | 0,00 |
 | Pazarama, 3 Ara 2026 | 331,42 | ödenek 556,08 (799 − 115,05 − 7,26 − 8,28 − 112,33) − tahmini iade kargo borcu 224,66 | 0,00 |
 
-Bilinen sapmalar (9 Ara 2026; düzeltme ayrı pakette): n11 satırının **komisyonu** (satır listesi ve Raporlar'daki n11
-komisyonu) paymentAmount × oran olarak hesaplanır, n11 ise satıcı indirimini düşüp hesaplar; indirimli üç satırda toplam
-21,06 TL fazla gösterilir, hakediş tutarı etkilenmez (`N11SettlementSyncJobHandler.cs` › `Commission`). Pazarama iade kargo
+**n11 komisyonu** (9 Ara 2026): n11 komisyon oranını paymentAmount'a değil, **paymentAmount − satıcı indirimi** tutarına uygular
+(canlıda 28 n11 satırının 27'sinde deductionAmount kuruşuna kadar tutar). Hakediş satır listesi ve Raporlar'daki n11 komisyonu bu yüzden
+oran × (ödenen − satıcı indirimi) olarak, okunurken satırın kayıtlı `sellerDiscount`'undan hesaplanır; eski satırlar veri
+değişikliği olmadan doğru rakamı gösterir, senkron aynı rakamı yazar ve günü yeniden okununca eski tutarlı satırı yeniden yazar. Kupon
+indirimi olan, indirimi okunamayan ya da indirimi ödenenden büyük satırın komisyonu **bilinmez** (Hakediş göstermez, Raporlar
+siparişin tahminini korur), tahmin yürütülmez. Eskiden indirimli üç satırda toplam 21,06 TL fazla gösteriliyordu; hakediş tutarı
+(settlementAmount) hiç etkilenmedi (`N11SettlementSyncJobHandler.cs` › `Commission`; `PayoutsService.cs` › `Commission`;
+`ReportMarketplaceCommissions.cs` › `N11`).
+
+Bilinen sapma (9 Ara 2026): Pazarama iade kargo
 borcunun 224,66'sı aynı siparişin satış ödeneğinde zaten düşülen 112,33 gidiş kargosunu da içeriyor olabilir: 3 Ara'daki
 331,42 "iki iadenin 112,33'er TL dönüş kargosu" ile de açıklanır. Hangisinin doğru olduğunu 10 Ara 2026 Pazarama ödemesi
 gösterecek (panel 221,59 bekliyor; ikinci açıklamaya göre 446,25).
