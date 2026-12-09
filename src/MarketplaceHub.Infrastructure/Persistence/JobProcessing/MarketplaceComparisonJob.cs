@@ -15,8 +15,14 @@ internal sealed class MarketplaceComparisonJob(
     IProductPort products,
     TimeProvider timeProvider,
     JobRunContext run,
-    MarketplaceComparisonRetention.Settings? retention = null)
+    MarketplaceComparisonRetention.Settings? retention = null,
+    bool keepSameRows = false)
 {
+    // The run's "same" results kept beside its rows (MarketplaceComparisonSameLedger), loaded once per slice; and whether this
+    // read keeps its own there instead of in rows (an hourly check's read, PRF-011).
+    private MarketplaceComparisonSameLedger? same;
+    private bool sameAside;
+
     // Adapters bring it to their own page limit (Trendyol and Pazarama 100, Hepsiburada 10, Shopify 5, n11 250).
     internal const int PageSize = 250;
     internal const int PagesPerSlice = 25;
@@ -46,6 +52,9 @@ internal sealed class MarketplaceComparisonJob(
         comparison.JobId ??= jobId;
         comparison.Version++;
         await db.SaveChangesAsync(cancellationToken);
+        same = await MarketplaceComparisonSameLedger.LoadAsync(db, tenantId, comparison.Id, cancellationToken);
+        sameAside = !keepSameRows && comparison.Purpose == MarketplaceComparisonPurposes.NightlyRead && comparison.ReconcileRunId is { } reconcileId
+            && await db.FullStockReconcileRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == reconcileId && x.Cycle == FullStockReconcileCycles.Hourly, cancellationToken);
 
         var sliceStarted = timeProvider.GetUtcNow();
         var slicePages = 0;
@@ -82,7 +91,9 @@ internal sealed class MarketplaceComparisonJob(
             comparison.ListingsRead += read;
             comparison.TotalListings = page.TotalCount ?? comparison.TotalListings;
             comparison.Version++;
-            // The page's rows and the cursor past it are one save: a page read again after a cut has left nothing behind.
+            // The page's rows (and its kept "same" results) and the cursor past it are one save: a page read again after a
+            // cut has left nothing behind.
+            same!.Flush(db, timeProvider.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
             slicePages++;
             if (!page.HasMore) break;
@@ -102,7 +113,7 @@ internal sealed class MarketplaceComparisonJob(
             .Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id)
             .GroupBy(x => x.Outcome).Select(group => new { Outcome = group.Key, Count = group.Count() })
             .ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
-        comparison.Same = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Same);
+        comparison.Same = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Same) + await MarketplaceComparisonSameLedger.CountAsync(db, comparison.TenantId, comparison.Id, cancellationToken);
         comparison.Different = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Different);
         comparison.Unreadable = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unreadable);
         comparison.Unmatched = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unmatched);
@@ -160,11 +171,15 @@ internal sealed class MarketplaceComparisonJob(
         var earlier = await db.MarketplaceComparisonRows
             .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.VariantId != null && candidateIds.Contains(x.VariantId.Value) && x.Outcome != MarketplaceComparisonOutcomes.SecondListing)
             .ToListAsync(cancellationToken);
-        var primaries = earlier.GroupBy(x => x.VariantId!.Value).ToDictionary(group => group.Key, group => (Code: group.First().ExternalCode, Rank: group.First().PrimaryRank ?? 0, Rows: group.ToList(), Listing: ((RemoteCatalogProduct Product, RemoteCatalogVariant Variant)?)null));
+        var primaries = earlier.GroupBy(x => x.VariantId!.Value).ToDictionary(group => group.Key, group => (Code: group.First().ExternalCode, Rank: group.First().PrimaryRank ?? 0, Rows: group.ToList(), Kept: (MarketplaceComparisonSameLedger.Entry?)null));
+        // An earlier page's "same" result kept beside the rows (an hourly check's read) is its variant's compared listing too.
+        foreach (var candidate in candidateIds)
+            if (!primaries.ContainsKey(candidate) && same!.TryGet(candidate, out var kept)) primaries[candidate] = (kept.ExternalCode, kept.Rank, [], kept);
 
         var matched = new Dictionary<Guid, (RemoteCatalogProduct Product, RemoteCatalogVariant Variant, LinkCodes? Link, int Rank)>();
         var seconds = new List<(Guid VariantId, RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>();
         var demoted = new List<(Guid VariantId, MarketplaceComparisonRow Row)>();
+        var demotedKept = new List<(Guid VariantId, MarketplaceComparisonSameLedger.Entry Entry)>();
         // A listing that only stands for its variant (rank below 0: not live, or a PTT AVM model listed by its values) is
         // never compared and never a second listing; any compared listing of the variant takes its place.
         void Consider(Guid id, RemoteCatalogProduct product, RemoteCatalogVariant variant, LinkCodes? link, int rank)
@@ -182,6 +197,7 @@ internal sealed class MarketplaceComparisonJob(
                 // An earlier page's stand-in row gives way; a compared listing not the send's becomes the second listing.
                 if (stored.Rank < 0) db.MarketplaceComparisonRows.RemoveRange(stored.Rows);
                 else foreach (var row in stored.Rows) demoted.Add((id, row));
+                if (stored.Kept is { } keptEntry) demotedKept.Add((id, keptEntry));
                 primaries.Remove(id);
             }
             matched[id] = (product, variant, link, rank);
@@ -211,9 +227,9 @@ internal sealed class MarketplaceComparisonJob(
             Consider(id, product, variant, link, notLive ? NotLiveRank : PrimaryRank(connection.PlatformCode, variant, link));
         }
 
-        if (matched.Count > 0 || seconds.Count > 0 || demoted.Count > 0)
+        if (matched.Count > 0 || seconds.Count > 0 || demoted.Count > 0 || demotedKept.Count > 0)
         {
-            var ids = matched.Keys.Concat(seconds.Select(item => item.VariantId)).Concat(demoted.Select(item => item.VariantId)).Distinct().ToArray();
+            var ids = matched.Keys.Concat(seconds.Select(item => item.VariantId)).Concat(demoted.Select(item => item.VariantId)).Concat(demotedKept.Select(item => item.VariantId)).Distinct().ToArray();
             var variants = await PanelVariantsAsync(tenantId, ids, cancellationToken);
             if (scope is not null)
             {
@@ -230,6 +246,22 @@ internal sealed class MarketplaceComparisonJob(
                 keep.Note = $"{MarketplaceComparisonNotes.Duplicate}; asıl ilan: {PrimaryCode(group.Key) ?? "—"}";
                 keep.RelatedVariantIds = group.Key.ToString("N");
                 foreach (var (_, extra) in group.Skip(1)) db.MarketplaceComparisonRows.Remove(extra);
+            }
+            // A kept "same" result whose place a better listing took: the second-listing row its stored row would have become
+            // (the panel's side as read now; the listing's code, stock and cells as that page read them).
+            foreach (var (variantId, entry) in demotedKept)
+            {
+                same!.Remove(variantId);
+                var row = variants.TryGetValue(variantId, out var panel)
+                    ? PanelRow(comparison, panel, MarketplaceComparisonOutcomes.SecondListing, null)
+                    : new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = comparison.TenantId, RunId = comparison.Id, Outcome = MarketplaceComparisonOutcomes.SecondListing, VariantId = variantId };
+                row.ExternalCode = entry.ExternalCode;
+                row.MarketplaceValue = entry.MarketplaceValue;
+                row.Cells = JsonSerializer.Serialize(entry.Cells, CellJson);
+                row.DifferingFields = MarketplaceComparisonCells.DifferingFields(entry.Cells);
+                row.Note = $"{MarketplaceComparisonNotes.Duplicate}; asıl ilan: {PrimaryCode(variantId) ?? "—"}";
+                row.RelatedVariantIds = variantId.ToString("N");
+                db.MarketplaceComparisonRows.Add(row);
             }
             foreach (var (variantId, product, remote) in seconds)
             {
@@ -324,7 +356,10 @@ internal sealed class MarketplaceComparisonJob(
                         : row.Outcome == MarketplaceComparisonOutcomes.Unreadable ? cells.First(cell => cell.Outcome == MarketplaceComparisonOutcomes.Unreadable).Note
                         : null;
                 }
-                db.MarketplaceComparisonRows.Add(row);
+                // An hourly check's read keeps a "same" result beside the rows, never as one (PRF-011).
+                if (sameAside && row.Outcome == MarketplaceComparisonOutcomes.Same)
+                    same!.Add(new(variantId, rank, row.ExternalCode, row.MarketplaceValue, cells));
+                else db.MarketplaceComparisonRows.Add(row);
             }
         }
         // A listing awaiting approval is not counted as read (it is not on sale).
@@ -344,6 +379,7 @@ internal sealed class MarketplaceComparisonJob(
         var readBefore = codes.Length == 0 ? [] : (await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.RunId == runId && x.ExternalCode != null && codes.Contains(x.ExternalCode))
             .Select(x => x.ExternalCode!).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        if (same is not null) readBefore.UnionWith(same.ExternalCodes);
         var readNow = new HashSet<string>(StringComparer.Ordinal);
         return listings.Where(item => Optional(item.Variant.ExternalVariantId, 256) is not { } code || !readBefore.Contains(code) && readNow.Add(code)).ToList();
     }
@@ -469,7 +505,9 @@ internal sealed class MarketplaceComparisonJob(
                                  && !db.MarketplaceComparisonRows.Any(row => row.TenantId == tenantId && row.RunId == runId && row.VariantId == variant.Id)
                              select new { variant.Id, variant.ProductId, variant.Sku, variant.Barcode, variant.ModelCode, card.Title, link.ExternalId })
             .ToListAsync(cancellationToken);
-        var absent = missing.Where(row => !related.Contains(row.Id)).ToList();
+        // A variant with a "same" result kept beside the rows was listed (an hourly check's read).
+        var listedSame = same?.VariantIds.ToHashSet() ?? (await MarketplaceComparisonSameLedger.EntriesAsync(db, tenantId, runId, cancellationToken)).Select(entry => entry.VariantId).ToHashSet();
+        var absent = missing.Where(row => !related.Contains(row.Id) && !listedSame.Contains(row.Id)).ToList();
         var panels = await PanelVariantsAsync(tenantId, absent.Select(row => row.Id).ToArray(), cancellationToken);
         foreach (var row in absent)
         {

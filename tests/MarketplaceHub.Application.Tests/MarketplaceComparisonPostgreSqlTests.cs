@@ -24,7 +24,9 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         if (tenantIds.Length == 0) return;
         await using var db = fixture.CreateContext();
         await db.MarketplaceComparisonRows.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.MarketplaceComparisonSamePages.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.MarketplaceComparisonRuns.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.FullStockReconcileRuns.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.JobAttempts.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.IntegrationJobs.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
     }
@@ -686,12 +688,118 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     // The run's job through the processor, as the worker runs it.
-    private async Task<JobExecutionResult> RunJob(Seeded seed, Guid runId, ScriptedProductPort port, TimeProvider clock, bool markJob = true)
+    // An hourly check's read, through the real job, twice over the same marketplace answer: one tenant keeps its "same"
+    // rows as before PRF-011's second step (KeepSameRows), the other keeps its "same" results beside its rows and the
+    // database refuses any "same" row of it. Three pages and a cut after the first (the next slice loads what the first kept):
+    // an earlier "same" listing gives way to the listing the send addresses (it becomes the second listing), a later weaker
+    // listing of a "same" variant is a second listing naming the kept one, a linked variant not listed is "Pazaryerinde Yok".
+    // Every count, every other row, what the plan reads and the difference set it chooses are the same.
+    [PostgreSqlFact]
+    public async Task An_hourly_read_writes_no_same_row_and_reads_counts_and_plans_as_the_rows_did()
+    {
+        async Task<(Seeded Seed, Guid RunId)> ReadAsync(bool keepSameRows)
+        {
+            var seed = await Seed();
+            var clock = new MovableClock(Start);
+            var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+            var reconcileId = Guid.CreateVersion7();
+            await using (var db = fixture.CreateContext())
+            {
+                db.FullStockReconcileRuns.Add(new FullStockReconcileRun { Id = reconcileId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, Status = FullStockReconcilePolicy.Running, Trigger = FullStockReconcilePolicy.ScheduledTrigger, RequestKey = $"hourly-{reconcileId:N}", PlannedJson = "[]", Cycle = FullStockReconcileCycles.Hourly, Phase = FullStockReconcilePhases.Read, CreatedAt = Start });
+                await db.SaveChangesAsync();
+                await db.MarketplaceComparisonRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Purpose, MarketplaceComparisonPurposes.NightlyRead).SetProperty(x => x.ReconcileRunId, reconcileId));
+            }
+            var trigger = $"test_no_same_{seed.Tenant.Id:N}";
+            async Task DdlAsync(params string[] statements)
+            {
+                await using var db = fixture.CreateContext();
+                foreach (var statement in statements) await db.Database.ExecuteSqlRawAsync(statement);
+            }
+            if (!keepSameRows)
+                await DdlAsync($"CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'a same row was written'; END $f$",
+                    $"CREATE TRIGGER {trigger} BEFORE INSERT OR UPDATE ON catalog.marketplace_comparison_rows FOR EACH ROW WHEN (NEW.\"TenantId\" = '{seed.Tenant.Id}'::uuid AND NEW.\"Outcome\" = 'SAME') EXECUTE FUNCTION {trigger}()");
+            try
+            {
+                var pages = new List<IReadOnlyList<RemoteCatalogProduct>>
+                {
+                    // Safety under its stock code only (not the code the send addresses): "same", for now its compared listing.
+                    new List<RemoteCatalogProduct> { RemoteCoded("OLD-S", "SC-SAFETY", null, 4m), Remote(seed.Higher.Barcode!, 2m) },
+                    // Safety under its barcode takes the place; Lower differs.
+                    new List<RemoteCatalogProduct> { Remote(seed.Safety.Barcode!, 4m), Remote(seed.Lower.Barcode!, 3m) },
+                    // A weaker listing of Safety (a second listing), no stock in an answer, a listing the panel does not know.
+                    new List<RemoteCatalogProduct> { RemoteCoded("DUP-S", "SC-SAFETY", null, 1m), Remote(seed.NoStock.Barcode!, null), Remote("869199999999", 9m) }
+                };
+                var settings = new Dictionary<string, string?> { ["MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows"] = keepSameRows ? "true" : "false" };
+                var cut = await RunJob(seed, runId, new ScriptedProductPort { Pages = pages, FailAtPage1 = new AdapterError(AdapterErrorClass.TransientNetwork, "NET", "ağ", null, null, null) }, clock, markJob: false, settings);
+                Assert.Equal(JobCompletionKind.Retry, cut.Kind);
+                Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Pages = pages }, clock, settings: settings)).Succeeded);
+            }
+            finally
+            {
+                if (!keepSameRows) await DdlAsync($"DROP TRIGGER IF EXISTS {trigger} ON catalog.marketplace_comparison_rows", $"DROP FUNCTION IF EXISTS {trigger}()");
+            }
+            return (seed, runId);
+        }
+
+        var (rowsSeed, rowsRun) = await ReadAsync(keepSameRows: true);
+        var (asideSeed, asideRun) = await ReadAsync(keepSameRows: false);
+
+        async Task<(string Counts, List<string> Rows, List<string> Read, List<string> Choices, int SameRows, int Kept)> TraceAsync(Seeded seed, Guid runId)
+        {
+            await using var db = fixture.CreateContext();
+            var skus = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.Sku);
+            var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+            var counts = $"{comparison.Status}|{comparison.PagesRead}|{comparison.ListingsRead}|{comparison.Same}|{comparison.Different}|{comparison.Unreadable}|{comparison.Unmatched}|{comparison.Missing}|{comparison.Skipped}|{comparison.PassiveOffer}|{comparison.SecondListing}|{comparison.NotApproved}|{comparison.Error}";
+            string Related(string? ids) => ids is null ? "" : string.Join(',', ids.Split(',').Select(id => skus[Guid.Parse(id)]));
+            var rows = (await db.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId && x.Outcome != MarketplaceComparisonOutcomes.Same).ToListAsync())
+                .Select(x => $"{x.Outcome}|{x.Field}|{x.Direction}|{(x.VariantId is { } id ? skus[id] : "")}|{x.Sku}|{x.Barcode}|{x.Title}|{x.ModelCode}|{x.PanelValue}|{x.MarketplaceValue}|{x.Difference}|{x.Note}|{x.ExternalCode}|{Related(x.RelatedVariantIds)}|{x.Brand}|{x.Colour}|{x.Size}|{x.PrimaryRank}|{x.Cells}|{x.DifferingFields}")
+                .Order(StringComparer.Ordinal).ToList();
+            var read = await FullStockReconcileNightly.ReadRowsAsync(db, seed.Tenant.Id, runId, CancellationToken.None);
+            string Cells(NightlyReadRow row) => string.Join(";", row.Cells.Select(cell => $"{cell.Field}:{cell.Outcome}:{cell.Panel}:{cell.Marketplace}:{cell.Note}"));
+            var readText = read.Select(row => $"{skus[row.VariantId]}|{row.Outcome}|{Cells(row)}|{row.Note}").Order(StringComparer.Ordinal).ToList();
+            var candidates = await db.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).Select(x => x.VariantId).ToListAsync();
+            var choices = NightlyDiffPolicy.Select(read, candidates).Choices.Select(choice => $"{skus[choice.VariantId]}|{choice.Kind}|{choice.DiffFields}|{choice.Note}").Order(StringComparer.Ordinal).ToList();
+            return (counts, rows, readText, choices,
+                await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.Same),
+                await MarketplaceComparisonSameLedger.CountAsync(db, seed.Tenant.Id, runId, CancellationToken.None));
+        }
+
+        var before = await TraceAsync(rowsSeed, rowsRun);
+        var after = await TraceAsync(asideSeed, asideRun);
+        Assert.Equal(before.Counts, after.Counts);
+        Assert.Equal(before.Rows, after.Rows);
+        Assert.Equal(before.Read, after.Read);
+        Assert.Equal(before.Choices, after.Choices);
+        // Safety's earlier listing became its second listing; the weaker later one names the kept listing as the compared one.
+        Assert.Equal(2, after.Rows.Count(row => row.StartsWith($"{MarketplaceComparisonOutcomes.SecondListing}|||SC-SAFETY|", StringComparison.Ordinal)));
+        Assert.Contains(after.Rows, row => row.Contains("|OLD-S|", StringComparison.Ordinal) && row.Contains($"asıl ilan: {asideSeed.Safety.Barcode}", StringComparison.Ordinal));
+        Assert.Contains(after.Rows, row => row.Contains("|DUP-S|", StringComparison.Ordinal) && row.Contains($"asıl ilan: {asideSeed.Safety.Barcode}", StringComparison.Ordinal));
+        Assert.Contains(after.Read, row => row.StartsWith($"SC-SAFETY|{MarketplaceComparisonOutcomes.Same}|", StringComparison.Ordinal));
+        Assert.Contains(after.Choices, choice => choice.StartsWith($"SC-SAFETY|{NightlyReadKinds.Same}|", StringComparison.Ordinal));
+        Assert.Equal((1, 0), (before.SameRows, before.Kept));
+        Assert.Equal((0, 1), (after.SameRows, after.Kept));
+
+        // Once the cycle planned, nothing of them is left; the read keeps its count.
+        await using (var db = fixture.CreateContext())
+        {
+            var run = await db.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == asideSeed.Tenant.Id);
+            run.Phase = FullStockReconcilePhases.Send;
+            await FullStockReconcileHourly.DropSameRowsAsync(db, new ConfigurationBuilder().Build(), run, asideRun);
+        }
+        await using var check = fixture.CreateContext();
+        Assert.Equal(0, await MarketplaceComparisonSameLedger.CountAsync(check, asideSeed.Tenant.Id, asideRun, CancellationToken.None));
+        Assert.Equal(1, (await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == asideRun)).Same);
+        Assert.True((await new MarketplaceComparisonService(check, new MovableClock(Start)).RunAsync(asideSeed.Tenant.Id, asideRun, CancellationToken.None)).Value!.SameRowsDropped);
+    }
+
+    private async Task<JobExecutionResult> RunJob(Seeded seed, Guid runId, ScriptedProductPort port, TimeProvider clock, bool markJob = true, Dictionary<string, string?>? settings = null)
     {
         await using var db = fixture.CreateContext();
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.JobDedupKey == $"comparison:{runId:N}");
+        var configuration = new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" };
+        foreach (var (key, value) in settings ?? []) configuration[key] = value;
         var processor = new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!,
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), clock);
+            new ConfigurationBuilder().AddInMemoryCollection(configuration).Build(), clock);
         var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id);
         if (!markJob) return result;
         await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, result.Succeeded ? JobStatus.Succeeded : JobStatus.Blocked));

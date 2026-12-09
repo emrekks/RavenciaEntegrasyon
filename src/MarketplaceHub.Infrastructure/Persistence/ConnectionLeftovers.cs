@@ -90,6 +90,7 @@ public static class ConnectionLeftovers
             DELETE FROM inventory.offer_write_states WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM inventory.channel_offers WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM inventory.channel_inventory_observations WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM catalog.marketplace_comparison_same_pages p USING catalog.marketplace_comparison_runs u WHERE p."TenantId"={{tenantId}} AND p."RunId"=u."Id" AND u."ConnectionId"={{connectionId}};
             DELETE FROM catalog.marketplace_comparison_rows r USING catalog.marketplace_comparison_runs u WHERE r."TenantId"={{tenantId}} AND r."RunId"=u."Id" AND u."ConnectionId"={{connectionId}};
             DELETE FROM catalog.marketplace_comparison_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM sales.cargo_provider_mappings WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
