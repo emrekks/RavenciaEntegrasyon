@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.RegularExpressions;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -562,7 +563,7 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
                     Step = $"{number}. {step}",
                     Succeeded = result?.Succeeded,
                     Thrown = thrown,
-                    Error = result?.Error is { } error ? new { error.Status, error.Code, error.Message, FieldErrors = error.FieldErrors?.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value) } : null,
+                    Error = result?.Error is { } error ? new { error.Status, error.Code, error.Message, FieldErrors = error.FieldErrors?.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => StableFieldErrors(x.Value)) } : null,
                     Result = result?.Value is { } saved ? Summary(saved) : null,
                     Saves = trace.Saves
                 });
@@ -576,6 +577,18 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
                 if (current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected }) return true;
             return false;
         }
+
+        // A duplicate-code error names the rows that hold the code ("variant:{id},new:0"), in the order the family's rows were read:
+        // a query without an ORDER BY, so the order is the heap's and differs between machines and runs. The rows are named, then
+        // listed in name order, and so are the errors themselves.
+        private string[] StableFieldErrors(string[] messages) =>
+            [.. messages.Select(message =>
+            {
+                var cut = message.LastIndexOf('\t');
+                if (cut < 0 || !message.Contains("SAME_SAVE", StringComparison.Ordinal)) return message;
+                var rows = message[(cut + 1)..].Split(',').Select(row => Regex.Replace(row, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", match => NameOf(Guid.Parse(match.Value))));
+                return message[..(cut + 1)] + string.Join(',', rows.Order(StringComparer.Ordinal));
+            }).Order(StringComparer.Ordinal)];
 
         // The rows are listed by name, not in the order the read returned them (ties in the sort order come back in id order,
         // and the ids differ on every run).

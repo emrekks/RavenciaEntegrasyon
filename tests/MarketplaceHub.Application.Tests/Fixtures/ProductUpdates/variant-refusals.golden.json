@@ -248,7 +248,7 @@
         "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-SY-L iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
         "FieldErrors": {
           "variantCodeConflicts": [
-            "sku\tBLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-M,variant:variant:BLZ-SY-L"
+            "sku\tBLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-L,variant:variant:BLZ-SY-M"
           ]
         }
       },
@@ -265,7 +265,7 @@
         "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BC-BLZ-SY-L iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
         "FieldErrors": {
           "variantCodeConflicts": [
-            "barcode\tBC-BLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-M,variant:variant:BLZ-SY-L"
+            "barcode\tBC-BLZ-SY-L\t\tSAME_SAVE\tvariant:variant:BLZ-SY-L,variant:variant:BLZ-SY-M"
           ]
         }
       },
@@ -299,7 +299,7 @@
         "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-BR-M iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
         "FieldErrors": {
           "variantCodeConflicts": [
-            "sku\tBLZ-BR-M\t\tSAME_SAVE\tvariant:variant:BLZ-SY-M,variant:variant:BLZ-BR-M"
+            "sku\tBLZ-BR-M\t\tSAME_SAVE\tvariant:variant:BLZ-BR-M,variant:variant:BLZ-SY-M"
           ]
         }
       },
@@ -576,8 +576,8 @@
         "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-SY-XL iki varyantta kullanılıyor, BC-BLZ-SY-XL iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
         "FieldErrors": {
           "variantCodeConflicts": [
-            "sku\tBLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1",
-            "barcode\tBC-BLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1"
+            "barcode\tBC-BLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1",
+            "sku\tBLZ-SY-XL\t\tSAME_SAVE\tnew:0,new:1"
           ]
         }
       },
@@ -594,8 +594,8 @@
         "Message": "Aynı kod bu kayıtta birden çok varyanta verilmiş; hiçbir değişiklik kaydedilmedi. BLZ-BR-M iki varyantta kullanılıyor, BC-BLZ-BR-M iki varyantta kullanılıyor. Kodları düzeltip tekrar kaydedin.",
         "FieldErrors": {
           "variantCodeConflicts": [
-            "sku\tBLZ-BR-M\t\tSAME_SAVE\tvariant:variant:BLZ-BR-M,new:0",
-            "barcode\tBC-BLZ-BR-M\t\tSAME_SAVE\tvariant:variant:BLZ-BR-M,new:0"
+            "barcode\tBC-BLZ-BR-M\t\tSAME_SAVE\tnew:0,variant:variant:BLZ-BR-M",
+            "sku\tBLZ-BR-M\t\tSAME_SAVE\tnew:0,variant:variant:BLZ-BR-M"
           ]
         }
       },
