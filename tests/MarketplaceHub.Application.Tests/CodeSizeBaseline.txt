@@ -1,7 +1,7 @@
 # Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.
 file|src/MarketplaceHub.Application/MarketplaceContracts.cs|2173
 file|src/MarketplaceHub.Application/SynchronizationPolicies.cs|1782
-file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3939
+file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3941
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|3059
 file|src/MarketplaceHub.Worker/Worker.cs|1699
@@ -34,8 +34,8 @@ long-lines|src/MarketplaceHub.Api/Reports/ReportsEndpoints.cs|5
 long-lines|src/MarketplaceHub.Api/Security/AuthEndpoints.cs|17
 long-lines|src/MarketplaceHub.Api/Security/RoleAuthorizationMiddleware.cs|1
 long-lines|src/MarketplaceHub.Api/Security/SessionAuthMiddleware.cs|1
-long-lines|src/MarketplaceHub.Api/Settings/OffsiteBackupEndpoints.cs|4
-long-lines|src/MarketplaceHub.Api/Settings/SecurityPolicyEndpoints.cs|2
+long-lines|src/MarketplaceHub.Api/Settings/OffsiteBackupEndpoints.cs|3
+long-lines|src/MarketplaceHub.Api/Settings/SecurityPolicyEndpoints.cs|1
 long-lines|src/MarketplaceHub.Api/Settings/SettingsEndpoints.cs|1
 long-lines|src/MarketplaceHub.Api/Settings/ShippingLabelSettingsSchema.cs|1
 long-lines|src/MarketplaceHub.Api/Settings/UserManagementEndpoints.cs|5

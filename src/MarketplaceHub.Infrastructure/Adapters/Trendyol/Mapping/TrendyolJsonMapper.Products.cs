@@ -61,7 +61,9 @@ public static partial class TrendyolJsonMapper
             var contentModified = NullText(product, "lastModifiedDate") ?? "-";
             foreach (var variant in variants.EnumerateArray())
                 if (NullText(variant, "variantId") is { } variantId)
-                    copies.Add((variantId, $"{variantId}/{contentId}/{NullText(variant, "barcode") ?? "-"}/{NullText(variant, "archived") ?? "-"}/{NullText(variant, "onSale") ?? "-"}/{NestedText(variant, "stock", "quantity") ?? NullText(variant, "quantity") ?? "-"}/{contentModified}/{NullText(variant, "sellerModifiedDate") ?? "-"}"));
+                    copies.Add((variantId,
+                        $"{variantId}/{contentId}/{NullText(variant, "barcode") ?? "-"}/{NullText(variant, "archived") ?? "-"}/{NullText(variant, "onSale") ?? "-"}"
+                        + $"/{NestedText(variant, "stock", "quantity") ?? NullText(variant, "quantity") ?? "-"}/{contentModified}/{NullText(variant, "sellerModifiedDate") ?? "-"}"));
         }
         var repeated = copies.GroupBy(copy => copy.VariantId, StringComparer.Ordinal).Where(group => group.Count() > 1).ToList();
         if (repeated.Count == 0) return null;
