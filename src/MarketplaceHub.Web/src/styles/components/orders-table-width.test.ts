@@ -18,7 +18,7 @@ describe('Siparişler desktop table width', () => {
     expect(minPadding).toBeGreaterThanOrEqual(8)
     const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: max\(calc\((\d+)px \+ 2/g)].map(match => Number(match[1]))
     expect(columns).toHaveLength(6)
-    expect(columns.reduce((sum, width) => sum + width, 0) + 235).toBe(sevenContent)
+    expect(columns.reduce((sum, width) => sum + width, 0) + 230).toBe(sevenContent)
     expect(sevenCount).toBe(14)
   })
 
@@ -30,6 +30,9 @@ describe('Siparişler desktop table width', () => {
 
   it('keeps a tracking number of up to 16 characters on one line and lets a longer value break inside its cell', () => {
     expect(block).toContain(':not(.rr-cargo-long)')
+    // 9 Dec: "SND2026101300417" measured 128.1 px in the CI browser's wide fallback font (Inter is not bundled), 2.9 px from the cell edge at
+    // 1262 and 1336 px; the cargo column holds it inside its content box (the Bilgiler column gives the 5 px back).
+    expect(number(/col\.rr-c-cargo \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(128)
   })
 
   it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {

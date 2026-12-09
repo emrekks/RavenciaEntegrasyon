@@ -203,6 +203,22 @@ purpose (`TurkeyTime.cs`).
 | Stage test order | POST `test/order/orders/core` (header `sellerId`) |
 | Reference | GET `product/product-categories`, `product/brands`, `product/categories/{c}/attributes[/{a}/values]` |
 
+## Approved list repeats variantIds (live, 9 Dec 2026; cause not yet proven)
+- The whole approved list (`products/approved`, no sort, no date, page size 100, 11 pages, `totalElements` 1014) gives
+  3,930 variant rows for 3,732 distinct `variantId`s: 18 `variantId`s come back 198 extra times (2 to 53 copies each),
+  every hourly read since 1 Dec, the same ids and the same count (87 NIGHTLY_READ + 2 NIGHTLY_VERIFY runs). All copies
+  of one id sit on the SAME page (pages 10 and 11: models 0066K, 0072E, 0074EGM, then 0013, 0014), so it is not a page
+  boundary shift. Copy counts follow content groups (0074EGM Gri: 52/53/52 per size, Mor 4/4/4), and one copy of
+  1013134938 reads stock 1 while the others read 0: the copies are not byte-identical. The 3,728 links of the store
+  were all seen (Missing 0), so `totalElements` seems to count the copies themselves. Every affected variant has panel
+  stock 0, a passive offer or no value to send, Trendyol stock 0, and no `price_stock_send_log` row ever.
+  The offline docs name `variantId` in the sample response only, nothing on its uniqueness. Whether a copy is another
+  content (stale or merged) or another barcode is unknown: the worker logs "Trendyol approved catalog page ... repeats
+  variantIds" with variantId/contentId/barcode/archived/onSale/stock/lastModifiedDate/sellerModifiedDate per copy
+  (`TrendyolJsonMapper.RepeatedVariants`). The comparison matches by `variantId` first, so each copy is shown as
+  "İkinci İlan" of the linked variant; no de-duplication until that log says what the copies are. Source: live
+  `catalog.marketplace_comparison_runs/_rows` (run 01a233ea, UUIDv7 row times per page), `MarketplaceComparisonJob.Match`.
+
 ## Sale state (T2-D30, 2026-11-05)
 - Approved v2 list `variants[].onSale` (boolean) is the sale state; `locked`, `blacklisted`, `archived` sit beside it.
   Source: offline doc `## Ürün Filtreleme - Onaylı Ürün v2` (sample response; the list also filters `status=onSale|notOnSale`).

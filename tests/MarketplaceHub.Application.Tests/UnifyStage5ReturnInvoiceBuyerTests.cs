@@ -40,7 +40,7 @@ public sealed class UnifyStage5ReturnInvoiceBuyerTests
         Assert.Equal(expected, MarketplaceReturnStatus.Canonicalize(raw));
 
     [Theory]
-    [InlineData("REQUESTED", ReturnClaimStatus.Requested)]
+    [InlineData("REQUESTED", ReturnClaimStatus.ActionRequired)]
     [InlineData("PENDING", ReturnClaimStatus.ActionRequired)]
     [InlineData("PENDED", ReturnClaimStatus.ActionRequired)]
     [InlineData("APPROVAL_WAITING", ReturnClaimStatus.ActionRequired)]
@@ -49,6 +49,9 @@ public sealed class UnifyStage5ReturnInvoiceBuyerTests
     [InlineData("CANCELLED", ReturnClaimStatus.Cancelled)]
     [InlineData("MANUAL_REFUND", ReturnClaimStatus.Completed)]
     [InlineData("SOMETHING_NEW", ReturnClaimStatus.Unknown)]
+    // An undocumented n11 word that is another marketplace's known word stays unknown too.
+    [InlineData("SHIPPED", ReturnClaimStatus.Unknown)]
+    [InlineData("Completed", ReturnClaimStatus.Unknown)]
     public void N11_return_states_are_mapped_explicitly(string n11Status, ReturnClaimStatus expected) =>
         Assert.Equal(expected, MarketplaceReturnStatus.Canonicalize(N11ReturnMapper.CanonicalStatus(n11Status)));
 

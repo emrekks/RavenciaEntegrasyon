@@ -2,6 +2,8 @@
    which holds the shared parts of the new design; every rule here is scoped to this page or to the popup layer. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-bad strong { color: var(--rr-bad); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ph .rr-acts { flex-wrap: wrap; }
+/* The Fatura header filter opens as wide as its longest option (Fatura Oluşturulamadı ya da Alıcı Reddetti): a nowrap label counts in the list's max-content width, so no option breaks in any font. */
+main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 @media (min-width: 1025px) {
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-tbl col.rr-c-order,
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-tbl.rr-has-select col.rr-c-order { width: 200px; }

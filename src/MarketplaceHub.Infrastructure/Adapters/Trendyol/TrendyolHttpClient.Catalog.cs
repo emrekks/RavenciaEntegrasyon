@@ -75,6 +75,9 @@ public sealed partial class TrendyolHttpClient
             if (pending)
                 logger.LogInformation("Trendyol unapproved catalog page {Cursor} for connection {ConnectionId}: {Kept} rows kept, statuses {Statuses}, total {Total}.",
                     catalogPage.Cursor ?? "p:0", context.ConnectionId, result.Items.Count, TrendyolJsonMapper.UnapprovedStatusCounts(response.Value!), result.TotalCount);
+            else if (TrendyolJsonMapper.RepeatedVariants(response.Value!) is { } repeated)
+                logger.LogInformation("Trendyol approved catalog page {Cursor} for connection {ConnectionId} repeats variantIds (variantId/contentId/barcode/archived/onSale/stock/contentModified/sellerModified): {Repeated}",
+                    catalogPage.Cursor ?? "p:0", context.ConnectionId, repeated);
             // C15: contentId is not a documented filter of /products/approved; if Trendyol ignores it the page holds
             // other products, so the page is narrowed here to the asked content.
             if (!pending && !string.IsNullOrWhiteSpace(filter.ContentId))
