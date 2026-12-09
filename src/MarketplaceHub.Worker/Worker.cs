@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Worker;
 
-public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime) : BackgroundService
+public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
@@ -75,7 +75,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         if (singleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
-        if (schedulerEnabled) await RecoverAtStartupAsync(stoppingToken);
+        if (schedulerEnabled) await RecoverAtStartupAsLeaderAsync(stoppingToken);
         else TouchHealthFile();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         // Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
@@ -150,18 +150,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         loops.Add(RunLeaseReaperAsync(stoppingToken));
         loops.Add(RunJobNotificationListenerAsync(stoppingToken));
         loops.Add(RunDueJobWakeAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunSchedulerAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunPolicyMaintenanceAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:JobRetention:Enabled", true)) loops.Add(RunJobRetentionAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:IssueRetention:Enabled", true)) loops.Add(RunIssueRetentionAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:IssueSync:Enabled", true)) loops.Add(RunIssueSyncAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunWebhookUpkeepAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunLaneWaitAlertsAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunExternalEffectSweepAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) loops.Add(RunJobFailureAlertsAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:ProductModelScan:Enabled", true)) loops.Add(RunProductModelScanAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) loops.Add(RunReturnCardColumnsRepairAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunProductWarrantyRepairAsync(stoppingToken));
+        // The scheduler and the upkeep loops run on the scheduler leader only (Worker.Leadership.cs).
+        AddSchedulerLoops(loops, stoppingToken);
     }
 
     // Queue phase 2 (Worker:LaneModel=dispatcher): one dispatcher over the work-type lanes (DispatcherLanes) instead of the
