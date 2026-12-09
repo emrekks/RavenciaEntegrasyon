@@ -291,6 +291,10 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
+- **Kimlik bilgisi kaydı da aynı testi bir iş olarak çalıştırır** (`ConnectionCredentialSave.cs` › `SaveAsync`): yeni anahtarlar bir işlemde saklanıp aynı işlemde test edilir (eskisi gibi:
+  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
+  İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
+  gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
 
 ### 2.2 Entegrasyonlar sayfası
 _Son doğrulama: 9 Aralık 2026._

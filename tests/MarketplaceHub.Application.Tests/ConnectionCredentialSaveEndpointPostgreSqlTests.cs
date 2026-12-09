@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -350,10 +352,32 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         finally { await CleanupAsync(seed); }
     }
 
-    // What the check leaves in the queue. F0: nothing (the API ran the processor without a job row). F3 replaces these.
-    private static void AssertJobs(State state, JobStatus status, string? errorCode) => Assert.Equal((0, 0), (state.Jobs.Count, state.Attempts.Count));
+    private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("credential-save-lease-key-32-bytes!!"));
 
-    private static void AssertJobsDuringCheck(State state) => Assert.Empty(state.Jobs);
+    // ARC-007 F3: the check is one job of the connection (it was none before), added already leased to the request and closed with
+    // the check's own outcome, whatever became of the keys: the row is written outside the credential transaction, so a rollback
+    // keeps it. It carries no key (payload "{}"), counts one try, and no lease finds it once closed.
+    private static void AssertJobs(State state, JobStatus status, string? errorCode)
+    {
+        var job = Assert.Single(state.Jobs);
+        Assert.Equal(("PTTAVM_CONNECTION_TEST", status, errorCode), (job.JobType, job.Status, job.LastErrorCode));
+        Assert.Equal(("user", 1, 2, "{}"), (job.TriggerType, job.AttemptCount, job.MaxAttempts, job.PayloadJson));
+        Assert.StartsWith(InlineJobKeys.ConnectionTest, job.JobDedupKey, StringComparison.Ordinal);
+        Assert.True(job.CompletedAt is not null && job.LeaseTokenHash is null);
+        var attempt = Assert.Single(state.Attempts);
+        Assert.Equal((status == JobStatus.Succeeded, true), (attempt.Succeeded, attempt.CompletedAt is not null));
+        using var db = NewContext();
+        // As the owner's own connection test: its failure is answered on screen, no problem record (InlineJobKeys).
+        Assert.DoesNotContain(job.Id, OpenJobFailures.Query(db, job.TenantId, includeAcknowledged: true).Select(x => x.Id).ToList());
+        Assert.Null(new JobLeaseService(db, Hasher, TimeProvider.System).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id).GetAwaiter().GetResult());
+    }
+
+    // Seen from another connection while the check runs: the job is already there, leased, though the keys are not saved yet.
+    private static void AssertJobsDuringCheck(State state)
+    {
+        var job = Assert.Single(state.Jobs);
+        Assert.Equal((JobStatus.Leased, 1, "{}"), (job.Status, job.AttemptCount, job.PayloadJson));
+    }
 
     private sealed class ScriptedMarketplace(Outcome outcome, Calls calls, AppDbContext db) : IConnectionPort
     {

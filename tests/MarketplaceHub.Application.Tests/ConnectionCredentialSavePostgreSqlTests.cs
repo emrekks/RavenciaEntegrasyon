@@ -4,6 +4,7 @@ using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -162,6 +163,78 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // ARC-007 F3: a server that dies mid-save loses the keys it had not committed (they live in the transaction); the check's job,
+    // written outside it, is left to the reaper, and the worker that takes it over tests the keys that are SAVED (the old ones),
+    // which is the truth about the store; the check is a read, so running it again is safe.
+    [PostgreSqlFact]
+    public async Task AServerThatDiesMidSave_LeavesTheCheckToTheWorker_WhichTestsTheKeysThatAreSaved()
+    {
+        var seeded = await SeedAsync("PTTAVM", "ACTIVE", working: true);
+        try
+        {
+            var hanging = new HangingProcessor();
+            using var shutdown = new CancellationTokenSource();
+            await using var db = fixture.CreateContext();
+            var dataProtection = new EphemeralDataProtectionProvider();
+            var configuration = new ConfigurationBuilder().Build();
+            var connections = new MarketplaceConnectionService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, fixture.TokenHasher, fixture.TimeProvider, configuration);
+            var services = new ServiceCollection();
+            services.AddSingleton(fixture.TimeProvider);
+            services.AddScoped(_ => fixture.CreateContext());
+            services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
+            await using var provider = services.BuildServiceProvider();
+            var save = new ConnectionCredentialSave(db, connections, hanging, null!, provider.GetRequiredService<IServiceScopeFactory>());
+            var request = save.SaveAsync(seeded.Tenant.Id, seeded.Connection.Id, seeded.Connection.Version, new CredentialCommand("yenikullanici1", "yenisifre1"), "mid-save-crash", shutdown.Token);
+            await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            // Seen from another connection: the job is there and leased; the keys are the old ones only (the new ones are uncommitted).
+            await using var other = fixture.CreateContext();
+            var job = await other.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seeded.Connection.Id);
+            Assert.Equal((JobStatus.Leased, "{}"), (job.Status, job.PayloadJson));
+            Assert.Equal([seeded.Credential.Id], await other.PlatformCredentials.AsNoTracking().Where(x => x.ConnectionId == seeded.Connection.Id && x.RevokedAt == null).Select(x => x.Id).ToListAsync());
+
+            // The server is gone: its database connection drops (the uncommitted keys and the row lock go with it), the lease runs out,
+            // the reaper hands the job back, the worker runs the check again.
+            await other.Database.ExecuteSqlRawAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'");
+            await other.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            var worker = new JobLeaseService(other, fixture.TokenHasher, fixture.TimeProvider);
+            Assert.True(await worker.ReapExpiredAsync(CancellationToken.None) >= 1);
+            await other.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+            other.ChangeTracker.Clear();
+            var leased = await worker.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id);
+            Assert.NotNull(leased);
+            var port = new FakeMarketplace(Outcome.Pass) { Db = other };
+            var processor = new MarketplaceJobProcessor(other, port, null!, null!, null!, null!, null!, null!, null!, null!, null!, configuration, fixture.TimeProvider);
+            var result = await processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, CancellationToken.None, leased.Id);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+            Assert.True(await worker.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None));
+            Assert.Equal(seeded.Credential.Id, port.CheckedCredentialId);
+
+            // The dead request's transaction never commits: its keys are gone, the saved ones stay.
+            shutdown.Cancel();
+            await Assert.ThrowsAnyAsync<Exception>(() => request);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal([seeded.Credential.Id], await verify.PlatformCredentials.AsNoTracking().Where(x => x.ConnectionId == seeded.Connection.Id).Select(x => x.Id).ToListAsync());
+            Assert.Equal((JobStatus.Succeeded, 2), (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id)) is var done ? (done.Status, done.AttemptCount) : default);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seeded.Tenant.Id);
+        }
+    }
+
+    private sealed class HangingProcessor : IMarketplaceJobProcessor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null)
+        {
+            Entered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return JobExecutionResult.Success();
+        }
+    }
+
     private async Task<ServiceResult<ConnectionView>> SaveAsync(Seeded seeded, FakeMarketplace port)
     {
         await using var db = fixture.CreateContext();
@@ -170,7 +243,12 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         var configuration = new ConfigurationBuilder().Build();
         var connections = new MarketplaceConnectionService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, fixture.TokenHasher, fixture.TimeProvider, configuration);
         var processor = new MarketplaceJobProcessor(db, port, null!, null!, null!, null!, null!, null!, null!, null!, null!, configuration, fixture.TimeProvider);
-        var save = new ConnectionCredentialSave(db, connections, processor, null!);
+        var services = new ServiceCollection();
+        services.AddSingleton(fixture.TimeProvider);
+        services.AddScoped(_ => fixture.CreateContext());
+        services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
+        await using var provider = services.BuildServiceProvider();
+        var save = new ConnectionCredentialSave(db, connections, processor, null!, provider.GetRequiredService<IServiceScopeFactory>());
         return await save.SaveAsync(seeded.Tenant.Id, seeded.Connection.Id, seeded.Connection.Version, new CredentialCommand("yenikullanici1", "yenisifre1"), "credential-save-test", CancellationToken.None);
     }
 
@@ -243,6 +321,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
     private async Task DeleteTenantAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
+        await db.JobAttempts.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.IntegrationJobs.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ConnectionSyncPolicies.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
