@@ -18,6 +18,13 @@ public static class ShopifyManualStatusPolicy
     public static string SourceEventId(string remoteStatus, string idempotencyKey) =>
         SourcePrefix + remoteStatus + KeySuffix(idempotencyKey);
 
+    // The row that keeps a manual status current after the marketplace touched the order without changing its status (a
+    // note, a tag): the history is append-only, so the manual row is never moved. The new row repeats the manual status
+    // and the marketplace status it was set against (RemoteStatusAt reads it the same way), stamped with the order's
+    // last marketplace change; one per marketplace change, and never the key a request replay looks for.
+    public static string ReassertedSourceEventId(string manualSourceEventId, string remoteStatus, DateTimeOffset lastRemoteModifiedAt) =>
+        SourcePrefix + remoteStatus + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"reasserted:{manualSourceEventId}:{lastRemoteModifiedAt.UtcTicks}")))[..32];
+
     // The marketplace status recorded with a manual status; null for rows written before it was recorded.
     public static string? RemoteStatusAt(string sourceEventId)
     {

@@ -36,8 +36,8 @@
       "Step": 5,
       "Mode": "page",
       "Accepted": null,
-      "Error": "InvalidOperationException: Order status history is append-only.",
-      "Saves": 0,
+      "Error": null,
+      "Saves": 1,
       "InsertedCount": 0,
       "UpdatedCount": 1,
       "SkippedCount": 0,
@@ -168,7 +168,7 @@
           "StoreFrontCode": null,
           "TenantId": "tenant",
           "UpdatedAt": "T+00:00:00",
-          "Version": 3
+          "Version": 4
         },
         {
           "BuyerType": "Individual",
@@ -265,7 +265,7 @@
           "UnitPrice": 150.0000,
           "VariantId": "variant:SKU-A",
           "VatRate": 20.0000,
-          "Version": 3
+          "Version": 4
         },
         {
           "Barcode": "BC-SKU-B",
@@ -290,7 +290,7 @@
           "UnitPrice": 50.0000,
           "VariantId": "variant:SKU-B",
           "VatRate": 20.0000,
-          "Version": 3
+          "Version": 4
         },
         {
           "Barcode": "BC-SKU-C",
@@ -325,17 +325,28 @@
         {
           "CanonicalStatus": "DELIVERED",
           "Id": "id6",
+          "OccurredAt": "T-08:00:00",
+          "OrderId": "order:SH1",
+          "PackageId": null,
+          "RawStatus": "MANUAL_SHOPIFY_STATUS:DELIVERED",
+          "RecordedAt": "T+00:00:00",
+          "SourceEventId": "manual:shopify-status:NEW:id7",
+          "TenantId": "tenant"
+        },
+        {
+          "CanonicalStatus": "DELIVERED",
+          "Id": "id8",
           "OccurredAt": "T-08:30:00",
           "OrderId": "order:SH1",
           "PackageId": null,
           "RawStatus": "MANUAL_SHOPIFY_STATUS:DELIVERED",
           "RecordedAt": "T-08:30:00",
-          "SourceEventId": "manual:shopify-status:NEW:id7",
+          "SourceEventId": "manual:shopify-status:NEW:id9",
           "TenantId": "tenant"
         },
         {
           "CanonicalStatus": "MANUAL_REVIEW",
-          "Id": "id8",
+          "Id": "id10",
           "OccurredAt": "T-07:00:00",
           "OrderId": "order:SH2",
           "PackageId": "package:SH2/SP2",
@@ -346,7 +357,7 @@
         },
         {
           "CanonicalStatus": "NEW",
-          "Id": "id9",
+          "Id": "id11",
           "OccurredAt": "T-10:00:00",
           "OrderId": "order:SH1",
           "PackageId": "package:SH1/SP1",
@@ -357,7 +368,7 @@
         },
         {
           "CanonicalStatus": "PROCESSING",
-          "Id": "id10",
+          "Id": "id12",
           "OccurredAt": "T-07:00:00",
           "OrderId": "order:SH1",
           "PackageId": "package:SH1/SP1",
@@ -375,7 +386,7 @@
           "AllocatedQuantity": 1.0000,
           "CancelledQuantity": 0.0000,
           "DeliveredQuantity": 0.0000,
-          "Id": "id11",
+          "Id": "id13",
           "OrderLineId": "line:SH1/S1",
           "PackageId": "package:SH1/SP1",
           "ReturnedQuantity": 0.0000,
@@ -387,7 +398,7 @@
           "AllocatedQuantity": 1.0000,
           "CancelledQuantity": 0.0000,
           "DeliveredQuantity": 0.0000,
-          "Id": "id12",
+          "Id": "id14",
           "OrderLineId": "line:SH1/S2",
           "PackageId": "package:SH1/SP1",
           "ReturnedQuantity": 0.0000,
@@ -399,7 +410,7 @@
           "AllocatedQuantity": 1.0000,
           "CancelledQuantity": 0.0000,
           "DeliveredQuantity": 0.0000,
-          "Id": "id13",
+          "Id": "id15",
           "OrderLineId": "line:SH2/S3",
           "PackageId": "package:SH2/SP2",
           "ReturnedQuantity": 0.0000,
@@ -417,7 +428,7 @@
           "DisabledAt": null,
           "DisplayName": "SHOPIFY",
           "Environment": "PRODUCTION",
-          "ExternalStoreId": "store-id14",
+          "ExternalStoreId": "store-id16",
           "Id": "connection",
           "LastErrorClass": null,
           "LastErrorCode": null,
@@ -445,7 +456,7 @@
           "DeliveryDays": 1,
           "Description": "",
           "DescriptionOverride": null,
-          "FamilyId": "id15",
+          "FamilyId": "id17",
           "Id": "product:SKU-A",
           "SourcePolicyVersion": 1,
           "Status": "Active",
@@ -469,7 +480,7 @@
           "DeliveryDays": 1,
           "Description": "",
           "DescriptionOverride": null,
-          "FamilyId": "id16",
+          "FamilyId": "id18",
           "Id": "product:SKU-B",
           "SourcePolicyVersion": 1,
           "Status": "Active",
@@ -493,7 +504,7 @@
           "DeliveryDays": 1,
           "Description": "",
           "DescriptionOverride": null,
-          "FamilyId": "id17",
+          "FamilyId": "id19",
           "Id": "product:SKU-C",
           "SourcePolicyVersion": 1,
           "Status": "Active",
@@ -521,7 +532,7 @@
           "Description": "",
           "Desi": null,
           "FieldsSavedAt": null,
-          "Id": "id15",
+          "Id": "id17",
           "ModelCode": "",
           "ModelCodeKey": "#product:SKU-A",
           "TenantId": "tenant",
@@ -542,7 +553,7 @@
           "Description": "",
           "Desi": null,
           "FieldsSavedAt": null,
-          "Id": "id16",
+          "Id": "id18",
           "ModelCode": "",
           "ModelCodeKey": "#product:SKU-B",
           "TenantId": "tenant",
@@ -563,7 +574,7 @@
           "Description": "",
           "Desi": null,
           "FieldsSavedAt": null,
-          "Id": "id17",
+          "Id": "id19",
           "ModelCode": "",
           "ModelCodeKey": "#product:SKU-C",
           "TenantId": "tenant",
@@ -682,7 +693,7 @@
           "TenantId": "tenant",
           "UnreadableLineCount": 0,
           "UpdatedAt": "T+00:00:00",
-          "Version": 3
+          "Version": 4
         },
         {
           "CargoBarcode": null,
@@ -722,7 +733,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH1",
-          "Id": "id18",
+          "Id": "id20",
           "IdempotencyKey": "order-stock-baseline:inventory:SKU-A:line:SH1/S1",
           "InventoryItemId": "inventory:SKU-A",
           "MovementType": "ORDER_STOCK_BASELINE",
@@ -737,7 +748,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH1",
-          "Id": "id19",
+          "Id": "id21",
           "IdempotencyKey": "order-stock-baseline:inventory:SKU-B:line:SH1/S2",
           "InventoryItemId": "inventory:SKU-B",
           "MovementType": "ORDER_STOCK_BASELINE",
@@ -752,7 +763,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH1",
-          "Id": "id20",
+          "Id": "id22",
           "IdempotencyKey": "order-stock-received:inventory:SKU-A:line:SH1/S1:1893452400000:committed:0:1",
           "InventoryItemId": "inventory:SKU-A",
           "MovementType": "ORDER_RECEIVED",
@@ -767,7 +778,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH1",
-          "Id": "id21",
+          "Id": "id23",
           "IdempotencyKey": "order-stock-received:inventory:SKU-B:line:SH1/S2:1893452400000:committed:0:1",
           "InventoryItemId": "inventory:SKU-B",
           "MovementType": "ORDER_RECEIVED",
@@ -782,7 +793,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH2",
-          "Id": "id22",
+          "Id": "id24",
           "IdempotencyKey": "order-stock-baseline:inventory:SKU-C:line:SH2/S3",
           "InventoryItemId": "inventory:SKU-C",
           "MovementType": "ORDER_STOCK_BASELINE",
@@ -797,7 +808,7 @@
         {
           "ActorUserId": null,
           "CorrelationId": "order:order:SH2",
-          "Id": "id23",
+          "Id": "id25",
           "IdempotencyKey": "order-stock-received:inventory:SKU-C:line:SH2/S3:1893463200000:committed:0:1",
           "InventoryItemId": "inventory:SKU-C",
           "MovementType": "ORDER_RECEIVED",
@@ -819,7 +830,7 @@
           "ConsecutiveFailureCount": 0,
           "CoveredThrough": null,
           "CursorStagnantSince": null,
-          "Id": "id24",
+          "Id": "id26",
           "LastAttemptAt": "T-1.00:00:00",
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
@@ -850,9 +861,9 @@
         "connections PlatformConnection created x1",
         "inventory InventoryItem created x6",
         "orders Order created x2",
-        "orders Order updated x3",
+        "orders Order updated x4",
         "orders ShipmentPackage created x2",
-        "orders ShipmentPackage updated x3",
+        "orders ShipmentPackage updated x4",
         "products Product created x3"
       ]
     }

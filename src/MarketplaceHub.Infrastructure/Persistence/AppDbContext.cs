@@ -49,8 +49,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<PanelNotificationUserState> PanelNotificationUserStates => Set<PanelNotificationUserState>();
-    // ARC-016 (audit 6 Dec 2026): FeatureFlags, ReconciliationRuns and ReconciliationDifferences are read and written by
-    // nothing (UnusedTablesTests); the next release drops their tables.
+    // ARC-016 (audit 6 Dec 2026): FeatureFlags is read and written by nothing (UnusedTablesTests). Its table still holds one
+    // stale row, so a later release drops it; reconciliation_runs and reconciliation_differences went with DropUnusedReconciliationTables.
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
     public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
@@ -129,8 +129,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SyncCursor> SyncCursors => Set<SyncCursor>();
     public DbSet<ReconciliationCatch> ReconciliationCatches => Set<ReconciliationCatch>();
     public DbSet<ConnectionSyncPolicy> ConnectionSyncPolicies => Set<ConnectionSyncPolicy>();
-    public DbSet<ReconciliationRun> ReconciliationRuns => Set<ReconciliationRun>();
-    public DbSet<ReconciliationDifference> ReconciliationDifferences => Set<ReconciliationDifference>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
     public DbSet<OrderFinancialAllocation> OrderFinancialAllocations => Set<OrderFinancialAllocation>();
