@@ -309,29 +309,3 @@ public sealed class FullStockReconcileSchedule : IConcurrencyVersioned
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }
-
-public sealed class ReconciliationRun
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ConnectionId { get; set; }
-    public required string Scope { get; set; }
-    public required string Status { get; set; }
-    public int ComparedCount { get; set; }
-    public int DifferenceCount { get; set; }
-    public DateTimeOffset StartedAt { get; set; }
-    public DateTimeOffset? CompletedAt { get; set; }
-}
-
-public sealed class ReconciliationDifference
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid RunId { get; set; }
-    public required string EntityType { get; set; }
-    public required string EntityKey { get; set; }
-    public required string FieldName { get; set; }
-    public string? LocalValueHash { get; set; }
-    public string? RemoteValueHash { get; set; }
-    public required string Resolution { get; set; }
-}

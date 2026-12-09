@@ -74,12 +74,27 @@ public static partial class InvoicingEndpoints
             }
             if (state is null)
             {
-                state = new ManualOrderInvoiceDeliveryState { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, DocumentId = document.Id, ConnectionId = package.ConnectionId, PackageId = package.Id, IdempotencyKey = packageKey, RequestHash = hash, Status = "QUEUED", CreatedAt = now, UpdatedAt = now, Version = 1 };
+                state = new ManualOrderInvoiceDeliveryState
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.TenantId,
+                    DocumentId = document.Id,
+                    ConnectionId = package.ConnectionId,
+                    PackageId = package.Id,
+                    IdempotencyKey = packageKey,
+                    RequestHash = hash,
+                    Status = "QUEUED",
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    Version = 1
+                };
                 db.ManualOrderInvoiceDeliveryStates.Add(state);
             }
             else
             {
-                if (!string.Equals(state.RequestHash, hash, StringComparison.Ordinal)) return Problem(http, new("MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", "Belirsiz önceki teslimat başka bir belge sürümüne aittir; otomatik tekrar durduruldu.", 409));
+                if (!string.Equals(state.RequestHash, hash, StringComparison.Ordinal)) return Problem(http,
+                    new("MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED",
+                        "Belirsiz önceki teslimat başka bir belge sürümüne aittir; otomatik tekrar durduruldu.", 409));
                 state.ConnectionId = package.ConnectionId;
                 state.IdempotencyKey = packageKey;
                 if (!inspectionOnly)
@@ -91,12 +106,30 @@ public static partial class InvoicingEndpoints
                 state.BumpVersion();
             }
             var payload = JsonSerializer.Serialize(new { manualOrderInvoiceDocumentId = document.Id, packageId = package.Id, inspectionOnly });
-            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenant.TenantId, package.ConnectionId, InvoicingJobTypes.ManualOrderInvoiceDelivery, payload, existing is null ? dedup : $"{dedup}:r{state.Version}", http.TraceIdentifier, now) { EffectIdempotencyKey = packageKey, Priority = JobPriorityPolicy.ForUser(InvoicingJobTypes.ManualOrderInvoiceDelivery), MaxAttempts = 4, CreatedAt = now });
+            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenant.TenantId, package.ConnectionId,
+                InvoicingJobTypes.ManualOrderInvoiceDelivery, payload, existing is null ? dedup : $"{dedup}:r{state.Version}", http.TraceIdentifier,
+                now)
+            {
+                EffectIdempotencyKey = packageKey,
+                Priority = JobPriorityPolicy.ForUser(InvoicingJobTypes.ManualOrderInvoiceDelivery),
+                MaxAttempts = 4,
+                CreatedAt = now
+            });
             db.IntegrationJobs.Add(job);
             jobs.Add(job.Id);
         }
         if (jobs.Count == 0) return Results.Ok(new { documentId = document.Id, jobIds = Array.Empty<Guid>(), message = "Belge seçili paketlerin tamamında zaten doğrulanmış." });
-        db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "MANUAL_ORDER_INVOICE_DELIVERY_QUEUED", TargetType = "Order", TargetId = document.OrderId.ToString("D"), Reason = $"{jobs.Count} paket", CorrelationId = http.TraceIdentifier, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenant.TenantId,
+            ActorUserId = tenant.UserId,
+            Action = "MANUAL_ORDER_INVOICE_DELIVERY_QUEUED",
+            TargetType = "Order",
+            TargetId = document.OrderId.ToString("D"),
+            Reason = $"{jobs.Count} paket",
+            CorrelationId = http.TraceIdentifier,
+            CreatedAt = now
+        });
         try { await db.SaveChangesAsync(http.RequestAborted); }
         catch (DbUpdateException)
         {

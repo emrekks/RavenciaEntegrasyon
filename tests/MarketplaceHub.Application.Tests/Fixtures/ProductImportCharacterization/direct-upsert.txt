@@ -1,0 +1,162 @@
+## 01 a new listing
+upsert 7000001 changed True
+statements 90 sha 4C5D2DD65B0EFD2B
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha C4FEC9782A21C699
+"catalog"."marketplace_variant_links" rows 2 sha A03E3976AA6C41DB
+"catalog"."product_change_entries" rows 2 sha 461E8AE5519B9B88
+"catalog"."product_media" rows 2 sha AAC16F0CF5A21ABE
+"catalog"."product_models" rows 5 sha 97D9B99ED3499883
+"catalog"."product_option_values" rows 3 sha 7C04536DE431C5BD
+"catalog"."product_options" rows 2 sha 25AA329533CAA703
+"catalog"."product_variants" rows 7 sha 35289EE7F5D2E2EB
+"catalog"."products" rows 5 sha 169F1B0344549A9D
+"catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
+"integration"."outbox_events" rows 8 sha F5767A7FC5516627
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
+"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
+"inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+
+## 02 the same listing again
+upsert 7000001 changed False
+statements 11 sha 74C74BE856544B9F
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha C4FEC9782A21C699
+"catalog"."marketplace_variant_links" rows 2 sha A03E3976AA6C41DB
+"catalog"."product_change_entries" rows 2 sha 461E8AE5519B9B88
+"catalog"."product_media" rows 2 sha AAC16F0CF5A21ABE
+"catalog"."product_models" rows 5 sha 97D9B99ED3499883
+"catalog"."product_option_values" rows 3 sha 7C04536DE431C5BD
+"catalog"."product_options" rows 2 sha 25AA329533CAA703
+"catalog"."product_variants" rows 7 sha 35289EE7F5D2E2EB
+"catalog"."products" rows 5 sha 169F1B0344549A9D
+"catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
+"integration"."outbox_events" rows 8 sha F5767A7FC5516627
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
+"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
+"inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+
+## 03 the same listing over a local edit
+upsert 7000001 changed False
+statements 35 sha 45D6E86BD9710BE7
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
+"catalog"."marketplace_variant_links" rows 2 sha A03E3976AA6C41DB
+"catalog"."product_change_entries" rows 2 sha E16889725B34F246
+"catalog"."product_media" rows 2 sha 7F386043D93F2641
+"catalog"."product_models" rows 5 sha E33667801C68C8DA
+"catalog"."product_option_values" rows 3 sha 7C04536DE431C5BD
+"catalog"."product_options" rows 2 sha B2692D52B139318E
+"catalog"."product_variants" rows 7 sha 7D54BE8761FBD372
+"catalog"."products" rows 5 sha 8CE02308B93AF507
+"catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
+"integration"."outbox_events" rows 10 sha DE3198C236905BC4
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 2 sha D2C16774FB70ABAC
+"inventory"."channel_price_history" rows 2 sha ECD30A72CC0FE68A
+"inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
+"inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+
+## 04 a listing whose size a panel card owns
+upsert 7000002 changed True
+statements 15 sha 8BC33D7832626BAA
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
+"catalog"."marketplace_variant_links" rows 2 sha A03E3976AA6C41DB
+"catalog"."product_change_entries" rows 3 sha 1663B91C41847637
+"catalog"."product_media" rows 2 sha 7F386043D93F2641
+"catalog"."product_models" rows 5 sha E33667801C68C8DA
+"catalog"."product_option_values" rows 3 sha 7C04536DE431C5BD
+"catalog"."product_options" rows 2 sha B2692D52B139318E
+"catalog"."product_variants" rows 7 sha F85A242960C7C22C
+"catalog"."products" rows 5 sha 8CE02308B93AF507
+"catalog"."variant_option_values" rows 4 sha EC7F689BC1B4F8BE
+"integration"."outbox_events" rows 11 sha 40CA7007840F40CE
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 3 sha 0878EB64B0794128
+"inventory"."channel_price_history" rows 3 sha CCD78F6DA287B893
+"inventory"."inventory_items" rows 2 sha CACBAD3A6F50F280
+"inventory"."stock_ledger_entries" rows 2 sha 212B15092F2E19CF
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+
+## 05 new sizes only
+upsert 7000001 changed True
+statements 78 sha 0AD39ED44C43B051
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
+"catalog"."marketplace_variant_links" rows 3 sha EF8DE2B6B8E87BC8
+"catalog"."product_change_entries" rows 4 sha 23957B624DA43CCE
+"catalog"."product_media" rows 2 sha 7F386043D93F2641
+"catalog"."product_models" rows 5 sha E33667801C68C8DA
+"catalog"."product_option_values" rows 4 sha 65FEA8EE6591FBBA
+"catalog"."product_options" rows 2 sha B2692D52B139318E
+"catalog"."product_variants" rows 8 sha DB7780F6DB3C7EF2
+"catalog"."products" rows 5 sha 8CE02308B93AF507
+"catalog"."variant_option_values" rows 6 sha 1F9C9460AB17AC69
+"integration"."outbox_events" rows 13 sha FD27439A703FA42D
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 4 sha 8C581EE3C7FF312B
+"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."inventory_items" rows 3 sha 1F614D3F1D14401B
+"inventory"."stock_ledger_entries" rows 3 sha E4CC2881344823F8
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+
+## 06 an observed listing whose every size is another card's
+upsert O-1 exception DbUpdateException An error occurred while saving the entity changes. See the inner exception for details. / PostgresException 23505: duplicate key value violates unique constraint "IX_product_variants_TenantId_SkuNormalized" DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
+statements 30 sha 1025AFF113A697D4
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
+"catalog"."marketplace_variant_links" rows 3 sha EF8DE2B6B8E87BC8
+"catalog"."product_change_entries" rows 4 sha 23957B624DA43CCE
+"catalog"."product_media" rows 2 sha 7F386043D93F2641
+"catalog"."product_models" rows 5 sha E33667801C68C8DA
+"catalog"."product_option_values" rows 4 sha 65FEA8EE6591FBBA
+"catalog"."product_options" rows 2 sha B2692D52B139318E
+"catalog"."product_variants" rows 8 sha DB7780F6DB3C7EF2
+"catalog"."products" rows 5 sha 8CE02308B93AF507
+"catalog"."variant_option_values" rows 6 sha 1F9C9460AB17AC69
+"integration"."outbox_events" rows 13 sha FD27439A703FA42D
+"integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"inventory"."channel_offers" rows 4 sha 8C581EE3C7FF312B
+"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."inventory_items" rows 3 sha 1F614D3F1D14401B
+"inventory"."stock_ledger_entries" rows 3 sha E4CC2881344823F8
+"ops"."file_assets" rows 1 sha 050FDA8C16B4C8AD
+

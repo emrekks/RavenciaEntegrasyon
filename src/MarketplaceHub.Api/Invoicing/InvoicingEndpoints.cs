@@ -45,14 +45,24 @@ public static partial class InvoicingEndpoints
         api.MapGet("/public/manual-invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, OpenPublicManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Open).ProducesFile("application/pdf");
 
 
-        api.MapGet("/invoices", async (HttpContext http, IInvoicingBillingService service, int? limit, string? after, string? status) => Tenant(http) is { } tenant ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, status, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<InvoiceListView>>();
-        api.MapGet("/invoice-workspace/summary", async (HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant ? Results.Ok(await service.WorkspaceSummaryAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<InvoiceWorkspaceSummaryView>();
+        api.MapGet("/invoices",
+            async (HttpContext http, IInvoicingBillingService service, int? limit, string? after, string? status) => Tenant(http) is { } tenant
+            ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, status, http.RequestAborted)) : Unauthorized(http))
+            .Produces<PageResult<InvoiceListView>>();
+        api.MapGet("/invoice-workspace/summary", async (HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
+            ? Results.Ok(await service.WorkspaceSummaryAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<InvoiceWorkspaceSummaryView>();
         // Unified paging (PagingContract): limit wins over pageSize (read the same way: 20, 50, 100 or 200) and after, the
         // nextCursor of the previous page, over pageNumber. Every sort ends on the package id, so the order is total.
         // PRF-006: the page is polled every 30 s and mostly unchanged (live, Dec 2026: ~80 KB median, up to ~430 KB). It is not
         // compressed (its rows carry bearer invoice links next to buyer-written text, the BREACH rule of the Caddyfile), so
         // an unchanged page is answered 304 without its body instead (RevalidatedJson, as the bell).
-        api.MapGet("/invoice-workspace/page", async (HttpContext http, IInvoicingBillingService service, Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, int? pageNumber, int? pageSize, string? tab, string? search, string? platformCodes, string? shipmentStatus, string? cargoProviderName, string? invoiceStatus, string? invoiceAction, DateTimeOffset? from, DateTimeOffset? to, bool? providerHasCredential, string? sort, int? limit, string? after, string? platforms, DateTimeOffset? dateFrom, DateTimeOffset? dateTo) =>
+        api.MapGet("/invoice-workspace/page",
+            async (HttpContext http, IInvoicingBillingService service,
+                Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, int? pageNumber, int? pageSize, string? tab,
+                string? search, string? platformCodes, string? shipmentStatus, string? cargoProviderName, string? invoiceStatus,
+                string? invoiceAction, DateTimeOffset? from, DateTimeOffset? to, bool? providerHasCredential, string? sort, int? limit,
+                string? after, string? platforms, DateTimeOffset? dateFrom, DateTimeOffset? dateTo) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var size = limit ?? pageSize ?? 20;
@@ -162,15 +172,52 @@ public static partial class InvoicingEndpoints
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).Produces<IReadOnlyList<InvoiceWorkspacePreviewItem>>().Idempotent(WriteReasons.ReadOnly);
         api.MapPost("/invoice-workspace/confirm", ConfirmWorkspaceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceWorkspaceConfirmResult>();
-        api.MapPost("/invoices", async (CreateInvoiceCommand command, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Created(await service.CreateDraftAsync(tenant.TenantId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.RequestAborted), "/api/v1/invoices") : MissingContext(http)).RequireIdempotencyKey().Produces<InvoiceDetailView>(StatusCodes.Status201Created);
-        api.MapGet("/invoices/{id:guid}", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<InvoiceDetailView>();
-        api.MapPost("/invoices/{id:guid}/validate", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.ValidateAsync(tenant.TenantId, id, version, http.RequestAborted), x => x.Version) : failure! : Unauthorized(http)).Produces<InvoiceDetailView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        api.MapPost("/invoices/{id:guid}/submit-jobs", async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) => await EnqueueProtected(id, command, http, db, (tenant, version, key) => service.EnqueueSubmitAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted), requireSensitiveConfirmation: false)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
-        api.MapPost("/invoices/{id:guid}/stage-capability-probe-jobs", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Accepted(await service.EnqueueStageCapabilityProbeAsync(tenant.TenantId, id, version, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted)) : failure! : MissingContext(http)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
-        api.MapPost("/invoices/{id:guid}/reconcile-jobs", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueReconcileAsync(tenant.TenantId, id, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
-        api.MapPost("/invoices/{id:guid}/marketplace-delivery-jobs", async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) => await EnqueueProtected(id, command, http, db, (tenant, _, key) => service.EnqueueDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        api.MapPost("/invoices",
+            async (CreateInvoiceCommand command, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
+            && RequireIdempotency(http) is null
+            ? Created(await service.CreateDraftAsync(tenant.TenantId, command, http.Request.Headers["Idempotency-Key"].ToString(),
+                http.RequestAborted),
+                "/api/v1/invoices")
+            : MissingContext(http))
+            .RequireIdempotencyKey().Produces<InvoiceDetailView>(StatusCodes.Status201Created);
+        api.MapGet("/invoices/{id:guid}", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
+            ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http))
+            .Produces<InvoiceDetailView>();
+        api.MapPost("/invoices/{id:guid}/validate", async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
+            ? TryIfMatch(http, out var version, out var failure)
+            ? WithEtag(http, await service.ValidateAsync(tenant.TenantId, id, version, http.RequestAborted), x => x.Version) : failure!
+            : Unauthorized(http))
+            .Produces<InvoiceDetailView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
+        api.MapPost("/invoices/{id:guid}/submit-jobs",
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
+                await EnqueueProtected(id, command, http, db,
+                    (tenant, version, key) => service.EnqueueSubmitAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted),
+                    requireSensitiveConfirmation: false))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        api.MapPost("/invoices/{id:guid}/stage-capability-probe-jobs",
+            async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
+            ? TryIfMatch(http, out var version, out var failure)
+            ? Accepted(await service.EnqueueStageCapabilityProbeAsync(tenant.TenantId, id, version,
+                http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted))
+            : failure! : MissingContext(http))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
+        api.MapPost("/invoices/{id:guid}/reconcile-jobs",
+            async (Guid id, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
+            ? Accepted(await service.EnqueueReconcileAsync(tenant.TenantId, id, http.Request.Headers["Idempotency-Key"].ToString(),
+                http.TraceIdentifier, http.RequestAborted))
+            : MissingContext(http))
+            .RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        api.MapPost("/invoices/{id:guid}/marketplace-delivery-jobs",
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
+                await EnqueueProtected(id, command, http, db,
+                    (tenant, _, key) => service.EnqueueDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // "Tekrar Dene": the document fetch (when missing) and the delivery of the invoice already issued; no new invoice.
-        api.MapPost("/invoices/{id:guid}/delivery-retry-jobs", async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) => await EnqueueProtected(id, command, http, db, (tenant, _, key) => service.RetryDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        api.MapPost("/invoices/{id:guid}/delivery-retry-jobs",
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
+                await EnqueueProtected(id, command, http, db,
+                    (tenant, _, key) => service.RetryDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // Operator-only: removes (Trendyol) or confirms the removal of (Hepsiburada) the link a cancelled invoice left on one package.
         // It takes an explicit confirmation (no password: a signed-in session with the role is enough) and runs under the
         // server's budget, so a closed tab does not leave the state "being removed".
@@ -182,7 +229,11 @@ public static partial class InvoicingEndpoints
             var result = await service.RevokeMarketplaceLinkAsync(tenant.TenantId, id, stateId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<MarketplaceLinkRevocationView>();
-        api.MapPost("/invoices/{id:guid}/cancellation-jobs", async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) => await EnqueueProtected(id, command, http, db, (tenant, version, key) => service.EnqueueCancellationAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted))).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        api.MapPost("/invoices/{id:guid}/cancellation-jobs",
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
+                await EnqueueProtected(id, command, http, db,
+                    (tenant, version, key) => service.EnqueueCancellationAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted)))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/invoices/{id:guid}/documents/manual", UploadManualInvoiceDocumentAsync).DisableAntiforgery().RequireIdempotencyKey()
             .Produces<InvoiceDocumentUploadView>(StatusCodes.Status201Created).Produces<InvoiceDocumentUploadView>();
         api.MapPut("/invoices/{id:guid}/shopify-status", UpdateShopifyInvoiceStatusAsync).RequireIdempotencyKey().Produces<ShopifyInvoiceStatusView>();
@@ -200,7 +251,10 @@ public static partial class InvoicingEndpoints
                 .FirstOrDefaultAsync(http.RequestAborted);
             return documentId is { } id ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, id, http.RequestAborted), http) : Problem(http, new("INVOICE_PDF_NOT_READY", "Faturanın PDF belgesi henüz arşivlenmedi.", 404));
         }).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        api.MapGet("/invoices/{invoiceId:guid}/documents/{documentId:guid}/content", async (Guid invoiceId, Guid documentId, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, documentId, http.RequestAborted), http) : Unauthorized(http)).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        api.MapGet("/invoices/{invoiceId:guid}/documents/{documentId:guid}/content",
+            async (Guid invoiceId, Guid documentId, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
+            ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, documentId, http.RequestAborted), http) : Unauthorized(http))
+            .RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
         return endpoints;
     }
 
@@ -247,7 +301,8 @@ public static partial class InvoicingEndpoints
         : bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
         : null;
 
-    private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, AppDbContext db, Func<Guid, long, string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)
+    private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, AppDbContext db, Func<Guid, long,
+        string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)
     {
         var tenant = Tenant(http); if (tenant is null) return Unauthorized(http);
         var missingKey = RequireIdempotency(http); if (missingKey is not null) return missingKey;
@@ -269,6 +324,12 @@ public static partial class InvoicingEndpoints
         return Accepted(await enqueue(tenant.TenantId, version, http.Request.Headers["Idempotency-Key"].ToString()));
     }
 
-    private static IResult Stream(ServiceResult<(Stream Content, string MimeType, string FileName)> result, HttpContext http) { if (!result.Succeeded) return Problem(http, result.Error!); http.Response.Headers.CacheControl = "private, no-store"; return Results.File(result.Value.Content, result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false); }
+    private static IResult Stream(ServiceResult<(Stream Content, string MimeType, string FileName)> result,
+        HttpContext http)
+    {
+        if (!result.Succeeded) return Problem(http,
+            result.Error!); http.Response.Headers.CacheControl = "private, no-store"; return Results.File(result.Value.Content,
+            result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false);
+    }
     public sealed record ConfirmedAction(bool Confirmed);
 }

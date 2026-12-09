@@ -17,7 +17,10 @@ public static class QuestionEndpoints
         var api = endpoints.MapGroup("/api/v1").WithGates(ApiGate.SignedIn, ApiGate.Operations);
         // Unified paging (PagingContract): after, the nextCursor of the previous page, wins over page. The cursor is given
         // where the order is total: newest and oldest first (ties by id), not UPDATED (ties by the creation time only).
-        api.MapGet("/questions", async (HttpContext http, IMarketplaceQuestionService service, string? kind, string? status, string? platform, Guid? connectionId, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? search, int? page, int? limit, string? sort, string? after, int? pageSize, string? platforms) =>
+        api.MapGet("/questions",
+            async (HttpContext http, IMarketplaceQuestionService service, string? kind, string? status, string? platform, Guid? connectionId,
+                DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? search, int? page, int? limit, string? sort, string? after, int? pageSize,
+                string? platforms) =>
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
@@ -28,9 +31,17 @@ public static class QuestionEndpoints
             // NumberedPage: page with pageSize (limit, its older name, still read); the cursor pages by limit.
             var size = string.IsNullOrWhiteSpace(after) ? pageSize ?? limit ?? 50 : limit ?? 50;
             var cursorPage = OffsetCursor.PageIndex(after, Math.Clamp(size, 1, 100));
-            var result = await service.ListAsync(tenant.TenantId, new(kind ?? "ALL", status, EndpointHelpers.SinglePlatform(platforms, platform), connectionId, dateFrom, dateTo, search, cursorPage is { } index ? index + 1 : page ?? 1, size, order), http.RequestAborted);
+            var result = await service.ListAsync(tenant.TenantId,
+                new(kind ?? "ALL", status, EndpointHelpers.SinglePlatform(platforms, platform), connectionId, dateFrom, dateTo, search,
+                    cursorPage is { } index ? index + 1 : page ?? 1, size, order),
+                http.RequestAborted);
             var hasMore = (long)result.Page * result.Limit < result.TotalCount;
-            return Results.Ok(MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(result, tenant.Role) with { PageSize = result.Limit, HasMore = hasMore, NextCursor = orderIsTotal ? OffsetCursor.Next(result.Page - 1, result.Limit, result.TotalCount) : null });
+            return Results.Ok(MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(result, tenant.Role) with
+            {
+                PageSize = result.Limit,
+                HasMore = hasMore,
+                NextCursor = orderIsTotal ? OffsetCursor.Next(result.Page - 1, result.Limit, result.TotalCount) : null
+            });
         }).Produces<MarketplaceQuestionListPage>();
         api.MapGet("/questions/{id:guid}", async (Guid id, HttpContext http, IMarketplaceQuestionService service) =>
         {
@@ -82,7 +93,8 @@ public static class QuestionEndpoints
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys))
-                return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED", conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
+                return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED",
+                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
             var result = await service.AnswerAsync(tenant.TenantId, tenant.UserId, id, command.Version, command.Text ?? "", key, http.TraceIdentifier, http.RequestAborted);
             // The answer is sent to the marketplace live; its status is mapped to the panel's.
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, MarketplaceErrorStatus.ForPanel(result.Error!));
@@ -103,7 +115,8 @@ public static class QuestionEndpoints
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys) || string.IsNullOrWhiteSpace(key) || key.Length > 200)
-                return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED", conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
+                return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED",
+                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
             var result = await service.ReportAsync(tenant.TenantId, tenant.UserId, id, command, key, http.TraceIdentifier, http.RequestAborted);
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, MarketplaceErrorStatus.ForPanel(result.Error!));
             http.Response.Headers.ETag = $"\"v{result.Value!.Version}\"";
