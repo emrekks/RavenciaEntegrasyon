@@ -3,25 +3,24 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// ARC-016 (audit 6 Dec 2026): integration.reconciliation_runs, integration.reconciliation_differences and ops.feature_flags
-// were left from an early design (reconciliation lives in full_stock_reconcile_* and reconciliation_catches; there is no
-// automatic invoice flag). Expand-contract step 1: no code reads or writes them, so the next release can drop the tables
-// while this one still runs. Only their model mapping and the reset inventories (which leave them alone) name them.
-// The release that drops them deletes this test with them.
+// ARC-016 (audit 6 Dec 2026): ops.feature_flags was left from an early design (there is no automatic invoice flag; the
+// server-wide switches are the FeatureFlags configuration section, not this table). No code reads or writes it. Its
+// sibling tables integration.reconciliation_runs and integration.reconciliation_differences are gone
+// (DropUnusedReconciliationTables). The table still holds one stale row, so a later release drops it; until then only its
+// model mapping and the reset inventory (which leaves it alone) name it. The release that drops it deletes this test.
 public sealed partial class UnusedTablesTests
 {
     private static readonly string[] Allowed =
     [
-        "src/MarketplaceHub.Domain/IntegrationModels.cs", "src/MarketplaceHub.Domain/OperationalModels.cs",
-        "src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs", "src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelConfiguration.cs",
-        "src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs", "src/MarketplaceHub.Infrastructure/Persistence/ConnectionDataInventory.cs",
+        "src/MarketplaceHub.Domain/OperationalModels.cs", "src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs",
+        "src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs",
     ];
 
-    [GeneratedRegex(@"\b(?:reconciliation_runs|reconciliation_differences|feature_flags|ReconciliationRuns|ReconciliationDifferences|ReconciliationRun|ReconciliationDifference|FeatureFlag)\b|\.FeatureFlags\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:feature_flags|FeatureFlag)\b|\.FeatureFlags\b", RegexOptions.CultureInvariant)]
     private static partial Regex UnusedName();
 
     [Fact]
-    public void No_code_reads_or_writes_the_unused_tables()
+    public void No_code_reads_or_writes_the_unused_table()
     {
         var root = TestRepository.Root();
         var separator = Path.DirectorySeparatorChar;
@@ -34,6 +33,6 @@ public sealed partial class UnusedTablesTests
             .Where(x => UnusedName().IsMatch(x.Line))
             .Select(x => $"{x.File}:{x.Number}: {x.Line.Trim()}")
             .ToList();
-        Assert.True(uses.Count == 0, "These tables are about to be dropped (ARC-016); nothing may use them:\n" + string.Join("\n", uses));
+        Assert.True(uses.Count == 0, "This table is about to be dropped (ARC-016); nothing may use it:\n" + string.Join("\n", uses));
     }
 }

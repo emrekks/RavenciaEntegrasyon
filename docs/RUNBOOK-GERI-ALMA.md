@@ -724,3 +724,22 @@ birinci sürüme kod geri dönüşünü bozardı.
 - **2b (sütunları düşüren migration):** 2a canlıda doğrulandıktan sonra. Ayrıntı aşağıda.
 
 Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).
+
+## 13. Silinen boş tablolar (ARC-016 adım 2; migration `20261209181530_DropUnusedReconciliationTables`)
+
+`integration.reconciliation_runs` ve `integration.reconciliation_differences` hiç yazılmamış eski tasarım tablolarıydı
+(canlıda 0 satır, 9 Aralık 2026 salt okuma kontrolü; kod, sıfırlama envanteri, yedek ve rol betikleri onlara dokunmuyordu).
+Sahip onayıyla (9 Aralık 2026) `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261209181530_DropUnusedReconciliationTables.cs`
+düşürür; `Down` ikisini boş ve aynı şemayla yeniden yaratır, veri geri getirmez (veri yoktu). `ops.feature_flags` bu migration'da
+yoktur: tek bayat satırı (`external-writes`, false, 2 Ağustos 2026) olduğu için ayrı, sonraki bir sürüme kalır.
+
+**Yedek durumu.** Gece yedeği tüm veritabanının tek `pg_dump`'ıdır (`deploy/backup/backup.sh` › `pg_dump`; şema ya da tablo süzgeci
+yok), yani her set tabloları şemalarıyla içerir. Tabloların son bulunduğu set, migration'ı taşıyan deploy'un migration'dan önce aldığı
+taze settir (§3: "Backup set created at …" satırı, deploy zamanı `releases.tsv`'de); ondan önceki setler ve o set tabloları içerir, ondan
+sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep reconciliation_` (tablolar listeleniyorsa
+içerir) ya da geri yüklenmiş kopyada `public."__EFMigrationsHistory"` içinde `20261209181530_DropUnusedReconciliationTables` satırı
+yoksa içerir.
+
+**Eski bir seti bu sürüme geri yüklerken** tablolar boş olarak geri gelir ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
+düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
+(`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
