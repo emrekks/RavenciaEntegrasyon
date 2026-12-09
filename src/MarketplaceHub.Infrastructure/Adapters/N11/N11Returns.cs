@@ -83,11 +83,16 @@ public sealed partial class N11HttpClient : IReturnPort
         if (WriteBlocked<ReturnActionResult>(account, deny ? "iade reddi" : "iade onayı") is { } blocked) return blocked;
         var sent = deny
             ? await SendSoapAsync(account, ReturnService, "ClaimReturnDeny", ClaimReturnDenyBody(command), cancellationToken)
-            : await SendSoapAsync(account, ReturnService, "ClaimReturnApprove", SoapElement("claimReturnId", command.ExternalClaimId) + SoapElement("splitQuantity", ""), cancellationToken);
+            : await SendSoapAsync(account, ReturnService, "ClaimReturnApprove", ClaimReturnApproveBody(command.ExternalClaimId), cancellationToken);
         return sent.IsSuccess
             ? AdapterResult<ReturnActionResult>.Success(new(command.ExternalClaimId, deny ? "Rejected" : "APPROVED", null))
             : AdapterResult<ReturnActionResult>.Failure(sent.Error!, sent.RateLimit);
     }
+
+    // ClaimReturnApprove takes the claim id only ("Tüm request parametreleri zorunludur", iade-talepleri-servisi, read
+    // 9 Dec 2026). Before 9 Dec 2026 an empty <splitQuantity/> went with it; the page names no such parameter, so it is no
+    // longer sent. The page's own sample names the id claimCancelId; its table, followed here, says claimReturnId.
+    internal static string ClaimReturnApproveBody(string claimReturnId) => SoapElement("claimReturnId", claimReturnId);
 
     // ClaimReturnDeny body in the order of n11's example. Reason 41 (the product did not reach the store) leaves the
     // return shipment empty; every other reason sends CUSTOM with the carrier and tracking number of the shipment back.
