@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -63,13 +64,13 @@ internal sealed partial class OrderReadService
         {
             await ResolveIssue(tenantId, $"hepsiburada-cancelled:{connectionId}", cancellationToken);
             cursor.LastSuccessAt = now;
-            cursor.Version++;
+            cursor.BumpVersion();
             if (window.Wide)
             {
                 // Only a whole month read closes the stop: a last-day read after a stopped month leaves the month unread.
                 await ResolveIssue(tenantId, incompleteKey, cancellationToken);
                 wideCursor.LastSuccessAt = now;
-                wideCursor.Version++;
+                wideCursor.BumpVersion();
                 SetWideMark(wideCursor, null);
             }
         }
@@ -96,7 +97,7 @@ internal sealed partial class OrderReadService
     {
         if (wideCursor.OpaqueCursor == mark) return;
         wideCursor.OpaqueCursor = mark;
-        wideCursor.Version++;
+        wideCursor.BumpVersion();
     }
 
     // The listed orders still to read: open in the panel (a key of locallyCancelledLines, with the ids of its lines
@@ -132,7 +133,7 @@ internal sealed partial class OrderReadService
         {
             if (!times.TryGetValue((found.ExternalOrderId, found.Line.ExternalLineId), out var cancelledAt)) continue;
             found.Line.CancelledAt = cancelledAt;
-            found.Line.Version++;
+            found.Line.BumpVersion();
         }
     }
 

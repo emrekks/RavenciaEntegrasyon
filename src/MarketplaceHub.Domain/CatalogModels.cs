@@ -5,7 +5,7 @@ namespace MarketplaceHub.Domain;
 public enum ProductStatus { Draft = 0, Archived = 1, Active = 2 }
 public enum AttributeDataType { Text, Number, SingleSelect, MultiSelect, Boolean }
 
-public sealed class Product
+public sealed class Product : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -60,7 +60,7 @@ public sealed record ProductModelOpening(string? Description, Guid? CategoryId, 
 
 // A colour card as every reader sees it (EffectiveCatalog, KATALOG-14 phase D): the card's own columns and its model's
 // description, category, VAT (rate, inclusion), warranty and delivery days. Never tracked, never saved.
-public sealed class CatalogCard
+public sealed class CatalogCard : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -89,7 +89,7 @@ public sealed class CatalogCard
 // A model (MODEL-KAYDI-PLANI Faz 1): one brand's model code, whose colour cards (Product.FamilyId) share the model-row
 // fields. In Faz 1 the cards stay what the screens, jobs and reports read; the editor writes the fields here and to every
 // card. FieldsSavedAt is null until the editor first saves the model (until then the fields are the cards' majority).
-public sealed class ProductModel
+public sealed class ProductModel : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -148,7 +148,7 @@ public sealed class ProductModelAttribute
     public int SortOrder { get; set; }
 }
 
-public sealed class Category
+public sealed class Category : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -164,7 +164,7 @@ public sealed class Category
     public long Version { get; set; } = 1;
 }
 
-public sealed class Brand
+public sealed class Brand : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -176,7 +176,7 @@ public sealed class Brand
     public long Version { get; set; } = 1;
 }
 
-public sealed class AttributeDefinition
+public sealed class AttributeDefinition : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -191,7 +191,7 @@ public sealed class AttributeDefinition
     public long Version { get; set; } = 1;
 }
 
-public sealed class AttributeValue
+public sealed class AttributeValue : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -203,7 +203,7 @@ public sealed class AttributeValue
     public long Version { get; set; } = 1;
 }
 
-public sealed class CategoryAttributeRequirement
+public sealed class CategoryAttributeRequirement : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -217,7 +217,7 @@ public sealed class CategoryAttributeRequirement
     public long Version { get; set; } = 1;
 }
 
-public sealed class ProductAttributeAssignment
+public sealed class ProductAttributeAssignment : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -232,7 +232,7 @@ public sealed class ProductAttributeAssignment
     public long Version { get; set; } = 1;
 }
 
-public sealed class ProductVariant
+public sealed class ProductVariant : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -266,7 +266,7 @@ public sealed class ProductVariant
 }
 
 // A variant as every reader sees it (EffectiveCatalog): its own columns and its model's desi. Never tracked, never saved.
-public sealed class CatalogVariant
+public sealed class CatalogVariant : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -338,7 +338,7 @@ public sealed class ProductMedia
     public required string Status { get; set; }
 }
 
-public sealed class PlatformConnection
+public sealed class PlatformConnection : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -400,7 +400,7 @@ public sealed class ReferenceItem
     public int? SortOrder { get; set; }
 }
 
-public abstract class CatalogMapping
+public abstract class CatalogMapping : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -442,7 +442,7 @@ public static class MappingSources
 // Connection-wide decision behind the category-scoped attribute mappings: marketplace attribute
 // ExternalAttributeId (e.g. Trendyol "Renk" 47) is panel attribute LocalAttributeId. Trendyol keeps
 // attribute ids stable across categories, so one decision serves every category that lists it.
-public sealed class AttributeMappingTemplate
+public sealed class AttributeMappingTemplate : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -457,7 +457,7 @@ public sealed class AttributeMappingTemplate
 // A fixed value a connection sends for a marketplace attribute whenever the product has none, e.g.
 // Trendyol "Menşei" = TR or "Yaş Grubu" = Yetişkin. ExternalValueId for list attributes,
 // CustomValue for free-text ones. Product values always win over the default.
-public sealed class ConnectionAttributeDefault
+public sealed class ConnectionAttributeDefault : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -489,7 +489,7 @@ public sealed class MappingTemplateDismissal
 
 // Connection-wide value decision: in marketplace attribute ExternalAttributeId, panel value
 // LocalValueId is marketplace value ExternalValueId (e.g. Renk 47 / Siyah -> 1001).
-public sealed class AttributeValueMappingTemplate
+public sealed class AttributeValueMappingTemplate : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -501,7 +501,7 @@ public sealed class AttributeValueMappingTemplate
     public long Version { get; set; } = 1;
 }
 
-public sealed class MarketplaceProductLink
+public sealed class MarketplaceProductLink : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -525,7 +525,7 @@ public sealed class MarketplaceProductLink
 // A model's own listing on one marketplace connection (MODEL-KAYDI-PLANI Faz 2): Shopify keeps a model with every colour
 // as one product, which no colour card's product link can hold. Written from what an import or match read (never sent
 // to the marketplace); the card and variant links stay as they are.
-public sealed class MarketplaceModelLink
+public sealed class MarketplaceModelLink : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -545,7 +545,7 @@ public sealed class MarketplaceModelLink
 // carried it; SENT: the marketplace accepted an update carrying it) and when (the read, or the acceptance). A null value
 // is not known: never read, the read did not carry it, or a send left it unclear. Data, not a setting: it goes with the
 // variant, the connection data and every reset that removes listing links.
-public sealed class MarketplaceKnownListingValue
+public sealed class MarketplaceKnownListingValue : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -563,7 +563,7 @@ public sealed class MarketplaceKnownListingValue
     public long Version { get; set; } = 1;
 }
 
-public sealed class MarketplaceVariantLink
+public sealed class MarketplaceVariantLink : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -758,7 +758,7 @@ public static class MarketplaceListingLookupOutcome
     public static bool Undecided(string? outcome) => outcome is Unknown or Unsupported;
 }
 
-public sealed class MarketplaceListingState
+public sealed class MarketplaceListingState : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -782,7 +782,7 @@ public sealed class ExternalIdentifierAlias
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public sealed class ChannelListingProfile
+public sealed class ChannelListingProfile : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

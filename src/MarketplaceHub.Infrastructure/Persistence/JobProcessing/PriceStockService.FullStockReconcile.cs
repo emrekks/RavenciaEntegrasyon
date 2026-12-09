@@ -133,7 +133,7 @@ internal sealed partial class PriceStockService
             var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged - heldOut);
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
             run.SentCount += sent - run.CurrentJobLines;
-            run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+            run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.BumpVersion();
             // The first rate-limit answer the batch met halves the run's pace for the rest of it; it never speeds up again.
             if (!run.PaceHalved && (await db.JobAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous && x.ErrorCode != null).Select(x => x.ErrorCode).ToListAsync(cancellationToken))
                     .Any(code => ApiHealthSignalPolicy.IsRateLimited(code) || LocalCircuitOpen.IsCode(code)))
@@ -185,7 +185,7 @@ internal sealed partial class PriceStockService
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
             var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
             var composer = Composer(ShadowObservations);
-            var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
+            var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, HoldPrice = holdPrice, ResendVariantIds = variantIds, ResendRideAlong = true, ResendPrice = withPrice, PriceHeldVariantIds = held, ResendFulfilledPrice = fulfilledPrice }, cancellationToken);
             // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
             if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
             {
@@ -199,7 +199,7 @@ internal sealed partial class PriceStockService
                     if (ptt) variantIds = variantIds.Where(variant => !heldPrices.Contains(variant)).ToArray();
                     else held = variantIds.Where(heldPrices.Contains).ToArray();
                     composer = Composer(ShadowObservations);
-                    build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
+                    build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, HoldPrice = holdPrice, ResendVariantIds = variantIds, ResendRideAlong = true, ResendPrice = withPrice, PriceHeldVariantIds = held, ResendFulfilledPrice = fulfilledPrice }, cancellationToken);
                 }
             }
             // An hourly cycle never sends a stock above what the read saw for a variant that had an order, a cancellation or a
@@ -211,11 +211,11 @@ internal sealed partial class PriceStockService
                 held = held?.Where(variant => !withheld.Contains(variant)).ToArray();
                 FullStockReconcileRuns.AddExcluded(run, withheld);
                 composer = Composer(ShadowObservations);
-                build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
+                build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, HoldPrice = holdPrice, ResendVariantIds = variantIds, ResendRideAlong = true, ResendPrice = withPrice, PriceHeldVariantIds = held, ResendFulfilledPrice = fulfilledPrice }, cancellationToken);
             }
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
-            run.Cursor += batch.Count; run.ProcessedCount += allVariants.Length; run.UpdatedAt = now; run.Version++;
+            run.Cursor += batch.Count; run.ProcessedCount += allVariants.Length; run.UpdatedAt = now; run.BumpVersion();
             // What the composer left out of the batch for its own reasons is an exclusion, never missing (PTT AVM's held
             // products are counted as held instead).
             var built = build is { Succeeded: true } ? build.Value!.Lines.Select(line => line.VariantId).ToHashSet() : [];

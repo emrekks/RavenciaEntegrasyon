@@ -272,7 +272,7 @@ internal static class AutomaticPriceStockWrites
             var known = row.Offer.LastSentCode is null ? (row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice) : (null, null);
             PriceInventorySendPolicy.ClearSent(row.Offer);
             (row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice) = known;
-            row.Offer.Version++;
+            row.Offer.BumpVersion();
             changed++;
         }
         return changed;

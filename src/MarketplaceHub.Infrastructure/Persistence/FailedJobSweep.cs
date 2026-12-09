@@ -57,7 +57,7 @@ internal static class FailedJobSweep
             }
             cursor.OpaqueCursor = position is { } kept ? $"{kept.At.UtcTicks.ToString(CultureInfo.InvariantCulture)}|{kept.Id:N}" : null;
             cursor.LastAttemptAt = now;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
         return handled;

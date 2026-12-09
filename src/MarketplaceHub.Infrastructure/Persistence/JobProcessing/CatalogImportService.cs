@@ -171,6 +171,6 @@ internal sealed partial class CatalogImportService(
                 changed = true;
             }
         }
-        if (changed && db.Entry(offer).State != EntityState.Added) offer.Version++;
+        if (changed && db.Entry(offer).State != EntityState.Added) offer.BumpVersion();
     }
 }

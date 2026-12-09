@@ -154,7 +154,7 @@ internal sealed partial class CatalogImportService
         if (scanRequired && importSession.PageNumber == 0 && effectiveFullScan && cursor.OpaqueCursor is not null)
         {
             cursor.OpaqueCursor = null;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
         var hasSnapshots = await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
@@ -181,7 +181,7 @@ internal sealed partial class CatalogImportService
         if (!isShopify && !isHepsiburada && !flatCatalog && !hasCategoryMappings && cursor.OpaqueCursor is null && cursor.LastModifiedWatermark is not null)
         {
             cursor.LastModifiedWatermark = null;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
         // "Mevcut Ürünleri Güncelle" (Fiyat ve Stokları Güncelle) reads the whole catalog, not the changed-since window.
@@ -711,14 +711,14 @@ internal sealed partial class CatalogImportService
             var completed = ProductImportScanPolicy.CompletedWatermark(importSession.CreatedAt, completedCursor.LastModifiedWatermark,
                 scoped: newOnly || existingOnly || mappingOnly || optionsOnly, failedModels, ProductImportScanPolicy.HeldRuns(holdCursor?.OpaqueCursor));
             completedCursor.LastModifiedWatermark = completed.Watermark;
-            completedCursor.Version++;
+            completedCursor.BumpVersion();
             var heldCursorValue = ProductImportScanPolicy.HeldRunsCursor(completed.HeldRuns);
             if (holdCursor is null && heldCursorValue is not null)
                 holdCursor = await Cursor(tenantId, connectionId, ProductImportScanPolicy.WatermarkHoldResource, cancellationToken);
             if (holdCursor is not null && holdCursor.OpaqueCursor != heldCursorValue)
             {
                 holdCursor.OpaqueCursor = heldCursorValue;
-                holdCursor.Version++;
+                holdCursor.BumpVersion();
             }
             var releaseKey = $"product-sync-watermark-released:{connectionId}";
             if (completed.Released)

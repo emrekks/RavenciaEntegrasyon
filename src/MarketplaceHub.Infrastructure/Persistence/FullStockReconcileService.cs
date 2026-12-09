@@ -241,7 +241,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             var open = await db.FullStockReconcileRuns.Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused)).ToListAsync(cancellationToken);
             if (open.Any(x => x.Status == FullStockReconcilePolicy.Running)) { skipped.Add(new($"{connection.DisplayName}: {FullStockReconcilePolicy.AlreadyRunningMessage}", 0)); continue; }
             // A paused run gives way to the new one.
-            foreach (var paused in open) { paused.Status = FullStockReconcilePolicy.Cancelled; paused.CompletedAt = now; paused.UpdatedAt = now; paused.Version++; }
+            foreach (var paused in open) { paused.Status = FullStockReconcilePolicy.Cancelled; paused.CompletedAt = now; paused.UpdatedAt = now; paused.BumpVersion(); }
             if (mode != FullStockReconcileModes.Full)
             {
                 // SHADOW and DIFF open in READ with no plan; the plan is made from the read (FullStockReconcileNightly).
@@ -304,7 +304,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Scan of 1 Dec 2026 (O-6): a stop of a run that is not running says so instead of answering "done".
         if (run.Status == FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyPausedCode, FullStockReconcilePolicy.AlreadyPausedMessage, 409);
         if (run.Status != FullStockReconcilePolicy.Running) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu stok ve fiyat kontrolü bitmiş ya da iptal edilmiş.", 409);
-        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.PausedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.PausedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await FullStockReconcileRuns.StopWaitingWorkAsync(db, run, now, cancellationToken);
         // Plan §1.2: a stop while reading stops the read too (Devam Et reads again: the old read is stale). A stop while waiting
         // for or reading the proof only pauses; Devam Et goes back to the proof.
@@ -396,7 +396,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var recovery = FullStockReconcileRuns.NewRun(tenantId, run.ConnectionId, plan, keepHeld ? FullStockReconcilePolicy.ScheduledTrigger : FullStockReconcilePolicy.ManualTrigger, actorUserId, $"{FullStockReconcilePolicy.MissingRequestPrefix}{run.Id:N}", run.BatchSize, now, run.PriceMode,
             heldPrices: held, heldReason: held is { Count: > 0 } ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null);
         db.FullStockReconcileRuns.Add(recovery);
-        run.RecoveryRunId = recovery.Id; run.UpdatedAt = now; run.Version++;
+        run.RecoveryRunId = recovery.Id; run.UpdatedAt = now; run.BumpVersion();
         await FullStockReconcileRuns.QueueRoundAsync(db, recovery, correlationId, now, now, null, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Eksikleri Gönder: {plan.Lines.Count} teklif.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -414,7 +414,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
         if (run.PausedAt is { } pausedAt) run.PausedSeconds += (int)Math.Max(0, (now - pausedAt).TotalSeconds);
-        run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.BumpVersion();
         // Plan §1.2: Devam Et in READ starts a new read (the stopped one is stale) with a fresh deadline.
         if (run.Mode != FullStockReconcileModes.Full && run.Phase == FullStockReconcilePhases.Read) { run.ReadComparisonRunId = null; run.PhaseChangedAt = now; }
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
@@ -459,7 +459,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         }
         else
         {
-            row.Frequency = frequency; row.Hour = command.Hour; row.Minute = command.Minute; row.DayOfWeek = command.DayOfWeek; row.UpdatedAt = now; row.Version++;
+            row.Frequency = frequency; row.Hour = command.Hour; row.Minute = command.Minute; row.DayOfWeek = command.DayOfWeek; row.UpdatedAt = now; row.BumpVersion();
         }
         // The nightly way (plan §6.1): owner and administrators only (the route's role rule), written to the audit log.
         var modeChange = mode is not null && mode != (FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full) ? $" Yöntem: {FullStockReconcileModes.Label(row.Mode)} → {FullStockReconcileModes.Label(mode)}." : "";

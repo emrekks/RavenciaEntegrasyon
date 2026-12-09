@@ -162,7 +162,7 @@ public sealed partial class InventoryService
                 variant.DefaultListPrice = list;
                 variant.DefaultSalePrice = sale;
                 variant.UpdatedAt = now;
-                variant.Version++;
+                variant.BumpVersion();
                 filled++;
             }
         }

@@ -270,7 +270,7 @@ public sealed class InstantNotificationService(
         {
             subscription.ExternalSubscriptionId = created.Value;
             subscription.VerifiedAt = timeProvider.GetUtcNow();
-            subscription.Version++;
+            subscription.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
         logger.LogInformation("{Platform} order webhook {WebhookId} registered for connection {ConnectionId}", connection.PlatformCode, subscription.ExternalSubscriptionId, connectionId);
@@ -329,7 +329,7 @@ public sealed class InstantNotificationService(
         subscription.Status = status;
         // A deletion here is the user's Webhook'u Kapat (or Bağlantıyı Sil); a pause keeps the definition to reopen.
         if (status == "DELETED") MarkClosed(subscription, WebhookCloseReasons.Manual);
-        subscription.Version++;
+        subscription.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // The refusals were the closed definition's: a webhook opened again (with a corrected secret) starts without them.
         var rejectedPrefix = MarketplaceWebhookService.RejectedPrefix(subscription.ConnectionId);
@@ -500,7 +500,7 @@ public sealed class InstantNotificationService(
         {
             var row = await db.WebhookSubscriptions.SingleAsync(x => x.TenantId == connection.TenantId && x.Id == pausedRowId, cancellationToken);
             row.Status = "ACTIVE";
-            row.Version++;
+            row.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             await RetirePausedAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);
             logger.LogInformation("Trendyol order webhook {WebhookId} of connection {ConnectionId} activated again with the connection", externalId, connection.Id);
@@ -542,7 +542,7 @@ public sealed class InstantNotificationService(
         {
             if (restored.Value is not { } ids) return (ShopifyRegistrationCheck.Unchanged, null);
             subscription.ExternalSubscriptionId = ids;
-            subscription.Version++;
+            subscription.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Shopify order webhooks of connection {ConnectionId} were restored", connectionId);
             return (ShopifyRegistrationCheck.Restored, null);
@@ -675,7 +675,7 @@ public sealed class InstantNotificationService(
         {
             subscription.ExternalSubscriptionId = adopted;
             subscription.VerifiedAt = timeProvider.GetUtcNow();
-            subscription.Version++;
+            subscription.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             logger.LogInformation("{Platform} order webhook {WebhookId} of an unclear opening was adopted for connection {ConnectionId}", connection.PlatformCode, adopted, connection.Id);
             return RegistrationSettlement.Adopted;
@@ -750,7 +750,7 @@ public sealed class InstantNotificationService(
             }
             row.Status = "DELETED";
             MarkClosed(row, WebhookCloseReasons.Retired);
-            row.Version++;
+            row.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
         if (left > 0 && connection is { Status: "ACTIVE" or "VERIFIED" })
@@ -936,12 +936,12 @@ public sealed class InstantNotificationService(
         {
             current.Status = "DELETED";
             MarkClosed(current, WebhookCloseReasons.RestoredOver);
-            current.Version++;
+            current.BumpVersion();
         }
         previous.Status = "ACTIVE";
         previous.ClosedReason = null;
         previous.ClosedAt = null;
-        previous.Version++;
+        previous.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // The definition the marketplace was calling while closed may be the one back: the warning closes, and a call that
         // is still refused opens it again within a minute.
@@ -973,7 +973,7 @@ public sealed class InstantNotificationService(
         {
             current.Status = "DELETED";
             MarkClosed(current, WebhookCloseReasons.Replaced);
-            current.Version++;
+            current.BumpVersion();
         }
         // The address keeps the other connection's public id; the password is protected again for this connection, and
         // what that connection received (test deliveries) is not counted here.
@@ -981,7 +981,7 @@ public sealed class InstantNotificationService(
         moved.ConnectionId = connectionId;
         moved.ProtectedVerifierSecret = BoundSecret.ProtectForConnection(protector, tenantId, connectionId, verifier);
         moved.LastReceivedAt = null;
-        moved.Version++;
+        moved.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Hepsiburada webhook definition {SubscriptionId} moved from connection {SourceConnectionId} to {ConnectionId}", moved.Id, source.Id, connectionId);
         return await StatusAsync(tenantId, connectionId, correlationId, cancellationToken);

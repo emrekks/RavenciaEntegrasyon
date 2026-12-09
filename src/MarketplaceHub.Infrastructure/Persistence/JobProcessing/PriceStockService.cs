@@ -109,7 +109,7 @@ internal sealed partial class PriceStockService(
     // carries, so the four SUBMIT paths (the check, the guard's re-check, PTT AVM's whole fallback and its partial build)
     // cannot drift apart. resend: the variants to resend as the payload or the guard left them.
     private Task<ServiceResult<PriceInventoryDraft>> RebuildAsync(PriceInventoryComposer composer, Guid tenantId, Guid connectionId, PriceInventoryJobPayload payload, IReadOnlyCollection<Guid>? resend, CancellationToken cancellationToken) =>
-        composer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+        composer.BuildAsync(tenantId, connectionId, new() { VariantId = payload.VariantId, ProductId = payload.ProductId, Automatic = payload.Automatic, HoldPrice = payload.HoldPrice, HoldStock = payload.HoldStock, ResendVariantIds = resend, ResendRideAlong = payload.ResendRideAlong, ResendPrice = payload.ResendPrice, PriceHeldVariantIds = payload.PriceHeldVariantIds, PttAvmPartialAllowed = payload.PttAvmPartialAllowed, HoldFirstPrices = payload.HoldFirstPrices, ResendFulfilledPrice = payload.ResendFulfilledPrice }, cancellationToken);
 
     internal async Task<JobExecutionResult> SyncPriceInventory(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
@@ -453,7 +453,7 @@ internal sealed partial class PriceStockService(
                 {
                     offer.LastPriceHash = line.PriceHash;
                     PriceInventorySendPolicy.RecordSent(offer, line with { QuantityOmitted = true }, payload.SubmittedAt ?? timeProvider.GetUtcNow());
-                    offer.Version++;
+                    offer.BumpVersion();
                 }
                 sendLog.Settle(line, PriceStockSendResults.Failed, PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
                 await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
@@ -468,7 +468,7 @@ internal sealed partial class PriceStockService(
                 {
                     offer.LastStockProjectionVersion = line.ProjectionVersion;
                     PriceInventorySendPolicy.RecordSent(offer, line with { PriceOmitted = true }, payload.SubmittedAt ?? timeProvider.GetUtcNow());
-                    offer.Version++;
+                    offer.BumpVersion();
                     // The stock went through: an earlier cut's "not sent" record of the code closes (the price refusal keeps its own).
                     stockThrough.Add(line.Barcode);
                 }
@@ -507,7 +507,7 @@ internal sealed partial class PriceStockService(
                 if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved));
                 confirmedOffers.Add(line.OfferId);
                 if (!line.QuantityOmitted) stockThrough.Add(line.Barcode);
-                offer.Version++; success++;
+                offer.BumpVersion(); success++;
                 succeededVariants.Add(line.VariantId);
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
                 // longer the case, so the row goes with its price again. A stock-only line says nothing of the price.
@@ -677,7 +677,7 @@ internal sealed partial class PriceStockService(
             // A price held back (a stock resend) was not sent: its mark stays.
             if (priceOk && priceStill && !line.PriceHeld) offer.LastPriceHash = line.PriceHash;
             if (stockOk && stockStill) offer.LastStockProjectionVersion = line.ProjectionVersion;
-            if (priceOk || stockOk) offer.Version++;
+            if (priceOk || stockOk) offer.BumpVersion();
             var taken = line with { PriceOmitted = line.PriceOmitted || !priceOk, QuantityOmitted = line.QuantityOmitted || !stockOk };
             // COD-003: an older answer that came after a newer one sets the moved mark back, as on the other marketplaces.
             if (!taken.PriceOmitted || !taken.QuantityOmitted)
@@ -769,7 +769,7 @@ internal sealed partial class PriceStockService(
             var offer = offers[line.OfferId];
             if (!line.PriceHeld) offer.LastPriceHash = line.PriceHash;
             if (!line.StockHeld) offer.LastStockProjectionVersion = line.ProjectionVersion;
-            offer.Version++;
+            offer.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -920,7 +920,7 @@ internal sealed partial class PriceStockService(
             return JobExecutionResult.Success();
         }
         var composer = Composer(ShadowObservations);
-        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, variantId, automatic: true);
+        var build = await composer.BuildAsync(tenantId, connectionId, new() { VariantId = variantId, Automatic = true }, cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;
@@ -989,7 +989,7 @@ internal sealed partial class PriceStockService(
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
             }
-            existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(dedup, existing.Id); existing.Version++;
+            existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(dedup, existing.Id); existing.BumpVersion();
         }
         var id = Guid.CreateVersion7();
         var jobPayload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, Automatic: true, Trigger: trigger,
@@ -1049,7 +1049,7 @@ internal sealed partial class PriceStockService(
         // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
         // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM
         // products whole (no partial variant sends). The job carries the rule, so its SUBMIT rebuilds the same request.
-        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, pttAvmPartialAllowed: [], holdFirstPrices: true);
+        var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, PttAvmPartialAllowed = [], HoldFirstPrices = true }, cancellationToken);
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         await NotifyFirstPricesHeldAsync(tenantId, connectionId, composer.FirstPricesHeld, cancellationToken);
         if (!build.Succeeded)

@@ -101,7 +101,7 @@ internal sealed partial class OrderReadService
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
@@ -247,7 +247,7 @@ internal sealed partial class OrderReadService
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
@@ -261,7 +261,7 @@ internal sealed partial class OrderReadService
                 new(state.Offset.ToString(System.Globalization.CultureInfo.InvariantCulture), 10),
                 cancellationToken);
             if (!page.IsSuccess) { TrackResultFailure(page.Error); throw JobProcessingException.FromAdapter(page.Error!); }
-            if (includeStatusLists && statusListsCursor.LastSuccessAt != now) { statusListsCursor.LastSuccessAt = now; statusListsCursor.Version++; }
+            if (includeStatusLists && statusListsCursor.LastSuccessAt != now) { statusListsCursor.LastSuccessAt = now; statusListsCursor.BumpVersion(); }
             foreach (var item in page.Value!.Items) TrackReceived();
             foreach (var issue in (page.Value.Issues ?? []).Where(issue => issue.Code != HepsiburadaPackagePolicy.OrderToReadCode))
                 await RecordIssue(tenantId, $"package-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);

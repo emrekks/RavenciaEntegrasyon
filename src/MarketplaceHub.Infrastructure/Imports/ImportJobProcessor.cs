@@ -37,7 +37,7 @@ public sealed class ImportJobProcessor(
 
         ImportStateMachine.Transition(session, ImportSessionStatus.Matching);
         session.UpdatedAt = timeProvider.GetUtcNow();
-        session.Version++;
+        session.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
 
         try
@@ -130,7 +130,7 @@ public sealed class ImportJobProcessor(
             session.ReviewRows = reviews;
             ImportStateMachine.Transition(session, reviews == 0 ? ImportSessionStatus.ReadyToApply : ImportSessionStatus.ReviewRequired);
             session.UpdatedAt = timeProvider.GetUtcNow();
-            session.Version++;
+            session.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
@@ -148,7 +148,7 @@ public sealed class ImportJobProcessor(
         if (session is null || session.Status != ImportSessionStatus.ReadyToApply) return false;
         ImportStateMachine.Transition(session, ImportSessionStatus.Applying);
         session.UpdatedAt = timeProvider.GetUtcNow();
-        session.Version++;
+        session.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
 
         var failed = session.ErrorRows;
@@ -211,7 +211,7 @@ public sealed class ImportJobProcessor(
                     {
                         db.GiveModelDesi(linkedVariant, linkedDesi);
                         linkedVariant.UpdatedAt = timeProvider.GetUtcNow();
-                        linkedVariant.Version++;
+                        linkedVariant.BumpVersion();
                     }
                 }
                 else
@@ -327,7 +327,7 @@ public sealed class ImportJobProcessor(
 
             ImportStateMachine.Transition(session, failed > 0 ? ImportSessionStatus.PartiallyCompleted : ImportSessionStatus.Completed);
             session.UpdatedAt = timeProvider.GetUtcNow();
-            session.Version++;
+            session.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
@@ -349,7 +349,7 @@ public sealed class ImportJobProcessor(
         if (session is null || !ImportStateMachine.CanTransition(session.Status, ImportSessionStatus.Failed)) return;
         ImportStateMachine.Transition(session, ImportSessionStatus.Failed);
         session.UpdatedAt = timeProvider.GetUtcNow();
-        session.Version++;
+        session.BumpVersion();
         await db.SaveChangesAsync(CancellationToken.None);
     }
 

@@ -243,7 +243,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         {
             current.ValueJson = json;
             current.UpdatedAt = now;
-            current.Version++;
+            current.BumpVersion();
         }
         Audit(tenantId, userId, correlationId, "OFFSITE_BACKUP_SETTINGS_CHANGED", changes.Count == 0 ? "Google Drive yedeği ayarları değişmeden kaydedildi." : $"Google Drive yedeği: {string.Join("; ", changes)}.");
         await db.SaveChangesAsync(cancellationToken);
@@ -501,7 +501,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             {
                 row.ValueJson = json;
                 row.UpdatedAt = now;
-                row.Version++;
+                row.BumpVersion();
             }
             try
             {

@@ -134,7 +134,7 @@ internal sealed partial class CatalogAttributeService
                 stale.Role = "ATTRIBUTE";
                 stale.IsRequired = false;
                 stale.AllowsCustomValue = false;
-                stale.Version++;
+                stale.BumpVersion();
             }
         }
 
@@ -248,7 +248,7 @@ internal sealed partial class CatalogAttributeService
             {
                 category.IsLeaf = isLeaf;
                 category.UpdatedAt = timeProvider.GetUtcNow();
-                category.Version++;
+                category.BumpVersion();
             }
         }
 
@@ -262,7 +262,7 @@ internal sealed partial class CatalogAttributeService
             mapping.SnapshotId = categorySnapshot.Id;
             mapping.Status = "VERIFIED";
             mapping.VerifiedAt = timeProvider.GetUtcNow();
-            mapping.Version++;
+            mapping.BumpVersion();
         }
         return category;
     }
@@ -345,7 +345,7 @@ internal sealed partial class CatalogAttributeService
             attribute.SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect ? "SINGLE" : null;
             attribute.IsActive = true;
             attribute.UpdatedAt = timeProvider.GetUtcNow();
-            attribute.Version++;
+            attribute.BumpVersion();
         }
         importedAttributeLibrary[attributeKey] = attribute;
 
@@ -358,7 +358,7 @@ internal sealed partial class CatalogAttributeService
             {
                 legacyColorAttribute.IsActive = false;
                 legacyColorAttribute.UpdatedAt = timeProvider.GetUtcNow();
-                legacyColorAttribute.Version++;
+                legacyColorAttribute.BumpVersion();
             }
         }
 
@@ -384,7 +384,7 @@ internal sealed partial class CatalogAttributeService
             requirement.DisplayOrder = remoteAttribute.SortOrder ?? requirement.DisplayOrder;
             requirement.Role = role;
             requirement.IsPanelScoped = true;
-            requirement.Version++;
+            requirement.BumpVersion();
         }
 
         // Several marketplace fields (for example the real color slicer and
@@ -406,7 +406,7 @@ internal sealed partial class CatalogAttributeService
             attributeMapping.ExternalId = remoteAttribute.ExternalId;
             attributeMapping.Status = "VERIFIED";
             attributeMapping.VerifiedAt = timeProvider.GetUtcNow();
-            attributeMapping.Version++;
+            attributeMapping.BumpVersion();
         }
 
         // Web Color is a marketplace presentation field, not a second local
@@ -444,7 +444,7 @@ internal sealed partial class CatalogAttributeService
                 value.Value = Short(remoteValue.Name, 320);
                 value.SortOrder = remoteValue.SortOrder ?? value.SortOrder;
                 value.IsActive = true;
-                value.Version++;
+                value.BumpVersion();
             }
             if (valueSnapshot is null || storedMappings is null) continue;
             var valueMapping = db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
@@ -459,7 +459,7 @@ internal sealed partial class CatalogAttributeService
                 valueMapping.ExternalId = remoteValue.ExternalId;
                 valueMapping.Status = "VERIFIED";
                 valueMapping.VerifiedAt = timeProvider.GetUtcNow();
-                valueMapping.Version++;
+                valueMapping.BumpVersion();
             }
         }
         return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
@@ -620,7 +620,7 @@ internal sealed partial class CatalogAttributeService
                 assignment.NumberValue = numberValue;
                 assignment.BooleanValue = booleanValue;
                 assignment.SortOrder = sortOrder;
-                assignment.Version++;
+                assignment.BumpVersion();
             }
             sortOrder++;
         }
@@ -684,7 +684,7 @@ internal sealed partial class CatalogAttributeService
             assignment.NumberValue = null;
             assignment.BooleanValue = null;
             assignment.SortOrder = webColor.Remote.SortOrder ?? assignment.SortOrder;
-            assignment.Version++;
+            assignment.BumpVersion();
         }
     }
 
@@ -792,7 +792,7 @@ internal sealed partial class CatalogAttributeService
                 global.NumberValue = first.NumberValue;
                 global.BooleanValue = first.BooleanValue;
                 global.SortOrder = mapped.Remote.SortOrder ?? first.SortOrder;
-                global.Version++;
+                global.BumpVersion();
             }
 
             db.ProductAttributeAssignments.RemoveRange(common);

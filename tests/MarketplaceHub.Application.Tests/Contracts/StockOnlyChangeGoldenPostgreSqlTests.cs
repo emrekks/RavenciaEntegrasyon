@@ -21,7 +21,7 @@ public sealed class StockOnlyChangeGoldenPostgreSqlTests(PostgreSqlTenantIsolati
         using var culture = JobGolden.InvariantCulture();
         var (tenantId, connectionId) = await SeedAsync(platform);
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         ContractFixture.MatchesGolden($"PriceStockJobs/{platform.ToLowerInvariant()}-stock-only-change.golden.json", new
         {

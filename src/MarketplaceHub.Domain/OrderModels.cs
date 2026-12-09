@@ -505,7 +505,7 @@ public static class ShipmentPackageSupersession
         current is not (ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Returned or ShipmentPackageStatus.Cancelled);
 }
 
-public sealed class Order
+public sealed class Order : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -546,7 +546,7 @@ public sealed class Order
     public Guid? CreatedByJobId { get; set; }
 }
 
-public sealed class OrderLine
+public sealed class OrderLine : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -595,7 +595,7 @@ public sealed class OrderFinancialAllocation
     public required string SourceKey { get; set; }
 }
 
-public sealed class ShipmentPackage
+public sealed class ShipmentPackage : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

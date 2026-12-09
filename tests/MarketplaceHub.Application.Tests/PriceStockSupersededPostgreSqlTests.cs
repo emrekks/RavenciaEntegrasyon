@@ -131,7 +131,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var run = seed.Run;
         var jobId = run.NewId();
         await using var db = fixture.CreateContext(new FrozenClock(Start));
-        var draft = await new PriceInventoryComposer(db).BuildAsync(run.Tenant.Id, run.Connection.Id, CancellationToken.None, productId: seed.ProductId);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(run.Tenant.Id, run.Connection.Id, new() { ProductId = seed.ProductId }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, run.Connection.Id, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, ProductId: seed.ProductId, Manual: true));
         db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"superseded-test:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "test", CreatedAt = Start, Version = 1 });
@@ -819,7 +819,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
     private async Task<string> CatchUpKeyAsync(Seed seed)
     {
         await using var db = fixture.CreateContext(new FrozenClock(seed.Run.Clock.GetUtcNow()));
-        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, holdFirstPrices: true);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         return PriceInventoryOutboxPolicy.DedupKey(seed.Run.Connection.Id, draft.Value!.Lines);
     }

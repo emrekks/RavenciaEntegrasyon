@@ -276,7 +276,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         comparison.Error = closedAs == MarketplaceComparisonStatuses.Failed ? error : null;
         comparison.NextCursor = null;
         comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
-        comparison.Version++;
+        comparison.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);

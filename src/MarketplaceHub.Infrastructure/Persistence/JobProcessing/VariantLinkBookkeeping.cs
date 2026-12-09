@@ -51,7 +51,7 @@ internal sealed class VariantLinkBookkeeping(
             link.ExternalId = hbSku;
             link.ExternalSku = Short(remote.Sku!.Trim(), 160);
             link.ExternalBarcode = string.IsNullOrWhiteSpace(remote.Barcode) ? null : Short(remote.Barcode.Trim(), 160);
-            link.Version++;
+            link.BumpVersion();
             moved++;
         }
         if (moved > 0) await db.SaveChangesAsync(cancellationToken);
@@ -193,7 +193,7 @@ internal sealed class VariantLinkBookkeeping(
             link.ExternalBarcode = barcode;
             link.ExternalSku = sku;
             link.FulfilledByMarketplace = fulfilled;
-            if (db.Entry(link).State != EntityState.Added) link.Version++;
+            if (db.Entry(link).State != EntityState.Added) link.BumpVersion();
         }
         if (handedBack.Count == 0) return;
         var offers = db.ChannelOffers.Local.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && handedBack.Contains(x.VariantId)).ToList();
@@ -204,7 +204,7 @@ internal sealed class VariantLinkBookkeeping(
         foreach (var offer in offers.Where(x => x.LastStockProjectionVersion is not null))
         {
             offer.LastStockProjectionVersion = null;
-            if (db.Entry(offer).State != EntityState.Added) offer.Version++;
+            if (db.Entry(offer).State != EntityState.Added) offer.BumpVersion();
         }
     }
 

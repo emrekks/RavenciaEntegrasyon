@@ -210,7 +210,7 @@ internal sealed partial class ReferenceSyncService
 
             mapping.SnapshotId = currentSnapshot.Id;
             mapping.VerifiedAt = now;
-            mapping.Version++;
+            mapping.BumpVersion();
         }
     }
 

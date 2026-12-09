@@ -371,7 +371,7 @@ public static class ReturnClaimStoragePolicy
     public static bool ShouldPersist(ReturnClaimStatus status) => status != ReturnClaimStatus.Cancelled;
 }
 
-public sealed class ReturnClaim
+public sealed class ReturnClaim : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

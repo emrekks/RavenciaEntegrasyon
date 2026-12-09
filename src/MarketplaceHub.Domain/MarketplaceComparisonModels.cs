@@ -3,7 +3,7 @@ namespace MarketplaceHub.Domain;
 // Pazaryeri Karşılaştırması (owner, 30 Nov 2026): a comparison the owner starts by hand for one marketplace and the fields
 // he picks. One run reads the marketplace's catalog once and stores what it found; nothing is sent to a marketplace and
 // nothing in the panel changes. A connection keeps its recent runs as history (MarketplaceComparisonRetention).
-public sealed class MarketplaceComparisonRun
+public sealed class MarketplaceComparisonRun : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

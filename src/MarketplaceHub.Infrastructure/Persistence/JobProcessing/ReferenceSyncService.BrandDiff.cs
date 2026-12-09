@@ -281,7 +281,7 @@ internal sealed partial class ReferenceSyncService
         foreach (var mapping in retired)
         {
             mapping.SnapshotId = archive.Id;
-            mapping.Version++;
+            mapping.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }

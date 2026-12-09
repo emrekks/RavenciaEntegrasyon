@@ -89,7 +89,7 @@ public sealed class HepsiburadaAuthenticationHandler(
         if (string.Equals(payload.ApiKey, username, StringComparison.Ordinal)) return true;
 
         credential.ProtectedPayload = BoundSecret.ProtectForConnection(protector, credential.TenantId, credential.ConnectionId, JsonSerializer.Serialize(payload with { ApiKey = username, IntegratorName = payload.IntegratorName ?? payload.ApiKey.Trim() }));
-        credential.Version++;
+        credential.BumpVersion();
         try
         {
             await db.SaveChangesAsync(cancellationToken);

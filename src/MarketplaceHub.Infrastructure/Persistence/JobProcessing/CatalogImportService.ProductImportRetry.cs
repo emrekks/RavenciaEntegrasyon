@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -58,7 +59,7 @@ internal sealed partial class CatalogImportService
         cursor ??= await cursors.GetAsync(tenantId, connectionId, ProductImportRetryPolicy.CursorResource, cancellationToken);
         if (cursor.OpaqueCursor == serialized) return;
         cursor.OpaqueCursor = serialized;
-        cursor.Version++;
+        cursor.BumpVersion();
     }
 
     // The single-product import of one model, due at its try's time: the same choices as the run that failed it, for this

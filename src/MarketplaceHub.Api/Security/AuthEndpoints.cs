@@ -229,7 +229,7 @@ public static class AuthEndpoints
             security.PendingProtectedTotpSecret = protectedSecret;
             security.PendingEnrollmentExpiresAt = expires;
         }
-        security.Version++;
+        security.BumpVersion();
         AuthAudit.Record(db, context, AuthAudit.MfaSetupStarted, session.UserId, session.TenantId, replacing ? "replacement" : "first", now, session.Id);
         await db.SaveChangesAsync(context.RequestAborted);
         var uri = $"otpauth://totp/MarketplaceHub:{Uri.EscapeDataString(user.Email ?? user.Id.ToString())}?secret={base32}&issuer=MarketplaceHub&digits=6&period=30";
@@ -252,7 +252,7 @@ public static class AuthEndpoints
         var replacing = security.TotpState == TotpState.Enabled;
         var user = await db.Users.SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
-        security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step; security.Version++;
+        security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step; security.BumpVersion();
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
         var revoked = await db.UserSessions.Where(x => x.UserId == session.UserId && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), context.RequestAborted);
@@ -348,7 +348,7 @@ public static class AuthEndpoints
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
         AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.Version++;
+        security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.BumpVersion();
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, time.GetUtcNow()), context.RequestAborted);
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
         await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()), context.RequestAborted);

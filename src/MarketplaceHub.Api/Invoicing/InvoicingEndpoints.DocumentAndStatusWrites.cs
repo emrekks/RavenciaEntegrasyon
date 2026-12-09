@@ -50,7 +50,7 @@ public static partial class InvoicingEndpoints
                 invoice.Status = InvoiceStatus.Completed;
                 invoice.IssuedAt ??= duplicateNow;
                 invoice.UpdatedAt = duplicateNow;
-                invoice.Version++;
+                invoice.BumpVersion();
                 await db.SaveChangesAsync(http.RequestAborted);
             }
             return Results.Ok(new { existing.Id, existing.DocumentType, existing.Sha256, existing.CreatedAt, duplicate = true });
@@ -71,7 +71,7 @@ public static partial class InvoicingEndpoints
             invoice.Status = InvoiceStatus.Completed;
             invoice.IssuedAt ??= now;
             invoice.UpdatedAt = now;
-            invoice.Version++;
+            invoice.BumpVersion();
         }
         db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "INVOICE_DOCUMENT_MANUAL_UPLOAD", TargetType = "Invoice", TargetId = id.ToString("D"), Reason = $"{mimeType}:{bytes.LongLength}", CorrelationId = http.TraceIdentifier, CreatedAt = now });
         await db.SaveChangesAsync(http.RequestAborted);
@@ -98,7 +98,7 @@ public static partial class InvoicingEndpoints
         var now = timeProvider.GetUtcNow();
         package.ManualInvoiceStatus = status;
         package.UpdatedAt = now;
-        package.Version++;
+        package.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "SHOPIFY_INVOICE_STATUS_MANUAL", TargetType = "ShipmentPackage", TargetId = package.Id.ToString("D"), Reason = status, CorrelationId = http.TraceIdentifier, CreatedAt = now });
         await db.SaveChangesAsync(http.RequestAborted);
         return Results.Ok(new { id = package.Id, status = status == "UPLOADED" ? "FATURA_KONTROLDE" : "FATURA_BEKLIYOR", version = package.Version });
@@ -145,7 +145,7 @@ public static partial class InvoicingEndpoints
         {
             package.ManualInvoiceStatus = status;
             package.UpdatedAt = now;
-            package.Version++;
+            package.BumpVersion();
             db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "INVOICE_WORKSPACE_STATUS_MANUAL", TargetType = "ShipmentPackage", TargetId = package.Id.ToString("D"), Reason = status, CorrelationId = http.TraceIdentifier, CreatedAt = now });
         }
         // "Fatura Bekliyor" on an n11, Pazarama or PTT AVM package whose invoice was cancelled reopens it for a new
@@ -184,7 +184,7 @@ public static partial class InvoicingEndpoints
         var now = timeProvider.GetUtcNow();
         var json = JsonSerializer.Serialize(hiddenIds);
         if (setting is null) db.TenantSettings.Add(new TenantSetting { TenantId = tenant.TenantId, Key = "invoice-workspace-hidden-packages", ValueJson = json, UpdatedAt = now, Version = 1 });
-        else { setting.ValueJson = json; setting.UpdatedAt = now; setting.Version++; }
+        else { setting.ValueJson = json; setting.UpdatedAt = now; setting.BumpVersion(); }
         await db.SaveChangesAsync(http.RequestAborted);
         return Results.Ok(new { hidden = command.Hidden, updatedCount = packageIds.Length, hiddenCount = hiddenIds.Count });
     }

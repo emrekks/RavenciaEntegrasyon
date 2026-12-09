@@ -61,7 +61,7 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             var unchanged = await service.UpdateOfferAsync(tenant.Id, Guid.CreateVersion7(), offer.Id, offer.Version, new(150m, 120m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Kaydet"), CancellationToken.None);
             Assert.True(unchanged.Succeeded, unchanged.Error?.Message);
             Assert.Equal(1, unchanged.Value!.PriceVersion);
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None)).Error?.Code);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, new(), CancellationToken.None)).Error?.Code);
 
             var safety = await service.UpdateOfferAsync(tenant.Id, Guid.CreateVersion7(), offer.Id, unchanged.Value.Version, new(150m, 120m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 1m, "ACTIVE", "Güvenlik stoğu"), CancellationToken.None);
             Assert.True(safety.Succeeded, safety.Error?.Message);
@@ -72,7 +72,7 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         await using (var db = fixture.CreateContext())
         {
             // "güvenlik stoğu 1 ise total stok 3 ise pazaryerlerine 2 adet gidecektir"
-            var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None);
+            var draft = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, new(), CancellationToken.None);
             Assert.True(draft.Succeeded, draft.Error?.Message);
             var line = Assert.Single(draft.Value!.Lines);
             Assert.Equal(2m, line.Quantity);

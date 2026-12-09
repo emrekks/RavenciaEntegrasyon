@@ -84,14 +84,14 @@ internal static class HepsiburadaStaleOrderEnrichmentPolicy
             }
 
             if (!changed) continue;
-            line.Version++;
+            line.BumpVersion();
             lineUpdates++;
         }
 
         if (!orderChanged && lineUpdates == 0) return 0;
 
         order.UpdatedAt = observedAt;
-        order.Version++;
+        order.BumpVersion();
         return 1 + lineUpdates;
     }
 

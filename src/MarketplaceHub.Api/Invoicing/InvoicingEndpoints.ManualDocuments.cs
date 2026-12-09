@@ -147,7 +147,7 @@ public static partial class InvoicingEndpoints
         {
             old.Status = "REPLACED";
             old.UpdatedAt = now;
-            old.Version++;
+            old.BumpVersion();
         }
         // A replaced PDF is no longer served (YENİ-01): its stored file is archived, kept on disk as a record, and its
         // public link answers 404 like any other unknown link.

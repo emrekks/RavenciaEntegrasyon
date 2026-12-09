@@ -210,7 +210,7 @@ internal sealed partial class PriceStockService
     {
         if (variantIds.Length == 0) return "";
         var composer = Composer(ShadowObservations);
-        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, resendVariantIds: variantIds, resendRideAlong: true);
+        var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, ResendVariantIds = variantIds, ResendRideAlong = true }, cancellationToken);
         if (build.Succeeded)
         {
             await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, null, correlationId, trigger, cancellationToken, resendVariantIds: variantIds);

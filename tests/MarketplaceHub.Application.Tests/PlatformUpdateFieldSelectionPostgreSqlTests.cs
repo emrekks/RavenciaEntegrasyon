@@ -33,7 +33,7 @@ public sealed class PlatformUpdateFieldSelectionPostgreSqlTests(PostgreSqlTenant
 
         await using (var db = fixture.CreateContext())
         {
-            var priceOnly = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: product.Id, holdStock: true);
+            var priceOnly = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = product.Id, HoldStock = true }, CancellationToken.None);
             Assert.True(priceOnly.Succeeded, priceOnly.Error?.Message);
             var line = Assert.Single(priceOnly.Value!.Lines);
             Assert.True(line.QuantityOmitted);
@@ -43,13 +43,13 @@ public sealed class PlatformUpdateFieldSelectionPostgreSqlTests(PostgreSqlTenant
             Assert.False(item.ContainsKey("quantity"));
             Assert.Equal(120m, item["salePrice"]!.GetValue<decimal>());
 
-            var stockOnly = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: product.Id, holdPrice: true);
+            var stockOnly = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = product.Id, HoldPrice = true }, CancellationToken.None);
             var stockLine = Assert.Single(stockOnly.Value!.Lines);
             Assert.True(stockLine.PriceHeld);
             Assert.False(stockLine.QuantityOmitted);
             Assert.False(JsonNode.Parse(stockOnly.Value.PayloadJson)!["items"]![0]!.AsObject().ContainsKey("salePrice"));
 
-            Assert.Equal("PRICE_INVENTORY_FIELDS_REQUIRED", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: product.Id, holdPrice: true, holdStock: true)).Error?.Code);
+            Assert.Equal("PRICE_INVENTORY_FIELDS_REQUIRED", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = product.Id, HoldPrice = true, HoldStock = true }, CancellationToken.None)).Error?.Code);
         }
 
         // The price was sent; only the stock still differs. A price-only send has nothing to carry and must not settle the
@@ -66,9 +66,9 @@ public sealed class PlatformUpdateFieldSelectionPostgreSqlTests(PostgreSqlTenant
         }
         await using (var db = fixture.CreateContext())
         {
-            Assert.Equal("NO_EXTERNAL_CHANGES", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: product.Id, holdStock: true)).Error?.Code);
+            Assert.Equal("NO_EXTERNAL_CHANGES", (await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = product.Id, HoldStock = true }, CancellationToken.None)).Error?.Code);
             Assert.Null((await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == offer.Id)).LastStockProjectionVersion);
-            var full = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, CancellationToken.None, productId: product.Id);
+            var full = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { ProductId = product.Id }, CancellationToken.None);
             var line = Assert.Single(full.Value!.Lines);
             Assert.False(line.QuantityOmitted);
             // Owner rule of 18 Nov 2026: the stock goes with the price in force, even one Trendyol already confirmed.

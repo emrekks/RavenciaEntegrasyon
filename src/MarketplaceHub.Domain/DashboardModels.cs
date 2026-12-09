@@ -53,7 +53,7 @@ public static class DashboardMetricPolicy
 /// deliberately separate from the transactional tables so a dashboard request
 /// never has to scan orders, products, jobs and invoices together.
 /// </summary>
-public sealed class DashboardSnapshot
+public sealed class DashboardSnapshot : IConcurrencyVersioned
 {
     public Guid TenantId { get; set; }
     public int PendingOrders { get; set; }
@@ -88,7 +88,7 @@ public sealed class DashboardLowStockProjection
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public sealed class DashboardSyncStatusProjection
+public sealed class DashboardSyncStatusProjection : IConcurrencyVersioned
 {
     public Guid TenantId { get; set; }
     public required string ResourceType { get; set; }

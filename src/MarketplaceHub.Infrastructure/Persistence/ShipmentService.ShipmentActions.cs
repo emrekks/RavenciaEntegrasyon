@@ -213,7 +213,7 @@ internal sealed partial class ShipmentService
                 // local clock here would make the marketplace's Picking event
                 // (with its cargo and invoice fields) look older and be dropped.
                 package.UpdatedAt = appliedAt;
-                package.Version++;
+                package.BumpVersion();
                 db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = "PROCESSING", RawStatus = PackageIngestionSafety.InstantPickingRawStatus, SourceEventId = $"instant-picking:{effect.Id:N}", OccurredAt = appliedAt, RecordedAt = appliedAt });
             }
             // Orders are filtered by DerivedStatus while the counters are calculated
@@ -230,7 +230,7 @@ internal sealed partial class ShipmentService
                 {
                     order.DerivedStatus = derivedStatus;
                     order.UpdatedAt = appliedAt;
-                    order.Version++;
+                    order.BumpVersion();
                 }
             }
             try
@@ -376,7 +376,7 @@ internal sealed partial class ShipmentService
             {
                 package.CargoProviderExternalId = cargoProvider;
                 package.UpdatedAt = timeProvider.GetUtcNow();
-                package.Version++;
+                package.BumpVersion();
             }
             try
             {

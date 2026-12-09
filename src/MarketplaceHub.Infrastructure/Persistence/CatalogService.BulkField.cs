@@ -194,7 +194,7 @@ public sealed partial class CatalogService
                 {
                     db.GiveModelDesi(variant, value.Number);
                     variant.UpdatedAt = now;
-                    variant.Version++;
+                    variant.BumpVersion();
                     changed.Add(variant.ProductId);
                 }
                 break;
@@ -211,7 +211,7 @@ public sealed partial class CatalogService
                         // connection (the stock reconcile pass, a manual send, a stock move) carries it. Nothing is sent
                         // at once (scan A-3, 13 Nov 2026: the marketplace kept the old quantity until the next stock move).
                         offer.LastStockProjectionVersion = null;
-                        offer.Version++;
+                        offer.BumpVersion();
                         changed.Add(productOfVariant[offer.VariantId]);
                     }
                     var withoutOffer = variants!.Count(variant => offers.All(offer => offer.VariantId != variant.Id));
@@ -246,7 +246,7 @@ public sealed partial class CatalogService
             if (value.Field is not (BulkProductFields.Status or BulkProductFields.SafetyStock))
             {
                 product.UpdatedAt = now;
-                product.Version++;
+                product.BumpVersion();
             }
             db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = BulkFieldAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = Truncate(reason, 512), CorrelationId = correlation, CreatedAt = now });
         }

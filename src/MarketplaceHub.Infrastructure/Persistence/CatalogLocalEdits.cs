@@ -42,14 +42,14 @@ public static class CatalogLocalEdits
             if (link.SyncStatus == "LOCAL_CHANGES_PENDING" && link.DirtyFieldsJson == next) continue;
             link.SyncStatus = "LOCAL_CHANGES_PENDING";
             link.DirtyFieldsJson = next;
-            link.Version++;
+            link.BumpVersion();
         }
     }
 
     // A media edit (upload, URL, reorder, delete, clear) bumps the product version and marks its links.
     public static async Task MarkMediaEditedAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Product> products, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        foreach (var product in products.DistinctBy(x => x.Id)) { product.UpdatedAt = now; product.Version++; }
+        foreach (var product in products.DistinctBy(x => x.Id)) { product.UpdatedAt = now; product.BumpVersion(); }
         await MarkLinksDirtyAsync(db, tenantId, products.Select(x => x.Id).ToArray(), MediaField, cancellationToken);
     }
 

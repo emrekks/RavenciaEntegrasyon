@@ -35,7 +35,7 @@ public sealed partial class MarketplaceJobProcessor
         {
             var cursor = await Cursor(tenantId, connectionId, resource, cancellationToken);
             cursor.LastAttemptAt = timeProvider.GetUtcNow();
-            cursor.Version++;
+            cursor.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -74,7 +74,7 @@ public sealed partial class MarketplaceJobProcessor
             cursor.LastSkippedCount = counts.Skipped;
             cursor.LastRetryCount = run.RetryCount;
             cursor.LastRateLimitCount = run.RateLimitCount;
-            cursor.Version++;
+            cursor.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -133,7 +133,7 @@ public sealed partial class MarketplaceJobProcessor
         cursor.LastSkippedCount = counts.Skipped;
         cursor.LastRetryCount = run.RetryCount + (succeeded ? 0 : 1);
         cursor.LastRateLimitCount = run.RateLimitCount;
-        cursor.Version++;
+        cursor.BumpVersion();
     }
 
     internal readonly record struct CursorCounts(int Received, int Changed, int Skipped, int Failed);

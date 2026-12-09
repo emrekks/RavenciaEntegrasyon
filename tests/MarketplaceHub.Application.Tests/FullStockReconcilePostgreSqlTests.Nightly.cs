@@ -492,9 +492,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using var db = fixture.CreateContext();
         await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FulfilledByMarketplace, true));
         var ids = seed.Variants.Values.ToArray();
-        var plain = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, resendVariantIds: ids, resendRideAlong: true, resendPrice: true);
+        var plain = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, ResendVariantIds = ids, ResendRideAlong = true, ResendPrice = true }, CancellationToken.None);
         Assert.DoesNotContain(plain.Value!.Lines, line => line.VariantId == seed.Variants["A-M"]);
-        var diff = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, resendVariantIds: ids, resendRideAlong: true, resendPrice: true, resendFulfilledPrice: true);
+        var diff = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id,
+            new() { Automatic = true, ResendVariantIds = ids, ResendRideAlong = true, ResendPrice = true, ResendFulfilledPrice = true }, CancellationToken.None);
         var fulfilled = Assert.Single(diff.Value!.Lines, line => line.VariantId == seed.Variants["A-M"]);
         Assert.True(fulfilled.QuantityOmitted);
         Assert.False(fulfilled.PriceOmitted);
@@ -502,7 +503,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         // The other lines are the same as the plain resend's.
         Assert.Equal(plain.Value.Lines.Select(x => (x.VariantId, x.Quantity, x.SalePrice)), diff.Value.Lines.Where(x => x.VariantId != seed.Variants["A-M"]).Select(x => (x.VariantId, x.Quantity, x.SalePrice)));
         // A held price leaves nothing to send for such a listing.
-        var held = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, resendVariantIds: ids, resendRideAlong: true, resendPrice: true, priceHeldVariantIds: [seed.Variants["A-M"]], resendFulfilledPrice: true);
+        var held = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, ResendVariantIds = ids, ResendRideAlong = true, ResendPrice = true, PriceHeldVariantIds = [seed.Variants["A-M"]], ResendFulfilledPrice = true }, CancellationToken.None);
         Assert.DoesNotContain(held.Value!.Lines, line => line.VariantId == seed.Variants["A-M"]);
     }
 

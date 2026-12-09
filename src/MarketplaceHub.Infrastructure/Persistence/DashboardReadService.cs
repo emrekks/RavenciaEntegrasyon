@@ -387,7 +387,7 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
             snapshot = new DashboardSnapshot { TenantId = tenantId, Version = 1 };
             db.DashboardSnapshots.Add(snapshot);
         }
-        else snapshot.Version++;
+        else snapshot.BumpVersion();
         var breakdownJson = WriteBreakdown(breakdown);
         var badgesChanged = snapshot.PendingOrders != pending.Sum(x => x.Count) || snapshot.LateOrders != late.Sum(x => x.Count)
             || snapshot.PendingReturns != returns.Sum(x => x.Count) || !SameBreakdown(ReadBreakdown(snapshot.PendingByPlatformJson), breakdown)

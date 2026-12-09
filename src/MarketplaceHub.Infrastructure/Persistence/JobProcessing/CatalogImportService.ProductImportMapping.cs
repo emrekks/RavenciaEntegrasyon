@@ -344,7 +344,7 @@ internal sealed partial class CatalogImportService
                 own.ExternalId = code;
                 own.ExternalBarcode = variant.Barcode?.Trim();
                 own.ExternalSku = variant.Sku.Trim();
-                own.Version++;
+                own.BumpVersion();
             }
             // PTT AVM listed this product with the variant's colour/size: its code holds there.
             MarketplaceVariantLinkHealth.MarkSeen(own, now);
@@ -378,7 +378,7 @@ internal sealed partial class CatalogImportService
             // mapping only (re)names the product it points at.
             link.ExternalCode = productCode;
             link.LastImportedAt = now;
-            link.Version++;
+            link.BumpVersion();
         }
         return true;
     }
@@ -484,6 +484,6 @@ internal sealed partial class CatalogImportService
                 changed = true;
             }
         }
-        if (changed && db.Entry(offer).State != EntityState.Added) offer.Version++;
+        if (changed && db.Entry(offer).State != EntityState.Added) offer.BumpVersion();
     }
 }
