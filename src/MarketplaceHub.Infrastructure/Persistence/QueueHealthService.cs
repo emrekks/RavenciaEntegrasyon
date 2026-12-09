@@ -186,14 +186,17 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var ahead = deferral?.AheadJobTypes.ToArray() ?? [];
         var aheadMinimum = deferral?.MinimumAheadPriority ?? 0;
         var aheadMaximum = deferral?.MaximumAheadPriority ?? 0;
+        // busy and capped_load are MATERIALIZED like the steps below (CI of 8 Dec 2026): busy is referenced once, so PostgreSQL
+        // otherwise inlines it into the per-row EXISTS, and with stale statistics (a table last analyzed while it held many
+        // running jobs) it scanned integration.jobs once per runnable row: 40 000 loops, or minutes past the command timeout.
         return await db.Database.SqlQuery<JobKindRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
                 WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL),
-            capped_load AS (
+            capped_load AS MATERIALIZED (
                 SELECT running."ConnectionId", count(*) AS running_count
                 FROM integration.jobs running
                 WHERE {capOn} AND running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL
