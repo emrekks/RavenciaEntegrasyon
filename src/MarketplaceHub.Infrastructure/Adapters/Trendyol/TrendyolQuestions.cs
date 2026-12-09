@@ -30,7 +30,11 @@ public sealed partial class TrendyolHttpClient : IQuestionPort
         {
             using var document = JsonDocument.Parse(response.Value!);
             var question = TrendyolQuestionMapper.Map(document.RootElement, "PRODUCT");
-            return question is null ? AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.ContractViolation, "TRENDYOL_QUESTION_CONTRACT", "Trendyol soru yanıtı eksik alan içeriyor.", null, null, null)) : AdapterResult<RemoteMarketplaceQuestion>.Success(question, response.RateLimit);
+            return question is null
+                ? AdapterResult<RemoteMarketplaceQuestion>
+                    .Failure(new(AdapterErrorClass.ContractViolation, "TRENDYOL_QUESTION_CONTRACT", "Trendyol soru yanıtı eksik alan içeriyor.",
+                        null, null, null))
+                : AdapterResult<RemoteMarketplaceQuestion>.Success(question, response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<RemoteMarketplaceQuestion>.Failure(TrendyolErrorMapper.Contract(), response.RateLimit); }
     }
@@ -41,7 +45,9 @@ public sealed partial class TrendyolHttpClient : IQuestionPort
         if (authorized is null) return AdapterResult<RemoteQuestionAnswerResult>.Failure(TrendyolErrorMapper.Configuration());
         if (!IntegrationRuntimePolicy.AllowsExternalWrite(authorized.Connection, context, GlobalWritesEnabled, authorized.ExternalWritesEnabled))
             return AdapterResult<RemoteQuestionAnswerResult>.Failure(new(AdapterErrorClass.Validation, "EXTERNAL_WRITES_DISABLED", "Bu bağlantıda veya ortamda pazaryerine cevap gönderme kapalı.", 403, null, null));
-        if (!TrendyolQuestionRequestContract.ValidAnswer(answer)) return AdapterResult<RemoteQuestionAnswerResult>.Failure(new(AdapterErrorClass.Validation, "QUESTION_ANSWER_LENGTH", "Trendyol cevabı 10–2000 karakter arasında olmalıdır.", 422, null, null));
+        if (!TrendyolQuestionRequestContract.ValidAnswer(answer)) return AdapterResult<RemoteQuestionAnswerResult>
+            .Failure(new(AdapterErrorClass.Validation, "QUESTION_ANSWER_LENGTH", "Trendyol cevabı 10–2000 karakter arasında olmalıdır.", 422, null,
+                null));
         var content = JsonContent.Create(new { text = answer.Trim() });
         var response = await SendAsync(authorized, HttpMethod.Post, TrendyolQuestionRequestContract.AnswerPath(authorized.Connection.ExternalStoreId, questionId), content, cancellationToken);
         if (!response.IsSuccess) return AdapterResult<RemoteQuestionAnswerResult>.Failure(response.Error!, response.RateLimit);
@@ -98,12 +104,26 @@ internal static class TrendyolQuestionMapper
         var lastModified = Date(item, "lastModifiedDate") ?? Date(item, "rejectedDate") ?? Date(item, "reportedDate") ?? Date(Property(item, "answer"), "creationDate") ?? Date(Property(item, "rejectedAnswer"), "creationDate") ?? created;
         var rejectedReason = Text(item, "reason", "reportReason");
         return new(id, kind, status, Text(item, "text") ?? "", Text(item, "productName"), Text(item, "imageUrl"), null, Text(item, "barcode"), Text(item, "productMainId"), Text(item, "userName"), null, created, null, lastModified,
-            history.Select(message => message.RejectionReason is null && message.Author == "Merchant" && status == "REJECTED" && rejectedReason is not null ? message with { RejectionReason = rejectedReason } : message).ToArray(), ProductPage(Text(item, "webUrl")), CustomerKey(Text(item, "customerId")));
+            history.Select(message => message.RejectionReason is null && message.Author == "Merchant" && status == "REJECTED"
+                && rejectedReason is not null ? message with { RejectionReason = rejectedReason } : message)
+                .ToArray(),
+                ProductPage(Text(item, "webUrl")), CustomerKey(Text(item, "customerId")));
     }
     // customerId is the asker's trendyol.com account (sent even when the name is hidden); a blank or zero is no customer.
     private static string? CustomerKey(string? value) => string.IsNullOrWhiteSpace(value) || value.Trim() == "0" ? null : value.Trim();
-    private static string? ProductPage(string? value) => Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith("trendyol.com", StringComparison.OrdinalIgnoreCase) ? uri.AbsoluteUri : null;
-    public static string? Text(JsonElement item, params string[] names) { foreach (var name in names) { var value = Property(item, name); if (value.ValueKind == JsonValueKind.String) return value.GetString(); if (value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False) return value.ToString(); } return null; }
+    private static string? ProductPage(string? value) => Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith("trendyol.com", StringComparison.OrdinalIgnoreCase) ? uri.AbsoluteUri : null;
+    public static string? Text(JsonElement item,
+        params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = Property(item, name);
+            if (value.ValueKind == JsonValueKind.String) return value.GetString();
+            if (value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False) return value.ToString();
+        }
+        return null;
+    }
     private static void AppendAnswer(List<RemoteQuestionConversation> history, JsonElement answer, string author, DateTimeOffset? fallback, string? reason = null)
     {
         if (answer.ValueKind != JsonValueKind.Object) return; var text = Text(answer, "text"); if (!string.IsNullOrWhiteSpace(text)) history.Add(new(author, text, Date(answer, "creationDate") ?? fallback, reason));
@@ -119,5 +139,7 @@ internal static class TrendyolQuestionMapper
         return null;
     }
     private static int? Number(JsonElement item, string name) => int.TryParse(Text(item, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
-    private static JsonElement Property(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object && item.EnumerateObject().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value is { } value ? value : default;
+    private static JsonElement Property(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object
+        && item.EnumerateObject().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value is { } value
+        ? value : default;
 }

@@ -142,7 +142,8 @@ public static class PazaramaOrderMapper
                 var orderDiscount = Math.Max(Money(order, "discountAmount") ?? 0m, 0m);
                 (gross, net) = (orderAmount + orderDiscount, orderAmount);
             }
-            else issues.Add(new(UnreadableOrderLines.AmountIssueCode, $"order:{orderNumber}", $"Pazarama siparişi {orderNumber}: okunamayan kalem var ve Pazarama sipariş toplamı (orderAmount) gelmedi; sipariş tutarı yalnız okunan kalemlerin toplamı, eksik olabilir."));
+            else issues.Add(new(UnreadableOrderLines.AmountIssueCode, $"order:{orderNumber}",
+                $"Pazarama siparişi {orderNumber}: okunamayan kalem var ve Pazarama sipariş toplamı (orderAmount) gelmedi; sipariş tutarı yalnız okunan kalemlerin toplamı, eksik olabilir."));
         }
         // No silent fallbacks (5 Nov 2026): an order without its own orderDate is not dated by an item's last change; the
         // page records it and the order is read again (RefusedOrders).

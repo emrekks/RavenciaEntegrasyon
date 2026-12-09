@@ -28,7 +28,8 @@ public sealed partial class TrendyolHttpClient
                 GlobalWritesEnabled,
                 authorized.ExternalWritesEnabled);
         if (!CanWrite(authorized, context) || !invoiceDeliveryWriteAllowed) return AdapterResult<InvoiceDeliveryResult>.Failure(TrendyolErrorMapper.WriteClosed());
-        if (!string.Equals(command.DeliveryType, "LINK", StringComparison.Ordinal)) return AdapterResult<InvoiceDeliveryResult>.Failure(TrendyolErrorMapper.Unsupported("Yalnız resmî link delivery sözleşmesi doğrulandı; file delivery ayrı content akışı kanıtı bekliyor."));
+        if (!string.Equals(command.DeliveryType, "LINK", StringComparison.Ordinal)) return AdapterResult<InvoiceDeliveryResult>
+            .Failure(TrendyolErrorMapper.Unsupported("Yalnız resmî link delivery sözleşmesi doğrulandı; file delivery ayrı content akışı kanıtı bekliyor."));
         JsonDocument payload; try { payload = JsonDocument.Parse(command.PayloadJson); } catch (JsonException) { return AdapterResult<InvoiceDeliveryResult>.Failure(TrendyolErrorMapper.Contract()); }
         using (payload)
         {
@@ -46,7 +47,9 @@ public sealed partial class TrendyolHttpClient
             if (InvoiceLinkBody(payload.RootElement) is not { } body)
                 return AdapterResult<InvoiceDeliveryResult>.Failure(new(AdapterErrorClass.Validation, InvoiceLinkBodyInvalidCode,
                     "Trendyol fatura linki gönderilmedi: paket numarası sayı değil veya mikro ihracat faturasının numarası GİB biçiminde (3 harf/rakam ve 13 rakam) değil.", null, null, null));
-            var response = await SendAsync(authorized, HttpMethod.Post, TrendyolEndpoints.InvoiceLinks(authorized.Connection.ExternalStoreId), JsonContent.Create(body), cancellationToken, storeFrontCode: WriteStoreFront(command.StoreFrontCode)); if (!response.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(response.Error!, response.RateLimit);
+            var response = await SendAsync(authorized, HttpMethod.Post, TrendyolEndpoints.InvoiceLinks(authorized.Connection.ExternalStoreId),
+                JsonContent.Create(body), cancellationToken, storeFrontCode: WriteStoreFront(command.StoreFrontCode));
+            if (!response.IsSuccess) return AdapterResult<InvoiceDeliveryResult>.Failure(response.Error!, response.RateLimit);
             return AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "SUBMITTED"), response.RateLimit);
         }
     }

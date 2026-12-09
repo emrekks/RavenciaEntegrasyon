@@ -87,7 +87,9 @@ public sealed partial class HepsiburadaHttpClient
             return Failure<AdapterPageResult<RemoteReturnClaim>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_CLAIM_LIST_CONTRACT_INVALID", "Hepsiburada talep listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
         }
     }
-    async Task<AdapterResult<RemoteReturnClaim>> IReturnPort.GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken) => await Unsupported<RemoteReturnClaim>("Hepsiburada tekil talep detayı için belgeli bir GET endpoint'i sunmuyor; durum taramasıyla güncellenmeye devam edecek.");
+    async Task<AdapterResult<RemoteReturnClaim>> IReturnPort.GetAsync(AdapterContext context, string externalReturnId,
+        CancellationToken cancellationToken) =>
+        await Unsupported<RemoteReturnClaim>("Hepsiburada tekil talep detayı için belgeli bir GET endpoint'i sunmuyor; durum taramasıyla güncellenmeye devam edecek.");
     public Task<AdapterResult<IReadOnlyList<ReturnIssueReason>>> IssueReasonsAsync(AdapterContext context, CancellationToken cancellationToken) => Task.FromResult(AdapterResult<IReadOnlyList<ReturnIssueReason>>.Success(ClaimRejectionReasons));
     public async Task<AdapterResult<ReturnActionResult>> ExecuteAsync(AdapterContext context, ReturnActionCommand command, CancellationToken cancellationToken)
     {

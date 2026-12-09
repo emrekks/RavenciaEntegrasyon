@@ -15,7 +15,8 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     public Task<ServiceResult<CommissionTariffUploadResult>> UploadAsync(Guid tenantId, Guid? userId, Guid connectionId, string fileName, Stream content, string correlationId, CancellationToken cancellationToken) =>
         UploadAsync(tenantId, userId, connectionId, fileName, content, null, correlationId, cancellationToken);
 
-    public async Task<ServiceResult<CommissionTariffUploadResult>> UploadAsync(Guid tenantId, Guid? userId, Guid connectionId, string fileName, Stream content, CommissionTariffValidDays? validDays, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<CommissionTariffUploadResult>> UploadAsync(Guid tenantId, Guid? userId, Guid connectionId, string fileName,
+        Stream content, CommissionTariffValidDays? validDays, string correlationId, CancellationToken cancellationToken)
     {
         if (validDays is not null && CommissionTariffValidity.Invalid(validDays.From, validDays.To) is { } invalidDays)
             return ServiceResult<CommissionTariffUploadResult>.Fail(invalidDays.Code, invalidDays.Message, invalidDays.Status);
@@ -118,7 +119,17 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         }
         if (moved.Count > 0)
         {
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "COMMISSION_TARIFF_PERIOD_CHANGED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = Reason($"{safeName}: {string.Join(", ", moved)}"), CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = "COMMISSION_TARIFF_PERIOD_CHANGED",
+                TargetType = "PlatformConnection",
+                TargetId = connectionId.ToString("D"),
+                Reason = Reason($"{safeName}: {string.Join(", ", moved)}"),
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
             backfilled++;
             warnings.Add($"Bu dosya daha önce yüklenmişti; geçerlilik tarihleri seçilen günlere ({CommissionTariffValidity.Text(validDays!.From, validDays.To)}) taşındı.");
         }
@@ -133,11 +144,31 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             {
                 db.CommissionTariffs.RemoveRange(replaced);
                 var names = string.Join(", ", replaced.GroupBy(x => x.FileHash).Select(x => x.First().FileName).Distinct());
-                db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "COMMISSION_TARIFF_REPLACED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = Reason($"{safeName} yerine silindi: {names} ({string.Join(", ", replaced.Select(x => x.PeriodText))})"), CorrelationId = correlationId, CreatedAt = now });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    TenantId = tenantId,
+                    ActorUserId = userId,
+                    Action = "COMMISSION_TARIFF_REPLACED",
+                    TargetType = "PlatformConnection",
+                    TargetId = connectionId.ToString("D"),
+                    Reason = Reason($"{safeName} yerine silindi: {names} ({string.Join(", ", replaced.Select(x => x.PeriodText))})"),
+                    CorrelationId = correlationId,
+                    CreatedAt = now
+                });
                 warnings.Add($"{ReplacedWarning} {names}.");
             }
             var days = validDays is null ? string.Empty : $" (geçerlilik {CommissionTariffValidity.Text(validDays.From, validDays.To)})";
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "COMMISSION_TARIFF_UPLOADED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = Reason($"{safeName}: {imported} satır, {string.Join(", ", created.Select(x => x.PeriodText))}{days}"), CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = "COMMISSION_TARIFF_UPLOADED",
+                TargetType = "PlatformConnection",
+                TargetId = connectionId.ToString("D"),
+                Reason = Reason($"{safeName}: {imported} satır, {string.Join(", ", created.Select(x => x.PeriodText))}{days}"),
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException)
             {
@@ -160,7 +191,8 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     // The days a tariff is valid for, picked by the seller: the period alone (it may not overlap the file's other
     // periods), or with wholeFile the outer bounds of every period of its file. The file's own period text is kept (the
     // Excel of the picks matches the file's rows by it).
-    public async Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> UpdatePeriodAsync(Guid tenantId, Guid? userId, Guid connectionId, Guid tariffId, CommissionTariffValidDays validDays, bool wholeFile, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> UpdatePeriodAsync(Guid tenantId, Guid? userId, Guid connectionId,
+        Guid tariffId, CommissionTariffValidDays validDays, bool wholeFile, string correlationId, CancellationToken cancellationToken)
     {
         if (CommissionTariffValidity.Invalid(validDays.From, validDays.To) is { } invalid)
             return ServiceResult<IReadOnlyList<CommissionTariffView>>.Fail(invalid.Code, invalid.Message, invalid.Status);
@@ -187,7 +219,17 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             .Select(x => $"{CommissionTariffValidity.Text(x.Old.PeriodStart, x.Old.PeriodEnd)} → {CommissionTariffValidity.Text(x.Current.PeriodStart, x.Current.PeriodEnd)}").ToList();
         if (changes.Count > 0)
         {
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "COMMISSION_TARIFF_PERIOD_CHANGED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = Reason($"{tariff.FileName}: {string.Join(", ", changes)}"), CorrelationId = correlationId, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = userId,
+                Action = "COMMISSION_TARIFF_PERIOD_CHANGED",
+                TargetType = "PlatformConnection",
+                TargetId = connectionId.ToString("D"),
+                Reason = Reason($"{tariff.FileName}: {string.Join(", ", changes)}"),
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
             await db.SaveChangesAsync(cancellationToken);
         }
         db.ChangeTracker.Clear();
@@ -659,7 +701,17 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         // period (the database cascades the delete).
         var periods = await db.CommissionTariffs.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.FileHash == tariff.FileHash).OrderBy(x => x.PeriodStart).ToListAsync(cancellationToken);
         db.CommissionTariffs.RemoveRange(periods);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = "COMMISSION_TARIFF_DELETED", TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = $"{tariff.FileName}: {string.Join(", ", periods.Select(x => x.PeriodText))}", CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "COMMISSION_TARIFF_DELETED",
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = $"{tariff.FileName}: {string.Join(", ", periods.Select(x => x.PeriodText))}",
+            CorrelationId = correlationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<bool>.Ok(true);
     }
@@ -683,7 +735,10 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         if (barcodes.Length > 0)
         {
             result.UnionWith(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Barcode != null && barcodes.Contains(x.Barcode)).Select(x => x.Barcode!).ToListAsync(cancellationToken));
-            result.UnionWith(await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalBarcode != null && barcodes.Contains(x.ExternalBarcode)).Select(x => x.ExternalBarcode!).ToListAsync(cancellationToken));
+            result.UnionWith(await db.MarketplaceVariantLinks.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalBarcode != null
+                    && barcodes.Contains(x.ExternalBarcode))
+                .Select(x => x.ExternalBarcode!).ToListAsync(cancellationToken));
         }
         if (skus.Length > 0)
             result.UnionWith(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && skus.Contains(x.Sku)).Select(x => x.Sku).ToListAsync(cancellationToken));

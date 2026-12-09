@@ -32,7 +32,17 @@ public sealed partial class InventoryService
         var id = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, null, productId, Manual: true, Trigger: PriceStockSendTriggers.PanelSend));
-        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now) { Id = id, EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}", Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync), TriggerType = "user", MaxAttempts = 10, CreatedAt = now }, JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
+        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db,
+            new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now)
+            {
+                Id = id,
+                EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}",
+                Priority = JobPriorityPolicy.ForUser(MarketplaceJobTypes.PriceInventorySync),
+                TriggerType = "user",
+                MaxAttempts = 10,
+                CreatedAt = now
+            },
+            JobDedupPolicy.ReuseHeldElseRetire, cancellationToken);
         if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(id);

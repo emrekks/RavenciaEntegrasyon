@@ -27,7 +27,8 @@ internal static partial class HepsiburadaJsonMapper
         if (string.IsNullOrWhiteSpace(orderNumber) || string.IsNullOrWhiteSpace(packageNumber))
             throw new JsonException("Hepsiburada paket yanıtında orderNumber veya packageNumber yok; güvenli sipariş eşlemesi yapılamadı.");
 
-        var occurredAt = Date(item, "lastStatusUpdateDate", "LastStatusUpdateDate", "shippedDate", "ShippedDate", "unpackedDate", "UnpackedDate", "packageDate", "PackageDate", "updatedAt", "UpdatedAt", "createdAt", "CreatedAt", "orderDate", "OrderDate");
+        var occurredAt = Date(item, "lastStatusUpdateDate", "LastStatusUpdateDate", "shippedDate", "ShippedDate", "unpackedDate", "UnpackedDate",
+            "packageDate", "PackageDate", "updatedAt", "UpdatedAt", "createdAt", "CreatedAt", "orderDate", "OrderDate");
         if (occurredAt is null) throw new JsonException("Hepsiburada paket yanıtında kullanılabilir tarih alanı yok.");
 
         var allocations = new List<RemotePackageAllocation>();

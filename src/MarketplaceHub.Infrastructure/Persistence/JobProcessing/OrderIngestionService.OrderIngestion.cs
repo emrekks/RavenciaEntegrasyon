@@ -315,7 +315,9 @@ internal sealed partial class OrderIngestionService
         if ((!isTrendyol && remote.Lines.Count == 0 && !keptWithUnreadableLines) || remote.Packages.Count == 0 && !isHepsiburada)
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_CONTRACT_INVALID", platformCode, cancellationToken);
-            await RecordIssue(tenantId, $"order-contract:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_CONTRACT_INVALID", "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"order-contract:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+                "ORDER_CONTRACT_INVALID", "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.",
+                cancellationToken);
             return false;
         }
         else
@@ -324,7 +326,9 @@ internal sealed partial class OrderIngestionService
             if (remote.Lines.Count > 0 && !PackageIngestionSafety.TryGetOrderedQuantities(remote.Lines, out remoteLineQuantities))
             {
                 await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
-                await RecordIssue(tenantId, $"order-lines:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "Sipariş satır kimliği veya miktarı geçersizdi; olayın hiçbir parçası uygulanmadı.", cancellationToken);
+                await RecordIssue(tenantId, $"order-lines:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+                    "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "Sipariş satır kimliği veya miktarı geçersizdi; olayın hiçbir parçası uygulanmadı.",
+                    cancellationToken);
                 return false;
             }
         }
@@ -351,7 +355,9 @@ internal sealed partial class OrderIngestionService
         if (remoteLineQuantities.Count > 0 && detailedPackages.Length > 0 && remoteLineQuantities.Keys.Any(lineId => !allocatedLineIds.Contains(lineId)))
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_COVERAGE_INVALID", platformCode, cancellationToken);
-            await RecordIssue(tenantId, $"order-coverage:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_COVERAGE_INVALID", "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"order-coverage:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+                "ORDER_LINE_COVERAGE_INVALID",
+                "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.", cancellationToken);
             return false;
         }
         // A new order must arrive as a complete package aggregate. Once the
@@ -387,7 +393,16 @@ internal sealed partial class OrderIngestionService
             var repairCandidates = batch is not null
                 ? (batch.PackagesByOrder.GetValueOrDefault(order.Id)?.Values.Where(x => x.Status == ShipmentPackageStatus.ManualReview).ToList() ?? [])
                 : await db.ShipmentPackages.Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status == ShipmentPackageStatus.ManualReview).ToListAsync(cancellationToken);
-            foreach (var candidate in repairCandidates) { var canonical = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus); if (canonical != ShipmentPackageStatus.ManualReview) { candidate.Status = canonical; candidate.UpdatedAt = now; candidate.BumpVersion(); repairedFromReview.Add(candidate.Id); } }
+            foreach (var candidate in repairCandidates)
+            {
+                var canonical = usesTrendyolPackageStatuses
+                ? TrendyolShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus);
+                if (canonical != ShipmentPackageStatus.ManualReview)
+                {
+                    candidate.Status = canonical; candidate.UpdatedAt = now;
+                    candidate.BumpVersion(); repairedFromReview.Add(candidate.Id);
+                }
+            }
         }
     }
 
@@ -403,7 +418,29 @@ internal sealed partial class OrderIngestionService
         if (!orderIsFresh) run.SkippedCount++;
         // The stored status before this read, for the bell's "Yeni Sipariş" (NewOrderNoticePolicy.BecameActionable).
         var statusBefore = order?.DerivedStatus;
-        if (order is null) { order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = remote.ExternalOrderId, OrderNumber = remote.OrderNumber, Currency = remote.Currency, CustomerSnapshotJson = remote.CustomerSnapshotJson, ShipmentAddressSnapshotJson = remote.ShipmentAddressSnapshotJson, InvoiceAddressSnapshotJson = remote.InvoiceAddressSnapshotJson, DerivedStatus = "NEW", ShipmentDueAt = remote.ShipmentDueAt, CreatedAt = now, Version = 1, CreatedByJobId = Jobs.JobQuotaScope.CurrentJobId }; db.Orders.Add(order); batch?.OrdersByExternalId.TryAdd(remote.ExternalOrderId, order); run.InsertedCount++; run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Order, tenantId, connectionId, remote.ExternalOrderId, order.Id, remote.OrderedAt, now); }
+        if (order is null)
+        {
+            order = new Order
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                ExternalOrderId = remote.ExternalOrderId,
+                OrderNumber = remote.OrderNumber,
+                Currency = remote.Currency,
+                CustomerSnapshotJson = remote.CustomerSnapshotJson,
+                ShipmentAddressSnapshotJson = remote.ShipmentAddressSnapshotJson,
+                InvoiceAddressSnapshotJson = remote.InvoiceAddressSnapshotJson,
+                DerivedStatus = "NEW",
+                ShipmentDueAt = remote.ShipmentDueAt,
+                CreatedAt = now,
+                Version = 1,
+                CreatedByJobId = Jobs.JobQuotaScope.CurrentJobId
+            };
+            db.Orders.Add(order); batch?.OrdersByExternalId.TryAdd(remote.ExternalOrderId, order); run.InsertedCount++;
+            run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Order, tenantId, connectionId, remote.ExternalOrderId, order.Id,
+                remote.OrderedAt, now);
+        }
         upsert.Order = order;
         upsert.OrderIsFresh = orderIsFresh;
         upsert.StatusBefore = statusBefore;
@@ -442,7 +479,12 @@ internal sealed partial class OrderIngestionService
                 if (!TrendyolJsonMapper.IsReturnClaimReadModelSnapshot(remote.CustomerSnapshotJson))
                     customerSnapshot = MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaJsonMapper.WithoutReturnClaimReadModelMark(customerSnapshot);
             }
-            order.OrderNumber = remote.OrderNumber; order.Currency = remote.Currency; order.GrossAmount = grossAmount; order.DiscountAmount = discountAmount; order.NetAmount = netAmount; order.OrderedAt = remote.OrderedAt; order.ShipmentDueAt = remote.ShipmentDueAt; order.LastRemoteModifiedAt = remote.LastModifiedAt; order.CustomerSnapshotJson = customerSnapshot; order.ShipmentAddressSnapshotJson = shipmentAddressSnapshot; order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot; order.UpdatedAt = now; if (db.Entry(order).State != EntityState.Added) { order.BumpVersion(); run.UpdatedCount++; }
+            order.OrderNumber = remote.OrderNumber; order.Currency = remote.Currency; order.GrossAmount = grossAmount;
+            order.DiscountAmount = discountAmount; order.NetAmount = netAmount; order.OrderedAt = remote.OrderedAt;
+            order.ShipmentDueAt = remote.ShipmentDueAt; order.LastRemoteModifiedAt = remote.LastModifiedAt;
+            order.CustomerSnapshotJson = customerSnapshot; order.ShipmentAddressSnapshotJson = shipmentAddressSnapshot;
+            order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot; order.UpdatedAt = now;
+            if (db.Entry(order).State != EntityState.Added) { order.BumpVersion(); run.UpdatedCount++; }
         }
         if (persistFinancialObservations && orderIsFresh)
             await UpsertShopifyFinancialObservations(tenantId, order.Id, remote, cancellationToken);
@@ -511,7 +553,21 @@ internal sealed partial class OrderIngestionService
             if (line is null && isHepsiburada)
                 line = HepsiburadaOrderLineMatcher.FindExistingLine(remoteLine, existingLines, remote.Lines);
             if (line is null && !string.IsNullOrWhiteSpace(remoteLine.SourceSnapshotJson) && remoteLine.SourceSnapshotJson != "{}") line = linesBySnapshot.GetValueOrDefault(remoteLine.SourceSnapshotJson);
-            if (line is null) { line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, ExternalLineId = remoteLine.ExternalLineId, Sku = remoteLine.Sku, TitleSnapshot = remoteLine.Title, RawStatus = remoteLine.RawStatus, Version = 1 }; db.OrderLines.Add(line); existingLines.Add(line); run.InsertedCount++; }
+            if (line is null)
+            {
+                line = new OrderLine
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    OrderId = order.Id,
+                    ExternalLineId = remoteLine.ExternalLineId,
+                    Sku = remoteLine.Sku,
+                    TitleSnapshot = remoteLine.Title,
+                    RawStatus = remoteLine.RawStatus,
+                    Version = 1
+                };
+                db.OrderLines.Add(line); existingLines.Add(line); run.InsertedCount++;
+            }
 
             if (line.VariantId is null
                 && variantCandidates.Match(OrderLineVariantMatcher.Codes(platformCode, remoteLine.Sku, remoteLine.Barcode, remoteLine.SourceSnapshotJson)).VariantId is { } matchedVariantId)
@@ -541,7 +597,11 @@ internal sealed partial class OrderIngestionService
             if (!string.Equals(previousExternalLineId, remoteLine.ExternalLineId, StringComparison.Ordinal))
                 lines.Remove(previousExternalLineId);
             line.ExternalLineId = remoteLine.ExternalLineId;
-            line.Sku = sku; line.Barcode = remoteLine.Barcode ?? line.Barcode; line.TitleSnapshot = title; line.SourceSnapshotJson = sourceSnapshot; line.OrderedQuantity = orderedQuantity; line.UnitPrice = importedUnitPrice ?? remoteLine.UnitPrice; line.PlatformDiscount = remoteLine.PlatformDiscount ?? line.PlatformDiscount; line.VatRate = remoteLine.VatRate ?? line.VatRate; line.RawStatus = remoteLine.RawStatus; if (db.Entry(line).State != EntityState.Added) line.BumpVersion(); lines[remoteLine.ExternalLineId] = line;
+            line.Sku = sku; line.Barcode = remoteLine.Barcode ?? line.Barcode; line.TitleSnapshot = title; line.SourceSnapshotJson = sourceSnapshot;
+            line.OrderedQuantity = orderedQuantity; line.UnitPrice = importedUnitPrice ?? remoteLine.UnitPrice;
+            line.PlatformDiscount = remoteLine.PlatformDiscount ?? line.PlatformDiscount; line.VatRate = remoteLine.VatRate ?? line.VatRate;
+            line.RawStatus = remoteLine.RawStatus; if (db.Entry(line).State != EntityState.Added) line.BumpVersion();
+            lines[remoteLine.ExternalLineId] = line;
             if (!string.IsNullOrWhiteSpace(remoteLine.SourceSnapshotJson) && remoteLine.SourceSnapshotJson != "{}") linesBySnapshot[remoteLine.SourceSnapshotJson] = line;
         }
     }
@@ -565,7 +625,12 @@ internal sealed partial class OrderIngestionService
         var (tenantId, connectionId, remote, now, isNewOrder) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Now, upsert.IsNewOrder);
         var (isTrendyol, isShopify, isHepsiburada, usesTrendyolPackageStatuses) = (upsert.IsTrendyol, upsert.IsShopify, upsert.IsHepsiburada, upsert.UsesTrendyolPackageStatuses);
         var (lines, packagesByExternalId, allocationsByKey, externalLineIdsById, splitParentIds) = (upsert.Lines, upsert.PackagesByExternalId, upsert.AllocationsByKey, upsert.ExternalLineIdsById, upsert.SplitParentIds);
-        var target = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isShopify ? ShopifyShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isHepsiburada ? HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus); var eventId = PackageIngestionSafety.EventId(remotePackage.ExternalPackageId, remotePackage.OccurredAt); var orderedQuantities = lines.ToDictionary(x => x.Key, x => x.Value.OrderedQuantity, StringComparer.Ordinal);
+        var target = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isShopify
+            ? ShopifyShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isHepsiburada
+            ? HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus)
+            : ShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus);
+        var eventId = PackageIngestionSafety.EventId(remotePackage.ExternalPackageId, remotePackage.OccurredAt);
+        var orderedQuantities = lines.ToDictionary(x => x.Key, x => x.Value.OrderedQuantity, StringComparer.Ordinal);
         var package = packagesByExternalId.GetValueOrDefault(remotePackage.ExternalPackageId);
         // The time a status is ordered by and stored with. Without a status time from the marketplace (PTT AVM),
         // OccurredAt only names the event; the package keeps the time the status was first seen (audit S4).
@@ -657,7 +722,14 @@ internal sealed partial class OrderIngestionService
             run.UpdatedCount++;
         }
         if (package is not null) await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
-        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); return true; }
+        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus
+            && target != ShipmentPackageStatus.ManualReview)
+        {
+            package.Status = target; package.UpdatedAt = now; package.BumpVersion();
+            ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey,
+                eventId);
+            return true;
+        }
         return false;
     }
 
@@ -743,7 +815,13 @@ internal sealed partial class OrderIngestionService
             package.UpdatedAt = now;
             package.BumpVersion();
         }
-        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); }
+        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus
+            && target != ShipmentPackageStatus.ManualReview)
+        {
+            package.Status = target; package.UpdatedAt = now; package.BumpVersion();
+            ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey,
+                eventId);
+        }
         // The event is known, but a line the detailed read places in this package may have none: an order
         // first built from a return claim held only the returned lines when the event was recorded, and the
         // order read that brought the other lines found the event already recorded.
@@ -805,7 +883,26 @@ internal sealed partial class OrderIngestionService
             : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus));
         // A newer modification date with the same status is not a status change: no history row for it.
         var statusUnchanged = package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal);
-        if (package is null) { package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = remotePackage.ExternalPackageId, CreatedBy = remotePackage.CreatedBy, Status = target, RawStatus = remotePackage.RawStatus, StatusOccurredAt = statusAt, CreatedAt = now, Version = 1 }; db.ShipmentPackages.Add(package); packagesByExternalId[remotePackage.ExternalPackageId] = package; run.InsertedCount++; await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null); await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken); }
+        if (package is null)
+        {
+            package = new ShipmentPackage
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                OrderId = order.Id,
+                ExternalPackageId = remotePackage.ExternalPackageId,
+                CreatedBy = remotePackage.CreatedBy,
+                Status = target,
+                RawStatus = remotePackage.RawStatus,
+                StatusOccurredAt = statusAt,
+                CreatedAt = now,
+                Version = 1
+            };
+            db.ShipmentPackages.Add(package); packagesByExternalId[remotePackage.ExternalPackageId] = package; run.InsertedCount++;
+            await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
+            await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken);
+        }
         else if (accept) { package.Status = target; package.RawStatus = remotePackage.RawStatus; package.StatusOccurredAt = statusAt; package.BumpVersion(); }
         else if (remotePackage.IsStatusObservation && statusAt >= package.StatusOccurredAt && package.Status != target)
             // Status observations carry the read time, not an event time:
@@ -825,7 +922,26 @@ internal sealed partial class OrderIngestionService
         if (package is not null && !remotePackage.IsStatusObservation && !string.IsNullOrWhiteSpace(remotePackage.CreatedBy)) package.CreatedBy = remotePackage.CreatedBy;
         if (accept && package is not null)
         {
-            package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId : remotePackage.OriginExternalPackageId; package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId : remotePackage.CargoProviderExternalId; package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber; package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode : remotePackage.CargoBarcode.Trim(); PackageAmountPolicy.Apply(package, remotePackage); package.UpdatedAt = now; if (!statusUnchanged) db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = Wire(target), RawStatus = remotePackage.RawStatus, SourceEventId = eventId, OccurredAt = statusAt, RecordedAt = now }); knownEventIds.Add(eventId);
+            package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId
+                : remotePackage.OriginExternalPackageId;
+            package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId
+            : remotePackage.CargoProviderExternalId; package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber)
+            ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber;
+            package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode
+            : remotePackage.CargoBarcode.Trim(); PackageAmountPolicy.Apply(package, remotePackage); package.UpdatedAt = now;
+            if (!statusUnchanged) db.OrderStatusHistory.Add(new OrderStatusHistory
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                OrderId = order.Id,
+                PackageId = package.Id,
+                CanonicalStatus = Wire(target),
+                RawStatus = remotePackage.RawStatus,
+                SourceEventId = eventId,
+                OccurredAt = statusAt,
+                RecordedAt = now
+            });
+            knownEventIds.Add(eventId);
             foreach (var remoteAllocation in packageObservation.Allocations)
                 if (lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) && safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)
                     && UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey))
@@ -868,7 +984,18 @@ internal sealed partial class OrderIngestionService
         }
         package.UpdatedAt = now;
         package.BumpVersion();
-        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = PackageIngestionSafety.TransitionRejectedCanonicalStatus, RawStatus = Short(remotePackage.RawStatus, 96), SourceEventId = rejectedEventId, OccurredAt = statusAt, RecordedAt = now });
+        db.OrderStatusHistory.Add(new OrderStatusHistory
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            OrderId = order.Id,
+            PackageId = package.Id,
+            CanonicalStatus = PackageIngestionSafety.TransitionRejectedCanonicalStatus,
+            RawStatus = Short(remotePackage.RawStatus, 96),
+            SourceEventId = rejectedEventId,
+            OccurredAt = statusAt,
+            RecordedAt = now
+        });
         knownEventIds.Add(rejectedEventId);
         await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus),
             terminalConflict ? PackageIngestionSafety.TerminalConflictCode : PackageIngestionSafety.TransitionRejectedCode,

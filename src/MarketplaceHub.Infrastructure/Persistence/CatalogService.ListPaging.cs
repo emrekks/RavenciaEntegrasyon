@@ -133,7 +133,8 @@ public sealed partial class CatalogService
     // The cards of the filtered catalog whose model is in the platform state on the marketplace (or on any, "ALL"), by the
     // narrow card and variant rows: the families are grouped by the model-code rule, as the list groups them. The
     // in-memory path's filter, and the reference the database filter (ApplyPlatformStateFilterInSqlAsync) is tested against.
-    private async Task<HashSet<Guid>> PlatformStateProductIdsAsync(Guid tenantId, IReadOnlyList<CatalogCard> allProducts, IReadOnlyList<ProductVariant> allVariants, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
+    private async Task<HashSet<Guid>> PlatformStateProductIdsAsync(Guid tenantId, IReadOnlyList<CatalogCard> allProducts,
+        IReadOnlyList<ProductVariant> allVariants, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
     {
         var allProductIds = allProducts.Select(x => x.Id).ToArray();
         var variantsByProductForPlatform = allVariants
@@ -233,7 +234,8 @@ public sealed partial class CatalogService
                            ConnectionId = link.ConnectionId,
                            HealthStatus = link.HealthStatus,
                            ProductArchived = product.Status == ProductStatus.Archived,
-                           ProfileArchived = db.ChannelListingProfiles.Any(profile => profile.TenantId == tenantId && profile.Enabled && profile.ActualStatus == "ARCHIVED" && profile.ProductId == product.Id && profile.ConnectionId == link.ConnectionId)
+                           ProfileArchived = db.ChannelListingProfiles.Any(profile => profile.TenantId == tenantId && profile.Enabled
+                               && profile.ActualStatus == "ARCHIVED" && profile.ProductId == product.Id && profile.ConnectionId == link.ConnectionId)
                        })
             .Where(PolicyExpressions.On<PlatformMissingRow, string?, bool, bool>(ProductListingHealth.CountsAsMissingRule, row => row.HealthStatus, row => row.ProductArchived, row => row.ProfileArchived));
         var missingLinkIds = missing.Select(row => row.LinkId);
@@ -334,7 +336,18 @@ public sealed partial class CatalogService
                     .ToListAsync(cancellationToken);
                 var stockByVariant = rows.Where(row => row.Stock is not null).ToDictionary(row => row.Id, row => row.Stock!.Value);
                 var low = rows.GroupBy(row => row.ProductId)
-                    .Where(group => ProductStockPolicy.IsLowStock(group.Select(row => new ProductVariant { Id = row.Id, TenantId = tenantId, ProductId = row.ProductId, Sku = "", SkuNormalized = "", OptionSignature = row.OptionSignature }), stockByVariant))
+                    .Where(group =>
+                        ProductStockPolicy.IsLowStock(group.Select(row =>
+                            new ProductVariant
+                            {
+                                Id = row.Id,
+                                TenantId = tenantId,
+                                ProductId = row.ProductId,
+                                Sku = "",
+                                SkuNormalized = "",
+                                OptionSignature = row.OptionSignature
+                            }),
+                            stockByVariant))
                     .Select(group => group.Key).ToHashSet();
                 var picked = mode == "LOW" ? low.ToArray() : candidates.Where(id => !low.Contains(id)).ToArray();
                 return nonDraft.Where(product => picked.Contains(product.Id));
@@ -348,7 +361,9 @@ public sealed partial class CatalogService
     // stock: the MAIN stock of the variants that have an item, null without one). P6: the models are ordered, cut after the
     // cursor and counted in the database too, by ProductCatalogSort's order (a model without a metric last in both
     // directions, then newest first), so only one page of model rows is read.
-    private async Task<PageResult<ProductView>> ListSortedProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
+    private async Task<PageResult<ProductView>> ListSortedProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query,
+        ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, string countKey, int? cachedCount,
+        CancellationToken cancellationToken)
     {
         var heads = FamilyHeads(query);
         var totalCount = cachedCount ?? await heads.CountAsync(cancellationToken);
@@ -442,7 +457,8 @@ public sealed partial class CatalogService
 
     // The page of models after the cursor, read in SQL: a model's head is its newest visible card (no visible card of the
     // same model is newer, or as new with a greater id), the models in their heads' order (CreatedAt, Id descending).
-    private async Task<PageResult<ProductView>> ListProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, DateTimeOffset afterCreatedAtAnyOffset, Guid afterId, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
+    private async Task<PageResult<ProductView>> ListProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query,
+        DateTimeOffset afterCreatedAtAnyOffset, Guid afterId, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
     {
         var afterCreatedAt = afterCreatedAtAnyOffset.ToUniversalTime();
         var heads = FamilyHeads(query);

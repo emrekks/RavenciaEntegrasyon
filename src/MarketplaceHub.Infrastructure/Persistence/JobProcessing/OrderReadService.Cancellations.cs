@@ -39,7 +39,9 @@ internal sealed partial class OrderReadService
             {
                 // The open-order scan still finds cancellations order by order.
                 TrackResultFailure(result.Error);
-                await RecordIssue(tenantId, $"hepsiburada-cancelled:{connectionId}", result.Error!.Code, $"Hepsiburada iptal edilen sipariş listesi okunamadı; açık siparişler tek tek taranmaya devam ediyor. {result.Error.SafeMessage}", cancellationToken);
+                await RecordIssue(tenantId, $"hepsiburada-cancelled:{connectionId}", result.Error!.Code,
+                    $"Hepsiburada iptal edilen sipariş listesi okunamadı; açık siparişler tek tek taranmaya devam ediyor. {result.Error.SafeMessage}",
+                    cancellationToken);
                 failed = true;
                 return null;
             }

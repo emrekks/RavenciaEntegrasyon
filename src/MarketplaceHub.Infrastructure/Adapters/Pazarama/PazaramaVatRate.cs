@@ -17,7 +17,9 @@ public sealed partial class PazaramaHttpClient
     {
         var rates = PazaramaVatRateRules.Read(publication?.ApprovedVariantPayloadJson);
         if (rates is null)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PAZARAMA_VAT_RATE_PAYLOAD_INVALID", $"Pazarama KDV oranı içeriği beklenen yapıda değil (1-{PazaramaVatRateRules.MaxItemsPerRequest} barkod; KDV 0, 1, 10 veya 20).", HttpStatusCode.UnprocessableEntity);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PAZARAMA_VAT_RATE_PAYLOAD_INVALID",
+                $"Pazarama KDV oranı içeriği beklenen yapıda değil (1-{PazaramaVatRateRules.MaxItemsPerRequest} barkod; KDV 0, 1, 10 veya 20).",
+                HttpStatusCode.UnprocessableEntity);
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<RemoteOperationRef>();
         if (WriteBlocked<RemoteOperationRef>(account, "KDV oranı güncellemesi") is { } blocked) return blocked;

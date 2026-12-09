@@ -55,7 +55,8 @@ public sealed class ProductMediaArchiveService(
 
     public sealed record ArchiveRun(int Checked, int Archived, int Repaired, int NewVersions, int Failed, int SourceGone, bool Stopped, string? StopReason, bool HostBlocked = false, int RepairedFromBackup = 0, int KeptUnverified = 0);
 
-    public sealed record VerifyRun(int Orphans, int FilesChecked, int FilesDamaged, int SourcesChecked, int SourcesGone, int SourcesChanged, int SourceFailures, bool Stopped, int Leftovers = 0, int EdgeDifferences = 0, string? StopReason = null, int Upgraded = 0);
+    public sealed record VerifyRun(int Orphans, int FilesChecked, int FilesDamaged, int SourcesChecked, int SourcesGone, int SourcesChanged,
+        int SourceFailures, bool Stopped, int Leftovers = 0, int EdgeDifferences = 0, string? StopReason = null, int Upgraded = 0);
 
     private sealed class DiskLowException(long? available) : Exception($"Free disk space is below the archive's floor ({available} bytes free).");
 

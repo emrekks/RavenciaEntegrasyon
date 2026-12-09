@@ -75,7 +75,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         var linked = variants.Where(Linked).ToList();
         var unlinked = variants.Where(variant => !Linked(variant)).ToList();
         if (linked.Count == 0)
-            return ServiceResult<ComposedItems>.Fail("HEPSIBURADA_HB_SKU_REQUIRED", "Bu renk Hepsiburada'da henüz ürün olarak yok: hiçbir varyantının Hepsiburada ürün kodu (HB kodu) bağlantısı yok, güncellenecek ürün bulunamadı. Önce Yayınla ile Hepsiburada'ya gönderin.", 409);
+            return ServiceResult<ComposedItems>
+                .Fail("HEPSIBURADA_HB_SKU_REQUIRED",
+                    "Bu renk Hepsiburada'da henüz ürün olarak yok: hiçbir varyantının Hepsiburada ürün kodu (HB kodu) bağlantısı yok, güncellenecek ürün bulunamadı. Önce Yayınla ile Hepsiburada'ya gönderin.",
+                    409);
         if (linked.Select(variant => hbSkus[variant.VariantId]).Distinct(StringComparer.OrdinalIgnoreCase).Count() != linked.Count)
             return ServiceResult<ComposedItems>.Fail("HEPSIBURADA_HB_SKU_AMBIGUOUS", "Birden fazla varyant aynı Hepsiburada ürün koduna (HB kodu) bağlı; güncelleme durduruldu. Hepsiburada ürün eşleştirmesini kontrol edin.", 409);
 

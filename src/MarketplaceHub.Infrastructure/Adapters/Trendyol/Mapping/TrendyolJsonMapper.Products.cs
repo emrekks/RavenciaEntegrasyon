@@ -214,7 +214,13 @@ public static partial class TrendyolJsonMapper
             var sku = NullText(product, "stockCode", "merchantSku", "sku") ?? barcode;
             var variantId = NullText(product, "variantId", "id", "barcode", "stockCode");
             if (!string.IsNullOrWhiteSpace(variantId) && !string.IsNullOrWhiteSpace(sku))
-                variants.Add(new(variantId!, sku!, barcode, NullText(product, "modelCode", "productMainId") ?? productMainId, contentOptions, Bool(product, "archived"), DecimalNullable(product, "salePrice") ?? NestedDecimalNullable(product, "price", "salePrice"), DecimalNullable(product, "listPrice") ?? NestedDecimalNullable(product, "price", "listPrice"), DecimalNullable(product, "vatRate"), DecimalNullable(product, "quantity") ?? NestedDecimalNullable(product, "stock", "quantity"), NestedText(product, "price", "currency"), product.GetRawText(), VariantImageUrls(product), Desi: ImportedDesi.From(DecimalNullable(product, "dimensionalWeight")), SaleState: isPendingApproval ? null : SaleState(product), SaleStateReason: isPendingApproval ? null : SaleStateReason(product)));
+                variants.Add(new(variantId!, sku!, barcode, NullText(product, "modelCode", "productMainId") ?? productMainId, contentOptions,
+                    Bool(product, "archived"), DecimalNullable(product, "salePrice") ?? NestedDecimalNullable(product, "price", "salePrice"),
+                    DecimalNullable(product, "listPrice") ?? NestedDecimalNullable(product, "price", "listPrice"),
+                    DecimalNullable(product, "vatRate"), DecimalNullable(product, "quantity") ?? NestedDecimalNullable(product, "stock", "quantity"),
+                    NestedText(product, "price", "currency"), product.GetRawText(), VariantImageUrls(product),
+                    Desi: ImportedDesi.From(DecimalNullable(product, "dimensionalWeight")), SaleState: isPendingApproval ? null : SaleState(product),
+                    SaleStateReason: isPendingApproval ? null : SaleStateReason(product)));
         }
         var productImages = images;
         var allImages = productImages
@@ -440,7 +446,9 @@ public static partial class TrendyolJsonMapper
                             key = Text(inner, "barcode", "contentId", "stockCode");
                 }
                 if (string.IsNullOrWhiteSpace(key)) key = Text(item, "barcode", "contentId", "stockCode");
-                var status = Text(item, "status"); var succeeded = string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase); var allFailures = item.TryGetProperty("failureReasons", out var reasons) && reasons.ValueKind == JsonValueKind.Array ? reasons.EnumerateArray().Select(x => x.ToString()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList() : [];
+                var status = Text(item, "status"); var succeeded = string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase);
+                var allFailures = item.TryGetProperty("failureReasons", out var reasons) && reasons.ValueKind == JsonValueKind.Array
+                ? reasons.EnumerateArray().Select(x => x.ToString()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList() : [];
                 var failure = allFailures.FirstOrDefault();
                 lines.Add(new(key, succeeded, null, failure, !succeeded && !string.Equals(status, "FAILED", StringComparison.OrdinalIgnoreCase), Reasons: allFailures.Count == 0 ? null : allFailures));
                 itemStatuses.Add(status);

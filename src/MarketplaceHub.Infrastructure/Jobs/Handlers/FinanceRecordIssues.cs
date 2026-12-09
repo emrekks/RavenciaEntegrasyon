@@ -34,7 +34,8 @@ internal static class FinanceRecordIssues
         foreach (var record in distinct.Take(MaximumPerRun))
             Upsert(prefix + record.Key, Short($"{marketplace} finans kaydı saklanmadı, {record.Description}. Kayıt hakediş ve kâr toplamlarına girmedi; {marketplace} kaydı tamamladığında sonraki okumada kendiliğinden eklenir.", 1000));
         if (distinct.Count > MaximumPerRun)
-            Upsert(more, $"{marketplace} finans kayıtlarından {distinct.Count - MaximumPerRun} tanesi daha kimliği, tutarı ya da tarihi okunamadığı için saklanmadı; ilk {MaximumPerRun} kayıt ayrı ayrı listelendi. Bu kayıtlar hakediş ve kâr toplamlarına girmedi.");
+            Upsert(more,
+                $"{marketplace} finans kayıtlarından {distinct.Count - MaximumPerRun} tanesi daha kimliği, tutarı ya da tarihi okunamadığı için saklanmadı; ilk {MaximumPerRun} kayıt ayrı ayrı listelendi. Bu kayıtlar hakediş ve kâr toplamlarına girmedi.");
         else if (byKey.TryGetValue(more, out var moreIssue)) Resolve(moreIssue);
 
         var skippedKeys = distinct.Select(x => prefix + x.Key).ToHashSet(StringComparer.Ordinal);

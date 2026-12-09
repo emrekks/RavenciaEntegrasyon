@@ -218,7 +218,9 @@ public static class N11PackageActionMapper
 
     private static List<long> Numbers(JsonElement root, string arrayName) =>
         root.TryGetProperty(arrayName, out var values) && values.ValueKind == JsonValueKind.Array
-            ? values.EnumerateArray().Select(value => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number : value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), out var parsed) ? parsed : (long?)null)
+            ? values.EnumerateArray()
+                .Select(value => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number
+                    : value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), out var parsed) ? parsed : (long?)null)
                 .Where(id => id is not null).Select(id => id!.Value).Distinct().ToList()
             : [];
 

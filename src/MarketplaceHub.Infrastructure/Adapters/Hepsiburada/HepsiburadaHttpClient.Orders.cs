@@ -83,7 +83,11 @@ public sealed partial class HepsiburadaHttpClient
         }
         // The order was found but cannot be taken (no order date, an unknown currency…): a contract error naming why, never
         // "not found", so the re-read list spends a try on it (RefusedOrders).
-        catch (JsonException exception) { return Failure<RemoteOrder>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_ORDER_CONTRACT_INVALID", $"Hepsiburada sipariş detay yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message}", HttpStatusCode.BadGateway); }
+        catch (JsonException exception)
+        {
+            return Failure<RemoteOrder>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_ORDER_CONTRACT_INVALID",
+            $"Hepsiburada sipariş detay yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message}", HttpStatusCode.BadGateway);
+        }
     }
 
     public async Task<AdapterResult<AdapterPageResult<RemoteOrderPackage>>> PollPackagesAsync(AdapterContext context, PackagePollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
@@ -188,7 +192,8 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<AdapterPageResult<RemoteOrderPackage>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PACKAGE_LIST_CONTRACT_INVALID", "Hepsiburada paket veya sevkiyat durumu listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteOrderPackage>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PACKAGE_LIST_CONTRACT_INVALID",
+                "Hepsiburada paket veya sevkiyat durumu listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
         }
         finally
         {
@@ -375,7 +380,10 @@ public sealed partial class HepsiburadaHttpClient
         if (account is null) return Failure<StageTestOrderResult>(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", "Hepsiburada bağlantı bilgileri bulunamadı.", HttpStatusCode.Unauthorized);
         if (!context.IsStageCapabilityProbe || !string.Equals(account.Connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || !ExternalWriteGate.AllowsRuntimeWrite(account.Connection, context, GlobalWritesEnabled))
-            return AdapterResult<StageTestOrderResult>.Failure(new(AdapterErrorClass.NotSupported, "HEPSIBURADA_TEST_ORDER_STAGE_ONLY", "Hepsiburada test siparişi yalnız kullanıcı tarafından başlatılan Stage capability fixture'ında kullanılabilir.", null, null, null));
+            return AdapterResult<StageTestOrderResult>
+                .Failure(new(AdapterErrorClass.NotSupported, "HEPSIBURADA_TEST_ORDER_STAGE_ONLY",
+                    "Hepsiburada test siparişi yalnız kullanıcı tarafından başlatılan Stage capability fixture'ında kullanılabilir.", null, null,
+                    null));
         if (account.StageTestOrderBaseAddress is null || !ValidTestOrderSku(sku))
             return Failure<StageTestOrderResult>(AdapterErrorClass.Validation, "HEPSIBURADA_TEST_ORDER_INPUT_INVALID", "Stage test siparişi için doğrulanmış HBSKU ve test ortamı adresi gerekir.", HttpStatusCode.BadRequest);
         if ((await StageHepsiburadaSkusAsync(account, cancellationToken)).TryGetValue(sku, out var hepsiburadaSku)) sku = hepsiburadaSku;
@@ -417,7 +425,8 @@ public sealed partial class HepsiburadaHttpClient
             foreach (var (merchantSku, hepsiburadaSku) in HepsiburadaJsonMapper.ListingSkuPairs(items)) map.TryAdd(merchantSku, hepsiburadaSku);
             if (items.Count < limit || total is { } count && offset + items.Count >= count) break;
         }
-        logger.LogInformation("Hepsiburada STAGE listing hbSku eşlemesi okundu: {Count} merchantSku, {Changed} farklı hbSku. ConnectionId: {ConnectionId}", map.Count, map.Count(pair => !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase)), account.Connection.Id);
+        logger.LogInformation("Hepsiburada STAGE listing hbSku eşlemesi okundu: {Count} merchantSku, {Changed} farklı hbSku. ConnectionId: {ConnectionId}",
+            map.Count, map.Count(pair => !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase)), account.Connection.Id);
         return map;
     }
     internal static string WithHepsiburadaSkus(string payloadJson, IReadOnlyDictionary<string, string> hepsiburadaSkus)
@@ -437,7 +446,19 @@ public sealed partial class HepsiburadaHttpClient
         OrderDate = orderDate.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
         PaymentStatus = "Paid",
         Customer = new { CustomerId = "stage-customer", Name = "Stage Test" },
-        DeliveryAddress = new { AddressId = "stage-address", Name = "Stage Test", AddressDetail = "Test adresi", Email = "stage-test@example.invalid", CountryCode = "TR", PhoneNumber = "0000000000", AlternatePhoneNumber = "0000000000", Town = "Kadikoy", District = "Test", City = "Istanbul" },
+        DeliveryAddress = new
+        {
+            AddressId = "stage-address",
+            Name = "Stage Test",
+            AddressDetail = "Test adresi",
+            Email = "stage-test@example.invalid",
+            CountryCode = "TR",
+            PhoneNumber = "0000000000",
+            AlternatePhoneNumber = "0000000000",
+            Town = "Kadikoy",
+            District = "Test",
+            City = "Istanbul"
+        },
         LineItems = new[] { new { Sku = sku, MerchantId = merchantId, Quantity = 1, Price = new { Amount = 1m, Currency = "TRY" }, Vat = 0m, TotalPrice = new { Amount = 1m, Currency = "TRY" }, CargoCompanyId = 1, DeliveryOptionId = 1 } }
     });
 }

@@ -111,7 +111,19 @@ public static class HepsiburadaExchangeInvoiceResend
         if (issue is not null && issue.Status == status && issue.Code == code && issue.Summary == summary) return false;
         if (issue is null)
         {
-            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = code, Summary = summary, Status = status, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1, ResolvedAt = resolved ? now : null });
+            db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = code,
+                Summary = summary,
+                Status = status,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1,
+                ResolvedAt = resolved ? now : null
+            });
             return true;
         }
         issue.Code = code;

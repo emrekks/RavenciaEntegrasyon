@@ -96,6 +96,7 @@ internal static class OfferDesiredValues
     private static string PriceStamp(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
     {
         var card = cards.GetValueOrDefault(variant.ProductId);
-        return string.Create(CultureInfo.InvariantCulture, $"v{offer.PriceVersion}|o{offer.SalePrice:0.####}/{offer.ListPrice:0.####}|f{offer.FollowsPanelPrice}|vp{variant.DefaultSalePrice:0.####}/{variant.DefaultListPrice:0.####}|cp{card.Sale:0.####}/{card.List:0.####}");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"v{offer.PriceVersion}|o{offer.SalePrice:0.####}/{offer.ListPrice:0.####}|f{offer.FollowsPanelPrice}|vp{variant.DefaultSalePrice:0.####}/{variant.DefaultListPrice:0.####}|cp{card.Sale:0.####}/{card.List:0.####}");
     }
 }

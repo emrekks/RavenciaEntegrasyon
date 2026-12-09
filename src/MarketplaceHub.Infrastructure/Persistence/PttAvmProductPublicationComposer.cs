@@ -36,7 +36,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
+                .Join(db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel PttAVM kategori eşlemesi gerekir.", "categoryId");
@@ -44,7 +46,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             return Fail("CATEGORY_MAPPING_INVALID", "PttAVM kategori kimliği sayı olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
             return Fail("LISTING_MAPPING_CONFLICT", "Listing profile kategorisi güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409);
-        if (!await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES" && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
+        if (!await db.ReferenceItems.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
+                && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Fail("CATEGORY_LEAF_REQUIRED", "PttAVM'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
 
         var allVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
@@ -143,7 +147,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == lead.Id, cancellationToken);
         var title = (leadProfile?.TitleOverride ?? lead.Title).Trim();
         var description = (leadProfile?.DescriptionOverride ?? lead.Description).Trim();
-        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength) return Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının listing profilinde kısa bir başlık girin.", "title");
+        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength) return Fail("PRODUCT_TITLE_INVALID",
+            $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının listing profilinde kısa bir başlık girin.",
+            "title");
         if (description.Length == 0) return Fail("PRODUCT_DESCRIPTION_INVALID", $"PttAVM ürün açıklaması boş olamaz ('{lead.Title}' kartı).");
 
         var variantIds = familyVariants.Select(x => x.Id).ToArray();
@@ -270,7 +276,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             return Refuse("PTTAVM_MODEL_CODE_MISMATCH", $"PttAVM'ye bir ürün tek model koduyla gönderilir; {Name(otherModel)} varyantının model kodu ({otherModel.ModelCode!.Trim()}) '{modelCode}' değil.");
         var codes = externalCodes.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (codes.Count > 1 || codes.Count == 1 && !string.Equals(codes[0], modelCode, StringComparison.OrdinalIgnoreCase))
-            return Refuse("PTTAVM_PARENT_BARCODE_MISMATCH", $"PttAVM bu model ailesini '{string.Join("', '", codes)}' barkoduyla tutuyor, panelin model kodu '{modelCode}'; ürün yanlış barkoda gönderilmesin diye gönderilmedi. Model kodunu PttAVM'deki ürün barkoduyla aynı yapın.", 409);
+            return Refuse("PTTAVM_PARENT_BARCODE_MISMATCH",
+                $"PttAVM bu model ailesini '{string.Join("', '", codes)}' barkoduyla tutuyor, panelin model kodu '{modelCode}'; ürün yanlış barkoda gönderilmesin diye gönderilmedi. Model kodunu PttAVM'deki ürün barkoduyla aynı yapın.",
+                409);
         var parent = codes.Count == 1 ? codes[0] : modelCode;
         if (parent.Length > PttAvmPriceInventoryRules.MaxBarcodeLength)
             return Refuse("BARCODE_REQUIRED", $"PttAVM ürün barkodu en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter olabilir; model kodu '{modelCode}' daha uzun.");
@@ -280,7 +288,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         {
             var barcode = row.Barcode?.Trim();
             if (string.IsNullOrEmpty(barcode) || barcode.Length > PttAvmPriceInventoryRules.MaxBarcodeLength)
-                return Refuse("BARCODE_REQUIRED", $"PttAVM varyantı barkodla tanır; {Name(row)} varyantının barkodu yok (en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter). Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
+                return Refuse("BARCODE_REQUIRED",
+                    $"PttAVM varyantı barkodla tanır; {Name(row)} varyantının barkodu yok (en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter). Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
             if (string.Equals(barcode, parent, StringComparison.OrdinalIgnoreCase))
                 return Refuse("PTTAVM_VARIANT_BARCODE_IS_PARENT", $"{Name(row)} varyantının barkodu ürün barkoduyla ({parent}) aynı; PttAVM'de varyant barkodu ürün barkodundan farklı olmalıdır.");
             if (string.IsNullOrWhiteSpace(row.Color) || string.IsNullOrWhiteSpace(row.Size))
@@ -301,7 +310,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         if (rows.GroupBy(row => row.Barcode!.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1) is { } sameBarcode)
             return Refuse("BARCODE_DUPLICATE", $"Model ailesinde '{sameBarcode.Key}' barkodu birden fazla varyantta var; PttAVM'de her varyantın barkodu ayrı olmalıdır.", 409);
         if (rows.GroupBy(row => $"{row.Color!.Trim().ToUpperInvariant()}/{row.Size!.Trim().ToUpperInvariant()}", StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } sameOptions)
-            return Refuse("PTTAVM_VARIANT_OPTIONS_DUPLICATE", $"{string.Join(" ve ", sameOptions.Select(Name))} aynı renk ve bedeni taşıyor ({sameOptions.First().Color!.Trim()} / {sameOptions.First().Size!.Trim()}); PttAVM bunları ayrı varyant olarak tutamaz.");
+            return Refuse("PTTAVM_VARIANT_OPTIONS_DUPLICATE",
+                $"{string.Join(" ve ", sameOptions.Select(Name))} aynı renk ve bedeni taşıyor ({sameOptions.First().Color!.Trim()} / {sameOptions.First().Size!.Trim()}); PttAVM bunları ayrı varyant olarak tutamaz.");
         if (rows.Select(row => row.VatRate!.Value).Distinct().Count() > 1)
             return Refuse("PTTAVM_VARIANT_VAT_DIFFERS", "PttAVM'de bir ürünün tek KDV oranı vardır; model ailesinin varyantlarında farklı KDV oranları var.");
         var total = rows.Sum(row => row.Quantity!.Value);
@@ -332,5 +342,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
     }
 
     private static ServiceResult<ProductPublicationDraft> NotFound() => ServiceResult<ProductPublicationDraft>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
-    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) => ServiceResult<ProductPublicationDraft>.Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
+    private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, int status = 422) =>
+        ServiceResult<ProductPublicationDraft>
+            .Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [message] });
 }

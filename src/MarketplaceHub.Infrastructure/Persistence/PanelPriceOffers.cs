@@ -102,7 +102,19 @@ internal static class PanelPriceOffers
             offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(platformCode, offer);
             offer.LastStockProjectionVersion = stockVersions.TryGetValue(candidate.VariantId, out var stockVersion) ? stockVersion : null;
             db.ChannelOffers.Add(offer);
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = 1, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = Reason, ActorSource = actorUserId is { } user ? $"USER:{user:D}" : "SYSTEM", EffectiveAt = now });
+            db.ChannelPriceHistory.Add(new ChannelPriceHistory
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                OfferId = offer.Id,
+                PriceVersion = 1,
+                ListPrice = offer.ListPrice,
+                SalePrice = offer.SalePrice,
+                Currency = offer.Currency,
+                Reason = Reason,
+                ActorSource = actorUserId is { } user ? $"USER:{user:D}" : "SYSTEM",
+                EffectiveAt = now
+            });
             opened++;
         }
         db.AuditLogs.Add(new AuditLog
@@ -127,14 +139,19 @@ internal static class PanelPriceOffers
     // offers (StockProjectionOutbox.EnqueuePriceChangesAsync: only to a connection whose automatic writes are open). An
     // offer the same change prices itself (skipOfferIds) and one with Özel Fiyat on keep theirs; without a panel price
     // (0, empty, list below sale) nothing changes.
-    public static async Task<List<ChannelOffer>> RepriceFollowersAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, PanelPriceChange> changes, IReadOnlySet<Guid> skipOfferIds, string reason, string actorSource, DateTimeOffset now, CancellationToken cancellationToken, bool keepSendMarks = false, IReadOnlyDictionary<Guid, string>? knownPlatforms = null, Guid? exceptConnectionId = null)
+    public static async Task<List<ChannelOffer>> RepriceFollowersAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid,
+        PanelPriceChange> changes, IReadOnlySet<Guid> skipOfferIds, string reason, string actorSource, DateTimeOffset now,
+        CancellationToken cancellationToken, bool keepSendMarks = false, IReadOnlyDictionary<Guid, string>? knownPlatforms = null,
+        Guid? exceptConnectionId = null)
     {
         var repriced = new List<ChannelOffer>();
         if (changes.Count == 0) return repriced;
         var platforms = knownPlatforms ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => new { x.Id, x.PlatformCode }).ToDictionaryAsync(x => x.Id, x => x.PlatformCode, cancellationToken);
         foreach (var chunk in changes.Keys.Chunk(2_000))
         {
-            var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && chunk.Contains(x.VariantId) && x.Status == "ACTIVE" && x.FollowsPanelPrice != false && (exceptConnectionId == null || x.ConnectionId != exceptConnectionId)).ToListAsync(cancellationToken);
+            var offers = await db.ChannelOffers.Where(x => x.TenantId == tenantId && chunk.Contains(x.VariantId) && x.Status == "ACTIVE"
+                && x.FollowsPanelPrice != false && (exceptConnectionId == null || x.ConnectionId != exceptConnectionId))
+                .ToListAsync(cancellationToken);
             foreach (var offer in offers.OrderBy(x => x.Id))
             {
                 var change = changes[offer.VariantId];
@@ -155,7 +172,19 @@ internal static class PanelPriceOffers
                 offer.PriceVersion++;
                 offer.BumpVersion();
                 if (markedAsSent) offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(platformCode!, offer);
-                db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = offer.PriceVersion, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = reason, ActorSource = actorSource, EffectiveAt = now });
+                db.ChannelPriceHistory.Add(new ChannelPriceHistory
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    OfferId = offer.Id,
+                    PriceVersion = offer.PriceVersion,
+                    ListPrice = offer.ListPrice,
+                    SalePrice = offer.SalePrice,
+                    Currency = offer.Currency,
+                    Reason = reason,
+                    ActorSource = actorSource,
+                    EffectiveAt = now
+                });
                 repriced.Add(offer);
             }
         }

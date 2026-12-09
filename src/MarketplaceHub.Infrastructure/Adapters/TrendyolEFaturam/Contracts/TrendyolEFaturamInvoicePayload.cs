@@ -9,7 +9,9 @@ public sealed record EfaturamRecipient(string TaxId, string CountryCode, string 
 public sealed record EfaturamDelivery(string CarrierTaxId, string CarrierName, string? CarrierSurname, DateOnly SentAt);
 public sealed record EfaturamPayment(string PurchaseUrl, string? PaymentAgentName, string? PaymentType, DateTimeOffset PaymentDate, string PaymentMeans);
 public sealed record EfaturamInvoiceLine(string ItemName, string UnitCode, decimal Quantity, decimal UnitPrice, decimal TaxableAmount, decimal VatAmount, decimal VatRate, decimal DiscountAmount, decimal PayableAmount);
-public sealed record EfaturamInvoicePayloadSource(string LocalReferenceId, string InvoiceType, string Currency, string Note, string OrderNumber, DateOnly OrderDate, DateTimeOffset IssuedAt, EfaturamRecipient Recipient, IReadOnlyList<EfaturamInvoiceLine> Lines, EfaturamPayment? Payment = null, EfaturamDelivery? Delivery = null, string? TargetAlias = null, Guid? InvoiceUuid = null);
+public sealed record EfaturamInvoicePayloadSource(string LocalReferenceId, string InvoiceType, string Currency, string Note, string OrderNumber,
+    DateOnly OrderDate, DateTimeOffset IssuedAt, EfaturamRecipient Recipient, IReadOnlyList<EfaturamInvoiceLine> Lines,
+    EfaturamPayment? Payment = null, EfaturamDelivery? Delivery = null, string? TargetAlias = null, Guid? InvoiceUuid = null);
 
 public static class TrendyolEFaturamInvoicePayload
 {

@@ -15,7 +15,10 @@ public static partial class TrendyolJsonMapper
         }
         else if (resourceType == "CATEGORY_ATTRIBUTES" && root.TryGetProperty("categoryAttributes", out var attributes) && attributes.ValueKind == JsonValueKind.Array)
         {
-            foreach (var item in attributes.EnumerateArray()) if (item.TryGetProperty("attribute", out var attribute)) rows.Add(new(resourceType, Text(attribute, "id"), parentExternalId, Text(attribute, "name"), Text(attribute, "name"), 0, true, true, item.GetRawText(), Bool(item, "required") || Bool(item, "isRequired"), Bool(item, "allowCustom") || Bool(item, "allowsCustomValue"), Bool(item, "allowMultipleAttributeValues") || Bool(item, "allowsMultipleValues")));
+            foreach (var item in attributes.EnumerateArray()) if (item.TryGetProperty("attribute", out var attribute)) rows.Add(new(resourceType,
+                Text(attribute, "id"), parentExternalId, Text(attribute, "name"), Text(attribute, "name"), 0, true, true, item.GetRawText(),
+                Bool(item, "required") || Bool(item, "isRequired"), Bool(item, "allowCustom") || Bool(item, "allowsCustomValue"),
+                Bool(item, "allowMultipleAttributeValues") || Bool(item, "allowsMultipleValues")));
         }
         else if (resourceType == "ATTRIBUTE_VALUES")
         {
@@ -29,10 +32,16 @@ public static partial class TrendyolJsonMapper
     {
         foreach (var item in categories.EnumerateArray())
         {
-            var id = Text(item, "id"); var name = Text(item, "name"); var path = parentPath.Length == 0 ? name : $"{parentPath} / {name}"; var hasChildren = item.TryGetProperty("subCategories", out var children) && children.ValueKind == JsonValueKind.Array && children.GetArrayLength() > 0;
+            var id = Text(item, "id"); var name = Text(item, "name"); var path = parentPath.Length == 0 ? name : $"{parentPath} / {name}";
+            var hasChildren = item.TryGetProperty("subCategories", out var children) && children.ValueKind == JsonValueKind.Array
+            && children.GetArrayLength() > 0;
             rows.Add(new("CATEGORIES", id, parentId, name, path, depth, !hasChildren, true, item.GetRawText())); if (hasChildren) FlattenCategories(children, id, path, depth + 1, rows);
         }
     }
 
-    private static RemoteReferenceItem Reference(string type, JsonElement item, string idName, string nameName, string? parent, int depth, bool leaf) { var name = Text(item, nameName); return new(type, Text(item, idName), parent, name, name, depth, leaf, true, item.GetRawText()); }
+    private static RemoteReferenceItem Reference(string type, JsonElement item, string idName, string nameName, string? parent, int depth,
+        bool leaf)
+    {
+        var name = Text(item, nameName); return new(type, Text(item, idName), parent, name, name, depth, leaf, true, item.GetRawText());
+    }
 }

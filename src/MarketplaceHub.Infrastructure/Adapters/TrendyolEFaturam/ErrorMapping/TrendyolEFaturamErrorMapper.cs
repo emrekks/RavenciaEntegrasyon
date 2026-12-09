@@ -13,7 +13,10 @@ internal static class TrendyolEFaturamErrorMapper
         HttpStatusCode.Conflict => new(AdapterErrorClass.BusinessConflict, "EFATURAM_CONFLICT", "E-Faturam aynı işleme ilişkin çakışma bildirdi.", 409, null, remoteRequestId),
         // A 408 says E-Faturam stopped waiting, not that it refused: on an invoice creation the invoice may exist. It is
         // a timeout (outcome unknown, InvoiceSubmissionOutcomePolicy), read back by the invoice's own UUID, never resent blind.
-        HttpStatusCode.RequestTimeout => new(AdapterErrorClass.TransientNetwork, "EFATURAM_REMOTE_TIMEOUT", "E-Faturam isteği kendi tarafında zaman aşımına uğrattı; sonuç faturanın kimliğiyle sorgulanacak.", 408, retryAfter ?? TimeSpan.FromSeconds(30), remoteRequestId),
+        HttpStatusCode.RequestTimeout =>
+            new(AdapterErrorClass.TransientNetwork, "EFATURAM_REMOTE_TIMEOUT",
+                "E-Faturam isteği kendi tarafında zaman aşımına uğrattı; sonuç faturanın kimliğiyle sorgulanacak.", 408, retryAfter
+                ?? TimeSpan.FromSeconds(30), remoteRequestId),
         >= HttpStatusCode.InternalServerError => new(AdapterErrorClass.Remote5xx, "EFATURAM_SERVER_ERROR", "E-Faturam geçici sunucu hatası verdi.", (int)status, retryAfter, remoteRequestId),
         _ => new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "E-Faturam isteği reddetti.", (int)status, null, remoteRequestId)
     };
@@ -33,7 +36,10 @@ internal static class TrendyolEFaturamErrorMapper
             :
         status switch
         {
-            HttpStatusCode.Unauthorized => new(AdapterErrorClass.Authentication, "EFATURAM_ACCESS_TOKEN_REJECTED", "E-Faturam girişi başarılı, ancak sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API'sinde geçersiz veya süresi dolmuş olarak reddetti.", 401, null, remoteRequestId),
+            HttpStatusCode.Unauthorized =>
+                new(AdapterErrorClass.Authentication, "EFATURAM_ACCESS_TOKEN_REJECTED",
+                    "E-Faturam girişi başarılı, ancak sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API'sinde geçersiz veya süresi dolmuş olarak reddetti.",
+                    401, null, remoteRequestId),
             HttpStatusCode.Forbidden => new(AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", "E-Faturam hesabı bu işlemi yapmaya yetkili değil.", 403, null, remoteRequestId),
             _ => FromStatus(status, retryAfter, remoteRequestId)
         };

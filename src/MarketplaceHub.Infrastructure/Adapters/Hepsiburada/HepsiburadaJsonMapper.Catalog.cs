@@ -48,7 +48,9 @@ internal static partial class HepsiburadaJsonMapper
         var data = Unwrap(root);
         // Hepsiburada returns a category's attributes in several lists. The variant list holds
         // Renk/Beden; baseAttributes are product fields (barcode, price, ...), not attributes.
-        var itemArray = CategoryAttributeLists(resourceType, data) ?? Find(data, "items", "categories", "attributes", "categoryAttributes", "attributeValues", "attributeValueList", "enumValues", "options", "values", "content", "data", "results", "result", "records", "rows");
+        var itemArray = CategoryAttributeLists(resourceType, data)
+            ?? Find(data, "items", "categories", "attributes", "categoryAttributes", "attributeValues", "attributeValueList", "enumValues",
+                "options", "values", "content", "data", "results", "result", "records", "rows");
         if (itemArray.ValueKind == JsonValueKind.Undefined && data.ValueKind == JsonValueKind.Array) itemArray = data;
         var isSingleValue = resourceType == "ATTRIBUTE_VALUES"
             && data.ValueKind == JsonValueKind.Object

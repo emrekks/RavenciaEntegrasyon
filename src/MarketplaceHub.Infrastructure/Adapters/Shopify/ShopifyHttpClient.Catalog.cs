@@ -62,7 +62,8 @@ public sealed partial class ShopifyHttpClient
         // aggregate inventoryQuantity is retained here; per-location levels
         // are not requested in this product query because nesting them under
         // every variant can exceed Shopify's single-query cost limit.
-        const string gql = "query($first:Int!, $after:String, $query:String) { products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT) { edges { cursor node { id title descriptionHtml vendor productType status updatedAt category { id name fullName } media(first:10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { currencyCode } } variants(first:250) { nodes { " + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } } pageInfo { hasNextPage endCursor } } }";
+        const string gql = "query($first:Int!, $after:String, $query:String) { products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT) { edges { cursor node { id title descriptionHtml vendor productType status updatedAt category { id name fullName } media(first:10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { currencyCode } } variants(first:250) { nodes { "
+            + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } } pageInfo { hasNextPage endCursor } } }";
         var variables = new { first, after = page.Cursor, query };
         // The comparison's read (InventoryLevels) is a background read: it waits out a throttle itself and never opens the
         // store's circuit.
@@ -189,7 +190,8 @@ public sealed partial class ShopifyHttpClient
     // B-10: a product's variants beyond the first 250 are read on by the product's id and cursor.
     internal const string ProductVariantsContinuationQuery = "query($id:ID!, $after:String) { product(id:$id) { variants(first:250, after:$after) { nodes { " + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } }";
     internal const string ProductVariantsIncompleteCode = "SHOPIFY_PRODUCT_VARIANTS_INCOMPLETE";
-    private static readonly AdapterError ProductVariantsIncomplete = new(AdapterErrorClass.ContractViolation, ProductVariantsIncompleteCode, "Shopify ürününün devam eden varyant sayfaları okunamadı; ürün eksik varyantla alınmadı.", (int)HttpStatusCode.BadGateway, null, null);
+    private static readonly AdapterError ProductVariantsIncomplete = new(AdapterErrorClass.ContractViolation, ProductVariantsIncompleteCode,
+        "Shopify ürününün devam eden varyant sayfaları okunamadı; ürün eksik varyantla alınmadı.", (int)HttpStatusCode.BadGateway, null, null);
 
     // The product edge with its node's variants read to their end; returned as it came when no further page follows.
     internal async Task<AdapterResult<JsonElement>> ReadWholeProductEdgeAsync(ShopifyRequestContext shop, JsonElement edge, CancellationToken cancellationToken)
@@ -210,7 +212,10 @@ public sealed partial class ShopifyHttpClient
     {
         var result = await ListCatalogAsync(context, new(null, 50), new(null, barcode.Trim()), cancellationToken);
         if (!result.IsSuccess) return AdapterResult<RemoteProduct?>.Failure(result.Error!, result.RateLimit);
-        var match = result.Value!.Items.SelectMany(product => product.Variants.Select(variant => new RemoteProduct(product.ExternalProductId, variant.ExternalVariantId, variant.Barcode, variant.Sku, variant.RawJson))).FirstOrDefault(x => string.Equals(x.Barcode, barcode.Trim(), StringComparison.OrdinalIgnoreCase));
+        var match = result.Value!.Items.SelectMany(product =>
+            product.Variants.Select(variant =>
+                new RemoteProduct(product.ExternalProductId, variant.ExternalVariantId, variant.Barcode, variant.Sku, variant.RawJson)))
+            .FirstOrDefault(x => string.Equals(x.Barcode, barcode.Trim(), StringComparison.OrdinalIgnoreCase));
         return AdapterResult<RemoteProduct?>.Success(match, result.RateLimit);
     }
 
@@ -242,7 +247,9 @@ public sealed partial class ShopifyHttpClient
             : archived ? (ListingSaleState.OffSale, ListingSaleState.Archived)
             : ((string?)null, (string?)null);
         var variants = product.GetProperty("variants").GetProperty("nodes").EnumerateArray().Select((variant, index) => MapVariant(variant, index, archived, currency) with { SaleState = saleState, SaleStateReason = saleReason }).ToList();
-        return new(productId, null, product.GetProperty("title").GetString() ?? productId, product.GetProperty("descriptionHtml").GetString() ?? "", product.GetProperty("vendor").GetString(), product.GetProperty("vendor").GetString(), categoryId, categoryName, images, variants, product.GetRawText(), isDraft);
+        return new(productId, null, product.GetProperty("title").GetString() ?? productId, product.GetProperty("descriptionHtml").GetString() ?? "",
+            product.GetProperty("vendor").GetString(), product.GetProperty("vendor").GetString(), categoryId, categoryName, images, variants,
+            product.GetRawText(), isDraft);
     }
 
     private static RemoteCatalogVariant MapVariant(JsonElement variant, int index, bool productArchived, string? currency)
@@ -273,7 +280,9 @@ public sealed partial class ShopifyHttpClient
         // is the only identity used when an existing Ravencia product is
         // matched. Keep those values separate instead of mirroring barcode
         // into the shared model-code field.
-        return new(ShortId(variant.GetProperty("id").GetString()), variant.GetProperty("sku").GetString() ?? ShortId(variant.GetProperty("id").GetString()), barcode, null, options, productArchived, price, compareAt, null, inventory, currency, variant.GetRawText(), image is null ? [] : [image], levels);
+        return new(ShortId(variant.GetProperty("id").GetString()), variant.GetProperty("sku").GetString()
+            ?? ShortId(variant.GetProperty("id").GetString()), barcode, null, options, productArchived, price, compareAt, null, inventory, currency,
+            variant.GetRawText(), image is null ? [] : [image], levels);
     }
 
     // C26: Product.images is deprecated; media nodes that are images (MediaImage) carry image.url. The legacy shape is

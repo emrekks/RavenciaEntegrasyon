@@ -106,7 +106,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 .OrderBy(view => PlatformRank(view.PlatformCode)).ThenBy(view => view.PlatformCode, StringComparer.Ordinal).ToList();
             // Borrowed: the lane's running jobs (every tenant) beyond its own slots; under the dispatcher beyond its reserved
             // slots and share (outside its share, the same thing job_attempts.Borrowed records).
-            return new LaneMetricView(code, attempt?.Attempts ?? 0, Round(attempt?.AverageWaitSeconds), Round(attempt?.P95WaitSeconds), depth.Where(row => !row.Running).Sum(row => row.Count), depth.Where(row => row.Running).Sum(row => row.Count), slots,
+            return new LaneMetricView(code, attempt?.Attempts ?? 0, Round(attempt?.AverageWaitSeconds), Round(attempt?.P95WaitSeconds),
+                depth.Where(row => !row.Running).Sum(row => row.Count), depth.Where(row => row.Running).Sum(row => row.Count), slots,
                 LaneWaitTargets.For(configuration, definition.Name).TotalSeconds, wait?.RecentP95WaitSeconds, wait?.OldestWaitSeconds, status, alertSince,
                 running is null ? null : Math.Max(0, running.Where(row => LaneOf(row.JobType, row.Priority) == definition.Name).Sum(row => row.Count) - slots),
                 Causes(attempt),
@@ -336,7 +337,8 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
             builder.Append(" WHEN ");
             if (lane.MaximumPriority is { } maximum) builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"job.\"Priority\" <= {maximum} AND ");
             if (lane.MinimumPriority is { } minimum) builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"job.\"Priority\" >= {minimum} AND ");
-            builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"(cardinality(@lane{index}_included::text[]) = 0 OR job.\"JobType\" = ANY(@lane{index}_included::text[])) AND NOT (job.\"JobType\" = ANY(@lane{index}_excluded::text[])) THEN @lane{index}::text");
+            builder.Append(System.Globalization.CultureInfo.InvariantCulture,
+                $"(cardinality(@lane{index}_included::text[]) = 0 OR job.\"JobType\" = ANY(@lane{index}_included::text[])) AND NOT (job.\"JobType\" = ANY(@lane{index}_excluded::text[])) THEN @lane{index}::text");
         }
         builder.Append(" ELSE 'unassigned' END");
         return builder.ToString();

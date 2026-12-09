@@ -59,7 +59,9 @@ public sealed partial class ShopifyHttpClient
                 if (scope.TryGetProperty("handle", out var handle) && handle.ValueKind == JsonValueKind.String && handle.GetString() is { Length: > 0 } value) scopes.Add(value);
         var evidence = new List<CapabilityEvidence>
         {
-            Supported(MarketplaceCapabilities.ConnectionTest, identity, "https://shopify.dev/docs/api/admin-graphql", "Shopify mağaza, uygulama tokenı, ürün/sipariş ve müşteri okuma izinleri, para birimi ve depo bilgileri doğrulandı.", now, "read_products,read_inventory,read_orders,read_customers,read_locations")
+            Supported(MarketplaceCapabilities.ConnectionTest, identity, "https://shopify.dev/docs/api/admin-graphql",
+                "Shopify mağaza, uygulama tokenı, ürün/sipariş ve müşteri okuma izinleri, para birimi ve depo bilgileri doğrulandı.", now,
+                "read_products,read_inventory,read_orders,read_customers,read_locations")
         };
         evidence.Add(Probe(MarketplaceCapabilities.ProductRead, identity, "https://shopify.dev/docs/api/admin-graphql/latest/objects/Product", products, "GraphQL ürün ve varyant okuması", now, "read_products,read_inventory"));
         evidence.Add(Probe(MarketplaceCapabilities.OrderRead, identity, "https://shopify.dev/docs/api/admin-graphql/latest/objects/Order", orders, "GraphQL sipariş, müşteri ve teslimat durumu okuması", now, "read_orders,read_customers"));
@@ -69,11 +71,15 @@ public sealed partial class ShopifyHttpClient
         evidence.Add(ScopeEvidence(MarketplaceCapabilities.InventoryWrite, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventorySetQuantities", scopesResult, scopes, ["write_inventory"], now));
         evidence.Add(ScopeEvidence(MarketplaceCapabilities.PublicationRead, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/queries/publications", scopesResult, scopes, ["read_publications"], now));
         evidence.Add(ScopeEvidence(MarketplaceCapabilities.PublicationWrite, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/publishablePublish", scopesResult, scopes, ["write_publications"], now));
-        evidence.Add(ScopeEvidence(MarketplaceCapabilities.ShipmentWrite, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Fulfillment", scopesResult, scopes, ["write_assigned_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_third_party_fulfillment_orders"], now));
+        evidence.Add(ScopeEvidence(MarketplaceCapabilities.ShipmentWrite, identity,
+            "https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Fulfillment", scopesResult, scopes,
+            ["write_assigned_fulfillment_orders", "write_merchant_managed_fulfillment_orders", "write_third_party_fulfillment_orders"], now));
         evidence.Add(ScopeEvidence(MarketplaceCapabilities.ReturnRead, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Return", scopesResult, scopes, ["read_returns", "read_marketplace_returns"], now));
         evidence.Add(ScopeEvidence(MarketplaceCapabilities.ReturnWrite, identity, "https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/returnApproveRequest", scopesResult, scopes, ["write_returns", "write_marketplace_returns"], now));
         evidence.Add(ScopeEvidence(InvoicingCapabilities.InvoiceDeliver, identity, "https://shopify.dev/docs/api/admin-graphql/latest/mutations/metafieldsSet", scopesResult, scopes, ["write_orders"], now));
-        evidence.Add(new(MarketplaceCapabilities.LabelWrite, "NOT_SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, "https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Fulfillment", identity.ApiVersion, null, null, "Shopify Admin API sipariş takibi sunar; taşıyıcı etiketi satın alma/oluşturma bu API kapsamına dahil değildir.", null, now));
+        evidence.Add(new(MarketplaceCapabilities.LabelWrite, "NOT_SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId,
+            "https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Fulfillment", identity.ApiVersion, null, null,
+            "Shopify Admin API sipariş takibi sunar; taşıyıcı etiketi satın alma/oluşturma bu API kapsamına dahil değildir.", null, now));
         return AdapterResult<IReadOnlyList<CapabilityEvidence>>.Success(evidence, products.RateLimit ?? orders.RateLimit ?? categories.RateLimit);
     }
 
@@ -86,7 +92,10 @@ public sealed partial class ShopifyHttpClient
         return new(code, support, identity.ApiVersion, identity.Environment, identity.ExternalStoreId, source, identity.ApiVersion, string.Join(",", requiredScopes), null,
             granted.Length > 0 ? $"Shopify uygulamasında {string.Join(", ", granted)} izni var." : $"Shopify uygulamasında gerekli izinlerden biri yok: {string.Join(", ", requiredScopes)}.", null, verified);
     }
-    private static CapabilityEvidence Supported(string code, ConnectionIdentity identity, string source, string note, DateTimeOffset verified, string? scope = null) => new(code, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, source, identity.ApiVersion, scope, null, note, null, verified);
+    private static CapabilityEvidence Supported(string code, ConnectionIdentity identity, string source, string note, DateTimeOffset verified,
+        string? scope = null) =>
+        new(code, "SUPPORTED", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, source, identity.ApiVersion, scope, null, note,
+            null, verified);
     private static CapabilityEvidence Probe<T>(string code, ConnectionIdentity identity, string source, AdapterResult<T> result, string operation, DateTimeOffset verified, string scope) => result.IsSuccess
         ? Supported(code, identity, source, $"{operation} başarılı.", verified, scope)
         : new(code, "UNKNOWN", identity.ApiVersion, identity.Environment, identity.ExternalStoreId, source, identity.ApiVersion, scope, null, $"{operation} doğrulanamadı: {result.Error?.SafeMessage ?? "Shopify yanıtı alınamadı."}", null, verified);

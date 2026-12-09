@@ -96,7 +96,11 @@ public static partial class TrendyolJsonMapper
                     FlexibleInstant(package, "invoiceUpdatedAt") ?? modified,
                     ReferencesAreAuthoritative: HasAnyProperty(package, "invoiceNumber", "invoiceNo", "invoiceSerialNumber")
                         && HasAnyProperty(package, "invoiceLink", "invoiceUrl", "invoiceDocumentUrl"));
-                var remotePackage = new RemotePackage(externalPackageId, FirstArrayText(package, "originPackageIds"), rawStatusPackage, modified, OrderCargoProvider(package), ScalarText(package, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber", "trackingInfoCode"), allocations, gross, discount, net, invoice, NormalizeCreatedBy(NullText(package, "createdBy")), CancelledAt: CancelledAt(package, rawStatusPackage), UnreadableLineCount: unreadableLines);
+                var remotePackage = new RemotePackage(externalPackageId, FirstArrayText(package, "originPackageIds"), rawStatusPackage, modified,
+                    OrderCargoProvider(package),
+                    ScalarText(package, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber", "trackingInfoCode"), allocations, gross,
+                    discount, net, invoice, NormalizeCreatedBy(NullText(package, "createdBy")), CancelledAt: CancelledAt(package, rawStatusPackage),
+                    UnreadableLineCount: unreadableLines);
                 // The shipping deadline is the agreed hand-over date (extended when the seller extended it).
                 // The estimated delivery dates are the customer's delivery window, not a deadline for the seller.
                 var dueAt = FlexibleInstant(package, "extendedAgreedDeliveryDate", "agreedDeliveryDate");

@@ -32,27 +32,47 @@ public static class PanelFactoryResetInventory
     public const string SystemSection = "Sistem Kayıtları";
 
     public static readonly PanelResetGroup Invoices = new(1, "INVOICES", "Faturalar ve Belgeleri", "Faturalar, fatura PDF'leri, pazaryerine gönderimleri ve elle yüklenen fatura belgeleri.", SalesSection, "Faturalar ve belgeleri siliniyor", []);
-    public static readonly PanelResetGroup Orders = new(2, "ORDERS", "Siparişler, Paketler ve İadeler", "Siparişler, kargo paketleri ve etiketleri, iadeler ve iade kararları. Faturaları da seçer.", SalesSection, "Siparişler, paketler ve iadeler siliniyor", ["INVOICES"]);
+    public static readonly PanelResetGroup Orders = new(2, "ORDERS", "Siparişler, Paketler ve İadeler",
+        "Siparişler, kargo paketleri ve etiketleri, iadeler ve iade kararları. Faturaları da seçer.", SalesSection,
+        "Siparişler, paketler ve iadeler siliniyor", ["INVOICES"]);
     public static readonly PanelResetGroup Questions = new(3, "QUESTIONS", "Müşteri Soruları", "Pazaryerlerinden gelen müşteri soruları ve cevapları.", SalesSection, "Müşteri soruları siliniyor", []);
     public static readonly PanelResetGroup QuestionTemplates = new(4, "QUESTION_TEMPLATES", "Soru Cevap Şablonları", "Sorulara cevap yazarken kullanılan hazır cevap şablonları.", SalesSection, "Soru cevap şablonları siliniyor", []);
-    public static readonly PanelResetGroup Finance = new(5, "FINANCE", "Finans, Hakediş ve Kargo Faturaları", "Pazaryeri finans hareketleri, hakediş siparişleri ve kargo faturası kalemleri.", SalesSection, "Finans, hakediş ve kargo faturası kayıtları siliniyor", []);
+    public static readonly PanelResetGroup Finance = new(5, "FINANCE", "Finans, Hakediş ve Kargo Faturaları",
+        "Pazaryeri finans hareketleri, hakediş siparişleri ve kargo faturası kalemleri.", SalesSection,
+        "Finans, hakediş ve kargo faturası kayıtları siliniyor", []);
     public static readonly PanelResetGroup Stock = new(6, "STOCK", "Stok ve Fiyatlar", "Stok kalemleri, stok hareketleri, rezervasyonlar, kanal fiyatları ve fiyat geçmişi.", CatalogSection, "Stok, fiyat ve fiyat geçmişi siliniyor", []);
     public static readonly PanelResetGroup Options = new(7, "OPTIONS", "Ürün Seçenekleri", "Ürün seçenek grupları, seçenek değerleri ve varyantlarla olan seçenek bağlantıları.", CatalogSection, "Ürün seçenekleri siliniyor", []);
-    public static readonly PanelResetGroup Products = new(8, "PRODUCTS", "Ürünler", "Ürünler, varyantlar, görseller, pazaryeri bağları ve ürün çekim kayıtları. Stok ve fiyatları da seçer.", CatalogSection, "Ürünler, varyantlar ve görseller siliniyor", ["STOCK"]);
-    public static readonly PanelResetGroup CategoryAttributes = new(9, "CATEGORY_ATTRIBUTES", "Kategori Özellikleri", "Özellik başlıkları ve değerleri, kategori atamaları, ürünlerin özellik değerleri ve pazaryeri özellik eşleştirmeleri (eşleme şablonları dahil).", CatalogSection, "Kategori özellikleri siliniyor", []);
-    public static readonly PanelResetGroup AttributeDefaults = new(10, "ATTRIBUTE_DEFAULTS", "Varsayılan Özellik Değerleri", "Bağlantıların, ürünün değeri olmadığında pazaryerine gönderdiği sabit özellik değerleri (ör. Menşei).", CatalogSection, "Varsayılan özellik değerleri siliniyor", []);
+    public static readonly PanelResetGroup Products = new(8, "PRODUCTS", "Ürünler",
+        "Ürünler, varyantlar, görseller, pazaryeri bağları ve ürün çekim kayıtları. Stok ve fiyatları da seçer.", CatalogSection,
+        "Ürünler, varyantlar ve görseller siliniyor", ["STOCK"]);
+    public static readonly PanelResetGroup CategoryAttributes = new(9, "CATEGORY_ATTRIBUTES", "Kategori Özellikleri",
+        "Özellik başlıkları ve değerleri, kategori atamaları, ürünlerin özellik değerleri ve pazaryeri özellik eşleştirmeleri (eşleme şablonları dahil).",
+        CatalogSection, "Kategori özellikleri siliniyor", []);
+    public static readonly PanelResetGroup AttributeDefaults = new(10, "ATTRIBUTE_DEFAULTS", "Varsayılan Özellik Değerleri",
+        "Bağlantıların, ürünün değeri olmadığında pazaryerine gönderdiği sabit özellik değerleri (ör. Menşei).", CatalogSection,
+        "Varsayılan özellik değerleri siliniyor", []);
     public static readonly PanelResetGroup Categories = new(11, "CATEGORIES", "Kategori Listesi", "Kategori ağacı ve pazaryeri kategori eşleştirmeleri; ürünlerin kategori bağı boşalır.", CatalogSection, "Kategori listesi siliniyor", []);
     public static readonly PanelResetGroup Brands = new(12, "BRANDS", "Marka Listesi", "Markalar ve pazaryeri marka eşleştirmeleri; ürünlerin marka bağı boşalır.", CatalogSection, "Marka listesi siliniyor", []);
     public static readonly PanelResetGroup References = new(13, "REFERENCES", "Pazaryeri Referans Listeleri", "Pazaryerlerinden indirilen kategori, özellik ve marka listeleri.", MarketplaceSection, "Pazaryeri referans listeleri siliniyor", []);
-    public static readonly PanelResetGroup Promotions = new(14, "PROMOTIONS", "Promosyon, Komisyon ve Reklam Dosyaları", "Yüklenen komisyon tarifeleri, promosyon teklif dosyaları ve reklam raporları.", MarketplaceSection, "Promosyon, komisyon ve reklam dosyaları siliniyor", []);
-    public static readonly PanelResetGroup Jobs = new(15, "JOBS", "İşlem Takibi", "Bütün işler ve denemeleri (çalışan sıfırlama hariç), eşitleme imleçleri, mutabakat ve dış işlem kayıtları, iç değişiklik olayları; eşitleme baştan başlar.", SystemSection, "İşler ve eşitleme kayıtları siliniyor", []);
+    public static readonly PanelResetGroup Promotions = new(14, "PROMOTIONS", "Promosyon, Komisyon ve Reklam Dosyaları",
+        "Yüklenen komisyon tarifeleri, promosyon teklif dosyaları ve reklam raporları.", MarketplaceSection,
+        "Promosyon, komisyon ve reklam dosyaları siliniyor", []);
+    public static readonly PanelResetGroup Jobs = new(15, "JOBS", "İşlem Takibi",
+        "Bütün işler ve denemeleri (çalışan sıfırlama hariç), eşitleme imleçleri, mutabakat ve dış işlem kayıtları, iç değişiklik olayları; eşitleme baştan başlar.",
+        SystemSection, "İşler ve eşitleme kayıtları siliniyor", []);
     // SEC-002 (audit 6 Dec 2026): the audit log (ops.audit_logs: who did what and when) is not in this category and no
     // reset deletes it (docs/SAKLAMA-SURELERI.md); the category is the owner's alone (OwnerOnlyGroups).
-    public static readonly PanelResetGroup Logs = new(16, "LOGS", "Loglar", "API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu ve gelen webhook kayıtları. Denetim kaydı (kim, ne zaman, ne yaptı) silinmez. Yalnız hesap sahibi silebilir.", SystemSection, "Loglar siliniyor", []);
+    public static readonly PanelResetGroup Logs = new(16, "LOGS", "Loglar",
+        "API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu ve gelen webhook kayıtları. Denetim kaydı (kim, ne zaman, ne yaptı) silinmez. Yalnız hesap sahibi silebilir.",
+        SystemSection, "Loglar siliniyor", []);
     public static readonly PanelResetGroup Notifications = new(17, "NOTIFICATIONS", "Bildirimler", "Sorun bildirimleri ve alarmlar, bildirim merkezi ve bu tarayıcıdaki bildirim geçmişi.", SystemSection, "Bildirimler siliniyor", []);
-    public static readonly PanelResetGroup Dashboard = new(18, "DASHBOARD", "Raporlar ve Özet Tabloları", "Pano özeti, günlük ciro, düşük stok ve eşitleme durumu tabloları; yeniden hesaplanır.", SystemSection, "Rapor ve özet tabloları siliniyor", []);
+    public static readonly PanelResetGroup Dashboard = new(18, "DASHBOARD", "Raporlar ve Özet Tabloları",
+        "Pano özeti, günlük ciro, düşük stok ve eşitleme durumu tabloları; yeniden hesaplanır.", SystemSection, "Rapor ve özet tabloları siliniyor",
+        []);
 
-    public static readonly PanelResetGroup LegacyConnections = new(19, "LEGACY_CONNECTIONS", "Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar", "Silinmiş bağlantıların kalan kayıtları ve yerine yenisi girilmiş eski giriş bilgileri; açık bağlantılar ve geçerli anahtarları kalır.", SystemSection, "Eski bağlantı kayıtları ve iptal edilmiş anahtarlar siliniyor", []);
+    public static readonly PanelResetGroup LegacyConnections = new(19, "LEGACY_CONNECTIONS", "Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar",
+        "Silinmiş bağlantıların kalan kayıtları ve yerine yenisi girilmiş eski giriş bilgileri; açık bağlantılar ve geçerli anahtarları kalır.",
+        SystemSection, "Eski bağlantı kayıtları ve iptal edilmiş anahtarlar siliniyor", []);
 
     public static readonly IReadOnlyList<PanelResetGroup> Groups =
         [Invoices, Orders, Questions, QuestionTemplates, Finance, Stock, Options, Products, CategoryAttributes, AttributeDefaults, Categories, Brands, References, Promotions, Jobs, Logs, Notifications, Dashboard, LegacyConnections];
@@ -126,7 +146,9 @@ public static class PanelFactoryResetInventory
         D("sales.marketplace_question_templates", QuestionTemplates),
 
         // inventory
-        D("inventory.channel_inventory_observations", Stock), D("inventory.offer_write_states", Stock, "tekliflerin gönderim durumu (istenen, yoldaki, onaylanan); teklifle gider"), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
+        D("inventory.channel_inventory_observations", Stock),
+            D("inventory.offer_write_states", Stock, "tekliflerin gönderim durumu (istenen, yoldaki, onaylanan); teklifle gider"),
+            D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),
@@ -134,9 +156,13 @@ public static class PanelFactoryResetInventory
 
         // catalog: options, products and what hangs on them
         D("catalog.product_options", Options), D("catalog.product_option_values", Options), D("catalog.variant_option_values", Options),
-        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products), D("catalog.product_model_size_charts", Products), D("catalog.product_field_copies_archive", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
+        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products),
+            D("catalog.product_model_size_charts", Products), D("catalog.product_field_copies_archive", Products),
+            D("catalog.product_variants", Products), D("catalog.product_media", Products),
         D("catalog.product_attribute_assignments", Products), D("catalog.product_size_charts", Products),
-        D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products), D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products), D("catalog.marketplace_known_listing_values", Products),
+        D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products),
+            D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products),
+            D("catalog.marketplace_known_listing_values", Products),
         D("catalog.external_identifier_aliases", Products), D("catalog.channel_listing_profiles", Products), D("catalog.channel_listing_attributes", Products),
         D("catalog.channel_listing_variants", Products), D("catalog.channel_media_order", Products),
         D("catalog.import_sessions", Products), D("catalog.import_staging_records", Products), D("catalog.import_match_candidates", Products),
@@ -185,7 +211,9 @@ public static class PanelFactoryResetInventory
         K("integration.rate_limit_bucket_connections", "hangi bağlantının hangi kota kovasını kullandığı (Pazaryeri Kotası kartı); kiracı sütunu yok, kendi saklama süresiyle silinir"),
 
         // logs
-        K("ops.audit_logs", "denetim kaydı: hiçbir sıfırlama silmez (SEC-002, docs/SAKLAMA-SURELERI.md); her sıfırlama buraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır"), D("ops.ai_usage_logs", Logs), D("ops.api_idempotency_records", Logs, "API istek kayıtları"),
+        K("ops.audit_logs",
+            "denetim kaydı: hiçbir sıfırlama silmez (SEC-002, docs/SAKLAMA-SURELERI.md); her sıfırlama buraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır"),
+            D("ops.ai_usage_logs", Logs), D("ops.api_idempotency_records", Logs, "API istek kayıtları"),
         D("catalog.product_change_entries", Logs, "ürün etkinlik logu"), D("integration.price_stock_send_log", Logs, "fiyat/stok gönderim logu"),
         D("integration.inbox_messages", Logs, "gelen webhook kayıtları"),
 

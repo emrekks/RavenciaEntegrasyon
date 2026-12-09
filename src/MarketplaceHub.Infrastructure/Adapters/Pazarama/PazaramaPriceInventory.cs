@@ -28,7 +28,9 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
     {
         var bodies = PazaramaPriceInventoryRules.Split(payloadJson);
         if (bodies is null)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PAZARAMA_PRICE_STOCK_PAYLOAD_INVALID", $"Pazarama fiyat-stok içeriği beklenen yapıda değil (en fazla {PazaramaPriceInventoryRules.MaxItemsPerRequest} ürün, barkod ve geçerli değerler).", HttpStatusCode.UnprocessableEntity);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "PAZARAMA_PRICE_STOCK_PAYLOAD_INVALID",
+                $"Pazarama fiyat-stok içeriği beklenen yapıda değil (en fazla {PazaramaPriceInventoryRules.MaxItemsPerRequest} ürün, barkod ve geçerli değerler).",
+                HttpStatusCode.UnprocessableEntity);
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return CredentialMissing<RemoteOperationRef>();
         if (WriteBlocked<RemoteOperationRef>(account, "fiyat-stok") is { } blocked) return blocked;
@@ -132,7 +134,8 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
 
     public async Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
     {
-        if (externalOperationId.StartsWith("b:", StringComparison.Ordinal) || externalOperationId.StartsWith("c:", StringComparison.Ordinal) || externalOperationId.StartsWith("u:", StringComparison.Ordinal) || externalOperationId.StartsWith("i:", StringComparison.Ordinal))
+        if (externalOperationId.StartsWith("b:", StringComparison.Ordinal) || externalOperationId.StartsWith("c:", StringComparison.Ordinal)
+            || externalOperationId.StartsWith("u:", StringComparison.Ordinal) || externalOperationId.StartsWith("i:", StringComparison.Ordinal))
             return await GetProductOperationAsync(context, externalOperationId, cancellationToken);
         var parts = PazaramaBatchMapper.ParseOperation(externalOperationId);
         if (parts.Count == 0)
@@ -282,7 +285,8 @@ public static class PazaramaBatchMapper
         foreach (var raw in (operationId ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var fields = raw.Split(':');
-            if (fields.Length is not (3 or 4) || fields[0] is not ("p" or "s" or "p!" or "s!" or "p=" or "s=") || fields[1].Length == 0 || !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count <= 0) return [];
+            if (fields.Length is not (3 or 4) || fields[0] is not ("p" or "s" or "p!" or "s!" or "p=" or "s=") || fields[1].Length == 0
+                || !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count <= 0) return [];
             int? offset = null;
             if (fields.Length == 4)
             {

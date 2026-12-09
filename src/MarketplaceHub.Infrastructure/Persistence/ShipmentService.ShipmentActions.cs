@@ -86,7 +86,9 @@ internal sealed partial class ShipmentService
 
     public async Task<ServiceResult<Guid>> EnqueueShipmentActionAsync(Guid tenantId, Guid packageId, long expectedVersion, ShipmentActionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken); if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
+        var package = await db.ShipmentPackages.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken);
+        if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
         var action = command.Action.Trim().ToUpperInvariant();
         var commandPayload = command.PayloadJson;
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
@@ -121,8 +123,15 @@ internal sealed partial class ShipmentService
         var normalizedKey = idempotencyKey.Trim();
         var commandHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{action}\n{commandPayload}")));
         var dedup = $"shipment-action:{package.Id}:v{package.Version}:{action}:{commandHash}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey)))}";
-        var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ShipmentAction && x.EffectIdempotencyKey == normalizedKey, cancellationToken); if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
-        var jobId = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow(); var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, package.Id, action, commandPayload)); var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.ShipmentAction, dedup, payload, correlationId); job.Id = jobId; job.EffectIdempotencyKey = normalizedKey; job.AvailableAt = now.AddSeconds(stage ? 0 : writePolicy.IntervalSeconds); job.CreatedAt = now; db.IntegrationJobs.Add(job); await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(jobId);
+        var existing = await db.IntegrationJobs.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ShipmentAction
+                && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
+        if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
+        var jobId = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
+        var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, package.Id, action, commandPayload));
+        var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.ShipmentAction, dedup, payload, correlationId); job.Id = jobId;
+        job.EffectIdempotencyKey = normalizedKey; job.AvailableAt = now.AddSeconds(stage ? 0 : writePolicy.IntervalSeconds); job.CreatedAt = now;
+        db.IntegrationJobs.Add(job); await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(jobId);
     }
 
     public async Task<ServiceResult<ShipmentView>> ProcessShipmentInstantAsync(Guid tenantId, Guid packageId, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
@@ -171,7 +180,9 @@ internal sealed partial class ShipmentService
         var stage = await IsStageConnection(tenantId, package.ConnectionId, cancellationToken);
         if (!stage && !await IsProductionConnection(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<ShipmentView>.Fail("ENVIRONMENT_INVALID", "Kargo işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         if (!stage && !await WritesEnabled(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<ShipmentView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-        if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment, cancellationToken)) return ServiceResult<ShipmentView>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
+        if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment,
+            cancellationToken)) return ServiceResult<ShipmentView>
+            .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
         var order = await db.Orders.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.OrderId, cancellationToken);
         if (order is null) return NotFound<ShipmentView>();
         var orderNumber = order.OrderNumber;
@@ -180,7 +191,12 @@ internal sealed partial class ShipmentService
         var effect = effects.New(tenantId, effectType, normalizedKey, package.ConnectionId, package.Id, "PICKING");
         ExternalEffectSend<PackageActionResult> sent;
         using (TrendyolQuotaLane.Instant())
-            sent = await effects.SendAsync(effect, () => orders.ExecutePackageActionAsync(new AdapterContext(tenantId, package.ConnectionId, correlationId, normalizedKey, timeProvider.GetUtcNow().AddSeconds(30)), new(package.ExternalPackageId, action, payload, order.StoreFrontCode), cancellationToken), cancellationToken);
+            sent = await effects.SendAsync(effect,
+                () =>
+                    orders.ExecutePackageActionAsync(new AdapterContext(tenantId, package.ConnectionId, correlationId, normalizedKey,
+                        timeProvider.GetUtcNow().AddSeconds(30)),
+                        new(package.ExternalPackageId, action, payload, order.StoreFrontCode), cancellationToken),
+                cancellationToken);
         if (!sent.Accepted)
         {
             var error = sent.Error;
@@ -214,7 +230,18 @@ internal sealed partial class ShipmentService
                 // (with its cargo and invoice fields) look older and be dropped.
                 package.UpdatedAt = appliedAt;
                 package.BumpVersion();
-                db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = "PROCESSING", RawStatus = PackageIngestionSafety.InstantPickingRawStatus, SourceEventId = $"instant-picking:{effect.Id:N}", OccurredAt = appliedAt, RecordedAt = appliedAt });
+                db.OrderStatusHistory.Add(new OrderStatusHistory
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    OrderId = order.Id,
+                    PackageId = package.Id,
+                    CanonicalStatus = "PROCESSING",
+                    RawStatus = PackageIngestionSafety.InstantPickingRawStatus,
+                    SourceEventId = $"instant-picking:{effect.Id:N}",
+                    OccurredAt = appliedAt,
+                    RecordedAt = appliedAt
+                });
             }
             // Orders are filtered by DerivedStatus while the counters are calculated
             // from shipment packages. Keep both read models in sync before returning
@@ -328,7 +355,9 @@ internal sealed partial class ShipmentService
         var stage = await IsStageConnection(tenantId, package.ConnectionId, cancellationToken);
         if (!stage && !await IsProductionConnection(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<ShipmentView>.Fail("ENVIRONMENT_INVALID", "Kargo işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         if (!stage && !await WritesEnabled(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<ShipmentView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-        if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment, cancellationToken)) return ServiceResult<ShipmentView>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
+        if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment,
+            cancellationToken)) return ServiceResult<ShipmentView>
+            .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
 
         var orderNumber = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => x.OrderNumber).SingleOrDefaultAsync(cancellationToken);
         if (orderNumber is null) return NotFound<ShipmentView>();
@@ -400,17 +429,25 @@ internal sealed partial class ShipmentService
         }
     }
 
-    public async Task<ServiceResult<Guid>> EnqueueCommonLabelAsync(Guid tenantId, Guid packageId, long expectedVersion, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string format = "ZPL")
+    public async Task<ServiceResult<Guid>> EnqueueCommonLabelAsync(Guid tenantId, Guid packageId, long expectedVersion, int boxQuantity,
+        decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string format = "ZPL")
     {
-        var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken); if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
+        var package = await db.ShipmentPackages.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken);
+        if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
         if (await LabelInvoiceGate.BlockReasonAsync(db, CurrentShipmentPackages(), tenantId, package.OrderId, package.Id, cancellationToken) is { } blocked) return ServiceResult<Guid>.Fail(LabelInvoiceGatePolicy.Code, blocked, 409);
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var hepsiburada = platform == "HEPSIBURADA";
         var requestedFormat = hepsiburada ? (format ?? string.Empty).Trim().ToUpperInvariant() : "ZPL";
         if (hepsiburada && !HepsiburadaLabelFormats.Contains(requestedFormat, StringComparer.OrdinalIgnoreCase))
             return Invalid<Guid>("format", "Hepsiburada etiket biçimi ZPL, BASE64ZPL, PDF, PNG veya JPG olmalıdır.");
-        if (string.IsNullOrWhiteSpace(package.ExternalPackageId) || !hepsiburada && string.IsNullOrWhiteSpace(package.CargoTrackingNumber)) return ServiceResult<Guid>.Fail("CARGO_TRACKING_REQUIRED", "Etiket için paket veya kargo takip numarası gerekir.", 422);
-        if (hepsiburada ? !CommonLabelCarrierPolicy.SupportsHepsiburada(package.CargoProviderExternalId) : !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return ServiceResult<Guid>.Fail("COMMON_LABEL_CARRIER_UNSUPPORTED", hepsiburada ? "Hepsiburada ortak etiket yalnız HepsiJet ve Aras paketlerinde desteklenir." : "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.", 422);
+        if (string.IsNullOrWhiteSpace(package.ExternalPackageId) || !hepsiburada
+            && string.IsNullOrWhiteSpace(package.CargoTrackingNumber)) return ServiceResult<Guid>
+            .Fail("CARGO_TRACKING_REQUIRED", "Etiket için paket veya kargo takip numarası gerekir.", 422);
+        if (hepsiburada ? !CommonLabelCarrierPolicy.SupportsHepsiburada(package.CargoProviderExternalId)
+            : !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return ServiceResult<Guid>
+            .Fail("COMMON_LABEL_CARRIER_UNSUPPORTED", hepsiburada ? "Hepsiburada ortak etiket yalnız HepsiJet ve Aras paketlerinde desteklenir."
+                : "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.", 422);
         if (boxQuantity is < 1 or > 50) return Invalid<Guid>("boxQuantity", "boxQuantity 1-50 arasında olmalıdır.");
         if (volumetricHeight < 0 || volumetricHeight > 10000) return Invalid<Guid>("volumetricHeight", "volumetricHeight 0-10000 arasında olmalıdır.");
         var stage = await IsStageConnection(tenantId, package.ConnectionId, cancellationToken);
@@ -426,7 +463,9 @@ internal sealed partial class ShipmentService
         if (!hepsiburada)
         {
             if (!stage && !await WritesEnabled(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-            if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment, cancellationToken)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
+            if (!await ExternalWritePolicyEnabledAsync(tenantId, package.ConnectionId, MarketplaceExternalWritePolicies.Shipment,
+                cancellationToken)) return ServiceResult<Guid>
+                .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
         }
         var normalizedKey = idempotencyKey.Trim(); var existingAttempt = await db.ShipmentDocumentAttempts.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey, cancellationToken);
         if (existingAttempt is not null)
@@ -434,12 +473,27 @@ internal sealed partial class ShipmentService
             var existingJob = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.CommonLabel && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
             return existingJob is null ? ServiceResult<Guid>.Fail("LABEL_ATTEMPT_STATE_CONFLICT", "Etiket denemesi var ancak işlem kaydı bulunamadı; etiketi yeniden isteyin.", 409) : ServiceResult<Guid>.Ok(existingJob.Id);
         }
-        var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7(); var payload = JsonSerializer.Serialize(new CommonLabelJobPayload(jobId, package.Id, "SUBMIT", boxQuantity, decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven), now, now.AddMinutes(15), requestedFormat));
-        var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.CommonLabel, $"common-label:{package.Id}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey)))}", payload, correlationId); job.Id = jobId; job.EffectIdempotencyKey = normalizedKey; job.MaxAttempts = 30;
-        db.ShipmentDocumentAttempts.Add(new ShipmentDocumentAttempt { Id = Guid.CreateVersion7(), TenantId = tenantId, PackageId = package.Id, IdempotencyKey = normalizedKey, Status = "PENDING", CreatedAt = now }); db.IntegrationJobs.Add(job); await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(jobId);
+        var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7();
+        var payload = JsonSerializer.Serialize(new CommonLabelJobPayload(jobId, package.Id, "SUBMIT", boxQuantity,
+            decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven), now, now.AddMinutes(15), requestedFormat));
+        var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.CommonLabel,
+            $"common-label:{package.Id}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey)))}", payload, correlationId);
+        job.Id = jobId; job.EffectIdempotencyKey = normalizedKey; job.MaxAttempts = 30;
+        db.ShipmentDocumentAttempts.Add(new ShipmentDocumentAttempt
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            PackageId = package.Id,
+            IdempotencyKey = normalizedKey,
+            Status = "PENDING",
+            CreatedAt = now
+        });
+        db.IntegrationJobs.Add(job); await db.SaveChangesAsync(cancellationToken); return ServiceResult<Guid>.Ok(jobId);
     }
 
-    public async Task<ServiceResult<Guid>> EnqueueLabelCapabilityProbeAsync(Guid tenantId, Guid actorUserId, Guid packageId, long expectedVersion, string capabilityCode, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<Guid>> EnqueueLabelCapabilityProbeAsync(Guid tenantId, Guid actorUserId, Guid packageId, long expectedVersion,
+        string capabilityCode, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId,
+        CancellationToken cancellationToken)
     {
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken);
         if (package is null) return NotFound<Guid>();
@@ -449,16 +503,33 @@ internal sealed partial class ShipmentService
         if (capability is not (MarketplaceCapabilities.LabelRead or MarketplaceCapabilities.LabelWrite)) return Invalid<Guid>("capabilityCode", "Bu Stage canary yalnız LABEL_READ veya LABEL_WRITE için kullanılabilir.");
         if (boxQuantity is < 1 or > 50 || volumetricHeight <= 0 || volumetricHeight > 10000) return Invalid<Guid>("probe", "Koli adedi 1-50, desi/hacim 0-10000 arasında olmalıdır.");
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId && x.PlatformCode == "TRENDYOL", cancellationToken);
-        if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>.Fail("STAGE_CONNECTION_REQUIRED", "Bu test işlemi yalnız Trendyol test mağazası bağlantısında çalışır.", 422);
-        if (capability == MarketplaceCapabilities.LabelWrite && package.Status.ToString() is not ("ReadyToShip" or "Processing")) return ServiceResult<Guid>.Fail("STAGE_LABEL_PACKAGE_NOT_READY", "Etiket testi yalnız hazırlanan ya da gönderime hazır test paketlerinde çalışır.", 422);
-        if (capability == MarketplaceCapabilities.LabelWrite && !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return ServiceResult<Guid>.Fail("COMMON_LABEL_CARRIER_UNSUPPORTED", "Etiket testi yalnız Trendyol'un ödediği Aras Kargo veya TEX test paketlerinde çalışır.", 422);
+        if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>
+            .Fail("STAGE_CONNECTION_REQUIRED", "Bu test işlemi yalnız Trendyol test mağazası bağlantısında çalışır.", 422);
+        if (capability == MarketplaceCapabilities.LabelWrite
+            && package.Status.ToString() is not ("ReadyToShip" or "Processing")) return ServiceResult<Guid>
+            .Fail("STAGE_LABEL_PACKAGE_NOT_READY", "Etiket testi yalnız hazırlanan ya da gönderime hazır test paketlerinde çalışır.", 422);
+        if (capability == MarketplaceCapabilities.LabelWrite
+            && !CommonLabelCarrierPolicy.Supports(package.CargoProviderExternalId)) return ServiceResult<Guid>
+            .Fail("COMMON_LABEL_CARRIER_UNSUPPORTED", "Etiket testi yalnız Trendyol'un ödediği Aras Kargo veya TEX test paketlerinde çalışır.", 422);
         var normalizedKey = idempotencyKey.Trim();
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.CapabilityProbe && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
         if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
-        var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7(); var payload = JsonSerializer.Serialize(new CapabilityProbeJobPayload(jobId, package.Id, actorUserId, capability, boxQuantity, decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven), now, now.AddMinutes(15)));
+        var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7();
+        var payload = JsonSerializer.Serialize(new CapabilityProbeJobPayload(jobId, package.Id, actorUserId, capability, boxQuantity,
+            decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven), now, now.AddMinutes(15)));
         var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.CapabilityProbe, $"stage-capability-probe:{package.Id}:{capability}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedKey)))}", payload, correlationId);
         job.Id = jobId; job.EffectIdempotencyKey = normalizedKey; job.MaxAttempts = 1; db.IntegrationJobs.Add(job);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = "CAPABILITY_STAGE_PROBE_ENQUEUED", TargetType = "PlatformCapability", TargetId = package.ConnectionId.ToString("D"), Reason = $"{capability}:package:{package.Id:D}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = actorUserId,
+            Action = "CAPABILITY_STAGE_PROBE_ENQUEUED",
+            TargetType = "PlatformCapability",
+            TargetId = package.ConnectionId.ToString("D"),
+            Reason = $"{capability}:package:{package.Id:D}",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<Guid>.Ok(jobId);
     }
@@ -470,7 +541,15 @@ internal sealed partial class ShipmentService
         package.Status is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Returned or ShipmentPackageStatus.Cancelled
             ? []
             : HepsiburadaShipmentActions;
-    private static bool IsEmptyJsonObject(string value) { try { using var document = JsonDocument.Parse(value); return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any(); } catch (JsonException) { return false; } }
+    private static bool IsEmptyJsonObject(string value)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(value);
+            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
+        }
+        catch (JsonException) { return false; }
+    }
     private static readonly IReadOnlyList<string> StageLabelFormats = ["PDF"];
     // Whether a Trendyol package action fits the package's state; the shipment detail offers only
     // the actions that pass (audit 2026-10-20 S7), and a request is refused with the same reason.
@@ -481,11 +560,19 @@ internal sealed partial class ShipmentService
         if (package.Status == ShipmentPackageStatus.PaymentPending) return new("SHIPMENT_PAYMENT_PENDING", "Trendyol ödeme onayı vermeden paket işlemi yapılamaz.", 409);
         if (action == "PICKING" && package.Status is not (ShipmentPackageStatus.New or ShipmentPackageStatus.OnHold)) return new("SHIPMENT_STATE_CONFLICT", "PICKING yalnız NEW/ON_HOLD paket için gönderilebilir.", 409);
         if (action == "INVOICED" && package.Status != ShipmentPackageStatus.Processing) return new("SHIPMENT_STATE_CONFLICT", "INVOICED yalnız PROCESSING paket için gönderilebilir.", 409);
-        if (action == "TRACKING_NUMBER" && package.Status is not (ShipmentPackageStatus.Processing or ShipmentPackageStatus.ReadyToShip)) return new("SHIPMENT_STATE_CONFLICT", "TRACKING_NUMBER yalnız PICKING/INVOICED paket için gönderilebilir.", 409);
-        if ((action is "CANCEL_ITEMS" or "SPLIT" or "MULTI_SPLIT" or "CHANGE_CARGO_PROVIDER" or "ALTERNATIVE_DELIVERY") && package.Status is (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered or ShipmentPackageStatus.ReturnInTransit or ShipmentPackageStatus.Returned or ShipmentPackageStatus.Cancelled or ShipmentPackageStatus.ManualReview)) return new("SHIPMENT_STATE_CONFLICT", "Bu aksiyon sevk edilmiş veya terminal paket için kullanılamaz.", 409);
+        if (action == "TRACKING_NUMBER"
+            && package.Status is not (ShipmentPackageStatus.Processing or ShipmentPackageStatus.ReadyToShip)) return new("SHIPMENT_STATE_CONFLICT",
+            "TRACKING_NUMBER yalnız PICKING/INVOICED paket için gönderilebilir.", 409);
+        if ((action is "CANCEL_ITEMS" or "SPLIT" or "MULTI_SPLIT" or "CHANGE_CARGO_PROVIDER" or "ALTERNATIVE_DELIVERY")
+            && package.Status is (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered or ShipmentPackageStatus.ReturnInTransit or ShipmentPackageStatus.Returned or ShipmentPackageStatus.Cancelled or ShipmentPackageStatus.ManualReview)) return new("SHIPMENT_STATE_CONFLICT",
+            "Bu aksiyon sevk edilmiş veya terminal paket için kullanılamaz.", 409);
         // A package is marked delivered or returned by hand only after it reached the carrier.
-        if (action == "MANUAL_DELIVER" && package.Status is not (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Undelivered)) return new("SHIPMENT_STATE_CONFLICT", "Elle teslim yalnız kargodaki veya teslim edilemeyen paket için yapılabilir.", 409);
-        if (action == "MANUAL_RETURN" && package.Status is not (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Undelivered or ShipmentPackageStatus.ReturnInTransit)) return new("SHIPMENT_STATE_CONFLICT", "Elle iade yalnız kargodaki, teslim edilemeyen veya iade yolundaki paket için yapılabilir.", 409);
+        if (action == "MANUAL_DELIVER"
+            && package.Status is not (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Undelivered)) return new("SHIPMENT_STATE_CONFLICT",
+            "Elle teslim yalnız kargodaki veya teslim edilemeyen paket için yapılabilir.", 409);
+        if (action == "MANUAL_RETURN"
+            && package.Status is not (ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Undelivered or ShipmentPackageStatus.ReturnInTransit)) return new("SHIPMENT_STATE_CONFLICT",
+            "Elle iade yalnız kargodaki, teslim edilemeyen veya iade yolundaki paket için yapılabilir.", 409);
         return null;
     }
 
@@ -501,7 +588,9 @@ internal sealed partial class ShipmentService
             static bool Object(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object;
             static bool Boolean(JsonElement root, string name) => root.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False;
             static bool OptionalPositiveNumber(JsonElement root, string name) => !root.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) && number > 0;
-            static bool StatusWithLinesAndParams(JsonElement root, string expected) => Text(root, "status") && string.Equals(root.GetProperty("status").GetString(), expected, StringComparison.OrdinalIgnoreCase) && NonEmptyArray(root, "lines") && Object(root, "params");
+            static bool StatusWithLinesAndParams(JsonElement root, string expected) => Text(root, "status")
+                && string.Equals(root.GetProperty("status").GetString(), expected, StringComparison.OrdinalIgnoreCase)
+                && NonEmptyArray(root, "lines") && Object(root, "params");
             var valid = action switch
             {
                 "PICKING" => StatusWithLinesAndParams(root, "Picking"),
@@ -562,7 +651,8 @@ internal sealed partial class ShipmentService
             return new("SHIPMENT_ACTION_UNSUPPORTED", "Pazarama için yalnız siparişi işleme alma, tedarik edilemedi, paket bölme/güncelleme, işçilik bedeli ve iptal talebi kararı desteklenir; diğer işlemleri Pazarama satıcı panelinden yapın.", 422);
         if (package.Status == ShipmentPackageStatus.PaymentPending) return new("SHIPMENT_PAYMENT_PENDING", "Ödeme onayı gelmeden paket işlemi yapılamaz.", 409);
         if (!PazaramaShipmentActionsFor(package).Contains(action, StringComparer.Ordinal))
-            return new("SHIPMENT_STATE_CONFLICT", action == "PICKING" ? "Siparişi işleme alma yalnız yeni (Sipariş Alındı) paketlerde yapılabilir." : "Bu paketin durumunda Pazarama işlemi yapılamaz; kargo süreci Pazarama anlaşmalı kargosunda kendiliğinden ilerler.", 409);
+            return new("SHIPMENT_STATE_CONFLICT", action == "PICKING" ? "Siparişi işleme alma yalnız yeni (Sipariş Alındı) paketlerde yapılabilir."
+                : "Bu paketin durumunda Pazarama işlemi yapılamaz; kargo süreci Pazarama anlaşmalı kargosunda kendiliğinden ilerler.", 409);
         return MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaPackageActionMapper.Validate(action, payloadJson) is { } invalid
             ? new("SHIPMENT_ACTION_PAYLOAD_INVALID", invalid, 422)
             : null;

@@ -8,7 +8,9 @@ using static MarketplaceHub.Infrastructure.Persistence.OrderSnapshotReader;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class MarketplaceSalesService(AppDbContext db, CursorCodec cursors, IConfiguration configuration, IProductVisualLookupPort productVisuals, IOrderPort orders, IReturnPort returns, IPrivateFileStorage files, TimeProvider timeProvider) : IMarketplaceSalesService
+public sealed partial class MarketplaceSalesService(AppDbContext db, CursorCodec cursors, IConfiguration configuration,
+    IProductVisualLookupPort productVisuals, IOrderPort orders, IReturnPort returns, IPrivateFileStorage files, TimeProvider timeProvider)
+    : IMarketplaceSalesService
 {
     // A real Trendyol package supersedes the zero-ID payment placeholder, and a
     // package another package names as its origin (a split UnPacked parent, a
@@ -41,7 +43,9 @@ public sealed partial class MarketplaceSalesService(AppDbContext db, CursorCodec
     private Task<bool> IsProductionConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => Sales.IsProductionConnection(tenantId, connectionId, cancellationToken);
     private Task<bool> WritesEnabled(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => Sales.WritesEnabled(tenantId, connectionId, cancellationToken);
     private Task<bool> ExternalWritePolicyEnabledAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) => Sales.ExternalWritePolicyEnabledAsync(tenantId, connectionId, resourceType, cancellationToken);
-    private Task<(bool Enabled, int IntervalSeconds)> ExternalWritePolicyAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) => Sales.ExternalWritePolicyAsync(tenantId, connectionId, resourceType, cancellationToken);
+    private Task<(bool Enabled, int IntervalSeconds)> ExternalWritePolicyAsync(Guid tenantId, Guid connectionId, string resourceType,
+        CancellationToken cancellationToken) =>
+        Sales.ExternalWritePolicyAsync(tenantId, connectionId, resourceType, cancellationToken);
     private Task<IReadOnlyList<string>> CapabilityValues(Guid tenantId, Guid connectionId, string code, string property, CancellationToken cancellationToken) => Sales.CapabilityValues(tenantId, connectionId, code, property, cancellationToken);
     private static ShipmentView Map(ShipmentPackage x, string orderNumber) => SalesResults.Map(x, orderNumber);
     private static string Wire<T>(T value) where T : Enum => SalesResults.Wire(value);

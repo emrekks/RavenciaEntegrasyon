@@ -217,7 +217,9 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Select(row => (Row: row, Line: PayoutBuilder.Line(row, today, lastPaid)))
             .Where(x => !string.IsNullOrEmpty(search) || !string.IsNullOrEmpty(query.PayoutId)
                 || PayoutBuilder.IsLira(x.Row) && query.Kind == "PAID_DAY" && x.Line.Status == PayoutBuilder.Paid && x.Line.DueDay == query.Day
-                || PayoutBuilder.IsLira(x.Row) && query.Kind != "PAID_DAY" && PayoutBuilder.Open(x.Line) && !PayoutBuilder.AwaitsRead(x.Row, x.Line, unread) && PayoutBuilder.Expect(x.Row, x.Line, today, lastPaid) is var expect && expect.Day == query.Day && (query.Kind is null || expect.Kind == query.Kind)
+                || PayoutBuilder.IsLira(x.Row) && query.Kind != "PAID_DAY" && PayoutBuilder.Open(x.Line)
+                    && !PayoutBuilder.AwaitsRead(x.Row, x.Line, unread) && PayoutBuilder.Expect(x.Row, x.Line, today, lastPaid) is var expect
+                    && expect.Day == query.Day && (query.Kind is null || expect.Kind == query.Kind)
                     && (query.Region is null || expect.Region == query.Region))
             .Select(x => x.Line)
             // A day's open records stand in the region whose payout takes them (Expect above); a paid day's in their own.
@@ -635,7 +637,8 @@ internal static class PayoutBuilder
 
     public static PayoutLineView Line(PayoutRow row, DateOnly today, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid = null) =>
         new(row.ExternalId, row.ConnectionId, row.PlatformCode, row.TransactionType, row.Category, row.TransactionDate, DueDay(row),
-            row.OrderNumber, row.InvoiceNumber, row.Country, row.RegionOverride ?? Region(row.PlatformCode, row.Country, row.Affiliate), row.Credit - row.Debt, Commission(row), Net(row), Status(row, today, lastPaid), row.PaymentOrderId, row.Barcode, CurrencyOf(row));
+            row.OrderNumber, row.InvoiceNumber, row.Country, row.RegionOverride ?? Region(row.PlatformCode, row.Country, row.Affiliate),
+                row.Credit - row.Debt, Commission(row), Net(row), Status(row, today, lastPaid), row.PaymentOrderId, row.Barcode, CurrencyOf(row));
 
     // The day the money is due. n11 pays on Thursdays ("hak ediş tutarları her perşembe günü ödenir"; a holiday moves
     // it, 30 Oct 2026). A sent record's remittance day (havale tarihi, stored as the payment day) is the transfer day
@@ -844,7 +847,9 @@ internal static class PayoutBuilder
             })
             // Pazarama's paid agreements, n11's and Hepsiburada's paid records, a store's day at a time; a Hepsiburada payout shows its
             // own TotalPayment figure, its records' sum beside it.
-            .Concat(lines.Where(x => x.Row.Source is PazaramaFinanceSyncJobHandler.Source or N11SettlementSyncJobHandler.Source or HepsiburadaFinanceSyncJobHandler.Source && x.Line.Status == Paid && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
+            .Concat(lines.Where(x =>
+                x.Row.Source is PazaramaFinanceSyncJobHandler.Source or N11SettlementSyncJobHandler.Source or HepsiburadaFinanceSyncJobHandler.Source
+                && x.Line.Status == Paid && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
                 .GroupBy(x => (x.Row.ConnectionId, Day: x.Line.DueDay!.Value))
                 .Select(group => Group($"paid:{group.Key.ConnectionId:N}:{group.Key.Day:yyyy-MM-dd}", "PAID_DAY", stores, group.Key.ConnectionId, NoRegion, null, group.Key.Day,
                     totals.TryGetValue((group.Key.ConnectionId, group.Key.Day), out var total) ? total :

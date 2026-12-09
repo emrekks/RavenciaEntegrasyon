@@ -9,7 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // data (TrendyolContentGroups). A barcode whose content was already read with another barcode costs no request.
 internal sealed partial class ProductJobService
 {
-    private async Task<(string? ContentPayloadJson, IReadOnlyList<string> NotFound, JobExecutionResult? Stop)> ResolveTrendyolContentGroupsAsync(Guid tenantId, Guid connectionId, IntegrationJob job, ChannelListingProfile profile, string contentPayloadJson, string correlationId, CancellationToken cancellationToken)
+    private async Task<(string? ContentPayloadJson, IReadOnlyList<string> NotFound,
+        JobExecutionResult? Stop)> ResolveTrendyolContentGroupsAsync(Guid tenantId, Guid connectionId, IntegrationJob job,
+        ChannelListingProfile profile, string contentPayloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var contentByBarcode = new Dictionary<string, TrendyolContentObservation>(StringComparer.OrdinalIgnoreCase);
         var answered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +63,9 @@ internal sealed partial class ProductJobService
         for (var page = 0; page < 5; page++)
         {
             TrackRequest();
-            var result = await references.ReadAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:category-attributes:{externalCategoryId}:{cursor}"), new("CATEGORY_ATTRIBUTES", externalCategoryId.Trim()), new(cursor, 1000), cancellationToken);
+            var result = await references.ReadAsync(Context(tenantId, connectionId, correlationId,
+                $"{job.EffectIdempotencyKey}:category-attributes:{externalCategoryId}:{cursor}"),
+                new("CATEGORY_ATTRIBUTES", externalCategoryId.Trim()), new(cursor, 1000), cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); return null; }
             rows.AddRange(result.Value!.Items.Select(item => item.RawJson));
             cursor = result.Value.NextCursor;
