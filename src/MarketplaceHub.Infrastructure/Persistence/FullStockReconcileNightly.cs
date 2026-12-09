@@ -375,26 +375,28 @@ internal static class FullStockReconcileNightly
         }
     }
 
-    // A comparison's rows of linked variants, their cells' numbers parsed (null: unknown or not a number).
+    // A comparison's rows of linked variants, their cells' numbers parsed (null: unknown or not a number), with the "same"
+    // results an hourly check's read kept beside its rows (MarketplaceComparisonSameLedger: what their rows held, no note).
     internal static async Task<List<NightlyReadRow>> ReadRowsAsync(AppDbContext db, Guid tenantId, Guid comparisonId, CancellationToken cancellationToken)
     {
         var rows = await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.RunId == comparisonId && x.VariantId != null && x.Outcome != MarketplaceComparisonOutcomes.Unmatched)
             .Select(x => new { VariantId = x.VariantId!.Value, x.Outcome, x.Cells, x.Note })
             .ToListAsync(cancellationToken);
-        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note)).ToList();
+        var kept = await MarketplaceComparisonSameLedger.EntriesAsync(db, tenantId, comparisonId, cancellationToken);
+        return rows.Select(row => new NightlyReadRow(row.VariantId, row.Outcome, Cells(row.Cells), row.Note))
+            .Concat(kept.Select(entry => new NightlyReadRow(entry.VariantId, MarketplaceComparisonOutcomes.Same, Cells(entry.Cells), null))).ToList();
     }
 
     private static IReadOnlyList<NightlyReadCell> Cells(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
-        try
-        {
-            return (JsonSerializer.Deserialize<List<MarketplaceComparisonCell>>(json, WebJson) ?? [])
-                .Select(cell => new NightlyReadCell(cell.Field, cell.Outcome, Number(cell.Panel), Number(cell.Marketplace), cell.Note)).ToList();
-        }
+        try { return Cells(JsonSerializer.Deserialize<List<MarketplaceComparisonCell>>(json, WebJson) ?? []); }
         catch (JsonException) { return []; }
     }
+
+    private static IReadOnlyList<NightlyReadCell> Cells(IEnumerable<MarketplaceComparisonCell> cells) =>
+        cells.Select(cell => new NightlyReadCell(cell.Field, cell.Outcome, Number(cell.Panel), Number(cell.Marketplace), cell.Note)).ToList();
 
     private static decimal? Number(string? text) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null;
 
