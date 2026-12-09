@@ -5,53 +5,44 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// ARC-007 F1 (9 Dec 2026): "Bağlantıyı Test Et" in the panel. The API used to call the job processor itself, with no job
-// row behind it: the test was missing from İşlem Takibi and ignored the queue's lease rules. The test is now a job like any
-// other, in the same pattern as InvoiceInlineRunner: queue it, lease exactly it (IJobLeaseService.TryLeaseAsync onlyJobId),
-// run the processor, close it with the outcome. What the caller is answered stays the processor's own result.
+// ARC-007 F1 (9 Dec 2026): "Bağlantıyı Test Et" in the panel. The API used to call the job processor itself, with no job row
+// behind it: the test was missing from İşlem Takibi and ignored the queue's lease rules. The test is now a job like any
+// other: it is added already leased to this request (IJobLeaseService.AddLeased), the processor runs, and the job is closed
+// with the outcome. What the caller is answered stays the processor's own result.
+//
+// Why leased from the start and not queued and then leased (as InvoiceInlineRunner does): a queued, runnable job wakes the
+// worker's lanes at once (the insert trigger notifies), and a worker that leases it first would run the test where the caller
+// cannot see its result. A job that is born leased is never runnable for a worker; the one lease is this call's.
 //
 // The test only reads (the marketplace's identity and capability answers) and records its outcome on the connection and its
 // capabilities, so running it twice is harmless; that is why a request whose server dies mid-test can leave the job to the
 // reaper: the lease runs out (JobRetryPolicy.DefaultLeaseDuration) and the worker runs the test again (MaxAttempts 2).
 //
-// One request is one try. The result goes back to the caller; the job records it and nothing runs it again:
+// The request makes one try. The result goes back to the caller and the job records it:
 // - a refused or failed test ends the job BLOCKED / DEAD with the test's code (a transient fault is DEAD, not retried: the
 //   worker's own automatic retest of a failing connection, ScheduledJobProducer, is the retry);
-// - a test that did not run, or was refused for quota or an open circuit (a deferral), is CANCELLED with its code;
-// - a connection that already runs a test, or a lease the worker took first, answers busy and cancels the queued job.
-// Today's answer and the connection's state are unchanged; the quota backoff a refused test asks for is not recorded (the
-// owner's click is not a background job to hold back), so the test is never refused by its own earlier failure.
+// - a test that did not run, or was refused for quota or an open circuit (a deferral, among them a connection that already
+//   runs a test: the processor's lock answers busy), is CANCELLED with its code; nothing runs it again.
+// A worker runs the test a second time (read-only, from the queue) only when the request does not finish it: the server dies
+// or shuts down mid-test, the request budget runs out, or the processor throws unexpectedly (the job goes back for one more
+// try). Today's answer and the connection's state are unchanged; the quota backoff a refused test asks for is not recorded
+// (the owner's click is not a background job to hold back), so a test is never refused by an earlier failure.
 public sealed class ConnectionTestInlineRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor, TimeProvider timeProvider) : IConnectionTestInlineRunner
 {
-    // The lease's busy check and quota backoff of the owner's own tests are kept apart from the worker's retests (group
-    // "connection"): a backoff a failed retest left must not refuse the owner's click, as it never did. The processor's own
-    // lock (the real guard against two tests at once) still takes the type's group.
-    internal const string UserTestLockGroup = "connection-test:user";
     // One more than the try the request makes: only a lost lease (the server died mid-test) uses it.
     internal const int MaximumAttempts = 2;
 
     public async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken)
     {
-        var job = JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, jobType, "{}", $"user:connection-test:{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
+        var leased = leases.AddLeased(new IntegrationJobRequest(tenantId, connectionId, jobType, "{}", $"user:connection-test:{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
         {
             Priority = JobPriorityPolicy.For(jobType, userInitiated: true),
             TriggerType = "user",
-            MaxAttempts = MaximumAttempts,
-            // The e-invoice provider's tests never shared a lock group; they still do not.
-            LockGroup = marketplace ? UserTestLockGroup : null
-        });
+            MaxAttempts = MaximumAttempts
+        }, JobRetryPolicy.DefaultLeaseDuration);
         await db.SaveChangesAsync(cancellationToken);
-        // The lease reads the row again; a tracked copy would hide what it wrote.
+        // The completion reads the row again; the tracked copies of this save would hide what it writes.
         db.ChangeTracker.Clear();
-
-        var leased = await leases.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, cancellationToken, null, job.Id);
-        if (leased is null)
-        {
-            // Another test of the connection runs (or the worker took this one in the meantime): nothing is asked of the marketplace.
-            var busy = MarketplaceSyncExecutionLock.ContentionResult(jobType, "{}", sameTypeRunning: false);
-            await CancelQueuedAsync(job.Id, busy);
-            return busy;
-        }
 
         JobExecutionResult result;
         try
@@ -80,7 +71,7 @@ public sealed class ConnectionTestInlineRunner(AppDbContext db, IJobLeaseService
             // A deferral (the connection's lock was busy, quota or an open circuit refused the call): the test did not
             // complete, the caller has the answer, and nothing queues it again.
             await leases.CompleteAsync(leased.Id, leased.LeaseToken, recorded, CancellationToken.None);
-            await CancelQueuedAsync(job.Id, result);
+            await CancelQueuedAsync(leased.Id, result);
         }
         else
             await leases.CompleteAsync(leased.Id, leased.LeaseToken,
@@ -95,7 +86,7 @@ public sealed class ConnectionTestInlineRunner(AppDbContext db, IJobLeaseService
         catch (Exception) { /* the lease runs out and the worker takes the test then */ }
     }
 
-    // Closes a queued job whose test did not run, with the answer the caller got; one the worker took meanwhile is left alone.
+    // Closes a job whose test did not run, with the answer the caller got; one the worker took meanwhile is left alone.
     private async Task CancelQueuedAsync(Guid jobId, JobExecutionResult answer)
     {
         try

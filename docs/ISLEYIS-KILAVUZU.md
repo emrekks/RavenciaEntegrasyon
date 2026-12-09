@@ -273,17 +273,19 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
   (`IntegrationPages.tsx` › `connectionTestHelp`).
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`SynchronizationPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
 
-**Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi önce bir iş olarak
-(`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) kuyruğa yazar, yalnız o işi kendisi kiralar (`IJobLeaseService.TryLeaseAsync` › `onlyJobId`), o anda
+**Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi bir iş olarak
+(`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) açar ve işi baştan kendisine kiralı yazar (`JobLeaseService.cs` › `AddLeased`), o anda
 çalıştırır ve işi testin sonucuyla kapatır (`ConnectionTestInlineRunner.cs` › `RunAsync`). Cevap eskisi gibi testin kendi sonucudur; fark, testin
 artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
 
 - **Tek deneme:** bir istek pazaryerine bir test yapar. Başarısız, reddedilmiş ya da zaman aşımına uğramış test iş listesinde başarısız bir iş olarak
   görünür; arkasından kendiliğinden ikinci bir deneme çalışmaz (kendiliğinden yeniden test yalnız yukarıdaki 15 dk / 1 sa / 6 sa merdiveniyle gelir).
+  Worker'ın okuma amaçlı ikinci çağrısı yalnız istek testi bitiremezse olur: sunucu kapanır, süre sınırı dolar ya da işlemci beklenmedik bir istisna atarsa.
 - **Aynı bağlantıda iki test:** art arda iki tık iki ayrı testtir (her istek kendi işini açar). Biri sürerken gelen ikinci istek "Bu bağlantıda aynı
-  türde başka bir işlem sürüyor" cevabını alır, pazaryerine hiçbir çağrı yapmaz ve kuyruğa yazılan iş iptal edilmiş olarak kapanır; sonradan ikinci kez çalışmaz.
-- **Worker ile çift çalışma yok:** iş tek bir kiralamayla alınır; Worker aynı işi ikinci kez almaz. Kimlik reddinden doğan 5 dakikalık kota beklemesi
-  kullanıcının tıkını engellemesin diye bu testler Worker'ın otomatik yeniden testlerinden ayrı bir kilit grubunda çalışır (`connection-test:user`) ve kendileri de bekleme bırakmaz.
+  türde başka bir işlem sürüyor" cevabını alır, pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
+- **Worker ile çift çalışma yok:** iş hiçbir an sırada çalıştırılabilir durmaz (satır baştan istek tarafından kiralıdır; sıraya düşen iş Worker'ı hemen
+  uyandırır, o yüzden böyle açılmaz). Worker testi kapıp sonucu ekrandan saklayamaz. Kimlik reddinden doğan 5 dakikalık kota beklemesi
+  kullanıcının tıkını engellemez ve bu testler böyle bir bekleme bırakmaz.
 - **Sunucu testin ortasında kapanırsa:** test yalnız okur ve sonucunu bağlantıya yazar, yani tekrar çalışması zararsızdır. Kiralama 2 dakikada
   dolar, Worker işi geri alıp bir kez daha çalıştırır (en çok 2 deneme). İstek süre sınırına takılırsa (503 `INLINE_BUDGET_EXHAUSTED`) iş sıraya geri alınır, sonucu İşlem Takibi'nde görülür.
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda

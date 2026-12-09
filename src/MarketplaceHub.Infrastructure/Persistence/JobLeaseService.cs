@@ -405,6 +405,28 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             """, cancellationToken);
     }
 
+    // A new job that is leased by its caller from the first moment (ARC-007: the panel's own connection test): the row, its first
+    // attempt and its "started" event go into the caller's save as one unit, so there is no instant at which the job is queued
+    // and runnable for a worker (the insert would wake the lanes at once, and the caller's own lease could lose the race). The
+    // caller completes it with the returned token; if the caller dies, the lease runs out and the reaper hands the job back.
+    // Nothing is saved here, and the general lease query is not involved.
+    public LeasedJob AddLeased(IntegrationJobRequest request, TimeSpan leaseDuration)
+    {
+        var now = timeProvider.GetUtcNow();
+        var job = IntegrationJobFactory.New(request);
+        var token = TokenHasher.NewToken();
+        JobStateMachine.MoveTo(job, JobStatus.Leased);
+        job.LeaseTokenHash = hasher.Hash(token);
+        job.LeaseExpiresAt = now.Add(leaseDuration);
+        job.HeartbeatAt = now;
+        job.StartedAt = now;
+        job.AttemptCount = 1;
+        db.IntegrationJobs.Add(job);
+        db.JobAttempts.Add(new JobAttempt { Id = Guid.NewGuid(), TenantId = job.TenantId, JobId = job.Id, AttemptNumber = 1, StartedAt = now, EligibleAt = now });
+        AddOutboxEvent(job, now);
+        return new LeasedJob(job.Id, job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, token, TimeSpan.Zero, job.Priority, BusyLockGroupOf(job), now, job.TriggerType);
+    }
+
     public async Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);

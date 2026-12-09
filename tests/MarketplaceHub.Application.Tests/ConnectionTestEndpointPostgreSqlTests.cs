@@ -423,7 +423,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             await using (var seed = NewContext())
             {
                 var job = JobEnqueuer.Add(seed, new IntegrationJobRequest(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", "{}", $"race:{Guid.NewGuid():N}", "race", DateTimeOffset.UtcNow.AddSeconds(-1))
-                { TriggerType = "user", MaxAttempts = ConnectionTestInlineRunner.MaximumAttempts, LockGroup = ConnectionTestInlineRunner.UserTestLockGroup });
+                { TriggerType = "user", MaxAttempts = ConnectionTestInlineRunner.MaximumAttempts });
                 await seed.SaveChangesAsync();
                 jobId = job.Id;
             }
@@ -439,6 +439,46 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             await using var closing = NewContext();
             Assert.True(await Leases(closing).CompleteAsync(winner.Id, winner.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
             Assert.Null(await Lease());
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // A worker polling for connection tests the whole time never gets the owner's test: every click is answered with its own
+    // result (not a false "busy"), the marketplace is asked once per click, and no lease of the worker's ever happens.
+    [PostgreSqlFact]
+    public async Task A_worker_polling_while_the_owner_tests_never_takes_the_test_from_the_request()
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            using var polling = new CancellationTokenSource();
+            var stolen = 0;
+            var worker = Task.Run(async () =>
+            {
+                while (!polling.IsCancellationRequested)
+                {
+                    await using var workerDb = NewContext();
+                    if (await Leases(workerDb).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, "TRENDYOL_CONNECTION_TEST") is { } taken && taken.ConnectionId == id) Interlocked.Increment(ref stolen);
+                }
+            });
+            using var host = Host(Outcome.Pass, calls);
+            var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+            using (client)
+            {
+                for (var click = 0; click < 12; click++)
+                {
+                    using var response = await client.SendAsync(TestRequest(id, csrf));
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                    AssertBody(await response.Content.ReadFromJsonAsync<JsonElement>(), JobCompletionKind.Succeeded, null);
+                }
+            }
+
+            polling.Cancel();
+            await worker;
+            Assert.Equal((12, 0), (calls.Tests, stolen));
+            await using var db = NewContext();
+            Assert.Equal(12, await db.IntegrationJobs.CountAsync(x => x.ConnectionId == id && x.Status == JobStatus.Succeeded && x.AttemptCount == 1));
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -462,6 +502,15 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             await using var db = NewContext();
             var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == id);
             Assert.Equal((JobStatus.Leased, 1), (job.Status, job.AttemptCount));
+            Assert.Equal((1, "user"), (await db.JobAttempts.CountAsync(x => x.JobId == job.Id), job.TriggerType));
+
+            // The job was born leased to the request (never queued and runnable): the worker's general lease, with no job id,
+            // cannot take it, so the test cannot run where the caller does not see its result.
+            await using (var workerDb = NewContext())
+            {
+                var general = await Leases(workerDb).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, "TRENDYOL_CONNECTION_TEST");
+                Assert.True(general is null || general.Id != job.Id);
+            }
 
             // The server is gone: the lease runs out, the reaper hands the test back, the worker leases and runs it.
             await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
@@ -532,7 +581,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         Assert.Equal(ConnectionTestInlineRunner.MaximumAttempts, job.MaxAttempts);
         Assert.NotNull(job.CompletedAt);
         Assert.Null(job.LeaseTokenHash);
-        Assert.Equal(jobType.StartsWith("EFATURAM", StringComparison.Ordinal) ? null : ConnectionTestInlineRunner.UserTestLockGroup, job.LockGroup);
+        Assert.Null(job.LockGroup);
         var attempt = Assert.Single(answer.Attempts);
         Assert.Equal((status == JobStatus.Succeeded, true), (attempt.Succeeded, attempt.CompletedAt is not null));
         await using var db = NewContext();
