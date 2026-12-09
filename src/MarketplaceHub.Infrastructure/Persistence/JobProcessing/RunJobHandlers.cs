@@ -7,8 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // JobRunContext and its run services (JobRunServices): the execution lock, the read recorder and every counter stay
 // the processor's, its exceptions reach the processor's own catch blocks, and the processor still records the
 // telemetry, the read progress and the read records exactly where it did when the processor ran the method itself.
-// The processor makes each handler from its own ports and AppDbContext and looks it up through its dispatch tables:
-// a bool handler answers as the BoolJobDispatch methods do (false: Blocked F3_JOB_REJECTED).
+// The processor makes each handler from its own ports and AppDbContext and looks it up in its one dispatch table
+// (JobRoutes): a bool handler answers true/false (false: Blocked F3_JOB_REJECTED).
 internal interface IRunJobHandler
 {
     // The job types this handler runs.
@@ -20,7 +20,7 @@ internal interface IRunBoolJobHandler : IRunJobHandler
     Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
 }
 
-// A handler whose type also runs on the processor's DirectJobDispatch path (a Trendyol-only path): answers as those methods
+// A handler whose JobRoutes row has a direct step (for some types a Trendyol-only one): answers as the direct methods
 // do, with a result the processor records as it records any direct result.
 internal interface IRunDirectJobHandler : IRunJobHandler
 {
