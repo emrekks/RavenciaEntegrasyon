@@ -3,8 +3,9 @@
 Panelin bugün nasıl çalıştığını anlatan tam başvuru belgesidir: hangi ekran ne gösterir, veri nereden gelir, hangi düğme
 pazaryerine ne gönderir, hangi kural nerede durur. Kaynak: `main` dalı. **Son gözden geçirme: 9 Aralık 2026**
 (kaynak atıfları ve atıfların anlattığı kurallar kodla karşılaştırıldı; her bölümün altındaki "Son doğrulama" satırı o
-bölümün hangi tarihte doğrulandığını gösterir (kod atıfları ve atıfsız ayrıntı cümleleri; 5.2 devamı, 5.3 ve 5.4'ün atıfsız cümleleri
-ikinci geçişte taranmadı); canlı sayılar ve ölçümler koddan doğrulanamaz, yalnız yanındaki tarihle okunur; ilgili özellik değiştikçe
+bölümün hangi tarihte doğrulandığını gösterir (kod atıfları ve atıfsız ayrıntı cümleleri; 5.2.2 sonrası, 5.3 ve 5.4'te yanlış çıkan yoktur, yalnız Hakediş ödeme günü kuralları,
+Net KDV oranı ve Plus/Avantajlı/Flash hesap ayrıntıları ile Aralık çubuğu ve ortalama formülleri koddan satır satır izlenmedi, bunlar
+"doğrulanamadı" sayılır); canlı sayılar ve ölçümler koddan doğrulanamaz, yalnız yanındaki tarihle okunur; ilgili özellik değiştikçe
 bölüm aynı commit'te güncellenir). Hangi sürümün canlıda olduğu bu
 belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, worker ve caddy'nin çalıştırdığı sha) ya da
 `releases.tsv`.
@@ -403,6 +404,9 @@ _Son doğrulama: 9 Aralık 2026._
 
 Ortak kurallar:
 
+- Trendyol onaylı ürün sayfası aynı `variantId`'yi birden çok kez taşırsa sayfa okunur ve bilgi düzeyinde günlüğe yazılır: her kopyanın
+  `variantId`, `contentId`, barkod, arşiv, satışta, stok ve değişiklik zamanları (yalnız teşhis; veri değişmez; canlıda görüldüğü
+  `.claude/skills/marketplace-docs/trendyol.md`'de) (`TrendyolHttpClient.Catalog.cs` › `RepeatedVariants`).
 - Sipariş okumasının Trendyol, Shopify, N11, Pazarama, PttAVM ve Hepsiburada için ayrı kolu vardır; sipariş kolu olmayan bir
   platformdaki bağlantının (bugün E-Faturam) sipariş işi hiçbir okuma yapmadan **Engellendi** biter (`ORDER_SYNC_PLATFORM_UNSUPPORTED`);
   eskiden tanınmayan her kod Trendyol okumasına düşerdi (8 Ara 2026; `OrderReadService.OrderSync.cs` › `ORDER_SYNC_PLATFORM_UNSUPPORTED`).
@@ -2289,7 +2293,11 @@ _Son doğrulama: 9 Aralık 2026._
 Pazaryeri işlerini `MarketplaceJobProcessor.ProcessAsync` alır ve artık yalnız şunları yapar: ön kontroller (bağlantı,
 kapsam, ilk çekim, pasif bağlantı, otomatik yeniden test), bağlantının yürütme kilidi, akış telemetrisi ve çekilen
 kayıtlar, sonra işi yönlendirme (`MarketplaceJobProcessor.cs`; `MarketplaceJobProcessor.Dispatch.cs`). İşin mantığı
-işlemcide değil; iki yoldan birindedir:
+işlemcide değil; iki yoldan birindedir. Hangi iş tipinin hangi sınıfa gittiğini **tek bir tablo** söyler (`JobRoutes`: işlemcinin her iş
+tipi için tam bir satır; aynı tipe ikinci satır tablo kurulurken hata verir, satırı olmayan tür mimari testte yakalanır). Satırı olmayan
+tanınmayan bir tür **Engellendi** biter (`F3_JOB_REJECTED`: "İşlem bu kaydın şu anki durumunda yapılamaz ya da mağaza bu işlemi
+desteklemiyor; pazaryerine gönderilmedi."); aynı kod, run işleyicisinin "yapılmadı" yanıtında da kullanılır
+(`MarketplaceJobProcessor.Dispatch.cs` › `JobRoutes`; `JobErrorMessages.cs` › `F3_JOB_REJECTED`):
 
 - **Kendi işleyici sınıfı olan işler** (`IJobHandler`, kendi `JobOutcome` telemetrisiyle): soru çekme, dört finans çekimi,
   Tam Sıfırlama (`Jobs/Handlers/`).
@@ -2385,7 +2393,9 @@ _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle dur
 
 **Sağlık uç noktaları**: `/health/live` (süreç ayakta), `/health/ready` (veritabanı), `/health/queues` (kuyruk; 5 dk'dan eski
 süresi geçmiş kira ya da 10 dk'dan uzun bekleyen çalıştırılabilir iş varsa 503; kilit/kota yüzünden bekleyenler sayılmaz)
-(`JobQueueHealthCheck.cs` › `Evaluate`; bekleme eşiği `Health:Queues:MaximumWaitMinutes`, varsayılan 10).
+(`JobQueueHealthCheck.cs` › `Evaluate`; bekleme eşiği `Health:Queues:MaximumWaitMinutes`, varsayılan 10). Kuyruk derinliği ve bu
+uç nokta aynı sayım sorgusunu kullanır; sorgunun "meşgul kilit grubu" adımı `MATERIALIZED` yazılır, böylece PostgreSQL'in eski
+istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır; `QueueHealthService.cs` › `RunnableDepthAsync`).
 
 **Healthwatch** (`deploy/scripts/healthwatch.sh`): 5 dk'da bir, gün boyu; açılıştan sonraki ilk 10 dk atlanır. Kontroller:
 ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski; WAL arşivi açıksa (`archive_mode=on`) son arşivlenen WAL parçasının 20 dakikadan eski olması ya da arşivleme hatası (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`); sır emaneti açıksa (`deploy/secrets/secrets_escrow.enabled`) emanetin sırlardan eski kalması (`deploy/backup/secrets-escrow.sh --check`). API iki ardışık turda
