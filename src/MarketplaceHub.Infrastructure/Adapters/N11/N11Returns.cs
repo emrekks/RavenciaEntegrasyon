@@ -83,11 +83,16 @@ public sealed partial class N11HttpClient : IReturnPort
         if (WriteBlocked<ReturnActionResult>(account, deny ? "iade reddi" : "iade onayı") is { } blocked) return blocked;
         var sent = deny
             ? await SendSoapAsync(account, ReturnService, "ClaimReturnDeny", ClaimReturnDenyBody(command), cancellationToken)
-            : await SendSoapAsync(account, ReturnService, "ClaimReturnApprove", SoapElement("claimReturnId", command.ExternalClaimId) + SoapElement("splitQuantity", ""), cancellationToken);
+            : await SendSoapAsync(account, ReturnService, "ClaimReturnApprove", ClaimReturnApproveBody(command.ExternalClaimId), cancellationToken);
         return sent.IsSuccess
             ? AdapterResult<ReturnActionResult>.Success(new(command.ExternalClaimId, deny ? "Rejected" : "APPROVED", null))
             : AdapterResult<ReturnActionResult>.Failure(sent.Error!, sent.RateLimit);
     }
+
+    // ClaimReturnApprove takes the claim id only ("Tüm request parametreleri zorunludur", iade-talepleri-servisi, read
+    // 9 Dec 2026). Before 9 Dec 2026 an empty <splitQuantity/> went with it; the page names no such parameter, so it is no
+    // longer sent. The page's own sample names the id claimCancelId; its table, followed here, says claimReturnId.
+    internal static string ClaimReturnApproveBody(string claimReturnId) => SoapElement("claimReturnId", claimReturnId);
 
     // ClaimReturnDeny body in the order of n11's example. Reason 41 (the product did not reach the store) leaves the
     // return shipment empty; every other reason sends CUSTOM with the carrier and tracking number of the shipment back.
@@ -196,16 +201,20 @@ public static class N11ReturnMapper
             RequestedAt: requested);
     }
 
-    // n11 claim states, named as the shared return status canonicalizer understands them.
+    // n11 claim states (iade-talepleri-servisi's full list), named as the shared return status canonicalizer understands them.
+    // REQUESTED is "İade Talebi Geldi", the claim waiting for the seller's Onayla/Ret/Erteleme in n11's "Onay Bekleyenler":
+    // it waits for the seller like PENDING/PENDED (before 9 Dec 2026 it read as Created, so such claims sat under "Talep
+    // Oluşturuldu" without actions). APPROVAL_WAITING is a filter n11 never answers with; it is mapped all the same.
+    // Any other word stays unknown; one the shared canonicalizer would read as a known word is marked as n11's, so an
+    // undocumented n11 state never passes for another marketplace's word.
     public static string CanonicalStatus(string n11Status) => n11Status.Trim().ToUpperInvariant() switch
     {
-        "REQUESTED" => "Created",
-        "APPROVAL_WAITING" or "PENDING" or "PENDED" => "WaitingInAction",
+        "REQUESTED" or "APPROVAL_WAITING" or "PENDING" or "PENDED" => "WaitingInAction",
         "APPROVED" => "Accepted",
         "DENIED" => "Rejected",
         "CANCELLED" => "Cancelled",
         "MANUAL_REFUND" => "Refunded",
-        var other => other
+        var other => MarketplaceReturnStatus.Canonicalize(other) == ReturnClaimStatus.Unknown ? other : "N11:" + other
     };
 
     // xs:date answers usually come as yyyy-MM-dd (sometimes with an offset); dd/MM/yyyy is accepted too.
