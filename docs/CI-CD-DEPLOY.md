@@ -812,7 +812,8 @@ ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
-  (iki şerit), `image-app`, `image-edge`, `frontend`, sonda `gate`. Çözüm bir kez derlenir (`backend-build`,
+  (iki şerit), `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
+  `ui-design`) ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
@@ -832,6 +833,15 @@ ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
   sha256'sı GitHub sürümüyle aynı) checksum'la kurup sürümü doğrular; `deploy.sh` ve `install-marketplacehub.sh`
   de 5.3.1 ister. Sunucuda Compose güncellenirse bu üç yer birlikte değişir. Ayrıca
   birleşik compose dosyalarını ve journald sürücüsünü, systemd takvim ifadelerini denetler.
+- `backend` işi PostgreSQL'siz testlerle birlikte `DocReferenceTests`'i de koşar: bu belgede ve `docs/ISLEYIS-KILAVUZU.md`'de
+  geçen her dosya yolu depoda olmalı, `dosya` › `sembol` atfındaki sembol o dosyada geçmeli, `dosya.uzantı:satır` biçimi
+  yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
+- `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
+  büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
+- `ui-layout` (yerleşim duman testi, yerleşim kuralları, ölçülü CSS sözleşmeleri) ve `ui-design` (tasarım taraması, telefon
+  katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) işleri `continue-on-error` ile **bilgilendiricidir**:
+  `gate`'in `needs` listesinde yoktur, kırmızı olsalar da Validate ve Deploy'u durdurmazlar; çıktıları 7 gün saklanır. İkisi de
+  yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`).
 - Ön yüz `npm run lint` adımı her zaman çalışır.
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
   `fast-deploy.sh` testleri yine koşar.
