@@ -53,7 +53,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         try
         {
             connection ??= await OpenAsync(cancellationToken);
-            await using var command = Command(connection, TryLockSql);
+            await using var command = TryLockCommand(connection);
             if (await command.ExecuteScalarAsync(cancellationToken) is not true)
             {
                 leaderSeenAt = Stopwatch.GetTimestamp();
@@ -86,7 +86,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         if (!leader) return false;
         try
         {
-            await using var command = Command(connection!, HeldSql);
+            await using var command = HeldCommand(connection!);
             if (await command.ExecuteScalarAsync(cancellationToken) is true)
             {
                 leaderSeenAt = Stopwatch.GetTimestamp();
@@ -193,7 +193,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await using var command = Command(connection, UnlockSql);
+                await using var command = UnlockCommand(connection);
                 await command.ExecuteScalarAsync(timeout.Token);
             }
             catch (Exception exception)
@@ -271,9 +271,14 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         }
     }
 
-    private static NpgsqlCommand Command(NpgsqlConnection on, string sql)
+    private static NpgsqlCommand TryLockCommand(NpgsqlConnection on) => WithKey(new NpgsqlCommand(TryLockSql, on));
+
+    private static NpgsqlCommand HeldCommand(NpgsqlConnection on) => WithKey(new NpgsqlCommand(HeldSql, on));
+
+    private static NpgsqlCommand UnlockCommand(NpgsqlConnection on) => WithKey(new NpgsqlCommand(UnlockSql, on));
+
+    private static NpgsqlCommand WithKey(NpgsqlCommand command)
     {
-        var command = new NpgsqlCommand(sql, on);
         command.Parameters.AddWithValue("key", LockKey);
         return command;
     }
