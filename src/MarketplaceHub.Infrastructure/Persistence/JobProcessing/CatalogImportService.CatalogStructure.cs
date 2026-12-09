@@ -36,7 +36,7 @@ internal sealed partial class CatalogImportService
         run.Status = "RUNNING";
         run.JobId = jobId;
         run.ErrorSummary = null;
-        run.Version++;
+        run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
 
         try
@@ -46,7 +46,7 @@ internal sealed partial class CatalogImportService
             finished.Status = "COMPLETED";
             finished.ReportJson = JsonSerializer.Serialize(report, StructureReportJson);
             finished.CompletedAt = timeProvider.GetUtcNow();
-            finished.Version++;
+            finished.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             if (jobId is { } doneJob)
                 await UpdateProductSyncProgressAsync(tenantId, doneJob, report.Totals.Products, report.Totals.Products, 100, apply ? "Yapı panele çekildi" : "Önizleme hazır", cancellationToken);
@@ -58,7 +58,7 @@ internal sealed partial class CatalogImportService
             var failed = await db.CatalogStructureRuns.SingleAsync(x => x.TenantId == tenantId && x.Id == runId, CancellationToken.None);
             failed.Status = "FAILED";
             failed.ErrorSummary = Short(exception.GetBaseException().Message, 1000);
-            failed.Version++;
+            failed.BumpVersion();
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
@@ -338,7 +338,7 @@ internal sealed partial class CatalogImportService
             mapping.SnapshotId = categorySnapshot.Id;
             mapping.Status = "VERIFIED";
             mapping.VerifiedAt = now;
-            mapping.Version++;
+            mapping.BumpVersion();
             return (existing, new(CategoryReuseDecision.ReuseExisting, existing.Id, existing.Name, "Kategori daha önce eşlenmiş."), true);
         }
 

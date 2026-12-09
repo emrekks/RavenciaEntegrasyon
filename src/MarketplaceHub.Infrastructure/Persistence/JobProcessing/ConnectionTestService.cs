@@ -25,8 +25,8 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
         if (connection is null) throw new JobProcessingException(JobExecutionResult.Blocked("CONNECTION_TEST_TARGET_NOT_FOUND", "Test edilecek mağaza bağlantısı panelde bulunamadı ya da desteklenen bir pazaryerine ait değil; test yapılmadı."));
         var now = timeProvider.GetUtcNow(); connection.LastTestedAt = now;
         IConnectionPort port = connections;
-        var context = Context(tenantId, connectionId, correlationId, "connection-test"); TrackRequest(); var result = await port.TestAsync(context, cancellationToken); if (!result.IsSuccess) { TrackResultFailure(result.Error); connection.LastErrorCode = result.Error!.Code; connection.LastErrorClass = result.Error.Class.ToString(); connection.Version++; await db.SaveChangesAsync(cancellationToken); throw JobProcessingException.FromAdapter(result.Error!); }
-        TrackRequest(); var discovery = await port.DiscoverCapabilitiesAsync(context, cancellationToken); if (!discovery.IsSuccess) { TrackResultFailure(discovery.Error); connection.LastErrorCode = discovery.Error!.Code; connection.LastErrorClass = discovery.Error.Class.ToString(); connection.Version++; await db.SaveChangesAsync(cancellationToken); throw JobProcessingException.FromAdapter(discovery.Error!); }
+        var context = Context(tenantId, connectionId, correlationId, "connection-test"); TrackRequest(); var result = await port.TestAsync(context, cancellationToken); if (!result.IsSuccess) { TrackResultFailure(result.Error); connection.LastErrorCode = result.Error!.Code; connection.LastErrorClass = result.Error.Class.ToString(); connection.BumpVersion(); await db.SaveChangesAsync(cancellationToken); throw JobProcessingException.FromAdapter(result.Error!); }
+        TrackRequest(); var discovery = await port.DiscoverCapabilitiesAsync(context, cancellationToken); if (!discovery.IsSuccess) { TrackResultFailure(discovery.Error); connection.LastErrorCode = discovery.Error!.Code; connection.LastErrorClass = discovery.Error.Class.ToString(); connection.BumpVersion(); await db.SaveChangesAsync(cancellationToken); throw JobProcessingException.FromAdapter(discovery.Error!); }
         if (connection.PlatformCode == "SHOPIFY")
         {
             connection.ApiVersion = result.Value!.ApiVersion;
@@ -65,7 +65,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
         {
             connection.LastErrorCode = $"{connection.PlatformCode}_REQUIRED_READ_CAPABILITY";
             connection.LastErrorClass = nameof(AdapterErrorClass.NotSupported);
-            connection.Version++;
+            connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.NotSupported, connection.LastErrorCode,
                 $"{(connection.PlatformCode is "N11" or "PAZARAMA" or "PTTAVM" ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Hepsiburada")} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
@@ -75,7 +75,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
         {
             connection.LastErrorCode = "SHOPIFY_REQUIRED_READ_SCOPE";
             connection.LastErrorClass = nameof(AdapterErrorClass.Authentication);
-            connection.Version++;
+            connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             var failedCapabilities = discovery.Value
                 .Where(item => item.Code is MarketplaceCapabilities.ProductRead or MarketplaceCapabilities.OrderRead)
@@ -88,6 +88,6 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
                 : string.Join(" ", failedCapabilities);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.Authentication, "SHOPIFY_REQUIRED_READ_SCOPE", $"{detail} Gerekli izinler: read_products, read_inventory, read_orders ve read_locations.", 403, null, null));
         }
-        connection.LastSuccessAt = now; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status == "DRAFT") connection.Status = "VERIFIED"; connection.Version++; await db.SaveChangesAsync(cancellationToken); return true;
+        connection.LastSuccessAt = now; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status == "DRAFT") connection.Status = "VERIFIED"; connection.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return true;
     }
 }

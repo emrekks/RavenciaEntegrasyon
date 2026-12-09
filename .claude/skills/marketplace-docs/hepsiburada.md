@@ -74,6 +74,17 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   decided by when the last complete pass started (the RETURNS watermark), not when its job ended (since 7 Dec 2026; a
   pass straddling the hour used to push the full pass to the next hour, so a missed claim waited about two hours).
 - Order history first read: 1 month (the package feeds only cover a month). Catalog `page` from 0, `size` ≤ 100.
+- Listings `GET listings/merchantid/{m}` (offline doc, OpenAPI `getListings` "Listing Bilgilerini Sorgulama"): only
+  `offset` and `limit` (both required), `hbSkuList`, `merchantSkuList`, `salable-listings`, `notsalable-listings`,
+  `updateStartDate`/`updateEndDate` and `productId`. No sort, no cursor: no stable order can be asked for.
+  `HepsiburadaSku` is documented as the listing's unique id ("Listinglerin Hepsiburada tarafındaki uniqueId değeridir").
+  The list moves under an offset read: live 8 Dec 2026, three hourly reads (344 pages, total 3,435 each) read one
+  listing twice and never read its neighbour, so its linked variant showed "Pazaryerinde Yok". Since 9 Dec 2026 a
+  comparison read drops a hepsiburadaSku it already read in that run and counts the move (`ListShifts`, also when the
+  total changes between pages); a linked variant such a read did not see is "Okunamadı" with
+  `MarketplaceComparisonNotes.ListShifted`, never missing
+  (`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs` › `RecordMissing`).
+  The plans treat it as before (deep run sends, hourly holds). Not re-read in the same run.
 
 ## Time
 Istanbul local time without an offset (`2026-10-19T14:19:58`), parsed as UTC+3. Queries sent as `yyyy-MM-dd HH:mm`

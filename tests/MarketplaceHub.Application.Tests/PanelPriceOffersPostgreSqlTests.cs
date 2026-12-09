@@ -48,7 +48,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Contains("KDV'si olmayan 1", audit.Reason);
         // Nothing is queued and nothing is due: a build of the connection has no line.
         Assert.Equal(0, await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
-        var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
     }
 
@@ -69,7 +69,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         var job = Assert.Single(await read.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync());
         Assert.Equal((MarketplaceJobTypes.StockProjectionDispatch, seed.Connection.Id), (job.JobType, job.ConnectionId));
         Assert.Contains(seed.Priced.Id.ToString(), job.PayloadJson);
-        var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         var line = Assert.Single(build.Value!.Lines);
         Assert.Equal(seed.Priced.Id, line.VariantId);
@@ -338,7 +338,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             Assert.Equal(0, await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
             foreach (var connectionId in new[] { seed.Connection.Id, n11.Id })
             {
-                var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, connectionId, CancellationToken.None, automatic: true);
+                var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, connectionId, new() { Automatic = true }, CancellationToken.None);
                 Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
             }
             Assert.Single(await read.AuditLogs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.Action == "PANEL_PRICES_FILLED_FROM_FIRST_MARKETPLACE" && x.ActorUserId == Owner).ToListAsync());
@@ -354,7 +354,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
             await db.InventoryItems.Where(x => x.VariantId == seed.NoPanelPrice.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ProjectionVersion, 6));
         await using (var read = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, n11.Id, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(read).BuildAsync(seed.Tenant.Id, n11.Id, new() { Automatic = true }, CancellationToken.None);
             var line = Assert.Single(build.Value!.Lines);
             Assert.Equal((false, 120m, 130m), (line.PriceOmitted, line.SalePrice, line.ListPrice));
         }
@@ -402,7 +402,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == pazaramaOffer);
             Assert.Equal((120m, 999m), (offer.SalePrice, offer.LastSentSalePrice));
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, new() { Automatic = true }, CancellationToken.None);
             line = Assert.Single(build.Value!.Lines);
             Assert.Equal((false, 120m), (line.PriceOmitted, line.SalePrice));
             Assert.Contains("\"salePrice\":120", build.Value.PayloadJson);
@@ -429,7 +429,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == pazaramaOffer);
             Assert.Equal((999m, "8690000000999"), (offer.LastSentSalePrice, offer.LastSentCode));
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, new() { Automatic = true }, CancellationToken.None);
             line = Assert.Single(build.Value!.Lines);
             Assert.Equal((false, 120m), (line.PriceOmitted, line.SalePrice));
         }
@@ -445,7 +445,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
         await using (var db = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, CancellationToken.None, automatic: true);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, pazarama.Id, new() { Automatic = true }, CancellationToken.None);
             Assert.True(Assert.Single(build.Value!.Lines).PriceOmitted);
         }
     }

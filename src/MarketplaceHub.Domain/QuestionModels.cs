@@ -1,6 +1,6 @@
 namespace MarketplaceHub.Domain;
 
-public sealed class MarketplaceQuestion
+public sealed class MarketplaceQuestion : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -35,7 +35,7 @@ public sealed class MarketplaceQuestion
     public long Version { get; set; } = 1;
 }
 
-public sealed class MarketplaceQuestionTemplate
+public sealed class MarketplaceQuestionTemplate : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -46,7 +46,7 @@ public sealed class MarketplaceQuestionTemplate
     public long Version { get; set; } = 1;
 }
 
-public sealed class MarketplaceQuestionSyncState
+public sealed class MarketplaceQuestionSyncState : IConcurrencyVersioned
 {
     public Guid TenantId { get; set; }
     public Guid ConnectionId { get; set; }

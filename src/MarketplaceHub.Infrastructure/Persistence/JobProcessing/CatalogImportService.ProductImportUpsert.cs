@@ -78,7 +78,7 @@ internal sealed partial class CatalogImportService
             {
                 variant.OptionSignature = signature;
                 variant.UpdatedAt = now;
-                variant.Version++;
+                variant.BumpVersion();
                 run.UpdatedCount++;
             }
             await UpsertCatalogOptions(tenantId, connectionId, product.Id, variant.Id, options, null, cancellationToken);
@@ -395,7 +395,7 @@ internal sealed partial class CatalogImportService
             // The panel product's own status is the user's (report item 19): the import never activates or archives
             // it. What the marketplace says about the listing stays on its links (SaleState) and offers.
             product.UpdatedAt = now;
-            product.Version++;
+            product.BumpVersion();
             run.UpdatedCount++;
         }
         else if (preserveLocal)
@@ -542,7 +542,7 @@ internal sealed partial class CatalogImportService
             link.DirtyFieldsJson = null;
             link.LastError = null;
         }
-        link.Version++;
+        link.BumpVersion();
         if (saveChanges)
             await db.SaveChangesAsync(cancellationToken);
         return onlyNewVariants
@@ -1019,7 +1019,7 @@ internal sealed partial class CatalogImportService
                         {
                             stale.Status = "VERIFIED";
                             stale.VerifiedAt = now;
-                            stale.Version++;
+                            stale.BumpVersion();
                         }
                     return mappedId;
                 }

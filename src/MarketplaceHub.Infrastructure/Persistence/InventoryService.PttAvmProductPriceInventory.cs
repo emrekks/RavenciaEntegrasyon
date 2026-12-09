@@ -25,7 +25,7 @@ public sealed partial class InventoryService
             .SingleOrDefaultAsync(cancellationToken);
         if (PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, manualPolicy) != PttAvmManualWriteDecision.Allowed)
             return ServiceResult<Guid>.Fail(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage, 422);
-        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, productId: productId);
+        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);

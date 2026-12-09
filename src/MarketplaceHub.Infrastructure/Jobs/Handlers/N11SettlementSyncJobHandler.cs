@@ -91,7 +91,7 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
         if (cursor is not null && RewalkAfterGap(await HepsiburadaFinanceSyncJobHandler.LastFinanceSuccessAsync(db, request.TenantId, request.ConnectionId, cancellationToken), lookback, cursor.LastSuccessAt))
         {
             cursor.LastModifiedWatermark = null;
-            cursor.Version++;
+            cursor.BumpVersion();
         }
         var reached = cursor?.LastModifiedWatermark is { } watermark ? PayoutBuilder.Day(watermark) : (DateOnly?)null;
         if (NextBackfillWindow(reached, lookback, oldestOrder is { } oldest ? PayoutBuilder.Day(oldest) : null, Setting("BackfillDays", 45, 1, 75)) is not { } window)

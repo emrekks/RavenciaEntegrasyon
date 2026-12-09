@@ -62,7 +62,7 @@ public sealed class PriceInForceComposerPostgreSqlTests(PostgreSqlTenantIsolatio
         var seed = await SeedAsync(platform, panel: (200m, 250m), follows: null);
         await using var db = fixture.CreateContext();
         var composer = new PriceInventoryComposer(db);
-        var build = await composer.BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await composer.BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         // PTT AVM takes no stock without a price; Trendyol's 0 TL rule, judged on the price in force, keeps such a line out.
         if (platform is "PTTAVM" or "TRENDYOL")
         {
@@ -84,7 +84,7 @@ public sealed class PriceInForceComposerPostgreSqlTests(PostgreSqlTenantIsolatio
     {
         var seed = await SeedAsync(platform, panel: (280m, 250m), follows: null, stockChanged: false);
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
     }
 
@@ -98,7 +98,7 @@ public sealed class PriceInForceComposerPostgreSqlTests(PostgreSqlTenantIsolatio
             var seed = await SeedAsync("TRENDYOL", panel, follows: null, storedSale: 0m);
             await using var db = fixture.CreateContext();
             var composer = new PriceInventoryComposer(db);
-            var build = await composer.BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+            var build = await composer.BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
             if (sends)
             {
                 var line = Assert.Single(build.Value!.Lines);
@@ -119,7 +119,7 @@ public sealed class PriceInForceComposerPostgreSqlTests(PostgreSqlTenantIsolatio
     private async Task<(PriceInventoryPushLine Line, string Payload)> SingleLineWithPayloadAsync(Seed seed)
     {
         await using var db = fixture.CreateContext();
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         var line = Assert.Single(build.Value!.Lines);
         Assert.Equal(seed.VariantId, line.VariantId);

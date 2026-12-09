@@ -407,7 +407,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 capability.EvidenceNote = "User-Agent değişti; yeniden bağlantı testi gerekiyor.";
                 capability.FixtureChecksum = null;
                 capability.VerifiedAt = null;
-                capability.Version++;
+                capability.BumpVersion();
             }
         }
 
@@ -417,7 +417,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if ((connection.PlatformCode is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM" or "SHOPIFY") && requestedExternalWrites && !currentExternalWrites)
             await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, tenantId, id, connection.PlatformCode, cancellationToken);
 
-        connection.Version++;
+        connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(Map(connection, await HasCredential(tenantId, id, cancellationToken)));
     }
 
@@ -486,8 +486,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         else if (connection.PlatformCode == "HEPSIBURADA")
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
         // A connection the owner switched off (or whose data is hidden) stays so: new keys never switch a store on.
-        connection.LastTestedAt = null; connection.LastSuccessAt = null; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status is not ("DISABLED" or "HIDDEN")) connection.Status = "DRAFT"; connection.Version++;
-        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken)) { capability.SupportLevel = CapabilitySupportLevel.Unknown; capability.VerifiedAt = null; capability.EvidenceNote = "Credential rotasyonu sonrası yeniden doğrulama gerekiyor."; capability.Version++; }
+        connection.LastTestedAt = null; connection.LastSuccessAt = null; connection.LastErrorCode = null; connection.LastErrorClass = null; if (connection.Status is not ("DISABLED" or "HIDDEN")) connection.Status = "DRAFT"; connection.BumpVersion();
+        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken)) { capability.SupportLevel = CapabilitySupportLevel.Unknown; capability.VerifiedAt = null; capability.EvidenceNote = "Credential rotasyonu sonrası yeniden doğrulama gerekiyor."; capability.BumpVersion(); }
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(Map(connection, true));
     }
 
@@ -563,7 +563,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(ReadShopifySettings(connection).ExternalWritesEnabled, MarketplaceInvoiceCreationPolicy.IsEnabled(connection.PlatformCode, connection.SettingsJson)));
         else if (connection.PlatformCode == "HEPSIBURADA")
             connection.SettingsJson = JsonSerializer.Serialize(ReadHepsiburadaSettings(connection));
-        connection.Version++;
+        connection.BumpVersion();
         if (queueActivationBootstrap)
         {
             await CancelScheduledSyncsAsync(tenantId, id, cancellationToken);
@@ -854,7 +854,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 return Invalid<StagedSyncPolicy>("idleIntervalSeconds", $"Seyrek sıklık, akışın sıklığı ({CadenceText(command.IntervalSeconds)}) ile {CadenceText(bounds.MaximumSeconds)} arasında olmalıdır.");
         }
         if (policy is null) { if (expectedVersion is not null) return NotFound<StagedSyncPolicy>(); policy = new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ResourceType = normalized, Version = 1 }; db.ConnectionSyncPolicies.Add(policy); }
-        else { if (expectedVersion is null) return ServiceResult<StagedSyncPolicy>.Fail("PRECONDITION_REQUIRED", "Senkronizasyon ayarının sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428); if (policy.Version != expectedVersion) return Precondition<StagedSyncPolicy>(policy.Version); policy.Version++; }
+        else { if (expectedVersion is null) return ServiceResult<StagedSyncPolicy>.Fail("PRECONDITION_REQUIRED", "Senkronizasyon ayarının sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428); if (policy.Version != expectedVersion) return Precondition<StagedSyncPolicy>(policy.Version); policy.BumpVersion(); }
         // Only a save that changes the cadence makes the policy the user's own (the scheduler then never upgrades it
         // to a newer default); a reset puts the default back and lets later defaults reach it again.
         var saved = command.ResetToDefault && defaults is { } reset ? reset : (command.IntervalSeconds, command.OverlapSeconds, command.JitterSeconds);
@@ -954,7 +954,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (subscription.Status != "DELETED")
         {
             subscription.Status = "DELETED";
-            subscription.Version++;
+            subscription.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
         return ServiceResult<WebhookSubscriptionView>.Ok(Map(subscription));
@@ -1009,7 +1009,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         foreach (var policy in policies.Where(x => MarketplaceExternalWritePolicies.IsPolicy(x.ResourceType)))
         {
             policy.Enabled = false;
-            policy.Version++;
+            policy.BumpVersion();
         }
 
         var jobs = await db.IntegrationJobs
@@ -1081,7 +1081,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // "still running" note. A new activation replaces an earlier one that never got its note.
         row.LastSuccessAt = null;
         row.LastSliceAt = null;
-        row.Version++;
+        row.BumpVersion();
     }
 
     internal static IReadOnlyList<InitialDataSyncJobPlanItem> ActivationReads(string platformCode, string? environment, Guid connectionId)

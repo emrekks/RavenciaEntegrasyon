@@ -185,7 +185,7 @@ internal sealed partial class ReturnIngestionService
                     $"{claim.ExternalClaimId} numaralı iade elle Değişim Onaylandı olarak işaretlenmişti; pazaryeri iadeyi artık reddedilmiş göstermiyor ({remote.RawStatus}). İşaret kaldırıldı."
                         + (shipMarkRemoved ? ExchangeResendRules.ShipMarkAlsoRemovedText : ""), cancellationToken);
             }
-            if (claimChanged) { claim.UpdatedAt = now; claim.Version++; run.UpdatedCount++; }
+            if (claimChanged) { claim.UpdatedAt = now; claim.BumpVersion(); run.UpdatedCount++; }
         }
         if (!remoteIsFresh)
         {

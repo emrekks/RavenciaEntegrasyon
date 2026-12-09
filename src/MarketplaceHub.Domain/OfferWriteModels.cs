@@ -3,7 +3,7 @@ namespace MarketplaceHub.Domain;
 // The desired / in flight / confirmed write state of one channel offer, a stock lane and a price lane (offer write model,
 // plan of 5 Dec 2026, phase F0). F0 is a shadow: the price/stock pipeline writes this row after its own save and no send
 // decision reads it. One row per offer (inventory.channel_offers), removed with it (ON DELETE CASCADE).
-public sealed class OfferWriteState
+public sealed class OfferWriteState : IConcurrencyVersioned
 {
     public Guid OfferId { get; set; }
     public Guid TenantId { get; set; }

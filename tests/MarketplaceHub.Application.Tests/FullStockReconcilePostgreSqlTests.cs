@@ -192,7 +192,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         await using (var db = fixture.CreateContext())
         {
             await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, (long?)null));
-            var normal = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, productId: seed.CardA, automatic: true);
+            var normal = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { ProductId = seed.CardA, Automatic = true }, CancellationToken.None);
             Assert.Equal(normal.Value!.PayloadJson, payload.PayloadJson);
             await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, 4L));
         }
@@ -868,10 +868,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
             var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seed.Run.Connection.Id);
             plan = await FullStockReconcileRuns.PlanAsync(db, seed.Run.Tenant.Id, connection, CancellationToken.None);
             var variantIds = plan.Units.SelectMany(unit => unit).ToArray();
-            var full = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: true);
+            var full = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, ResendVariantIds = variantIds, ResendRideAlong = true, ResendPrice = true }, CancellationToken.None);
             // The same offers once their stock is due, built by the normal automatic send.
             await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastStockProjectionVersion, (long?)null));
-            normal = (await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true)).Value!;
+            normal = (await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None)).Value!;
             Assert.True(full.Succeeded, full.Error?.Message);
             Assert.Equal(normal.PayloadJson, full.Value!.PayloadJson);
         }

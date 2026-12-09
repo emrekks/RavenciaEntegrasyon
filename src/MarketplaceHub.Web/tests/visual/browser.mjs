@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
+import { measureArgs } from './settle.mjs'
 
 // Playwright's own browser when it is installed; otherwise the newest Chromium found in the Playwright cache, or the
 // one named by PLAYWRIGHT_CHROMIUM_EXECUTABLE (the build must stay the same between two captures that are compared).
@@ -17,4 +18,14 @@ export async function chromiumExecutable() {
     }
   }
   throw new Error('No Chromium found: run `npx playwright install chromium` or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.')
+}
+
+// Launch arguments for every tool that MEASURES layout. Chromium on Linux hints glyph advances to whole pixels by default,
+// Windows and macOS do not: the same text came out a few pixels wider on the CI runner and flipped pixel-edge rules
+// (orders-table "SND2026101300417", 2.9 px; the Fatura filtresi option label). `none` lays text out with the font's own
+// fractional advances on every platform. The font itself is the panel's Inter, loaded from the built dist (see settle.mjs).
+export { measureArgs }
+
+export async function launchChromium(extra = {}) {
+  return chromium.launch({ executablePath: await chromiumExecutable(), ...extra, args: [...measureArgs, ...(extra.args ?? [])] })
 }

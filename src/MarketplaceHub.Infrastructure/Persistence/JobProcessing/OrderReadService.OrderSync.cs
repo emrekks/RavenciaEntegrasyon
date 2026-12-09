@@ -209,7 +209,7 @@ internal sealed partial class OrderReadService
         {
             storefrontActivity[code] = seen;
             storefrontCursor.OpaqueCursor = JsonSerializer.Serialize(storefrontActivity);
-            storefrontCursor.Version++;
+            storefrontCursor.BumpVersion();
         }
         var state = ReadOrderSyncState(cursor, now, overlap, allowBaseline, forceBaseline: allowBaseline && (full || !hasSnapshots),
             activeStorefronts: TrendyolStorefrontPolicy.Hot(readStorefronts, storefrontActivity, now),
@@ -255,7 +255,7 @@ internal sealed partial class OrderReadService
                 {
                     state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null };
                     cursor.OpaqueCursor = SerializeOrderSyncState(state);
-                    cursor.Version++;
+                    cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     continue;
                 }
@@ -263,7 +263,7 @@ internal sealed partial class OrderReadService
                 {
                     state = state with { WindowIndex = state.WindowIndex + 1, StoreFrontIndex = 0, NextCursor = null };
                     cursor.OpaqueCursor = SerializeOrderSyncState(state);
-                    cursor.Version++;
+                    cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     // Recovery is a low-priority backfill. Persist the next
                     // window and release the orders lane between windows so
@@ -273,7 +273,7 @@ internal sealed partial class OrderReadService
                 }
                 cursor.OpaqueCursor = null;
                 cursor.LastModifiedWatermark = state.AnchorEnd;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 completed = true;
                 break;
@@ -306,7 +306,7 @@ internal sealed partial class OrderReadService
                 if (cursorResourceType == "ORDERS_RECOVERY")
                 {
                     cursor.OpaqueCursor = SerializeOrderSyncState(state);
-                    cursor.Version++;
+                    cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     throw new JobProcessingException(JobExecutionResult.Continue("Sipariş geçmişinin sonraki penceresi birkaç saniye içinde okunacak."));
                 }
@@ -315,13 +315,13 @@ internal sealed partial class OrderReadService
             {
                 cursor.OpaqueCursor = null;
                 cursor.LastModifiedWatermark = state.AnchorEnd;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 completed = true;
                 break;
             }
             cursor.OpaqueCursor = SerializeOrderSyncState(state);
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         } while (!cancellationToken.IsCancellationRequested);
 
@@ -475,7 +475,7 @@ internal sealed partial class OrderReadService
         }
         cursor.OpaqueCursor = serialized;
         cursor.LastSuccessAt = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -495,7 +495,7 @@ internal sealed partial class OrderReadService
         if (serialized != cursor.OpaqueCursor)
         {
             cursor.OpaqueCursor = serialized;
-            cursor.Version++;
+            cursor.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -511,7 +511,7 @@ internal sealed partial class OrderReadService
         var gaps = ScheduledJobProducer.WebhookGaps(health.OpaqueCursor).Where(gap => now - gap <= WebhookPollingPolicy.GapWindow).Append(now).ToArray();
         health.OpaqueCursor = ScheduledJobProducer.WebhookGapsCursor(gaps);
         health.LastErrorAt = now;
-        health.Version++;
+        health.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 

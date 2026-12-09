@@ -74,7 +74,7 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = now;
-            setting.Version++;
+            setting.BumpVersion();
         }
         db.AuditLogs.Add(new AuditLog
         {

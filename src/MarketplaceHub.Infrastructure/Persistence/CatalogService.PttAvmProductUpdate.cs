@@ -36,13 +36,13 @@ public sealed partial class CatalogService
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
-        profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.Version++;
+        profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
         // The job reports on every listing of the card, so every listing's state carries this update's hash (an older
         // job of the card then stops as superseded).
         var listingVariantIds = await db.ChannelListingVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.VariantId).ToListAsync(cancellationToken);
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
         if (states.Count != listingVariantIds.Count) return ServiceResult<Guid>.Fail("PRODUCT_UPDATE_STATE_INCOMPLETE", "Kartın PttAVM yayın kayıtları eksik; önce yayın durumunu yenileyin.", 409);
-        foreach (var state in states) { state.DesiredStatus = "LIVE"; state.PayloadHash = draft.Publication.PayloadHash; state.Version++; }
+        foreach (var state in states) { state.DesiredStatus = "LIVE"; state.PayloadHash = draft.Publication.PayloadHash; state.BumpVersion(); }
 
         var jobId = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();

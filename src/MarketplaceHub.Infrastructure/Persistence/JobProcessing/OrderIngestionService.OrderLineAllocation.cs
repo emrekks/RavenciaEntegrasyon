@@ -132,7 +132,7 @@ internal sealed partial class OrderIngestionService
             if (match.VariantId is { } variantId)
             {
                 row.Line.VariantId = variantId;
-                row.Line.Version++;
+                row.Line.BumpVersion();
                 matched.Add((row.Line, row.LastRemoteModifiedAt));
             }
             else unmatched.Add((row.Line, row.OrderNumber, match.Kind));
@@ -429,7 +429,7 @@ internal sealed partial class OrderIngestionService
             if (reservation is { Status: ReservationStatus.Active } held)
             {
                 var heldQuantity = held.Quantity;
-                held.Status = ReservationStatus.Released; held.ReleasedAt = now; held.ExpiresAt = null; held.Version++;
+                held.Status = ReservationStatus.Released; held.ReleasedAt = now; held.ExpiresAt = null; held.BumpVersion();
                 var releaseEventId = $"{eventId}:reservation-to-shortfall:{held.Id:N}";
                 outbox.Add(StockMovementWriter.ReleaseReserved(item, heldQuantity, releaseEventId));
                 StockMovementWriter.Record(db, tenantId, item.Id, heldQuantity, OrderLineSource("ORDER_RESERVATION_RELEASED", sourceId, releaseEventId, $"order-reservation:{releaseEventId}", line.OrderId, modifiedAtByLine[line.Id], now));
@@ -565,7 +565,7 @@ internal sealed partial class OrderIngestionService
             foreach (var reservation in carriedReservations.Where(x => x.InventoryItemId == itemId && x.SourceId == key))
             {
                 reservation.SourceId = sourceId;
-                reservation.Version++;
+                reservation.BumpVersion();
                 reservationsByKey[(itemId, sourceId)] = reservation;
             }
         }

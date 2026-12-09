@@ -247,7 +247,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
         string before;
         await using (var db = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, connection.Id, CancellationToken.None, productId: siyah.Id);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, connection.Id, new() { ProductId = siyah.Id }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             Assert.Equal(Colours.Length * Sizes.Length, build.Value!.Lines.Count);
             before = build.Value.PayloadJson;
@@ -266,7 +266,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
         }
         await using (var db = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, connection.Id, CancellationToken.None, productId: siyah.Id);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, connection.Id, new() { ProductId = siyah.Id }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             Assert.Equal(before, build.Value!.PayloadJson);
         }

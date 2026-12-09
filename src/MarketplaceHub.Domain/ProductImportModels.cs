@@ -1,6 +1,6 @@
 namespace MarketplaceHub.Domain;
 
-public sealed class ProductImportSession
+public sealed class ProductImportSession : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -34,7 +34,7 @@ public sealed class ProductImportStagingRecord
     public string? ErrorSummary { get; set; }
 }
 
-public sealed class CatalogStructureRun
+public sealed class CatalogStructureRun : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

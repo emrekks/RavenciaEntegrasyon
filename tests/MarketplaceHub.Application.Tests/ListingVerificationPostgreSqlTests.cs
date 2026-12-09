@@ -303,11 +303,11 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
 
         await using var check = fixture.CreateContext();
-        var draft = await new PriceInventoryComposer(check).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None, seed.Missed.Id);
+        var draft = await new PriceInventoryComposer(check).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { VariantId = seed.Missed.Id }, CancellationToken.None);
 
         Assert.False(draft.Succeeded);
         Assert.Equal("NO_EXTERNAL_CHANGES", draft.Error!.Code);
-        var bulk = await new PriceInventoryComposer(check).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None);
+        var bulk = await new PriceInventoryComposer(check).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new(), CancellationToken.None);
         Assert.True(bulk.Succeeded);
         Assert.DoesNotContain(bulk.Value!.Lines, x => x.VariantId == seed.Missed.Id);
         Assert.Contains(bulk.Value.Lines, x => x.VariantId == seed.Seen.Id);

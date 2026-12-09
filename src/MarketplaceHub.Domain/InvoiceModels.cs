@@ -53,7 +53,7 @@ public static class InvoiceStateMachine
         current == next || Allowed.TryGetValue(current, out var allowed) && allowed.Contains(next);
 }
 
-public sealed class LegalEntityProfile
+public sealed class LegalEntityProfile : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -68,7 +68,7 @@ public sealed class LegalEntityProfile
     public long Version { get; set; } = 1;
 }
 
-public sealed class InvoicePolicy
+public sealed class InvoicePolicy : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -84,7 +84,7 @@ public sealed class InvoicePolicy
     public long Version { get; set; } = 1;
 }
 
-public sealed class Invoice
+public sealed class Invoice : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -179,7 +179,7 @@ public sealed class InvoiceDocument
 /// dependency on a fiscal provider connection or a fiscal Invoice row.
 /// Uploading it is local-only; delivery is a separate, explicit action.
 /// </summary>
-public sealed class ManualOrderInvoiceDocument
+public sealed class ManualOrderInvoiceDocument : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -199,7 +199,7 @@ public sealed class ManualOrderInvoiceDocument
     public long Version { get; set; } = 1;
 }
 
-public sealed class ManualOrderInvoiceDeliveryState
+public sealed class ManualOrderInvoiceDeliveryState : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -253,7 +253,7 @@ public sealed class MarketplaceDelivery
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
-public sealed class MarketplaceDeliveryState
+public sealed class MarketplaceDeliveryState : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

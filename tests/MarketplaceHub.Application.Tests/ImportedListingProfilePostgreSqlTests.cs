@@ -196,14 +196,14 @@ public sealed class ImportedListingProfilePostgreSqlTests(PostgreSqlTenantIsolat
         string before;
         await using (var db = fixture.CreateContext())
         {
-            var built = await new PriceInventoryComposer(db).BuildAsync(seeded.Tenant.Id, seeded.Connection.Id, CancellationToken.None, productId: seeded.Product.Id);
+            var built = await new PriceInventoryComposer(db).BuildAsync(seeded.Tenant.Id, seeded.Connection.Id, new() { ProductId = seeded.Product.Id }, CancellationToken.None);
             Assert.True(built.Succeeded, built.Error?.Message);
             before = built.Value!.PayloadJson;
             await ImportedListingProfiles.EnsureAsync(db, seeded.Tenant.Id, seeded.Connection.Id, [seeded.Product.Id], CancellationToken.None);
         }
         await using (var db = fixture.CreateContext())
         {
-            var built = await new PriceInventoryComposer(db).BuildAsync(seeded.Tenant.Id, seeded.Connection.Id, CancellationToken.None, productId: seeded.Product.Id);
+            var built = await new PriceInventoryComposer(db).BuildAsync(seeded.Tenant.Id, seeded.Connection.Id, new() { ProductId = seeded.Product.Id }, CancellationToken.None);
             Assert.True(built.Succeeded, built.Error?.Message);
             Assert.Equal(before, built.Value!.PayloadJson);
             Assert.Single(built.Value.Lines);

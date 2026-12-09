@@ -78,7 +78,7 @@ internal sealed partial class ReturnReadService
             if (TrendyolDecisionTime(entries, claim.Status) is not { } decidedAt) continue;
             claim.DecidedAt = decidedAt;
             claim.UpdatedAt = timeProvider.GetUtcNow();
-            claim.Version++;
+            claim.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
     }
@@ -94,7 +94,7 @@ internal sealed partial class ReturnReadService
         if (open.Count == 0)
         {
             cursor.LastSuccessAt = now;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
@@ -143,7 +143,7 @@ internal sealed partial class ReturnReadService
         cursor.LastError = null;
         cursor.LastErrorAt = null;
         cursor.ConsecutiveFailureCount = 0;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -263,7 +263,7 @@ internal sealed partial class ReturnReadService
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
@@ -332,7 +332,7 @@ internal sealed partial class ReturnReadService
         {
             cursor.OpaqueCursor = claimId.ToString("D");
             cursor.LastAttemptAt = timeProvider.GetUtcNow();
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             AdapterResult<RemoteReturnClaim> result;
             if (prefetched.TryGetValue(externalClaimId, out var batched)) result = AdapterResult<RemoteReturnClaim>.Success(batched);
@@ -388,7 +388,7 @@ internal sealed partial class ReturnReadService
         if (batch.Count == 0) return;
         cursor.OpaqueCursor = batch[^1].Id.ToString("D");
         cursor.LastAttemptAt = timeProvider.GetUtcNow();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         var ids = batch.Select(x => x.ExternalClaimId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
         if (ids.Length == 0) return;
@@ -446,7 +446,7 @@ internal sealed partial class ReturnReadService
         if (ids.Count == 0) return;
         cursor.OpaqueCursor = batch[^1].Id.ToString("D");
         cursor.LastAttemptAt = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         TrackRequest();
         var many = await batchReader.GetManyAsync(Context(tenantId, connectionId, correlationId, $"exchange-resend-reread:{ids[0]}:{ids.Count}"), ids, cancellationToken);

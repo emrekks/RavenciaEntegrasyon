@@ -36,7 +36,7 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
         var seed = await SeedFamilyAsync(platformCode);
         await using var db = fixture.CreateContext();
 
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None, productId: seed.Opened);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { ProductId = seed.Opened }, CancellationToken.None);
 
         Assert.True(build.Succeeded, build.Error?.Message);
         var sent = build.Value!.Lines.Select(line => line.VariantId).ToHashSet();
@@ -61,7 +61,8 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
         Assert.Equal(seed.FamilyVariants.Count, payload.Lines.Count);
         Assert.All(payload.Lines, line => Assert.Equal(725m, line.SalePrice));
         // The worker builds the request again at SUBMIT from the payload's product: the family must come back whole.
-        var again = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, seed.Connection.Id, CancellationToken.None, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock);
+        var again = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, seed.Connection.Id,
+            new() { VariantId = payload.VariantId, ProductId = payload.ProductId, Automatic = payload.Automatic, HoldPrice = payload.HoldPrice, HoldStock = payload.HoldStock }, CancellationToken.None);
         Assert.Equal(seed.FamilyVariants.Count, again.Value!.Lines.Count);
     }
 

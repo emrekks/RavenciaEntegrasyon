@@ -3,8 +3,7 @@
 // Files: <folder>/<prefix>-<screen>-<width>-<theme>.png. Needs a build in dist/ (npm run build:assets or vite build).
 import { mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -21,7 +20,7 @@ const widths = (args.widths ?? '1280').split(',').map(Number)
 const themes = (args.themes ?? 'dark').split(',')
 const prefix = args.prefix ?? 'ekran'
 await mkdir(out, { recursive: true })
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => widths.flatMap(width => themes.map(theme => [route, width, theme])))
 async function worker() {

@@ -69,7 +69,7 @@ public sealed class TenantSecurityPolicy(AppDbContext db)
         {
             setting.ValueJson = Serialize(requireMfa);
             setting.UpdatedAt = now;
-            setting.Version++;
+            setting.BumpVersion();
         }
         var detail = $"require-mfa-for-elevated-roles={(requireMfa ? "on" : "off")}; ip={sourceAddress}";
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = Changed, TargetType = "TenantSetting", TargetId = SettingKey, Reason = detail, CorrelationId = correlationId, CreatedAt = now });

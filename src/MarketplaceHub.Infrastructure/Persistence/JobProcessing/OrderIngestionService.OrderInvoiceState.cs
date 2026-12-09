@@ -125,7 +125,7 @@ internal sealed partial class OrderIngestionService
 
         package.MarketplaceInvoiceObservedAt = observedAt;
         package.UpdatedAt = timeProvider.GetUtcNow();
-        package.Version++;
+        package.BumpVersion();
         run.UpdatedCount++;
 
         // New invoices belong to the order rather than one shipment package.
@@ -163,7 +163,7 @@ internal sealed partial class OrderIngestionService
                 // (no document, not delivered). Nothing is queued; the delivery waits for the operator.
                 invoice.LastErrorCode = InvoiceDeliveryRecoveryPolicy.DocumentMissingNotDeliveredErrorCode;
                 invoice.UpdatedAt = observedAt;
-                invoice.Version++;
+                invoice.BumpVersion();
             }
             return;
         }
@@ -248,7 +248,7 @@ internal sealed partial class OrderIngestionService
                 invoice.Status = InvoiceStatus.MarketplaceFailed;
                 invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED";
                 invoice.UpdatedAt = observedAt;
-                invoice.Version++;
+                invoice.BumpVersion();
             }
         }
     }
@@ -344,7 +344,7 @@ internal sealed partial class OrderIngestionService
         state.ErrorCode = status == "REVOKED" ? InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceNotPresentErrorCode : InvoiceDeliveryRecoveryPolicy.MarketplaceInvoiceIdentityMismatchErrorCode;
         state.UpdatedAt = observedAt;
         state.CompletedAt = observedAt;
-        state.Version++;
+        state.BumpVersion();
     }
 
     private async Task RecordExactMarketplaceInvoiceProofAsync(Invoice invoice, ShipmentPackage package, DateTimeOffset observedAt, CancellationToken cancellationToken)
@@ -393,7 +393,7 @@ internal sealed partial class OrderIngestionService
         state.ErrorCode = null;
         state.UpdatedAt = observedAt;
         state.CompletedAt = observedAt;
-        state.Version++;
+        state.BumpVersion();
     }
 
     private async Task UpdateOrderInvoiceDeliveryStatusAsync(
@@ -442,7 +442,7 @@ internal sealed partial class OrderIngestionService
         invoice.Status = status;
         invoice.LastErrorCode = lastErrorCode;
         invoice.UpdatedAt = at;
-        invoice.Version++;
+        invoice.BumpVersion();
         return true;
     }
 
@@ -472,6 +472,6 @@ internal sealed partial class OrderIngestionService
         state.ErrorCode = null;
         state.UpdatedAt = observedAt;
         state.CompletedAt = observedAt;
-        state.Version++;
+        state.BumpVersion();
     }
 }

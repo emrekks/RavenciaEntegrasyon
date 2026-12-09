@@ -66,7 +66,7 @@ internal static class StockMovementWriter
         item.Reserved = Math.Max(0m, item.Reserved - quantity);
         item.Available = InventoryProjection.Available(item.OnHand, item.Reserved);
         item.ProjectionVersion++;
-        item.Version++;
+        item.BumpVersion();
         return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId);
     }
 
@@ -109,7 +109,7 @@ internal static class StockMovementWriter
         item.OnHand = onHand;
         item.Available = InventoryProjection.Available(item.OnHand, item.Reserved);
         item.ProjectionVersion++;
-        item.Version++;
+        item.BumpVersion();
         db.StockLedgerEntries.Add(Row(item.TenantId, item.Id, ledgerDelta, source));
         return new StockProjectionChange(item.VariantId, item.ProjectionVersion, dispatchSourceEventId ?? source.SourceEventId);
     }

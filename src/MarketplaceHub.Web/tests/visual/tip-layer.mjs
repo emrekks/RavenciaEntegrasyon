@@ -4,8 +4,7 @@
 // section is frozen at time 0 (Web Animations API) and every card is hovered, focused and "?"-opened in turn.
 //   node tests/visual/tip-layer.mjs [--dist dist] [--widths 1262,1024,820] [--shot out.png]
 import { resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -16,7 +15,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, inde
 }, []))
 const root = resolve(import.meta.dirname, '../..')
 const widths = (args.widths ?? '1262,1024,820').split(',').map(Number)
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
 let checked = 0

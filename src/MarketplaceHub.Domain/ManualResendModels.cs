@@ -5,7 +5,7 @@ namespace MarketplaceHub.Domain;
 // marketplace names nowhere). It lists the order under Siparişler › Yeniden Gönderimler marked "Elle Eklendi" until the
 // owner marks it handed to the carrier ("Kargoya Verildi Olarak İşaretle"; ShippedAt). Panel only: nothing is sent to a
 // marketplace and neither stock nor invoices change. One record per order (sales.manual_resends); it goes with its order.
-public sealed class ManualResend
+public sealed class ManualResend : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

@@ -166,7 +166,7 @@ internal sealed class ActionJobService(
         package.Status = ShipmentPackageStatus.Cancelled;
         package.RawStatus = ShipmentPackageSupersession.LocallyUnpackedRawStatus;
         package.UpdatedAt = now;
-        package.Version++;
+        package.BumpVersion();
         db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = package.OrderId, PackageId = package.Id, CanonicalStatus = "CANCELLED", RawStatus = ShipmentPackageSupersession.LocallyUnpackedRawStatus, SourceEventId = $"panel-unpack:{package.Id:N}:{now.ToUnixTimeMilliseconds()}", OccurredAt = now, RecordedAt = now });
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -191,7 +191,7 @@ internal sealed class ActionJobService(
         capability.ConstraintsJson = JsonSerializer.Serialize(new { allowedActions = N11ShipmentActions });
         capability.EvidenceNote = $"SHIPMENT_WRITE, N11 canlı mağazasının kabul ettiği ilk paket aksiyonuyla ({action.ToUpperInvariant()}) doğrulandı.";
         capability.VerifiedAt = timeProvider.GetUtcNow();
-        capability.Version++;
+        capability.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 

@@ -174,7 +174,7 @@ internal static class FullStockReconcileRuns
         {
             var chunk = candidates.Skip(start).Take(PlanChunk).ToArray();
             var composer = new PriceInventoryComposer(db);
-            var build = await composer.BuildAsync(tenantId, connection.Id, cancellationToken, automatic: true, resendVariantIds: chunk, resendRideAlong: true, resendPrice: true, resendFulfilledPrice: fulfilledPrice);
+            var build = await composer.BuildAsync(tenantId, connection.Id, new() { Automatic = true, ResendVariantIds = chunk, ResendRideAlong = true, ResendPrice = true, ResendFulfilledPrice = fulfilledPrice }, cancellationToken);
             if (build.Succeeded)
                 foreach (var line in build.Value!.Lines.Where(line => candidateSet.Contains(line.VariantId))) lines.TryAdd(line.VariantId, line);
             foreach (var refused in composer.InvalidOffers)
@@ -356,7 +356,7 @@ internal static class FullStockReconcileRuns
         run.Cursor = start;
         run.ProcessedCount = Math.Max(0, run.ProcessedCount - withdrawn);
         run.SentCount = Math.Max(0, run.SentCount - run.CurrentJobLines);
-        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.BumpVersion();
         var retired = PriceInventoryOutboxPolicy.RetiredDedupKey(dedupKey, jobId);
         await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobDedupKey, retired), cancellationToken);
     }
@@ -479,7 +479,7 @@ internal static class FullStockReconcileRuns
     internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
         run.PauseReason = reason.Length > 500 ? reason[..500] : reason;
         await StopWaitingWorkAsync(db, run, now, cancellationToken);
         // A SHADOW or DIFF run's read or proof still under way stops too.
@@ -521,7 +521,7 @@ internal static class FullStockReconcileRuns
         run.Cursor = start;
         run.ProcessedCount = Math.Max(0, run.ProcessedCount - withdrawn);
         run.SentCount = Math.Max(0, run.SentCount - run.CurrentJobLines);
-        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.BumpVersion();
     }
 
     private static bool AtSubmit(string payloadJson)
@@ -535,7 +535,7 @@ internal static class FullStockReconcileRuns
     internal static async Task<JobExecutionResult> PauseAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = reason.Length > 500 ? reason[..500] : reason; run.PausedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = reason.Length > 500 ? reason[..500] : reason; run.PausedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.PausedKey(run.Id, run.Cursor), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PausedTitle,
             message ?? $"{connection?.DisplayName ?? "Bağlantı"}: {run.PauseReason}", now, cancellationToken);
@@ -556,7 +556,7 @@ internal static class FullStockReconcileRuns
             return await IncompleteAsync(db, run, connection, now, cancellationToken);
         }
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         // A scheduled run that finished cleanly rings nothing every night: it shows in the flow row and the send log.
         if (run.Trigger != FullStockReconcilePolicy.ScheduledTrigger || run.RejectedCount > 0 || run.UnknownCount > 0)
@@ -569,7 +569,7 @@ internal static class FullStockReconcileRuns
     private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
             FullStockReconcilePolicy.IncompleteMessage(run.MissingCount), now, cancellationToken);
@@ -683,7 +683,7 @@ internal static class FullStockReconcileRuns
         await LockTenantAsync(db, due.TenantId, cancellationToken);
         var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
         if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now, schedule.Minute) is null) { await transaction.RollbackAsync(cancellationToken); return false; }
-        schedule.LastStartedAt = slot; schedule.Version++;
+        schedule.LastStartedAt = slot; schedule.BumpVersion();
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
         // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.

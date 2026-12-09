@@ -88,7 +88,7 @@ public static partial class InvoicingEndpoints
                     state.ErrorCode = null;
                 }
                 state.UpdatedAt = now;
-                state.Version++;
+                state.BumpVersion();
             }
             var payload = JsonSerializer.Serialize(new { manualOrderInvoiceDocumentId = document.Id, packageId = package.Id, inspectionOnly });
             var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenant.TenantId, package.ConnectionId, InvoicingJobTypes.ManualOrderInvoiceDelivery, payload, existing is null ? dedup : $"{dedup}:r{state.Version}", http.TraceIdentifier, now) { EffectIdempotencyKey = packageKey, Priority = JobPriorityPolicy.ForUser(InvoicingJobTypes.ManualOrderInvoiceDelivery), MaxAttempts = 4, CreatedAt = now });

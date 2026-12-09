@@ -30,7 +30,7 @@ public sealed class ShipmentDocumentAttempt
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
-public sealed class CargoProviderMapping
+public sealed class CargoProviderMapping : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

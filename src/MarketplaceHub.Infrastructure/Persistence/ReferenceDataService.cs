@@ -451,7 +451,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         {
             if (expectedVersion is null) return ServiceResult<CatalogMappingView>.Fail("PRECONDITION_REQUIRED", "Kaydın sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428);
             if (mapping.Version != expectedVersion) return ServiceResult<CatalogMappingView>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
-            mapping.Version++;
+            mapping.BumpVersion();
             if (mappingType == "attribute-values") mapping.LocalId = localId;
         }
         mapping.SnapshotId = command.SnapshotId; mapping.ExternalId = externalId; mapping.Status = command.Status.Trim(); mapping.VerifiedAt = timeProvider.GetUtcNow();
@@ -528,7 +528,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                     requirement.IsRequired = external.IsRequired == true;
                     requirement.AllowsCustomValue = external.AllowsCustomValue == true;
                     requirement.DisplayOrder = external.SortOrder ?? requirement.DisplayOrder;
-                    requirement.Version++;
+                    requirement.BumpVersion();
                 }
             }
         }
@@ -750,7 +750,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             row = new ConnectionAttributeDefault { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalAttributeId = attributeId, AttributeName = attributeName, Version = 1 };
             db.ConnectionAttributeDefaults.Add(row);
         }
-        else row.Version++;
+        else row.BumpVersion();
         row.AttributeName = attributeName;
         row.ExternalValueId = valueId;
         row.ValueName = valueId is null ? null : command.ValueName?.Trim();

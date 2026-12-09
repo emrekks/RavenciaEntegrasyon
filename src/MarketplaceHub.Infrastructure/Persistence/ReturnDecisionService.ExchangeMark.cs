@@ -34,7 +34,7 @@ internal sealed partial class ReturnDecisionService
         }
         var now = timeProvider.GetUtcNow();
         claim.UpdatedAt = now;
-        claim.Version++;
+        claim.BumpVersion();
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,

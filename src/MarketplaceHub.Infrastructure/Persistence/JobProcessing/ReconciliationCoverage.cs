@@ -11,6 +11,6 @@ internal static class ReconciliationCoverage
         var covered = coveredThrough.ToUniversalTime();
         if (tierCursor.CoveredThrough is { } previous && previous >= covered) return;
         tierCursor.CoveredThrough = covered;
-        tierCursor.Version++;
+        tierCursor.BumpVersion();
     }
 }

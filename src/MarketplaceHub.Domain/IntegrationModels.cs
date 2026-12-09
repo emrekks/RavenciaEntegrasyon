@@ -2,7 +2,7 @@ namespace MarketplaceHub.Domain;
 
 public enum CapabilitySupportLevel { Supported, NotSupported, Unknown, TemporarilyUnavailable }
 
-public sealed class PlatformCredential
+public sealed class PlatformCredential : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -15,7 +15,7 @@ public sealed class PlatformCredential
     public long Version { get; set; } = 1;
 }
 
-public sealed class PlatformCapability
+public sealed class PlatformCapability : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -35,7 +35,7 @@ public sealed class PlatformCapability
     public long Version { get; set; } = 1;
 }
 
-public sealed class WebhookSubscription
+public sealed class WebhookSubscription : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -72,7 +72,7 @@ public static class WebhookCloseReasons
     public const string Retired = "RETIRED";
 }
 
-public sealed class SyncCursor
+public sealed class SyncCursor : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -131,7 +131,7 @@ public static class ReconciliationCatchKinds
     public const string Return = "RETURN";
 }
 
-public sealed class ConnectionSyncPolicy
+public sealed class ConnectionSyncPolicy : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -158,7 +158,7 @@ public sealed class ConnectionSyncPolicy
 // "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): one run of a connection. PlannedJson is the ordered list of the units
 // it walks (each unit a list of variant ids: one variant, or a PTT AVM product with all its variants), zero-stock first;
 // Cursor is the next unit. The counts are the run's own (the send log keeps the lines). Operational data: a reset removes it.
-public sealed class FullStockReconcileRun
+public sealed class FullStockReconcileRun : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -287,7 +287,7 @@ public sealed class FullStockReconcileLine
 // The connection's "Stok ve Fiyat Kontrolü" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
 // DayOfWeek (0 Sunday) for WEEKLY, or every 1, 2 or 4 hours (HOURLY, EVERY_2_HOURS, EVERY_4_HOURS) at Minute, the slot at
 // Hour being the day's deep run. Configuration: a reset keeps it.
-public sealed class FullStockReconcileSchedule
+public sealed class FullStockReconcileSchedule : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

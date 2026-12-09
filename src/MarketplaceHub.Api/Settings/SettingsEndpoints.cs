@@ -131,7 +131,7 @@ public static class SettingsEndpoints
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.Version++;
+            setting.BumpVersion();
         }
 
         if (await SaveAsync(http, db) is { } conflict) return conflict;
@@ -164,7 +164,7 @@ public static class SettingsEndpoints
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.Version++;
+            setting.BumpVersion();
         }
 
         if (await SaveAsync(http, db) is { } conflict) return conflict;
@@ -200,7 +200,7 @@ public static class SettingsEndpoints
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.Version++;
+            setting.BumpVersion();
         }
 
         if (await SaveAsync(http, db) is { } conflict) return conflict;
@@ -233,7 +233,7 @@ public static class SettingsEndpoints
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.Version++;
+            setting.BumpVersion();
         }
 
         if (await SaveAsync(http, db) is { } conflict) return conflict;
@@ -272,7 +272,7 @@ public static class SettingsEndpoints
         {
             setting.ValueJson = valueJson;
             setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.Version++;
+            setting.BumpVersion();
         }
 
         if (await SaveAsync(http, db) is { } conflict) return conflict;
