@@ -28,7 +28,8 @@ public sealed class OrderReadHealthCheck(IServiceScopeFactory scopeFactory, Time
     {
         var data = new Dictionary<string, object> { ["stalledOrderReads"] = stalledOrderReads.Count };
         return stalledOrderReads.Count > 0
-            ? HealthCheckResult.Degraded($"No new-order read completed within its limit on {stalledOrderReads.Count} active connection(s): {string.Join(", ", stalledOrderReads.Order(StringComparer.Ordinal))}; the scheduler or the order reads have stopped.", data: data)
+            ? HealthCheckResult.Degraded($"No new-order read completed within its limit on {stalledOrderReads.Count} active connection(s): {string.Join(", ", stalledOrderReads.Order(StringComparer.Ordinal))}; the scheduler or the order reads have stopped.",
+                data: data)
             : HealthCheckResult.Healthy("New-order reads are completing.", data);
     }
 }

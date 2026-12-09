@@ -230,7 +230,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
         }
     }
 
-    private static bool IsFullStockReconcile(string[] segments) => segments.Skip(3).Any(segment => segment.Equals("full-stock-reconcile", StringComparison.OrdinalIgnoreCase) || segment.StartsWith("full-stock-reconcile", StringComparison.OrdinalIgnoreCase));
+    private static bool IsFullStockReconcile(string[] segments) =>
+        segments.Skip(3)
+            .Any(segment => segment.Equals("full-stock-reconcile", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("full-stock-reconcile", StringComparison.OrdinalIgnoreCase));
 
     // Owner or administrator: for the checks an endpoint makes on what a request changes, not only on its path (G5).
     internal static bool IsElevated(string? role) => Normalize(role) is { Length: > 0 } normalized && ElevatedRoles.Contains(normalized);

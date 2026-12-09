@@ -29,7 +29,8 @@ public sealed record JobBarcodeModelView(string Barcode, string? ModelCode, stri
 // the fields an item sent as null. Trendyol deletes such a field on the product, so the drawer lists them ("silinir")
 // instead of hiding them. SharedCards and SharedItems: the part went in one request together with other cards of the same
 // send (a grouped Trendyol update): how many cards and items that request carried in all.
-public sealed record JobWritePartView(string Key, int ItemCount, IReadOnlyList<string> Fields, IReadOnlyList<string> Barcodes, int ContentCount, IReadOnlyList<JobWriteAttributeView> Attributes, IReadOnlyList<string>? ClearedFields = null, int? SharedCards = null, int? SharedItems = null);
+public sealed record JobWritePartView(string Key, int ItemCount, IReadOnlyList<string> Fields, IReadOnlyList<string> Barcodes, int ContentCount,
+    IReadOnlyList<JobWriteAttributeView> Attributes, IReadOnlyList<string>? ClearedFields = null, int? SharedCards = null, int? SharedItems = null);
 
 // Name: the marketplace's attribute name from the connection's reference data; null when it is not known.
 public sealed record JobWriteAttributeView(string Id, string? Name);

@@ -30,7 +30,10 @@ public static partial class CatalogEndpoints
         var form = await http.Request.ReadFormAsync(http.RequestAborted); var file = form.Files.GetFile("file");
         if (file is null || !Guid.TryParse(form["productId"], out var productId)) return Problem(http, new("VALIDATION_FAILED", "file ve productId zorunludur.", 422));
         var variantId = Guid.TryParse(form["variantId"], out var parsedVariant) ? parsedVariant : (Guid?)null;
-        if (!await db.Products.AnyAsync(x => x.TenantId == tenant.TenantId && x.Id == productId, http.RequestAborted) || variantId is Guid variant && !await db.ProductVariants.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == productId && x.Id == variant, http.RequestAborted)) return Problem(http, new("RESOURCE_NOT_FOUND", "Ürün veya varyant bulunamadı.", 404));
+        if (!await db.Products.AnyAsync(x => x.TenantId == tenant.TenantId && x.Id == productId, http.RequestAborted) || variantId is Guid variant
+            && !await db.ProductVariants.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == productId && x.Id == variant,
+                http.RequestAborted)) return Problem(http,
+            new("RESOURCE_NOT_FOUND", "Ürün veya varyant bulunamadı.", 404));
         if (file.Length is <= 0 or > MaxUploadBytes || file.ContentType is not ("image/jpeg" or "image/png")) return Problem(http, new("VALIDATION_FAILED", "Yalnız en fazla 6 MiB JPEG veya PNG kabul edilir.", 422));
         await using var input = file.OpenReadStream(); await using var buffer = new MemoryStream(); await input.CopyToAsync(buffer, http.RequestAborted); var bytes = buffer.ToArray();
         var validMagic = file.ContentType == "image/jpeg" ? bytes.Length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff : bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
@@ -45,7 +48,19 @@ public static partial class CatalogEndpoints
             buffer.Position = 0; var id = Guid.CreateVersion7();
             // The file gets its final name only after its row is saved (disposing it uncommitted removes it).
             await using var staged = await storage.StageAsync(tenant.TenantId, $"{id:N}{(file.ContentType == "image/jpeg" ? ".jpg" : ".png")}", file.ContentType, buffer, MaxUploadBytes, http.RequestAborted);
-            asset = new FileAsset { Id = id, TenantId = tenant.TenantId, Classification = "PRODUCT_MEDIA", RelativePath = staged.RelativePath, OriginalNameSafe = Path.GetFileName(file.FileName), MimeType = file.ContentType, SizeBytes = bytes.Length, Sha256 = hash, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() };
+            asset = new FileAsset
+            {
+                Id = id,
+                TenantId = tenant.TenantId,
+                Classification = "PRODUCT_MEDIA",
+                RelativePath = staged.RelativePath,
+                OriginalNameSafe = Path.GetFileName(file.FileName),
+                MimeType = file.ContentType,
+                SizeBytes = bytes.Length,
+                Sha256 = hash,
+                Status = "ACTIVE",
+                CreatedAt = timeProvider.GetUtcNow()
+            };
             db.FileAssets.Add(asset);
             try
             {
@@ -65,7 +80,9 @@ public static partial class CatalogEndpoints
         // The thumbnails the panel shows (168 and 480 px WebP). A failure is logged and does not refuse the upload:
         // the first request for a missing copy makes it.
         await renditions.TryEnsureAsync(tenant.TenantId, asset.Id, _ => Task.FromResult(bytes), http.RequestAborted);
-        var isCustomProductGallery = variantId is null && await db.ProductMedia.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == productId && x.VariantId == null && x.Status == "ACTIVE" && x.MediaRole.StartsWith("ORDERED_"), http.RequestAborted);
+        var isCustomProductGallery = variantId is null
+            && await db.ProductMedia.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == productId && x.VariantId == null
+                && x.Status == "ACTIVE" && x.MediaRole.StartsWith("ORDERED_"), http.RequestAborted);
         // A new picture never takes the place of a live one (another colour's included): it goes after the gallery then.
         var requestedSortOrder = sortOrder;
         sortOrder = ProductFamilyMediaOrdering.UploadSortOrder(sortOrder, (await db.ProductMedia.AsNoTracking()
@@ -74,7 +91,21 @@ public static partial class CatalogEndpoints
             .Select(x => (x.SortOrder, x.Status == "ACTIVE", x.FileAssetId)), asset.Id);
         var mediaRole = isCustomProductGallery ? sortOrder == 0 ? "ORDERED_PRIMARY" : "ORDERED_GALLERY" : MediaRole(sortOrder == requestedSortOrder ? form["mediaRole"].ToString() : "GALLERY");
         var media = await db.ProductMedia.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.ProductId == productId && x.VariantId == variantId && x.SortOrder == sortOrder, http.RequestAborted);
-        if (media is null) { media = new ProductMedia { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, ProductId = productId, VariantId = variantId, FileAssetId = asset.Id, MediaRole = mediaRole, SortOrder = sortOrder, AltText = string.IsNullOrWhiteSpace(form["altText"]) ? null : form["altText"].ToString().Trim(), Status = "ACTIVE" }; db.ProductMedia.Add(media); }
+        if (media is null)
+        {
+            media = new ProductMedia
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.TenantId,
+                ProductId = productId,
+                VariantId = variantId,
+                FileAssetId = asset.Id,
+                MediaRole = mediaRole,
+                SortOrder = sortOrder,
+                AltText = string.IsNullOrWhiteSpace(form["altText"]) ? null : form["altText"].ToString().Trim(),
+                Status = "ACTIVE"
+            }; db.ProductMedia.Add(media);
+        }
         else { media.FileAssetId = asset.Id; media.MediaRole = mediaRole; media.AltText = string.IsNullOrWhiteSpace(form["altText"]) ? null : form["altText"].ToString().Trim(); media.Status = "ACTIVE"; }
         await CatalogLocalEdits.MarkMediaEditedAsync(db, tenant.TenantId, [productId], timeProvider.GetUtcNow(), http.RequestAborted);
         await db.SaveChangesAsync(http.RequestAborted);
@@ -143,7 +174,19 @@ public static partial class CatalogEndpoints
             {
                 var uri = new Uri(url, UriKind.Absolute);
                 var fileName = Path.GetFileName(uri.AbsolutePath);
-                remoteAsset = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, Classification = "PRODUCT_MEDIA_URL", RelativePath = url, OriginalNameSafe = string.IsNullOrWhiteSpace(fileName) ? null : fileName[..Math.Min(fileName.Length, 256)], MimeType = "image/remote", SizeBytes = 0, Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))), Status = "ACTIVE", CreatedAt = now };
+                remoteAsset = new FileAsset
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.TenantId,
+                    Classification = "PRODUCT_MEDIA_URL",
+                    RelativePath = url,
+                    OriginalNameSafe = string.IsNullOrWhiteSpace(fileName) ? null : fileName[..Math.Min(fileName.Length, 256)],
+                    MimeType = "image/remote",
+                    SizeBytes = 0,
+                    Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))),
+                    Status = "ACTIVE",
+                    CreatedAt = now
+                };
                 db.FileAssets.Add(remoteAsset);
                 assetsByUrl[url] = remoteAsset;
             }
@@ -216,7 +259,17 @@ public static partial class CatalogEndpoints
             if (media is not null) availableMedia.Remove(media);
             else
             {
-                media = new ProductMedia { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, ProductId = command.ProductId, VariantId = command.VariantId, FileAssetId = asset.Id, MediaRole = "GALLERY", SortOrder = TemporarySortOrder(), Status = "ACTIVE" };
+                media = new ProductMedia
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.TenantId,
+                    ProductId = command.ProductId,
+                    VariantId = command.VariantId,
+                    FileAssetId = asset.Id,
+                    MediaRole = "GALLERY",
+                    SortOrder = TemporarySortOrder(),
+                    Status = "ACTIVE"
+                };
                 db.ProductMedia.Add(media);
             }
             media.FileAssetId = asset.Id;

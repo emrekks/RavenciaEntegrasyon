@@ -137,7 +137,19 @@ public static partial class InvoicingEndpoints
             var publicBaseUrl = configuration["Marketplace:PublicBaseUrl"] ?? string.Empty;
             try { documentUrl = ManualOrderInvoiceDocumentLink.Create(protection, publicBaseUrl, tenant.TenantId, documentId); }
             catch (ArgumentException) { return Problem(http, new("INVOICE_PUBLIC_DOCUMENT_URL_UNAVAILABLE", "Manuel PDF iletimi için herkese açık HTTPS belge sunucusu yapılandırılmalıdır.", 409)); }
-            db.FileAssets.Add(new FileAsset { Id = assetId!.Value, TenantId = tenant.TenantId, Classification = "INVOICE_DOCUMENT_MANUAL", RelativePath = stagedPdf.RelativePath, OriginalNameSafe = Path.GetFileName(file.FileName), MimeType = "application/pdf", SizeBytes = bytes!.LongLength, Sha256 = sha256!, Status = "ACTIVE", CreatedAt = now });
+            db.FileAssets.Add(new FileAsset
+            {
+                Id = assetId!.Value,
+                TenantId = tenant.TenantId,
+                Classification = "INVOICE_DOCUMENT_MANUAL",
+                RelativePath = stagedPdf.RelativePath,
+                OriginalNameSafe = Path.GetFileName(file.FileName),
+                MimeType = "application/pdf",
+                SizeBytes = bytes!.LongLength,
+                Sha256 = sha256!,
+                Status = "ACTIVE",
+                CreatedAt = now
+            });
         }
 
         var activeDocuments = await db.ManualOrderInvoiceDocuments
@@ -183,7 +195,17 @@ public static partial class InvoicingEndpoints
             Version = 1
         };
         db.ManualOrderInvoiceDocuments.Add(document);
-        db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "MANUAL_ORDER_INVOICE_DOCUMENT_ADDED", TargetType = "Order", TargetId = orderId.ToString("D"), Reason = file is null ? "URL" : $"PDF:{bytes!.LongLength}", CorrelationId = http.TraceIdentifier, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenant.TenantId,
+            ActorUserId = tenant.UserId,
+            Action = "MANUAL_ORDER_INVOICE_DOCUMENT_ADDED",
+            TargetType = "Order",
+            TargetId = orderId.ToString("D"),
+            Reason = file is null ? "URL" : $"PDF:{bytes!.LongLength}",
+            CorrelationId = http.TraceIdentifier,
+            CreatedAt = now
+        });
         var setAside = await BuyerRejectedInvoices.SetAsideAsync(db, tenant.TenantId, orderId, tenant.UserId, http.TraceIdentifier, now, http.RequestAborted);
         try { await db.SaveChangesAsync(http.RequestAborted); }
         catch (DbUpdateException) { return Problem(http, new("MANUAL_INVOICE_DOCUMENT_CONFLICT", "Siparişin manuel fatura belgesi eşzamanlı olarak değişti. Sayfayı yenileyip tekrar deneyin.", 409)); }

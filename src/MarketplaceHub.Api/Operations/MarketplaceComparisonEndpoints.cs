@@ -23,7 +23,9 @@ public static class MarketplaceComparisonEndpoints
             .Produces<IReadOnlyList<MarketplaceComparisonRunView>>();
         api.MapPost("", async (StartMarketplaceComparisonCommand command, HttpContext http, IMarketplaceComparisonService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null
-                ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/marketplace-comparisons", value))
+                ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(),
+                    http.TraceIdentifier, http.RequestAborted),
+                    value => Results.Accepted("/api/v1/marketplace-comparisons", value))
                 : MissingContext(http))
             .RequireIdempotencyKey().Produces<MarketplaceComparisonStarted>(StatusCodes.Status202Accepted);
         api.MapGet("/{runId:guid}", async (Guid runId, HttpContext http, IMarketplaceComparisonService service) =>

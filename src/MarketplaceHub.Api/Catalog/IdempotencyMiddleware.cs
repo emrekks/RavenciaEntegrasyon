@@ -143,7 +143,11 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                 // The first answer held a secret that is shown once and was not kept (SecretResponseRoutes).
                 if (secretResponse && existing.ResponseStatus is >= 200 and < 300)
                 {
-                    await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_RESPONSE_WITHHELD", "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez.", StatusCodes.Status409Conflict), earlier);
+                    await ApiProblems.WriteAsync(context,
+                        new ServiceError("IDEMPOTENCY_RESPONSE_WITHHELD",
+                            "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez.",
+                            StatusCodes.Status409Conflict),
+                        earlier);
                     return;
                 }
                 await IdempotentResponse.ReplayAsync(existing, context.Response, context.RequestAborted);
@@ -153,7 +157,17 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             return;
         }
 
-        var record = new ApiIdempotencyRecord { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, RouteTemplate = route, IdempotencyKey = storedKey, RequestHash = hash, State = "IN_PROGRESS", CreatedAt = now, ExpiresAt = now.Add(InProgressLease) };
+        var record = new ApiIdempotencyRecord
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.TenantId,
+            RouteTemplate = route,
+            IdempotencyKey = storedKey,
+            RequestHash = hash,
+            State = "IN_PROGRESS",
+            CreatedAt = now,
+            ExpiresAt = now.Add(InProgressLease)
+        };
         db.ApiIdempotencyRecords.Add(record);
         try { await db.SaveChangesAsync(context.RequestAborted); }
         catch (DbUpdateException exception) when (IsExpectedIdempotencyRace(exception))
