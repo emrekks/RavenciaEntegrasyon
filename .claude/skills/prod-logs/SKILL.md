@@ -1,6 +1,6 @@
 ---
 name: prod-logs
-description: Reads the live Hostinger server without changing anything - which image and sha each container (marketplacehub-api-1, -worker-1, -caddy-1, -postgres-1) runs, its state and health, its recent logs filtered by time or a pattern, and the host itself (disk, timers, failed units, backup sets, CrowdSec). Use to check a deploy reached live, to see why a job or request failed, or to look for errors after a change.
+description: Reads the live Hostinger server without changing anything - which image and sha each container (the api, worker, caddy and postgres services; named marketplacehub-<service>-<n>) runs, its state and health, its recent logs filtered by time or a pattern, and the host itself (disk, timers, failed units, backup sets, CrowdSec). Use to check a deploy reached live, to see why a job or request failed, or to look for errors after a change.
 argument-hint: "[status | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] | top-queries [N]]"
 ---
 
@@ -38,6 +38,9 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-logs/run.sh" top-queries 20
 - Output is capped at the last 400 lines (80 per container for `errors`); narrow with `--since` or `--grep`.
   To count over a long window (a day of Caddy access lines is ~10000), `logs` and `journal` take `--max N` (at most
   20000; needs the server's ravencia-ro reinstalled after 7 Dec 2026, `bash deploy/scripts/install-readonly-access.sh`).
+- `logs`, `errors`, `journal` and `images` find a service's containers by their Compose labels, not by the `-1` name
+  (a release may run two api copies side by side, `docs/RUNBOOK-GERI-ALMA.md` section 10); with one container the output
+  is what the name gave. Needs the server's ravencia-ro reinstalled after 9 Dec 2026 (same script as above).
 - `host` also shows load, memory, the CPU split (user, system, I/O wait, steal) and every container's CPU, memory,
   network and block IO (same reinstall).
 - A deploy is live only when `status` shows the shipped sha on api, worker and caddy, or, for a web-only release

@@ -8,7 +8,7 @@ set -Eeuo pipefail
 #   sql                                        SQL on stdin, run as the read-only database role ravencia_ro
 #                                              inside BEGIN READ ONLY ... ROLLBACK (statement allowlist below)
 #   status                                     image, state, health, start and restarts of every container
-#   images                                     image of caddy, api and worker (ship.sh)
+#   images                                     image of the running caddy, api and worker (ship.sh)
 #   host [<since>]                             disk, load, memory, CPU (incl. steal), per-container CPU/memory/IO,
 #                                              ravencia-* timers and journal, failed units, backup sets with sizes,
 #                                              CrowdSec simulation/alerts/decisions/metrics
@@ -16,7 +16,7 @@ set -Eeuo pipefail
 #                                              docker logs, optionally filtered by a base64 extended regex
 #   errors <since>                             Error/Fatal lines of api and worker
 #   journal <service> <since> [<b64>|-] [<max>]
-#                                              journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
+#                                              journalctl of the service's containers (by name and Compose label) -o cat
 #   logs and journal print the last <max> lines (default 400, at most 20000) of what matched.
 #   top-queries [<limit>]                      the slowest statements by total time from pg_stat_statements
 #                                              (says so when the extension is not installed; RUNBOOK §8)
@@ -49,6 +49,30 @@ pattern_arg() {
   [[ "$1" =~ ^[A-Za-z0-9+/=]+$ ]] || fail "pattern must be base64"
   decoded="$(printf '%s' "$1" | base64 -d 2>/dev/null)" || fail "pattern must be base64"
   printf '%s' "$decoded"
+}
+# A service's containers are found by their Compose labels, never by the -1 name: a release that runs two api copies
+# side by side (docs/RUNBOOK-GERI-ALMA.md section 10) names the new one marketplacehub-api-<n>. With one container each
+# of these answers exactly what the fixed -1 name did.
+service_containers() {
+  docker ps -a --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
+    --format '{{.State}} {{.Names}}' | sort -k1,1r | cut -d' ' -f2
+}
+running_container() {
+  docker ps --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" \
+    --format '{{.Names}}' | sort | head -n 1
+}
+# Logs of every container of a service (running ones first); several copies are merged by their timestamps.
+service_logs() {
+  local service="$1" container
+  shift
+  local -a containers=()
+  mapfile -t containers < <(service_containers "$service")
+  (( ${#containers[@]} > 0 )) || fail "no container of service $service"
+  if (( ${#containers[@]} == 1 )); then
+    docker logs "$@" "${containers[0]}" 2>&1
+  else
+    for container in "${containers[@]}"; do docker logs "$@" "$container" 2>&1; done | sort -s -k1,1
+  fi
 }
 filter() {
   if [[ -n "$1" ]]; then grep -E -i -- "$1" || true; else cat; fi
@@ -110,7 +134,7 @@ case "$verb" in
     ;;
   images)
     (( ${#words[@]} == 1 )) || fail "usage: images"
-    docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1 marketplacehub-api-1 marketplacehub-worker-1
+    docker inspect -f '{{.Config.Image}}' "$(running_container caddy)" "$(running_container api)" "$(running_container worker)"
     ;;
   logs)
     (( ${#words[@]} >= 3 && ${#words[@]} <= 6 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>|-] [<max lines>]"
@@ -122,14 +146,14 @@ case "$verb" in
     max="$(max_arg "${words[5]:-}")"
     args=(--timestamps --since "$since")
     [[ "$tail_n" == - ]] || args+=(--tail "$tail_n")
-    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n "$max"
+    service_logs "$service" "${args[@]}" | filter "$pattern" | tail -n "$max"
     ;;
   errors)
     (( ${#words[@]} == 2 )) || fail "usage: errors <since>"
     since="$(since_arg "${words[1]}")"
     for service in api worker; do
       echo "== $service"
-      docker logs --timestamps --since "$since" "marketplacehub-$service-1" 2>&1 \
+      service_logs "$service" --timestamps --since "$since" \
         | grep -E '"@l":"(Error|Fatal)"' | cut -c1-500 | tail -n 80 || true
     done
     ;;
@@ -140,7 +164,14 @@ case "$verb" in
     pattern="$(pattern_arg "${words[3]:-}")"
     max="$(max_arg "${words[4]:-}")"
     [[ "$since" =~ ^[0-9]+[smhd]$ ]] && since="-$since"
-    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n "$max"
+    # Entries of every container the service had: the -1 name (also what entries from before a rollover carry), the
+    # current names and, ORed in with "+", the Compose service field that compose.production.yaml's journald "labels"
+    # option adds to the api's entries.
+    fields=("CONTAINER_NAME=marketplacehub-$service-1")
+    while read -r container; do
+      [[ -z "$container" || "$container" == "marketplacehub-$service-1" ]] || fields+=("CONTAINER_NAME=$container")
+    done < <(service_containers "$service")
+    journalctl --no-pager -o cat --since "${since/T/ }" "${fields[@]}" + "COM_DOCKER_COMPOSE_SERVICE=$service" | filter "$pattern" | tail -n "$max"
     ;;
   host)
     (( ${#words[@]} == 1 || ${#words[@]} == 2 )) || fail "usage: host [<since>]"

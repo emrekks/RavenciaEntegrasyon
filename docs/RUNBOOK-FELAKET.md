@@ -283,7 +283,7 @@ RAVENCIA_MIGRATION_REHEARSAL=never DEPLOY_REVISION="$(git rev-parse HEAD)" \
 sudo docker ps --format '{{.Names}} {{.Status}}'                           # dört konteyner healthy
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
 curl -fsS https://panel.ravencia.com/health/live                           # DNS yayıldıktan sonra, dışarıdan
-sudo docker exec marketplacehub-api-1 printenv FeatureFlags__ExternalWrites   # false
+sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv FeatureFlags__ExternalWrites   # false
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory"'
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select \"Status\", \"LastErrorCode\", count(*) from integration.jobs where \"LastErrorCode\" = 'RESTORE_QUARANTINE' group by 1, 2"
 sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance
