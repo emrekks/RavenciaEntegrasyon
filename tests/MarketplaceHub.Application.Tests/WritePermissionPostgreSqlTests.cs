@@ -379,7 +379,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         var jobId = Guid.CreateVersion7();
         await using var db = fixture.CreateContext(new FrozenClock(Start));
-        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None, automatic: true, resendVariantIds: [seed.VariantId], resendRideAlong: true);
+        var draft = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, ResendVariantIds = [seed.VariantId], ResendRideAlong = true }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, seed.ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null,
             Automatic: true, Trigger: PriceStockSendTriggers.Reconcile, ResendVariantIds: [seed.VariantId], ResendRideAlong: true));

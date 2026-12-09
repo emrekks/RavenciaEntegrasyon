@@ -326,7 +326,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.HeartbeatAt = now;
         job.StartedAt ??= now;
         job.AttemptCount++;
-        job.Version++;
+        job.BumpVersion();
         db.JobAttempts.Add(new JobAttempt
         {
             Id = Guid.NewGuid(),
@@ -424,7 +424,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.LeaseTokenHash = null;
         job.LeaseExpiresAt = null;
         job.HeartbeatAt = null;
-        job.Version++;
+        job.BumpVersion();
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -453,7 +453,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
         JobStateMachine.MoveTo(job, ParkedStatus(job.LastErrorCode));
         JobStateMachine.ClearLease(job);
-        job.Version++;
+        job.BumpVersion();
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -493,7 +493,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             job.LeaseTokenHash = null;
             job.LeaseExpiresAt = null;
             job.HeartbeatAt = null;
-            job.Version++;
+            job.BumpVersion();
             AddOutboxEvent(job, now);
             await db.SaveChangesAsync(cancellationToken);
             return true;
@@ -528,7 +528,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.LeaseTokenHash = null;
         job.LeaseExpiresAt = null;
         job.HeartbeatAt = null;
-        job.Version++;
+        job.BumpVersion();
 
         var attempt = await db.JobAttempts.SingleAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
         attempt.CompletedAt = now;
@@ -705,7 +705,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             JobStateMachine.MoveTo(job, JobStatus.Dead);
             job.CompletedAt = now;
             job.LastErrorCode ??= "MAX_ATTEMPTS_EXHAUSTED";
-            job.Version++;
+            job.BumpVersion();
             changes.Add((job, AddOutboxEvent(job, now), null));
         }
         var reaped = await SaveReapedAsync(changes, cancellationToken);
@@ -724,14 +724,14 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
                 job.LastErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
                 job.MaxAttempts++;
-                job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.Version++;
+                job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
                 JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
                 job.AvailableAt = now;
                 changes.Add((job, AddOutboxEvent(job, now), attempt));
                 continue;
             }
             if (attempt is not null && attempt.CompletedAt is null) { attempt.CompletedAt = now; attempt.Succeeded = false; attempt.ErrorCode = "LEASE_EXPIRED"; }
-            job.LastErrorCode = "LEASE_EXPIRED"; job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.Version++;
+            job.LastErrorCode = "LEASE_EXPIRED"; job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
             if (job.AttemptCount >= job.MaxAttempts) { JobStateMachine.MoveTo(job, JobStatus.Dead); job.CompletedAt = now; }
             else { JobStateMachine.MoveTo(job, JobStatus.RetryScheduled); job.AvailableAt = now.Add(JobRetryPolicy.DelayAfterAttempt(job.AttemptCount, job.Id)); }
             changes.Add((job, AddOutboxEvent(job, now), attempt));

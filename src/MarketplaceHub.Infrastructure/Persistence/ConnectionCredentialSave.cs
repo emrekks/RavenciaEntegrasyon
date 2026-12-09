@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -70,7 +71,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
             if (connection.Status != status)
             {
                 connection.Status = status;
-                connection.Version++;
+                connection.BumpVersion();
             }
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -89,7 +90,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         if (connection.Status != keptStatus)
         {
             connection.Status = keptStatus;
-            connection.Version++;
+            connection.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

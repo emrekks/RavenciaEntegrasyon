@@ -320,7 +320,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         }
         // Before: the panel's send of that one variant still tries a twice-refused code.
         await using (var db = fixture.CreateContext())
-            Assert.True((await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id)).Succeeded);
+            Assert.True((await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, new() { VariantId = variant.Id }, CancellationToken.None)).Succeeded);
         await using (var db = fixture.CreateContext())
             Assert.True((await new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider).UnlinkLostLinksAsync(tenant.Id, n11.Id, [variant.Id], Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
         await using (var db = fixture.CreateContext())
@@ -328,12 +328,12 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
             var composer = new PriceInventoryComposer(db);
             var builds = new[]
             {
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id, automatic: true), // an event send for the variant
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true), // a scheduled or retried bulk send
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id), // the panel's send of that variant
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, productId: product.Id), // the panel's send of the product
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true, resendVariantIds: [variant.Id], resendRideAlong: true), // a stock resend
-                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true, resendVariantIds: [variant.Id], resendRideAlong: true, resendPrice: true) // the nightly / full reconcile
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = variant.Id, Automatic = true }, CancellationToken.None), // an event send for the variant
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { Automatic = true }, CancellationToken.None), // a scheduled or retried bulk send
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { VariantId = variant.Id }, CancellationToken.None), // the panel's send of that variant
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { ProductId = product.Id }, CancellationToken.None), // the panel's send of the product
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { Automatic = true, ResendVariantIds = [variant.Id], ResendRideAlong = true }, CancellationToken.None), // a stock resend
+                await composer.BuildAsync(tenant.Id, n11.Id, new() { Automatic = true, ResendVariantIds = [variant.Id], ResendRideAlong = true, ResendPrice = true }, CancellationToken.None) // the nightly / full reconcile
             };
             foreach (var build in builds)
                 Assert.True(!build.Succeeded || build.Value!.Lines.All(line => line.VariantId != variant.Id), build.Error?.Code);

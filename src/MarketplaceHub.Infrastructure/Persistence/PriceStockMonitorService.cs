@@ -493,7 +493,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 }
             }
             link.HealthChangedAt = now;
-            link.Version++;
+            link.BumpVersion();
             var codes = $"varyant {link.VariantId:D}, kod {link.ExternalId}" + (link.ExternalBarcode is null ? "" : $", barkod {link.ExternalBarcode}") + (link.ExternalSku is null ? "" : $", stok kodu {link.ExternalSku}");
             db.AuditLogs.Add(new AuditLog
             {
@@ -553,7 +553,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         foreach (var policy in policies)
         {
             policy.Enabled = false;
-            policy.Version++;
+            policy.BumpVersion();
         }
         // Only the automatic pipeline stops: its dispatches, reconcile scans and automatic pushes not yet sent. A send
         // started from the panel keeps its own gate (checked again when it goes), and a batch already submitted is polled

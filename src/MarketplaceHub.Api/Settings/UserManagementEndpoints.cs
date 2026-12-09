@@ -220,7 +220,7 @@ public static class UserManagementEndpoints
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
         var now = time.GetUtcNow();
         var previous = membership.Role;
-        membership.Role = role; membership.UpdatedAt = now; membership.Version++;
+        membership.Role = role; membership.UpdatedAt = now; membership.BumpVersion();
         var revoked = UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, previous, role) ? await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted) : 0;
         Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}; sessions-revoked={revoked}", now);
         // Security review 16 Nov 2026: invitations the user can no longer give stop with the demotion. Below the elevated
@@ -248,7 +248,7 @@ public static class UserManagementEndpoints
         await using var transaction = ownerChange ? await LockMembershipsAsync(db, tenant.TenantId, http.RequestAborted) : await db.Database.BeginTransactionAsync(http.RequestAborted);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         var now = time.GetUtcNow();
-        membership.Status = target; membership.UpdatedAt = now; membership.Version++;
+        membership.Status = target; membership.UpdatedAt = now; membership.BumpVersion();
         var revoked = request.Active ? 0 : await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
         Audit(db, http, tenant, request.Active ? Enabled : Disabled, membership.UserId, request.Active ? "membership-active" : $"membership-disabled; sessions-revoked={revoked}", now);
         // Security review 16 Nov 2026: a deactivated user's outstanding invitations stop with them.
@@ -298,7 +298,7 @@ public static class UserManagementEndpoints
         else
         {
             security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null;
-            security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.Version++;
+            security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.BumpVersion();
         }
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), http.RequestAborted);
         user.SessionVersion++; user.UpdatedAt = now;

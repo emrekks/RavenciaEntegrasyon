@@ -23,7 +23,7 @@ internal sealed partial class ProductJobService
             return;
         }
         link.ExternalId = contentId;
-        link.Version++;
+        link.BumpVersion();
     }
 
     private async Task MarkProductLinkPublished(Guid tenantId, Guid connectionId, Guid productId, CancellationToken cancellationToken)
@@ -37,7 +37,7 @@ internal sealed partial class ProductJobService
         link.SyncStatus = "SYNCED";
         link.DirtyFieldsJson = null;
         link.LastError = null;
-        link.Version++;
+        link.BumpVersion();
     }
 
     // The marketplace answered the variant live: its link exists and reads healthy again, whatever a scan or a refused
@@ -81,7 +81,7 @@ internal sealed partial class ProductJobService
         {
             variantLink.ExternalId = externalVariantId;
             MarketplaceVariantLinkHealth.MarkSeen(variantLink, now, revive: true);
-            variantLink.Version++;
+            variantLink.BumpVersion();
             return;
         }
         HealLiveLink(variantLink, now);
@@ -98,7 +98,7 @@ internal sealed partial class ProductJobService
     {
         var wasBroken = link.HealthStatus is not null;
         MarketplaceVariantLinkHealth.MarkSeen(link, now, revive: true);
-        if (wasBroken && db.Entry(link).State != EntityState.Added) link.Version++;
+        if (wasBroken && db.Entry(link).State != EntityState.Added) link.BumpVersion();
     }
 
     // A listing variant the marketplace answered live. Its existing link is healed; a Shopify publication without a link
@@ -134,7 +134,7 @@ internal sealed partial class ProductJobService
         if (remoteId is not null && MarketplaceVariantLinkHealth.IsListingPlaceholder(link.ExternalId) && !await ExternalIdTaken(tenantId, connectionId, remoteId, link.Id, cancellationToken))
         {
             link.ExternalId = remoteId;
-            link.Version++;
+            link.BumpVersion();
         }
         HealLiveLink(link, now);
     }
@@ -161,7 +161,7 @@ internal sealed partial class ProductJobService
         {
             profile.ActualStatus = status;
             profile.LastRejectionCode = SafeCode(rejectionCode);
-            profile.Version++;
+            profile.BumpVersion();
         }
         await SetListingStatus(tenantId, connectionId, profile.Id, status, rejectionCode, cancellationToken, onlyPayloadHash, keepLiveStates, notSent);
         await db.SaveChangesAsync(cancellationToken);
@@ -197,7 +197,7 @@ internal sealed partial class ProductJobService
         {
             listing.ActualStatus = status;
             listing.RejectionCode = SafeCode(rejectionCode);
-            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = keepLiveStates ? ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, status) : status; state.LastRejectionCode = SafeCode(rejectionCode); state.Version++; }
+            if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = keepLiveStates ? ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, status) : status; state.LastRejectionCode = SafeCode(rejectionCode); state.BumpVersion(); }
         }
     }
 

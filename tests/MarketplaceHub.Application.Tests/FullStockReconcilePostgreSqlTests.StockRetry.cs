@@ -34,7 +34,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         PriceInventoryDraft first;
         await using (var db = fixture.CreateContext())
         {
-            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, holdFirstPrices: true);
+            var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
             Assert.True(build.Succeeded, build.Error?.Message);
             first = build.Value!;
         }
@@ -75,7 +75,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             before = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).ToDictionaryAsync(x => x.Id, x => (x.LastPriceHash, x.LastStockProjectionVersion));
         await using (var db = fixture.CreateContext())
         {
-            var again = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, holdFirstPrices: true);
+            var again = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
             Assert.False(again.Succeeded, again.Succeeded ? $"{again.Value!.Lines.Count} line(s) sent again" : null);
             Assert.Equal("NO_EXTERNAL_CHANGES", again.Error!.Code);
         }
@@ -222,7 +222,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var seed = await SeedAsync(platform);
         await using var db = fixture.CreateContext();
         await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, (string?)null).SetProperty(x => x.LastStockProjectionVersion, (long?)null));
-        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true);
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, new() { Automatic = true }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         Assert.All(build.Value!.Lines, line => Assert.False(line.PriceOmitted || line.PriceHeld));
     }

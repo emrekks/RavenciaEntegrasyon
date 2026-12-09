@@ -15,7 +15,7 @@ const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan
 const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null })
 const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null, lastNightly: null, gate: state.gate, openDiffProblem: 0 }]
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false, gate: null as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false, gate: null as unknown, holdResumePreview: null as Promise<void> | null }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -30,6 +30,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0, previouslyRefused: 500, refusals: [{ reason: 'HEPSIBURADA_INVENTORY_UPLOAD_REFUSED', count: 500 }] }
     if (path.includes('/lines?open=true')) return [{ variantId: 'v1', sku: 'KZK-01-M', modelCode: 'KZK-01', readOutcome: 'DIFFERENT', diffFields: ['STOCK'], outcome: 'NOT_REFLECTED', outcomeLabel: 'Kapanmadı: pazaryeri gönderileni göstermiyor', outcomeKind: 'OPEN', note: null, panelStock: 5, marketStock: 7, sentQuantity: 5, verifyStock: 7, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500, problem: true }, { variantId: 'v2', sku: 'KZK-01-L', modelCode: 'KZK-01', readOutcome: 'UNREADABLE_SENT', diffFields: [], outcome: 'NOT_PROVEN_UNREADABLE', outcomeLabel: 'Kanıtlanamadı: kanıt okumasında değer yok', outcomeKind: 'NOT_PROVEN', note: null, panelStock: 3, marketStock: null, sentQuantity: 3, verifyStock: null, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500, problem: false }]
+    if (path.endsWith('/resume-preview') && state.holdResumePreview) await state.holdResumePreview
     if (path.endsWith('/resume-preview') && state.failResumePreview) throw new Error('Özet alınamadı.')
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
@@ -155,6 +156,7 @@ describe('FullStockReconcilePanel', () => {
     state.calls.length = 0
     state.run = null
     state.failResumePreview = false
+    state.holdResumePreview = null
     state.gate = null
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -226,12 +228,17 @@ describe('FullStockReconcilePanel', () => {
 
   it('continues a paused run only after Devam Et shows what is left', async () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Otomatik fiyat-stok yazması kapalı.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
+    // The summary answer is held until the test lets it go, so "cannot be pressed yet" is checked, not hoped for.
+    let release = () => {}
+    state.holdResumePreview = new Promise<void>(resolve => { release = resolve })
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await dialogLoaded()
     expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
     expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu ve geçerli fiyatı gönderilecek')
     // Until the server's summary is in, the window's Devam Et cannot be pressed.
     expect([...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.disabled).toBe(true)
+    release()
     await settleWhileBusy(busyClient, 1, 20)
     // Devam Et shows the server's summary of what is left, prices included.
     expect(document.body.textContent).toContain('Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor')
@@ -248,7 +255,9 @@ describe('FullStockReconcilePanel', () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await dialogLoaded()
     await settleWhileBusy(busyClient, 1, 20)
+    expect(state.calls.some(call => call.path.endsWith('/resume-preview'))).toBe(true)
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
     expect(confirm.disabled).toBe(true)
     await act(async () => { confirm.click() })

@@ -122,14 +122,14 @@ internal sealed partial class ReturnReadService
                 {
                     state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, Page = 0, PageCursor = null };
                     cursor.OpaqueCursor = SerializeReturnSyncState(state);
-                    cursor.Version++;
+                    cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     continue;
                 }
                 cursor.OpaqueCursor = null;
                 // As at the normal end: the window's end is the next run's start, so claims changed during this run are not skipped.
                 cursor.LastModifiedWatermark = state.EndAt ?? timeProvider.GetUtcNow();
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 break;
             }
@@ -144,7 +144,7 @@ internal sealed partial class ReturnReadService
                     if (failures != state.PermanentFailures)
                     {
                         cursor.OpaqueCursor = restart ? null : SerializeReturnSyncState(state with { PermanentFailures = failures });
-                        cursor.Version++;
+                        cursor.BumpVersion();
                         await db.SaveChangesAsync(cancellationToken);
                     }
                 }
@@ -181,13 +181,13 @@ internal sealed partial class ReturnReadService
                 // The window's end (when the run started) is the next run's start, so claims changed while
                 // this run read are not skipped.
                 cursor.LastModifiedWatermark = state.EndAt ?? timeProvider.GetUtcNow();
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 finished = true;
                 break;
             }
             cursor.OpaqueCursor = SerializeReturnSyncState(state);
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             // The read hands its lock and slot back between storefronts and every few pages; the saved state
             // continues it right after, so a long baseline no longer holds the returns lane in one piece.
@@ -259,7 +259,7 @@ internal sealed partial class ReturnReadService
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
@@ -310,7 +310,7 @@ internal sealed partial class ReturnReadService
         cursor.OpaqueCursor = null;
         cursor.LastModifiedWatermark = now;
         cursor.LastSuccessAt = timeProvider.GetUtcNow();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -342,7 +342,7 @@ internal sealed partial class ReturnReadService
     {
         if (lookbackDays < wideDays) return;
         wideCursor.LastSuccessAt = now;
-        wideCursor.Version++;
+        wideCursor.BumpVersion();
     }
 
     // A page's rows the adapter could not read (no claim or order number) are recorded, as on Hepsiburada.
@@ -461,7 +461,7 @@ internal sealed partial class ReturnReadService
         cursor.OpaqueCursor = null;
         cursor.LastModifiedWatermark = now;
         cursor.LastSuccessAt = timeProvider.GetUtcNow();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

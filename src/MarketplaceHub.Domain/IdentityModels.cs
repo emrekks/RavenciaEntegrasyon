@@ -5,7 +5,7 @@ public enum MembershipRole { Owner, Administrator, Operations, Accounting, ReadO
 public enum SessionState { PasswordChangeRequired, MfaChallenge, Active, Revoked }
 public enum TotpState { Disabled, Pending, Enabled }
 
-public sealed class Tenant
+public sealed class Tenant : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public required string Code { get; set; }
@@ -17,7 +17,7 @@ public sealed class Tenant
     public long Version { get; set; }
 }
 
-public sealed class TenantSetting
+public sealed class TenantSetting : IConcurrencyVersioned
 {
     public Guid TenantId { get; set; }
     public required string Key { get; set; }
@@ -26,7 +26,7 @@ public sealed class TenantSetting
     public long Version { get; set; }
 }
 
-public sealed class TenantMembership
+public sealed class TenantMembership : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -65,7 +65,7 @@ public sealed class TenantInvitation
     public DateTimeOffset? DeclinedAt { get; set; }
 }
 
-public sealed class UserSecurity
+public sealed class UserSecurity : IConcurrencyVersioned
 {
     public Guid UserId { get; set; }
     public TotpState TotpState { get; set; }
@@ -110,7 +110,7 @@ public sealed class UserSession
     public int MfaFailedAttempts { get; set; }
 }
 
-public sealed class BootstrapState
+public sealed class BootstrapState : IConcurrencyVersioned
 {
     public required string Key { get; set; }
     public DateTimeOffset CompletedAt { get; set; }

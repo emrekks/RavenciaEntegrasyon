@@ -144,7 +144,7 @@ public sealed class AiSettingsService(AppDbContext db, IDataProtectionProvider d
         {
             setting.ValueJson = json;
             setting.UpdatedAt = now;
-            setting.Version++;
+            setting.BumpVersion();
         }
     }
 

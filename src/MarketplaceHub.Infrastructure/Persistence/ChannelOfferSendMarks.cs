@@ -74,7 +74,7 @@ internal static class ChannelOfferSendMarks
         offer.LastStockProjectionVersion = null;
         // The values confirmed at the old address say nothing of the new one.
         PriceInventorySendPolicy.ClearSent(offer);
-        offer.Version++;
+        offer.BumpVersion();
         return true;
     }
 }

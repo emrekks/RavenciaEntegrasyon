@@ -26,7 +26,7 @@ internal sealed partial class ReturnDecisionService
         claim.Status = ReturnClaimStatus.ActionRequired;
         claim.RawStatus = "RECEIVED_BY_SELLER";
         claim.UpdatedAt = now;
-        claim.Version++;
+        claim.BumpVersion();
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,
@@ -266,7 +266,7 @@ internal sealed partial class ReturnDecisionService
             });
             // The marketplace accepted the approval: the chosen lines go back to stock now, once.
             claim.UpdatedAt = completedAt;
-            claim.Version++;
+            claim.BumpVersion();
             await ReturnPendingStock.SettleAsync(db, decision, force: action == "APPROVE", correlationId, completedAt, token);
             await db.SaveChangesAsync(token);
             await transaction.CommitAsync(token);
@@ -316,7 +316,7 @@ internal sealed partial class ReturnDecisionService
             claim.ActionDueAt = readback.Value.ActionDueAt;
             claim.LastRemoteModifiedAt = readback.Value.LastModifiedAt ?? claim.LastRemoteModifiedAt;
             claim.UpdatedAt = timeProvider.GetUtcNow();
-            claim.Version++;
+            claim.BumpVersion();
             // The decision is judged by its own lines: Trendyol's claim status is the first item's, which may be a line
             // this decision did not cover and that still waits for its own decision.
             var decisionStatus = ReturnDecisionLinePolicy.Outcome(remoteStatus,
@@ -356,7 +356,7 @@ internal sealed partial class ReturnDecisionService
         {
             try
             {
-                claim.Version++;
+                claim.BumpVersion();
                 claim.UpdatedAt = decision.CreatedAt;
                 await db.SaveChangesAsync(cancellationToken);
                 var openLines = await OpenReturnDecisions(tenantId, claimId, sentDecisionHoldsClaim).Where(x => x.Id != decision.Id).Select(x => x.ReturnLineIds).ToListAsync(cancellationToken);

@@ -109,7 +109,7 @@ internal static class ImportedApprovalStates
             {
                 state.ActualStatus = status;
                 state.LastRejectionCode = code;
-                state.Version++;
+                state.BumpVersion();
                 changed = true;
             }
         }
@@ -122,7 +122,7 @@ internal static class ImportedApprovalStates
             if (profile.ActualStatus == next && profile.LastRejectionCode == nextReason) continue;
             profile.ActualStatus = next;
             profile.LastRejectionCode = nextReason;
-            profile.Version++;
+            profile.BumpVersion();
             changed = true;
         }
         if (changed) await db.SaveChangesAsync(cancellationToken);

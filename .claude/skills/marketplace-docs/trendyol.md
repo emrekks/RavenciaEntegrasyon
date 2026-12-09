@@ -177,6 +177,10 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   question read whose last success is older than its 14-day live window (passive connection, outage) reads from a day
   before that success in 14-day windows, never past PlatformHistoryLimits (3 months, the panel's own cap)
   (`MarketplaceQuestionService.CatchUpStart`, cursor `QUESTIONS_CATCH_UP`).
+- Catalog comparison reads (11 pages, total 1,014 contents, 3,930 variants): every read of 1-8 Dec 2026 named the same
+  198 variant codes twice (each an "İkinci İlan" naming its own code), a steady count, so a code is not taken for one
+  listing here and nothing is dropped. Why Trendyol answers them twice is **unknown**. A total that changes between
+  pages counts as a moving list (`MarketplaceComparisonPolicy.ReadByPosition`): what the read did not see is "Okunamadı".
 
 ## Time
 Docs: stream epochs are GMT+3; claims `claimDate` is GMT (+3 h to match the panel). Code uses plain UTC epochs on
@@ -199,7 +203,34 @@ purpose (`TurkeyTime.cs`).
 | Stage test order | POST `test/order/orders/core` (header `sellerId`) |
 | Reference | GET `product/product-categories`, `product/brands`, `product/categories/{c}/attributes[/{a}/values]` |
 
-## Approved list repeats variantIds (live, 9 Dec 2026; cause not yet proven)
+## Identifiers: barcode is the listing, variantId is not unique per barcode (9 Dec 2026)
+- Docs: the barcode is the seller's listing key. The price/stock send carries `items[].barcode` only ("Stok ve Fiyat
+  Güncelleme (updatePriceAndInventory)", offline `trendyol-api-son.md` ~2722-2765); the İhracat Merkezi OpenAPI names
+  `barcode` "Ürünün benzersiz tanımlayıcısı olan barkod numarası" (~24037). `contentId` is Trendyol's content (one
+  colour of a model; the approved list filters "Tekil contentId", ~10587; the order v2 changelog renames `productCode` to
+  `contentId`, ~33994). `productMainId` is the seller's model code ("Ürünün model kodudur", ~7470). `variantId` appears
+  only in sample responses and the `ApprovedVariant` schema (`"variantId": {"type": "integer"}`, ~30129), with no
+  definition and nothing on its uniqueness.
+- Live (worker log "repeats variantIds" of the 13:00Z read, pages p:9 and p:10, 9 Dec 2026): the 18 repeated
+  `variantId`s are each listed under 2 to 53 DIFFERENT barcodes (216 rows: 0013 5/5/5, 0014 2/3/3, 0066K 6/6/6, 0072E
+  2/2/2, 0074EGM 52/53/52 and 4/4/4), same `contentId`, different `sellerModifiedDate`, mixed `archived`. They are not
+  page shifts and not byte copies. 1090743887 (content 817180140) even carries barcodes named after other models
+  (0062BST…, 0066K…, 0101010100…). Of the 63 barcodes the log shows, only the 18 linked ones exist in the panel (as a
+  variant barcode, SKU, alias or link); the other 45 match no panel variant and no order line ever. `TYB…` barcodes are
+  Trendyol-generated (30 panel variants carry one). One copy, 0101010101421 under 1013134938 (0014 Gri L), reads
+  `onSale` true with stock 1: a listing the panel neither knows nor sends to.
+- Everywhere else the variantId is one per barcode: the store's 3,728 variant links hold 3,728 distinct ids, each link's
+  barcode equals its panel variant's (7 RYP003T links have no barcode). The 18 linked variants: panel stock 0, Trendyol
+  stock 0, no Trendyol `price_stock_send_log` row ever (their 70 rows are PTT AVM). Source: live SQL 9 Dec 2026.
+- Code: a variant link keeps `ExternalId` = variantId and `ExternalBarcode` = barcode; the send addresses the barcode
+  (`TrendyolWriteComposers`: `Link.ExternalBarcode`), so the variantId never reaches a write. Since 9 Dec 2026 the
+  comparison takes a Trendyol listing whose barcode differs from the link's as another listing (Unmatched "Panelde
+  Eşleşme Yok", flagged when it has stock), not as "İkinci İlan" (`MarketplaceComparisonJob.Match`), and a link's sale
+  state is read from its own barcode only, a page with only other barcodes of its variantId leaves it as stored
+  (`ListingSaleStateReads.For`). Still keyed by the
+  variantId first: the product import's variant match and `MarkVariantLinksSeen` (a copy counts the link as seen).
+
+## Approved list repeats variantIds (live, 9 Dec 2026; cause: see Identifiers above)
 - The whole approved list (`products/approved`, no sort, no date, page size 100, 11 pages, `totalElements` 1014) gives
   3,930 variant rows for 3,732 distinct `variantId`s: 18 `variantId`s come back 198 extra times (2 to 53 copies each),
   every hourly read since 1 Dec, the same ids and the same count (87 NIGHTLY_READ + 2 NIGHTLY_VERIFY runs). All copies
@@ -208,11 +239,10 @@ purpose (`TurkeyTime.cs`).
   1013134938 reads stock 1 while the others read 0: the copies are not byte-identical. The 3,728 links of the store
   were all seen (Missing 0), so `totalElements` seems to count the copies themselves. Every affected variant has panel
   stock 0, a passive offer or no value to send, Trendyol stock 0, and no `price_stock_send_log` row ever.
-  The offline docs name `variantId` in the sample response only, nothing on its uniqueness. Whether a copy is another
-  content (stale or merged) or another barcode is unknown: the worker logs "Trendyol approved catalog page ... repeats
-  variantIds" with variantId/contentId/barcode/archived/onSale/stock/lastModifiedDate/sellerModifiedDate per copy
-  (`TrendyolJsonMapper.RepeatedVariants`). The comparison matches by `variantId` first, so each copy is shown as
-  "İkinci İlan" of the linked variant; no de-duplication until that log says what the copies are. Source: live
+  The worker logs "Trendyol approved catalog page ... repeats variantIds" with
+  variantId/contentId/barcode/archived/onSale/stock/lastModifiedDate/sellerModifiedDate per copy
+  (`TrendyolJsonMapper.RepeatedVariants`); its 9 Dec line showed every copy is another barcode (above). Until 9 Dec the
+  comparison matched by `variantId` first and showed each as "İkinci İlan" of the linked variant. Source: live
   `catalog.marketplace_comparison_runs/_rows` (run 01a233ea, UUIDv7 row times per page), `MarketplaceComparisonJob.Match`.
 
 ## Sale state (T2-D30, 2026-11-05)

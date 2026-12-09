@@ -24,7 +24,7 @@ public static class ImportStateMachine
     }
 }
 
-public sealed class ImportSession
+public sealed class ImportSession : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -43,7 +43,7 @@ public sealed class ImportSession
     public long Version { get; set; } = 1;
 }
 
-public sealed class ImportColumnProfile
+public sealed class ImportColumnProfile : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -78,7 +78,7 @@ public sealed class ImportStagingRecord
     public required string ReviewStatus { get; set; }
 }
 
-public sealed class ImportMatchCandidate
+public sealed class ImportMatchCandidate : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -92,7 +92,7 @@ public sealed class ImportMatchCandidate
     public long Version { get; set; } = 1;
 }
 
-public sealed class ImportDecision
+public sealed class ImportDecision : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

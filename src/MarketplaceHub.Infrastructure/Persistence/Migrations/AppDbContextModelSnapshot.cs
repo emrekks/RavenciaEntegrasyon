@@ -4355,6 +4355,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("JobId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("ListShifts")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ListingsRead")
                         .HasColumnType("integer");
 

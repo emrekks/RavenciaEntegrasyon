@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 // marketplace is called): the owner's start, the background read and its stored result, and that nothing is written that
 // a marketplace or the panel's stock would see.
 [Collection("postgres-integration")]
-public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
+public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<Guid> CreatedTenants = [];
     private static readonly DateTimeOffset Start = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
@@ -361,6 +361,10 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         await using var check = fixture.CreateContext();
         var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId && x.VariantId == seed.Higher.Id).ToListAsync();
         Assert.Equal((MarketplaceComparisonOutcomes.Different, "2"), (Assert.Single(rows).Outcome, rows[0].MarketplaceValue));
+        // Shopify's cursor does not move under a read: what it did not list is still "Pazaryerinde Yok".
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((0, (int?)3, 2), (comparison.ListShifts, comparison.Missing, comparison.ListingsRead));
+        Assert.Equal(3, await check.MarketplaceComparisonRows.CountAsync(x => x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.Missing && x.Note == MarketplaceComparisonNotes.NotListed));
     }
 
     [PostgreSqlFact]
@@ -548,6 +552,42 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.True(groups.Models[0].HasDifference);
         Assert.Contains(groups.Models[0].Colours.SelectMany(x => x.Rows), x => x.VariantId == seed.Higher.Id);
         Assert.Equal((0m, 2m), (groups.Models[0].PanelTotal, groups.Models[0].MarketplaceTotal));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_trendyol_variant_id_listed_under_other_barcodes_shows_them_unmatched_never_as_second_listings()
+    {
+        // Live 9 Dec 2026: Trendyol variantId 1013134938 carries the panel's barcode and two others the panel does not know
+        // (one on sale with stock 1, one archived). The link holds the variantId as its id and the barcode the send addresses.
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Higher.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "1013134938"));
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            RemoteCoded("1013134938", "0101010101421", "0101010101421", 1m),
+            RemoteCoded("1013134938", "TYBU1UAP2DEKDB6M94", "TYBU1UAP2DEKDB6M94", 0m, archived: true),
+            RemoteCoded("1013134938", "SC-HIGHER", seed.Higher.Barcode, 2m),
+            // The same barcode read twice (archived) is a real second listing, as before.
+            RemoteCoded("1013134938", "SC-HIGHER", seed.Higher.Barcode, 0m, archived: true),
+            Remote(seed.Safety.Barcode!, 4m), Remote(seed.Lower.Barcode!, 3m), Remote(seed.NoStock.Barcode!, null), Remote(seed.Missing.Barcode!, 2m)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        // The panel's barcode is the compared listing: panel 0, Trendyol 2.
+        var compared = rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome != MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, "2", "1013134938"), (compared.Outcome, compared.MarketplaceValue, compared.ExternalCode));
+        var second = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((seed.Higher.Id, "0"), (second.VariantId!.Value, second.MarketplaceValue));
+        // The other barcodes are listings of their own the panel does not know; the one with stock is flagged on sale.
+        var unmatched = rows.Where(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched).OrderBy(x => x.Barcode).ToList();
+        Assert.Equal(["0101010101421", "TYBU1UAP2DEKDB6M94"], unmatched.Select(x => x.Barcode!).ToArray());
+        Assert.All(unmatched, row => Assert.Equal((MarketplaceComparisonNotes.NoLink, (Guid?)null, "1013134938"), (row.Note, row.VariantId, row.ExternalCode)));
+        Assert.Equal((MarketplaceComparisonDirections.MarketplaceOnSale, (string?)null), (unmatched[0].Direction, unmatched[1].Direction));
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((1, 2, (int?)0), (comparison.SecondListing, comparison.Unmatched, comparison.Missing));
     }
 
     [PostgreSqlFact]
@@ -841,6 +881,8 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         // Called before a page is answered (its index): a test stops the run there or cuts the read.
         public Func<int, Task>? BeforePage { get; init; }
         public AdapterError? FailAtPage1 { get; init; }
+        // The total each page names (by its index); without it every page names the listings of all pages.
+        public IReadOnlyList<int?>? Totals { get; init; }
         public int Reads { get; private set; }
         public List<string?> Cursors { get; } = [];
         public List<ProductReadFilter> Filters { get; } = [];
@@ -855,7 +897,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
             if (BeforePage is not null) await BeforePage(index);
             if (index == 1 && FailAtPage1 is { } error) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error);
             var more = index + 1 < pages.Count;
-            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, pages.Sum(x => x.Count)));
+            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, Totals is { } totals ? totals[index] : pages.Sum(x => x.Count)));
         }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();

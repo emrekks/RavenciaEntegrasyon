@@ -41,7 +41,7 @@ public static class CapabilityEvidencePolicy
         capability.EvidenceNote = evidence.EvidenceNote;
         capability.FixtureChecksum = evidence.FixtureChecksum;
         capability.VerifiedAt = evidence.VerifiedAt;
-        capability.Version++;
+        capability.BumpVersion();
     }
 
     public static string OfficialDocumentationHost(string platformCode) => platformCode.Trim().ToUpperInvariant() switch

@@ -76,7 +76,7 @@ internal sealed partial class ProductJobService
                     job.PayloadHash = Hash(job.PayloadJson);
                     profile.ActualStatus = "SHOPIFY_SUBMITTED";
                     profile.LastRejectionCode = null;
-                    profile.Version++;
+                    profile.BumpVersion();
                     await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
                     await db.SaveChangesAsync(cancellationToken);
                     return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi Shopify'a tek ürün olarak gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(2), familySend.ExternalOperationId);
@@ -97,7 +97,7 @@ internal sealed partial class ProductJobService
                     job.PayloadHash = Hash(job.PayloadJson);
                     profile.ActualStatus = "BATCH_SUBMITTED";
                     profile.LastRejectionCode = null;
-                    profile.Version++;
+                    profile.BumpVersion();
                     await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
                     await db.SaveChangesAsync(cancellationToken);
                     return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi PttAVM'ye tek istekle gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(15), familySend.ExternalOperationId);
@@ -162,7 +162,7 @@ internal sealed partial class ProductJobService
                 ? "IMPORT_SUBMITTED"
                 : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_SUBMITTED" : "BATCH_SUBMITTED";
             profile.LastRejectionCode = null;
-            profile.Version++;
+            profile.BumpVersion();
             await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
             await db.SaveChangesAsync(cancellationToken);
             var waitingMessage = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
@@ -192,7 +192,7 @@ internal sealed partial class ProductJobService
             profile.ActualStatus = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
                 ? "IMPORT_IN_PROGRESS"
                 : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_IN_PROGRESS" : "BATCH_IN_PROGRESS";
-            profile.Version++;
+            profile.BumpVersion();
             await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
             await db.SaveChangesAsync(cancellationToken);
             var runningMessage = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
@@ -242,7 +242,7 @@ internal sealed partial class ProductJobService
         if (!operationStatus.UnlistedLinesUnconfirmed && ProductBatchResultPolicy.KeepWaiting(missingKeys.Count, elapsed))
         {
             profile.ActualStatus = isHepsiburada ? "IMPORT_IN_PROGRESS" : isShopify ? "SHOPIFY_IN_PROGRESS" : "BATCH_IN_PROGRESS";
-            profile.Version++;
+            profile.BumpVersion();
             await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
             await db.SaveChangesAsync(cancellationToken);
             // Shopify's answer is kept with the job and does not change while it waits: one wait to the end of the grace.
@@ -276,7 +276,7 @@ internal sealed partial class ProductJobService
                 {
                     unknownState.ActualStatus = listing.ActualStatus;
                     unknownState.LastRejectionCode = null;
-                    unknownState.Version++;
+                    unknownState.BumpVersion();
                 }
                 continue;
             }
@@ -292,7 +292,7 @@ internal sealed partial class ProductJobService
             {
                 state.ActualStatus = listing.ActualStatus;
                 state.LastRejectionCode = rejection;
-                state.Version++;
+                state.BumpVersion();
             }
         }
         var refused = listings.Count - succeeded - unknown;
@@ -301,7 +301,7 @@ internal sealed partial class ProductJobService
         {
             profile.ActualStatus = refused == 0 ? (isHepsiburada ? "IMPORT_ACCEPTED" : isShopify && unknown == 0 ? "LIVE" : "APPROVAL_PENDING") : succeeded + unknown == 0 ? "CREATE_REJECTED" : "PARTIAL_FAILURE";
             profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => x is not null);
-            profile.Version++;
+            profile.BumpVersion();
         }
         // Shopify has no approval step, but a SKU its answer left out is read by the same check (by SKU).
         // The card's variants this file did not carry (Yayınla of a matched card sends only its new sizes; the others keep
@@ -601,7 +601,7 @@ internal sealed partial class ProductJobService
                 state.DesiredStatus = "LIVE";
                 state.ActualStatus = localStatus;
                 state.LastRejectionCode = code;
-                state.Version++;
+                state.BumpVersion();
             }
 
             switch (localStatus)
@@ -652,7 +652,7 @@ internal sealed partial class ProductJobService
             profile.ActualStatus = "PARTIAL_REJECTED";
             profile.LastRejectionCode = firstCode;
         }
-        profile.Version++;
+        profile.BumpVersion();
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             candidates.ToDictionary(x => x.VariantId, x => remoteByBarcode[approvalKey(x)!].RejectionCode), cancellationToken, payload.PayloadHash, states);
         await db.SaveChangesAsync(cancellationToken);
@@ -761,7 +761,7 @@ internal sealed partial class ProductJobService
             job.AvailableAt = now.Add(result.RetryAfter is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.FromMinutes(5));
         job.LastErrorCode = kind == JobCompletionKind.Dead && result.Kind == JobCompletionKind.Retry ? result.ErrorCode ?? "MAX_ATTEMPTS_EXHAUSTED" : result.ErrorCode;
         job.LastErrorSummary = result.ErrorSummary;
-        job.Version++;
+        job.BumpVersion();
         var attempt = new JobAttempt
         {
             Id = Guid.NewGuid(),
@@ -913,7 +913,7 @@ internal sealed partial class ProductJobService
                 state.ActualStatus = ListingSaleStatePolicy.AfterImportResult(state.ActualStatus, localStatus);
                 state.DesiredStatus = "LIVE";
                 state.LastRejectionCode = rejection;
-                state.Version++;
+                state.BumpVersion();
             }
             switch (localStatus)
             {
@@ -933,7 +933,7 @@ internal sealed partial class ProductJobService
             : live == allListings.Count ? "LIVE"
             : rejected == allListings.Count ? "REJECTED"
             : "PARTIAL_REJECTED";
-        profile.Version++;
+        profile.BumpVersion();
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
         await db.SaveChangesAsync(cancellationToken);
@@ -953,7 +953,7 @@ internal sealed partial class ProductJobService
     {
         profile.ActualStatus = status;
         profile.LastRejectionCode = SafeCode(rejectionCode);
-        profile.Version++;
+        profile.BumpVersion();
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
         var candidates = listings.Where(x => !string.Equals(x.ActualStatus, "CREATE_REJECTED", StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)
             && (notSent is null || !notSent.Contains(x.VariantId))).ToList();
@@ -967,14 +967,14 @@ internal sealed partial class ProductJobService
             // stays on sale: the check could not settle the card, it did not see that variant leave sale.
             states.TryGetValue(listing.VariantId, out var state);
             var keepsLive = state is not null && ListingSaleStatePolicy.AfterUnsettledApproval(state.ActualStatus, status, rejectionCode) == ListingSaleStatePolicy.Live;
-            if (keepsLive) { state!.LastRejectionCode = SafeCode(rejectionCode); state.Version++; continue; }
+            if (keepsLive) { state!.LastRejectionCode = SafeCode(rejectionCode); state.BumpVersion(); continue; }
             listing.ActualStatus = status;
             listing.RejectionCode = SafeCode(rejectionCode);
             if (state is not null)
             {
                 state.ActualStatus = status;
                 state.LastRejectionCode = SafeCode(rejectionCode);
-                state.Version++;
+                state.BumpVersion();
             }
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -1039,14 +1039,14 @@ internal sealed partial class ProductJobService
             {
                 state.ActualStatus = "LIVE";
                 state.LastRejectionCode = null;
-                state.Version++;
+                state.BumpVersion();
             }
             // The variant link (not the product link): Shopify answered this SKU's own variant id.
             await EnsureLiveListingLink(tenantId, connectionId, listing, ShopifyVariantIdOrNull(remote[index].ExternalVariantId), createIfMissing: true, cancellationToken);
         }
         profile.ActualStatus = candidates.Count == listings.Count ? "LIVE" : "PARTIAL_FAILURE";
         profile.LastRejectionCode = null;
-        profile.Version++;
+        profile.BumpVersion();
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings, null, cancellationToken, payload.PayloadHash, states);
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Success();
@@ -1123,19 +1123,19 @@ internal sealed partial class ProductJobService
         if (previousCreate is not null)
         {
             previousCreate.JobDedupKey = $"{previousCreate.JobDedupKey}:not-found:{previousCreate.Id:N}";
-            previousCreate.Version++;
+            previousCreate.BumpVersion();
         }
         var previousApproval = relatedJobs.SingleOrDefault(job => job.JobType == MarketplaceJobTypes.ProductApprovalReconcile && job.JobDedupKey == approvalDedup);
         if (previousApproval is not null)
         {
             previousApproval.JobDedupKey = $"{previousApproval.JobDedupKey}:not-found:{previousApproval.Id:N}";
-            previousApproval.Version++;
+            previousApproval.BumpVersion();
         }
 
         profile.DesiredStatus = "DRAFT";
         profile.ActualStatus = "UNKNOWN";
         profile.LastRejectionCode = null;
-        profile.Version++;
+        profile.BumpVersion();
         foreach (var listing in listings)
         {
             listing.DesiredStatus = "DRAFT";
@@ -1147,7 +1147,7 @@ internal sealed partial class ProductJobService
                 state.ActualStatus = "UNKNOWN";
                 state.LastRejectionCode = null;
                 state.PayloadHash = null;
-                state.Version++;
+                state.BumpVersion();
             }
         }
 
@@ -1207,7 +1207,7 @@ internal sealed partial class ProductJobService
         {
             profile.ActualStatus = ProductBatchResultPolicy.ResultUnknownStatus;
             profile.LastRejectionCode = null;
-            profile.Version++;
+            profile.BumpVersion();
         }
         await SetListingStatus(tenantId, connectionId, profile.Id, ProductBatchResultPolicy.ResultUnknownStatus, null, cancellationToken, payload.PayloadHash);
         await EnsureApprovalReconciliationJob(tenantId, connectionId, payload.ProductId, profile.Id, payload.PayloadHash, correlationId, cancellationToken, payload.ExternalOperationId,

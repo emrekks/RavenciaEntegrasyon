@@ -141,7 +141,7 @@ internal sealed class ListingVerificationService(
     private async Task SaveListingVerifyState(SyncCursor cursor, ListingVerificationState state, CancellationToken cancellationToken)
     {
         cursor.OpaqueCursor = state.ToJson();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -293,7 +293,7 @@ internal sealed class ListingVerificationService(
         var cursor = await Cursor(tenantId, connectionId, ListingVerificationPolicy.StateCursorResource, cancellationToken);
         // A short scan (codes not judged) is not a full one: the day's run is queued again and the health shows it.
         cursor.OpaqueCursor = state.Complete(now, full: healthy == 0 || complete).ToJson();
-        cursor.Version++;
+        cursor.BumpVersion();
         if (queued.Count > 0)
         {
             // One lookup job per run; the run's summary waits for its answers so the seller gets one notice.
@@ -386,7 +386,7 @@ internal sealed class ListingVerificationService(
                 var (previousOutcome, previousLookupAt) = (link!.LastLookupOutcome, link.LastLookupAt);
                 link.LastLookupAt = now;
                 link.LastLookupOutcome = outcome;
-                link.Version++;
+                link.BumpVersion();
                 string? breakTo = null;
                 if (outcome == MarketplaceListingLookupOutcome.Found)
                 {

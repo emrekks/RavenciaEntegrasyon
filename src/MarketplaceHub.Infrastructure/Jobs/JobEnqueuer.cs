@@ -35,7 +35,7 @@ public static class JobEnqueuer
                     && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, PriceInventorySucceededHolder.LinesOf(request.PayloadJson), cancellationToken);
                 if (PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status) && !overwritten) return new EnqueueResult(existing.Id, false, null);
                 existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(request.DedupKey, existing.Id);
-                existing.Version++;
+                existing.BumpVersion();
             }
         }
         var job = Add(db, request);

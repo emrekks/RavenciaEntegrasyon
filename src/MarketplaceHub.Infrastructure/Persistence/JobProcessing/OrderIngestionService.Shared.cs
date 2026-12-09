@@ -41,6 +41,6 @@ internal sealed partial class OrderIngestionService
             : counts with { Stream = counts.Stream + 1 };
         cursor.OpaqueCursor = JsonSerializer.Serialize(counts);
         cursor.LastSuccessAt = now;
-        cursor.Version++;
+        cursor.BumpVersion();
     }
 }

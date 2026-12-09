@@ -215,7 +215,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         offer.RoundingMode = roundingMode;
         offer.SafetyStock = safetyStock;
         offer.Status = status;
-        offer.Version++;
+        offer.BumpVersion();
         // Only a change of the values the outbound price is made of is a new price version: a save that leaves them as they
         // were (a safety stock or status edit, a save without changes) sends no price to any marketplace.
         if (change.Price)
@@ -306,7 +306,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (!manual && pricePolicy is not null && !pricePolicy.Enabled) return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Fiyat dış yazma akışı kapalı.", 422);
         // The request writes stock as well (Trendyol's too), so the stock policy must allow it.
         if (!manual && !await StockWritePolicyAllowsAsync(tenantId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Stok dış yazma akışı kapalı.", 422);
-        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, variantId);
+        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { VariantId = variantId }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!; var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         var id = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
@@ -383,7 +383,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         // external-write gate decides, the automatic price/stock policies (PRICE_WRITE, STOCK_WRITE) do not, and the job
         // carries Manual so the worker asks none of them either. Pazarama builds its price and stock together.
         if (PanelWritesBlocked(connection) is { } blocked) return blocked;
-        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, productId: productId, holdPrice: !price, holdStock: !stock);
+        var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId, HoldPrice = !price, HoldStock = !stock }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
         // A send of one part is a job of its own: a standing full send of the same values must not answer for it, nor

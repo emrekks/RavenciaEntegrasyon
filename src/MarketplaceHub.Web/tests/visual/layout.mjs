@@ -13,8 +13,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -50,7 +49,7 @@ if (!flag('no-build')) {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 
 async function openPage({ path, width, theme, ready = [], overrides = [] }) {

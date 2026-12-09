@@ -40,12 +40,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var now = timeProvider.GetUtcNow();
         if (existing is not null)
         {
-            existing.Name = name; existing.Path = parent is null ? name : $"{parent.Path} / {name}"; existing.Depth = parent is null ? 0 : parent.Depth + 1; existing.IsActive = true; existing.IsLeaf = !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == existing.Id && x.IsActive, cancellationToken); existing.Version++; existing.UpdatedAt = now;
-            if (parent is not null) { parent.IsLeaf = false; parent.Version++; parent.UpdatedAt = now; }
+            existing.Name = name; existing.Path = parent is null ? name : $"{parent.Path} / {name}"; existing.Depth = parent is null ? 0 : parent.Depth + 1; existing.IsActive = true; existing.IsLeaf = !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == existing.Id && x.IsActive, cancellationToken); existing.BumpVersion(); existing.UpdatedAt = now;
+            if (parent is not null) { parent.IsLeaf = false; parent.BumpVersion(); parent.UpdatedAt = now; }
             await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(existing));
         }
         var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenantId, ParentId = parent?.Id, Name = name, NormalizedName = normalized, Path = parent is null ? name : $"{parent.Path} / {name}", Depth = parent is null ? 0 : parent.Depth + 1, IsLeaf = true, IsActive = true, CreatedAt = now, UpdatedAt = now };
-        db.Categories.Add(category); if (parent is not null) { parent.IsLeaf = false; parent.Version++; parent.UpdatedAt = now; }
+        db.Categories.Add(category); if (parent is not null) { parent.IsLeaf = false; parent.BumpVersion(); parent.UpdatedAt = now; }
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(category));
     }
 
@@ -67,7 +67,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             var descendants = await DescendantIdsAsync(tenantId, id, cancellationToken); if (descendants.Contains(parentId)) return Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendi altına taşınamaz.");
         }
         var normalized = Normalize(command.Name); var nameKeys = LookupKeys(command.Name); if (await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.ParentId == command.ParentId && nameKeys.Contains(x.NormalizedName), cancellationToken)) return Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
-        var previousParent = category.ParentId; category.Name = command.Name.Trim(); category.NormalizedName = normalized; category.ParentId = command.ParentId; category.Path = parent is null ? category.Name : $"{parent.Path} / {category.Name}"; category.Depth = parent is null ? 0 : parent.Depth + 1; category.IsActive = command.IsActive; category.Version++; category.UpdatedAt = timeProvider.GetUtcNow();
+        var previousParent = category.ParentId; category.Name = command.Name.Trim(); category.NormalizedName = normalized; category.ParentId = command.ParentId; category.Path = parent is null ? category.Name : $"{parent.Path} / {category.Name}"; category.Depth = parent is null ? 0 : parent.Depth + 1; category.IsActive = command.IsActive; category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow();
         await RebuildDescendantPathsAsync(category, cancellationToken); await RefreshLeafAsync(tenantId, previousParent, cancellationToken); await RefreshLeafAsync(tenantId, command.ParentId, cancellationToken); await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(category));
     }
 
@@ -95,7 +95,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         var brand = await db.Brands.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (brand is null) return NotFound<BrandView>(); if (brand.Version != expectedVersion) return Precondition<BrandView>(brand.Version);
         var normalized = Normalize(command.Name); var nameKeys = LookupKeys(command.Name); if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id != id && nameKeys.Contains(x.NormalizedName), cancellationToken)) return Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
-        brand.Name = command.Name.Trim(); brand.NormalizedName = normalized; brand.IsActive = command.IsActive; brand.UpdatedAt = timeProvider.GetUtcNow(); brand.Version++; await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
+        brand.Name = command.Name.Trim(); brand.NormalizedName = normalized; brand.IsActive = command.IsActive; brand.UpdatedAt = timeProvider.GetUtcNow(); brand.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
     }
 
     public async Task<PageResult<AttributeView>> ListAttributesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
@@ -128,7 +128,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             existingAttribute.DataType = dataType;
             existingAttribute.SelectionMode = command.SelectionMode;
             existingAttribute.Unit = command.Unit;
-            existingAttribute.Version++;
+            existingAttribute.BumpVersion();
             existingAttribute.UpdatedAt = now;
 
             var existingValues = await db.AttributeValues
@@ -183,7 +183,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         if (attribute.Name != name)
         {
             attribute.Name = name;
-            attribute.Version++;
+            attribute.BumpVersion();
             attribute.UpdatedAt = timeProvider.GetUtcNow();
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -197,7 +197,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         if (attribute is null) return NotFound<AttributeView>();
         if (attribute.Version != expectedVersion) return Precondition<AttributeView>(attribute.Version);
         attribute.IsActive = false;
-        attribute.Version++;
+        attribute.BumpVersion();
         attribute.UpdatedAt = timeProvider.GetUtcNow();
         var values = await db.AttributeValues
             .Where(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.IsActive)
@@ -242,7 +242,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
             additions.Add(new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = attributeId, Value = value.Value.Trim(), NormalizedValue = normalizedValue, SortOrder = nextSort + index, IsActive = true });
         }
-        db.AttributeValues.AddRange(additions); attribute.Version++; attribute.UpdatedAt = now; await db.SaveChangesAsync(cancellationToken);
+        db.AttributeValues.AddRange(additions); attribute.BumpVersion(); attribute.UpdatedAt = now; await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<AttributeView>.Ok(MapAttribute(attribute, existing.Concat(additions)));
     }
 
@@ -286,7 +286,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var value = await db.AttributeValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == valueId && x.AttributeId == attributeId, cancellationToken);
         if (value is null) return ServiceResult<AttributeView>.Fail("ATTRIBUTE_VALUE_NOT_FOUND", "Seçenek değeri bulunamadı.", 404);
         value.IsActive = false;
-        attribute.Version++;
+        attribute.BumpVersion();
         attribute.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         var values = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.AttributeId == attributeId).OrderBy(x => x.SortOrder).ToListAsync(cancellationToken);
@@ -308,7 +308,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         value.Value = command.Value.Trim();
         value.NormalizedValue = normalized;
         value.SortOrder = command.SortOrder;
-        attribute.Version++;
+        attribute.BumpVersion();
         attribute.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         var values = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.AttributeId == attributeId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(cancellationToken);
@@ -332,7 +332,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
         var valuesById = values.ToDictionary(value => value.Id);
         for (var index = 0; index < requestedIds.Length; index++) valuesById[requestedIds[index]].SortOrder = index;
-        attribute.Version++;
+        attribute.BumpVersion();
         attribute.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         var result = await db.AttributeValues.AsNoTracking()
@@ -409,7 +409,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var optionCount = requirements.Count(x => string.Equals(NormalizeRequirementRole(x.Role), "OPTION", StringComparison.Ordinal));
         if (optionCount > 2) return Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Bir kategoride en fazla 2 seçenek grubu tanımlanabilir.");
         var ids = requirements.Select(x => x.AttributeId).ToArray(); if (await db.AttributeDefinitions.CountAsync(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.IsActive, cancellationToken) != ids.Length) return Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Etkin olmayan veya bulunmayan özellik vardır.");
-        var current = await db.CategoryAttributeRequirements.Where(x => x.TenantId == tenantId && x.CategoryId == categoryId).ToListAsync(cancellationToken); db.CategoryAttributeRequirements.RemoveRange(current); db.CategoryAttributeRequirements.AddRange(requirements.Select(x => new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = tenantId, CategoryId = categoryId, AttributeId = x.AttributeId, IsRequired = x.IsRequired, AllowsCustomValue = x.AllowsCustomValue, IsPanelScoped = true, Role = NormalizeRequirementRole(x.Role), DisplayOrder = x.DisplayOrder })); category.Version++; category.UpdatedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<IReadOnlyList<AttributeRequirementCommand>>.Ok(requirements);
+        var current = await db.CategoryAttributeRequirements.Where(x => x.TenantId == tenantId && x.CategoryId == categoryId).ToListAsync(cancellationToken); db.CategoryAttributeRequirements.RemoveRange(current); db.CategoryAttributeRequirements.AddRange(requirements.Select(x => new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = tenantId, CategoryId = categoryId, AttributeId = x.AttributeId, IsRequired = x.IsRequired, AllowsCustomValue = x.AllowsCustomValue, IsPanelScoped = true, Role = NormalizeRequirementRole(x.Role), DisplayOrder = x.DisplayOrder })); category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<IReadOnlyList<AttributeRequirementCommand>>.Ok(requirements);
     }
 
     public Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, CancellationToken cancellationToken) =>
@@ -765,9 +765,9 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             product.Status = status;
             product.ArchivedAt = status == ProductStatus.Archived ? product.ArchivedAt ?? now : null;
             product.UpdatedAt = now;
-            product.Version++;
+            product.BumpVersion();
         }
-        foreach (var variant in variants) { variant.Status = status; variant.UpdatedAt = now; variant.Version++; }
+        foreach (var variant in variants) { variant.Status = status; variant.UpdatedAt = now; variant.BumpVersion(); }
         await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, changedProductIds, CatalogLocalEdits.ProductField, cancellationToken);
     }
 
@@ -1339,7 +1339,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                     existing.HealthStatus = MarketplaceVariantLinkHealth.Unverified;
                     existing.HealthReason = null;
                     existing.HealthChangedAt = timeProvider.GetUtcNow();
-                    existing.Version++;
+                    existing.BumpVersion();
                 }
                 continue;
             }
@@ -1591,7 +1591,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         {
             if (!Apply(sibling, write: true)) continue;
             sibling.UpdatedAt = opened.UpdatedAt;
-            sibling.Version++;
+            sibling.BumpVersion();
             changedIds.Add(sibling.Id);
         }
         // A card of the same model code under another brand (KENE01) is not of this model: the save never re-brands it or
@@ -1851,7 +1851,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                     db.ProductChangeEntries.Add(priceChange);
                     priceChangedProductIds.Add(variant.ProductId);
                 }
-                variant.UpdatedAt = updatedAt; variant.Version++;
+                variant.UpdatedAt = updatedAt; variant.BumpVersion();
             }
             // A row's colour and size are its option value rows; a row saved without them (its signature alone naming them)
             // takes them on the next save even when nothing else changed, so the publication reads the Renk the editor shows.
@@ -2112,12 +2112,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             db.ProductChangeEntries.Add(statusChange);
         // Sent only by the editor: Guid.Empty = automatic (each variant's own Renk), a value = that colour on Trendyol.
         if (command.TrendyolWebColorValueId is Guid trendyolWebColor) product.TrendyolWebColorValueId = trendyolWebColor == Guid.Empty ? null : trendyolWebColor;
-        product.Version++; product.UpdatedAt = timeProvider.GetUtcNow();
+        product.BumpVersion(); product.UpdatedAt = timeProvider.GetUtcNow();
         if (command.Status != null)
         {
             product.Status = productStatus;
             foreach (var variant in existingVariants.Where(variant => statusChanged && variant.Status != productStatus && (variant.ProductId == id || familyStatusProductIds.Contains(variant.ProductId))))
-            { variant.Status = productStatus; variant.UpdatedAt = product.UpdatedAt; variant.Version++; }
+            { variant.Status = productStatus; variant.UpdatedAt = product.UpdatedAt; variant.BumpVersion(); }
         }
         if (command.Attributes is not null)
         {
@@ -2145,7 +2145,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                         emptiedFamilyProductIds.Contains(sibling.Id) ? "Tüm varyantları silindi" : "Aynı model kodlu ürünle birlikte") is { } siblingChange)
                     db.ProductChangeEntries.Add(siblingChange);
                 sibling.UpdatedAt = product.UpdatedAt;
-                sibling.Version++;
+                sibling.BumpVersion();
             }
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, familyProductIdsToProtect, CatalogLocalEdits.ProductField, cancellationToken);
         }
@@ -2243,10 +2243,10 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var previous = (variant.DefaultListPrice, variant.DefaultSalePrice);
         if (previous == (command.ListPrice, command.SalePrice)) return ServiceResult<VariantDefaultPricesView>.Ok(new(variant.Id, variant.ProductId, variant.DefaultListPrice, variant.DefaultSalePrice, variant.Version, product.Version));
         var now = timeProvider.GetUtcNow();
-        variant.DefaultListPrice = command.ListPrice; variant.DefaultSalePrice = command.SalePrice; variant.UpdatedAt = now; variant.Version++;
+        variant.DefaultListPrice = command.ListPrice; variant.DefaultSalePrice = command.SalePrice; variant.UpdatedAt = now; variant.BumpVersion();
         var singleVariant = !await db.ProductVariants.AnyAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.Id != variant.Id, cancellationToken);
         if (singleVariant) { product.DefaultListPrice = command.ListPrice; product.DefaultSalePrice = command.SalePrice; }
-        product.UpdatedAt = now; product.Version++;
+        product.UpdatedAt = now; product.BumpVersion();
         static string Money(decimal? value) => value is decimal amount ? amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
         var reason = string.IsNullOrWhiteSpace(command.Reason) ? "Panel ana fiyatı" : command.Reason.Trim();
         if (reason.Length > 160) reason = reason[..160];
@@ -2284,7 +2284,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             if (expectedVersion is not null) return NotFound<ListingProfileView>(); profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = productId, ConnectionId = connectionId, DesiredStatus = "DRAFT", ActualStatus = "UNKNOWN" }; db.ChannelListingProfiles.Add(profile);
         }
         else if (expectedVersion is null || profile.Version != expectedVersion) return expectedVersion is null ? ServiceResult<ListingProfileView>.Fail("PRECONDITION_REQUIRED", "Kaydın sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428) : Precondition<ListingProfileView>(profile.Version);
-        profile.TitleOverride = NullTrim(command.TitleOverride); profile.DescriptionOverride = NullTrim(command.DescriptionOverride); profile.ExternalCategoryId = NullTrim(command.ExternalCategoryId); profile.ExternalBrandId = NullTrim(command.ExternalBrandId); profile.DeliveryTimeDays = command.DeliveryTimeDays; profile.Enabled = command.Enabled; if (expectedVersion is not null) profile.Version++; await db.SaveChangesAsync(cancellationToken); return ServiceResult<ListingProfileView>.Ok(MapProfile(profile));
+        profile.TitleOverride = NullTrim(command.TitleOverride); profile.DescriptionOverride = NullTrim(command.DescriptionOverride); profile.ExternalCategoryId = NullTrim(command.ExternalCategoryId); profile.ExternalBrandId = NullTrim(command.ExternalBrandId); profile.DeliveryTimeDays = command.DeliveryTimeDays; profile.Enabled = command.Enabled; if (expectedVersion is not null) profile.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<ListingProfileView>.Ok(MapProfile(profile));
     }
 
     public async Task<ServiceResult<BulkPublicationResult>> EnqueueBulkPublicationAsync(Guid tenantId, Guid userId, BulkPublicationCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
@@ -2403,7 +2403,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 offers.AddRange(newOffers);
                 var trackedProfile = await db.ChannelListingProfiles.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.ConnectionId == connectionId, cancellationToken);
                 if (trackedProfile is null) db.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, ConnectionId = connectionId, DesiredStatus = "DRAFT", ActualStatus = "UNKNOWN", Enabled = true });
-                else if (!trackedProfile.Enabled) { trackedProfile.Enabled = true; trackedProfile.Version++; }
+                else if (!trackedProfile.Enabled) { trackedProfile.Enabled = true; trackedProfile.BumpVersion(); }
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
                 ready.Add((product, connectionId));
@@ -2574,7 +2574,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // A send that only adds barcodes to a card Trendyol split into colour contents keeps that mark, so a later update
         // still writes the card content by content.
         if (!draft.AddsToListing) profile.LastRejectionCode = null;
-        profile.Version++;
+        profile.BumpVersion();
 
         foreach (var variant in draft.Variants)
         {
@@ -2596,7 +2596,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 state = new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.VariantId, DesiredStatus = "LIVE", ActualStatus = "QUEUED", Version = 1 };
                 db.MarketplaceListingStates.Add(state);
             }
-            else state.Version++;
+            else state.BumpVersion();
             state.DesiredStatus = "LIVE";
             state.ActualStatus = "QUEUED";
             state.LastRejectionCode = null;
@@ -2702,10 +2702,10 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
-        profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.Version++;
+        profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
         // Only the variants the update sends take its hash; a variant it leaves out keeps its own state (and hash).
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && draft.Variants.Select(v => v.VariantId).Contains(x.VariantId)).ToListAsync(cancellationToken);
-        foreach (var state in states) { state.DesiredStatus = "LIVE"; state.PayloadHash = draft.Publication.PayloadHash; state.Version++; }
+        foreach (var state in states) { state.DesiredStatus = "LIVE"; state.PayloadHash = draft.Publication.PayloadHash; state.BumpVersion(); }
 
         var jobId = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
@@ -2854,7 +2854,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         }
 
         var now = timeProvider.GetUtcNow();
-        profile.Version++;
+        profile.BumpVersion();
         var jobId = Guid.CreateVersion7();
         var dedup = existing is null ? approvalDedup : $"{manualPrefix}{profile.Version}";
         var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profile.Id, payloadHash, now, now.AddDays(7), trackingId));
@@ -2926,7 +2926,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             profile.DesiredStatus = "LIVE";
             profile.ActualStatus = "BATCH_SUBMITTED";
             profile.LastRejectionCode = null;
-            profile.Version++;
+            profile.BumpVersion();
         }
         var variantIds = variants.Select(x => x.Id).ToArray();
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -2938,7 +2938,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 state = new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "BATCH_SUBMITTED", Version = 1 };
                 db.MarketplaceListingStates.Add(state);
             }
-            else state.Version++;
+            else state.BumpVersion();
             state.DesiredStatus = "LIVE";
             state.ActualStatus = "BATCH_SUBMITTED";
             state.LastRejectionCode = null;
@@ -3721,7 +3721,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     private async Task RebuildDescendantPathsAsync(Category root, CancellationToken cancellationToken)
     {
-        var all = await db.Categories.Where(x => x.TenantId == root.TenantId).ToListAsync(cancellationToken); var queue = new Queue<Category>(); queue.Enqueue(root); while (queue.TryDequeue(out var parent)) foreach (var child in all.Where(x => x.ParentId == parent.Id)) { child.Path = $"{parent.Path} / {child.Name}"; child.Depth = parent.Depth + 1; child.Version++; child.UpdatedAt = timeProvider.GetUtcNow(); queue.Enqueue(child); }
+        var all = await db.Categories.Where(x => x.TenantId == root.TenantId).ToListAsync(cancellationToken); var queue = new Queue<Category>(); queue.Enqueue(root); while (queue.TryDequeue(out var parent)) foreach (var child in all.Where(x => x.ParentId == parent.Id)) { child.Path = $"{parent.Path} / {child.Name}"; child.Depth = parent.Depth + 1; child.BumpVersion(); child.UpdatedAt = timeProvider.GetUtcNow(); queue.Enqueue(child); }
     }
 
     private async Task RefreshLeafAsync(Guid tenantId, Guid? id, CancellationToken cancellationToken)

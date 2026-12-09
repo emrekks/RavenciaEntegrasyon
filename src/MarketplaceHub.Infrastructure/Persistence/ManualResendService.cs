@@ -85,7 +85,7 @@ internal sealed class ManualResendService(AppDbContext db, TimeProvider timeProv
         var now = timeProvider.GetUtcNow();
         record.ShippedAt = marked ? now : null;
         record.UpdatedAt = now;
-        record.Version++;
+        record.BumpVersion();
         db.AuditLogs.Add(Audit(tenantId, userId, marked ? "MANUAL_RESEND_MARKED_SHIPPED" : "MANUAL_RESEND_SHIP_MARK_REMOVED", record.Id,
             marked ? "Elle eklenen yeniden gönderim Kargoya Verildi olarak işaretlendi; pazaryerine bir şey gönderilmedi."
                 : "Elle eklenen yeniden gönderimin Kargoya Verildi işareti kaldırıldı; pazaryerine bir şey gönderilmedi.", correlationId, now));

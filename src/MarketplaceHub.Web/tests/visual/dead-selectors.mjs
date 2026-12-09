@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export function liveClassTest(source, web) {
+export function liveClassTest(source, web, indexHtml = readFileSync(join(web, 'index.html'), 'utf8')) {
   const files = source.list().filter(file => !/\.test\.tsx?$/.test(file))
-  const text = [...files.map(file => source.read(file)), readFileSync(join(web, 'index.html'), 'utf8')].join('\n')
+  const text = [...files.map(file => source.read(file)), indexHtml].join('\n')
   // Every word, also as a lower-case and kebab-case class could be made from it (an API value like PENDING_REVIEW).
   const words = new Set()
   for (const word of text.match(/[A-Za-z_][\w-]*/g)) { words.add(word); words.add(word.toLowerCase()); words.add(word.toLowerCase().replaceAll('_', '-')) }
@@ -21,7 +21,7 @@ export function liveClassTest(source, web) {
 }
 
 // Classes a selector needs on some element for any match: top-level ones (outside parentheses).
-function requiredClasses(selector) {
+export function requiredClasses(selector) {
   const outer = selector.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '')
   return [...outer.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(match => match[1])
 }

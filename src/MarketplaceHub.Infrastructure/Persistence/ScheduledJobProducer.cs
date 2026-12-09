@@ -789,7 +789,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         foreach (var policy in productPolicies)
         {
             policy.Enabled = false;
-            policy.Version++;
+            policy.BumpVersion();
         }
 
         var scheduledProductJobs = await db.IntegrationJobs
@@ -823,7 +823,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         foreach (var connection in connections.Where(x => !WritesEnabled(x.SettingsJson) && StoredWritesEnabled(x.SettingsJson)))
         {
             connection.SettingsJson = DisableStoredWrites(connection.SettingsJson);
-            connection.Version++;
+            connection.BumpVersion();
             connectionSettingsChanged = true;
         }
 
@@ -847,7 +847,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         foreach (var policy in disabledPolicies)
         {
             policy.Enabled = false;
-            policy.Version++;
+            policy.BumpVersion();
         }
 
         var jobs = await db.IntegrationJobs
@@ -984,7 +984,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         foreach (var policy in obsoleteProductPolicies)
         {
             policy.Enabled = false;
-            policy.Version++;
+            policy.BumpVersion();
         }
         foreach (var connection in operationalConnections)
         {
@@ -1024,7 +1024,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                         current.IntervalSeconds = defaults.IntervalSeconds;
                         current.OverlapSeconds = defaults.OverlapSeconds;
                         current.JitterSeconds = defaults.JitterSeconds;
-                        current.Version++;
+                        current.BumpVersion();
                     }
                     continue;
                 }

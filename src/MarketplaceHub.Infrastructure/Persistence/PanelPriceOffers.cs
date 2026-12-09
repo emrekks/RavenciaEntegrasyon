@@ -153,7 +153,7 @@ internal static class PanelPriceOffers
                 offer.SalePrice = panel.SalePrice;
                 offer.ListPrice = panel.ListPrice;
                 offer.PriceVersion++;
-                offer.Version++;
+                offer.BumpVersion();
                 if (markedAsSent) offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(platformCode!, offer);
                 db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = offer.PriceVersion, ListPrice = offer.ListPrice, SalePrice = offer.SalePrice, Currency = offer.Currency, Reason = reason, ActorSource = actorSource, EffectiveAt = now });
                 repriced.Add(offer);

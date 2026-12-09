@@ -5,8 +5,7 @@
 //   node tests/visual/capture.mjs --out tests/visual/.out/current [--dist dist] [--only orders,returns] [--widths 375,1280] [--workers 4]
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { scenarios, widths as defaultWidths, frozenNow } from './scenarios.mjs'
@@ -125,7 +124,7 @@ async function captureOne(browser, server, scenario, width, unhandled) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable(), args: ['--font-render-hinting=none', '--disable-skia-runtime-opts', '--force-color-profile=srgb', '--disable-gpu', '--disable-partial-raster', '--disable-lcd-text'] })
+const browser = await launchChromium({ args: ['--disable-skia-runtime-opts', '--force-color-profile=srgb', '--disable-gpu', '--disable-partial-raster', '--disable-lcd-text'] })
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 await mkdir(out, { recursive: true })
 const unhandled = new Set()

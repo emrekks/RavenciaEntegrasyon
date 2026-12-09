@@ -3,7 +3,7 @@ namespace MarketplaceHub.Domain;
 public enum JobStatus { Pending, Leased, RetryScheduled, Blocked, ManualReview, Succeeded, Dead, Cancelled }
 public enum IssueStatus { Open, Acknowledged, Resolved }
 
-public sealed class IntegrationJob
+public sealed class IntegrationJob : IConcurrencyVersioned
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
@@ -296,7 +296,7 @@ public static class OperationalIssueKinds
     public const string ResolvedStale = "STALE";
 }
 
-public sealed class FeatureFlag
+public sealed class FeatureFlag : IConcurrencyVersioned
 {
     public required string Key { get; set; }
     public bool Enabled { get; set; }

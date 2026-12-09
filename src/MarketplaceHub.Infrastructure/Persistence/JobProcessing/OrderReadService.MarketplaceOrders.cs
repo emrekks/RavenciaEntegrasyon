@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -65,18 +66,18 @@ internal sealed partial class OrderReadService
                 if (string.IsNullOrWhiteSpace(result.Value.NextCursor)) throw new InvalidOperationException("Shopify sipariş sayfası hasMore=true ancak nextCursor boş döndü.");
                 window = ShopifyOrderHistoryPolicy.Next(window, result.Value.NextCursor, latestSeen);
                 cursor.OpaqueCursor = ShopifyOrderHistoryPolicy.Encode(window);
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 continue;
             }
 
             cursor.OpaqueCursor = null;
             cursor.LastModifiedWatermark = window.Until.AddSeconds(-60);
-            cursor.Version++;
+            cursor.BumpVersion();
             if (readsBaseline && baselineCursor is not null)
             {
                 baselineCursor.LastSuccessAt = now;
-                baselineCursor.Version++;
+                baselineCursor.BumpVersion();
             }
             await db.SaveChangesAsync(cancellationToken);
             return true;
@@ -169,7 +170,7 @@ internal sealed partial class OrderReadService
             if (cursor.LastModifiedWatermark is null || windowEnd > cursor.LastModifiedWatermark)
             {
                 cursor.LastModifiedWatermark = windowEnd;
-                cursor.Version++;
+                cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
@@ -231,7 +232,7 @@ internal sealed partial class OrderReadService
         }
         // The watermark is the moment of this finished run; the next run starts a few days before it.
         cursor.LastModifiedWatermark = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

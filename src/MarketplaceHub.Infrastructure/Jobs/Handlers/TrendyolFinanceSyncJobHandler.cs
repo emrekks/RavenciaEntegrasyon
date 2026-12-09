@@ -81,7 +81,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
         if (windows.Count == 0 && !fresh)
         {
             state.LastSyncedAt = now;
-            state.Version++;
+            state.BumpVersion();
         }
 
         // The statement is current; now the payouts and the records each one paid, without the types refused before.
@@ -467,7 +467,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
             state.LastError = null;
             state.LastErrorAt = null;
         }
-        state.Version++;
+        state.BumpVersion();
         // One save: the records, the cargo lines and the coverage are stored together or not at all.
         await db.SaveChangesAsync(cancellationToken);
         telemetry.Inserted += added.Count;
@@ -485,7 +485,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
         var summary = $"Trendyol finans kayıtları {window.Start:yyyy-MM-dd}–{window.End:yyyy-MM-dd} aralığı için okunamadı ({error.Code}: {error.SafeMessage}); bu aralık kaydedilmedi, sonraki çalışmada yeniden denenecek.";
         state.LastError = Short(summary, 1024);
         state.LastErrorAt = now;
-        state.Version++;
+        state.BumpVersion();
         await UpsertIssueAsync(request.TenantId, FailureKey(request.ConnectionId), FailureCode, summary, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
     }

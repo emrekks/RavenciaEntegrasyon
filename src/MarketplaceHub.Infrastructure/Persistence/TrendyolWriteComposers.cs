@@ -235,36 +235,60 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
 
+// What a price and stock build is for (PriceInventoryComposer.BuildAsync; P7 of the 9 Dec 2026 review gathered its fifteen
+// parameters here). Every option defaults to what the parameter it replaced defaulted to (null or false), so a call that
+// leaves one out means what it meant before. VariantId/ProductId: the send's scope (null: the whole connection).
+// Automatic: a send the system starts on its own (a stock or price change, the reconcile scan). It leaves out a code
+// the marketplace refused twice (REJECTED) even for one variant, as a bulk send does (only a send started from the
+// panel tries such a code again), and it reports an offer it cannot send instead of failing the whole batch.
+// HoldPrice/HoldStock: "Platformlarda Güncelle" sent only the stock or only the price (Trendyol, Hepsiburada and
+// Shopify lines can leave either out); the part left out is held, not recorded as sent.
+// ResendVariantIds: "Stoğu Pazaryerlerine Yeniden Gönder" (owner, 30 Nov 2026) for these variants only. The build is
+// limited to them and their stock goes whatever the offer's stock mark says (the baseline marked every offer as sent
+// without sending it); everything else is built as for a send that is due. The price goes only where the marketplace
+// takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, and Trendyol,
+// Hepsiburada and Shopify are built with HoldPrice by the caller. Nothing is settled without a request. Null: as before.
+// ResendRideAlong: the owner confirmed that a PTT AVM product may carry cards outside the selection (never a draft).
+// ResendPrice: "Stok ve Fiyat Kontrolü" (owner, 2 Dec 2026: "Stok fiyat bir olsun"): the resent stock carries the
+// price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
+// a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
+// PriceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
+// HoldFirstPrices: "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
+// offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.FirstEverPrice) goes stock only.
+// PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
+// products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is
+// skipped and not settled, so it is not sent again every pass (the loop shield).
+// PttAvmPartialAllowed: handed on to the PTT AVM build's partial-variant send (BuildPttAvmAsync, PttAvmPartialVariantPolicy).
+// ResendFulfilledPrice: a nightly DIFF run's batch (K-1) sends the price alone of a listing Hepsiburada fulfils; it counts
+// only for a resend (ResendVariantIds) with ResendPrice.
+internal sealed record PriceInventoryBuildOptions
+{
+    public Guid? VariantId { get; init; }
+    public Guid? ProductId { get; init; }
+    public bool Automatic { get; init; }
+    public bool HoldPrice { get; init; }
+    public bool HoldStock { get; init; }
+    public IReadOnlyCollection<Guid>? ResendVariantIds { get; init; }
+    public bool ResendRideAlong { get; init; }
+    public bool ResendPrice { get; init; }
+    public IReadOnlyCollection<Guid>? PriceHeldVariantIds { get; init; }
+    public IReadOnlyCollection<string>? PttAvmPartialAllowed { get; init; }
+    public bool HoldFirstPrices { get; init; }
+    public bool ResendFulfilledPrice { get; init; }
+}
+
 // observations: the offer write model's shadow (phase F0) is handed what each build computed and decided; it writes nothing
 // here, queries nothing and changes no line (null: not observed).
 internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null, TimeProvider? timeProvider = null)
 {
     private const int MaximumBatchSize = 1000;
 
-    // automatic: a send the system starts on its own (a stock or price change, the reconcile scan). It leaves out a code
-    // the marketplace refused twice (REJECTED) even for one variant, as a bulk send does (only a send started from the
-    // panel tries such a code again), and it reports an offer it cannot send instead of failing the whole batch.
-    // holdPrice/holdStock: "Platformlarda Güncelle" sent only the stock or only the price (Trendyol, Hepsiburada and
-    // Shopify lines can leave either out); the part left out is held, not recorded as sent.
-    // resendVariantIds: "Stoğu Pazaryerlerine Yeniden Gönder" (owner, 30 Nov 2026) for these variants only. The build is
-    // limited to them and their stock goes whatever the offer's stock mark says (the baseline marked every offer as sent
-    // without sending it); everything else is built as for a send that is due. The price goes only where the marketplace
-    // takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, and Trendyol,
-    // Hepsiburada and Shopify are built with holdPrice by the caller. Nothing is settled without a request. Null: as before.
-    // resendRideAlong: the owner confirmed that a PTT AVM product may carry cards outside the selection (never a draft).
-    // resendPrice: "Stok ve Fiyat Kontrolü" (owner, 2 Dec 2026: "Stok fiyat bir olsun"): the resent stock carries the
-    // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
-    // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
-    // priceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
-    // holdFirstPrices: "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
-    // offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.FirstEverPrice) goes stock only.
-    // PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
-    // products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is
-    // skipped and not settled, so it is not sent again every pass (the loop shield).
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null, IReadOnlyCollection<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, bool resendFulfilledPrice = false)
+    // The options are PriceInventoryBuildOptions; each one left out keeps the meaning it had as a parameter left out.
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, PriceInventoryBuildOptions options, CancellationToken cancellationToken)
     {
-        this.holdFirstPrices = holdFirstPrices && automatic && resendVariantIds is null;
-        this.resendFulfilledPrice = resendFulfilledPrice && resendVariantIds is not null && resendPrice;
+        var (automatic, holdPrice, holdStock) = (options.Automatic, options.HoldPrice, options.HoldStock);
+        holdFirstPrices = options.HoldFirstPrices && automatic && options.ResendVariantIds is null;
+        resendFulfilledPrice = options.ResendFulfilledPrice && options.ResendVariantIds is not null && options.ResendPrice;
         firstPricesHeld.Clear();
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
@@ -274,10 +298,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         if (connection is null) return ServiceResult<PriceInventoryDraft>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var invalid = new List<InvalidPriceInventoryOffer>();
         listingPending.Clear();
-        var resend = resendVariantIds?.Distinct().ToArray();
-        heldPrices = priceHeldVariantIds is { Count: > 0 } ? priceHeldVariantIds.ToHashSet() : [];
+        var resend = options.ResendVariantIds?.Distinct().ToArray();
+        heldPrices = options.PriceHeldVariantIds is { Count: > 0 } held ? held.ToHashSet() : [];
         observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
-        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong, resendPrice, pttAvmPartialAllowed);
+        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, options.VariantId, options.ProductId, automatic, invalid, holdPrice, holdStock, resend, options.ResendRideAlong, options.ResendPrice, options.PttAvmPartialAllowed);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
     }

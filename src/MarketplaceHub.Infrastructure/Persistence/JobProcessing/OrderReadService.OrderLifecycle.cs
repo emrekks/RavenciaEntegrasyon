@@ -119,7 +119,7 @@ internal sealed partial class OrderReadService
             // next order read (scan 2 Dec 2026, SF-2).
             await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
             cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
@@ -195,7 +195,7 @@ internal sealed partial class OrderReadService
             await ReconcileHepsiburadaPackageStatuses(tenantId, connectionId, correlationId, cancellationToken);
 
         cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -273,7 +273,7 @@ internal sealed partial class OrderReadService
             await FailWhenNothingRead(tally, cursor, cursor.OpaqueCursor, cancellationToken);
             if (received.Count > 0) await UpsertOrders(tenantId, connectionId, received, cancellationToken);
             cursor.OpaqueCursor = TrendyolOpenScanCursor(next);
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             if (sliceStarted.Elapsed >= budget)
                 throw new JobProcessingException(JobExecutionResult.Continue("Açık paket taraması kaldığı paketten birkaç saniye içinde devam edecek."));
@@ -342,12 +342,12 @@ internal sealed partial class OrderReadService
                 await CheckpointAsync(received, new(true, chunk[^1]));
             }
             olderCursor.LastSuccessAt = now;
-            olderCursor.Version++;
+            olderCursor.BumpVersion();
         }
 
         cursor.OpaqueCursor = null;
         cursor.LastModifiedWatermark = now;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -471,7 +471,7 @@ internal sealed partial class OrderReadService
             }
             if (!changed) continue;
             localPackage.UpdatedAt = now;
-            localPackage.Version++;
+            localPackage.BumpVersion();
             refreshedPackageCount++;
         }
 
@@ -482,7 +482,7 @@ internal sealed partial class OrderReadService
         cursor.LastError = null;
         cursor.LastErrorAt = null;
         cursor.ConsecutiveFailureCount = 0;
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -541,7 +541,7 @@ internal sealed partial class OrderReadService
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;
-            cursor.Version++;
+            cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return;
         }
@@ -698,7 +698,7 @@ internal sealed partial class OrderReadService
         }
 
         cursor.OpaqueCursor = HepsiburadaPackageReconcileCursor(packageBatch[^1].Id);
-        cursor.Version++;
+        cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 

@@ -6,8 +6,7 @@
 // --shots writes one PNG per window kind (first of its kind); --list prints every window kind found (also without failures).
 import { resolve } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -357,7 +356,7 @@ async function dockReturnGuard() {
   return [...new Set(problems)]
 }
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const records = []
 const failures = []

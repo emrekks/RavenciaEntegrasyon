@@ -24,7 +24,7 @@ internal sealed partial class CatalogImportService
             // the user split into sub-categories is no longer a leaf and cannot take products.
             if (!category.IsActive) return null;
             var isLeaf = !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == category.Id && x.IsActive, cancellationToken);
-            if (category.IsLeaf != isLeaf) { category.IsLeaf = isLeaf; category.UpdatedAt = timeProvider.GetUtcNow(); category.Version++; }
+            if (category.IsLeaf != isLeaf) { category.IsLeaf = isLeaf; category.UpdatedAt = timeProvider.GetUtcNow(); category.BumpVersion(); }
             return isLeaf ? category : null;
         }
         category = new Category { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = leafName, NormalizedName = normalized, Path = leafName, Depth = 0, IsLeaf = true, IsActive = true, CreatedAt = timeProvider.GetUtcNow(), UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
@@ -57,7 +57,7 @@ internal sealed partial class CatalogImportService
             if (db.GivenModelDesis.ContainsKey(target.Variant.Id) || !desiByExternalId.TryGetValue(target.ExternalId, out var desi)) continue;
             db.GiveModelDesi(target.Variant, desi);
             target.Variant.UpdatedAt = now;
-            target.Variant.Version++;
+            target.Variant.BumpVersion();
             run.UpdatedCount++;
         }
     }
@@ -145,7 +145,7 @@ internal sealed partial class CatalogImportService
             {
                 // The variant's own status is the user's (report item 19); the listing's archived/closed state is kept
                 // on its link (SaleState) and its offer, never copied onto the panel variant.
-                variant.SortOrder = sortOrder; variant.Sku = sku; variant.SkuNormalized = nextSkuNormalized; variant.Barcode = barcode; variant.BarcodeNormalized = nextBarcodeNormalized; variant.ModelCode = nextModelCode; variant.OptionSignature = optionSignature; variant.UpdatedAt = now; variant.Version++;
+                variant.SortOrder = sortOrder; variant.Sku = sku; variant.SkuNormalized = nextSkuNormalized; variant.Barcode = barcode; variant.BarcodeNormalized = nextBarcodeNormalized; variant.ModelCode = nextModelCode; variant.OptionSignature = optionSignature; variant.UpdatedAt = now; variant.BumpVersion();
                 run.UpdatedCount++;
             }
         }
@@ -155,7 +155,7 @@ internal sealed partial class CatalogImportService
         if (shownDesi is null && !db.GivenModelDesis.ContainsKey(variant.Id) && remote.Desi is { } remoteDesi)
         {
             db.GiveModelDesi(variant, remoteDesi);
-            if (!isNewVariant) { variant.UpdatedAt = now; variant.Version++; run.UpdatedCount++; }
+            if (!isNewVariant) { variant.UpdatedAt = now; variant.BumpVersion(); run.UpdatedCount++; }
         }
         if (link is not null && link.VariantId != variant.Id)
         {
@@ -167,7 +167,7 @@ internal sealed partial class CatalogImportService
                 return null;
             }
             link.VariantId = variant.Id;
-            link.Version++;
+            link.BumpVersion();
         }
         if (link is null)
         {
@@ -186,7 +186,7 @@ internal sealed partial class CatalogImportService
                 && !await ExternalIdTaken(tenantId, connectionId, externalVariantId, existingVariantLink.Id, cancellationToken))
             {
                 existingVariantLink.ExternalId = externalVariantId;
-                existingVariantLink.Version++;
+                existingVariantLink.BumpVersion();
             }
             else if (!string.Equals(existingVariantLink.ExternalId, externalVariantId, StringComparison.Ordinal))
             {
@@ -316,7 +316,7 @@ internal sealed partial class CatalogImportService
                 inventory.ObservedRemoteAt = now;
                 inventory.ReconciledAt = now;
                 if (!projectionChanged && (observationChanged || reconciliationWasMissing))
-                    inventory.Version++;
+                    inventory.BumpVersion();
             }
         }
 
@@ -418,7 +418,7 @@ internal sealed partial class CatalogImportService
         offer.Currency = currency;
         offer.VatRate = vatRate;
         offer.Status = status;
-        offer.Version++;
+        offer.BumpVersion();
         if (priceChanged)
         {
             run.PriceChangedVariantIds.Add(variant.Id);
@@ -600,7 +600,7 @@ internal sealed partial class CatalogImportService
                 observation.LocationId = mapping?.LocationId;
                 observation.Quantity = quantity;
                 observation.ObservedAt = observedAt;
-                observation.Version++;
+                observation.BumpVersion();
             }
         }
     }

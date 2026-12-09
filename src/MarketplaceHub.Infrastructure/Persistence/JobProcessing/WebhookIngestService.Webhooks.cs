@@ -104,7 +104,7 @@ internal sealed partial class WebhookIngestService
         if (string.Equals(merged, order.ShipmentAddressSnapshotJson, StringComparison.Ordinal)) return;
         order.ShipmentAddressSnapshotJson = merged;
         order.UpdatedAt = timeProvider.GetUtcNow();
-        order.Version++;
+        order.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
 
