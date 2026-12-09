@@ -15,10 +15,24 @@ public sealed class ReportMarketplaceCommissionsTests
     private static ReportMarketplaceCommissions.Record Hb(string id, string type, string? order, string? package, decimal debt, decimal credit) =>
         new(Store, HepsiburadaFinanceSyncJobHandler.Source, id, type, HepsiburadaFinanceSyncJobHandler.Category(type), order, package, debt, credit, null);
 
-    // n11's settlement "commission" is a rate; paid: the line's paymentAmount (stored as Credit).
-    private static ReportMarketplaceCommissions.Record N11(string item, string day, string order, decimal rate, decimal paid, bool returned = false) =>
-        new(Store, N11SettlementSyncJobHandler.Source, $"{item}:{day}", "Ödendi", returned ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale, order, null,
-            0m, paid, N11SettlementSyncJobHandler.Commission(rate, null, paid, returned ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale), rate);
+    // n11's settlement "commission" is a rate; paid: the line's paymentAmount (stored as Credit). The stored line (RawJson)
+    // carries its seller discount as text, the way N11SettlementMapper.RawJson keeps every field.
+    private static ReportMarketplaceCommissions.Record N11(string item, string day, string order, decimal rate, decimal paid, bool returned = false, string discount = "0", string coupon = "0")
+    {
+        var raw = Raw(rate, paid, discount, coupon);
+        var category = returned ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale;
+        return new(Store, N11SettlementSyncJobHandler.Source, $"{item}:{day}", "Ödendi", category, order, null,
+            0m, paid, N11SettlementSyncJobHandler.Commission(rate, null, paid, category, N11SettlementSyncJobHandler.SellerDiscount(raw)), rate, raw);
+    }
+
+    private static string Raw(decimal rate, decimal paid, string discount = "0", string coupon = "0") =>
+        System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["commission"] = rate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["paymentAmount"] = paid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["sellerDiscount"] = discount,
+            ["sellerCouponDiscount"] = coupon
+        });
 
     private static ReportMarketplaceCommissions.Record Pz(string code, string order, decimal? commission) =>
         new(Store, PazaramaFinanceSyncJobHandler.Source, code, "Ödeme Yapıldı", MarketplaceFinanceCategories.Sale, order, null, 0m, 0m, commission);
@@ -84,12 +98,12 @@ public sealed class ReportMarketplaceCommissionsTests
             // n11 left the rate out (read as 0): unknown, not 0.
             N11("41", "20261101", "N-4", 0m, 500m),
             // A row stored before 5 Nov 2026: the rate in CommissionAmount, no CommissionRate.
-            new(Store, N11SettlementSyncJobHandler.Source, "51:20261101", "Ödendi", MarketplaceFinanceCategories.Sale, "N-5", null, 0m, 799m, 20.34m)
+            new(Store, N11SettlementSyncJobHandler.Source, "51:20261101", "Ödendi", MarketplaceFinanceCategories.Sale, "N-5", null, 0m, 799m, 20.34m, null, Raw(20.34m, 799m))
         };
 
         var real = ReportMarketplaceCommissions.ByOrder(orders, records);
 
-        Assert.Equal(162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale));
+        Assert.Equal(162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale, 0m));
         Assert.Equal(162.52m + 162.72m, real[sold]);
         Assert.Equal(0m, real[returned]);
         Assert.False(real.ContainsKey(waiting));
@@ -100,12 +114,79 @@ public sealed class ReportMarketplaceCommissionsTests
     [Fact]
     public void The_payouts_show_an_n11_lines_commission_in_lira_not_its_rate()
     {
-        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = 799m, Debt = 185.76m, CommissionRate = 20.34m, CommissionAmount = 162.52m };
+        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = 799m, Debt = 185.76m, CommissionRate = 20.34m, CommissionAmount = 162.52m, N11RawJson = Raw(20.34m, 799m) };
         Assert.Equal(162.52m, PayoutBuilder.Line(row, new DateOnly(2026, 11, 5)).Commission);
         // Stored before 5 Nov 2026: the rate sat in CommissionAmount.
         Assert.Equal(162.52m, PayoutBuilder.Line(row with { CommissionRate = null, CommissionAmount = 20.34m }, new DateOnly(2026, 11, 5)).Commission);
         // The payout itself is untouched: n11's settlement amount.
         Assert.Equal(613.24m, PayoutBuilder.Net(row with { SellerRevenue = 613.24m }));
+    }
+
+    // Live, 9 Dec 2026: n11 charges its commission on the paid amount less the seller's discount. The three discounted
+    // lines stored by then (their shape, no buyer data) showed 21.06 TL too much; deductionAmount proves the base, e.g.
+    // 285.76 = 799 × 20.34 % (162.52) + 7.99 + 1.60 + 5.33 + 1.06 + 100 discount + 7.26 withholding.
+    [Theory]
+    [InlineData("2", "725", "26", "13.98", "14.50")]
+    [InlineData("20.34", "899", "100", "162.52", "182.86")]
+    [InlineData("20.34", "800.01", "1.01", "162.52", "162.72")]
+    public void N11_charges_its_commission_on_the_paid_amount_less_the_sellers_discount(string rateText, string paidText, string discount, string commissionText, string beforeText)
+    {
+        static decimal Money(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var (rate, paid, commission, before) = (Money(rateText), Money(paidText), Money(commissionText), Money(beforeText));
+        var order = Guid.NewGuid();
+        var record = N11("61", "20261022", "N-6", rate, paid, discount: discount);
+        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = paid, CommissionRate = rate, CommissionAmount = before, N11RawJson = record.N11RawJson };
+
+        // The report and the payout line read the stored line itself, whatever amount was stored before.
+        Assert.Equal(commission, ReportMarketplaceCommissions.ByOrder([new(order, Store, "N11", "N-6", 1, [])], [record with { CommissionAmount = before }])[order]);
+        Assert.Equal(commission, PayoutBuilder.Line(row, new DateOnly(2026, 12, 9)).Commission);
+    }
+
+    [Fact]
+    public void An_n11_line_without_a_sellers_discount_keeps_its_commission_and_a_return_gives_the_discounted_one_back()
+    {
+        var sale = N11SettlementSyncJobHandler.SellerDiscount(Raw(20.34m, 799m));
+        Assert.Equal(0m, sale);
+        Assert.Equal(162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale, sale));
+        Assert.Equal(15.50m, N11SettlementSyncJobHandler.Commission(2m, null, 775m, MarketplaceFinanceCategories.Sale, 0m));
+
+        // A return line gives the commission back, on the same discounted base, whatever sign n11 writes them with.
+        Assert.Equal(-162.52m, N11SettlementSyncJobHandler.Commission(20.34m, null, -899m, MarketplaceFinanceCategories.Return, N11SettlementSyncJobHandler.SellerDiscount(Raw(20.34m, -899m, "-100"))));
+        Assert.Equal(-177.98m, N11SettlementSyncJobHandler.Commission(20.34m, null, -875m, MarketplaceFinanceCategories.Return, 0m));
+        var order = Guid.NewGuid();
+        var records = new List<ReportMarketplaceCommissions.Record>
+        {
+            N11("71", "20261022", "N-7", 20.34m, 899m, discount: "100"),
+            N11("71", "20261030", "N-7", 20.34m, -899m, returned: true, discount: "100")
+        };
+        Assert.Equal(0m, ReportMarketplaceCommissions.ByOrder([new(order, Store, "N11", "N-7", 1, [])], records)[order]);
+    }
+
+    // What is not known stays unknown: a coupon discount (none seen live yet, so its effect on the base is not known), an
+    // unreadable discount, a line that cannot be read, or a discount above the paid amount.
+    [Theory]
+    [InlineData("0", "25")]
+    [InlineData("12,50", "0")]
+    public void An_n11_commission_whose_discount_is_not_known_is_unknown_not_guessed(string discount, string coupon)
+    {
+        var record = N11("81", "20261022", "N-8", 20.34m, 899m, discount: discount, coupon: coupon);
+        Assert.Null(record.CommissionAmount);
+        var order = Guid.NewGuid();
+        Assert.False(ReportMarketplaceCommissions.ByOrder([new(order, Store, "N11", "N-8", 1, [])], [record]).ContainsKey(order));
+        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = 899m, CommissionRate = 20.34m, N11RawJson = record.N11RawJson };
+        Assert.Null(PayoutBuilder.Line(row, new DateOnly(2026, 12, 9)).Commission);
+
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount(null));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("not json"));
+        // A discount field missing or empty is unknown, not 0; both there and 0 is no discount.
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"paymentAmount\":\"799\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"\",\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\",\"sellerCouponDiscount\":\" \"}"));
+        Assert.Equal(0m, N11SettlementSyncJobHandler.SellerDiscount("{\"sellerDiscount\":\"0\",\"sellerCouponDiscount\":\"0\"}"));
+        Assert.Null(N11SettlementSyncJobHandler.Commission(20.34m, null, 799m, MarketplaceFinanceCategories.Sale, N11SettlementSyncJobHandler.SellerDiscount("{\"paymentAmount\":\"799\"}")));
+        Assert.Null(N11SettlementSyncJobHandler.Commission(20.34m, null, 50m, MarketplaceFinanceCategories.Sale, 100m));
     }
 
     [Fact]
