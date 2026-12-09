@@ -183,7 +183,9 @@ public sealed record ProductSummaryView(
     IReadOnlyList<string> Platforms,
     // Units on hand (MAIN) across every catalog product; a product below zero adds nothing.
     decimal TotalUnits = 0);
-public sealed record ListingProfileView(Guid Id, Guid ProductId, Guid ConnectionId, string? TitleOverride, string? DescriptionOverride, string? ExternalCategoryId, string? ExternalBrandId, int? DeliveryTimeDays, bool Enabled, string DesiredStatus, string ActualStatus, long Version);
+public sealed record ListingProfileView(Guid Id, Guid ProductId, Guid ConnectionId, string? TitleOverride, string? DescriptionOverride,
+    string? ExternalCategoryId, string? ExternalBrandId, int? DeliveryTimeDays, bool Enabled, string DesiredStatus, string ActualStatus,
+    long Version);
 public sealed record PublicationLineView(Guid VariantId, string Sku, string? Barcode, string DesiredStatus, string ActualStatus, string? RejectionCode);
 public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants);
 /// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
@@ -215,7 +217,8 @@ public static class ImportedProfileCardFallbacks
         return null;
     }
 
-    public static IReadOnlyList<string> Notices(string? platformCode, string platformName, string productLabel, string? profileSource, int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields)
+    public static IReadOnlyList<string> Notices(string? platformCode, string platformName, string productLabel, string? profileSource,
+        int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields)
     {
         if (!string.Equals(profileSource, MarketplaceHub.Domain.ChannelListingProfileSource.MarketplaceImport, StringComparison.Ordinal)) return [];
         var platform = platformCode?.Trim().ToUpperInvariant();
@@ -225,7 +228,9 @@ public static class ImportedProfileCardFallbacks
         var prefix = $"{productLabel} · {platformName}: pazaryerinden oluşturulan yayın profilinde";
         if (platform is "TRENDYOL" or "HEPSIBURADA" or "PTTAVM" && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
-        var hepsiburadaPackage = picked is null || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes, ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains);
+        var hepsiburadaPackage = picked is null
+            || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes,
+                ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains);
         // An empty card warranty is never sent (the composer refuses it as a missing Garanti Süresi): nothing to name.
         if (platform == "HEPSIBURADA" && hepsiburadaPackage && string.IsNullOrWhiteSpace(profileWarranty) && cardWarrantyMonths is int cardWarranty)
             notices.Add($"{prefix} Garanti Süresi yok; ürün kartındaki {cardWarranty} ay gönderildi.");
@@ -247,7 +252,10 @@ public sealed record ReorderAttributeValuesCommand(IReadOnlyList<Guid> ValueIds)
 public sealed record CreateAttributeCommand(string Code, string Name, string DataType, string? SelectionMode, string? Unit, IReadOnlyList<CreateAttributeValueCommand> Values);
 public sealed record AttributeRequirementCommand(Guid AttributeId, bool IsRequired, bool AllowsCustomValue, int DisplayOrder, string Role = "ATTRIBUTE");
 public sealed record CategoryAttributeRequirementView(Guid AttributeId, bool IsRequired, bool AllowsCustomValue, int DisplayOrder, AttributeView Attribute, string Role = "ATTRIBUTE", bool IsWebColor = false);
-public sealed record CreateVariantCommand(string Sku, string? Barcode, string? ModelCode, IReadOnlyDictionary<string, string>? Options = null, decimal? Weight = null, decimal? Width = null, decimal? Height = null, decimal? Length = null, decimal? Desi = null, IReadOnlyList<ProductAttributeCommand>? Attributes = null, int SortOrder = 0, decimal? CostPrice = null, decimal? DefaultListPrice = null, decimal? DefaultSalePrice = null, decimal? OnHand = null);
+public sealed record CreateVariantCommand(string Sku, string? Barcode, string? ModelCode, IReadOnlyDictionary<string, string>? Options = null,
+    decimal? Weight = null, decimal? Width = null, decimal? Height = null, decimal? Length = null, decimal? Desi = null,
+    IReadOnlyList<ProductAttributeCommand>? Attributes = null, int SortOrder = 0, decimal? CostPrice = null, decimal? DefaultListPrice = null,
+    decimal? DefaultSalePrice = null, decimal? OnHand = null);
 // OnHand: a new variant's opening stock, saved with the variant together with its opening stock ledger row (null or 0: none).
 // CostPrice: null leaves the stored cost as it is. A sent cost carries LoadedCostPrice, the cost the editor was
 // loaded with (null: it was empty); the update is refused when the stored cost is no longer that one (K2). Desi works
@@ -255,9 +263,14 @@ public sealed record CreateVariantCommand(string Sku, string? Barcode, string? M
 // LoadedVersion: the variant's version the editor loaded the row with. A row whose data the save would change is refused
 // (409 VARIANT_CHANGED) when the variant moved on since, so a family save never writes a sibling colour card's older
 // price, stock code or barcode over a newer one. Null (an older client) skips the check.
-public sealed record UpdateVariantCommand(Guid Id, string Sku, string? Barcode, string? ModelCode, int SortOrder = 0, IReadOnlyDictionary<string, string>? Options = null, IReadOnlyList<ProductAttributeCommand>? Attributes = null, decimal? CostPrice = null, decimal? DefaultListPrice = null, decimal? DefaultSalePrice = null, decimal? LoadedCostPrice = null, decimal? Desi = null, decimal? LoadedDesi = null, long? LoadedVersion = null);
+public sealed record UpdateVariantCommand(Guid Id, string Sku, string? Barcode, string? ModelCode, int SortOrder = 0, IReadOnlyDictionary<string,
+    string>? Options = null, IReadOnlyList<ProductAttributeCommand>? Attributes = null, decimal? CostPrice = null, decimal? DefaultListPrice = null,
+    decimal? DefaultSalePrice = null, decimal? LoadedCostPrice = null, decimal? Desi = null, decimal? LoadedDesi = null, long? LoadedVersion = null);
 public sealed record ProductAttributeCommand(Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue, int SortOrder);
-public sealed record CreateProductCommand(string Title, string Description, Guid? BrandId, Guid? CategoryId, IReadOnlyList<CreateVariantCommand> Variants, IReadOnlyList<ProductAttributeCommand>? Attributes = null, string? Status = null, decimal? DefaultListPrice = null, decimal? DefaultSalePrice = null, int? WarrantyMonths = null, Guid? TrendyolWebColorValueId = null, decimal? VatRate = null, string? VatInclusion = null, int? DeliveryDays = null);
+public sealed record CreateProductCommand(string Title, string Description, Guid? BrandId, Guid? CategoryId,
+    IReadOnlyList<CreateVariantCommand> Variants, IReadOnlyList<ProductAttributeCommand>? Attributes = null, string? Status = null,
+    decimal? DefaultListPrice = null, decimal? DefaultSalePrice = null, int? WarrantyMonths = null, Guid? TrendyolWebColorValueId = null,
+    decimal? VatRate = null, string? VatInclusion = null, int? DeliveryDays = null);
 public sealed record BulkProductStatusCommand(IReadOnlyList<Guid> ProductIds, string Status);
 // Toplu Satışa Aç (owner, 13 Nov 2026: "Eksik olanı atlasın, bildirsin"): the complete cards go on sale, a closed card
 // missing a required field (ProductRequiredFields) is skipped and named with what it misses.
@@ -289,7 +302,13 @@ public sealed record BulkPublicationJob(Guid ProductId, Guid ConnectionId, Guid 
 public sealed record PublicationSkippedVariant(string Sku, string Code, string Message);
 public sealed record PublicationEnqueued(Guid JobId, IReadOnlyList<PublicationSkippedVariant> SkippedVariants);
 public sealed record BulkPublicationResult(int Queued, int Skipped, IReadOnlyList<BulkPublicationFailure> Failed, IReadOnlyList<BulkPublicationJob>? Jobs = null);
-public sealed record UpdateProductCommand(string Title, string Description, Guid? BrandId, Guid? CategoryId, IReadOnlyList<ProductAttributeCommand>? Attributes = null, IReadOnlyList<CreateVariantCommand>? VariantsToCreate = null, IReadOnlyList<UpdateVariantCommand>? VariantUpdates = null, string? Status = null, decimal? DefaultListPrice = null, decimal? DefaultSalePrice = null, IReadOnlyList<Guid>? VariantIdsToDelete = null, int? WarrantyMonths = null, Guid? TrendyolWebColorValueId = null, decimal? VatRate = null, string? VatInclusion = null, int? DeliveryDays = null, IReadOnlyList<Guid>? PlaceholderVariantIdsToDelete = null, IReadOnlyList<string>? FamilySharedFields = null, IReadOnlyDictionary<Guid, long>? LoadedFamilyVersions = null, bool ClearWarrantyMonths = false);
+public sealed record UpdateProductCommand(string Title, string Description, Guid? BrandId, Guid? CategoryId,
+    IReadOnlyList<ProductAttributeCommand>? Attributes = null, IReadOnlyList<CreateVariantCommand>? VariantsToCreate = null,
+    IReadOnlyList<UpdateVariantCommand>? VariantUpdates = null, string? Status = null, decimal? DefaultListPrice = null,
+    decimal? DefaultSalePrice = null, IReadOnlyList<Guid>? VariantIdsToDelete = null, int? WarrantyMonths = null,
+    Guid? TrendyolWebColorValueId = null, decimal? VatRate = null, string? VatInclusion = null, int? DeliveryDays = null,
+    IReadOnlyList<Guid>? PlaceholderVariantIdsToDelete = null, IReadOnlyList<string>? FamilySharedFields = null, IReadOnlyDictionary<Guid,
+    long>? LoadedFamilyVersions = null, bool ClearWarrantyMonths = false);
 // Teslimat Süresi on the product card: whole days, 1-30 (n11 takes at most 30); a new card starts at 1.
 public static class ProductDeliveryDays
 {
@@ -354,7 +373,8 @@ public interface ICatalogService
     Task<ServiceResult<ProductMarketplaceCodesView>> UpdateProductMarketplaceCodesAsync(Guid tenantId, Guid id, UpdateMarketplaceCodesCommand command, CancellationToken cancellationToken);
     // mayDeleteLive false (a role below the owner and administrators): variantIdsToDelete may name only variants of draft
     // cards (B14B review); a deleted variant leaves a VARIANT_DELETED audit row either way.
-    Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true);
+    Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command,
+        CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true);
     Task<ServiceResult<VariantDefaultPricesView>> UpdateVariantDefaultPricesAsync(Guid tenantId, Guid userId, Guid variantId, long expectedVersion, UpdateVariantDefaultPricesCommand command, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<ListingProfileView>> GetListingProfileAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<ListingProfileView>> UpsertListingProfileAsync(Guid tenantId, Guid productId, Guid connectionId, long? expectedVersion, UpsertListingProfileCommand command, CancellationToken cancellationToken);
@@ -366,7 +386,9 @@ public interface ICatalogService
     // listing profile read from the marketplace has none: ImportedProfileCardFallbacks).
     // sendGroupId: the cards one "Platformlarda Güncelle" sends to the connection together share it; Trendyol sends them in
     // shared requests (TrendyolUpdateGroups).
-    Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null);
+    Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId,
+        string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null,
+        Guid? sendGroupId = null);
     Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
@@ -394,14 +416,19 @@ public interface IImportService
     Task<ServiceResult<string>> BuildErrorsCsvAsync(Guid tenantId, Guid sessionId, CancellationToken cancellationToken);
 }
 
-public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, string LocationCode, decimal OnHand, decimal Reserved, decimal Available, long ProjectionVersion, DateTimeOffset? ReconciledAt, long Version, decimal? ObservedRemoteQuantity = null, DateTimeOffset? ObservedRemoteAt = null);
+public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, string LocationCode, decimal OnHand, decimal Reserved, decimal Available,
+    long ProjectionVersion, DateTimeOffset? ReconciledAt, long Version, decimal? ObservedRemoteQuantity = null,
+    DateTimeOffset? ObservedRemoteAt = null);
 public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason, string SourceEventId);
 // Sets MAIN on-hand stock to an absolute value only while it still equals ExpectedOnHand (the value the user saw).
 public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId);
-public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version, bool? FollowsPanelPrice = null);
+public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
+    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
+    bool? FollowsPanelPrice = null);
 // FollowsPanelPrice: the "Özel Fiyat" choice stored with the offer (true follows the panel price, false keeps its own);
 // null in a request leaves the stored choice as it is.
-public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
+public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
+    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 // Stores the "Özel Fiyat" choice on the variants' existing offers of one connection without a price change (a variant
 // without an offer there gets none). No price changes, so nothing is sent to a marketplace.
@@ -415,7 +442,9 @@ public sealed record SetChannelOfferPanelFollowCommand(Guid ConnectionId, IReadO
 // CustomPrice: Özel Fiyat on. Differences: up to 50 of FollowingAtOtherPrice with both prices. PriceChangesOnFirstStockSend:
 // active offers whose price in force differs from the value last confirmed (else stored): it goes with their next stock send.
 public sealed record PanelPriceOfferDifference(Guid VariantId, string Sku, decimal SalePrice, decimal ListPrice, decimal PanelSalePrice, decimal PanelListPrice, bool? FollowsPanelPrice);
-public sealed record PanelPriceOfferPreview(Guid ConnectionId, string PlatformCode, bool OpensOffers, bool AutomaticWritesOpen, int LinkedWithoutOffer, int Openable, int MissingPanelPrice, int MissingVat, int Following, int FollowingAtOtherPrice, int FollowingWithoutPanelPrice, int CustomPrice, IReadOnlyList<PanelPriceOfferDifference> Differences, int PriceChangesOnFirstStockSend);
+public sealed record PanelPriceOfferPreview(Guid ConnectionId, string PlatformCode, bool OpensOffers, bool AutomaticWritesOpen,
+    int LinkedWithoutOffer, int Openable, int MissingPanelPrice, int MissingVat, int Following, int FollowingAtOtherPrice,
+    int FollowingWithoutPanelPrice, int CustomPrice, IReadOnlyList<PanelPriceOfferDifference> Differences, int PriceChangesOnFirstStockSend);
 // Owner rule of 18 Nov 2026 ("panel fiyatları ilk çekilen pazaryerinden"): the read-only preview of the one-off fill of the
 // variants without a saved panel price, from the offer of the marketplace each was first read from (its oldest offer).
 // Fillable: that offer has a sale price above zero; ZeroPrice: it has none (left empty); WithoutOffer: no offer at all.
@@ -423,7 +452,8 @@ public sealed record PanelPriceFillRow(Guid VariantId, string Sku, string Platfo
 // OfferChanges: per marketplace, the active offers (Özel Fiyat off) whose stored price the fill pulls to the new panel price,
 // with the total, median and largest absolute difference of the sale price (owner decision of 18 Nov 2026: shown before).
 public sealed record PanelPriceFillOfferChange(string PlatformCode, int Offers, decimal TotalDifference, decimal MedianDifference, decimal LargestDifference);
-public sealed record PanelPriceFillPreview(int WithoutPanelPrice, int Fillable, int ZeroPrice, int WithoutOffer, IReadOnlyDictionary<string, int> FillableBySource, IReadOnlyList<PanelPriceFillRow> Sample, IReadOnlyList<PanelPriceFillOfferChange> OfferChanges);
+public sealed record PanelPriceFillPreview(int WithoutPanelPrice, int Fillable, int ZeroPrice, int WithoutOffer, IReadOnlyDictionary<string,
+    int> FillableBySource, IReadOnlyList<PanelPriceFillRow> Sample, IReadOnlyList<PanelPriceFillOfferChange> OfferChanges);
 // The fill itself: ExpectedCount is the preview's Fillable; a different count now stops it (409) with nothing written.
 public sealed record PanelPriceFillCommand(int ExpectedCount);
 // "Fiyat ve Stokları Güncelle" confirmation (read only): Variants, the active sizes linked to the chosen connections whose
@@ -467,7 +497,8 @@ public sealed record ReferenceDataView(Guid SnapshotId, string ResourceType, Dat
 public sealed record ReferenceSliceView(Guid SnapshotId, string ResourceType, DateTimeOffset FetchedAt, int ItemCount, IReadOnlyList<ReferenceItemView> Items);
 // Source: MANUAL or TEMPLATE for attribute and value mappings (filled from another category's
 // decision), null for category and brand mappings.
-public sealed record CatalogMappingView(Guid Id, Guid ConnectionId, Guid SnapshotId, Guid LocalId, string ScopeExternalId, string ExternalId, string Status, DateTimeOffset? VerifiedAt, long Version, int? MissingRequiredAttributeCount = null, string? Source = null);
+public sealed record CatalogMappingView(Guid Id, Guid ConnectionId, Guid SnapshotId, Guid LocalId, string ScopeExternalId, string ExternalId,
+    string Status, DateTimeOffset? VerifiedAt, long Version, int? MissingRequiredAttributeCount = null, string? Source = null);
 // UpdateTemplate: also use this decision for the connection's other categories (the default);
 // false keeps it to this category only.
 // ExternalName: the marketplace record's name as the user saw it when choosing it. A brand list is updated in place
@@ -518,10 +549,14 @@ public interface IReferenceDataService
     // The current value lists of several fields of one marketplace category, by field, each as ListAsync gives it for
     // ATTRIBUTE_VALUES "{category}/{field}". A field whose list was never fetched is left out (the single read answers
     // it with REFERENCE_SNAPSHOT_UNAVAILABLE).
-    Task<ServiceResult<IReadOnlyDictionary<string, ReferenceDataView>>> ListAttributeValueReferencesAsync(Guid tenantId, Guid connectionId, string categoryExternalId, IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken);
+    Task<ServiceResult<IReadOnlyDictionary<string,
+        ReferenceDataView>>> ListAttributeValueReferencesAsync(Guid tenantId, Guid connectionId, string categoryExternalId,
+            IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken);
     // The value mappings of several fields of one marketplace category ("{category}/{field}" scopes), by field: every
     // asked field is in the result (an empty list when it holds none), each list as ListMappingsAsync gives it.
-    Task<ServiceResult<IReadOnlyDictionary<string, IReadOnlyList<CatalogMappingView>>>> ListAttributeValueMappingsAsync(Guid tenantId, Guid connectionId, string categoryExternalId, IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken);
+    Task<ServiceResult<IReadOnlyDictionary<string,
+        IReadOnlyList<CatalogMappingView>>>> ListAttributeValueMappingsAsync(Guid tenantId, Guid connectionId, string categoryExternalId,
+            IReadOnlyCollection<string> attributeExternalIds, CancellationToken cancellationToken);
     // The connection's current brand snapshot: its id, age and size, without items.
     Task<ServiceResult<ReferenceSliceView>> BrandSummaryAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
     // Brands of the current snapshot whose id is the query or whose name starts with or contains it.

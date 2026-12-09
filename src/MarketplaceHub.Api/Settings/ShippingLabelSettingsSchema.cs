@@ -53,7 +53,9 @@ public static class ShippingLabelSettingsSchema
         if (Text(raw, "title") is { } title) block["title"] = Cut(title.Trim(), 120);
         if (Text(raw, "text") is { } text) block["text"] = Cut(text, 500);
         if (raw.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array)
-            block["fields"] = new JsonArray(fields.EnumerateArray().Where(field => field.ValueKind == JsonValueKind.String).Select(field => field.GetString()!).Where(Fields.Contains).Distinct(StringComparer.Ordinal).Select(field => (JsonNode)JsonValue.Create(field)).ToArray());
+            block["fields"] = new JsonArray(fields.EnumerateArray().Where(field => field.ValueKind == JsonValueKind.String)
+                .Select(field => field.GetString()!).Where(Fields.Contains).Distinct(StringComparer.Ordinal)
+                .Select(field => (JsonNode)JsonValue.Create(field)).ToArray());
         if (Number(raw, "fontSize") is { } fontSize) block["fontSize"] = Clamp(fontSize, 8, 72);
         if (Number(raw, "rotation") is { } rotation) block["rotation"] = Clamp(rotation, -360, 360);
         // Tek Satır: kept only when switched on, as the panel stores it.

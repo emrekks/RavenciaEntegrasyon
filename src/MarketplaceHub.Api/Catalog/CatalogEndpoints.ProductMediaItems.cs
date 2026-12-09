@@ -20,11 +20,19 @@ public static partial class CatalogEndpoints
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
         if (!Uri.TryCreate(command.Url?.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || uri.AbsoluteUri.Length > 512)
-            return Problem(http, new("PRODUCT_MEDIA_URL_INVALID", "Kalıcı, kullanıcı bilgisi içermeyen ve en fazla 512 karakterlik HTTPS görsel URL'si gereklidir.", 422, new Dictionary<string, string[]> { ["url"] = ["Geçerli bir HTTPS görsel URL'si girin."] }));
+            return Problem(http,
+                new("PRODUCT_MEDIA_URL_INVALID", "Kalıcı, kullanıcı bilgisi içermeyen ve en fazla 512 karakterlik HTTPS görsel URL'si gereklidir.",
+                    422, new Dictionary<string, string[]> { ["url"] = ["Geçerli bir HTTPS görsel URL'si girin."] }));
         if (uri.IsLoopback || !IsPublicHost(uri.Host) || IPAddress.TryParse(uri.Host, out var address) && !IsPublicAddress(address))
-            return Problem(http, new("PRODUCT_MEDIA_URL_INVALID", "Yerel, özel ağ veya loopback görsel adresi kullanılamaz.", 422, new Dictionary<string, string[]> { ["url"] = ["Trendyol tarafından internet üzerinden erişilebilen bir adres girin."] }));
+            return Problem(http,
+                new("PRODUCT_MEDIA_URL_INVALID", "Yerel, özel ağ veya loopback görsel adresi kullanılamaz.", 422, new Dictionary<string,
+                    string[]>
+                { ["url"] = ["Trendyol tarafından internet üzerinden erişilebilen bir adres girin."] }));
         if (command.SortOrder is < 0 or > 999) return Problem(http, new("PRODUCT_MEDIA_SORT_INVALID", "sortOrder 0-999 arasında olmalıdır.", 422));
-        if (!await db.Products.AnyAsync(x => x.TenantId == tenant.TenantId && x.Id == command.ProductId, http.RequestAborted) || command.VariantId is Guid variantId && !await db.ProductVariants.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.Id == variantId, http.RequestAborted))
+        if (!await db.Products.AnyAsync(x => x.TenantId == tenant.TenantId && x.Id == command.ProductId, http.RequestAborted)
+            || command.VariantId is Guid variantId
+            && !await db.ProductVariants.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.Id == variantId,
+                http.RequestAborted))
             return Problem(http, new("RESOURCE_NOT_FOUND", "Ürün veya varyant bulunamadı.", 404));
 
         var url = uri.AbsoluteUri;
@@ -34,7 +42,19 @@ public static partial class CatalogEndpoints
         if (asset is null)
         {
             var originalName = Path.GetFileName(uri.AbsolutePath);
-            asset = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, Classification = "PRODUCT_MEDIA_URL", RelativePath = url, OriginalNameSafe = string.IsNullOrWhiteSpace(originalName) ? null : originalName[..Math.Min(originalName.Length, 256)], MimeType = "image/remote", SizeBytes = 0, Sha256 = hash, Status = "ACTIVE", CreatedAt = timeProvider.GetUtcNow() };
+            asset = new FileAsset
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.TenantId,
+                Classification = "PRODUCT_MEDIA_URL",
+                RelativePath = url,
+                OriginalNameSafe = string.IsNullOrWhiteSpace(originalName) ? null : originalName[..Math.Min(originalName.Length, 256)],
+                MimeType = "image/remote",
+                SizeBytes = 0,
+                Sha256 = hash,
+                Status = "ACTIVE",
+                CreatedAt = timeProvider.GetUtcNow()
+            };
             db.FileAssets.Add(asset);
         }
         else
@@ -45,7 +65,9 @@ public static partial class CatalogEndpoints
 
         // K27: a product gallery the user has ordered keeps its ORDERED_* roles for URL images too, the same
         // rule the upload path applies.
-        var isCustomProductGallery = command.VariantId is null && await db.ProductMedia.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.VariantId == null && x.Status == "ACTIVE" && x.MediaRole.StartsWith("ORDERED_"), http.RequestAborted);
+        var isCustomProductGallery = command.VariantId is null
+            && await db.ProductMedia.AnyAsync(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.VariantId == null
+                && x.Status == "ACTIVE" && x.MediaRole.StartsWith("ORDERED_"), http.RequestAborted);
         // Like an upload: a new link never takes the place of a live picture; it goes after the gallery then.
         var sortOrder = ProductFamilyMediaOrdering.UploadSortOrder(command.SortOrder, (await db.ProductMedia.AsNoTracking()
             .Where(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.VariantId == command.VariantId)
@@ -55,7 +77,18 @@ public static partial class CatalogEndpoints
         var media = await db.ProductMedia.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.ProductId == command.ProductId && x.VariantId == command.VariantId && x.SortOrder == sortOrder, http.RequestAborted);
         if (media is null)
         {
-            media = new ProductMedia { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, ProductId = command.ProductId, VariantId = command.VariantId, FileAssetId = asset.Id, MediaRole = mediaRole, SortOrder = sortOrder, AltText = SafeAltText(command.AltText), Status = "ACTIVE" };
+            media = new ProductMedia
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.TenantId,
+                ProductId = command.ProductId,
+                VariantId = command.VariantId,
+                FileAssetId = asset.Id,
+                MediaRole = mediaRole,
+                SortOrder = sortOrder,
+                AltText = SafeAltText(command.AltText),
+                Status = "ACTIVE"
+            };
             db.ProductMedia.Add(media);
         }
         else

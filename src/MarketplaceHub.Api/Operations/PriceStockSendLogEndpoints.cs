@@ -29,7 +29,8 @@ public static class PriceStockSendLogEndpoints
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return Unauthorized(http);
             var result = await service.CountsAsync(tenant.TenantId,
-                new PriceStockSendLogQuery(Platforms: JobEndpoints.Platforms(platform, platforms), ConnectionId: connectionId, From: EndpointHelpers.Unified(dateFrom, from), To: EndpointHelpers.Unified(dateTo, to), Search: search, Triggers: List(triggers)),
+                new PriceStockSendLogQuery(Platforms: JobEndpoints.Platforms(platform, platforms), ConnectionId: connectionId,
+                    From: EndpointHelpers.Unified(dateFrom, from), To: EndpointHelpers.Unified(dateTo, to), Search: search, Triggers: List(triggers)),
                 http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).RequireGate(ApiGate.SignedIn).Produces<IReadOnlyList<PriceStockSendLogCount>>();

@@ -44,7 +44,8 @@ public static class MarketplaceInvoiceLinkPolicy
             || !uri.IsDefaultPort
             || !string.IsNullOrEmpty(uri.UserInfo)
             || !string.IsNullOrEmpty(uri.Fragment))
-            return (ProviderLinkInvalidCode, $"E-Faturam'ın kalıcı belge linki güvenli bir https adresi değil; fatura linki {marketplace} pazaryerine gönderilmedi ve panel linkine geçilmedi. E-Faturam'dan kontrol edip Tekrar Gönder ile gönderebilirsiniz.");
+            return (ProviderLinkInvalidCode,
+                $"E-Faturam'ın kalıcı belge linki güvenli bir https adresi değil; fatura linki {marketplace} pazaryerine gönderilmedi ve panel linkine geçilmedi. E-Faturam'dan kontrol edip Tekrar Gönder ile gönderebilirsiniz.");
         if (uri.AbsoluteUri.Length > MaximumLinkLength)
             return (ProviderLinkInvalidCode, $"E-Faturam'ın kalıcı belge linki {MaximumLinkLength} karakterden uzun; fatura linki {marketplace} pazaryerine gönderilmedi ve panel linkine geçilmedi.");
         if (PanelOnlyPlatforms.Contains(platformCode ?? ""))

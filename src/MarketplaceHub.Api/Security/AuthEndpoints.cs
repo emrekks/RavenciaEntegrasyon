@@ -95,7 +95,18 @@ public static class AuthEndpoints
         // The device is recorded with every sign-in; a completed one from a device not seen before is announced (NewSignInNotice).
         var device = SignInDevice.Of(context);
         AuthAudit.Record(db, context, AuthAudit.LoginSucceeded, user.Id, membership?.TenantId, $"state={SessionStateWire(state)}; {NewSignInNotice.ReasonPart(device)}", now, sessionId);
-        var newSession = new UserSession { Id = sessionId, UserId = user.Id, TenantId = membership?.TenantId, State = state, TokenHash = hasher.Hash(raw), SessionVersion = user.SessionVersion, IssuedAt = now, LastSeenAt = now, AbsoluteExpiresAt = SessionLifetime.AbsoluteExpiry(now, request.RememberMe) };
+        var newSession = new UserSession
+        {
+            Id = sessionId,
+            UserId = user.Id,
+            TenantId = membership?.TenantId,
+            State = state,
+            TokenHash = hasher.Hash(raw),
+            SessionVersion = user.SessionVersion,
+            IssuedAt = now,
+            LastSeenAt = now,
+            AbsoluteExpiresAt = SessionLifetime.AbsoluteExpiry(now, request.RememberMe)
+        };
         newSession.ExpiresAt = SessionLifetime.IdleExpiry(newSession, now);
         db.UserSessions.Add(newSession);
         user.LastLoginAt = now; await db.SaveChangesAsync(context.RequestAborted);
@@ -148,7 +159,9 @@ public static class AuthEndpoints
         }
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
         user.ForcePasswordChange = false; user.SessionVersion++;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()), context.RequestAborted);
+        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
+                context.RequestAborted);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
         // With an authenticator the second factor was asked before the change (see LoginAsync); a session
         // that has not passed it on record (opened before that order) still has to.
@@ -199,7 +212,8 @@ public static class AuthEndpoints
     // Starting an authenticator setup takes the password, and with an authenticator already on, a current
     // code (or a recovery code) too: a session cookie alone, stolen right after sign-in, cannot swap in
     // the attacker's authenticator.
-    private static async Task<IResult> MfaSetupAsync(ReauthenticateRequest? request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> MfaSetupAsync(ReauthenticateRequest? request, HttpContext context, UserManager<ApplicationUser> users,
+        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         request ??= new ReauthenticateRequest(string.Empty);
@@ -252,7 +266,9 @@ public static class AuthEndpoints
         var replacing = security.TotpState == TotpState.Enabled;
         var user = await db.Users.SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
-        security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step; security.BumpVersion();
+        security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null;
+        security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step;
+        security.BumpVersion();
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
         var revoked = await db.UserSessions.Where(x => x.UserId == session.UserId && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), context.RequestAborted);
@@ -262,7 +278,9 @@ public static class AuthEndpoints
         return Results.Ok(new { recoveryCodes = codes });
     }
 
-    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, NewSignInNotice notice, SignInDeviceHistory history)
+    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users,
+        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, NewSignInNotice notice,
+        SignInDeviceHistory history)
     {
         var session = RequireSession(context, SessionState.MfaChallenge); if (session is null) return Forbidden(context);
         if (session.TenantId is Guid currentTenantId && !await HasActiveTenantMembershipAsync(db, session.UserId, currentTenantId, context.RequestAborted))
@@ -296,14 +314,17 @@ public static class AuthEndpoints
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
         // Also the record FinishMfaSignInAsync's workspace step (and ChangePasswordAsync) looks for.
-        AuthAudit.Record(db, context, AuthAudit.MfaSucceeded, session.UserId, session.TenantId, $"{(request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp")}; {NewSignInNotice.ReasonPart(SignInDevice.Of(context))}", time.GetUtcNow(), session.Id);
+        AuthAudit.Record(db, context, AuthAudit.MfaSucceeded, session.UserId, session.TenantId,
+            $"{(request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp")}; {NewSignInNotice.ReasonPart(SignInDevice.Of(context))}",
+            time.GetUtcNow(), session.Id);
         return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice, history);
     }
 
     // After the second factor: a session that started without a workspace (an account with several and an authenticator,
     // G8) takes the one requested, or the only one. With several and none chosen it stays at this step, the second
     // factor recorded as passed, and the answer lists the workspaces by name; the next request only names one.
-    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db, HttpContext context, TimeProvider time, TokenHasher hasher, NewSignInNotice notice, SignInDeviceHistory history)
+    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db,
+        HttpContext context, TimeProvider time, TokenHasher hasher, NewSignInNotice notice, SignInDeviceHistory history)
     {
         if (session.TenantId is null)
         {
@@ -335,10 +356,17 @@ public static class AuthEndpoints
     {
         var tenantIds = memberships.Select(x => x.TenantId).ToArray();
         var tenants = await db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active && tenantIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, context.RequestAborted);
-        return ApiProblems.Of(context, "TENANT_SELECTION_REQUIRED", "Devam etmek için bir çalışma alanı seçin.", 409, new Dictionary<string, object?> { ["tenants"] = memberships.Select(x => new { id = x.TenantId, displayName = tenants.GetValueOrDefault(x.TenantId)?.DisplayName ?? x.TenantId.ToString("D") }).ToList() });
+        return ApiProblems.Of(context, "TENANT_SELECTION_REQUIRED", "Devam etmek için bir çalışma alanı seçin.", 409, new Dictionary<string,
+            object?>
+        {
+            ["tenants"] = memberships.Select(x =>
+                new { id = x.TenantId, displayName = tenants.GetValueOrDefault(x.TenantId)?.DisplayName ?? x.TenantId.ToString("D") })
+                .ToList()
+        });
     }
 
-    private static async Task<IResult> MfaDisableAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> MfaDisableAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users,
+        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null || !await PasswordCheck.VerifyAsync(context, users, user, request.Password)) return await PasswordRecheckFailedAsync(session, user, users, db, context, time);
@@ -348,14 +376,20 @@ public static class AuthEndpoints
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
         AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null; security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null; security.RecoveryBatchId = null; security.BumpVersion();
+        security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null;
+        security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null;
+        security.RecoveryBatchId = null; security.BumpVersion();
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, time.GetUtcNow()), context.RequestAborted);
         user.SessionVersion++; session.SessionVersion = user.SessionVersion;
-        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()), context.RequestAborted);
+        await db.UserSessions.Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
+                context.RequestAborted);
         await db.SaveChangesAsync(context.RequestAborted); return Results.NoContent();
     }
 
-    private static async Task<IResult> RecoveryRegenerateAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> RecoveryRegenerateAsync(ReauthenticateRequest request, HttpContext context,
+        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher,
+        TimeProvider time)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null || !await PasswordCheck.VerifyAsync(context, users, user, request.Password)) return await PasswordRecheckFailedAsync(session, user, users, db, context, time);
@@ -383,7 +417,9 @@ public static class AuthEndpoints
     private static async Task<IResult> RevokeOthersAsync(HttpContext context, AppDbContext db, TimeProvider time)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        var revoked = await db.UserSessions.Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked).ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()), context.RequestAborted);
+        var revoked = await db.UserSessions.Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
+                context.RequestAborted);
         AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked}", time.GetUtcNow(), current.Id);
         await db.SaveChangesAsync(context.RequestAborted);
         return Results.NoContent();
@@ -466,7 +502,8 @@ public static class AuthEndpoints
     // Sil). One passed re-check covers this session's resets for RecentReauthentication.Window, so Ayarlar › Veri can run
     // several marketplaces' resets and the category cleanup in a row with one password and one authenticator code (the
     // code is refused a second time). A request without a password is refused before anything is counted.
-    internal static async Task<IResult?> ReauthenticateForResetAsync(string? password, string? code, string? recoveryCode, HttpContext context, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    internal static async Task<IResult?> ReauthenticateForResetAsync(string? password, string? code, string? recoveryCode, HttpContext context,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = CurrentSession(context);
         if (session is not null && RecentReauthentication.IsFresh(session.Id, time.GetUtcNow())) return null;
@@ -479,7 +516,8 @@ public static class AuthEndpoints
 
     private static string SecondFactorMethod(ReauthenticateRequest request) => string.IsNullOrWhiteSpace(request.RecoveryCode) ? "totp" : "recovery-code";
 
-    private static async Task<bool> ValidateSecondFactorAsync(ReauthenticateRequest request, Guid userId, UserSecurity security, HttpContext context, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<bool> ValidateSecondFactorAsync(ReauthenticateRequest request, Guid userId, UserSecurity security, HttpContext context,
+        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (!string.IsNullOrWhiteSpace(request.RecoveryCode))
             return await ConsumeRecoveryCodeAsync(request.RecoveryCode, userId, security, db, hasher, time, context.RequestAborted);
@@ -533,9 +571,32 @@ public static class AuthEndpoints
             .Join(db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active), membership => membership.TenantId, tenant => tenant.Id, (membership, _) => membership);
     private static Task<bool> HasActiveTenantMembershipAsync(AppDbContext db, Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
         ActiveTenantMemberships(db, userId).AnyAsync(x => x.TenantId == tenantId, cancellationToken);
-    private static void SetSessionCookie(HttpResponse response, string token, DateTimeOffset? expires) => response.Cookies.Append(SessionAuthMiddleware.CookieName(response.HttpContext), token, new CookieOptions { HttpOnly = true, Secure = SecureCookie(response.HttpContext), SameSite = SameSiteMode.Lax, Path = "/", Expires = expires });
+    private static void SetSessionCookie(HttpResponse response, string token, DateTimeOffset? expires) =>
+        response.Cookies.Append(SessionAuthMiddleware.CookieName(response.HttpContext), token,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = SecureCookie(response.HttpContext),
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                Expires = expires
+            });
     private static bool SecureCookie(HttpContext context) => !string.Equals(context.RequestServices.GetRequiredService<IConfiguration>()["MARKETPLACEHUB_ENVIRONMENT"], "PILOT_LOCAL", StringComparison.OrdinalIgnoreCase) || context.Request.IsHttps;
-    internal static string Base32(byte[] data) { const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; var output = new StringBuilder(); var buffer = 0; var bits = 0; foreach (var b in data) { buffer = (buffer << 8) | b; bits += 8; while (bits >= 5) { output.Append(alphabet[(buffer >> (bits - 5)) & 31]); bits -= 5; } } if (bits > 0) output.Append(alphabet[(buffer << (5 - bits)) & 31]); return output.ToString(); }
+    internal static string Base32(byte[] data)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; var output = new StringBuilder();
+        var buffer = 0; var bits = 0;
+        foreach (var b in data)
+        {
+            buffer = (buffer << 8) | b; bits += 8;
+            while (bits >= 5)
+            {
+                output.Append(alphabet[(buffer >> (bits - 5)) & 31]); bits -= 5;
+            }
+        }
+        if (bits > 0) output.Append(alphabet[(buffer << (5 - bits)) & 31]);
+        return output.ToString();
+    }
     // The setup key in groups of four, as authenticator apps show it for typing in by hand.
     internal static string GroupedKey(string base32) => string.Join(' ', base32.Chunk(4).Select(chunk => new string(chunk)));
     private static string SessionStateWire(SessionState state) => state switch { SessionState.PasswordChangeRequired => "PASSWORD_CHANGE_REQUIRED", SessionState.MfaChallenge => "MFA_CHALLENGE", SessionState.Active => "ACTIVE", _ => "REVOKED" };

@@ -127,7 +127,8 @@ public interface ICommissionTariffService
     // the dates the file gives; the same file uploaded again with days moves the stored tariff to them.
     Task<ServiceResult<CommissionTariffUploadResult>> UploadAsync(Guid tenantId, Guid? userId, Guid connectionId, string fileName, Stream content, CommissionTariffValidDays? validDays, string correlationId, CancellationToken cancellationToken);
     // Moves the tariff (or with wholeFile its file's outer bounds) to the picked days; answers the file's periods.
-    Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> UpdatePeriodAsync(Guid tenantId, Guid? userId, Guid connectionId, Guid tariffId, CommissionTariffValidDays validDays, bool wholeFile, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> UpdatePeriodAsync(Guid tenantId, Guid? userId, Guid connectionId, Guid tariffId,
+        CommissionTariffValidDays validDays, bool wholeFile, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<CommissionTariffView>>> ListAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<CommissionTariffRowPage>> RowsAsync(Guid tenantId, Guid connectionId, Guid tariffId, string? search, int page, int pageSize, CommissionTariffRowFilter filter, CancellationToken cancellationToken);
     // Deletes the tariff with every other period of its file.
