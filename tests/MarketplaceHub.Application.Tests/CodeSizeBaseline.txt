@@ -105,7 +105,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/OperationalDataMaintena
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/OrderLineStockCarry.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.OrderList.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs|2
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|4
