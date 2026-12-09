@@ -7,7 +7,7 @@ Two tools for changing the panel's CSS without being able to sign in to the live
   full-page screenshot, for every scenario in `scenarios.mjs` at 375, 768, 1280 and 1920 px. Two captures are
   compared element by element; one CSS change reads as one line ("12x padding-top: 8px -> 10px").
 - **Cascade check** (`npm run check:cascade`) is a static model of the whole cascade (selectors, specificity, layers,
-  `!important`, media, load order of the main bundle, the tablet/phone sheets and each lazily loaded chunk). It
+  `!important`, media, load order of the shared chunk, the entry bundle, the tablet/phone sheets and each lazily loaded chunk). It
   compares a git revision with the working tree and reports every declaration that appeared or disappeared and every
   pair of competing declarations whose winner changed. It covers what the capture cannot reach: hover and focus
   states, closed windows, screens without fixtures.
@@ -218,6 +218,13 @@ types do not exclude each other); the model is deliberately conservative. Order 
 chunks is unknown (it depends on which screen opens first); a pair whose order was already unknown and stays the
 same unknown is not reported. Inline `style` attributes are outside the model: dropping an `!important` on a
 property the code also sets inline needs a manual check.
+
+The load order of the first-load sheets is derived from the import graph of `main.tsx` (`loadGroups`): the shared chunk's
+sheet (`rr-components`, linked first), the entry's sheet (`layer-order.css`, the stylesheets of the eager modules such as
+`App`, then `app.css`), then the `?url` phone and tablet sheets with the media queries written in `main.tsx`.
+`cascade-load-order.test.mjs` builds the panel in memory (`cascade-build-facts.mjs`) and fails when the stylesheets
+`dist/index.html` links (order, media queries, files inside each) differ from the model, or a lazy chunk bundles a group's
+files in another order. If the bundler splits another chunk off the entry, change `SHARED_ENTRY` in `cascade.mjs`.
 
 ## Not in CI
 

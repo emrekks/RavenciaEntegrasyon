@@ -3,9 +3,10 @@
 // including states and screens the visual capture does not reach (hover, focus, windows, pages without fixtures).
 //
 // Model: every declaration has a selector, specificity, layer, importance, media context and a load position. Load
-// order is known inside one stylesheet group (the main bundle, the phone/tablet sheets, and each lazily loaded chunk's
-// files in import order) and between the main groups and every chunk (chunks always load later); it is UNKNOWN between
-// two different chunks (that depends on which screen opens first). Two declarations compete when their properties
+// order is known inside one stylesheet group and between the first-load sheets of dist/index.html (the shared chunk's
+// sheet, the entry's sheet, then the phone and tablet sheets) and every lazy chunk (chunks always load later); it is
+// UNKNOWN between two different chunks (that depends on which screen opens first). The first-load order is derived
+// from the import graph (loadGroups) and proved equal to a real build by cascade-load-order.test.mjs. Two declarations compete when their properties
 // overlap (shorthands, logical/physical sides) and their selectors may match one element (the rightmost compounds
 // share a class, or one of them has no class and their element types do not rule each other out).
 import { readFileSync, globSync } from 'node:fs'
@@ -25,22 +26,69 @@ export const workingTree = web => ({ read: file => readFileSync(join(web, file),
 // Stylesheet groups in load order: the main bundle (src/app.css and its @imports), the tablet and phone sheets that
 // main.tsx links after it, then one group per module that imports CSS (files in import order). A stylesheet imported
 // by more than one module is its own group: its place depends on which of them loads first.
+const staticImports = text => [...text.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^;'"]*?\s+from\s+)?'([^']+)'/gm)].map(match => match[1])
+const resolveModule = (known, from, specifier) => {
+  if (!specifier.startsWith('.')) return null
+  const base = posix.normalize(posix.join(posix.dirname(from), specifier))
+  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find(candidate => known.has(candidate)) ?? null
+}
+
+// The static import graph of the page's first load, derived from the sources the way the bundler walks it (the build
+// self-test, cascade-load-order.test.mjs, builds the panel and compares this with the real output). A module runs after
+// the modules it imports, in the order of its import statements, and an imported stylesheet counts at the place of its
+// import statement; `import type` is erased and `import()` is a lazy chunk, so neither is followed.
+export function eagerGraph(source, entry = 'src/main.tsx') {
+  const known = new Set(source.list())
+  const modules = new Set()
+  const css = []
+  const visit = file => {
+    if (modules.has(file)) return
+    modules.add(file)
+    for (const specifier of staticImports(source.read(file))) {
+      if (/\.css\?/.test(specifier)) continue
+      if (specifier.endsWith('.css')) { const sheet = posix.normalize(posix.join(posix.dirname(file), specifier)); if (!css.includes(sheet)) css.push(sheet) }
+      else { const target = resolveModule(known, file, specifier); if (target) visit(target) }
+    }
+  }
+  if (known.has(entry)) visit(entry)
+  return { modules, css }
+}
+
+// Stylesheet groups in the order the built page links them (dist/index.html): the stylesheets of the modules the entry
+// shares with the lazy chunks sit in a chunk of their own that the entry imports, so their sheet comes first (SHARED_ENTRY:
+// the module whose import closure the bundler splits off; the build self-test fails when that stops being so); then the
+// entry's sheet (layer-order.css, the stylesheets of the eager modules and src/app.css, in import order — App's own
+// imports run BEFORE main.tsx reaches app.css); then the phone and tablet sheets, each with its media query, read from
+// main.tsx (the build links the same list from vite.config.ts); then every lazy chunk, whose order among themselves
+// depends on which screen opens first. A stylesheet imported by more than one lazy module is its own group.
+export const SHARED_ENTRY = 'src/shared/ui/rr-components.tsx'
 export function loadGroups(source) {
-  const imports = file => [...source.read(file).matchAll(/^import\s+'([^']+\.css)'/gm)].map(match => posix.normalize(posix.join(posix.dirname(file), match[1])))
   const appImports = [...source.read('src/app.css').matchAll(/@import\s+'([^']+)'(?:\s+layer\(([^)]+)\))?/g)].map(match => ({ file: posix.normalize(posix.join('src', match[1])), layer: match[2] ?? null }))
+  const entry = eagerGraph(source)
+  if (!entry.css.includes('src/app.css')) entry.css.push('src/app.css')
+  const eager = new Set(entry.css)
+  // The shared chunk keeps the global evaluation order (the entry's walk reaches a module through whoever imports it first).
+  const sharedClosure = new Set(eagerGraph(source, SHARED_ENTRY).css)
+  const shared = entry.css.filter(file => sharedClosure.has(file))
+  const mainFiles = entry.css.filter(file => !shared.includes(file)).flatMap(file => file === 'src/app.css' ? appImports : [{ file }])
+  const mainText = source.read('src/main.tsx')
+  const names = new Map([...mainText.matchAll(/^import\s+(\w+)\s+from\s+'([^']+\.css)\?url'/gm)].map(match => [match[1], posix.normalize(posix.join('src', match[2]))]))
+  const screens = [...mainText.matchAll(/\[(\w+),\s*'([^']+)'\]/g)].filter(match => names.has(match[1])).map(match => ({ file: names.get(match[1]), media: match[2] }))
   const groups = [
-    { name: 'main', rank: 0, files: appImports },
-    { name: 'responsive', rank: 1, media: '(max-width: 1100px)', files: [{ file: 'src/styles/responsive.css' }] },
-    { name: 'phone', rank: 2, media: '(max-width: 760px)', files: [{ file: 'src/styles/phone-spacing.css' }] },
+    ...(shared.length ? [{ name: 'shared', rank: 0, files: shared.map(file => ({ file })) }] : []),
+    { name: 'main', rank: 1, files: mainFiles },
+    ...screens.map(({ file, media }, at) => ({ name: posix.basename(file, '.css'), rank: 2 + at, media, files: [{ file }] })),
   ]
-  const modules = source.list().filter(file => !/\.test\.tsx?$/.test(file) && file !== 'src/main.tsx').sort()
+  const lazyRank = 2 + screens.length
+  const imports = file => [...source.read(file).matchAll(/^import\s+'([^']+\.css)'/gm)].map(match => posix.normalize(posix.join(posix.dirname(file), match[1])))
+  const modules = source.list().filter(file => !/\.test\.tsx?$/.test(file) && file !== 'src/main.tsx' && !entry.modules.has(file)).sort()
   const importers = new Map()
   for (const module of modules) for (const file of imports(module)) importers.set(file, [...(importers.get(file) ?? []), module])
   for (const module of modules) {
-    const own = imports(module).filter(file => file !== 'src/app.css' && importers.get(file).length === 1)
-    if (own.length) groups.push({ name: module, rank: 3, files: own.map(file => ({ file })) })
+    const own = imports(module).filter(file => !eager.has(file) && importers.get(file).length === 1)
+    if (own.length) groups.push({ name: module, rank: lazyRank, files: own.map(file => ({ file })) })
   }
-  for (const [file, list] of importers) if (list.length > 1 && file !== 'src/app.css') groups.push({ name: file, rank: 3, files: [{ file }] })
+  for (const [file, list] of importers) if (list.length > 1 && !eager.has(file)) groups.push({ name: file, rank: lazyRank, files: [{ file }] })
   return groups
 }
 
