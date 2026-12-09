@@ -12,8 +12,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -167,7 +166,7 @@ function describeMarks(marks) {
   return Object.fromEntries(marks.map(mark => { const el = document.querySelector(`[data-layout-mark~="${mark}"]`); return [mark, el ? { sig: sigOf(el), path: pathOf(el), ellipsis: ellipsis(el) } : null] }))
 }
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const findings = []
 const captures = []

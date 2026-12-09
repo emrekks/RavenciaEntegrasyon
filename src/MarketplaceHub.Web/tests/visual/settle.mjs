@@ -6,6 +6,30 @@
 // are left running: they move nothing that is measured.
 export async function settle(page) {
   await page.evaluate(settleInPage)
+  const problem = appFontProblem(await page.evaluate(appFontFaces))
+  if (problem) throw new Error(problem)
+}
+
+/** Chromium arguments of every measuring tool (browser.mjs launchChromium): see the comment there. */
+export const measureArgs = ['--font-render-hinting=none']
+
+/** Runs inside the page: the panel's own font faces (Inter, public/fonts/inter.css) and whether each one loaded. */
+export function appFontFaces() {
+  return [...document.fonts].filter(face => face.family.replaceAll('"', '') === 'Inter').map(face => ({ status: face.status }))
+}
+
+/**
+ * Measurements are only comparable between machines when every one of them lays the text out in the font the panel ships
+ * (Inter, served from public/fonts): a runner that fell back to a wider system font moves boxes by pixels and turns
+ * edge-of-pixel rules red (Validate, 6-8 Dec 2026). A page that declares no Inter face at all (a bare self-test fixture) has
+ * nothing to check; a page that declares it must have a face loaded and none in error.
+ */
+export function appFontProblem(faces) {
+  if (!faces.length) return ''
+  const failed = faces.filter(face => face.status === 'error')
+  if (failed.length) return `the panel's Inter font failed to load (${failed.length} of ${faces.length} faces in error): measurements would use a fallback font`
+  if (!faces.some(face => face.status === 'loaded')) return `the panel's Inter font did not load (faces: ${faces.map(face => face.status).join(', ')}): measurements would use a fallback font`
+  return ''
 }
 
 /** The same, to run inside the page (page.evaluate(settleInPage)); uses nothing from outside. */

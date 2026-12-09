@@ -106,6 +106,11 @@ npm run test:layout -- --no-build --freeze-animations            # stress: every
 npm run check:layout-allow                                       # the exceptions file: owned, no wildcards, count only goes down
 ```
 
+- Every measuring tool starts Chromium through `launchChromium()` (`browser.mjs`): `--font-render-hinting=none`, so a Linux
+  runner lays text out with the font's fractional advances like Windows (hinted whole-pixel advances made a 16-digit order
+  number ~3 px wider on CI). The font is the panel's own Inter, served from the built `dist/fonts` (the app's font stack is
+  unchanged); `settle()` and the smoke fail when the page declares Inter and no face loaded, so a runner can never measure
+  in a fallback font unnoticed.
 - Before measuring, `settle.mjs` waits for the fonts and runs every finite animation and transition to its end. A window
   grows from .9 and fades in over 300 ms (and keeps that motion under reduced motion), and two frames after it appeared a
   slow runner measured it at 90 % size or opacity 0: the self-test's window cases then found nothing and the K15 window
@@ -194,7 +199,18 @@ npm run check:design-allow                                           # the backl
 ```bash
 npm run check:cascade                       # HEAD vs working tree
 npm run check:cascade -- --base origin/main # any revision
+npm run check:cascade -- --base A --head B  # two revisions, no checkout (CI: a main push compares with the main tip before it)
+npm run check:cascade -- --strict           # also fail on a rule that restyles an existing one and on a removal nobody replaced
 ```
+
+Only a changed winner fails the run (exit 1): two rules that can match one element and whose order, layer or specificity
+now decides the other way. Everything else is sorted by `cascade-report.mjs` and listed or counted: an added rule on a class
+no source mentioned before (markup and rule arrive together), a removed rule that is set again on another selector, one that
+always lost, one that can never match. A rule that restyles an existing one is listed with the rule it now beats. A pair is
+also dropped when its markup cannot meet: a rule that needs an ancestor class never reaches an element whose classes share
+no source file with that ancestor class. Element types come from the TSX, including template-literal classes
+(`rv-box${open ? ' is-open' : ''}`). `cascade-report.test.mjs` proves a real winner change (load order, layer) is still
+caught and the harmless cases are not.
 
 Two declarations compete when their properties overlap (shorthands and longhands, logical and physical sides) and
 their selectors may match one element (their rightmost compounds share a class, or one has no class and their element

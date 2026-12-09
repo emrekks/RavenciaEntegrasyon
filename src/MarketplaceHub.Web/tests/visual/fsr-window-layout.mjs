@@ -5,8 +5,7 @@
 //   node tests/visual/fsr-window-layout.mjs [--dist dist] [--shot prefix]
 import { resolve } from 'node:path'
 import { readdirSync, readFileSync } from 'node:fs'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -16,7 +15,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, inde
   return pairs
 }, []))
 const root = resolve(import.meta.dirname, '../..')
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
 const assets = resolve(root, args.dist ?? 'dist', 'assets')
