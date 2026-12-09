@@ -286,8 +286,9 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   kullanıcının tıkını engellemesin diye bu testler Worker'ın otomatik yeniden testlerinden ayrı bir kilit grubunda çalışır (`connection-test:user`) ve kendileri de bekleme bırakmaz.
 - **Sunucu testin ortasında kapanırsa:** test yalnız okur ve sonucunu bağlantıya yazar, yani tekrar çalışması zararsızdır. Kiralama 2 dakikada
   dolar, Worker işi geri alıp bir kez daha çalıştırır (en çok 2 deneme). İstek süre sınırına takılırsa (503 `INLINE_BUDGET_EXHAUSTED`) iş sıraya geri alınır, sonucu İşlem Takibi'nde görülür.
-- **Bildirim ve sorun kaydı:** testin işi başarısız kalırsa her başarısız iş gibi Entegrasyon Durumu'nun Sorun sütununa ve Sorun Kayıtları'na düşer (zil:
-  denemesi tükenen iş hemen, engellenmiş iş bir gün sonra); İşlem Takibi'nde "Görüldü Olarak İşaretle" ile sayaçtan çıkar.
+- **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
+  görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
+  tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
 
 ### 2.2 Entegrasyonlar sayfası
 _Son doğrulama: 9 Aralık 2026._

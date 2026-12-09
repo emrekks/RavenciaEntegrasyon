@@ -299,6 +299,37 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         finally { await DeleteConnectionAsync(id); }
     }
 
+    // Owner decision (9 Dec 2026): the owner's own failed test is shown on screen and on the connection's last test, and is no
+    // problem record (OpenJobFailures feeds the Sorun counter, the problem list and the bell); the job stays in İşlem Takibi. The
+    // worker's automatic retest that fails counts as before.
+    [PostgreSqlFact]
+    public async Task A_failed_manual_test_is_no_open_job_failure_but_a_failed_automatic_retest_is()
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            using var host = Host(Outcome.Refuse, calls);
+            var answer = await SendAsync(host, id);
+            var manual = Assert.Single(answer.Jobs);
+            Assert.Equal(JobStatus.Blocked, manual.Status);
+
+            await using var db = NewContext();
+            Assert.Empty(await OpenJobFailures.Query(db, fixture.TenantId, includeAcknowledged: true).Where(x => x.ConnectionId == id).ToListAsync());
+
+            var retest = IntegrationJobFactory.New(new IntegrationJobRequest(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", "{}", $"scheduled:connection-retest:{id:N}:1", "retest", DateTimeOffset.UtcNow)
+            { TriggerType = "scheduled", MaxAttempts = 1 });
+            retest.Status = JobStatus.Dead;
+            retest.CompletedAt = DateTimeOffset.UtcNow;
+            retest.LastErrorCode = "TRENDYOL_CREDENTIALS_REJECTED";
+            db.IntegrationJobs.Add(retest);
+            await db.SaveChangesAsync();
+            var open = await OpenJobFailures.Query(db, fixture.TenantId, includeAcknowledged: true).Where(x => x.ConnectionId == id).ToListAsync();
+            Assert.Equal([retest.Id], open.Select(x => x.Id));
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
     // The worker's own retest holds the connection's lock (the processor's guard): the click is leased, the processor answers
     // busy as it always did, the marketplace is not asked, and the queued job is closed instead of waiting for a second run.
     [PostgreSqlFact]
