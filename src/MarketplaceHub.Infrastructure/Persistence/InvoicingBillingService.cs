@@ -444,7 +444,7 @@ public sealed partial class InvoicingBillingService(
         var pageNumber = Math.Min(requestedPage, totalPages);
         if (sortedPool is not null)
         {
-            pageCandidates = OrderWorkspaceCandidates(sortedPool, sortKey!).Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+            pageCandidates = (await OrderWorkspacePoolAsync(tenantId, sortedPool, sortKey!, cancellationToken)).Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
         }
         else if (pageNumber != requestedPage)
         {

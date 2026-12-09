@@ -31,7 +31,7 @@ import { platformLogoSource } from '../../shared/platform-logos'
 import { PlatformFilter } from '../../shared/PlatformFilter'
 import { DateRangePicker } from '../../shared/DateRangePicker'
 import { invoiceProviderForEnvironment, isInvoiceCreationActionVisible, isInvoiceCreationAvailable } from './invoice-creation-availability'
-import { InvoiceSortSelect, invoiceSortOptions } from './InvoiceSortSelect'
+import { allInvoiceSortValues, InvoiceSortSelect, invoiceSortForTab } from './InvoiceSortSelect'
 import { initialSort, rememberPageSize, rememberSort, storedPageSize } from '../../shared/sticky-sort'
 import { PanelSelect, PanelSelectList } from '../../shared/PanelSelect'
 import './invoice-filter-card.css'
@@ -378,12 +378,12 @@ export function InvoicesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)
-  const client = useQueryClient(); const [search, setSearch] = useState(() => readUrlText(searchParams, 'q')); const [searchFilter, setSearchFilter] = useState(() => readUrlText(searchParams, 'q')); const [sortOrder, setSortOrder] = useState(() => initialSort('invoices', invoiceSortOptions.map(option => option.value), 'INVOICE_DESC')); const [tab, setTab] = useState(initialTab); const [selectedPlatforms, setSelectedPlatforms] = useState<string[] | null>(() => readUrlList(searchParams, 'platforms').length ? readUrlList(searchParams, 'platforms') : null); const [shipmentStatusFilter, setShipmentStatusFilter] = useState(() => readUrlText(searchParams, 'shipment', 'ALL')); const [cargoFilter, setCargoFilter] = useState('ALL'); const [invoiceStatusFilter, setInvoiceStatusFilter] = useState('ALL'); const [invoiceActionFilter, setInvoiceActionFilter] = useState<'ALL' | 'CREATABLE' | 'NOT_CREATABLE'>('ALL'); const [dateFrom, setDateFrom] = useState(() => readUrlText(searchParams, 'from')); const [dateTo, setDateTo] = useState(() => readUrlText(searchParams, 'to')); const [message, setMessageState] = useState(''); const [messageKind, setMessageKind] = useState<InvoiceNoticeKind>('info'); const [pageSize, setPageSizeState] = useState(() => readUrlNumber(searchParams, 'size', storedPageSize('invoices', [20, 50, 100, 200], 20), [20, 50, 100, 200])); const setPageSize = useCallback((size: number) => { rememberPageSize('invoices', size); setPageSizeState(size) }, []); const [pageNumber, setPageNumber] = useState(() => readUrlNumber(searchParams, 'page', 1)); const [selectedSnapshot, setSelectedItem] = useState<InvoiceWorkspace | null>(null); const [shopifyStatusItem, setShopifyStatusItem] = useState<InvoiceWorkspace | null>(null); const [manualStatusBatch, setManualStatusBatch] = useState<InvoiceWorkspace[] | null>(null); const [manualUploadItem, setManualUploadItem] = useState<InvoiceWorkspace | null>(null)
+  const client = useQueryClient(); const [search, setSearch] = useState(() => readUrlText(searchParams, 'q')); const [searchFilter, setSearchFilter] = useState(() => readUrlText(searchParams, 'q')); const [sortOrder, setSortOrder] = useState(() => initialSort('invoices', allInvoiceSortValues, 'INVOICE_DESC')); const [tab, setTab] = useState(initialTab); const sortForTab = invoiceSortForTab(tab, sortOrder); const [selectedPlatforms, setSelectedPlatforms] = useState<string[] | null>(() => readUrlList(searchParams, 'platforms').length ? readUrlList(searchParams, 'platforms') : null); const [shipmentStatusFilter, setShipmentStatusFilter] = useState(() => readUrlText(searchParams, 'shipment', 'ALL')); const [cargoFilter, setCargoFilter] = useState('ALL'); const [invoiceStatusFilter, setInvoiceStatusFilter] = useState('ALL'); const [invoiceActionFilter, setInvoiceActionFilter] = useState<'ALL' | 'CREATABLE' | 'NOT_CREATABLE'>('ALL'); const [dateFrom, setDateFrom] = useState(() => readUrlText(searchParams, 'from')); const [dateTo, setDateTo] = useState(() => readUrlText(searchParams, 'to')); const [message, setMessageState] = useState(''); const [messageKind, setMessageKind] = useState<InvoiceNoticeKind>('info'); const [pageSize, setPageSizeState] = useState(() => readUrlNumber(searchParams, 'size', storedPageSize('invoices', [20, 50, 100, 200], 20), [20, 50, 100, 200])); const setPageSize = useCallback((size: number) => { rememberPageSize('invoices', size); setPageSizeState(size) }, []); const [pageNumber, setPageNumber] = useState(() => readUrlNumber(searchParams, 'page', 1)); const [selectedSnapshot, setSelectedItem] = useState<InvoiceWorkspace | null>(null); const [shopifyStatusItem, setShopifyStatusItem] = useState<InvoiceWorkspace | null>(null); const [manualStatusBatch, setManualStatusBatch] = useState<InvoiceWorkspace[] | null>(null); const [manualUploadItem, setManualUploadItem] = useState<InvoiceWorkspace | null>(null)
   // Every list change drops the selection, a new sort too (as on Siparişler; owner, 15 Nov 2026); a page change keeps it
   // (owner, 16 Nov 2026, WEB-SAYFALAR-11): the packages picked on other pages count and take part in every bulk action,
   // from the copy taken when they were picked; an invoice is created only through the server's preview, which reads
   // every picked package again and refuses one whose state no longer allows it (useListSelection).
-  const selection = useListSelection<InvoiceWorkspace>({ filterKey: JSON.stringify([searchFilter, sortOrder, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, pageSize]), rowOf: packageId => query.data?.items.find(item => item.packageId === packageId) })
+  const selection = useListSelection<InvoiceWorkspace>({ filterKey: JSON.stringify([searchFilter, sortForTab, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, pageSize]), rowOf: packageId => query.data?.items.find(item => item.packageId === packageId) })
   const selectedCount = selection.selectedIds.length
   // The filter card's fields wait for Filtrele (or Enter in the search), as on Siparişler; a table head's filter and
   // the phone sheet's extra fields apply at once. The address keeps the applied values.
@@ -414,12 +414,12 @@ export function InvoicesPage() {
   if (shipmentStatusFilter !== 'ALL') pageQuery.set('shipmentStatus', shipmentStatusFilter)
   if (cargoFilter !== 'ALL') pageQuery.set('cargoProviderName', cargoFilter)
   if (invoiceStatusFilter !== 'ALL') pageQuery.set('invoiceStatus', invoiceStatusFilter)
-  if (sortOrder !== 'DELIVERY_DESC') pageQuery.set('sort', sortOrder)
+  if (sortForTab !== 'DELIVERY_DESC') pageQuery.set('sort', sortForTab)
   if (invoiceActionFilter !== 'ALL') pageQuery.set('invoiceAction', invoiceActionFilter)
   if (dateFrom) pageQuery.set('dateFrom', istanbulDayBoundary(dateFrom))
   if (dateTo) pageQuery.set('dateTo', istanbulDayBoundary(dateTo, true))
   const query = useQuery({
-    queryKey: queryKeys.invoiceWorkspacePage(pageNumber, pageSize, tab, searchFilter, sortOrder, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, Boolean(provider?.hasCredential)),
+    queryKey: queryKeys.invoiceWorkspacePage(pageNumber, pageSize, tab, searchFilter, sortForTab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, Boolean(provider?.hasCredential)),
     queryFn: ({ signal }) => hubPoll<InvoiceWorkspacePage>(`/invoice-workspace/page?${pageQuery.toString()}`, { signal }),
     // The key carries whether the e-invoice provider has a credential, which is known only once the connections have
     // loaded: waiting for them keeps the page from being read twice (once with false, again with the real value).
@@ -597,7 +597,7 @@ export function InvoicesPage() {
   const invoiceStatusOptions = (pageData?.invoiceStatuses ?? []).map(value => [value, invoiceStatusFilterOptionLabel(value)] as const)
   // Temizle is grey while every filter, applied or still waiting in the card, is at its default.
   const hasInvoiceFilters = Boolean(search.trim() || searchFilter || selectedPlatforms?.length || platformDraft?.length || shipmentStatusFilter !== 'ALL' || cargoFilter !== 'ALL' || invoiceStatusFilter !== 'ALL' || invoiceActionFilter !== 'ALL' || dateFrom || dateTo || draftFrom || draftTo)
-  const cardFilterCount = [selectedPlatforms?.length, dateFrom || dateTo, shipmentStatusFilter !== 'ALL', cargoFilter !== 'ALL', invoiceStatusFilter !== 'ALL', invoiceActionFilter !== 'ALL', sortOrder !== 'INVOICE_DESC'].filter(Boolean).length
+  const cardFilterCount = [selectedPlatforms?.length, dateFrom || dateTo, shipmentStatusFilter !== 'ALL', cargoFilter !== 'ALL', invoiceStatusFilter !== 'ALL', invoiceActionFilter !== 'ALL', sortForTab !== 'INVOICE_DESC'].filter(Boolean).length
   const cargoPopOptions = [{ value: 'ALL', label: 'Tüm Kargolar' }, ...cargoFilterOptions(cargoOptions)]
   const shipmentPopOptions = [{ value: 'ALL', label: 'Tüm Sipariş Durumları' }, ...shipmentStatusOptions.map(value => ({ value, label: statusLabel(value) }))]
   const invoiceStatusPopOptions = [{ value: 'ALL', label: 'Tüm Fatura Durumları' }, ...invoiceStatusOptions.map(([value, label]) => ({ value, label }))]
@@ -632,7 +632,7 @@ export function InvoicesPage() {
   }
   useEffect(() => { if (selectionMode && selectedCount === 0) setSelectionMode(false) }, [selectionMode, selectedCount])
   // Not for the values the page opened with: a page restored from the address stays.
-  useChangeEffect(JSON.stringify([searchFilter, sortOrder, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, pageSize]), () => setPageNumber(1))
+  useChangeEffect(JSON.stringify([searchFilter, sortForTab, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo, pageSize]), () => setPageNumber(1))
   useListUrlSync({ q: searchFilter, platforms: selectedPlatforms, shipment: shipmentStatusFilter, from: dateFrom, to: dateTo, size: pageSize, page: pageNumber }, { shipment: 'ALL', size: 20, page: 1 })
   // Another tab or filter shows other rows: the phone selection mode closes with the emptied selection.
   useEffect(() => { setSelectionMode(false) }, [searchFilter, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo])
@@ -677,7 +677,7 @@ export function InvoicesPage() {
         <label className="rr-fld rr-search"><small>Fatura Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Fatura Ara" placeholder="Sipariş, müşteri, fatura, takip no…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyCardFilters() }} /></span></label>
         <PlatformFilter options={platformOptions} counts={pageData ? pageData.platformCounts ?? undefined : null} selected={platformDraft ?? []} onChange={next => setPlatformDraft(next.length ? next : null)} allowNone />
         <DateRangePicker className="rr-fld rr-date" from={draftFrom} to={draftTo} onChange={range => { setDraftFrom(range.from); setDraftTo(range.to) }} label="Sipariş Tarihi" placeholder="Başlangıç – Bitiş" icon={<RrIcon name="cal" />} chevron={<RrIcon name="chev" />} />
-        <InvoiceSortSelect value={sortDraft} onChange={setSortDraft} />
+        <InvoiceSortSelect value={sortDraft} onChange={setSortDraft} tab={tab} />
         {sheetField('Kargo Firması', cargoFilter, cargoPopOptions, setCargoFilter)}
         {sheetField('Sipariş Durumu', shipmentStatusFilter, shipmentPopOptions, setShipmentStatusFilter)}
         {sheetField('Fatura Durumu', invoiceStatusFilter, invoiceStatusPopOptions, setInvoiceStatusFilter)}

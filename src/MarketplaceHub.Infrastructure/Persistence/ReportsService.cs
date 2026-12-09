@@ -667,7 +667,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                 && ((x.OrderNumber != null && numbers.Contains(x.OrderNumber)) || (x.OrderNumber == null && x.ShipmentPackageId != null && packageNumbers.Contains(x.ShipmentPackageId))))
             // A Pazarama movement no longer listed (PazaramaFinanceSyncJobHandler.NotListed) leaves its order's commission unknown.
             .Select(x => new ReportMarketplaceCommissions.Record(x.ConnectionId, x.Source, x.ExternalId, x.TransactionType, x.Category, x.OrderNumber, x.ShipmentPackageId,
-                x.Debt, x.Credit, x.Source == Jobs.Handlers.PazaramaFinanceSyncJobHandler.Source && x.TransactionSubType == Jobs.Handlers.PazaramaFinanceSyncJobHandler.NotListed ? null : x.CommissionAmount, x.CommissionRate))
+                x.Debt, x.Credit, x.Source == Jobs.Handlers.PazaramaFinanceSyncJobHandler.Source && x.TransactionSubType == Jobs.Handlers.PazaramaFinanceSyncJobHandler.NotListed ? null : x.CommissionAmount, x.CommissionRate,
+                x.Source == Jobs.Handlers.N11SettlementSyncJobHandler.Source ? x.RawJson : null))
             .ToListAsync(cancellationToken);
         var activeLines = lines.Where(line => line.OrderedQuantity - line.CancelledQuantity > 0).GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.Count());
         return ReportMarketplaceCommissions.ByOrder(

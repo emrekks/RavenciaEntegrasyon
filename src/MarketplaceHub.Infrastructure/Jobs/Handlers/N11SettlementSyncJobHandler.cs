@@ -211,6 +211,8 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             .ToDictionaryAsync(x => x.ExternalId, StringComparer.Ordinal, cancellationToken);
         foreach (var (id, line) in records)
         {
+            var category = line.SettlementAmount < 0 ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale;
+            var commission = Commission(line.Commission, null, line.PaymentAmount, category, SellerDiscount(line.RawJson));
             if (!stored.TryGetValue(id, out var row))
             {
                 row = new MarketplaceFinanceTransaction
@@ -230,8 +232,9 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
                 tally.Inserted++;
                 request.Reads?.Add("FINANCE", new JobReadRecord(id, null, status, JobReadOutcomes.New));
             }
-            // A row stored before its rate had a field of its own (CommissionRate null) is written again.
-            else if (row.RawJson == line.RawJson && row.TransactionType == Short(status, 200) && row.CommissionRate is not null)
+            // A row stored before its rate had a field of its own (CommissionRate null), or with a commission worked out
+            // before 9 Dec 2026 on the paid amount before the seller's discount, is written again.
+            else if (row.RawJson == line.RawJson && row.TransactionType == Short(status, 200) && row.CommissionRate is not null && row.CommissionAmount == commission)
             {
                 request.Reads?.Add("FINANCE", new JobReadRecord(id, row.OrderNumber, status, JobReadOutcomes.Unchanged));
                 continue;
@@ -243,13 +246,13 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             }
             // What the line pays: n11's settlement amount; the debt is what n11 kept back from the line's payment.
             row.TransactionType = Short(status, 200);
-            row.Category = line.SettlementAmount < 0 ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale;
+            row.Category = category;
             row.TransactionDate = (line.CompletedAt ?? PayoutBuilder.DayStart(day)).ToUniversalTime();
             row.OrderNumber = Short(line.OrderNumber, 128);
             row.Credit = line.PaymentAmount;
             row.Debt = line.DeductionAmount;
             row.CommissionRate = line.Commission;
-            row.CommissionAmount = Commission(line.Commission, null, line.PaymentAmount, row.Category);
+            row.CommissionAmount = commission;
             row.SellerRevenue = line.SettlementAmount;
             row.PaymentDate = PayoutBuilder.DayStart(line.RemittanceDate ?? day);
             row.RawJson = line.RawJson;
@@ -270,15 +273,45 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
     }
 
     // n11's settlement "commission" is a rate in per cent, not an amount (live 5 Nov 2026: "20.34" on every line, the
-    // order line's commissionRate too; deductionAmount 185.76 = 799 × 20.34 % (162.52) + ad fee 7.99 + its VAT 1.60 +
-    // the service fee). The line's commission is its paid amount at that rate, as a cost to the seller: charged on a sale
-    // line, given back on a return line. Rows stored before 5 Nov 2026 hold the rate in CommissionAmount and no
-    // CommissionRate; legacyAmount takes that rate. Null when no rate is known.
-    internal static decimal? Commission(decimal? rate, decimal? legacyAmount, decimal paymentAmount, string category)
+    // order line's commissionRate too). n11 charges it on the paid amount less the seller's discount: live 9 Dec 2026,
+    // all 28 lines, deductionAmount = (paymentAmount − sellerDiscount) × rate + adFee + adFeeVat + serviceFee +
+    // serviceFeeVat + sellerDiscount + 1 % withholding of the VAT-free amount, to the kuruş on 27 (one carries 24.09 TL
+    // more that no field names); e.g. 899 paid, 100 discount: 799 × 20.34 % = 162.52, not 182.86. The line's commission
+    // is a cost to the seller: charged on a sale line, given back on a return line. Rows stored before 5 Nov 2026 hold
+    // the rate in CommissionAmount and no CommissionRate; legacyAmount takes that rate. Null when no rate is known, or
+    // the seller discount is not (SellerDiscount), or the discount is above the paid amount: unknown, never guessed.
+    internal static decimal? Commission(decimal? rate, decimal? legacyAmount, decimal paymentAmount, string category, decimal? sellerDiscount)
     {
-        if ((rate ?? legacyAmount) is not { } percent) return null;
-        var amount = Math.Round(Math.Abs(paymentAmount) * Math.Abs(percent) / 100m, 2, MidpointRounding.AwayFromZero);
+        if ((rate ?? legacyAmount) is not { } percent || sellerDiscount is not { } discount) return null;
+        var charged = Math.Abs(paymentAmount) - Math.Abs(discount);
+        if (charged < 0m) return null;
+        var amount = Math.Round(charged * Math.Abs(percent) / 100m, 2, MidpointRounding.AwayFromZero);
         return category == MarketplaceFinanceCategories.Return ? -amount : amount;
+    }
+
+    // The seller's discount on a stored settlement line (its RawJson, N11SettlementMapper.RawJson): sellerDiscount. Null
+    // (unknown) when the line cannot be read, when sellerDiscount or sellerCouponDiscount is missing, empty or not a
+    // number (every live line carries both, 9 Dec 2026), or when it carries a sellerCouponDiscount: no live line has had
+    // one yet, so whether n11 takes the coupon off the commission base is not known.
+    internal static decimal? SellerDiscount(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return null;
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(rawJson);
+            if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            decimal? Field(string name) =>
+                !json.RootElement.TryGetProperty(name, out var value) ? null
+                : value.ValueKind == System.Text.Json.JsonValueKind.Number ? value.GetDecimal()
+                : value.ValueKind == System.Text.Json.JsonValueKind.String ? Adapters.RemoteJson.ParseDecimal(value.GetString())
+                : null;
+            if (Field("sellerCouponDiscount") is not 0m) return null;
+            return Field("sellerDiscount") is { } discount ? Math.Abs(discount) : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     internal sealed record SettlementDayPlan(IReadOnlyList<DateOnly> Recent, IReadOnlyList<DateOnly> Older, bool MoreOlder);
