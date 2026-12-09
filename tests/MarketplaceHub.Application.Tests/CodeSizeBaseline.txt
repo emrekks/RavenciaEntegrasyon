@@ -331,6 +331,5 @@ method|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|UpdatePro
 method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|SyncProductsCore|713
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|UpsertCatalogProduct|464
-method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|UpsertOrderCore|657
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|SyncPriceInventoryOnce|440
 method|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|ApplyAsync|594

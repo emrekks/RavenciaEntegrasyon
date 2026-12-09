@@ -175,7 +175,83 @@ internal sealed partial class OrderIngestionService
         };
     }
 
+    // One order read as it moves through UpsertOrderCore's steps (split from one method on 9 Dec 2026, behaviour unchanged):
+    // what the read is, the stored order it applies to, and what each step leaves for the next.
+    private sealed class OrderUpsert
+    {
+        public required Guid TenantId { get; init; }
+        public required Guid ConnectionId { get; init; }
+        public required RemoteOrder Remote { get; set; }
+        public required OrderIngestionBatch? Batch { get; init; }
+        public required string? PlatformCode { get; init; }
+        public required bool IsShopify { get; init; }
+        public required bool IsHepsiburada { get; init; }
+        public required bool IsTrendyol { get; init; }
+        public required bool UsesTrendyolPackageStatuses { get; init; }
+        public required DateTimeOffset Now { get; init; }
+        public Order? Order { get; set; }
+        public IReadOnlyDictionary<string, decimal> RemoteLineQuantities { get; set; } = null!;
+        public HashSet<string> SplitParentIds { get; set; } = null!;
+        public HashSet<Guid> RepairedFromReview { get; set; } = null!;
+        public bool OrderIsFresh { get; set; }
+        public string? StatusBefore { get; set; }
+        public bool IsNewOrder { get; set; }
+        public (decimal GrossAmount, decimal DiscountAmount, decimal NetAmount) PreviousAmounts { get; set; }
+        public List<OrderLine> ExistingLines { get; set; } = null!;
+        public decimal StoredCancelledQuantity { get; set; }
+        public Dictionary<string, OrderLine> Lines { get; set; } = null!;
+        public Dictionary<string, OrderLine> LinesBySnapshot { get; set; } = null!;
+        public Dictionary<string, ShipmentPackage> PackagesByExternalId { get; set; } = null!;
+        public HashSet<string> KnownEventIds { get; set; } = null!;
+        public Dictionary<string, PackageLineAllocation> AllocationsByKey { get; set; } = null!;
+        public OrderLineVariantCandidates VariantCandidates { get; set; } = null!;
+        public List<OrderLine> LateMatchedLines { get; set; } = null!;
+        public List<OrderLine> CostSnapshotLines { get; set; } = null!;
+        public Dictionary<Guid, string> ExternalLineIdsById { get; set; } = null!;
+        public List<ShipmentPackage> OrderPackages { get; set; } = null!;
+    }
+
+    // One package of the read, once UpsertPackage has worked out its status, its event and its safe allocations.
+    private sealed class PackageRead
+    {
+        public required RemotePackage Remote { get; init; }
+        public required ShipmentPackageStatus Target { get; init; }
+        public required string EventId { get; init; }
+        public required ShipmentPackage? Package { get; init; }
+        public required DateTimeOffset StatusAt { get; init; }
+        public required bool LegacyTrendyolHoldCorrection { get; init; }
+        public required IReadOnlyDictionary<string, NormalizedPackageAllocation> SafeAllocations { get; init; }
+        public required RemotePackage Observation { get; init; }
+    }
+
     private async Task<bool> UpsertOrderCore(Guid tenantId, Guid connectionId, RemoteOrder remote, CancellationToken cancellationToken, OrderIngestionBatch? batch, bool saveChanges, bool persistFinancialObservations)
+    {
+        var upsert = await BeginOrderUpsert(tenantId, connectionId, remote, batch, cancellationToken);
+        if (await RefuseOrSkipOrderRead(upsert, cancellationToken) is { } outcome)
+        {
+            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
+            return outcome;
+        }
+        await RepairReviewedPackages(upsert, cancellationToken);
+        await ProjectOrderHeader(upsert, persistFinancialObservations, cancellationToken);
+        await LoadOrderProjection(upsert, cancellationToken);
+        ProjectOrderLines(upsert);
+        upsert.ExternalLineIdsById = upsert.Lines.Values.ToDictionary(line => line.Id, line => line.ExternalLineId);
+        foreach (var remotePackage in upsert.Remote.Packages) await UpsertPackage(upsert, remotePackage, cancellationToken);
+        CloseAndLinkStoredPackages(upsert);
+        ProjectLineQuantities(upsert);
+        ProjectHepsiburadaAmounts(upsert);
+        ProjectOrderStatus(upsert);
+        await ApplyShopifyManualStatus(upsert, cancellationToken);
+        await ProjectStockAndNotices(upsert, cancellationToken);
+        // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
+        SyncNoOpWrites.DropUnchangedOrder(db, upsert.Order!, upsert.ExistingLines.Concat(upsert.Lines.Values), upsert.OrderPackages);
+        if (saveChanges) await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    // The connection's marketplace, the stored order, and a Hepsiburada status read filled in with the stored lines.
+    private async Task<OrderUpsert> BeginOrderUpsert(Guid tenantId, Guid connectionId, RemoteOrder remote, OrderIngestionBatch? batch, CancellationToken cancellationToken)
     {
         // Read once per connection (ConnectionPlatformCode), not once per order of a page (ISLEYICI-8).
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
@@ -211,7 +287,28 @@ internal sealed partial class OrderIngestionService
             if (HepsiburadaPackageStatusReconciliationPolicy.TryHydrateStatusObservationLines(remote, persistedLines, out var hydratedOrder))
                 remote = hydratedOrder;
         }
+        return new OrderUpsert
+        {
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Remote = remote,
+            Batch = batch,
+            PlatformCode = platformCode,
+            IsShopify = isShopify,
+            IsHepsiburada = isHepsiburada,
+            IsTrendyol = isTrendyol,
+            UsesTrendyolPackageStatuses = usesTrendyolPackageStatuses,
+            Now = now,
+            Order = order
+        };
+    }
 
+    // The read's contract checks: a read that breaks one is refused (false); a read of nothing but known split parents of a
+    // stored order is skipped (true). Null: the read is applied. The caller saves when it is asked to.
+    private async Task<bool?> RefuseOrSkipOrderRead(OrderUpsert upsert, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, remote, order, batch) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Order, upsert.Batch);
+        var (platformCode, isTrendyol, isHepsiburada, usesTrendyolPackageStatuses) = (upsert.PlatformCode, upsert.IsTrendyol, upsert.IsHepsiburada, upsert.UsesTrendyolPackageStatuses);
         IReadOnlyDictionary<string, decimal> remoteLineQuantities;
         // A package whose every product line was unreadable is still stored for shipping, with no lines (UnreadableOrderLines).
         var keptWithUnreadableLines = remote.Packages.Any(package => package.UnreadableLineCount > 0);
@@ -219,7 +316,6 @@ internal sealed partial class OrderIngestionService
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_CONTRACT_INVALID", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"order-contract:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_CONTRACT_INVALID", "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.", cancellationToken);
-            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
         }
         else
@@ -229,10 +325,10 @@ internal sealed partial class OrderIngestionService
             {
                 await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
                 await RecordIssue(tenantId, $"order-lines:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "Sipariş satır kimliği veya miktarı geçersizdi; olayın hiçbir parçası uygulanmadı.", cancellationToken);
-                if (saveChanges) await db.SaveChangesAsync(cancellationToken);
                 return false;
             }
         }
+        upsert.RemoteLineQuantities = remoteLineQuantities;
         // O8: a split parent is known by its children naming it as their origin, in this read or among the order's stored
         // packages, whatever status Trendyol lists it under (live: 4080000001 and three more, read as their own packages
         // after the split and refused as PACKAGE_QUANTITY_INVARIANT_REJECTED on every run). Its lines live on in the
@@ -240,10 +336,10 @@ internal sealed partial class OrderIngestionService
         var splitParentIds = usesTrendyolPackageStatuses
             ? await KnownSplitParentIdsAsync(tenantId, connectionId, order, remote.Packages, batch, cancellationToken)
             : new HashSet<string>(StringComparer.Ordinal);
+        upsert.SplitParentIds = splitParentIds;
         if (order is not null && remote.Packages.Count > 0 && remote.Packages.All(package => splitParentIds.Contains(package.ExternalPackageId)))
         {
             foreach (var parent in remote.Packages) await ResolvePackageQuantityIssues(tenantId, connectionId, parent.ExternalPackageId, cancellationToken);
-            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return true;
         }
         // A package kept without a product line it could not read is stored (it still has to be shipped), and its order
@@ -256,7 +352,6 @@ internal sealed partial class OrderIngestionService
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_COVERAGE_INVALID", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"order-coverage:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_COVERAGE_INVALID", "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.", cancellationToken);
-            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
         }
         // A new order must arrive as a complete package aggregate. Once the
@@ -275,12 +370,18 @@ internal sealed partial class OrderIngestionService
                 : remote.ExternalOrderId;
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "PACKAGE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"package-quantity:{connectionId}:{rejectedEventId}", "PACKAGE_QUANTITY_INVARIANT_REJECTED", "Paket miktarları sipariş satırı bütünlüğünü sağlamadı; olayın hiçbir parçası uygulanmadı.", cancellationToken);
-            if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
         }
-        // The packages this read moves out of ManualReview by their raw status now known: their lines take the read's
-        // quantities below (ApplyReadLineQuantities), or a package that turned Returned kept its lines as sold.
+        return null;
+    }
+
+    // The packages this read moves out of ManualReview by their raw status now known: their lines take the read's
+    // quantities below (ApplyReadLineQuantities), or a package that turned Returned kept its lines as sold.
+    private async Task RepairReviewedPackages(OrderUpsert upsert, CancellationToken cancellationToken)
+    {
+        var (tenantId, order, batch, usesTrendyolPackageStatuses, now) = (upsert.TenantId, upsert.Order, upsert.Batch, upsert.UsesTrendyolPackageStatuses, upsert.Now);
         var repairedFromReview = new HashSet<Guid>();
+        upsert.RepairedFromReview = repairedFromReview;
         if (order is not null)
         {
             var repairCandidates = batch is not null
@@ -288,6 +389,13 @@ internal sealed partial class OrderIngestionService
                 : await db.ShipmentPackages.Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status == ShipmentPackageStatus.ManualReview).ToListAsync(cancellationToken);
             foreach (var candidate in repairCandidates) { var canonical = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(candidate.RawStatus); if (canonical != ShipmentPackageStatus.ManualReview) { candidate.Status = canonical; candidate.UpdatedAt = now; candidate.BumpVersion(); repairedFromReview.Add(candidate.Id); } }
         }
+    }
+
+    // The order row: created on first sight, its header refreshed by a read not older than the stored one.
+    private async Task ProjectOrderHeader(OrderUpsert upsert, bool persistFinancialObservations, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, remote, order, batch, now) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Order, upsert.Batch, upsert.Now);
+        var (isShopify, isHepsiburada) = (upsert.IsShopify, upsert.IsHepsiburada);
         // Do not short-circuit empty-line replays: the same remote package can need a safe local canonical projection repair after a previously unknown raw status becomes recognized.
         var orderIsFresh = order is null
             || remote.LastModifiedAt >= order.LastRemoteModifiedAt
@@ -296,11 +404,15 @@ internal sealed partial class OrderIngestionService
         // The stored status before this read, for the bell's "Yeni Sipariş" (NewOrderNoticePolicy.BecameActionable).
         var statusBefore = order?.DerivedStatus;
         if (order is null) { order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = remote.ExternalOrderId, OrderNumber = remote.OrderNumber, Currency = remote.Currency, CustomerSnapshotJson = remote.CustomerSnapshotJson, ShipmentAddressSnapshotJson = remote.ShipmentAddressSnapshotJson, InvoiceAddressSnapshotJson = remote.InvoiceAddressSnapshotJson, DerivedStatus = "NEW", ShipmentDueAt = remote.ShipmentDueAt, CreatedAt = now, Version = 1, CreatedByJobId = Jobs.JobQuotaScope.CurrentJobId }; db.Orders.Add(order); batch?.OrdersByExternalId.TryAdd(remote.ExternalOrderId, order); run.InsertedCount++; run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Order, tenantId, connectionId, remote.ExternalOrderId, order.Id, remote.OrderedAt, now); }
+        upsert.Order = order;
+        upsert.OrderIsFresh = orderIsFresh;
+        upsert.StatusBefore = statusBefore;
         // An order never changes storefront; the first read that names it is kept for later targeted reads.
         if (order.StoreFrontCode is null && !string.IsNullOrWhiteSpace(remote.StoreFrontCode)) order.StoreFrontCode = remote.StoreFrontCode;
         var isNewOrder = db.Entry(order).State == EntityState.Added;
+        upsert.IsNewOrder = isNewOrder;
         if (isNewOrder) await ResolveOrderRefusalsAsync(tenantId, connectionId, remote, cancellationToken);
-        var previousAmounts = (order.GrossAmount, order.DiscountAmount, order.NetAmount);
+        upsert.PreviousAmounts = (order.GrossAmount, order.DiscountAmount, order.NetAmount);
         if (orderIsFresh)
         {
             var customerSnapshot = remote.CustomerSnapshotJson;
@@ -334,41 +446,62 @@ internal sealed partial class OrderIngestionService
         }
         if (persistFinancialObservations && orderIsFresh)
             await UpsertShopifyFinancialObservations(tenantId, order.Id, remote, cancellationToken);
+    }
+
+    // The order's stored lines, packages, events and line allocations (from the page's batch or the database), registered
+    // with the batch so the page's later reads of the same order see this one's changes.
+    private async Task LoadOrderProjection(OrderUpsert upsert, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, remote, order, batch, now) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Order!, upsert.Batch, upsert.Now);
+        var (platformCode, isHepsiburada, orderIsFresh, isNewOrder) = (upsert.PlatformCode, upsert.IsHepsiburada, upsert.OrderIsFresh, upsert.IsNewOrder);
         var existingLines = batch is not null
             ? batch.LinesByOrder.GetValueOrDefault(order.Id) ?? []
             : await db.OrderLines.Where(x => x.TenantId == tenantId && x.OrderId == order.Id).ToListAsync(cancellationToken);
+        upsert.ExistingLines = existingLines;
         // The stored cancelled quantity before this read, for the bell's "Kısmi İptal" (CancelledOrderNoticePolicy).
-        var storedCancelledQuantity = isNewOrder ? 0m : existingLines.Sum(x => x.CancelledQuantity);
+        upsert.StoredCancelledQuantity = isNewOrder ? 0m : existingLines.Sum(x => x.CancelledQuantity);
         if (!orderIsFresh && isHepsiburada)
             run.UpdatedCount += HepsiburadaStaleOrderEnrichmentPolicy.Apply(order, existingLines, remote, now);
         // The order's lines by external line id (ISLEYICI-12: one dictionary, kept up to date as lines are matched).
-        var lines = existingLines
+        upsert.Lines = existingLines
             .GroupBy(x => x.ExternalLineId, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
-        var linesBySnapshot = existingLines
+        upsert.LinesBySnapshot = existingLines
             .Where(x => !string.IsNullOrWhiteSpace(x.SourceSnapshotJson) && x.SourceSnapshotJson != "{}")
             .GroupBy(x => x.SourceSnapshotJson!, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
         var packagesByExternalId = batch is not null
             ? batch.PackagesByOrder.GetValueOrDefault(order.Id) ?? new Dictionary<string, ShipmentPackage>(StringComparer.Ordinal)
             : await db.ShipmentPackages.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.OrderId == order.Id).ToDictionaryAsync(x => x.ExternalPackageId, StringComparer.Ordinal, cancellationToken);
+        upsert.PackagesByExternalId = packagesByExternalId;
         var knownEventIds = batch is not null
             ? batch.EventIdsByOrder.GetValueOrDefault(order.Id) ?? new HashSet<string>(StringComparer.Ordinal)
             : (await db.OrderStatusHistory.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).Select(x => x.SourceEventId).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         foreach (var localEvent in db.OrderStatusHistory.Local.Where(x => x.TenantId == tenantId && x.OrderId == order.Id)) knownEventIds.Add(localEvent.SourceEventId);
+        upsert.KnownEventIds = knownEventIds;
         var packageIds = packagesByExternalId.Values.Select(x => x.Id).ToArray();
-        var allocationsByKey = batch is not null
+        upsert.AllocationsByKey = batch is not null
             ? batch.AllocationsByKey.Where(x => packageIds.Contains(x.Value.PackageId)).ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal)
             : AllocationsByLine(await db.PackageLineAllocations.AsNoTracking().Where(x => x.TenantId == tenantId && packageIds.Contains(x.PackageId)).ToListAsync(cancellationToken));
-        var variantCandidates = batch?.VariantCandidates ?? await LoadOrderLineVariantCandidates(tenantId, connectionId, OrderLineCodesOf(platformCode, remote.Lines), cancellationToken);
-        var lateMatchedLines = batch?.LateMatchedLines ?? [];
-        var costSnapshotLines = batch?.CostSnapshotLines ?? [];
+        upsert.VariantCandidates = batch?.VariantCandidates ?? await LoadOrderLineVariantCandidates(tenantId, connectionId, OrderLineCodesOf(platformCode, remote.Lines), cancellationToken);
+        upsert.LateMatchedLines = batch?.LateMatchedLines ?? [];
+        upsert.CostSnapshotLines = batch?.CostSnapshotLines ?? [];
         if (batch is not null)
         {
             batch.LinesByOrder[order.Id] = existingLines;
             batch.PackagesByOrder[order.Id] = packagesByExternalId;
             batch.EventIdsByOrder[order.Id] = knownEventIds;
         }
+    }
+
+    // The read's lines matched to the stored ones (by line id, Hepsiburada's own matcher, or the line snapshot), new
+    // ones added, and their variant found when they have none yet.
+    private void ProjectOrderLines(OrderUpsert upsert)
+    {
+        var (tenantId, remote, order, orderIsFresh) = (upsert.TenantId, upsert.Remote, upsert.Order!, upsert.OrderIsFresh);
+        var (platformCode, isShopify, isHepsiburada) = (upsert.PlatformCode, upsert.IsShopify, upsert.IsHepsiburada);
+        var (existingLines, lines, linesBySnapshot, variantCandidates) = (upsert.ExistingLines, upsert.Lines, upsert.LinesBySnapshot, upsert.VariantCandidates);
+        var (lateMatchedLines, costSnapshotLines) = (upsert.LateMatchedLines, upsert.CostSnapshotLines);
         foreach (var remoteLine in remote.Lines)
         {
             if (!orderIsFresh && (!isHepsiburada
@@ -411,266 +544,343 @@ internal sealed partial class OrderIngestionService
             line.Sku = sku; line.Barcode = remoteLine.Barcode ?? line.Barcode; line.TitleSnapshot = title; line.SourceSnapshotJson = sourceSnapshot; line.OrderedQuantity = orderedQuantity; line.UnitPrice = importedUnitPrice ?? remoteLine.UnitPrice; line.PlatformDiscount = remoteLine.PlatformDiscount ?? line.PlatformDiscount; line.VatRate = remoteLine.VatRate ?? line.VatRate; line.RawStatus = remoteLine.RawStatus; if (db.Entry(line).State != EntityState.Added) line.BumpVersion(); lines[remoteLine.ExternalLineId] = line;
             if (!string.IsNullOrWhiteSpace(remoteLine.SourceSnapshotJson) && remoteLine.SourceSnapshotJson != "{}") linesBySnapshot[remoteLine.SourceSnapshotJson] = line;
         }
-        var externalLineIdsById = lines.Values.ToDictionary(line => line.Id, line => line.ExternalLineId);
-        foreach (var remotePackage in remote.Packages)
-        {
-            var target = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isShopify ? ShopifyShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isHepsiburada ? HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus); var eventId = PackageIngestionSafety.EventId(remotePackage.ExternalPackageId, remotePackage.OccurredAt); var orderedQuantities = lines.ToDictionary(x => x.Key, x => x.Value.OrderedQuantity, StringComparer.Ordinal);
-            var package = packagesByExternalId.GetValueOrDefault(remotePackage.ExternalPackageId);
-            // The time a status is ordered by and stored with. Without a status time from the marketplace (PTT AVM),
-            // OccurredAt only names the event; the package keeps the time the status was first seen (audit S4).
-            var statusAt = PackageIngestionSafety.StatusTime(remotePackage, package?.StatusOccurredAt, now);
-            // A package the panel unpacked is history; a late read of it does not bring it back.
-            if (package is not null && ShipmentPackageSupersession.IsLocallyUnpacked(package.RawStatus)) continue;
-            // Trendyol's package read closing an undelivered (claim-built) package as returned is applied although its
-            // modification time is older than the claim time the package holds; the return is dated no earlier than the
-            // status it ends, so the history stays in order.
-            if (isTrendyol && package is not null && statusAt < package.StatusOccurredAt
-                && PackageIngestionSafety.ClosesReturnRegardlessOfTime(package.Status, target, remotePackage.IsStatusObservation))
-                statusAt = package.StatusOccurredAt;
-            var legacyTrendyolHoldCorrection = isTrendyol
-                && package is not null
-                && package.Status == ShipmentPackageStatus.OnHold
-                && TrendyolShipmentPackageStatusPolicy.HasSameNormalizedStatus(package.RawStatus, remotePackage.RawStatus)
-                && target != ShipmentPackageStatus.OnHold
-                && TrendyolShipmentPackageStatusPolicy.IsLegacyOnHoldProjection(remotePackage.RawStatus);
-            // A Trendyol split parent (UnPacked) carries no quantities of its own: its lines live on in the child
-            // packages, and its listed lines can exceed what the order still holds. Its lines are not checked or
-            // allocated (the line projection skips split parents too), and a refusal it caused before is resolved.
-            var isUnpackedParent = (usesTrendyolPackageStatuses || isHepsiburada) && ShipmentPackageSupersession.IsSplitParentRawStatus(remotePackage.RawStatus);
-            var isSplitParent = isUnpackedParent || splitParentIds.Contains(remotePackage.ExternalPackageId);
-            if (isSplitParent) await ResolvePackageQuantityIssues(tenantId, connectionId, remotePackage.ExternalPackageId, cancellationToken);
-            // A parent known only by its children (O8), not stored: nothing of it is the order's any more; it is not opened.
-            if (isSplitParent && !isUnpackedParent && package is null) continue;
-            var packageAllocations = isSplitParent ? [] : remotePackage.Allocations;
-            if (!isSplitParent && remotePackage.IsStatusObservation && packageAllocations.Count == 0 && package is not null)
-            {
-                packageAllocations = allocationsByKey.Values
-                    .Where(allocation => allocation.PackageId == package.Id && externalLineIdsById.ContainsKey(allocation.OrderLineId))
-                    .GroupBy(allocation => allocation.OrderLineId)
-                    .Select(group => group.OrderByDescending(allocation => allocation.SourceEventId, StringComparer.Ordinal).First())
-                    .Select(allocation =>
-                    {
-                        var activeQuantity = allocation.AllocatedQuantity;
-                        var shippedQuantity = target is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered
-                            ? activeQuantity
-                            : allocation.ShippedQuantity;
-                        var deliveredQuantity = target == ShipmentPackageStatus.Delivered ? activeQuantity : allocation.DeliveredQuantity;
-                        return new RemotePackageAllocation(externalLineIdsById[allocation.OrderLineId], activeQuantity, allocation.CancelledQuantity, shippedQuantity, deliveredQuantity, allocation.ReturnedQuantity);
-                    })
-                    .ToArray();
-            }
-            IReadOnlyDictionary<string, NormalizedPackageAllocation> safeAllocations = new Dictionary<string, NormalizedPackageAllocation>(StringComparer.Ordinal);
-            if (!isSplitParent && (packageAllocations.Count > 0 || !remotePackage.IsStatusObservation))
-            {
-                if (!PackageIngestionSafety.TryNormalizeAll(orderedQuantities, packageAllocations, target, out safeAllocations))
-                {
-                    if (isTrendyol || isNewOrder) run.RereadOrderIds.Add(remote.ExternalOrderId);
-                    await RecordIssue(tenantId, $"package-quantity:{connectionId}:{eventId}", "PACKAGE_QUANTITY_INVARIANT_REJECTED", "Paket miktarları sipariş satırı bütünlüğünü sağlamadı; olayın hiçbir parçası uygulanmadı.", cancellationToken);
-                    continue;
-                }
-            }
-            var packageObservation = remotePackage with { Allocations = packageAllocations };
-            // The amounts are not a status: a fresh detailed read refreshes them also when its status event is
-            // already recorded or refused, so the order totals below are rebuilt from what the marketplace says now.
-            if (package is not null && usesTrendyolPackageStatuses && orderIsFresh && PackageAmountPolicy.Apply(package, remotePackage))
-            {
-                package.UpdatedAt = now;
-                if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
-                run.UpdatedCount++;
-            }
-            // Like the amounts, the package's unreadable lines follow every fresh detailed read, whatever its status event.
-            if (package is not null && orderIsFresh && await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken))
-            {
-                package.UpdatedAt = now;
-                if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
-                run.UpdatedCount++;
-            }
-            if (package is not null) await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
-            if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); continue; }
-            // An observation that left the status unchanged writes no history row (below); its replay is still
-            // known as applied by the line allocations it stored under the same event id.
-            var eventAlreadyRecorded = knownEventIds.Contains(eventId)
-                || package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal)
-                    && allocationsByKey.Values.Any(allocation => allocation.PackageId == package.Id && allocation.SourceEventId == eventId);
-            if (eventAlreadyRecorded)
-            {
-                // Shopify can enrich the same fulfillment event later with
-                // delivery information while keeping its original createdAt.
-                // Treat that as an idempotent status enrichment, not as a
-                // reason to discard the authoritative forward transition.
-                var statusChanged = package is not null
-                    && (legacyTrendyolHoldCorrection || (isHepsiburada
-                        ? HepsiburadaPackageStatusReconciliationPolicy.ShouldAcceptStatusObservation(
-                            package.Status,
-                            package.StatusOccurredAt,
-                            target,
-                            statusAt,
-                            remotePackage.IsStatusObservation)
-                        : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus)))
-                    && package.Status != target;
-                var packageMetadataChanged = package is not null
-                    && ((!string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) && package.CargoProviderExternalId != remotePackage.CargoProviderExternalId)
-                        || (!string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) && package.CargoTrackingNumber != remotePackage.CargoTrackingNumber)
-                        || (!string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) && package.CargoBarcode != remotePackage.CargoBarcode.Trim()));
-                if (statusChanged && package is not null)
-                {
-                    package.Status = target;
-                    package.RawStatus = remotePackage.RawStatus;
-                    package.StatusOccurredAt = statusAt;
-                    PackageAmountPolicy.Apply(package, remotePackage);
+    }
 
-                    foreach (var remoteAllocation in packageObservation.Allocations)
-                    {
-                        if (!lines.TryGetValue(remoteAllocation.ExternalLineId, out var line)
-                            || !safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)) continue;
-                        UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey);
-                    }
-                }
-                // PTT AVM sends no status time, so its package event is named by the package status alone; Pazarama's is its
-                // items' latest history entry, and an item can change status with no new entry (live 674000001: status 7 with
-                // the history ending at 11). A line cancelled or returned while the package keeps its status (another line
-                // still waits or stays delivered) then arrives under the event already recorded. Its lines' quantities
-                // follow the read, or the cancelled line kept its stock and the returned one read as kept.
-                if (package is not null && !statusChanged && (remotePackage.StatusTimeUnknown || platformCode == "PAZARAMA" || repairedFromReview.Contains(package.Id)) && !remotePackage.IsStatusObservation
-                    && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal))
-                    ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
-                if (package is not null && (statusChanged || packageMetadataChanged))
+    // One package of the read: its stored row refreshed or created, its status event applied, refused or recognised as
+    // already applied, and its line allocations stored.
+    private async Task UpsertPackage(OrderUpsert upsert, RemotePackage remotePackage, CancellationToken cancellationToken)
+    {
+        var read = await ReadPackage(upsert, remotePackage, cancellationToken);
+        if (read is null) return;
+        if (await RefreshPackageFacts(upsert, read, cancellationToken)) return;
+        if (ApplyRecordedPackageEvent(upsert, read)) return;
+        if (await SkipRefusedOrEchoedPackageEvent(upsert, read, cancellationToken)) return;
+        await ApplyPackageEvent(upsert, read, cancellationToken);
+    }
+
+    // The package's target status, event, status time and safe allocations; null when the package is left alone (unpacked
+    // by the panel, a split parent not stored, quantities that break the order's lines).
+    private async Task<PackageRead?> ReadPackage(OrderUpsert upsert, RemotePackage remotePackage, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, remote, now, isNewOrder) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Now, upsert.IsNewOrder);
+        var (isTrendyol, isShopify, isHepsiburada, usesTrendyolPackageStatuses) = (upsert.IsTrendyol, upsert.IsShopify, upsert.IsHepsiburada, upsert.UsesTrendyolPackageStatuses);
+        var (lines, packagesByExternalId, allocationsByKey, externalLineIdsById, splitParentIds) = (upsert.Lines, upsert.PackagesByExternalId, upsert.AllocationsByKey, upsert.ExternalLineIdsById, upsert.SplitParentIds);
+        var target = usesTrendyolPackageStatuses ? TrendyolShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isShopify ? ShopifyShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : isHepsiburada ? HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus) : ShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus); var eventId = PackageIngestionSafety.EventId(remotePackage.ExternalPackageId, remotePackage.OccurredAt); var orderedQuantities = lines.ToDictionary(x => x.Key, x => x.Value.OrderedQuantity, StringComparer.Ordinal);
+        var package = packagesByExternalId.GetValueOrDefault(remotePackage.ExternalPackageId);
+        // The time a status is ordered by and stored with. Without a status time from the marketplace (PTT AVM),
+        // OccurredAt only names the event; the package keeps the time the status was first seen (audit S4).
+        var statusAt = PackageIngestionSafety.StatusTime(remotePackage, package?.StatusOccurredAt, now);
+        // A package the panel unpacked is history; a late read of it does not bring it back.
+        if (package is not null && ShipmentPackageSupersession.IsLocallyUnpacked(package.RawStatus)) return null;
+        // Trendyol's package read closing an undelivered (claim-built) package as returned is applied although its
+        // modification time is older than the claim time the package holds; the return is dated no earlier than the
+        // status it ends, so the history stays in order.
+        if (isTrendyol && package is not null && statusAt < package.StatusOccurredAt
+            && PackageIngestionSafety.ClosesReturnRegardlessOfTime(package.Status, target, remotePackage.IsStatusObservation))
+            statusAt = package.StatusOccurredAt;
+        var legacyTrendyolHoldCorrection = isTrendyol
+            && package is not null
+            && package.Status == ShipmentPackageStatus.OnHold
+            && TrendyolShipmentPackageStatusPolicy.HasSameNormalizedStatus(package.RawStatus, remotePackage.RawStatus)
+            && target != ShipmentPackageStatus.OnHold
+            && TrendyolShipmentPackageStatusPolicy.IsLegacyOnHoldProjection(remotePackage.RawStatus);
+        // A Trendyol split parent (UnPacked) carries no quantities of its own: its lines live on in the child
+        // packages, and its listed lines can exceed what the order still holds. Its lines are not checked or
+        // allocated (the line projection skips split parents too), and a refusal it caused before is resolved.
+        var isUnpackedParent = (usesTrendyolPackageStatuses || isHepsiburada) && ShipmentPackageSupersession.IsSplitParentRawStatus(remotePackage.RawStatus);
+        var isSplitParent = isUnpackedParent || splitParentIds.Contains(remotePackage.ExternalPackageId);
+        if (isSplitParent) await ResolvePackageQuantityIssues(tenantId, connectionId, remotePackage.ExternalPackageId, cancellationToken);
+        // A parent known only by its children (O8), not stored: nothing of it is the order's any more; it is not opened.
+        if (isSplitParent && !isUnpackedParent && package is null) return null;
+        var packageAllocations = isSplitParent ? [] : remotePackage.Allocations;
+        if (!isSplitParent && remotePackage.IsStatusObservation && packageAllocations.Count == 0 && package is not null)
+        {
+            packageAllocations = allocationsByKey.Values
+                .Where(allocation => allocation.PackageId == package.Id && externalLineIdsById.ContainsKey(allocation.OrderLineId))
+                .GroupBy(allocation => allocation.OrderLineId)
+                .Select(group => group.OrderByDescending(allocation => allocation.SourceEventId, StringComparer.Ordinal).First())
+                .Select(allocation =>
                 {
-                    package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId : remotePackage.OriginExternalPackageId;
-                    package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId : remotePackage.CargoProviderExternalId;
-                    package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber;
-                    package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode : remotePackage.CargoBarcode.Trim();
-                    package.UpdatedAt = now;
-                    package.BumpVersion();
-                    run.UpdatedCount++;
-                }
-                // The initial projection used shipmentPackageStatus before the
-                // authoritative top-level status. When the same package event
-                // is replayed after that mapper correction, repair only this
-                // known ReadyToShip -> New projection mismatch. This is a
-                // local idempotent repair; it does not create a new remote
-                // event or perform any marketplace write.
-                if (package is not null
-                    && package.Status == ShipmentPackageStatus.ReadyToShip
-                    && string.Equals(package.RawStatus, "ReadyToShip", StringComparison.OrdinalIgnoreCase)
-                    && target == ShipmentPackageStatus.New
-                    && string.Equals(remotePackage.RawStatus, "Created", StringComparison.OrdinalIgnoreCase))
-                {
-                    package.Status = target;
-                    package.RawStatus = remotePackage.RawStatus;
-                    package.StatusOccurredAt = statusAt;
-                    package.UpdatedAt = now;
-                    package.BumpVersion();
-                }
-                if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); }
-                // The event is known, but a line the detailed read places in this package may have none: an order
-                // first built from a return claim held only the returned lines when the event was recorded, and the
-                // order read that brought the other lines found the event already recorded.
-                if (package is not null && !remotePackage.IsStatusObservation)
-                    run.InsertedCount += AddMissingLineAllocations(tenantId, package, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
-                continue;
-            }
-            var rejectedEventId = PackageIngestionSafety.RejectedEventId(eventId);
-            if (package is not null && knownEventIds.Contains(rejectedEventId))
+                    var activeQuantity = allocation.AllocatedQuantity;
+                    var shippedQuantity = target is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered
+                        ? activeQuantity
+                        : allocation.ShippedQuantity;
+                    var deliveredQuantity = target == ShipmentPackageStatus.Delivered ? activeQuantity : allocation.DeliveredQuantity;
+                    return new RemotePackageAllocation(externalLineIdsById[allocation.OrderLineId], activeQuantity, allocation.CancelledQuantity, shippedQuantity, deliveredQuantity, allocation.ReturnedQuantity);
+                })
+                .ToArray();
+        }
+        IReadOnlyDictionary<string, NormalizedPackageAllocation> safeAllocations = new Dictionary<string, NormalizedPackageAllocation>(StringComparer.Ordinal);
+        if (!isSplitParent && (packageAllocations.Count > 0 || !remotePackage.IsStatusObservation))
+        {
+            if (!PackageIngestionSafety.TryNormalizeAll(orderedQuantities, packageAllocations, target, out safeAllocations))
             {
-                // This exact event was refused before; it is not evaluated
-                // again, only cargo details it carries are still taken.
-                if (MergePackageCargoMetadata(package, remotePackage)) { package.UpdatedAt = now; package.BumpVersion(); run.UpdatedCount++; }
-                continue;
+                if (isTrendyol || isNewOrder) run.RereadOrderIds.Add(remote.ExternalOrderId);
+                await RecordIssue(tenantId, $"package-quantity:{connectionId}:{eventId}", "PACKAGE_QUANTITY_INVARIANT_REJECTED", "Paket miktarları sipariş satırı bütünlüğünü sağlamadı; olayın hiçbir parçası uygulanmadı.", cancellationToken);
+                return null;
             }
-            // The panel took the package into work a moment ago; a read that still sees it Created
-            // was taken before the marketplace applied the picking. It is neither applied nor
-            // reported as a refused transition while the grace window lasts.
-            if (package is not null && package.Status == ShipmentPackageStatus.Processing && target == ShipmentPackageStatus.New)
-            {
-                var pickedAt = db.OrderStatusHistory.Local
-                    .Where(x => x.TenantId == tenantId && x.PackageId == package.Id && x.RawStatus == PackageIngestionSafety.InstantPickingRawStatus)
-                    .Select(x => (DateTimeOffset?)x.RecordedAt).Max()
-                    ?? await db.OrderStatusHistory.AsNoTracking()
-                        .Where(x => x.TenantId == tenantId && x.PackageId == package.Id && x.RawStatus == PackageIngestionSafety.InstantPickingRawStatus)
-                        .MaxAsync(x => (DateTimeOffset?)x.RecordedAt, cancellationToken);
-                if (PackageIngestionSafety.IsCreatedEchoAfterInstantPicking(package.Status, target, pickedAt, now))
-                {
-                    if (MergePackageCargoMetadata(package, remotePackage)) { package.UpdatedAt = now; package.BumpVersion(); run.UpdatedCount++; }
-                    continue;
-                }
-            }
-            var accept = package is null || legacyTrendyolHoldCorrection || (isHepsiburada
+        }
+        var packageObservation = remotePackage with { Allocations = packageAllocations };
+        return new PackageRead
+        {
+            Remote = remotePackage,
+            Target = target,
+            EventId = eventId,
+            Package = package,
+            StatusAt = statusAt,
+            LegacyTrendyolHoldCorrection = legacyTrendyolHoldCorrection,
+            SafeAllocations = safeAllocations,
+            Observation = packageObservation
+        };
+    }
+
+    // What every fresh detailed read refreshes on a stored package whatever its status event (amounts, unreadable lines,
+    // invoice state); true when a package in manual review is repaired by the status it already holds (nothing else is done).
+    private async Task<bool> RefreshPackageFacts(OrderUpsert upsert, PackageRead read, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, order, now, orderIsFresh, lines, allocationsByKey) = (upsert.TenantId, upsert.ConnectionId, upsert.Order!, upsert.Now, upsert.OrderIsFresh, upsert.Lines, upsert.AllocationsByKey);
+        var (platformCode, isTrendyol, usesTrendyolPackageStatuses) = (upsert.PlatformCode, upsert.IsTrendyol, upsert.UsesTrendyolPackageStatuses);
+        var (remotePackage, target, eventId, package, safeAllocations, packageObservation) = (read.Remote, read.Target, read.EventId, read.Package, read.SafeAllocations, read.Observation);
+        // The amounts are not a status: a fresh detailed read refreshes them also when its status event is
+        // already recorded or refused, so the order totals below are rebuilt from what the marketplace says now.
+        if (package is not null && usesTrendyolPackageStatuses && orderIsFresh && PackageAmountPolicy.Apply(package, remotePackage))
+        {
+            package.UpdatedAt = now;
+            if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
+            run.UpdatedCount++;
+        }
+        // Like the amounts, the package's unreadable lines follow every fresh detailed read, whatever its status event.
+        if (package is not null && orderIsFresh && await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken))
+        {
+            package.UpdatedAt = now;
+            if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
+            run.UpdatedCount++;
+        }
+        if (package is not null) await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null);
+        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); return true; }
+        return false;
+    }
+
+    // A package event the panel has already applied (or a status observation that left the status as it was): only what
+    // it may still change is taken (a forward status, cargo details, line quantities, missing allocations). True when so.
+    private bool ApplyRecordedPackageEvent(OrderUpsert upsert, PackageRead read)
+    {
+        var (tenantId, now, platformCode, isHepsiburada) = (upsert.TenantId, upsert.Now, upsert.PlatformCode, upsert.IsHepsiburada);
+        var (lines, allocationsByKey, knownEventIds, repairedFromReview) = (upsert.Lines, upsert.AllocationsByKey, upsert.KnownEventIds, upsert.RepairedFromReview);
+        var (remotePackage, target, eventId, package) = (read.Remote, read.Target, read.EventId, read.Package);
+        var (statusAt, legacyTrendyolHoldCorrection, safeAllocations, packageObservation) = (read.StatusAt, read.LegacyTrendyolHoldCorrection, read.SafeAllocations, read.Observation);
+        // An observation that left the status unchanged writes no history row (below); its replay is still
+        // known as applied by the line allocations it stored under the same event id.
+        var eventAlreadyRecorded = knownEventIds.Contains(eventId)
+            || package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal)
+                && allocationsByKey.Values.Any(allocation => allocation.PackageId == package.Id && allocation.SourceEventId == eventId);
+        if (!eventAlreadyRecorded) return false;
+        // Shopify can enrich the same fulfillment event later with
+        // delivery information while keeping its original createdAt.
+        // Treat that as an idempotent status enrichment, not as a
+        // reason to discard the authoritative forward transition.
+        var statusChanged = package is not null
+            && (legacyTrendyolHoldCorrection || (isHepsiburada
                 ? HepsiburadaPackageStatusReconciliationPolicy.ShouldAcceptStatusObservation(
                     package.Status,
                     package.StatusOccurredAt,
                     target,
                     statusAt,
                     remotePackage.IsStatusObservation)
-                : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus));
-            // A newer modification date with the same status is not a status change: no history row for it.
-            var statusUnchanged = package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal);
-            if (package is null) { package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = remotePackage.ExternalPackageId, CreatedBy = remotePackage.CreatedBy, Status = target, RawStatus = remotePackage.RawStatus, StatusOccurredAt = statusAt, CreatedAt = now, Version = 1 }; db.ShipmentPackages.Add(package); packagesByExternalId[remotePackage.ExternalPackageId] = package; run.InsertedCount++; await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null); await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken); }
-            else if (accept) { package.Status = target; package.RawStatus = remotePackage.RawStatus; package.StatusOccurredAt = statusAt; package.BumpVersion(); }
-            else if (remotePackage.IsStatusObservation && statusAt >= package.StatusOccurredAt && package.Status != target)
-                // Status observations carry the read time, not an event time:
-                // recording each refusal would add a history row per read.
-                await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus), PackageIngestionSafety.TransitionRejectedCode,
-                    PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, package.RawStatus, remotePackage.RawStatus), cancellationToken);
-            else if (statusAt >= package.StatusOccurredAt && package.Status != target)
+                : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus)))
+            && package.Status != target;
+        var packageMetadataChanged = package is not null
+            && ((!string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) && package.CargoProviderExternalId != remotePackage.CargoProviderExternalId)
+                || (!string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) && package.CargoTrackingNumber != remotePackage.CargoTrackingNumber)
+                || (!string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) && package.CargoBarcode != remotePackage.CargoBarcode.Trim()));
+        if (statusChanged && package is not null)
+        {
+            package.Status = target;
+            package.RawStatus = remotePackage.RawStatus;
+            package.StatusOccurredAt = statusAt;
+            PackageAmountPolicy.Apply(package, remotePackage);
+
+            foreach (var remoteAllocation in packageObservation.Allocations)
             {
-                // The refused status is not applied, but the cargo details of
-                // the event still are, and the event is recorded once so it is
-                // not evaluated again on every read. When the marketplace
-                // reports an end state the panel refuses, the package waits
-                // for an operator instead of staying in an operational tab.
-                MergePackageCargoMetadata(package, remotePackage);
-                var rawBefore = package.RawStatus;
-                var terminalConflict = PackageIngestionSafety.IsTerminalConflict(package.Status, target, remotePackage.RawStatus);
-                if (terminalConflict)
-                {
-                    package.Status = ShipmentPackageStatus.ManualReview;
-                    package.RawStatus = Short(PackageIngestionSafety.ConflictRawStatus(remotePackage.RawStatus), 96);
-                }
-                package.UpdatedAt = now;
-                package.BumpVersion();
-                db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = PackageIngestionSafety.TransitionRejectedCanonicalStatus, RawStatus = Short(remotePackage.RawStatus, 96), SourceEventId = rejectedEventId, OccurredAt = statusAt, RecordedAt = now });
-                knownEventIds.Add(rejectedEventId);
-                await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus),
-                    terminalConflict ? PackageIngestionSafety.TerminalConflictCode : PackageIngestionSafety.TransitionRejectedCode,
-                    terminalConflict
-                        ? $"Pazaryeri paket {package.ExternalPackageId} için {remotePackage.RawStatus} bildirdi ancak paneldeki durumdan bu geçiş yapılamıyor; paket manuel incelemeye alındı."
-                        : PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, rawBefore, remotePackage.RawStatus), cancellationToken);
-            }
-            // An older read is not applied, but it still fills the cargo details the package lacks (a claim-built
-            // package has no tracking number; its package read does).
-            else if (!accept && PackageIngestionSafety.FillMissingCargoMetadata(package, remotePackage))
-            {
-                package.UpdatedAt = now;
-                package.BumpVersion();
-                run.UpdatedCount++;
-            }
-            if (package is not null && !remotePackage.IsStatusObservation && !string.IsNullOrWhiteSpace(remotePackage.CreatedBy)) package.CreatedBy = remotePackage.CreatedBy;
-            if (accept && package is not null)
-            {
-                package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId : remotePackage.OriginExternalPackageId; package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId : remotePackage.CargoProviderExternalId; package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber; package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode : remotePackage.CargoBarcode.Trim(); PackageAmountPolicy.Apply(package, remotePackage); package.UpdatedAt = now; if (!statusUnchanged) db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = Wire(target), RawStatus = remotePackage.RawStatus, SourceEventId = eventId, OccurredAt = statusAt, RecordedAt = now }); knownEventIds.Add(eventId);
-                foreach (var remoteAllocation in packageObservation.Allocations)
-                    if (lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) && safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)
-                        && UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey))
-                        run.InsertedCount++;
-            }
-            // A Hepsiburada package first seen through a status observation (a webhook, a shipping list) was stored
-            // without lines; a detailed read of it brings them even when its status time is older than that observation.
-            // Only the lines are added: the status stays as it is.
-            else if (isHepsiburada && package is not null && !remotePackage.IsStatusObservation && safeAllocations.Count > 0
-                && !allocationsByKey.Values.Any(allocation => allocation.PackageId == package.Id))
-            {
-                foreach (var remoteAllocation in packageObservation.Allocations)
-                {
-                    if (!lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) || !safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)) continue;
-                    // The quantities follow the package's current (newer) status, as a status observation's do.
-                    var shipped = package.Status is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered ? safe.ActiveAllocatedQuantity : safe.ShippedQuantity;
-                    var delivered = package.Status == ShipmentPackageStatus.Delivered ? safe.ActiveAllocatedQuantity : safe.DeliveredQuantity;
-                    if (UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, shipped, delivered, safe.ReturnedQuantity, allocationsByKey))
-                        run.InsertedCount++;
-                }
+                if (!lines.TryGetValue(remoteAllocation.ExternalLineId, out var line)
+                    || !safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)) continue;
+                UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey);
             }
         }
+        // PTT AVM sends no status time, so its package event is named by the package status alone; Pazarama's is its
+        // items' latest history entry, and an item can change status with no new entry (live 674000001: status 7 with
+        // the history ending at 11). A line cancelled or returned while the package keeps its status (another line
+        // still waits or stays delivered) then arrives under the event already recorded. Its lines' quantities
+        // follow the read, or the cancelled line kept its stock and the returned one read as kept.
+        if (package is not null && !statusChanged && (remotePackage.StatusTimeUnknown || platformCode == "PAZARAMA" || repairedFromReview.Contains(package.Id)) && !remotePackage.IsStatusObservation
+            && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal))
+            ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
+        if (package is not null && (statusChanged || packageMetadataChanged))
+        {
+            package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId : remotePackage.OriginExternalPackageId;
+            package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId : remotePackage.CargoProviderExternalId;
+            package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber;
+            package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode : remotePackage.CargoBarcode.Trim();
+            package.UpdatedAt = now;
+            package.BumpVersion();
+            run.UpdatedCount++;
+        }
+        // The initial projection used shipmentPackageStatus before the
+        // authoritative top-level status. When the same package event
+        // is replayed after that mapper correction, repair only this
+        // known ReadyToShip -> New projection mismatch. This is a
+        // local idempotent repair; it does not create a new remote
+        // event or perform any marketplace write.
+        if (package is not null
+            && package.Status == ShipmentPackageStatus.ReadyToShip
+            && string.Equals(package.RawStatus, "ReadyToShip", StringComparison.OrdinalIgnoreCase)
+            && target == ShipmentPackageStatus.New
+            && string.Equals(remotePackage.RawStatus, "Created", StringComparison.OrdinalIgnoreCase))
+        {
+            package.Status = target;
+            package.RawStatus = remotePackage.RawStatus;
+            package.StatusOccurredAt = statusAt;
+            package.UpdatedAt = now;
+            package.BumpVersion();
+        }
+        if (package is not null && package.Status == ShipmentPackageStatus.ManualReview && package.RawStatus == remotePackage.RawStatus && target != ShipmentPackageStatus.ManualReview) { package.Status = target; package.UpdatedAt = now; package.BumpVersion(); ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId); }
+        // The event is known, but a line the detailed read places in this package may have none: an order
+        // first built from a return claim held only the returned lines when the event was recorded, and the
+        // order read that brought the other lines found the event already recorded.
+        if (package is not null && !remotePackage.IsStatusObservation)
+            run.InsertedCount += AddMissingLineAllocations(tenantId, package, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
+        return true;
+    }
+
+    // An event refused before, or a Created read taken before the marketplace applied the panel's picking: only cargo
+    // details are taken. True when so.
+    private async Task<bool> SkipRefusedOrEchoedPackageEvent(OrderUpsert upsert, PackageRead read, CancellationToken cancellationToken)
+    {
+        var (tenantId, now, knownEventIds) = (upsert.TenantId, upsert.Now, upsert.KnownEventIds);
+        var (remotePackage, target, eventId, package) = (read.Remote, read.Target, read.EventId, read.Package);
+        var rejectedEventId = PackageIngestionSafety.RejectedEventId(eventId);
+        if (package is not null && knownEventIds.Contains(rejectedEventId))
+        {
+            // This exact event was refused before; it is not evaluated
+            // again, only cargo details it carries are still taken.
+            if (MergePackageCargoMetadata(package, remotePackage)) { package.UpdatedAt = now; package.BumpVersion(); run.UpdatedCount++; }
+            return true;
+        }
+        // The panel took the package into work a moment ago; a read that still sees it Created
+        // was taken before the marketplace applied the picking. It is neither applied nor
+        // reported as a refused transition while the grace window lasts.
+        if (package is not null && package.Status == ShipmentPackageStatus.Processing && target == ShipmentPackageStatus.New)
+        {
+            var pickedAt = db.OrderStatusHistory.Local
+                .Where(x => x.TenantId == tenantId && x.PackageId == package.Id && x.RawStatus == PackageIngestionSafety.InstantPickingRawStatus)
+                .Select(x => (DateTimeOffset?)x.RecordedAt).Max()
+                ?? await db.OrderStatusHistory.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.PackageId == package.Id && x.RawStatus == PackageIngestionSafety.InstantPickingRawStatus)
+                    .MaxAsync(x => (DateTimeOffset?)x.RecordedAt, cancellationToken);
+            if (PackageIngestionSafety.IsCreatedEchoAfterInstantPicking(package.Status, target, pickedAt, now))
+            {
+                if (MergePackageCargoMetadata(package, remotePackage)) { package.UpdatedAt = now; package.BumpVersion(); run.UpdatedCount++; }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A new package event: the package created, its status moved on, or the transition refused (recorded once, a terminal
+    // conflict sent to manual review); an applied event stores its history row and line allocations.
+    private async Task ApplyPackageEvent(OrderUpsert upsert, PackageRead read, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, order, now, platformCode) = (upsert.TenantId, upsert.ConnectionId, upsert.Order!, upsert.Now, upsert.PlatformCode);
+        var (isTrendyol, isHepsiburada, lines, packagesByExternalId, allocationsByKey, knownEventIds) = (upsert.IsTrendyol, upsert.IsHepsiburada, upsert.Lines, upsert.PackagesByExternalId, upsert.AllocationsByKey, upsert.KnownEventIds);
+        var (remotePackage, target, eventId, package) = (read.Remote, read.Target, read.EventId, read.Package);
+        var (statusAt, legacyTrendyolHoldCorrection, safeAllocations, packageObservation) = (read.StatusAt, read.LegacyTrendyolHoldCorrection, read.SafeAllocations, read.Observation);
+        var rejectedEventId = PackageIngestionSafety.RejectedEventId(eventId);
+        var accept = package is null || legacyTrendyolHoldCorrection || (isHepsiburada
+            ? HepsiburadaPackageStatusReconciliationPolicy.ShouldAcceptStatusObservation(
+                package.Status,
+                package.StatusOccurredAt,
+                target,
+                statusAt,
+                remotePackage.IsStatusObservation)
+            : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus));
+        // A newer modification date with the same status is not a status change: no history row for it.
+        var statusUnchanged = package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal);
+        if (package is null) { package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = remotePackage.ExternalPackageId, CreatedBy = remotePackage.CreatedBy, Status = target, RawStatus = remotePackage.RawStatus, StatusOccurredAt = statusAt, CreatedAt = now, Version = 1 }; db.ShipmentPackages.Add(package); packagesByExternalId[remotePackage.ExternalPackageId] = package; run.InsertedCount++; await MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, isTrendyol ? "stream" : null); await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, remotePackage, cancellationToken); }
+        else if (accept) { package.Status = target; package.RawStatus = remotePackage.RawStatus; package.StatusOccurredAt = statusAt; package.BumpVersion(); }
+        else if (remotePackage.IsStatusObservation && statusAt >= package.StatusOccurredAt && package.Status != target)
+            // Status observations carry the read time, not an event time:
+            // recording each refusal would add a history row per read.
+            await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus), PackageIngestionSafety.TransitionRejectedCode,
+                PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, package.RawStatus, remotePackage.RawStatus), cancellationToken);
+        else if (statusAt >= package.StatusOccurredAt && package.Status != target)
+            await RefusePackageTransition(upsert, read, package, rejectedEventId, cancellationToken);
+        // An older read is not applied, but it still fills the cargo details the package lacks (a claim-built
+        // package has no tracking number; its package read does).
+        else if (!accept && PackageIngestionSafety.FillMissingCargoMetadata(package, remotePackage))
+        {
+            package.UpdatedAt = now;
+            package.BumpVersion();
+            run.UpdatedCount++;
+        }
+        if (package is not null && !remotePackage.IsStatusObservation && !string.IsNullOrWhiteSpace(remotePackage.CreatedBy)) package.CreatedBy = remotePackage.CreatedBy;
+        if (accept && package is not null)
+        {
+            package.OriginExternalPackageId = string.IsNullOrWhiteSpace(remotePackage.OriginExternalPackageId) ? package.OriginExternalPackageId : remotePackage.OriginExternalPackageId; package.CargoProviderExternalId = string.IsNullOrWhiteSpace(remotePackage.CargoProviderExternalId) ? package.CargoProviderExternalId : remotePackage.CargoProviderExternalId; package.CargoTrackingNumber = string.IsNullOrWhiteSpace(remotePackage.CargoTrackingNumber) ? package.CargoTrackingNumber : remotePackage.CargoTrackingNumber; package.CargoBarcode = string.IsNullOrWhiteSpace(remotePackage.CargoBarcode) ? package.CargoBarcode : remotePackage.CargoBarcode.Trim(); PackageAmountPolicy.Apply(package, remotePackage); package.UpdatedAt = now; if (!statusUnchanged) db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = Wire(target), RawStatus = remotePackage.RawStatus, SourceEventId = eventId, OccurredAt = statusAt, RecordedAt = now }); knownEventIds.Add(eventId);
+            foreach (var remoteAllocation in packageObservation.Allocations)
+                if (lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) && safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)
+                    && UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, safe.ShippedQuantity, safe.DeliveredQuantity, safe.ReturnedQuantity, allocationsByKey))
+                    run.InsertedCount++;
+        }
+        // A Hepsiburada package first seen through a status observation (a webhook, a shipping list) was stored
+        // without lines; a detailed read of it brings them even when its status time is older than that observation.
+        // Only the lines are added: the status stays as it is.
+        else if (isHepsiburada && package is not null && !remotePackage.IsStatusObservation && safeAllocations.Count > 0
+            && !allocationsByKey.Values.Any(allocation => allocation.PackageId == package.Id))
+        {
+            foreach (var remoteAllocation in packageObservation.Allocations)
+            {
+                if (!lines.TryGetValue(remoteAllocation.ExternalLineId, out var line) || !safeAllocations.TryGetValue(remoteAllocation.ExternalLineId, out var safe)) continue;
+                // The quantities follow the package's current (newer) status, as a status observation's do.
+                var shipped = package.Status is ShipmentPackageStatus.Shipped or ShipmentPackageStatus.Delivered or ShipmentPackageStatus.Undelivered ? safe.ActiveAllocatedQuantity : safe.ShippedQuantity;
+                var delivered = package.Status == ShipmentPackageStatus.Delivered ? safe.ActiveAllocatedQuantity : safe.DeliveredQuantity;
+                if (UpsertLineAllocation(tenantId, package.Id, line.Id, eventId, safe.ActiveAllocatedQuantity, safe.CancelledQuantity, shipped, delivered, safe.ReturnedQuantity, allocationsByKey))
+                    run.InsertedCount++;
+            }
+        }
+    }
+
+    // The refused status is not applied, but the cargo details of
+    // the event still are, and the event is recorded once so it is
+    // not evaluated again on every read. When the marketplace
+    // reports an end state the panel refuses, the package waits
+    // for an operator instead of staying in an operational tab.
+    private async Task RefusePackageTransition(OrderUpsert upsert, PackageRead read, ShipmentPackage package, string rejectedEventId, CancellationToken cancellationToken)
+    {
+        var (tenantId, order, now, knownEventIds) = (upsert.TenantId, upsert.Order!, upsert.Now, upsert.KnownEventIds);
+        var (remotePackage, target, statusAt) = (read.Remote, read.Target, read.StatusAt);
+        MergePackageCargoMetadata(package, remotePackage);
+        var rawBefore = package.RawStatus;
+        var terminalConflict = PackageIngestionSafety.IsTerminalConflict(package.Status, target, remotePackage.RawStatus);
+        if (terminalConflict)
+        {
+            package.Status = ShipmentPackageStatus.ManualReview;
+            package.RawStatus = Short(PackageIngestionSafety.ConflictRawStatus(remotePackage.RawStatus), 96);
+        }
+        package.UpdatedAt = now;
+        package.BumpVersion();
+        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = PackageIngestionSafety.TransitionRejectedCanonicalStatus, RawStatus = Short(remotePackage.RawStatus, 96), SourceEventId = rejectedEventId, OccurredAt = statusAt, RecordedAt = now });
+        knownEventIds.Add(rejectedEventId);
+        await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus),
+            terminalConflict ? PackageIngestionSafety.TerminalConflictCode : PackageIngestionSafety.TransitionRejectedCode,
+            terminalConflict
+                ? $"Pazaryeri paket {package.ExternalPackageId} için {remotePackage.RawStatus} bildirdi ancak paneldeki durumdan bu geçiş yapılamıyor; paket manuel incelemeye alındı."
+                : PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, rawBefore, remotePackage.RawStatus), cancellationToken);
+    }
+
+    // Trendyol's "0" placeholder closed once a real package is read, and n11's split packages linked to their parent.
+    private void CloseAndLinkStoredPackages(OrderUpsert upsert)
+    {
+        var (remote, now, platformCode, isTrendyol, packagesByExternalId) = (upsert.Remote, upsert.Now, upsert.PlatformCode, upsert.IsTrendyol, upsert.PackagesByExternalId);
         if (isTrendyol && remote.Packages.Any(package =>
                 !string.IsNullOrWhiteSpace(package.ExternalPackageId)
                 && !string.Equals(package.ExternalPackageId.Trim(), "0", StringComparison.Ordinal)))
@@ -696,6 +906,13 @@ internal sealed partial class OrderIngestionService
                 linked.UpdatedAt = now;
                 if (db.Entry(linked).State != EntityState.Added) linked.BumpVersion();
             }
+    }
+
+    // The lines' cancelled, shipped, delivered and returned quantities rebuilt from the package allocations (Hepsiburada's
+    // cancelled-before-packing quantity kept), and their cancel time.
+    private void ProjectLineQuantities(OrderUpsert upsert)
+    {
+        var (remote, now, isHepsiburada, existingLines, lines, packagesByExternalId, allocationsByKey) = (upsert.Remote, upsert.Now, upsert.IsHepsiburada, upsert.ExistingLines, upsert.Lines, upsert.PackagesByExternalId, upsert.AllocationsByKey);
         var projectedLineQuantities = PackageLineProjectionPolicy.Recalculate(packagesByExternalId.Values.ToList(), allocationsByKey.Values.ToList(), remote.Packages);
         var cancelledBefore = lines.Values.Distinct().ToDictionary(line => line.Id, line => db.Entry(line).State == EntityState.Added ? (decimal?)null : line.CancelledQuantity);
         foreach (var line in lines.Values)
@@ -720,6 +937,12 @@ internal sealed partial class OrderIngestionService
             }
         foreach (var line in lines.Values.Distinct())
             OrderLineCancelTime.Apply(line, cancelledBefore.GetValueOrDefault(line.Id), OrderLineCancelTime.Reported(line.ExternalLineId, remote), now);
+    }
+
+    // A Hepsiburada order's amounts rebuilt from its known lines (not while a product line is unreadable).
+    private void ProjectHepsiburadaAmounts(OrderUpsert upsert)
+    {
+        var (tenantId, remote, order, isHepsiburada, lines, packagesByExternalId) = (upsert.TenantId, upsert.Remote, upsert.Order!, upsert.IsHepsiburada, upsert.Lines, upsert.PackagesByExternalId);
         // A Hepsiburada order with a product line the panel could not read keeps the amount Hepsiburada stated: its known
         // lines are not all of it, so summing them would understate the order (UnreadableOrderLines).
         var hasUnreadableLines = isHepsiburada && (remote.Packages.Any(package => package.UnreadableLineCount > 0)
@@ -743,11 +966,20 @@ internal sealed partial class OrderIngestionService
                 order.NetAmount = Math.Max(0m, knownLineGross - order.DiscountAmount);
             }
         }
+    }
+
+    // The order's status from its live packages (Hepsiburada's lifecycle reconciled), and a Trendyol-model order's amounts
+    // rebuilt from its stored live packages.
+    private void ProjectOrderStatus(OrderUpsert upsert)
+    {
+        var (tenantId, remote, order, platformCode, isHepsiburada, usesTrendyolPackageStatuses) = (upsert.TenantId, upsert.Remote, upsert.Order!, upsert.PlatformCode, upsert.IsHepsiburada, upsert.UsesTrendyolPackageStatuses);
+        var (orderIsFresh, isNewOrder, previousAmounts, lines, packagesByExternalId) = (upsert.OrderIsFresh, upsert.IsNewOrder, upsert.PreviousAmounts, upsert.Lines, upsert.PackagesByExternalId);
         var orderPackages = packagesByExternalId.Values
             .Concat(db.ShipmentPackages.Local.Where(x => x.TenantId == tenantId && x.OrderId == order.Id))
             .GroupBy(package => package.Id)
             .Select(group => group.First())
             .ToList();
+        upsert.OrderPackages = orderPackages;
         // Superseded packages (split parents, resent originals) do not decide
         // the order status; while only a split parent is known the order keeps
         // its last status until the child packages are read.
@@ -794,7 +1026,13 @@ internal sealed partial class OrderIngestionService
             else if (orderIsFresh && !isNewOrder)
                 (order.GrossAmount, order.DiscountAmount, order.NetAmount) = previousAmounts;
         }
-        if (isShopify)
+    }
+
+    // A Shopify status set by hand holds while the marketplace has not changed the order since.
+    private async Task ApplyShopifyManualStatus(OrderUpsert upsert, CancellationToken cancellationToken)
+    {
+        var (tenantId, order) = (upsert.TenantId, upsert.Order!);
+        if (upsert.IsShopify)
         {
             var manualStatus = await db.OrderStatusHistory
                 .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.RawStatus.StartsWith(ShopifyManualStatusPolicy.RawStatusPrefix))
@@ -808,12 +1046,20 @@ internal sealed partial class OrderIngestionService
                 if (manualStatus.OccurredAt < order.LastRemoteModifiedAt) manualStatus.OccurredAt = order.LastRemoteModifiedAt;
             }
         }
+    }
+
+    // The panel stock the order's lines hold (now, or with the page), and the bell's new, cancelled and partly cancelled
+    // order notices.
+    private async Task ProjectStockAndNotices(OrderUpsert upsert, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, remote, order, batch, lines, existingLines) = (upsert.TenantId, upsert.ConnectionId, upsert.Remote, upsert.Order!, upsert.Batch, upsert.Lines, upsert.ExistingLines);
+        var (isNewOrder, statusBefore, storedCancelledQuantity) = (upsert.IsNewOrder, upsert.StatusBefore, upsert.StoredCancelledQuantity);
         // Every marketplace's order moves panel stock, Shopify's included: a sale on one channel lowers
         // the stock the others are sent.
         if (batch is null)
         {
-            await AdoptLateMatchedLineStock(tenantId, connectionId, lateMatchedLines, cancellationToken);
-            await OrderLineCostSnapshot.TakeAsync(db, tenantId, costSnapshotLines, cancellationToken);
+            await AdoptLateMatchedLineStock(tenantId, connectionId, upsert.LateMatchedLines, cancellationToken);
+            await OrderLineCostSnapshot.TakeAsync(db, tenantId, upsert.CostSnapshotLines, cancellationToken);
             await ProjectOrderReservations(tenantId, connectionId, lines.Values.Select(line => (line, remote.LastModifiedAt)).ToList(), cancellationToken);
         }
         else
@@ -827,10 +1073,6 @@ internal sealed partial class OrderIngestionService
             else if (CancelledOrderNoticePolicy.BecamePartlyCancelled(statusBefore, order.DerivedStatus, storedCancelledQuantity, existingLines.Sum(x => x.CancelledQuantity)))
                 await NoteCancelledOrderAsync(tenantId, connectionId, order, existingLines, whole: false, cancellationToken);
         }
-        // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
-        SyncNoOpWrites.DropUnchangedOrder(db, order, existingLines.Concat(lines.Values), orderPackages);
-        if (saveChanges) await db.SaveChangesAsync(cancellationToken);
-        return true;
     }
 
     // Cargo details are facts about the parcel, independent of whether the
