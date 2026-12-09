@@ -287,6 +287,23 @@ public sealed class TrendyolCatalogMapperTests
         Assert.Equal("none", TrendyolJsonMapper.UnapprovedStatusCounts("""{ "content": [], "totalElements": 0 }"""));
     }
 
+    [Fact]
+    public void RepeatedVariants_NamesEveryCopyOfAVariantIdReadTwiceOnOnePage()
+    {
+        const string json = """
+        { "content": [
+          { "contentId": 817180140, "lastModifiedDate": 100, "variants": [
+            { "variantId": 1090743888, "barcode": "0066K01016", "archived": false, "onSale": false, "stock": { "quantity": 0 }, "sellerModifiedDate": 10 },
+            { "variantId": 1090743889, "barcode": "B-L", "stock": { "quantity": 0 } } ] },
+          { "contentId": 817180141, "lastModifiedDate": 90, "variants": [
+            { "variantId": 1090743888, "barcode": "OTHER", "archived": true, "onSale": false, "stock": { "quantity": 1 }, "sellerModifiedDate": 9 } ] }
+        ], "totalPages": 1 }
+        """;
+        Assert.Equal("1 variantIds, 1 extra copies: 1090743888/817180140/0066K01016/False/False/0/100/10 | 1090743888/817180141/OTHER/True/False/1/90/9",
+            TrendyolJsonMapper.RepeatedVariants(json));
+        Assert.Null(TrendyolJsonMapper.RepeatedVariants("""{ "content": [ { "contentId": 1, "variants": [ { "variantId": 2, "barcode": "B" }, { "variantId": 3, "barcode": "C" } ] } ] }"""));
+    }
+
     [Theory]
     [InlineData("REJECTED", "UNKNOWN", "REJECTED")]
     [InlineData("REJECTED,REJECTED", "UNKNOWN", "REJECTED")]

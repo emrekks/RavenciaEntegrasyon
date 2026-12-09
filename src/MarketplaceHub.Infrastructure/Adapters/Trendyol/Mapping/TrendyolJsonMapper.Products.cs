@@ -46,6 +46,29 @@ public static partial class TrendyolJsonMapper
         return counts.Count == 0 ? "none" : string.Join(", ", counts);
     }
 
+    // The approved page's variantIds that come back more than once, each copy as variantId/contentId/barcode/archived/onSale/
+    // stock/content lastModifiedDate/sellerModifiedDate (at most 40 copies); null when every variantId is read once. Live
+    // 9 Dec 2026: every hourly read listed 18 variantIds 198 extra times, all copies on the same page, cause unknown; this
+    // line says whether a copy is the same barcode or another one (diagnostic only, the read is not changed).
+    public static string? RepeatedVariants(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var copies = new List<(string VariantId, string Text)>();
+        foreach (var product in Content(document.RootElement))
+        {
+            if (!product.TryGetProperty("variants", out var variants) || variants.ValueKind != JsonValueKind.Array) continue;
+            var contentId = NullText(product, "contentId") ?? "-";
+            var contentModified = NullText(product, "lastModifiedDate") ?? "-";
+            foreach (var variant in variants.EnumerateArray())
+                if (NullText(variant, "variantId") is { } variantId)
+                    copies.Add((variantId, $"{variantId}/{contentId}/{NullText(variant, "barcode") ?? "-"}/{NullText(variant, "archived") ?? "-"}/{NullText(variant, "onSale") ?? "-"}/{NestedText(variant, "stock", "quantity") ?? NullText(variant, "quantity") ?? "-"}/{contentModified}/{NullText(variant, "sellerModifiedDate") ?? "-"}"));
+        }
+        var repeated = copies.GroupBy(copy => copy.VariantId, StringComparer.Ordinal).Where(group => group.Count() > 1).ToList();
+        if (repeated.Count == 0) return null;
+        var lines = repeated.SelectMany(group => group.Select(copy => copy.Text)).ToList();
+        return $"{repeated.Count} variantIds, {lines.Count - repeated.Count} extra copies: {string.Join(" | ", lines.Take(40))}{(lines.Count > 40 ? " | ..." : "")}";
+    }
+
     // An unapproved row's `status`: pendingApproval or rejected (offline doc "Ürün Filtreleme - Onaysız Ürün v2"); any
     // other or none stays unknown (null).
     internal static string? UnapprovedStatus(JsonElement product) => NullText(product, "status")?.Trim() switch

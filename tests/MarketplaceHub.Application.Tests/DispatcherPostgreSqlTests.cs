@@ -264,7 +264,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // never once per candidate or census row. A per-candidate EXISTS over integration.jobs ran a lease on a 200 000-job queue
     // past the 30 s command timeout; the first fix was a CTE referenced once, which PostgreSQL inlines back into the
     // per-candidate EXISTS (and the census's into a per-row scan of its runnable rows). The plans are asserted, not the clock
-    // (project rule since 28 Nov: no timing assertions outside the Load lane): on a 40 000-job queue, before and after ANALYZE,
+    // (project rule since 28 Nov: no timing assertions outside the Load lane): on a 40 000-job queue, with stale statistics and after ANALYZE,
     // the deferral set is a materialized step the lease and the census each scan once, the lease with the cap and the deferral reads
     // at most a few times the buffers of the lease without them, and the census reads its runnable rows and the bulkhead holders
     // once. Loop counts over integration.jobs and times are printed only (the base lease checks every visited candidate, and the
@@ -281,6 +281,18 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.Tenants.AddRange(tenants);
             await seed.SaveChangesAsync();
             string[] types = [MarketplaceJobTypes.StockReconciliation, MarketplaceJobTypes.OrderReconciliation, MarketplaceJobTypes.TrendyolFinanceSync, MarketplaceJobTypes.OrderStatusSync, MarketplaceJobTypes.ReferenceSync];
+            // CI of 8 Dec 2026: "as inserted" took whatever statistics the earlier tests and autovacuum had left, so the census
+            // plan changed from run to run (the inlined busy step scanned integration.jobs once per runnable row: 39 958 loops).
+            // The statistics are now set by the test, and stale the way a late autovacuum leaves them on live: analyzed while
+            // many jobs were running, which have ended since.
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt", "LeaseExpiresAt")
+                SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || 'stale' || (n % 600))::uuid, {MarketplaceJobTypes.StockReconciliation}, chr(123) || chr(125), 1, 'h',
+                       {correlation} || ':stale:' || n, {correlation} || ':stale:' || n, 4, 'LEASED', now(), 1, {correlation} || ':stale', 0, now(), now() + interval '10 minutes'
+                FROM generate_series(1, {StaleRunningJobs}) AS n
+                """);
+            await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
+            await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
             // 40 000 runnable jobs over 60 tenants and 600 stores, a new-order read on every tenth store, a few running.
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt")
@@ -295,7 +307,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             var background = DispatcherLanes.All().First(lane => lane.Name == DispatcherLanes.Background);
             var bulkhead = BulkheadSettings.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "dispatcher" }).Build(), true)
                 .For(DispatcherLanes.OrderReads, WorkerLanes.DefaultHotPriorityCeiling);
-            foreach (var state in new[] { "as inserted (no ANALYZE by the test)", "after ANALYZE" })
+            foreach (var state in new[] { "as inserted (statistics stale: analyzed while many jobs ran)", "after ANALYZE" })
             {
                 if (state == "after ANALYZE") await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
                 var plain = await LeasePlanAsync(withDeferral: false);
@@ -312,6 +324,13 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 Assert.True(census.CteLoops.GetValueOrDefault("runnable") <= 1, $"{state}: the census scanned its runnable rows in {census.CteLoops.GetValueOrDefault("runnable")} loops");
                 // The bulkhead holders are read once, not joined to the running jobs for every runnable row.
                 Assert.True(census.JobsLoops <= 1, $"{state}: the census scanned integration.jobs in {census.JobsLoops} loops");
+                // The queue depth (RunnableDepthAsync) and /health/queues (OldestRunnableAvailableAtAsync) have the same busy step: read once too.
+                var depth = await PlanOfAsync("AS \"Count\"", db => QueueHealthService.RunnableDepthAsync(db, tenantIds[0], DateTimeOffset.UtcNow, CancellationToken.None));
+                var oldest = await PlanOfAsync("\"OldestAvailableAt\"", async db => await QueueHealthService.OldestRunnableAvailableAtAsync(db, DateTimeOffset.UtcNow, CancellationToken.None));
+                output.WriteLine($"{state}: runnable depth {depth.Buffers} buffers, jobs scans in up to {depth.JobsLoops} loops, {depth.Milliseconds:0} ms; " +
+                    $"oldest runnable {oldest.Buffers} buffers, up to {oldest.JobsLoops} loops, {oldest.Milliseconds:0} ms");
+                Assert.True(depth.JobsLoops <= 1, $"{state}: the runnable depth scanned integration.jobs in {depth.JobsLoops} loops");
+                Assert.True(oldest.JobsLoops <= 1, $"{state}: the oldest runnable scanned integration.jobs in {oldest.JobsLoops} loops");
             }
 
             Task<PlanFacts> LeasePlanAsync(bool withDeferral) => PlanOfAsync("FOR UPDATE OF job SKIP LOCKED", async db =>
@@ -327,6 +346,8 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iam.tenants WHERE \"Id\" = ANY({tenantIds})");
         }
     }
+
+    private const int StaleRunningJobs = 50_000;
 
     private sealed record PlanFacts(long Buffers, long JobsLoops, Dictionary<string, long> CteLoops, double Milliseconds);
 
@@ -353,14 +374,18 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var plan = root.GetProperty("Plan");
         long jobsLoops = 0;
         var cteLoops = new Dictionary<string, long>(StringComparer.Ordinal);
-        void Walk(JsonElement node)
+        // Under a Gather the loops are summed over the leader and its workers: a parallel scan run once reports one loop per
+        // process, so the loops are counted per process (a per-row scan still shows its thousands of loops).
+        void Walk(JsonElement node, long processes)
         {
-            var loops = node.TryGetProperty("Actual Loops", out var value) ? value.GetInt64() : 0;
+            var loops = node.TryGetProperty("Actual Loops", out var value) ? (value.GetInt64() + processes - 1) / processes : 0;
             if (node.TryGetProperty("Relation Name", out var relation) && relation.GetString() == "jobs") jobsLoops = Math.Max(jobsLoops, loops);
             if (node.TryGetProperty("CTE Name", out var cte) && cte.GetString() is { } name) cteLoops[name] = Math.Max(cteLoops.GetValueOrDefault(name), loops);
-            if (node.TryGetProperty("Plans", out var children)) foreach (var child in children.EnumerateArray()) Walk(child);
+            if (node.GetProperty("Node Type").GetString() is "Gather" or "Gather Merge" && node.TryGetProperty("Workers Launched", out var workers))
+                processes = workers.GetInt64() + 1;
+            if (node.TryGetProperty("Plans", out var children)) foreach (var child in children.EnumerateArray()) Walk(child, processes);
         }
-        Walk(plan);
+        Walk(plan, 1);
         var buffers = plan.GetProperty("Shared Hit Blocks").GetInt64() + plan.GetProperty("Shared Read Blocks").GetInt64();
         return new PlanFacts(buffers, jobsLoops, cteLoops, root.GetProperty("Execution Time").GetDouble());
     }
