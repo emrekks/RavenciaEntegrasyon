@@ -3,8 +3,8 @@
 Panelin bugün nasıl çalıştığını anlatan tam başvuru belgesidir: hangi ekran ne gösterir, veri nereden gelir, hangi düğme
 pazaryerine ne gönderir, hangi kural nerede durur. Kaynak: `main` dalı. **Son gözden geçirme: 9 Aralık 2026**
 (kaynak atıfları ve atıfların anlattığı kurallar kodla karşılaştırıldı; her bölümün altındaki "Son doğrulama" satırı o
-bölümün hangi tarihte doğrulandığını gösterir (kod atıfları ve atıfsız ayrıntı cümleleri; 5.2.2 sonrası, 5.3 ve 5.4'te yanlış çıkan yoktur, yalnız Hakediş ödeme günü kuralları,
-Net KDV oranı ve Plus/Avantajlı/Flash hesap ayrıntıları ile Aralık çubuğu ve ortalama formülleri koddan satır satır izlenmedi, bunlar
+bölümün hangi tarihte doğrulandığını gösterir (kod atıfları ve atıfsız ayrıntı cümleleri; 5.2.2 sonrası, 5.3 ve 5.4'te yanlış çıkan yoktur, yalnız
+Net KDV oranı ve Plus/Avantajlı/Flash hesap ayrıntıları ile Aralık çubuğu ve ortalama formülleri koddan satır satır izlenmedi (Hakediş 9 Aralık'ta satır satır ve canlı veriyle doğrulandı, 5.3.4), bunlar
 "doğrulanamadı" sayılır); canlı sayılar ve ölçümler koddan doğrulanamaz, yalnız yanındaki tarihle okunur; ilgili özellik değiştikçe
 bölüm aynı commit'te güncellenir). Hangi sürümün canlıda olduğu bu
 belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, worker ve caddy'nin çalıştırdığı sha) ya da
@@ -2015,40 +2015,93 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
 
 **5.3.4 Hakediş sekmesi (Ödeme Özeti dahil)**
 
-Kapsam: **Trendyol, Hepsiburada, N11, Pazarama**; PttAVM ve Shopify desteklenmez. Kaynak: pazaryerlerinin muhasebe kayıtları
-ve ödeme emirleri. Dönem süzgecine bağlı değildir; geçmiş ödemeler son **90 gün** (`PayoutsService.cs` › `Platforms`; `PayoutsService.cs` › `DaysBack`).
+_Son doğrulama: 9 Aralık 2026; her formül ve kural kodla satır satır karşılaştırıldı, son tamamlanmış dönemler canlı veriyle
+yeniden hesaplandı (aşağıda "Canlı sınama")._
+
+Kapsam: **Trendyol, Hepsiburada, N11, Pazarama**; PttAVM ve Shopify "desteklenmez" olarak listelenir. Kaynak: pazaryerlerinin
+muhasebe kayıtları ve ödeme emirleri. Dönem süzgecine bağlı değildir; geçmiş ödemeler ve Erken Ödeme son **90 gün**
+(`PayoutsService.cs` › `Platforms`; `PayoutsService.cs` › `DaysBack`). "Bugün" hesabın saat dilimindeki gündür (canlı
+Europe/Istanbul); kayıtların vade ve ödeme günleri her zaman İstanbul günüdür (`PayoutsService.cs` › `PayoutBuilder.Day`).
+
+**Bir kaydın tutarı** (`PayoutsService.cs` › `Net`): Trendyol satış, iade, indirim ve kupon satırında **satıcı geliri**
+(komisyon düşülmüş; işareti alacak − borçtan); Pazarama'da hareketin **ödeneği** (Allowance: tutar − komisyon − stopaj −
+entegrasyon bedeli − gidiş kargosu); n11'de satırın **settlementAmount**'u (paymentAmount − deductionAmount − cargoPrice;
+deductionAmount komisyon, reklam ve hizmet bedelleri ile KDV'leri, stopaj ve satıcı indirimini içerir); diğer her kayıtta
+(Trendyol kesinti faturaları, stopaj, virman; Hepsiburada'nın tüm kayıtları) **alacak − borç**.
+
+**Sayılmayan kayıtlar** (`PayoutsService.cs` › `Counts`): Trendyol **komisyon faturaları** (komisyon satış satırının satıcı
+gelirinden zaten düşülü; sayılınca Kasım 2026'da ~288 bin TL fazla düşüyordu); para hareketleri (ödeme emri; yalnız iki
+bölge bakiyesi arasındaki **Virman Ödemesi** sayılır, her zaman sıfırlanan bir çifttir); Hepsiburada'nın **TotalPayment**
+kaydı (haftalık ödemenin kendi toplamı, bir kayıt daha değil; `PayoutsService.cs` › `IsHepsiburadaTotal`); Pazarama'nın
+son tam cevabının artık listelemediği hareket (NOT_LISTED; `PayoutsService.cs` › `IsPazaramaNotListed`).
 
 | Kart | Formül |
 |---|---|
-| **Toplam Güncel Bakiye** | Henüz ödenmemiş **tüm** kayıtların net toplamı (vadesi geçmişler dahil). **Komisyon faturaları sayılmaz** (komisyon zaten satıcı gelirinden düşülmüş). Trendyol'un "Toplam Güncel Bakiye"siyle aynı toplam (4 Kas 2026'da 295.540,76 TL'ye kuruşu kuruşuna). Henüz kesilmemiş kesinti faturaları dahil değil (`PayoutsService.cs` › `Counts`; `PayoutsService.cs` › `PayoutBuilder.Build`). |
-| **Teslim Bekleyen Sipariş** | NEW, PROCESSING, READY_TO_SHIP, SHIPPED durumundaki TRY siparişlerin net tutarı; bakiyede yok, teslimden sonra girer. Kısmi iptal ve inceleme durumları dahil değil. |
-| **Sıradaki Ödeme** | Gelecek ilk ödeme günü ki toplamı > 0; ≤0 olan gün atlanır. Vadesi geçmiş/tarihsiz bekleyenler girmez. |
-| **Son Ödeme** | Pazaryerinin bildirdiği son pozitif ödeme. |
-| **Vadesi Geçmiş Bekleyen** | Vadesi geçmiş ama bir ödemeye bağlanmamış bakiye; eksiyse bekleyen kesinti. "Ödenmeyecek" demek değil. Bir kayıt tek yerde sayılır: vadesi geçen kayıt gün satırından çıkar, yalnız burada görünür (sahip kararı, 13 Kas 2026). Hepsiburada'da vade geçti = vadeden sonraki ödeme salısı geçti; o salıyı bekleyen kayıt Sıradaki Ödeme'dedir. Trendyol Avrupa'da vade geçti = vadeden sonraki ayın 4. pazartesisi (ödeme günü) geçti; o güne kadar kayıt o ödemenin satırındadır. |
-| **Erken Ödeme** | Son 90 günde alınan erken ödemeler (Trendyol `CashAdvance`). |
+| **Toplam Güncel Bakiye** | Ödenmemiş (Tahmini ya da Vadesi Geçti) ve sayılan **tüm** TL kayıtların tutar toplamı, vadesi geçmişler ve tarihsizler dahil. Ödenmiş ama kayıtları henüz okunmamış son Trendyol ödemesinin satış ve iade satırları bakiyeden çıkar, ipucunda ayrıca yazılır (`PayoutsService.cs` › `AwaitsRead`; `PayoutsService.cs` › `PaidUnread`). Henüz kesilmemiş kesinti faturaları (aşağıdaki tahminler) dahil değil; Pazarama'nın tahmini iade kargo borcu dahil. 4 Kas 2026'da Trendyol'un "Toplam Güncel Bakiye"siyle kuruşu kuruşuna aynıydı (295.540,76 TL) (`PayoutsService.cs` › `PayoutBuilder.Build`). |
+| **Teslim Bekleyen Sipariş** | NEW, PROCESSING, READY_TO_SHIP, SHIPPED durumundaki **TRY** siparişlerin net tutarı (`PayoutsService.cs` › `PendingDeliveryStatuses`); bakiyede yok, teslimden sonra girer. Kısmi iptal ve inceleme durumları dahil değil; bir aydan eski, paketsiz, hâlâ açık görünen Hepsiburada siparişi Genel Bakış'taki gibi girmez (`PayoutsService.cs` › `ExcludeStaleUnpackaged`). |
+| **Sıradaki Ödeme** | Vadesi geçmemiş açık kayıtların ödeme günlerinden ödeyeceği tutar > 0 olan **ilk gün**. Günler mağaza ve bölge başına sırayla yürür: toplamı sıfır ya da eksi olan gün ödeme yapmaz, eksisi aynı mağazanın aynı bölgedeki **sonraki gününden düşülür** ("devreden kesinti", ipucunda yazılır; `PayoutsService.cs` › `Carry`). Trendyol ödeme gününde tutar, kayıtlar eksi tahmini kesintilerdir. Vadesi geçmiş ve tarihsiz kayıtlar girmez. |
+| **Son Ödeme** | Son 90 gündeki en yeni, tutarı > 0 ödeme (yoksa en yenisi). Trendyol'da ödeme emrinin kendi tutarı; Hepsiburada'da o salının TotalPayment tutarı; n11 ve Pazarama'da pazaryeri ayrı bir ödeme tutarı vermediği için o gün ödendi sayılan kayıtların toplamı (`PayoutsService.cs` › `PayoutBuilder.Build`). Bölge seçiliyken o bölgenin son pozitif ödemesi (`payouts.ts` › `lastPayout`). |
+| **Vadesi Geçmiş Bekleyen** | Vadesi geçmiş ama bir ödemeye bağlanmamış bakiye; eksiyse bekleyen kesinti. "Ödenmeyecek" demek değil. Bir kayıt tek yerde sayılır: vadesi geçen kayıt gün satırından çıkar, yalnız burada görünür (sahip kararı, 13 Kas 2026). Vade geçti = kaydın ödenmesi gereken son gün geçti (`PayoutsService.cs` › `PaidOn`): Hepsiburada'da vadeden sonraki ödeme salısı, Trendyol Avrupa'da vadeden sonraki ayın 4. pazartesisi, diğerlerinde vade günü. Ayrıca son okunan Türkiye-Körfez ya da Azerbaycan ödemesi kendi gününe düşen bir kesintiyi almadıysa o kesinti burada bekler; Türkiye-Körfez kesintisi, mağaza Avrupa'dan da ödeme almışsa Avrupa ödemesine gider (`PayoutsService.cs` › `PayDay`). |
+| **Erken Ödeme** | Son 90 günde alınan erken ödemelerin (Trendyol para hareketi `CashAdvance`) tutar toplamı. |
 
-Para birimi: tutarlar yalnız TL kayıtlardan toplanır; başka para birimindeki kayıt (ör. Hepsiburada USD) TL'ye eklenmez, Toplam Güncel Bakiye ipucunda kendi para birimiyle ayrı yazılır ve kayıt listesinde kendi simgesiyle görünür.
+Para birimi: tutarlar yalnız TL kayıtlardan toplanır; başka para birimindeki kayıt (ör. Hepsiburada USD) TL'ye eklenmez, Toplam Güncel Bakiye ipucunda kendi para birimiyle ayrı yazılır ve kayıt listesinde kendi simgesiyle görünür (`PayoutsService.cs` › `IsLira`).
 
-Kayıt durumu: **Ödendi**, **Tahmini** (vadesi gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzgecinde
-ayrıca **Bekleyen Kesinti**.
+Kayıt durumu (`PayoutsService.cs` › `Status`; etiketler `payouts.ts` › `statusLabels`): **Ödendi**, **Tahmini** (vadesi
+gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzgecinde ayrıca **Bekleyen Kesinti** (eksi tutarlı,
+ödeme günü gelmemiş grup; `payouts.ts` › `payoutState`). Pazaryerine göre:
+- Trendyol: kayıtta ödeme numarası var ve o ödeme listelenmişse Ödendi. Trendyol numarayı ödemeyi listelemeden yarım gün önce
+  kesintilere yazar; numarası olup ödemesi listelenmemiş kayıtlar o **gelecek ödemede** toplanır, günü kayıtların kendi ödeme
+  günlerinin en geçi (geçmiş gün değil), bölgesi çoğunluğun bölgesidir (`PayoutsService.cs` › `Stage`).
+- Hepsiburada: durum `Paid` ise Ödendi, `WillBePaid` ise ödeme salısına kadar Tahmini, sonra Vadesi Geçti.
+- n11: durum kelimesi ödendi/paid diyorsa Ödendi, bekliyor/waiting diyorsa Tahmini; başka kelimede (canlıda hep "Success")
+  ödeme günü geçmişse Ödendi, değilse Tahmini.
+- Pazarama: "Ödeme Yapıldı" Ödendi, "…bekliyor" Tahmini; "Satış" ve "İade" vadesi gelmemişse Tahmini, geçmişse Vadesi Geçti.
 
-**Ödeme günü kuralı**:
+**Ödeme günü kuralı** (`PayoutsService.cs` › `PayDay`; `PayoutsService.cs` › `ExpectDay`):
 
 | Pazaryeri | Kural |
 |---|---|
-| Trendyol Türkiye-Körfez ve Azerbaycan | **Pazartesi** ödemesi o haftanın Pzt–Çar vadelerini, **perşembe** ödemesi Per–Paz vadelerini öder. Satış kaydı vadesinden önceki ilk Pzt/Per'e, kesinti sonrakine düşer. Salı/Cuma "Erken Ödeme" günüdür. Resmî tatil kaydırır; gün tahminidir. |
-| Trendyol Avrupa | Ayın **4. pazartesisi** (22–28'i arası); o güne kadar vadesi gelen her şey; kayıt o pazartesi geçmeden "Vadesi Geçti" olmaz. |
-| Hepsiburada | Her **salı**: vadeden sonraki ilk salı (vade salıysa o gün); o salı geçmeden kayıt "Vadesi Geçti" olmaz. |
-| N11 | **Perşembe**; bekleyen kayıt havale gününden sonraki ilk perşembeye. |
-| Pazarama | Aktarım tarihinde; tarihi geçmiş ve ödenmemiş kayıt "Vadesi Geçti". |
+| Trendyol Türkiye-Körfez ve Azerbaycan | **Pazartesi** ödemesi o haftanın Pzt–Çar vadelerini, **perşembe** ödemesi Per–Paz vadelerini öder: satış kaydı vadesindeki ya da önceki ilk Pzt/Per'e, kesinti o gün ya da sonraki ilk Pzt/Per'e düşer (`PayoutsService.cs` › `PayoutDayOnOrBefore`; `PayoutsService.cs` › `PayoutDayOnOrAfter`). Ödeme günü geçmiş ama vadesi gelmemiş satış sonraki ödeme gününe kayar. Salı/Cuma "Erken Ödeme" günüdür, düzenli ödeme günü değildir. Kodda tatil takvimi yoktur: resmî tatil ödemeyi kaydırır ama tahmin kaydırmaz, gün tahminidir. |
+| Trendyol Avrupa | Ayın **4. pazartesisi** (22–28'i arası); o güne kadar vadesi gelen her şey (`PayoutsService.cs` › `EuropePayoutDayOnOrAfter`). Vadesi ödeme gününün kendisi olan kayıt, o ödeme okunduğu hâlde alınmamışsa sonraki 4. pazartesiye kayar (26 Eki emsali; `PayoutsService.cs` › `EuropePayoutDay`). Kayıt o pazartesi geçmeden "Vadesi Geçti" olmaz. |
+| Hepsiburada | Her **salı**: vadeden (paymentDate, yoksa dueDate) sonraki ilk salı, vade salıysa o gün; o salı geçmeden kayıt "Vadesi Geçti" olmaz. |
+| N11 | Gönderilmiş kayıt **havale tarihinde** (remittanceDate; canlıda perşembe, 30 Eki 2026 tatil yüzünden cuma); durumu "wait" içeren bekleyen kayıt havale gününde ya da sonraki ilk **perşembe** (`PayoutsService.cs` › `DueDay`). Panelin ipucu yalnız "havale tarihinde öder" yazar (`payouts.ts` › `payoutRuleText`). |
+| Pazarama | Aktarım tarihinde (TransferredDate); tarihi geçmiş ve ödenmemiş kayıt "Vadesi Geçti". **İade kargo borcu**: iade hareketinin merchantCargoDebt'i ödeneğe girmez; panel onu ayrı bir "İade Kargo Borcu" kaydı yapar ve iadeden en az **14 gün** sonraki ilk Pazarama ödeme gününe koyar; o gün ödendiyse Ödendi (`PayoutsService.cs` › `WithPazaramaCargoDebts`; `PayoutsService.cs` › `CargoDebtLagDays`). Gün de tutar da tahmindir. |
 
-Trendyol gelecek ödeme tutarı = kayıtlar − **ödemeden önceki akşam kesilecek** tahmini kesintiler (kargo, iade kargosu, hizmet
-bedeli 13,19, uluslararası hizmet bedeli %6, stopaj %1). **Toplam Güncel Bakiye bu tahmini içermez** (`PayoutsService.cs` › `PayoutBuilder.Estimate`).
+Trendyol gelecek ödeme tutarı = kayıtlar − **ödemeden önceki akşam kesilecek** tahmini kesintiler; o ödeme için faturası zaten
+kesilmiş tür yeniden tahmin edilmez (`PayoutsService.cs` › `PayoutBuilder.Estimate`;
+sabitler `ReportCosts.cs` › `PlatformServiceFeePerOrder`):
+- Türkiye-Körfez ve Azerbaycan: kargo ve iade kargosu (mağazanın kargo tarifesinin paket fiyatı; kargo faturası kesilmiş sipariş
+  hariç); platform hizmet bedeli paket başına **13,19 TL** ("Bugün Kargoda" paketi **5,99 TL**, Azerbaycan **10,99 TL**);
+  uluslararası hizmet bedeli yurt dışı satırların **%6**'sı; stopaj yurt içi satırların **KDV hariç** tutarının %1'i + yurt dışı
+  satırların %1'i (KDV oranı bilinmeyen yurt içi satır stopaja girmez, sayısı tahminde yazılır); Azerbaycan'da stopaj yok.
+- Avrupa: faturası kesilmemiş paketlerin kargo ve platform bedeli, bölgenin tüm satırlarının %6'sı ve %1 stopaj (KDV ayrılmadan).
+
+**Toplam Güncel Bakiye bu tahmini içermez.**
+
 **Ödeme Özeti** ayrı sekme değil, Hakediş sekmesindeki listedir: pazaryeri kartları, süzgeçler (Pazaryeri, Bölge, Durum,
-tarih, tutar, Sıralama), "Gelecek Ödemeler" / "Geçmiş Ödemeler". Geçmiş ödemede okunan kayıt toplamı ödeme tutarından
-farklıysa fark yazılır; kayıtlar ödemeden bir gün sonra okunduğu için o gün "henüz okunmadı" yazar. Trendyol tahmini ile
-Trendyol'un kendi ekranı arasında açıklanamayan küçük farklar kaldı (11 Kas: 26 Kas ödemesinde −2.761,83 TL; desi/kargo
-kademesi farkı; canlıda yeniden ölçülemedi).
+tarih, tutar, Sıralama), "Gelecek Ödemeler" / "Geçmiş Ödemeler". Geçmiş Trendyol ödemesinde okunan kayıt toplamı ödeme
+tutarından farklıysa fark yazılır (`payouts.ts` › `payoutGap`); kayıtlar ödemeden bir gün sonra okunduğu için o gün "henüz
+okunmadı" yazar. Hepsiburada, n11 ve Pazarama'da ödenmiş gün bir grup olarak durur ("Ödendi"); Hepsiburada grubunun tutarı
+TotalPayment'tır, kayıtlarının toplamı Hepsiburada'nın kendi yuvarlamasıyla haftada ±0,04 TL'ye kadar farklıdır ve ekranda
+yazılmaz. Trendyol tahmini ile Trendyol'un kendi ekranı arasında açıklanamayan küçük farklar kaldı (11 Kas: 26 Kas ödemesinde
+−2.761,83 TL; desi/kargo kademesi farkı; canlıda yeniden ölçülemedi).
+
+**Canlı sınama** (9 Ara 2026, salt okunur SQL; servisin kuralı SQL'de yeniden kuruldu, ham alanlarla ayrıca hesaplandı):
+
+| Pazaryeri, dönem | Servisin değeri | Bağımsız hesap | Fark |
+|---|---|---|---|
+| Trendyol TR-Körfez, 7 Ara 2026 (ödeme 24.826,09) | 24.826,09 | satış 53.619,56 − iade 11.360,78 − indirim/kupon 1.377,05 − net komisyon 8.466,83 − kargo 6.708,78 − hizmet bedeli 705,06 − stopaj 371,65 + virman 196,68 | 0,00 |
+| Trendyol AZ 7 Ara (1.311,35), TR 3 Ara (19.008,39), AZ 3 Ara (80,07), Avrupa 23 Kas (32.535,37) | ödeme tutarı | kayıtların toplamı | 0,00 |
+| Hepsiburada, 8 Ara 2026 salı | 3.270,70 (TotalPayment) | satış 3.869,30 + kampanya katkısı 982,74 − komisyon 809,89 − kargo 698,24 − stopaj 35,17 − diğer 38,05 = 3.270,69 | 0,01 (12 haftada −0,03…+0,04) |
+| n11, 3 Ara 2026 perşembe | 1.553,61 | paymentAmount 2.300,00 − deductionAmount 534,74 − cargoPrice 211,65 | 0,00 |
+| Pazarama, 3 Ara 2026 | 331,42 | ödenek 556,08 (799 − 115,05 − 7,26 − 8,28 − 112,33) − tahmini iade kargo borcu 224,66 | 0,00 |
+
+Bilinen sapmalar (9 Ara 2026; düzeltme ayrı pakette): n11 satırının **komisyonu** (satır listesi ve Raporlar'daki n11
+komisyonu) paymentAmount × oran olarak hesaplanır, n11 ise satıcı indirimini düşüp hesaplar; indirimli üç satırda toplam
+21,06 TL fazla gösterilir, hakediş tutarı etkilenmez (`N11SettlementSyncJobHandler.cs` › `Commission`). Pazarama iade kargo
+borcunun 224,66'sı aynı siparişin satış ödeneğinde zaten düşülen 112,33 gidiş kargosunu da içeriyor olabilir: 3 Ara'daki
+331,42 "iki iadenin 112,33'er TL dönüş kargosu" ile de açıklanır. Hangisinin doğru olduğunu 10 Ara 2026 Pazarama ödemesi
+gösterecek (panel 221,59 bekliyor; ikinci açıklamaya göre 446,25).
 
 **5.3.5 Reklam raporu** (Raporlar'da, Promosyon'da değil). Raporlar › Genel Bakış'taki "Reklam · Trendyol" kartı ve "ROAS
 (kampanya)" satırı **Trendyol Reklam Raporu** penceresini açar. Satıcı Trendyol Reklam Yönetimi'nden indirdiği "Ürün
