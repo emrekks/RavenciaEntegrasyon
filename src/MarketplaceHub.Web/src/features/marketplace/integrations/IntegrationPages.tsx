@@ -1,32 +1,28 @@
 // Entegrasyonlar (/integrations, /integrations/:id).
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownPlatformName, connectionTitle, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
-import { automaticWritesBaselineMessage, cadenceChoices, connectionActiveFeedback, disconnectDialogDescription, cadenceNote, cadenceShortText, idleRuleText, type SyncCadence, connectionEnvironmentLabel, connectionStatusLabel, connectionTestFeedback, credentialRequestBody, credentialSaveFailureTitle, credentialSaveFeedback, credentialSavedUnverifiedCode, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, trendyolUserAgentNotice, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
+import { automaticWritesBaselineMessage, connectionActiveFeedback, disconnectDialogDescription, cadenceShortText, connectionEnvironmentLabel, connectionStatusLabel, connectionTestFeedback, credentialRequestBody, credentialSaveFailureTitle, credentialSaveFeedback, credentialSavedUnverifiedCode, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, trendyolUserAgentNotice, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
 import { Busy, ErrorBox, Tabs, TitleHint, UiIcon, useConfirmDialog, DialogSurface, FieldLabel, useBackTarget, useDockHost } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { ReauthInputs, reauthBody, reauthReady, useSecondFactorEnabled } from '../../../shared/reauth'
-import { useJobOutcomeNotice } from '../../../shared/job-outcome-notice'
-import { NoticeToast } from '../../../shared/components/NoticeToast'
 import { statusLabel } from '../../../shared/status-labels'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
-import { webhookSetupText, type WebhookSetup } from '../webhook-setup'
-import { instantNotificationsQueryKey, instantNotificationStateLabel, routeOnlyWebhookMessage, type InstantNotificationStatus } from '../instant-notification-status'
-import { RrModal, titleTr } from '../../../shared/ui/rr-components'
+import { instantNotificationsQueryKey, instantNotificationStateLabel, type InstantNotificationStatus } from '../instant-notification-status'
+import { titleTr } from '../../../shared/ui/rr-components'
 import { externalWriteEvidenceState, externalWriteGroupState } from '../external-write-group-state'
 import { PanelPriceOffersLine } from './PanelPriceOffersLine'
 import { WritePermissionCard } from './WritePermissionCard'
 import { panelPriceOfferNotice, panelPriceOffersPath, panelPriceOffersQueryKey, type PanelPriceOfferPreview } from './panel-price-offers'
 import { saveExternalWriteGroup as saveExternalWriteGroupRequest } from '../external-write-group-save'
 import { lockPageScroll } from '../../../shared/hooks/useScrollLock'
-import { appendNotification, failureNotice, inferNotificationTarget, isExternalWriteMessage, notificationError, notificationLinks, notificationPlatformName } from '../../../shared/notifications'
-import { isOrderMarketplacePlatform, supportsSyncPolicy, supportsSyncPolicyManagement, syncIntervalText, syncPolicyIntervalChoices } from '../marketplace-platform-support'
+import { failureNotice, notificationError, notificationLinks, notificationPlatformName } from '../../../shared/notifications'
+import { isOrderMarketplacePlatform, supportsSyncPolicy, supportsSyncPolicyManagement } from '../marketplace-platform-support'
 import { flowsNeedingAttention, syncPolicyFlowState } from '../sync-policy-health'
-import { SyncPolicyStalledAlert } from '../sync-policy-stalled-alert'
 import { connectionFullResetSupported, type ConnectionFullResetJob } from '../connection-data-reset'
 import { ConnectionFullResetPanel, fullResetFinishedFeedback } from './ConnectionFullResetPanel'
 import { useFullStockFlow } from './full-stock-flow'
@@ -36,7 +32,7 @@ const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').t
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { shouldLoadConnectionCapabilities } from '../connection-capability-query'
 import { viewTabLabel } from '../../../shared/view-tabs'
-import { formatDateTime, formatIstanbul } from '../../../shared/format-date'
+import { formatDateTime } from '../../../shared/format-date'
 import { Badge, Connection, DateText, Empty, IntegrationFeedback, MappingStateGlyph } from '../shared'
 import { activationErrorMessage, ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
 import { PttAvmRestProbeButton } from './pttavm-rest-probe'
@@ -49,69 +45,15 @@ import '../integration-settings-sade.css'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
+import { IntegrationFeedbackToast } from './IntegrationFeedbackToast'
+import { type SyncPolicy, SyncPolicyEditorModal } from './SyncPolicyEditorModal'
+import { hepsiburadaDefaultIntegratorUsername, credentialLabel, credentialHelp, connectionTestHelp } from './connection-credential-help'
+import { ReferenceActionDialog } from './ReferenceActionDialog'
+import { InstantNotificationsPanel } from './InstantNotificationsPanel'
+import { PazaramaSaleStatusPanel, PriceStockSendPanel, HepsiburadaSitPriceStockPanel, N11PublishSettingsPanel } from './PlatformSendPanels'
+import { type SettingsIconName, SettingsIcon } from './SettingsIcon'
 
-type SyncPolicy = Omit<ApiAnswer<'getConnectionsByIdSyncPolicies'>[number], 'cadence'> & { cadence: SyncCadence | null }
-// A connection's notices name the connection: its marketplace and store come from the connection already loaded.
-function IntegrationFeedbackToast({ feedback, connectionId, onClose }: { feedback: IntegrationFeedback | null; connectionId?: string; onClose: () => void }) {
-  useEffect(() => {
-    if (!feedback) return
-    const scopedConnectionId = feedback.context?.connectionId ?? connectionId
-    // A notice about the connection itself opens that connection, not the list of every integration.
-    const inferred = inferNotificationTarget(feedback.message)
-    const connectionTarget = scopedConnectionId && (!inferred || inferred.href === '/integrations') ? { href: notificationLinks.connection(scopedConnectionId, isExternalWriteMessage(feedback.message) ? 'yaz' : undefined), label: 'Entegrasyona Git' } : undefined
-    const target = feedback.target !== undefined ? feedback.target : feedback.context?.target !== undefined ? feedback.context.target : connectionTarget
-    appendNotification({ ...feedback.context, connectionId: scopedConnectionId, title: feedback.title ?? feedback.context?.title, message: feedback.message, kind: feedback.kind, target, details: feedback.details ?? feedback.context?.details })
-  }, [feedback, connectionId])
-  if (!feedback) return null
-  return <NoticeToast key={`${feedback.kind}:${feedback.message}`} kind={feedback.kind} title={feedback.title} message={feedback.message} onClose={onClose} durationMs={5000} />
-}
 const activePlatformCodes = new Set(['TRENDYOL', 'TRENDYOL_EFATURAM', 'SHOPIFY', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM'])
-// Ravencia's integrator user on the Hepsiburada Partner panel: the form starts with it and keeps it after a save or reload.
-const hepsiburadaDefaultIntegratorUsername = 'ravencia_dev'
-function credentialLabel(item: Connection) { return item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_CONFIGURATION_UNAVAILABLE' ? 'Yenileme gerekli' : item.hasCredential ? 'Şifreli kayıtlı' : 'Bekleniyor' }
-function hepsiburadaCredentialHelp(item: Connection) {
-  if (item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Bu ortamda HTTP Basic Auth etkin değil; dış istek gönderilmedi.'
-  if (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED') return 'Hepsiburada HTTP 401 verdi: entegratör kullanıcı adı ve servis anahtarı eşleşmiyor veya canlı ortam için değil. Aynı aktif Entegratörlerim kaydındaki kullanıcı adı ile canlı servis anahtarını birlikte yeniden şifreli kaydedin.'
-  if (item.lastErrorCode === 'HEPSIBURADA_ACCESS_FORBIDDEN') return 'Hepsiburada erişimi reddetti (403). Mağaza ID’sini ve entegratörün bu mağaza için API yetkisini kontrol edin.'
-  return item.hasCredential
-    ? 'Hepsiburada HTTP Basic Auth için entegratör kullanıcı adı ile aynı kaydın servis anahtarını kullanır. Mağaza ID’si ayrı kapsam bilgisidir; gizli değerler şifreli saklanır.'
-    : 'Hepsiburada servis anahtarı bekleniyor.'
-}
-function credentialHelp(item: Connection) { return item.platformCode === 'HEPSIBURADA' ? hepsiburadaCredentialHelp(item) : item.platformCode === 'PTTAVM' ? item.hasCredential ? 'API kullanıcı adı ve şifresi şifreli kaydedildi; değerler tekrar gösterilmez.' : 'PttAVM API kullanıcı adı ve şifresi bekleniyor. PttAVM satıcı panelinde Hesap Yönetimi → Entegrasyon Bilgileri ekranında yer alır.' : item.platformCode === 'PAZARAMA' ? item.hasCredential ? 'Client Id ve Client Secret şifreli kaydedildi; değerler tekrar gösterilmez.' : 'Pazarama API bilgileri bekleniyor. Pazarama satıcı panelinde Hesabım → Entegrasyon Bilgileri altından alınır.' : item.platformCode === 'N11' ? item.hasCredential ? 'App Key ve App Secret şifreli kaydedildi; değerler tekrar gösterilmez.' : 'N11 API anahtarı bekleniyor. N11 satıcı panelinde Hesabım → API Hesapları altından alınır.' : item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_CONFIGURATION_UNAVAILABLE' ? 'E-Faturam hesap e-postası ve parolasıyla şifreli kaydı yenileyin.' : item.platformCode === 'SHOPIFY' ? item.hasCredential ? 'Uygulama tokenı şifreli kaydedildi; değer tekrar gösterilmez. Son 60 günden eski siparişler için read_all_orders izni gerekir.' : 'Shopify uygulama tokenı bekleniyor.' : item.hasCredential ? 'Şifreli kaydedildi; değerler tekrar gösterilmez.' : 'API bilgileri bekleniyor.' }
-function connectionTestHelp(item: Connection) {
-  if (item.platformCode === 'HEPSIBURADA' && (item.lastErrorCode === 'HEPSIBURADA_CREDENTIALS_REJECTED' || item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_FAILED')) return 'Hepsiburada HTTP 401 verdi. Satıcı Paneli’nde Bilgilerim → Entegrasyon → Entegratör Bilgileri bölümündeki aynı aktif kaydın kullanıcı adı ve canlı servis anahtarını kullanın; servis anahtarını yenilediyseniz burada tekrar şifreli kaydedin.'
-  if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_ACCESS_FORBIDDEN') return 'Hepsiburada HTTP 403 verdi. Mağaza ID’sini ve entegratörün bu mağazaya/API uçlarına erişim yetkisini kontrol edin.'
-  if (item.platformCode === 'HEPSIBURADA' && item.lastErrorCode === 'HEPSIBURADA_AUTHENTICATION_UNVERIFIED') return 'Kimlik doğrulama yapılandırması etkin olmadığı için istek gönderilmedi.'
-  if (item.platformCode === 'HEPSIBURADA') return item.lastErrorCode ?? 'Bağlantı testi en fazla bir sipariş kaydı okur; pazaryerine yazma yapmaz.'
-  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_CREDENTIALS_REJECTED') return 'N11 anahtarı reddetti. Satıcı panelinde Hesabım → API Hesapları ekranındaki güncel App Key ve App Secret’ı kaydedip yeniden test edin.'
-  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_CREDENTIAL_FORMAT_INVALID') return 'Kayıtlı App Key veya App Secret içinde geçersiz karakter var. Değerleri N11 satıcı panelinden yeniden kopyalayıp kaydedin.'
-  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_REST_ACCESS_DENIED') return 'Anahtarlar doğru ama bu API hesabında N11’in yeni (REST) servisleri kapalı. sellerintegration@n11.com adresine yazıp REST API erişiminin açılmasını isteyin.'
-  if (item.platformCode === 'N11' && item.lastErrorCode === 'N11_STORE_MISMATCH') return 'Bu API anahtarı başka bir N11 mağazasına ait. Mağaza adını N11’deki gibi yazın ya da doğru mağazanın anahtarını girin.'
-  if (item.platformCode === 'N11') return item.lastErrorCode ?? 'Bağlantı testi ürün ve sipariş listesinden en fazla birer kayıt okur; N11’e yazma yapmaz.'
-  if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_CREDENTIALS_REJECTED') return 'Pazarama Client Id ve Client Secret çiftini kabul etmedi. Satıcı panelinde Hesabım → Entegrasyon Bilgileri’ndeki güncel değerleri kaydedip yeniden test edin; orada yeni anahtar üretildiyse eskisi geçersiz olur.'
-  if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_CREDENTIAL_FORMAT_INVALID') return 'Kayıtlı Client Id veya Client Secret değerinde geçersiz karakter var. Değerleri Pazarama satıcı panelinden yeniden kopyalayıp kaydedin.'
-  if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_SCOPE_DENIED') return 'Pazarama bu API hesabına entegrasyon yetkisi vermiyor. Pazarama destekle API erişimini açtırın.'
-  if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_GATEWAY_BLOCKED') return 'Pazarama’nın güvenlik geçidi istekleri engelliyor (API yerine HTML sayfa dönüyor); kimlik bilgileri geçerli. Okumalar 15 dakikada bir yeniden denenir. Sürerse Pazarama destekten sunucu adresinin izinli listeye alınmasını isteyin.'
-  if (item.platformCode === 'PAZARAMA' && item.lastErrorCode === 'PAZARAMA_ACCESS_DENIED') return 'Pazarama bu hesabın API erişimini reddetti (403); Client Id ve Client Secret geçerli, token veriliyor. Erişimi Pazarama destek açar. Okumalar 15 dakikada bir yeniden denenir.'
-  if (item.platformCode === 'PAZARAMA') return item.lastErrorCode ?? 'Bağlantı testi ürün, sipariş ve marka listesinden en fazla birer kayıt okur; Pazarama’ya yazma yapmaz.'
-  if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_CREDENTIALS_REJECTED') return 'PttAVM API kullanıcı adı ve şifresini kabul etmedi. Satıcı panelinde Hesap Yönetimi → Entegrasyon Bilgileri ekranındaki API Kullanıcı Adı ve API Şifresi’ni olduğu gibi kopyalayıp kaydedin, ardından yeniden test edin; şifre değiştirildiyse eskisi geçersiz olur.'
-  if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_STORE_MISMATCH') return 'Bu API kullanıcısı başka bir PttAVM mağazasına ait. Entegrasyon Bilgileri ekranındaki Mağaza ID’yi girin ya da o mağazanın API kullanıcısını kullanın.'
-  if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_STORE_ID_INVALID') return 'Mağaza ID yalnız rakamlardan oluşmalıdır. Değeri Entegrasyon Bilgileri ekranından kopyalayın.'
-  if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_GATEWAY_BLOCKED') return 'PttAVM’nin güvenlik geçidi istekleri engelliyor (servis yerine HTML sayfa dönüyor). Geçici olabilir; okumalar 15 dakika sonra yeniden denenir.'
-  if (item.platformCode === 'PTTAVM' && item.lastErrorCode === 'PTTAVM_REQUIRED_READ_CAPABILITY') return 'Kimlik bilgileri kabul edildi ama ürün veya sipariş okuması doğrulanamadı; bağlantı etkinleştirilemez. Ayrıntı yetenek listesinde.'
-  if (item.platformCode === 'PTTAVM') return item.lastErrorCode ?? 'Bağlantı testi mağaza bilgisini, ana kategori listesini, son iki günün siparişlerini ve stok listesinin ilk sayfasını okur; PttAVM’ye yazma yapmaz.'
-  if (item.platformCode === 'TRENDYOL_EFATURAM' && item.lastErrorCode === 'EFATURAM_ACCESS_TOKEN_REJECTED') return 'Giriş başarılı; sağlayıcı sign-in yanıtındaki taze JWT tokenını korumalı fatura API’sinde geçersiz veya süresi dolmuş olarak reddetti.'
-  if (item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE') return 'Shopify uygulama tokenında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir. Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açtıktan sonra yeni token oluşturup burada şifreli kaydedin.'
-  if (item.platformCode === 'SHOPIFY') return item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
-  return item.lastErrorCode ?? 'Hata kaydı yok'
-}
-// `busy`: the action is on its way; the window stays open until it answers (RrModal locked).
-function ReferenceActionDialog({ id, title, description, confirmLabel, confirmDisabled, busy = false, destructive = false, onClose, onConfirm, children }: { id: string; title: string; description: string; confirmLabel: string; confirmDisabled?: boolean; busy?: boolean; destructive?: boolean; onClose: () => void; onConfirm: () => void; children?: ReactNode }) {
-  return <RrModal role="alertdialog" describedBy={`${id}-description`} crumb="Bağlantı İşlemi" title={title} size="md" locked={busy} onClose={onClose}
-    foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className={destructive ? 'rr-btn rr-solid' : 'rr-btn rr-primary'} onClick={() => onConfirm()} disabled={confirmDisabled}>{confirmLabel}</button></>}>
-    <p id={`${id}-description`} className="rr-lead">{description}</p>{children}
-  </RrModal>
-}
 // Verileri Sıfırla: the connection's Tam Sıfırlama (every record of it goes, its settings stay).
 function ConnectionDataResetDialog({ item, onClose, onFeedback, onFullResetFinished }: { item: Connection; onClose: () => void; onFeedback: (feedback: IntegrationFeedback) => void; onFullResetFinished: (job: ConnectionFullResetJob) => void }) {
   return <div className="workspace-modal-backdrop reference-action-backdrop" role="presentation" onMouseDown={onClose}>
@@ -315,331 +257,12 @@ export function IntegrationDetailRedirect() {
   const [searchParams] = useSearchParams()
   return <Navigate to={notificationLinks.connection(id, searchParams.get('sekme') ?? undefined)} replace />
 }
-type SyncPolicyEditorModalProps = {
-  policy: SyncPolicy
-  platformCode: string
-  label: string
-  intervals: Array<[number, string]>
-  overlaps: Array<[number, string]>
-  healthHelp: string
-  purpose: string
-  externalWriteBlocked: boolean
-  saving: boolean
-  running: boolean
-  onClose: () => void
-  onSave: (values: { intervalSeconds: number; overlapSeconds: number; enabled: boolean; idleBackoffEnabled?: boolean; idleIntervalSeconds?: number }) => void
-  onRunNow: () => void
-}
-function SyncPolicyEditorModal({ policy, platformCode, label, intervals, overlaps, healthHelp, purpose, externalWriteBlocked, saving, running, onClose, onSave, onRunNow }: SyncPolicyEditorModalProps) {
-  // A read flow offers only the cadences its marketplace's quotas allow (SyncCadencePolicy on the server).
-  const cadence = policy.cadence ?? null
-  const availableIntervals = cadence ? cadenceChoices(intervals, cadence.minimumIntervalSeconds, cadence.maximumIntervalSeconds, policy.intervalSeconds) : syncPolicyIntervalChoices(intervals, policy.requiresExternalWrites === true)
-  const minimumInterval = policy.requiresExternalWrites === true ? 0 : 30
-  const [intervalSeconds, setIntervalSeconds] = useState(Math.max(minimumInterval, policy.intervalSeconds))
-  const [idleEnabled, setIdleEnabled] = useState(cadence?.idleBackoffEnabled ?? true)
-  const [idleSeconds, setIdleSeconds] = useState(cadence?.idleIntervalSeconds ?? 0)
-  const idleChoices = cadence?.idleKind ? cadenceChoices(intervals, intervalSeconds, cadence.maximumIntervalSeconds, Math.max(idleSeconds, intervalSeconds)) : []
-  const idleValue = Math.max(idleSeconds, intervalSeconds)
-  const [overlapSeconds, setOverlapSeconds] = useState(policy.overlapSeconds)
-  const [enabled, setEnabled] = useState(policy.enabled)
-  const effectiveEnabled = enabled && !externalWriteBlocked
-  const number = (value: number | undefined) => (value ?? 0).toLocaleString('tr-TR')
-  // A value the server did not send is unknown: it reads "Henüz yok", never 0.
-  const emptyCell = <dd className="is-empty">Henüz yok</dd>
-  const dateCell = (value: string | null | undefined) => value ? <dd><DateText value={value} /></dd> : emptyCell
-  const countCell = (value: number | null | undefined, unit = '') => value == null ? emptyCell : <dd>{number(value)}{unit}</dd>
-  const pairCell = (first: number | null | undefined, second: number | null | undefined) => first == null && second == null ? emptyCell : <dd>{first == null ? '—' : number(first)} / {second == null ? '—' : number(second)}</dd>
-  // A flow that has never run has no measurement; a connection without open, held or dead jobs has an empty queue.
-  const measured = policy.lastAttemptAt != null || policy.lastSuccessAt != null
-  // The footer sits outside the form (RrModal draws it), so Ayarı Kaydet names the form it submits.
-  const formId = useId()
-  const backlogEmpty = policy.connectionBacklogCount === 0 && policy.connectionManualReviewCount === 0 && policy.connectionDeadJobCount24h === 0
-  const recoveryGapLabel = ({ OK: 'Normal', WARNING: 'Uyarı', CRITICAL: 'Kritik', UNKNOWN: 'Bilinmiyor' } as Record<string, string>)[policy.recoveryGapStatus ?? 'UNKNOWN'] ?? 'Bilinmiyor'
-  const cursorProgressLabel = ({ UNKNOWN: 'Henüz ölçülemedi', NO_DATA: 'Bu kontrolde yeni kayıt yok', CURRENT: 'İmleç ilerliyor', STALLED: 'Kayıt geliyor, imleç ilerlemedi' } as Record<string, string>)[policy.cursorProgressStatus ?? 'UNKNOWN'] ?? 'Henüz ölçülemedi'
-  const cursorStalled = policy.cursorProgressStatus?.trim().toUpperCase() === 'STALLED'
-  return <RrModal title={label} hint={purpose || undefined} label={`${label} ayarları`} size="md" flush locked={saving} modalClass="sync-policy-modal sp-sade" onClose={onClose}
-    foot={<><button type="button" className="rr-btn sync-policy-run-now" disabled={running || externalWriteBlocked} title={externalWriteBlocked ? 'Pazaryerine yazma kapalı.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={onRunNow}>{running ? 'Başlatılıyor…' : 'Şimdi Çalıştır'}</button><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={saving || externalWriteBlocked}>{saving ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>}>
-    <form id={formId} className="sync-policy-modal-form" onSubmit={event => { event.preventDefault(); onSave({ intervalSeconds, overlapSeconds, enabled, ...(cadence?.idleKind ? { idleBackoffEnabled: idleEnabled, idleIntervalSeconds: idleValue !== cadence.idleIntervalSeconds ? idleValue : undefined } : {}) }) }}><div className="sync-policy-modal-body"><label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{externalWriteBlocked ? 'Dış yazma kapalı olduğu için bu akış çalıştırılmaz.' : healthHelp}</small></span><em className="cs-switch-state">{effectiveEnabled ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={effectiveEnabled} onChange={event => setEnabled(event.target.checked)} disabled={externalWriteBlocked} /></label><div className="sync-policy-modal-fields"><label htmlFor="sync-policy-interval"><span>Kontrol Sıklığı</span><PanelSelect id="sync-policy-interval" ariaLabel="Kontrol Sıklığı" value={String(intervalSeconds)} onChange={next => setIntervalSeconds(Number(next))} disabled={externalWriteBlocked} options={[...(!availableIntervals.some(([value]) => value === intervalSeconds) ? [{ value: String(intervalSeconds), label: syncIntervalText(intervalSeconds) }] : []), ...availableIntervals.map(([value, optionLabel]) => ({ value: String(value), label: optionLabel }))]} /></label><label htmlFor="sync-policy-overlap"><span>Tekrar Payı</span><PanelSelect id="sync-policy-overlap" ariaLabel="Tekrar Payı" value={String(overlapSeconds)} onChange={next => setOverlapSeconds(Number(next))} disabled={externalWriteBlocked} options={[...(!overlaps.some(([value]) => value === overlapSeconds) ? [{ value: String(overlapSeconds), label: `${Math.round(overlapSeconds / 60)} Dakika` }] : []), ...overlaps.map(([value, optionLabel]) => ({ value: String(value), label: optionLabel }))]} /></label></div>{cadence && <p className="sync-policy-modal-cadence"><strong>{cadence.heldReason ? `Şu an çalışmıyor · ${cadence.heldReason}.` : `Şu an ${cadenceShortText(cadence.effectiveIntervalSeconds)} arayla çalışıyor${cadenceNote(cadence) ? ` · ${cadenceNote(cadence)}` : ''}.`}</strong><span>Seçilebilen aralık {cadenceShortText(cadence.minimumIntervalSeconds)} – {cadenceShortText(cadence.maximumIntervalSeconds)}; varsayılan {cadenceShortText(cadence.defaultIntervalSeconds)}. {cadence.basis}{policy.jitterSeconds > 0 ? ` Yük dağılsın diye bu bağlantının çalışma anı sabit bir payla, en çok ${cadenceShortText(policy.jitterSeconds)} kaydırılır.` : ""}</span></p>}{cadence?.idleKind && <div className="sync-policy-modal-idle"><label className="sync-policy-modal-state cs-switch-row"><span><strong>Seyrekleşme<TitleHint label="Seyrekleşme">{idleRuleText(cadence.idleKind, platformCode)}</TitleHint></strong></span><em className="cs-switch-state">{idleEnabled ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={idleEnabled} onChange={event => setIdleEnabled(event.target.checked)} disabled={externalWriteBlocked} /></label><div className="sync-policy-modal-fields"><label htmlFor="sync-policy-idle"><span>Seyrek Sıklık</span><PanelSelect id="sync-policy-idle" ariaLabel="Seyrek Sıklık" value={String(idleValue)} onChange={next => setIdleSeconds(Number(next))} disabled={externalWriteBlocked || !idleEnabled} options={idleChoices.map(([value, optionLabel]) => ({ value: String(value), label: optionLabel }))} /></label></div>{cadence.defaultIdleIntervalSeconds != null && <p className="sync-policy-modal-cadence"><span>Varsayılan seyrek sıklık {cadenceShortText(cadence.defaultIdleIntervalSeconds)}.</span></p>}</div>}{cursorStalled && <SyncPolicyStalledAlert cursorStagnantSince={policy.cursorStagnantSince} lastCursorAdvancedAt={policy.lastCursorAdvancedAt} />}<section className="sync-policy-modal-telemetry" aria-label="Senkronizasyon ölçümleri"><h3>Son Senkronizasyon Ölçümü</h3>{measured ? <dl><div><dt>Son Deneme</dt>{dateCell(policy.lastAttemptAt)}</div><div><dt>Son Başarılı</dt>{dateCell(policy.lastSuccessAt)}</div><div><dt>Son İmleç İlerlemesi</dt>{dateCell(policy.lastCursorAdvancedAt)}</div><div><dt>Durgunluk Takibi Başlangıcı</dt>{dateCell(policy.cursorStagnantSince)}</div><div><dt>İmleç Durumu</dt><dd>{cursorProgressLabel}</dd></div><div><dt>Süre</dt>{countCell(policy.lastDurationMs, ' ms')}</div><div><dt>Ardışık Hata</dt>{countCell(policy.consecutiveFailureCount)}</div><div><dt>API İsteği</dt>{countCell(policy.lastRequestCount)}</div><div><dt>Alınan / Değişen</dt>{pairCell(policy.lastReceivedCount, policy.lastChangedCount)}</div><div><dt>Eklenen / Güncellenen</dt>{pairCell(policy.lastInsertedCount, policy.lastUpdatedCount)}</div><div><dt>Atlanan / Hatalı</dt>{pairCell(policy.lastSkippedCount, policy.lastFailedCount)}</div><div><dt>Tekrar / HTTP 429</dt>{pairCell(policy.lastRetryCount, policy.lastRateLimitCount)}</div><div><dt>Kurtarma Aralığı</dt><dd className={recoveryGapLabel === 'Bilinmiyor' ? 'is-empty' : undefined}>{recoveryGapLabel}{policy.recoveryGapDays == null ? '' : ` · ${number(Math.round(policy.recoveryGapDays * 10) / 10)} gün`}</dd></div></dl> : <p className="cs-empty">Henüz ölçüm yok; akış ilk kez çalıştığında son çalışmanın süresi, istek ve kayıt sayıları burada görünür.</p>}</section><section className="sync-policy-modal-telemetry sync-policy-modal-backlog" aria-label="Bağlantı kuyruğu"><h3>Bağlantı Kuyruğu · Tüm Akışlar</h3>{backlogEmpty ? <p className="cs-empty">Kuyrukta iş yok; inceleme bekleyen ve son 24 saatte deneme limiti dolan iş de yok.</p> : <dl><div><dt>Açık Kuyruk İşi</dt>{countCell(policy.connectionBacklogCount)}</div><div><dt>En Eski Açık İş</dt>{dateCell(policy.connectionOldestBacklogAt)}</div><div><dt>İnceleme Bekliyor</dt>{countCell(policy.connectionManualReviewCount)}</div><div><dt>Son 24 Saatte Deneme Limiti Dolan</dt>{countCell(policy.connectionDeadJobCount24h)}</div></dl>}</section></div></form>
-  </RrModal>
-}
 // What the finance read of each marketplace takes in; it writes nothing to the marketplace.
 function financeFlowDescription(platformCode: string) {
   if (platformCode === 'HEPSIBURADA') return 'Hepsiburada’dan komisyon, kargo ve hizmet bedeli hareketleri günde birkaç kez okunur; Hepsiburada’ya hiçbir şey yazılmaz.'
   if (platformCode === 'N11') return 'N11’den komisyon ve kesinti hareketleri günde birkaç kez okunur; N11’e hiçbir şey yazılmaz.'
   if (platformCode === 'PAZARAMA') return 'Pazarama’dan son siparişlerin komisyon ve kesinti hareketleri günde birkaç kez okunur; Pazarama’ya hiçbir şey yazılmaz.'
   return 'Trendyol’dan komisyon, kargo, hizmet bedeli ve stopaj kayıtları günde birkaç kez okunur; Trendyol’a hiçbir şey yazılmaz.'
-}
-// Pazarama: close mapped products for sale (or reopen them) by barcode. A closed product takes no orders and no price/stock updates.
-// Order notifications (webhook). Trendyol: turning them on registers the panel's address at
-// Trendyol, so it is done only here, after the user confirms what will be registered.
-// Hepsiburada registers by hand: the panel prepares the address and credentials and shows, once,
-// the text the seller sends Hepsiburada; nothing is sent to Hepsiburada.
-function InstantNotificationsPanel({ connectionId, connectionActive, platformCode }: { connectionId: string; connectionActive: boolean; platformCode: string }) {
-  const hepsiburada = platformCode === 'HEPSIBURADA'
-  const shopify = platformCode === 'SHOPIFY'
-  const marketplaceName = shopify ? 'Shopify' : hepsiburada ? 'Hepsiburada' : 'Trendyol'
-  const [setup, setSetup] = useState<WebhookSetup | null>(null)
-  const [clientSecret, setClientSecret] = useState('')
-  const client = useQueryClient()
-  const status = useQuery({ queryKey: instantNotificationsQueryKey(connectionId), queryFn: ({ signal }) => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, { signal }), staleTime: 30_000 })
-  const [confirm, setConfirm] = useState<'on' | 'off' | 'restore' | 'adopt' | null>(null)
-  const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
-  const change = useMutation({
-    mutationFn: (on: boolean) => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, on
-      ? { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, ...(shopify && clientSecret.trim() ? { body: JSON.stringify({ clientSecret: clientSecret.trim() }) } : {}) }
-      : { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey() } }),
-    onSuccess: (next, on) => {
-      client.setQueryData(instantNotificationsQueryKey(connectionId), { ...next, setup: null })
-      setConfirm(null)
-      setSetup(on ? next.setup ?? null : null)
-      setClientSecret('')
-      setFeedback({ kind: 'success', message: on
-        ? hepsiburada ? 'Webhook bilgileri hazırlandı. Aşağıdaki metni Hepsiburada’ya iletin; şifre yalnız şimdi gösteriliyor.' : `Webhook açıldı. ${marketplaceName} yeni siparişleri ve durum değişikliklerini artık doğrudan panele gönderecek.`
-        : 'Webhook kapatıldı. Siparişler düzenli kontrolle gelmeye devam ediyor.' })
-    },
-    onError: reason => { setConfirm(null); setFeedback(failureNotice(reason, 'Webhook ayarı değiştirilemedi.')) }
-  })
-  // Hepsiburada keeps the address and password it was given: a definition closed and prepared again before
-  // Hepsiburada had the new one is made the active one again, so Hepsiburada need not set it up again.
-  const restore = useMutation({
-    // It names the definition the window showed: the server answers 409 when it would now restore another one.
-    mutationFn: () => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ restorePrevious: true, restorePreparedAt: status.data?.previousPreparedAt ?? null }) }),
-    onSuccess: next => {
-      client.setQueryData(instantNotificationsQueryKey(connectionId), { ...next, setup: null })
-      setConfirm(null)
-      setSetup(null)
-      setFeedback({ kind: 'success', message: 'Önceki tanım geri yüklendi. Hepsiburada’ya ilettiğiniz adres ve şifre yeniden geçerli.' })
-    },
-    onError: reason => { setConfirm(null); setFeedback(failureNotice(reason, 'Önceki tanım geri yüklenemedi.')); void status.refetch() }
-  })
-  // The definition a test (SIT) store was given, when Hepsiburada was asked to set that one up for the live store: it
-  // moves here with its address, user and password; this connection's own unused definition is kept to restore.
-  const adopt = useMutation({
-    mutationFn: () => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ adoptFromInactive: true }) }),
-    onSuccess: next => {
-      client.setQueryData(instantNotificationsQueryKey(connectionId), { ...next, setup: null })
-      setConfirm(null)
-      setSetup(null)
-      setFeedback({ kind: 'success', message: 'Test mağazasının tanımı bu bağlantıya taşındı. Hepsiburada’ya ilettiğiniz adres ve şifre artık bu bağlantıya bildirim getirir.' })
-    },
-    onError: reason => { setConfirm(null); setFeedback(failureNotice(reason, 'Tanım taşınamadı.')) }
-  })
-  const busy = change.isPending || restore.isPending || adopt.isPending
-  const data = status.data
-  // CALLED_WHILE_OFF comes with or without an open definition: only one with an opening date is registered.
-  const calledWhileOff = data?.state === 'CALLED_WHILE_OFF'
-  const registered = data != null && data.state !== 'OFF' && data.state !== 'UNSUPPORTED' && !(calledWhileOff && !data.registeredAt)
-  const time = (value: string | null) => value ? formatIstanbul(value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
-  return <section className="panel instant-notifications-panel">
-    <div className="cs-sec-head"><h3>Webhook<TitleHint label="Webhook">{hepsiburada
-      ? 'Hepsiburada webhook’u talebinizle tanımlar: panel adres ve giriş bilgilerini hazırlar, siz iletirsiniz. Düzenli kontrol yedek olarak sürer.'
-      : `Açıkken ${marketplaceName} yeni sipariş ve durum değişikliklerini beklemeden panele bildirir. Düzenli kontrol yedek olarak sürer.`}</TitleHint></h3></div>
-    {status.isLoading && <Busy />}
-    {status.isError && <ErrorBox error={status.error} onRetry={() => void status.refetch()} />}
-    {data && <>
-      <div className="instant-notifications-status" data-state={data.state}>
-        <div><small>Durum</small><strong><i aria-hidden="true" />{instantNotificationStateLabel(data.state, platformCode)}</strong></div>
-        {data.state !== 'UNSUPPORTED' && <div className="instant-notifications-actions">
-        {hepsiburada && data.adoptableFrom && <button type="button" className="secondary" disabled={!connectionActive || busy} onClick={() => setConfirm('adopt')}>Test Mağazasının Tanımını Kullan</button>}
-        {hepsiburada && data.previousPreparedAt && <button type="button" className="secondary" disabled={!connectionActive || busy} onClick={() => setConfirm('restore')}>Önceki Tanımı Geri Yükle</button>}
-        {registered
-          ? <button type="button" className="secondary" disabled={busy} onClick={() => setConfirm('off')}>Webhook’u Kapat</button>
-          : <button type="button" disabled={!connectionActive || busy || !data.endpoint} title={!connectionActive ? 'Bağlantı aktif olmalı.' : !data.endpoint ? 'Panelin dışarıdan erişilen HTTPS adresi tanımlı değil.' : undefined} onClick={() => setConfirm('on')}>{hepsiburada ? 'Webhook Bilgilerini Hazırla' : 'Webhook’u Aç'}</button>}
-      </div>}
-      </div>
-      {registered && <dl className="instant-notifications-facts">
-        <div><dt>Açıldığı Tarih</dt><dd>{time(data.registeredAt)}</dd></div>
-        <div><dt>Son Bildirim</dt><dd>{time(data.lastReceivedAt)}</dd></div>
-        <div><dt>Son 24 Saat</dt><dd>{data.receivedLast24Hours.toLocaleString('tr-TR')} bildirim</dd></div>
-        {data.lastRejectedAt && <div><dt>Son Reddedilen</dt><dd>{time(data.lastRejectedAt)}</dd></div>}
-      </dl>}
-      {registered && data.lastRejectedReason && !calledWhileOff && <p className="instant-notifications-message is-danger" role="alert">{data.lastRejectedReason}</p>}
-      {registered && shopify && data.routeOnly && <p className="instant-notifications-message" role="note">{routeOnlyWebhookMessage}</p>}
-      {data.message
-        ? calledWhileOff
-          // The marketplace calls an address the panel refuses: a warning, and the refusal record says the same once.
-          ? <p className="instant-notifications-message is-danger" role="alert">{data.message}</p>
-          : <p className="instant-notifications-message" role="status">{data.message}</p>
-        : !registered && !connectionActive && data.state !== 'UNSUPPORTED' && <p className="instant-notifications-message">Webhook’u açmak için önce bağlantıyı aktif edin.</p>}
-      {setup && <div className="instant-notifications-setup">
-        <p>Bu metni Hepsiburada’ya (Satıcı Paneli → Yardım Merkezi → Talepler → “API ENTEGRASYON”) iletin. Şifre yeniden gösterilmez; kaybolursa webhook’u kapatıp yeniden hazırlayın.</p>
-        <pre>{webhookSetupText(setup)}</pre>
-        <button type="button" className="secondary" onClick={() => { void navigator.clipboard?.writeText(webhookSetupText(setup)).then(() => setFeedback({ kind: 'success', message: 'Metin kopyalandı.' })) }}>Metni Kopyala</button>
-      </div>}
-    </>}
-    {confirm === 'on' && data && hepsiburada && <RrModal title="Webhook Bilgilerini Hazırla" desc="Panel kendi tarafında bir adres ve giriş bilgisi üretecek; Hepsiburada’ya istek gönderilmez." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Hazırlanıyor…' : 'Hazırla'}</button></>}>
-      <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve Basic Auth kullanıcı adı/şifresi panel tarafından üretilir)</small></li>
-        <li><strong>Olaylar:</strong> yeni sipariş ve paket, iptal, paket bozma, kargoya verildi, teslim edildi, teslim edilemedi, adres değişikliği ve iade talepleri</li>
-        <li>Hepsiburada önce test ortamında (SIT) tanımlar; test başarılı olunca canlı için aynı adımları tekrarlarsınız.</li>
-        <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
-      </ul>
-    </RrModal>}
-    {confirm === 'on' && data && shopify && <RrModal title="Webhook’u Aç" desc="Shopify’a sipariş bildirimi abonelikleri kaydedilecek." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button></>}>
-      <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı panel tarafından üretilir)</small></li>
-        <li><strong>Olaylar:</strong> sipariş oluşturuldu, güncellendi, iptal edildi, gönderildi, kısmen gönderildi ve para iadesi</li>
-        <li>Bildirim yalnız hangi siparişin değiştiğini söyler; panel o siparişi mevcut Shopify bağlantısıyla yeniden okur.</li>
-        <li>Shopify başarısız gönderimlerden sonra bir aboneliği kaldırırsa panel bir saat içinde yeniden oluşturur.</li>
-      </ul>
-      <label className="instant-notifications-secret"><FieldLabel text="Uygulama Gizli Anahtarı (İsteğe Bağlı)" helpId="shopify-webhook-secret-help" help="Girilirse panel Shopify bildirimlerinin imzasını da doğrular; önerilir. Boşsa bildirimler yalnız gizli adres ve mağaza adıyla kabul edilir. Uygulamanın API kimlik bilgilerindeki “API secret key” gerekir (API key veya Admin API token değil); yanlışsa bildirimler reddedilir. Şifreli saklanır." />
-        <input type="password" autoComplete="off" value={clientSecret} onChange={event => setClientSecret(event.target.value)} placeholder="API secret key" aria-describedby="shopify-webhook-secret-help" />
-      </label>
-    </RrModal>}
-    {confirm === 'on' && data && !hepsiburada && !shopify && <RrModal title="Webhook’u Aç" desc="Trendyol’a bir bildirim adresi kaydedilecek." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button></>}>
-      <ul className="instant-notifications-terms">
-        <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve kullanıcı adı/şifre panel tarafından üretilir)</small></li>
-        <li><strong>Olaylar:</strong> tüm sipariş durumları (oluşturuldu, hazırlanıyor, faturalandı, kargoda, teslim edildi, teslim edilemedi, iptal, iade ve diğerleri)</li>
-        <li><strong>Ülkeler:</strong> tüm vitrinler (Türkiye ve yurt dışı)</li>
-        <li>Trendyol bildirimleri durdurursa (örneğin sunucu kapalıyken) panel bir saat içinde yeniden açar; aradaki değişiklikler düzenli kontrolle alınır.</li>
-      </ul>
-    </RrModal>}
-    {confirm === 'off' && <RrModal title="Webhook’u Kapat" desc={hepsiburada ? "Paneldeki adres ve giriş bilgileri geçersiz olacak; Hepsiburada’dan tanımı kaldırmasını da isteyin." : `${marketplaceName}’daki bildirim kaydı silinecek.`} size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(false)}>{change.isPending ? 'Kapatılıyor…' : 'Bildirimleri Kapat'}</button></>}>
-      {hepsiburada && data?.lastReceivedAt && <p>Bu tanıma Hepsiburada’dan bildirim geliyor (son: {time(data.lastReceivedAt)}); kapatılınca Hepsiburada’nın istekleri 404 ile reddedilir.</p>}
-      <p>Siparişler ve durum değişiklikleri düzenli kontrolle (2 dakikada bir) gelmeye devam eder.</p>
-    </RrModal>}
-    {confirm === 'restore' && data?.previousPreparedAt && <RrModal title="Önceki Tanımı Geri Yükle" desc={data.previousLastReceivedAt
-      ? `Son bildirimi ${time(data.previousLastReceivedAt)} tarihinde alan tanım (${time(data.previousPreparedAt)} tarihinde hazırlanan adres ve şifre) geri yüklenecek.`
-      : `${time(data.previousPreparedAt)} tarihinde hazırlanan, hiç bildirim almamış tanımın adresi ve şifresi yeniden geçerli olur.`} size="sm" locked={restore.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={restore.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? 'Geri Yükleniyor…' : 'Geri Yükle'}</button></>}>
-      <ul className="instant-notifications-terms">
-        {data.previousLastRefusedAt && <li><strong>Bu Adrese İstek Geliyor</strong> (son: {time(data.previousLastRefusedAt)}); isteği gönderenin kim olduğu doğrulanamaz. Geri yüklenince bu adrese gelen istekler kabul edilir.</li>}
-        {data.previousClosedByHandAt && <li><strong>Bu tanımı {time(data.previousClosedByHandAt)} tarihinde siz kapattınız.</strong></li>}
-        <li>Hepsiburada’ya ilettiğiniz bilgiler o tarihte hazırlananlarsa, Hepsiburada’nın yeniden tanımlama yapması gerekmez.</li>
-        {registered && <li>Silinecek tanım: şu anki, {time(data.registeredAt)} tarihinde hazırlanan ve hiç bildirim almamış tanım; adresine gelen istekler reddedilir.</li>}
-        <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
-      </ul>
-    </RrModal>}
-    {confirm === 'adopt' && data?.adoptableFrom && <RrModal title="Test Mağazasının Tanımını Kullan" desc={`${data.adoptableFrom.connectionName} (${data.adoptableFrom.environment}) bağlantısında ${time(data.adoptableFrom.preparedAt)} tarihinde hazırlanan adres, kullanıcı adı ve şifre bu bağlantıya taşınır.`} size="sm" locked={adopt.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={adopt.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={adopt.isPending} onClick={() => adopt.mutate()}>{adopt.isPending ? 'Taşınıyor…' : 'Taşı'}</button></>}>
-      <ul className="instant-notifications-terms">
-        <li>Hepsiburada’ya bu bilgileri ilettiyseniz, Hepsiburada’dan gelen bildirimler artık bu bağlantıya işlenir; yeniden tanımlama gerekmez.</li>
-        {registered && <li>Şu anki tanım {time(data.registeredAt)} tarihinde hazırlandı ve hiç bildirim almadı; kapanır, “Önceki Tanımı Geri Yükle” ile geri alınabilir.</li>}
-        <li>Test bağlantısındaki tanım oradan kalkar; test bağlantısı pasif kalır.</li>
-        <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
-      </ul>
-    </RrModal>}
-    <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
-  </section>
-}
-function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectionActive }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean }) {
-  const [barcodes, setBarcodes] = useState('')
-  const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
-  const followJobs = useJobOutcomeNotice()
-  const codes = barcodes.split(/[\s,;]+/).map(code => code.trim()).filter(Boolean)
-  const send = useMutation({
-    mutationFn: (close: boolean) => hubApi<ApiAnswer<'postConnectionsByConnectionIdSaleStatusJobs'>>(`/connections/${connectionId}/sale-status-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ barcodes: codes, close }) }),
-    onSuccess: (result, close) => {
-      setFeedback({ kind: 'info', title: close ? 'Satışa Kapatma Başladı' : 'Satışa Açma Başladı', message: `${codes.length} barkod için aktarım sürüyor; sonuç gelince bildirilecek.` })
-      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName: 'Pazarama', what: `satışa ${close ? 'kapatma' : 'açma'}` }], { operation: 'Satışa Aç / Kapat', connectionId, platformCode: 'PAZARAMA' })
-    },
-    onError: reason => setFeedback(failureNotice(reason, 'Satışa açma/kapatma başlatılamadı.'))
-  })
-  const blocked = !writesEnabled || !connectionActive || codes.length === 0 || codes.length > 100 || send.isPending
-  const [confirm, confirmDialog] = useConfirmDialog()
-  const confirmAndSend = async (close: boolean) => {
-    const accepted = await confirm(close
-      ? { title: 'Ürünler Satışa Kapatılsın mı?', message: `${codes.length} ürün Pazarama’da satışa kapatılacak. Kapalı ürün sipariş almaz.`, confirmLabel: 'Satışa Kapat', destructive: true }
-      : { title: 'Ürünler Satışa Açılsın mı?', message: `${codes.length} ürün Pazarama’da satışa açılacak.`, confirmLabel: 'Satışa Aç' })
-    if (accepted) send.mutate(close)
-  }
-  return <section className="panel n11-price-stock-send">{confirmDialog}
-    <h2>Pazarama’da Satışa Aç / Kapat<TitleHint label="Pazarama’da Satışa Aç / Kapat">Bir varyanta bağlı Pazarama barkodlarını girin; en fazla 100, boşluk, virgül veya satır sonuyla ayırın.</TitleHint></h2>
-    {(!connectionActive || !writesEnabled) && <p>{!connectionActive ? 'İşlem için bağlantı aktif veya doğrulanmış olmalı.' : 'İşlem için yukarıdaki dış yazma anahtarını açın.'}</p>}
-    <label>Barkodlar<textarea value={barcodes} onChange={event => setBarcodes(event.target.value)} rows={3} placeholder="Örn. 1101010103531" autoComplete="off" /></label>
-    <div className="n11-price-stock-send-actions">
-      <button type="button" className="secondary" disabled={blocked} onClick={() => void confirmAndSend(true)}>Satışa Kapat</button>
-      <button type="button" disabled={blocked} onClick={() => void confirmAndSend(false)}>Satışa Aç</button>
-    </div>
-    <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
-  </section>
-}
-function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string }) {
-  const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
-  const followJobs = useJobOutcomeNotice()
-  const send = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
-    onSuccess: result => {
-      setFeedback({ kind: 'info', title: `${platformName} Aktarımı Başladı`, message: 'Değişen tüm fiyat ve stoklar gönderiliyor; sonuç gelince bildirilecek.' })
-      if (result?.jobId) followJobs([{ jobId: result.jobId, platformName, what: 'fiyat-stok' }], { operation: 'Fiyat ve Stok Gönder', connectionId })
-    },
-    onError: reason => setFeedback(failureNotice(reason, 'Fiyat-stok gönderimi başlatılamadı.'))
-  })
-  const blocked = !writesEnabled || !connectionActive
-  const suffix = platformName === 'Pazarama' ? 'ya' : platformName === 'PttAVM' ? 'ye' : 'e'
-  return <section className="panel n11-price-stock-send">
-    <h2>{platformName}’{suffix} Fiyat ve Stok Gönder<TitleHint label={`${platformName}’${suffix} Fiyat ve Stok Gönder`}>Fiyatı veya stoğu değişen ürünler {platformName}’{suffix} gönderilir.</TitleHint></h2>
-    {(!connectionActive || !writesEnabled) && <p>{!connectionActive ? 'Gönderim için bağlantı aktif veya doğrulanmış olmalı.' : platformName === 'Pazarama' || platformName === 'PttAVM' ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.' : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'}</p>}
-    <div className="n11-price-stock-send-actions">
-      <button type="button" disabled={blocked || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
-    </div>
-    <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
-  </section>
-}
-// Hepsiburada SIT certification (STAGE connection only): uploads the price and stock of the products Hepsiburada
-// loaded into the SIT account (imported hbSku links with an active offer). The job's detail in İşlem Takibi shows
-// the inventoryUploadId as its external id.
-function HepsiburadaSitPriceStockPanel({ connectionId, connectionReady }: { connectionId: string; connectionReady: boolean }) {
-  const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
-  const [jobId, setJobId] = useState<string | null>(null)
-  const followJobs = useJobOutcomeNotice()
-  const send = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
-    onSuccess: result => {
-      setJobId(result.jobId ?? null)
-      setFeedback({ kind: 'info', title: 'Stok ve Fiyat Yüklemesi Başladı', message: 'Sonuç gelince bildirilecek. Pazaryerinin yükleme numarasını İşlem Takibi’nde görebilirsiniz.' })
-      if (result.jobId) followJobs([{ jobId: result.jobId, platformName: 'Hepsiburada', what: 'stok ve fiyat yüklemesi' }], { operation: 'Stok ve Fiyat Gönder', connectionId, platformCode: 'HEPSIBURADA' })
-    },
-    onError: reason => setFeedback(failureNotice(reason, 'Stok ve fiyat yüklemesi başlatılamadı.'))
-  })
-  return <section className="panel n11-price-stock-send">
-    <h2>Stok ve Fiyat Gönder (SIT)<TitleHint label="Stok ve Fiyat Gönder (SIT)">Hepsiburada SKU’su eşleşmiş, aktif teklifi olan ürünlerin fiyat ve stoğu SIT hesabına tek yüklemeyle gönderilir; her gönderim yeni bir yükleme açar.</TitleHint></h2>
-    {!connectionReady && <p>Gönderim için bağlantı aktif veya doğrulanmış olmalı ve son bağlantı testi hatasız tamamlanmalı.</p>}
-    <div className="n11-price-stock-send-actions">
-      <button type="button" disabled={!connectionReady || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Stok ve Fiyat Gönder (SIT)'}</button>
-    </div>
-    {jobId && <p>İşlem kimliği: <code>{jobId}</code> · <Link to="/jobs">İşlem Takibi’nde Aç</Link></p>}
-    <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
-  </section>
-}
-function N11PublishSettingsPanel({ connectionId, displayName, version, shipmentTemplate, preparingDay }: { connectionId: string; displayName: string; version: number; shipmentTemplate: string | null | undefined; preparingDay: number | null | undefined }) {
-  const client = useQueryClient()
-  const [template, setTemplate] = useState(shipmentTemplate ?? '')
-  const [days, setDays] = useState(String(preparingDay ?? 3))
-  const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
-  const templates = useQuery({ queryKey: queryKeys.n11ShipmentTemplates(connectionId), queryFn: ({ signal }) => hubApi<string[]>(`/connections/${connectionId}/n11-shipment-templates`, { signal }), staleTime: 5 * 60_000, retry: false })
-  const templateChoices = templates.data ?? []
-  const parsedDays = Number(days)
-  const daysValid = Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 30
-  const save = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'patchConnectionsById'>>(`/connections/${connectionId}`, { method: 'PATCH', headers: { 'If-Match': `"v${version}"` }, body: JSON.stringify({ displayName, n11ShipmentTemplate: template.trim(), n11PreparingDay: parsedDays }) }),
-    onSuccess: async result => { client.setQueryData(queryKeys.connection(connectionId), result); await client.invalidateQueries({ queryKey: queryKeys.connections() }); setFeedback({ kind: 'success', message: 'N11 ürün açma ayarları kaydedildi.' }) },
-    onError: reason => setFeedback(failureNotice(reason, 'N11 ürün açma ayarları kaydedilemedi.'))
-  })
-  return <section className="panel n11-price-stock-send">
-    <h2>N11 Ürün Açma Ayarları<TitleHint label="N11 Ürün Açma Ayarları">N11’e açılan her yeni ürüne bu kargo şablonu uygulanır. Hazırlık süresi ürün kartındaki Teslimat Süresi’nden gelir; bu değer yalnız süresi girilmemiş eski kartlarda kullanılır.</TitleHint></h2>
-    <form onSubmit={event => { event.preventDefault(); if (daysValid) save.mutate() }}>
-      <label>Kargo Şablonu{templateChoices.length ? <PanelSelect ariaLabel="Kargo Şablonu" value={template} onChange={setTemplate} options={[{ value: '', label: 'Şablon Seçin' }, ...(template && !templateChoices.includes(template) ? [{ value: template, label: `${template} (N11’de bulunamadı)` }] : []), ...templateChoices.map(name => ({ value: name, label: name }))]} /> : <input value={template} onChange={event => setTemplate(event.target.value)} maxLength={100} placeholder={templates.isLoading ? 'N11’deki şablonlar yükleniyor…' : 'N11 satıcı panelindeki şablon adı'} autoComplete="off" />}{templates.isError && <small className="connection-settings-field-help">N11’deki şablonlar okunamadı; adı elle yazabilirsiniz.</small>}{templates.isSuccess && !templateChoices.length && <small className="connection-settings-field-help">N11 panelinde kargo şablonu bulunamadı; önce N11’de bir şablon oluşturun.</small>}</label>
-      <label>Hazırlık Süresi (Gün)<input type="number" min={1} max={30} value={days} onChange={event => setDays(event.target.value)} /></label>
-      <div className="n11-price-stock-send-actions">
-        <button type="submit" disabled={!daysValid || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
-      </div>
-    </form>
-    <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
-  </section>
-}
-type SettingsIconName = 'info' | 'sync' | 'bell' | 'write' | 'invoice' | 'key' | 'tool' | 'percent'
-const settingsIconPaths: Record<SettingsIconName, string[]> = {
-  info: ['M8 7.2v3.6', 'M8 5h.01'],
-  sync: ['M13 6.5A5 5 0 0 0 4 4.5L3 6', 'M3 2.5V6h3.5', 'M3 9.5a5 5 0 0 0 9 2l1-1.5', 'M13 13.5V10H9.5'],
-  bell: ['M4.5 11V7a3.5 3.5 0 0 1 7 0v4l1 1.5h-9z', 'M6.8 14a1.3 1.3 0 0 0 2.4 0'],
-  write: ['M3 13h3l7-7-3-3-7 7z'],
-  invoice: ['M4 2.5h6l2 2V13.5H4z', 'M6 7h4', 'M6 9.5h4'],
-  key: ['m7.6 8.4 5.4-5.4', 'M11 5l1.5 1.5'],
-  tool: ['M10.5 2.5a3 3 0 0 0-3.4 4l-4.6 4.6 2.4 2.4 4.6-4.6a3 3 0 0 0 4-3.4l-1.8 1.8-1.6-.4-.4-1.6z'],
-  percent: ['M12.5 3.5l-9 9', 'M4.5 3.5h.01', 'M4.5 5.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2', 'M11.5 12.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2']
-}
-// Section icons in the same 1.6 line weight as the status shapes.
-function SettingsIcon({ name }: { name: SettingsIconName }) {
-  return <svg className="cs-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'info' && <circle cx="8" cy="8" r="6.2" />}{name === 'key' && <circle cx="5.5" cy="10.5" r="3" />}{settingsIconPaths[name].map(path => <path key={path} d={path} />)}</svg>
 }
 function IntegrationDetailWorkspace({ id, inline = false, initialSection, initialOpenFull = false, onClose, onSwitch }: { id: string; inline?: boolean; initialSection?: string; initialOpenFull?: boolean; onClose?: () => void; onSwitch?: (id: string) => void }) {
   const shellBack = Boolean(useDockHost()?.phone)
