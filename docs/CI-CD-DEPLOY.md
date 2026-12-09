@@ -261,10 +261,10 @@ Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-de
 Yerel pilot (`compose.yaml` tek başına) `json-file` kullanmaya devam eder.
 
 ```bash
-journalctl CONTAINER_NAME=marketplacehub-api-1 --since -1h
+journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -1h
 journalctl CONTAINER_NAME=marketplacehub-worker-1 -f
 journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since today -o cat | jq .   # Caddy JSON erişim logu
-docker logs marketplacehub-api-1        # journald sürücüsüyle de çalışır
+docker logs $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1)      # journald sürücüsüyle de çalışır
 ```
 
 Saklama host'un journald sınırlarına bağlıdır; önerilen `/etc/systemd/journald.conf.d/ravencia.conf`:
@@ -373,7 +373,7 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 2. Diğer OWNER/ADMINISTRATOR hesapları da kurmuş olmalı (kurmayan değişiklik yapamaz).
 3. Sunucuda: `echo 'MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES=true' | sudo tee -a deploy/secrets/production.env`
 4. Yeniden deploy (Actions → Deploy → Run workflow, `redeploy`) ya da bir sonraki deploy.
-5. Doğrulama: `sudo docker exec marketplacehub-api-1 printenv Security__RequireMfaForElevatedRoles` → `true`;
+5. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Security__RequireMfaForElevatedRoles` → `true`;
    panelde bir ayar kaydı çalışır (sahipte MFA açık).
 6. Kapatmak: satırı `false` yapıp yeniden deploy. Sahip doğrulama cihazını kaybederse:
    `identity reset-mfa` (RUNBOOK-OLAY.md 2.2).
@@ -726,7 +726,7 @@ sertifika bitişi de artık orada izlenir.
 **Metrikler**: imaj yalnızca debugger/profiler eklemeyi kapatır
 (`DOTNET_EnableDiagnostics_Debugger=0`, `DOTNET_EnableDiagnostics_Profiler=0`); tanılama IPC soketi
 açıktır. Örnek: `dotnet-counters` aracını içeren geçici bir konteyneri aynı PID ad alanına bağlayıp
-(`--pid container:marketplacehub-api-1 --user 1654`, soket `/proc/1/root/tmp` altında; `/tmp` artık konteynere özel
+(`--pid container:$(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) --user 1654`, soket `/proc/1/root/tmp` altında; `/tmp` artık konteynere özel
 bir tmpfs olduğu için volume olarak paylaşılamaz) `dotnet-counters monitor -p 1 --counters MarketplaceHub`
 (araç imajda yoktur).
 

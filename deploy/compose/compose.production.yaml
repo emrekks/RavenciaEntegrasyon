@@ -1,7 +1,7 @@
 # Production logging: journald instead of json-file. Every deploy re-creates the
 # containers, which deleted their json-file logs; journald keeps them across
 # releases. Read with e.g.
-#   journalctl CONTAINER_NAME=marketplacehub-api-1 --since -1h
+#   journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -1h
 #   journalctl CONTAINER_NAME=marketplacehub-worker-1 -f
 # Retention follows the host journald limits (docs/CI-CD-DEPLOY.md).
 # `!override` replaces the base json-file block (its max-size/max-file options
@@ -56,7 +56,9 @@ services:
     secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password, alert_sync_token]
     logging: !override
       driver: journald
-      options: { tag: "{{.Name}}" }
+      # VERITABANI-DAGITIM-4: a release may run the api as marketplacehub-api-<n>; its entries also carry the field
+      # COM_DOCKER_COMPOSE_SERVICE=api, so they are found without the container name (readonly-entrypoint.sh journal).
+      options: { tag: "{{.Name}}", labels: "com.docker.compose.service" }
   worker:
     image: ${MARKETPLACEHUB_APP_IMAGE:?set immutable application image with digest}
     build: null

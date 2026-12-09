@@ -183,7 +183,7 @@ if [[ "$api_health" == "unhealthy" ]]; then
       "${sudo_cmd[@]}" docker restart --time 30 "$(service_container api)" >/dev/null
       write_state api_last_restart "$now"
       write_state api_unhealthy_runs 0
-      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 --since -30min"
+      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min"
     else
       echo "API is unhealthy but PostgreSQL is $postgres_health; not restarting the API."
     fi
