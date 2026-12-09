@@ -46,7 +46,8 @@ public static partial class MarketplaceEndpoints
             ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await save.SaveAsync(tenant.TenantId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
             .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
-        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor) =>
+        // The test is a job of the connection (queued, leased for this request, closed with its outcome): ConnectionTestInlineRunner.
+        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IConnectionTestInlineRunner runner) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             var platform = await db.PlatformConnections.AsNoTracking()
@@ -56,10 +57,7 @@ public static partial class MarketplaceEndpoints
             if (platform is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404));
 
             var (marketplace, jobType) = MarketplaceConnectionTestDispatchPolicy.Resolve(platform);
-            var result = marketplace
-                ? await marketplaceProcessor.ProcessAsync(tenant.TenantId, id, jobType, "{}", http.TraceIdentifier, http.RequestAborted)
-                : await invoicingProcessor.ProcessAsync(tenant.TenantId, id, jobType, "{}", http.TraceIdentifier, http.RequestAborted);
-            return Results.Ok(result);
+            return Results.Ok(await runner.RunAsync(tenant.TenantId, id, jobType, marketplace, http.TraceIdentifier, http.RequestAborted));
         }).WithServerBudget().RequireIdempotencyKey().Produces<JobExecutionResult>();
         // n11 cargo template names from the seller panel, offered as choices for the product create setting.
         api.MapGet("/connections/{id:guid}/n11-shipment-templates", async (Guid id, HttpContext http, AppDbContext db, MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient n11) =>

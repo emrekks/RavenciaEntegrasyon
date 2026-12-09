@@ -1,12 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -95,7 +99,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         await db.PlatformConnections.Where(x => x.Id == connectionId).ExecuteDeleteAsync();
     }
 
-    private sealed record Snapshot(HttpStatusCode Status, JsonElement Body, PlatformConnection Connection, int Capabilities, List<IntegrationJob> Jobs, int Issues);
+    private sealed record Snapshot(HttpStatusCode Status, JsonElement Body, PlatformConnection Connection, int Capabilities, List<IntegrationJob> Jobs, int Issues, List<JobAttempt> Attempts);
 
     private async Task<Snapshot> SendAsync(WebApplicationFactory<SessionAuthMiddleware> host, Guid connectionId)
     {
@@ -115,7 +119,8 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         var capabilities = await db.PlatformCapabilities.AsNoTracking().CountAsync(x => x.ConnectionId == connectionId);
         var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == connectionId).OrderBy(x => x.CreatedAt).ToListAsync();
         var issues = await db.OperationalIssues.AsNoTracking().CountAsync(x => x.ConnectionId == connectionId);
-        return new(status, body, connection, capabilities, jobs, issues);
+        var attempts = await db.JobAttempts.AsNoTracking().Where(x => jobs.Select(job => job.Id).Contains(x.JobId)).ToListAsync();
+        return new(status, body, connection, capabilities, jobs, issues, attempts);
     }
 
     // The answer a test gives, whatever the platform: the job result as JSON, as the panel reads it (kind is the enum's number).
@@ -147,7 +152,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(3, answer.Capabilities);
             Assert.Equal(0, answer.Issues);
             Assert.Equal((1, 1), (calls.Tests, calls.Discoveries));
-            AssertJobs(answer.Jobs, "TRENDYOL_CONNECTION_TEST", JobStatus.Succeeded, null);
+            await AssertJobAsync(answer, "TRENDYOL_CONNECTION_TEST", JobStatus.Succeeded, null);
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -171,7 +176,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(0, answer.Capabilities);
             Assert.Equal(0, answer.Issues);
             Assert.Equal((1, 0), (calls.Tests, calls.Discoveries));
-            AssertJobs(answer.Jobs, "TRENDYOL_CONNECTION_TEST", JobStatus.Blocked, "TRENDYOL_CREDENTIALS_REJECTED");
+            await AssertJobAsync(answer, "TRENDYOL_CONNECTION_TEST", JobStatus.Blocked, "TRENDYOL_CREDENTIALS_REJECTED");
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -196,7 +201,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(0, answer.Issues);
             // One attempt per request: the answer says "retry", but nothing re-runs the test behind the caller's back.
             Assert.Equal((1, 0), (calls.Tests, calls.Discoveries));
-            AssertJobs(answer.Jobs, "TRENDYOL_CONNECTION_TEST", JobStatus.Dead, code);
+            await AssertJobAsync(answer, "TRENDYOL_CONNECTION_TEST", JobStatus.Dead, code);
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -219,7 +224,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(code, answer.Connection.LastErrorCode);
             Assert.Equal(0, answer.Issues);
             Assert.Equal((1, 0), (calls.Tests, calls.Discoveries));
-            AssertJobs(answer.Jobs, "EFATURAM_CONNECTION_TEST", kind == JobCompletionKind.Succeeded ? JobStatus.Succeeded : JobStatus.Blocked, code);
+            await AssertJobAsync(answer, "EFATURAM_CONNECTION_TEST", kind == JobCompletionKind.Succeeded ? JobStatus.Succeeded : JobStatus.Blocked, code);
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -246,8 +251,9 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal((2, 2), (calls.Tests, calls.Discoveries));
             await using var db = NewContext();
             var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == id).ToListAsync();
-            Assert.Equal(ExpectedJobs(2), jobs.Count);
-            Assert.Equal(jobs.Count, jobs.Select(x => x.JobDedupKey).Distinct().Count());
+            // Every request queues its own job (the key carries a new Guid), so two clicks are two tests, as before.
+            Assert.Equal([JobStatus.Succeeded, JobStatus.Succeeded], jobs.Select(x => x.Status));
+            Assert.Equal(2, jobs.Select(x => x.JobDedupKey).Distinct().Count());
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -285,7 +291,172 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(1, calls.Tests);
             await using var db = NewContext();
             var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == id).OrderBy(x => x.CreatedAt).ToListAsync();
-            AssertBusyJobs(jobs);
+            // The running test's job succeeded; the refused one was queued, never leased and cancelled with the busy answer.
+            Assert.Equal([JobStatus.Succeeded, JobStatus.Cancelled], jobs.Select(x => x.Status));
+            Assert.Equal(("CONNECTION_OPERATION_BUSY", 0), (jobs[1].LastErrorCode, jobs[1].AttemptCount));
+            Assert.Equal(0, await db.JobAttempts.CountAsync(x => x.JobId == jobs[1].Id));
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // The worker's own retest holds the connection's lock (the processor's guard): the click is leased, the processor answers
+    // busy as it always did, the marketplace is not asked, and the queued job is closed instead of waiting for a second run.
+    [PostgreSqlFact]
+    public async Task A_test_that_meets_the_processors_lock_answers_busy_and_its_job_is_cancelled_not_queued_again()
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            await using var holder = NewContext();
+            await using var held = await MarketplaceSyncExecutionLock.TryAcquireAsync(holder, id, "TRENDYOL_CONNECTION_TEST", CancellationToken.None);
+            Assert.NotNull(held);
+            using var host = Host(Outcome.Pass, calls);
+            var answer = await SendAsync(host, id);
+
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            AssertBody(answer.Body, JobCompletionKind.Retry, "CONNECTION_OPERATION_BUSY", refundAttempt: true);
+            Assert.Equal("Bu bağlantıda aynı türde başka bir işlem sürüyor; işlem tamamlanınca otomatik çalıştırılacak.", answer.Body.GetProperty("errorSummary").GetString());
+            Assert.Equal(0, calls.Tests);
+            var job = Assert.Single(answer.Jobs);
+            Assert.Equal((JobStatus.Cancelled, "CONNECTION_OPERATION_BUSY", 0), (job.Status, job.LastErrorCode, job.AttemptCount));
+            Assert.Empty(answer.Attempts);
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // The request's budget runs out or the server shuts down mid-test: the caller gets the budget's own answer (the exception
+    // goes on), the test goes back to the queue for the worker, which is what that answer tells the caller to look for.
+    [PostgreSqlFact]
+    public async Task A_test_cut_short_by_the_server_returns_to_the_queue_and_an_unexpected_failure_is_still_raised()
+    {
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
+            {
+                await using var apiDb = NewContext();
+                var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), null!, TimeProvider.System);
+                await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "cut-short-test", CancellationToken.None));
+
+                await using var db = NewContext();
+                var job = await db.IntegrationJobs.AsNoTracking().OrderByDescending(x => x.CreatedAt).FirstAsync(x => x.ConnectionId == id);
+                // The worker runs it and the job says why it waits: a cut-off test gets its try back, an unexpected failure uses
+                // one of the two (the second is the only retry).
+                Assert.Equal((JobStatus.RetryScheduled, code, attempts), (job.Status, job.LastErrorCode, job.AttemptCount));
+            }
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // The owner's click is not held back by the queue's quota backoff: a refused test records none, and one a failed retest of
+    // the worker left (group "connection") does not refuse it, as neither ever did.
+    [PostgreSqlFact]
+    public async Task A_refused_test_records_no_backoff_and_a_backoff_of_the_workers_retests_does_not_refuse_the_click()
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            await using (var seed = NewContext())
+                await seed.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO integration.connection_backoffs (\"ConnectionId\", \"LockGroup\", \"Until\", \"Reason\") VALUES ({id}, 'connection', {DateTimeOffset.UtcNow.AddMinutes(10)}, 'TRENDYOL_CREDENTIALS_REJECTED')");
+            using var host = Host(Outcome.Refuse, calls);
+            var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+            using (client)
+            {
+                foreach (var click in new[] { 1, 2 })
+                {
+                    using var response = await client.SendAsync(TestRequest(id, csrf));
+                    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                    AssertBody(await response.Content.ReadFromJsonAsync<JsonElement>(), JobCompletionKind.Blocked, "TRENDYOL_CREDENTIALS_REJECTED", backOffConnection: true);
+                }
+            }
+
+            Assert.Equal(2, calls.Tests);
+            await using var db = NewContext();
+            var groups = await db.Database.SqlQuery<string>($"SELECT \"LockGroup\" AS \"Value\" FROM integration.connection_backoffs WHERE \"ConnectionId\" = {id}").ToListAsync();
+            Assert.Equal(["connection"], groups);
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // The worker and the request never run one test twice: of several leases of a queued test one wins, and once it is closed
+    // no lease finds it again.
+    [PostgreSqlFact]
+    public async Task Of_several_leases_of_a_queued_test_one_wins_and_a_closed_one_is_never_leased_again()
+    {
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            Guid jobId;
+            await using (var seed = NewContext())
+            {
+                var job = JobEnqueuer.Add(seed, new IntegrationJobRequest(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", "{}", $"race:{Guid.NewGuid():N}", "race", DateTimeOffset.UtcNow.AddSeconds(-1))
+                { TriggerType = "user", MaxAttempts = ConnectionTestInlineRunner.MaximumAttempts, LockGroup = ConnectionTestInlineRunner.UserTestLockGroup });
+                await seed.SaveChangesAsync();
+                jobId = job.Id;
+            }
+
+            async Task<LeasedJob?> Lease()
+            {
+                await using var db = NewContext();
+                return await Leases(db).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, jobId);
+            }
+
+            var winners = (await Task.WhenAll(Lease(), Lease(), Lease(), Lease())).Where(leased => leased is not null).ToList();
+            var winner = Assert.Single(winners)!;
+            await using var closing = NewContext();
+            Assert.True(await Leases(closing).CompleteAsync(winner.Id, winner.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
+            Assert.Null(await Lease());
+        }
+        finally { await DeleteConnectionAsync(id); }
+    }
+
+    // A server that dies mid-test (here: a request that never returns, its lease then expired) leaves the job to the reaper;
+    // the worker runs the test again. The test only reads and records its outcome on the connection, so the second run is safe.
+    [PostgreSqlFact]
+    public async Task A_server_that_dies_mid_test_leaves_the_test_to_the_worker_which_runs_it_again_safely()
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            var hanging = new HangingProcessor();
+            using var shutdown = new CancellationTokenSource();
+            await using var apiDb = NewContext();
+            var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), hanging, null!, TimeProvider.System);
+            var request = runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "crash-test", shutdown.Token);
+            await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+            await using var db = NewContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == id);
+            Assert.Equal((JobStatus.Leased, 1), (job.Status, job.AttemptCount));
+
+            // The server is gone: the lease runs out, the reaper hands the test back, the worker leases and runs it.
+            await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            var worker = Leases(db);
+            Assert.True(await worker.ReapExpiredAsync(CancellationToken.None) >= 1);
+            var reaped = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id);
+            Assert.Equal((JobStatus.RetryScheduled, "LEASE_EXPIRED"), (reaped.Status, reaped.LastErrorCode));
+            await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+            db.ChangeTracker.Clear();
+            var leased = await worker.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id);
+            Assert.NotNull(leased);
+            var processor = new MarketplaceJobProcessor(db, new ScriptedMarketplace(Outcome.Pass, calls), null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), TimeProvider.System);
+            var result = await processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, CancellationToken.None, leased.Id);
+            Assert.True(result.Succeeded);
+            Assert.True(await worker.CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None));
+
+            db.ChangeTracker.Clear();
+            var done = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id);
+            Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AttemptCount));
+            Assert.Equal("VERIFIED", (await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == id)).Status);
+            Assert.Equal((1, 1), (calls.Tests, calls.Discoveries));
+
+            // The dead server's late completion is fenced: the finished job stays as the worker left it.
+            shutdown.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.Equal(JobStatus.Succeeded, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id)).Status);
         }
         finally { await DeleteConnectionAsync(id); }
     }
@@ -315,12 +486,27 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         Assert.Equal(0, calls.Tests);
     }
 
-    // What the test leaves in the queue. F0: nothing (the API ran the processor without a job row). F1 replaces this.
-    private static int ExpectedJobs(int tests) => 0;
+    private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("connection-test-lease-key-32-bytes!!"));
 
-    private static void AssertJobs(List<IntegrationJob> jobs, string jobType, JobStatus status, string? errorCode) => Assert.Empty(jobs);
+    private static JobLeaseService Leases(AppDbContext db) => new(db, Hasher, TimeProvider.System);
 
-    private static void AssertBusyJobs(List<IntegrationJob> jobs) => Assert.Empty(jobs);
+    // ARC-007 F1: a test is one job of the connection (it was none before), leased by the request for one attempt and closed
+    // with the test's own outcome; once closed, nothing can lease it again, the worker included.
+    private static async Task AssertJobAsync(Snapshot answer, string jobType, JobStatus status, string? errorCode)
+    {
+        var job = Assert.Single(answer.Jobs);
+        Assert.Equal((jobType, status, errorCode), (job.JobType, job.Status, job.LastErrorCode));
+        Assert.Equal("user", job.TriggerType);
+        Assert.Equal(1, job.AttemptCount);
+        Assert.Equal(ConnectionTestInlineRunner.MaximumAttempts, job.MaxAttempts);
+        Assert.NotNull(job.CompletedAt);
+        Assert.Null(job.LeaseTokenHash);
+        Assert.Equal(jobType.StartsWith("EFATURAM", StringComparison.Ordinal) ? null : ConnectionTestInlineRunner.UserTestLockGroup, job.LockGroup);
+        var attempt = Assert.Single(answer.Attempts);
+        Assert.Equal((status == JobStatus.Succeeded, true), (attempt.Succeeded, attempt.CompletedAt is not null));
+        await using var db = NewContext();
+        Assert.Null(await Leases(db).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id));
+    }
 
     private static AdapterResult<ConnectionIdentity> Identity(AdapterContext context) =>
         AdapterResult<ConnectionIdentity>.Success(new("TRENDYOL", "PRODUCTION", "store", "V2", "scope"));
@@ -349,6 +535,23 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
                 .Select(code => new CapabilityEvidence(code, "SUPPORTED", "V2", "PRODUCTION", "store", "https://example.test", "test", null, null, "Sahte pazaryeri kanıtı.", null, DateTimeOffset.UtcNow))
                 .ToList();
             return Task.FromResult(AdapterResult<IReadOnlyList<CapabilityEvidence>>.Success(evidence));
+        }
+    }
+
+    private sealed class FailingProcessor(Exception failure) : IMarketplaceJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null) => throw failure;
+    }
+
+    private sealed class HangingProcessor : IMarketplaceJobProcessor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null)
+        {
+            Entered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return JobExecutionResult.Success();
         }
     }
 
