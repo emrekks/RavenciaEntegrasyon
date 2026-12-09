@@ -109,7 +109,15 @@ internal sealed class MarketplaceComparisonSameLedger
     internal static void AddRead(AppDbContext db, Guid tenantId, Guid runId, IReadOnlyList<Entry> entries, DateTimeOffset now)
     {
         if (entries.Count == 0) return;
-        db.MarketplaceComparisonSamePages.Add(new MarketplaceComparisonSamePage { Id = Guid.CreateVersion7(), TenantId = tenantId, RunId = runId, Count = entries.Count, Entries = JsonSerializer.Serialize(entries, Json), CreatedAt = now.ToUniversalTime() });
+        db.MarketplaceComparisonSamePages.Add(new MarketplaceComparisonSamePage
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            RunId = runId,
+            Count = entries.Count,
+            Entries = JsonSerializer.Serialize(entries, Json),
+            CreatedAt = now.ToUniversalTime(),
+        });
     }
 
     // A record that cannot be read fails the read or the plan: a lost "same" result would count as no result (and be sent).

@@ -2,9 +2,7 @@ using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Which method runs a job type the processor runs itself (KUYRUK-9 step 1). A type with its own IJobHandler class is
-// not listed. ProcessAsync looks a type up in DirectJobDispatch first, then in BoolJobDispatch; a type in neither ends
-// Blocked F3_JOB_REJECTED, as the switch's `_ => false` did.
+// Which class runs each job type of the processor (KUYRUK-9 step 1, ARC-006): one table, JobRoutes, with one row per type.
 public sealed partial class MarketplaceJobProcessor
 {
     private sealed record JobDispatchArgs(Guid TenantId, Guid ConnectionId, string JobType, string PayloadJson, string CorrelationId, Guid? JobId, string? Platform);
@@ -93,7 +91,7 @@ public sealed partial class MarketplaceJobProcessor
     private static DirectJob RunDirect(Func<MarketplaceJobProcessor, IRunDirectJobHandler> handler) =>
         async (p, a, cancellationToken) => await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken);
 
-    // A handler's direct path for Trendyol connections only; another platform's job goes on to BoolJobDispatch.
+    // A handler's direct path for Trendyol connections only; another platform's job goes on to the row's bool step.
     private static DirectJob RunDirectOnTrendyol(Func<MarketplaceJobProcessor, IRunDirectJobHandler> handler) =>
         async (p, a, cancellationToken) => a.Platform == "TRENDYOL" ? await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken) : null;
 
@@ -101,62 +99,85 @@ public sealed partial class MarketplaceJobProcessor
 
     private delegate Task<bool> BoolJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
 
-    // Methods that return a JobExecutionResult. A null result means the method is not for this connection's platform
-    // (a Trendyol-only path), and the job goes on to BoolJobDispatch.
-    private static readonly IReadOnlyDictionary<string, DirectJob> DirectJobDispatch = new Dictionary<string, DirectJob>(StringComparer.Ordinal)
-    {
-        [MarketplaceJobTypes.ProductCreate] = RunDirect(p => p.ProductJobHandler),
-        [MarketplaceJobTypes.ProductApprovalReconcile] = RunDirect(p => p.ProductJobHandler),
-        [MarketplaceJobTypes.ProductUpdate] = RunDirect(p => p.ProductJobHandler),
-        [MarketplaceJobTypes.ProductArchive] = RunDirect(p => p.ProductJobHandler),
-        [MarketplaceJobTypes.PriceInventorySync] = RunDirect(p => p.PriceStockHandler),
-        [MarketplaceJobTypes.StockProjectionDispatch] = RunDirect(p => p.PriceStockHandler),
-        [MarketplaceJobTypes.StockReconciliation] = RunDirect(p => p.PriceStockHandler),
-        [MarketplaceJobTypes.CommonLabel] = RunDirect(p => p.LabelJobHandler),
-        [MarketplaceJobTypes.CapabilityProbe] = RunDirect(p => p.LabelJobHandler),
-        [MarketplaceJobTypes.StageTestOrder] = RunDirect(p => p.LabelJobHandler),
-        [MarketplaceJobTypes.OrderReconciliation] = RunDirectOnTrendyol(p => p.OrderReadHandler),
-        [MarketplaceJobTypes.ExternalEffectReconcile] = RunDirect(p => p.ExternalEffectReconcileHandler),
-        [MarketplaceJobTypes.ListingVerify] = RunDirect(p => p.ListingVerificationHandler),
-        [MarketplaceJobTypes.ListingLookup] = RunDirect(p => p.ListingVerificationHandler),
-        [MarketplaceJobTypes.MarketplaceComparison] = RunDirect(p => p.MarketplaceComparisonHandler),
-        [MarketplaceJobTypes.OrderInvoiceReconciliation] = RunDirectOnTrendyol(p => p.OrderInvoiceReconciliationHandler),
-        // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
-        // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.
-        [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = (_, a, _) => Task.FromResult(a.Platform == "TRENDYOL"
+    // One row of the dispatch table: the class that runs the type and how its answer is read.
+    //   neither step: the type's own IJobHandler class (Runner, from DI) runs it and its result is the job's result;
+    //   Direct only: the run handler's JobExecutionResult is the job's result;
+    //   Bool only: the run handler's true/false, false ending Blocked F3_JOB_REJECTED (BoolPathRejected);
+    //   both: the direct step first; when it answers null (not for this platform) the bool step runs.
+    private sealed record DispatchRoute(Type Runner, DirectJob? Direct = null, BoolJob? Bool = null);
+
+    private static DispatchRoute Class<THandler>() where THandler : IJobHandler => new(typeof(THandler));
+
+    private static DispatchRoute Direct<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunDirectJobHandler =>
+        new(typeof(THandler), Direct: RunDirect(p => handler(p)));
+
+    private static DispatchRoute Bool<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunBoolJobHandler =>
+        new(typeof(THandler), Bool: RunBool(p => handler(p)));
+
+    // The handler's direct path for Trendyol connections; another platform's job runs its bool path.
+    private static DispatchRoute DirectOnTrendyolElseBool<THandler>(Func<MarketplaceJobProcessor, THandler> handler)
+        where THandler : IRunDirectJobHandler, IRunBoolJobHandler =>
+        new(typeof(THandler), RunDirectOnTrendyol(p => handler(p)), RunBool(p => handler(p)));
+
+    // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
+    // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.
+    private static readonly DispatchRoute CargoInfoRoute = new(typeof(TrendyolCargoInfoRunHandler),
+        (_, a, _) => Task.FromResult(a.Platform == "TRENDYOL"
             ? null
             : JobExecutionResult.SuccessWithNote("CARGO_INFO_NOT_APPLICABLE", "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok.")),
-    };
+        RunBool(p => p.TrendyolCargoInfoHandler));
 
-    // Methods that return bool: false ends the job Blocked F3_JOB_REJECTED.
-    private static readonly IReadOnlyDictionary<string, BoolJob> BoolJobDispatch = Table(
-        ([.. ConnectionTestRunHandler.Types], RunBool(p => p.ConnectionTestHandler)),
-        ([.. ReferenceSyncRunHandler.Types], RunBool(p => p.ReferenceSyncHandler)),
-        ([.. OrderReadRunHandler.SyncTypes, .. OrderReadRunHandler.RecoveryTypes, .. OrderReadRunHandler.StatusTypes], RunBool(p => p.OrderReadHandler)),
-        ([.. TrendyolCargoInfoRunHandler.Types], RunBool(p => p.TrendyolCargoInfoHandler)),
-        ([.. OrderReadRunHandler.ReconciliationTypes], RunBool(p => p.OrderReadHandler)),
-        ([.. OrderInvoiceReconciliationRunHandler.Types], RunBool(p => p.OrderInvoiceReconciliationHandler)),
-        ([.. ProductSyncRunHandler.Types], RunBool(p => p.ProductSyncHandler)),
-        ([.. ReturnReadRunHandler.Types], RunBool(p => p.ReturnReadHandler)),
-        ([.. CatalogStructureImportRunHandler.Types], RunBool(p => p.CatalogStructureImportHandler)),
-        ([.. WebhookIngestRunHandler.Types], RunBool(p => p.WebhookIngestHandler)),
-        ([.. ActionJobRunHandler.Types], RunBool(p => p.ActionJobHandler)));
+    // ARC-006: the one dispatch table. Every processor job type has exactly one row (a second row for a type throws when the
+    // table is built); ProcessAsync decides from this row alone, and a type without a row ends Blocked F3_JOB_REJECTED, as
+    // the switch's `_ => false` did.
+    private static readonly IReadOnlyDictionary<string, DispatchRoute> JobRoutes = Table(
+        ([MarketplaceJobTypes.QuestionSync], Class<Jobs.Handlers.QuestionSyncJobHandler>()),
+        ([MarketplaceJobTypes.TrendyolFinanceSync], Class<Jobs.Handlers.TrendyolFinanceSyncJobHandler>()),
+        ([MarketplaceJobTypes.PazaramaFinanceSync], Class<Jobs.Handlers.PazaramaFinanceSyncJobHandler>()),
+        ([MarketplaceJobTypes.N11SettlementSync], Class<Jobs.Handlers.N11SettlementSyncJobHandler>()),
+        ([MarketplaceJobTypes.HepsiburadaFinanceSync], Class<Jobs.Handlers.HepsiburadaFinanceSyncJobHandler>()),
+        ([MarketplaceJobTypes.ConnectionFullReset], Class<Jobs.Handlers.ConnectionFullResetJobHandler>()),
+        ([.. ProductJobRunHandler.Types], Direct(p => p.ProductJobHandler)),
+        ([.. PriceStockRunHandler.Types], Direct(p => p.PriceStockHandler)),
+        ([.. LabelJobRunHandler.Types], Direct(p => p.LabelJobHandler)),
+        ([.. ExternalEffectReconcileRunHandler.Types], Direct(p => p.ExternalEffectReconcileHandler)),
+        ([.. ListingVerificationRunHandler.Types], Direct(p => p.ListingVerificationHandler)),
+        ([.. MarketplaceComparisonRunHandler.Types], Direct(p => p.MarketplaceComparisonHandler)),
+        ([.. ConnectionTestRunHandler.Types], Bool(p => p.ConnectionTestHandler)),
+        ([.. ReferenceSyncRunHandler.Types], Bool(p => p.ReferenceSyncHandler)),
+        ([.. OrderReadRunHandler.SyncTypes, .. OrderReadRunHandler.RecoveryTypes, .. OrderReadRunHandler.StatusTypes], Bool(p => p.OrderReadHandler)),
+        ([MarketplaceJobTypes.OrderReconciliation], DirectOnTrendyolElseBool(p => p.OrderReadHandler)),
+        ([MarketplaceJobTypes.ShopifyOrderReconciliation], Bool(p => p.OrderReadHandler)),
+        ([MarketplaceJobTypes.OrderInvoiceReconciliation], DirectOnTrendyolElseBool(p => p.OrderInvoiceReconciliationHandler)),
+        ([MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation],
+            Bool(p => p.OrderInvoiceReconciliationHandler)),
+        ([.. TrendyolCargoInfoRunHandler.Types], CargoInfoRoute),
+        ([.. ProductSyncRunHandler.Types], Bool(p => p.ProductSyncHandler)),
+        ([.. ReturnReadRunHandler.Types], Bool(p => p.ReturnReadHandler)),
+        ([.. CatalogStructureImportRunHandler.Types], Bool(p => p.CatalogStructureImportHandler)),
+        ([.. WebhookIngestRunHandler.Types], Bool(p => p.WebhookIngestHandler)),
+        ([.. ActionJobRunHandler.Types], Bool(p => p.ActionJobHandler)));
 
     // The generic refusal of the bool path when the method named none: the job type is named, so the error screen tells
     // which job refused (before 6 Dec 2026 the summary was the same English line for every type).
     internal static JobExecutionResult BoolPathRejected(string jobType) =>
         JobExecutionResult.Blocked("F3_JOB_REJECTED", $"{jobType}: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.");
 
-    // The job types each table lists, for the test that every processor job type has a way to run.
-    internal static IReadOnlyCollection<string> DirectDispatchJobTypes => [.. DirectJobDispatch.Keys];
+    // Views of the table for the dispatch tests: the types with a direct step, the types with a bool step, every routed
+    // type, and the class that runs a type (null: no row).
+    internal static IReadOnlyCollection<string> DirectDispatchJobTypes => [.. JobRoutes.Where(row => row.Value.Direct is not null).Select(row => row.Key)];
 
-    internal static IReadOnlyCollection<string> BoolDispatchJobTypes => [.. BoolJobDispatch.Keys];
+    internal static IReadOnlyCollection<string> BoolDispatchJobTypes => [.. JobRoutes.Where(row => row.Value.Bool is not null).Select(row => row.Key)];
 
-    private static Dictionary<string, BoolJob> Table(params (string[] JobTypes, BoolJob Run)[] entries)
+    internal static IReadOnlyCollection<string> RoutedJobTypes => [.. JobRoutes.Keys];
+
+    internal static Type? RunnerOf(string jobType) => JobRoutes.GetValueOrDefault(jobType)?.Runner;
+
+    private static Dictionary<string, DispatchRoute> Table(params (string[] JobTypes, DispatchRoute Route)[] entries)
     {
-        var table = new Dictionary<string, BoolJob>(StringComparer.Ordinal);
-        foreach (var (jobTypes, run) in entries)
-            foreach (var jobType in jobTypes) table.Add(jobType, run);
+        var table = new Dictionary<string, DispatchRoute>(StringComparer.Ordinal);
+        foreach (var (jobTypes, route) in entries)
+            foreach (var jobType in jobTypes) table.Add(jobType, route);
         return table;
     }
 }

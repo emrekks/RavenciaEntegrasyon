@@ -67,7 +67,8 @@ public static class UserManagementEndpoints
         group.MapDelete("/invitations/{invitationId:guid}", WithdrawInvitationAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent(WriteReasons.Removes).Produces(StatusCodes.Status204NoContent);
         group.MapPut("/{id:guid}/role", ChangeRoleAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the role the body names").Produces(StatusCodes.Status204NoContent);
         group.MapPut("/{id:guid}/status", ChangeStatusAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("sets the active state the body names").Produces(StatusCodes.Status204NoContent);
-        group.MapPost("/{id:guid}/password-reset", ResetPasswordAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).NotIdempotent("each call issues a new one-time temporary password and ends the user's sessions").Produces<TemporaryPasswordView>();
+        group.MapPost("/{id:guid}/password-reset", ResetPasswordAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
+            .NotIdempotent("each call issues a new one-time temporary password and ends the user's sessions").Produces<TemporaryPasswordView>();
         group.MapPost("/{id:guid}/mfa-reset", ResetMfaAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("clears the user's second factor; a repeat finds it cleared").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/{id:guid}/sessions/revoke", RevokeSessionsAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit).Idempotent("ends the user's open sessions; a repeat ends none").Produces<SessionsRevokedView>();
         return endpoints;
