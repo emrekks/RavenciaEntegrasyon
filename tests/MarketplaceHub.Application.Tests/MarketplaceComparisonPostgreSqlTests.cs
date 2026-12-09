@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 // marketplace is called): the owner's start, the background read and its stored result, and that nothing is written that
 // a marketplace or the panel's stock would see.
 [Collection("postgres-integration")]
-public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
+public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<Guid> CreatedTenants = [];
     private static readonly DateTimeOffset Start = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
@@ -361,6 +361,10 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         await using var check = fixture.CreateContext();
         var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId && x.VariantId == seed.Higher.Id).ToListAsync();
         Assert.Equal((MarketplaceComparisonOutcomes.Different, "2"), (Assert.Single(rows).Outcome, rows[0].MarketplaceValue));
+        // Shopify's cursor does not move under a read: what it did not list is still "Pazaryerinde Yok".
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((0, (int?)3, 2), (comparison.ListShifts, comparison.Missing, comparison.ListingsRead));
+        Assert.Equal(3, await check.MarketplaceComparisonRows.CountAsync(x => x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.Missing && x.Note == MarketplaceComparisonNotes.NotListed));
     }
 
     [PostgreSqlFact]
@@ -841,6 +845,8 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         // Called before a page is answered (its index): a test stops the run there or cuts the read.
         public Func<int, Task>? BeforePage { get; init; }
         public AdapterError? FailAtPage1 { get; init; }
+        // The total each page names (by its index); without it every page names the listings of all pages.
+        public IReadOnlyList<int?>? Totals { get; init; }
         public int Reads { get; private set; }
         public List<string?> Cursors { get; } = [];
         public List<ProductReadFilter> Filters { get; } = [];
@@ -855,7 +861,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
             if (BeforePage is not null) await BeforePage(index);
             if (index == 1 && FailAtPage1 is { } error) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error);
             var more = index + 1 < pages.Count;
-            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, pages.Sum(x => x.Count)));
+            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, Totals is { } totals ? totals[index] : pages.Sum(x => x.Count)));
         }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();

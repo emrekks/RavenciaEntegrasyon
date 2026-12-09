@@ -101,6 +101,23 @@ public static class MarketplaceComparisonPolicy
             ? $"Sonuç güvenilir değil: bağlı {linked:N0} varyantın yalnız {Math.Max(found, 0):N0} tanesi okumada bulundu (%{Math.Round(100m * Math.Max(found, 0) / linked):0}). Eşleştirme ya da okuma hatası olabilir; \"Pazaryerinde Yok\" satırlarını bu yüzden düzeltmeyin."
             : null;
 
+    // A list read by position (offset or page number) with no stable order the marketplace documents: Hepsiburada's
+    // listings (offset/limit only), n11's product query, Trendyol's catalog pages and PTT AVM's product list (page numbers).
+    // Such a list can move under a read: a listing read twice while another is never read (Hepsiburada, 8 Dec 2026). Not
+    // Shopify (cursor) or Pazarama's approved list (the marketplace's own cursor).
+    public static bool ReadByPosition(string platformCode) => platformCode is "HEPSIBURADA" or "N11" or "TRENDYOL" or "PTTAVM";
+
+    // A listing code that names one listing, so a code read again in one run is the same listing read again, never a
+    // second listing: Shopify's variant id and Hepsiburada's hepsiburadaSku ("Listinglerin Hepsiburada tarafındaki uniqueId
+    // değeridir", Listing Bilgilerini Çekme). Elsewhere two listings may carry one code (live, every Trendyol read of 1-8 Dec
+    // 2026 gave the same 198 codes twice, a steady count, not a moving list) and stay two listings.
+    public static bool OneListingPerCode(string platformCode) => platformCode is "SHOPIFY" or "HEPSIBURADA";
+
+    // Whether a read by position saw its list move between two pages: the marketplace named another total than the page
+    // before (a listing added or removed meanwhile shifts every later position).
+    public static bool TotalMoved(int pagesRead, int? totalBefore, int? totalNow) =>
+        pagesRead > 0 && totalBefore is { } before && totalNow is { } now && before != now;
+
     // The state of a variant whose only listing is not live: the approval state the marketplace named, never a guess.
     public static string NotApprovedNote(string? approvalStatus, string? rejectionReason) => approvalStatus switch
     {
@@ -263,6 +280,9 @@ public static class MarketplaceComparisonNotes
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
     public const string NoLink = "Panelde eşleşen varyant yok";
     public const string NotListed = "Bağlı, ama okumada pazaryerinde görülmedi";
+    // A linked variant a read whose list moved under it did not see (MarketplaceComparisonRun.ListShifts): unknown, never
+    // "Pazaryerinde Yok"; the plans treat it as the missing one they replace (sent by the deep run, held hourly).
+    public const string ListShifted = "Okunamadı: pazaryeri listesi okuma sırasında kaydı (bir ilan iki kez geldi ya da ilan sayısı değişti); bu bağlı ilan okunmamış olabilir, \"Pazaryerinde Yok\" sayılmadı";
     public const string PendingApproval = "Onay Bekliyor";
     public const string PttModelValuesOnly = "PTT AVM bu modelin renk ve bedenlerini ayrı listeliyor: model pazaryerinde var, varyant başına stok ve fiyat okunamıyor";
     public const string Rejected = "Reddedildi";

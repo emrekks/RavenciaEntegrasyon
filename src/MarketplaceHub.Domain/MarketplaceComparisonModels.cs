@@ -38,6 +38,10 @@ public sealed class MarketplaceComparisonRun
     // Linked variants whose only listing is awaiting approval or was rejected (named by that state, never missing).
     public int NotApproved { get; set; }
     public int Unreadable { get; set; }
+    // How often a read by position saw its list move under it (MarketplaceComparisonPolicy.ReadByPosition): a listing read
+    // again (dropped, never its own second listing) or a total that changed between pages. Above 0, a linked variant the read
+    // did not see is unknown (MarketplaceComparisonNotes.ListShifted), never "Pazaryerinde Yok".
+    public int ListShifts { get; set; }
     public string? Error { get; set; }
     public bool CancelRequested { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

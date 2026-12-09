@@ -86,6 +86,9 @@ internal sealed class MarketplaceComparisonJob(
             if (page.HasMore && string.IsNullOrWhiteSpace(page.NextCursor))
                 throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak sonraki sayfa imleci boş döndü.");
             var read = await RecordPage(tenantId, connection, comparison, fields, page.Items, cancellationToken);
+            // A list read by position whose total moved between two pages moved under the read: a listing may be skipped.
+            if (MarketplaceComparisonPolicy.ReadByPosition(connection.PlatformCode) && MarketplaceComparisonPolicy.TotalMoved(comparison.PagesRead, comparison.TotalListings, page.TotalCount))
+                comparison.ListShifts++;
             comparison.NextCursor = page.HasMore ? page.NextCursor : null;
             comparison.PagesRead++;
             comparison.ListingsRead += read;
@@ -132,7 +135,9 @@ internal sealed class MarketplaceComparisonJob(
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);
         var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {comparison.ListingsRead:N0} ilan okundu; {comparison.Same:N0} aynı, {comparison.Different:N0} farklı, "
-            + $"{comparison.Unmatched:N0} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? missing.ToString("N0") : "hesaplanmadı")} panelde var pazaryerinde yok, {comparison.Skipped:N0} gönderimin atladığı ilanda farklı, {comparison.Unreadable:N0} okunamadı. Hiçbir şey gönderilmedi.";
+            + $"{comparison.Unmatched:N0} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? missing.ToString("N0") : "hesaplanmadı")} panelde var pazaryerinde yok, {comparison.Skipped:N0} gönderimin atladığı ilanda farklı, {comparison.Unreadable:N0} okunamadı."
+            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({comparison.ListShifts:N0} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
+            + " Hiçbir şey gönderilmedi.";
         return blocked is not null
             ? JobExecutionResult.Blocked(blocked, error)
             : JobExecutionResult.SuccessWithNote(status == MarketplaceComparisonStatuses.Completed ? "MARKETPLACE_COMPARISON_COMPLETED" : $"MARKETPLACE_COMPARISON_{status}", summary);
@@ -151,10 +156,16 @@ internal sealed class MarketplaceComparisonJob(
         var listings = page.SelectMany(product => product.Variants.Select(variant => (Product: product, Variant: variant))).ToList();
         if (listings.Count == 0) return 0;
         var connectionId = connection.Id;
-        // A Shopify listing this run already read is not read again (scan D-1: Shopify pages by update time, so a product
-        // updated during the run comes back on a later page and would become its own "İkinci İlan"). The first read stays.
-        // Shopify's variant ids are its own and unique; elsewhere two listings may carry one code and stay two listings.
-        if (connection.PlatformCode == "SHOPIFY") listings = await NotReadBeforeAsync(tenantId, comparison.Id, listings, cancellationToken);
+        // A listing this run already read is not read again where its code names one listing (OneListingPerCode); the first
+        // read stays. Shopify pages by update time (scan D-1): a product updated during the run comes back on a later page.
+        // Hepsiburada pages by offset: a listing that comes again means the list moved and one beside it may be skipped
+        // (8 Dec 2026, live), which the run notes (ListShifts) so that what it did not see stays unknown.
+        if (MarketplaceComparisonPolicy.OneListingPerCode(connection.PlatformCode))
+        {
+            var before = listings.Count;
+            listings = await NotReadBeforeAsync(tenantId, comparison.Id, listings, cancellationToken);
+            if (MarketplaceComparisonPolicy.ReadByPosition(connection.PlatformCode)) comparison.ListShifts += before - listings.Count;
+        }
         if (listings.Count == 0) return 0;
         var liveListings = listings.Count(item => !item.Product.IsPendingApproval);
         // One key on both sides: trimmed and upper-cased, in SQL as in memory.
@@ -484,14 +495,15 @@ internal sealed class MarketplaceComparisonJob(
         };
     }
 
-    // A linked panel variant (not archived) the complete read never listed.
-    // Returns the linked variants (in scope) and how many of them the read missed.
+    // A linked panel variant (not archived) the complete read never listed: "Pazaryerinde Yok", or unknown when the list
+    // moved under the read (ListShifts), since a skipped listing is not one the marketplace lacks.
+    // Returns the linked variants (in scope) and how many of them the read did not see (either way).
     private async Task<(int Linked, int Missing)> RecordMissing(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
     {
         var connectionId = connection.Id;
         var runId = comparison.Id;
         // Idempotent: a close that is run again replaces what it wrote.
-        await db.MarketplaceComparisonRows.Where(x => x.TenantId == tenantId && x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.Missing).ExecuteDeleteAsync(cancellationToken);
+        await NotSeenRows(db, tenantId, runId).ExecuteDeleteAsync(cancellationToken);
         // The variants an ambiguous (or second) listing could be were listed: none of them is missing on the marketplace.
         var related = (await db.MarketplaceComparisonRows.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.RunId == runId && x.RelatedVariantIds != null).Select(x => x.RelatedVariantIds!).ToListAsync(cancellationToken))
@@ -509,11 +521,12 @@ internal sealed class MarketplaceComparisonJob(
         var listedSame = same?.VariantIds.ToHashSet() ?? (await MarketplaceComparisonSameLedger.EntriesAsync(db, tenantId, runId, cancellationToken)).Select(entry => entry.VariantId).ToHashSet();
         var absent = missing.Where(row => !related.Contains(row.Id) && !listedSame.Contains(row.Id)).ToList();
         var panels = await PanelVariantsAsync(tenantId, absent.Select(row => row.Id).ToArray(), cancellationToken);
+        var shifted = comparison.ListShifts > 0;
         foreach (var row in absent)
         {
             if (!panels.TryGetValue(row.Id, out var panel)) continue;
-            var line = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.Missing, null);
-            line.Note = MarketplaceComparisonNotes.NotListed;
+            var line = PanelRow(comparison, panel, shifted ? MarketplaceComparisonOutcomes.Unreadable : MarketplaceComparisonOutcomes.Missing, null);
+            line.Note = shifted ? MarketplaceComparisonNotes.ListShifted : MarketplaceComparisonNotes.NotListed;
             line.ExternalCode = Optional(row.ExternalId, 256);
             db.MarketplaceComparisonRows.Add(line);
         }
@@ -526,6 +539,12 @@ internal sealed class MarketplaceComparisonJob(
                             select variant.Id).Distinct().CountAsync(cancellationToken);
         return (linked, absent.Count(row => panels.ContainsKey(row.Id)));
     }
+
+    // The rows the close of a complete read writes for linked variants it did not see ("Pazaryerinde Yok", or unknown after
+    // a moving list): a close run again, or a run closed as not complete, removes them.
+    internal static IQueryable<MarketplaceComparisonRow> NotSeenRows(AppDbContext db, Guid tenantId, Guid runId) =>
+        db.MarketplaceComparisonRows.Where(x => x.TenantId == tenantId && x.RunId == runId
+            && (x.Outcome == MarketplaceComparisonOutcomes.Missing || x.Outcome == MarketplaceComparisonOutcomes.Unreadable && x.Note == MarketplaceComparisonNotes.ListShifted));
 
     // Beside each stock difference: what may make it momentary (a send on its way, an order during the read). The row stays.
     private async Task NoteStockDifferences(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)

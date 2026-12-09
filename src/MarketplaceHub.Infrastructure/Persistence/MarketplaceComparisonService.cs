@@ -257,8 +257,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     // Closes a run with the counts of the rows it stored; what the marketplace lacks stays unknown (not a complete read).
     private async Task CloseAsync(MarketplaceComparisonRun comparison, Func<MarketplaceComparisonRun, string> status, string? error, CancellationToken cancellationToken)
     {
+        await MarketplaceComparisonJob.NotSeenRows(db, comparison.TenantId, comparison.Id).ExecuteDeleteAsync(cancellationToken);
         var counts = await db.MarketplaceComparisonRows.AsNoTracking()
-            .Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id && x.Outcome != MarketplaceComparisonOutcomes.Missing)
+            .Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id)
             .GroupBy(x => x.Outcome).Select(group => new { Outcome = group.Key, Count = group.Count() })
             .ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
         var closedAs = status(comparison);
@@ -276,7 +277,6 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         comparison.NextCursor = null;
         comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
         comparison.Version++;
-        await db.MarketplaceComparisonRows.Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id && x.Outcome == MarketplaceComparisonOutcomes.Missing).ExecuteDeleteAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);

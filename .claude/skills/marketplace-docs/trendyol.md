@@ -177,6 +177,10 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   question read whose last success is older than its 14-day live window (passive connection, outage) reads from a day
   before that success in 14-day windows, never past PlatformHistoryLimits (3 months, the panel's own cap)
   (`MarketplaceQuestionService.CatchUpStart`, cursor `QUESTIONS_CATCH_UP`).
+- Catalog comparison reads (11 pages, total 1,014 contents, 3,930 variants): every read of 1-8 Dec 2026 named the same
+  198 variant codes twice (each an "İkinci İlan" naming its own code), a steady count, so a code is not taken for one
+  listing here and nothing is dropped. Why Trendyol answers them twice is **unknown**. A total that changes between
+  pages counts as a moving list (`MarketplaceComparisonPolicy.ReadByPosition`): what the read did not see is "Okunamadı".
 
 ## Time
 Docs: stream epochs are GMT+3; claims `claimDate` is GMT (+3 h to match the panel). Code uses plain UTC epochs on

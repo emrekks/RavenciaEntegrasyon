@@ -185,4 +185,33 @@ public sealed class MarketplaceComparisonPolicyTests
         var differencesOnly = MarketplaceComparisonGrouping.Group(rows, row => row.Outcome == MarketplaceComparisonOutcomes.Different, truncated: false);
         Assert.Equal((1, 1), (differencesOnly.Models.Count, differencesOnly.Models[0].Counts.Same));
     }
+
+    // A list read by position can move under the read (Hepsiburada, 8 Dec 2026): which reads drop a listing read again,
+    // when a moved total counts, and that a linked variant such a read did not see is planned exactly as a missing one.
+    [Fact]
+    public void A_moving_list_leaves_what_it_did_not_see_unknown_and_every_plan_takes_it_as_the_missing_one()
+    {
+        Assert.Equal([true, true, true, true, false, false], new[] { "HEPSIBURADA", "N11", "TRENDYOL", "PTTAVM", "SHOPIFY", "PAZARAMA" }.Select(MarketplaceComparisonPolicy.ReadByPosition).ToArray());
+        Assert.Equal([true, true, false, false, false, false], new[] { "SHOPIFY", "HEPSIBURADA", "TRENDYOL", "N11", "PTTAVM", "PAZARAMA" }.Select(MarketplaceComparisonPolicy.OneListingPerCode).ToArray());
+        Assert.True(MarketplaceComparisonPolicy.TotalMoved(3, 3435, 3436));
+        // The first page has nothing to differ from; a page without a total says nothing.
+        Assert.False(MarketplaceComparisonPolicy.TotalMoved(0, 3435, 3436));
+        Assert.False(MarketplaceComparisonPolicy.TotalMoved(3, 3435, 3435));
+        Assert.False(MarketplaceComparisonPolicy.TotalMoved(3, null, 3435));
+        Assert.False(MarketplaceComparisonPolicy.TotalMoved(3, 3435, null));
+        Assert.True(MarketplaceComparisonNotes.ListShifted.Length <= 512);
+
+        // Unknown instead of "Pazaryerinde Yok": the deep run still sends it (as it sent the missing one), the hourly cycle
+        // still holds it, both counted with the unknowns.
+        var variant = Guid.NewGuid();
+        var missing = NightlyDiffPolicy.Choose(new NightlyReadRow(variant, MarketplaceComparisonOutcomes.Missing, [], MarketplaceComparisonNotes.NotListed));
+        var shifted = NightlyDiffPolicy.Choose(new NightlyReadRow(variant, MarketplaceComparisonOutcomes.Unreadable, [], MarketplaceComparisonNotes.ListShifted));
+        Assert.Equal((NightlyReadKinds.Missing, NightlyReadKinds.UnreadableSent), (missing.Kind, shifted.Kind));
+        Assert.Equal((true, true), (NightlyReadKinds.Sends(missing.Kind), NightlyReadKinds.Sends(shifted.Kind)));
+        Assert.Equal((missing.DiffFields, missing.StockDiff, missing.PriceDiff), (shifted.DiffFields, shifted.StockDiff, shifted.PriceDiff));
+        Assert.Equal((false, false), (NightlyGatePolicy.OutsideDiff(missing.Kind), NightlyGatePolicy.OutsideDiff(shifted.Kind)));
+        var facts = new HourlyFacts(InFlight: false, NotReflectedStreak: 0, OrderSyncFresh: true, OrderActivity: false, SeenBefore: true);
+        Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(missing, 4, null, facts));
+        Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(shifted, 4, null, facts));
+    }
 }
