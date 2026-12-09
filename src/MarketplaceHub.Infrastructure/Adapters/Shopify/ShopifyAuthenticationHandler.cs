@@ -17,7 +17,7 @@ public sealed class ShopifyAuthenticationHandler(
     ILogger<ShopifyAuthenticationHandler> logger,
     ShopifyTokenCache tokens)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     // Why the last LoadAsync returned null when the token service could not be reached or timed out: the caller
     // answers this transient failure instead of reporting the credentials as invalid.

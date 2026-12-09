@@ -1115,7 +1115,7 @@ public sealed class InstantNotificationService(
         if (protectedPayload is null) return null;
         try
         {
-            var stored = JsonSerializer.Deserialize<StoredShopifyCredential>(BoundSecret.UnprotectForConnection(dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1"), tenantId, connectionId, protectedPayload));
+            var stored = JsonSerializer.Deserialize<StoredShopifyCredential>(BoundSecret.UnprotectForConnection(dataProtection.CreateProtector(BoundSecret.CredentialPurpose), tenantId, connectionId, protectedPayload));
             var secret = stored?.ClientSecret ?? stored?.ApiSecret;
             return string.IsNullOrWhiteSpace(secret) ? null : secret.Trim();
         }

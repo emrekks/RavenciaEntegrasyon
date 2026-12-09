@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol;
 
 public sealed class TrendyolAuthenticationHandler(AppDbContext db, IDataProtectionProvider dataProtection, IOptions<TrendyolOptions> options, ILogger<TrendyolAuthenticationHandler> logger)
 {
-    private readonly IDataProtector _protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector _protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<TrendyolRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

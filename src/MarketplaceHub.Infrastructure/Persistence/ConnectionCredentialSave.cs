@@ -1,6 +1,8 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -15,7 +17,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   so the new keys are kept, the connection is not active (DRAFT, or its switched-off/hidden state) and the answer
 //   says why.
 // Settings (external writes, invoice creation, flows) are never touched here; RotateCredentialAsync keeps them.
-public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnectionService connections, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor)
+// The check is recorded as a job of the connection, written outside this transaction (ARC-007 F3; ConnectionTestInlineRunner).
+public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnectionService connections, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor, IServiceScopeFactory scopes)
 {
     public const string CheckRefusedCode = "CREDENTIAL_CHECK_REFUSED";
     public const string CheckUnknownCode = "CREDENTIAL_CHECK_UNKNOWN";
@@ -46,9 +49,20 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
         JobExecutionResult check;
         try
         {
-            check = ActiveIntegrationScope.IsMarketplace(before.PlatformCode)
-                ? await marketplaceProcessor.ProcessAsync(tenantId, id, MarketplaceJobTypes.ForPlatform(before.PlatformCode, MarketplaceJobTypes.ConnectionTest), "{}", correlationId, cancellationToken)
-                : await invoicingProcessor.ProcessAsync(tenantId, id, InvoicingJobTypes.ConnectionTest, "{}", correlationId, cancellationToken);
+            // ARC-007 F3: the check is a job of the connection (İşlem Takibi shows it), like Bağlantıyı Test Et. Its row is written
+            // through a context and a connection of its own, outside this transaction, so that rolling the keys back does not take
+            // the record of the check away. The processor still runs on this context and reads the new keys inside the transaction.
+            // The job carries no key (its payload is "{}"); a server that dies mid-save loses the uncommitted keys with the
+            // transaction, and the worker then tests the keys that are saved, which is what a lost check should do.
+            var marketplace = ActiveIntegrationScope.IsMarketplace(before.PlatformCode);
+            await using var jobScope = scopes.CreateAsyncScope();
+            var runner = new ConnectionTestInlineRunner(jobScope.ServiceProvider.GetRequiredService<AppDbContext>(), jobScope.ServiceProvider.GetRequiredService<IJobLeaseService>(),
+                marketplaceProcessor, invoicingProcessor, jobScope.ServiceProvider.GetRequiredService<TimeProvider>(), jobScope.ServiceProvider.GetRequiredService<IDataProtectionProvider>(),
+                jobScope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConnectionTestInlineRunner>>());
+            // The keys just typed (not saved yet) and the saved ones are masked in the error text the job keeps: a marketplace's
+            // refusal can quote what it was sent. The answer to the caller below is the text as it came.
+            check = await runner.RunAsync(tenantId, id, marketplace ? MarketplaceJobTypes.ForPlatform(before.PlatformCode, MarketplaceJobTypes.ConnectionTest) : InvoicingJobTypes.ConnectionTest,
+                marketplace, correlationId, command, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

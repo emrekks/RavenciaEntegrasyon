@@ -16,7 +16,7 @@ public sealed class PttAvmAuthenticationHandler(
     IDataProtectionProvider dataProtection,
     ILogger<PttAvmAuthenticationHandler> logger)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
 
     public async Task<PttAvmCredentialLoad> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {

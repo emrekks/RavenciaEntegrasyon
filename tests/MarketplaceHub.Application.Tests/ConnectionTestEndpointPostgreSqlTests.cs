@@ -7,12 +7,14 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -24,7 +26,10 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    public enum Outcome { Pass, Refuse, Timeout, Remote5xx }
+    public enum Outcome { Pass, Refuse, Timeout, Remote5xx, RefuseQuoting, TimeoutQuoting }
+
+    private const string SavedKey = "kayitli-anahtar-77ZQ";
+    private const string SavedSecret = "kayitli-sifre-77ZQ-XY";
 
     private sealed class Calls
     {
@@ -367,7 +372,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
             {
                 await using var apiDb = NewContext();
-                var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), null!, TimeProvider.System);
+                var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), null!, TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<ConnectionTestInlineRunner>.Instance);
                 await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "cut-short-test", CancellationToken.None));
 
                 await using var db = NewContext();
@@ -495,7 +500,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             var hanging = new HangingProcessor();
             using var shutdown = new CancellationTokenSource();
             await using var apiDb = NewContext();
-            var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), hanging, null!, TimeProvider.System);
+            var runner = new ConnectionTestInlineRunner(apiDb, Leases(apiDb), hanging, null!, TimeProvider.System, new EphemeralDataProtectionProvider(), NullLogger<ConnectionTestInlineRunner>.Instance);
             var request = runner.RunAsync(fixture.TenantId, id, "TRENDYOL_CONNECTION_TEST", true, "crash-test", shutdown.Token);
             await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
@@ -539,6 +544,57 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
             Assert.Equal(JobStatus.Succeeded, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == job.Id)).Status);
         }
         finally { await DeleteConnectionAsync(id); }
+    }
+
+    // A marketplace's refusal can quote the keys it was sent: the answer keeps the text as it came, the job, its attempt and every
+    // event keep it with the connection's saved keys masked.
+    [PostgreSqlTheory]
+    [InlineData(Outcome.RefuseQuoting)]
+    [InlineData(Outcome.TimeoutQuoting)]
+    public async Task The_saved_keys_are_masked_in_the_queue_when_the_marketplace_quotes_them_and_not_in_the_answer(Outcome outcome)
+    {
+        var calls = new Calls();
+        var id = await SeedConnectionAsync("TRENDYOL", lastErrorCode: null);
+        try
+        {
+            using var host = Host(outcome, calls);
+            var protector = host.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("MarketplaceHub.PlatformCredential.v1");
+            await using (var seed = NewContext())
+            {
+                seed.PlatformCredentials.Add(new PlatformCredential
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = fixture.TenantId,
+                    ConnectionId = id,
+                    CredentialType = "BASIC",
+                    ProtectedPayload = BoundSecret.ProtectForConnection(protector, fixture.TenantId, id, JsonSerializer.Serialize(new { apiKey = SavedKey, apiSecret = SavedSecret, supplierId = "12" })),
+                    MaskedHint = "***"
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            var answer = await SendAsync(host, id);
+
+            Assert.Contains(SavedSecret, answer.Body.GetProperty("errorSummary").GetString(), StringComparison.Ordinal);
+            var job = Assert.Single(answer.Jobs);
+            Assert.Contains(InlineRunSecrets.Mask, job.LastErrorSummary, StringComparison.Ordinal);
+            await using var db = NewContext();
+            var texts = new List<string> { JsonSerializer.Serialize(job) };
+            texts.AddRange(answer.Attempts.Select(attempt => JsonSerializer.Serialize(attempt)));
+            texts.AddRange((await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            texts.AddRange((await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            Assert.All(texts, text =>
+            {
+                Assert.DoesNotContain(SavedKey, text, StringComparison.Ordinal);
+                Assert.DoesNotContain(SavedSecret, text, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            await using var db = NewContext();
+            await db.PlatformCredentials.Where(x => x.ConnectionId == id).ExecuteDeleteAsync();
+            await DeleteConnectionAsync(id);
+        }
     }
 
     [PostgreSqlFact]
@@ -594,6 +650,8 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
     private static AdapterError Error(Outcome outcome, string prefix) => outcome switch
     {
         Outcome.Refuse => new(AdapterErrorClass.Authentication, $"{prefix}_CREDENTIALS_REJECTED", "API anahtarı hatalı.", 401, null, null),
+        Outcome.RefuseQuoting => new(AdapterErrorClass.Authentication, $"{prefix}_CREDENTIALS_REJECTED", $"Anahtar {SavedKey} ve şifre {SavedSecret} kabul edilmedi.", 401, null, null),
+        Outcome.TimeoutQuoting => new(AdapterErrorClass.TransientNetwork, $"{prefix}_TIMEOUT", $"Zaman aşımı: {SavedKey} / {SavedSecret} isteği yanıtsız kaldı.", null, null, null),
         Outcome.Remote5xx => new(AdapterErrorClass.Remote5xx, $"{prefix}_REMOTE_ERROR", "Pazaryeri hata verdi.", 502, null, null),
         _ => new(AdapterErrorClass.TransientNetwork, $"{prefix}_TIMEOUT", "Pazaryeri zamanında yanıt vermedi.", null, null, null)
     };

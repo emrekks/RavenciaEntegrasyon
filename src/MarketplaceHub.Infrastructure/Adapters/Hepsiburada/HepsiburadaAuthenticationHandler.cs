@@ -17,7 +17,7 @@ public sealed class HepsiburadaAuthenticationHandler(
     IOptions<HepsiburadaOptions> options,
     ILogger<HepsiburadaAuthenticationHandler> logger)
 {
-    private readonly IDataProtector protector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector protector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
     private readonly HepsiburadaOptions settings = options.Value;
 
     public async Task<HepsiburadaRequestContext?> LoadAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)

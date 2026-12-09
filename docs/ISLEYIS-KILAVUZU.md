@@ -291,6 +291,24 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
 - **Sorun kaydı açmaz (sahip kararı, 9 Aralık):** elle başlatılan testin başarısızlığı yalnız ekranda (cevapta) ve bağlantının son test durumunda
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
+- **Kimlik bilgisi kaydı da aynı testi bir iş olarak çalıştırır** (`ConnectionCredentialSave.cs` › `SaveAsync`): yeni anahtarlar bir işlemde saklanıp aynı işlemde test edilir (eskisi gibi:
+  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
+  İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
+  gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
+  - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)
+    `***` ile değişir; kullanıcıya dönen cevap metni eskisi gibi pazaryerinin yazdığıdır (`InlineRunSecrets.cs`, `InlineJobRunner.cs` › `RunAsync`). Aynı maskeleme Bağlantıyı Test Et ve İşleme Al'ın işleri için de geçerlidir (kayıtlı anahtarlarla).
+    Worker'ın kendi koştuğu işler (zamanlanmış yeniden testler, okumalar) bu maskelemeden geçmez: onların hata metni de adaptörün güvenli mesajıdır ve bir pazaryeri anahtarı alıntılarsa aynı risk orada da vardır (kapsam dışı, ayrı iş).
+  - **Maskelenen biçimler:** her anahtar yazıldığı gibi, kayıt işleminin normalize ettiği haliyle (Rotate'in kendi işlevleri: `N11CredentialFormat.Normalize`, `PttAvmPasswordValue`, kırpma), `Uri.EscapeDataString`,
+    Base64, JSON-kaçışlı biçimde ve adaptörlerin Basic başlığını kurduğu çiftte (Base64 "ilk:ikinci"; Hepsiburada için mağaza kimliğiyle de) maskelenir; çözme ya da desen eşleştirme yoktur (`InlineRunSecrets.cs`).
+    Kayıtlı kimlik çözülemezse işlem sır yazmadan sürer, formdaki değerler maskelenir ve bağlantı kimliği ile istisna TÜRÜ içeren tek bir WARNING satırı yazılır (mesaj yazılmaz). Koruyucu amacı tek sabittir:
+    `BoundSecret.cs` › `CredentialPurpose`.
+  - **Bağlantı satırı kilidi:** işin satırı bağlantı satırına yabancı anahtarla bağlıdır; kimlik işlemi bağlantının *anahtar* sütunlarını (kimlik, kiracı) güncellerse iş ekleyen ikinci bağlantı o işlemin
+    bitmesini (komut zaman aşımı 120 sn'ye kadar) bekler. Kayıt ve test bugün yalnız sıradan sütunları (sürüm, durum, son test ve hata) günceller, bekleme olmaz (`ConnectionCredentialSavePostgreSqlTests` ›
+    `AJobRowIsAddedFromASecondConnectionWithoutWaiting_WhileTheCredentialTransactionUpdatesTheConnectionRow`); anahtar sütunu güncellemesi gerekirse iş önce eklenmelidir.
+  - **Nadir yarım kalan hal:** iş SUCCEEDED yazıldıktan sonra kimlik işleminin commit'i düşerse (bağlantı kopması) iş başarılı görünür ama yeni anahtar kayıtsız kalır; kullanıcı hata cevabı alır ve yeniden kaydeder.
+  - **Mimari kural (Infrastructure ve Worker dahil):** işlemci arayüzlerini yalnız sabit bir dosya listesi anabilir (sözleşmeler, işlemciler, kayıt, satır içi çalıştırıcılar, Worker; `ApiProcessorCallArchitectureTests.cs` › `Only_the_listed_files_name_a_job_processor_interface`); yeni bir doğrudan çağıran testi düşürür.
+  - **Mimari kural:** API projesi iş işlemcisini (`IMarketplaceJobProcessor`, `IInvoicingJobProcessor`) hiçbir yerde anmaz (taban 0, `ApiProcessorCallArchitectureTests`); işi istek içinde yapmanın tek yolu satır içi çalıştırıcılardır
+    (`ConnectionTestInlineRunner`, `InstantOrderReadRunner`; fatura adımları kendi kiralamasıyla `InvoiceInlineRunner`, o işlemciyi anmaz ve kuralın dışında değil içinde: API onu işlemci olarak çağırmaz).
 
 ### 2.2 Entegrasyonlar sayfası
 _Son doğrulama: 9 Aralık 2026._

@@ -12,6 +12,8 @@ namespace MarketplaceHub.Infrastructure.Security;
 public static class BoundSecret
 {
     public const string Prefix = "b1.";
+    // The one data-protection purpose of a connection's saved credential: every writer and reader of PlatformCredential.ProtectedPayload creates its protector with it.
+    public const string CredentialPurpose = "MarketplaceHub.PlatformCredential.v1";
 
     public static string ConnectionScope(Guid tenantId, Guid connectionId) => $"tenant:{tenantId:N}/connection:{connectionId:N}";
     public static string UserScope(Guid userId) => $"user:{userId:N}";

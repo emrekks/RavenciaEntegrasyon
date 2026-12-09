@@ -78,7 +78,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         "STOCK_RECONCILE_DAILY", "REFERENCE_DATA", "QUESTIONS", "FINANCE", MarketplaceExternalWritePolicies.Price,
         MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return,
         MarketplaceExternalWritePolicies.Manual, ListingVerificationPolicy.ResourceType };
-    private readonly IDataProtector _credentialProtector = dataProtection.CreateProtector("MarketplaceHub.PlatformCredential.v1");
+    private readonly IDataProtector _credentialProtector = dataProtection.CreateProtector(BoundSecret.CredentialPurpose);
     private readonly IDataProtector _webhookProtector = dataProtection.CreateProtector("MarketplaceHub.WebhookVerifier.v1");
 
     public async Task<PageResult<ConnectionView>> ListAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
