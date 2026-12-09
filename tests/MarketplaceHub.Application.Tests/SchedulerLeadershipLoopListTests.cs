@@ -59,7 +59,7 @@ public sealed class SchedulerLeadershipLoopListTests
         var period = TimeSpan.FromMinutes(30);
         // Never seen: what the loop asks for (its first-pass delay, or none for a loop whose first pass is one period away).
         Assert.Equal(TimeSpan.FromMinutes(10), memory.Remaining("scan", TimeSpan.FromMinutes(10), period, now));
-        Assert.Null(memory.Remaining("scan", null, period, now));
+        Assert.Null(memory.Remaining("periodFirst", null, period, now));
         // Ran ten seconds ago: twenty-nine minutes fifty seconds are left of the period, not the first-pass delay again.
         memory.Record("scan", now - TimeSpan.FromSeconds(10));
         Assert.Equal(TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(50), memory.Remaining("scan", TimeSpan.FromMinutes(10), period, now));
@@ -70,6 +70,40 @@ public sealed class SchedulerLeadershipLoopListTests
         // A loop that is not named is never remembered.
         memory.Record("unnamed", now);
         Assert.Null(memory.Remaining("unnamed", null, period, now));
+    }
+
+    [Fact]
+    public void ALoopThatNeverRan_GoesOnWithWhatIsLeftOfItsFirstWait()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        var memory = new MarketplaceHub.Worker.PeriodicMemory();
+        // First start: the loop's own wait. The leadership ends four minutes into a ten-minute wait; the next one waits the six that are left.
+        Assert.Equal(TimeSpan.FromMinutes(10), memory.Remaining("model-scan", TimeSpan.FromMinutes(10), TimeSpan.FromHours(24), now));
+        Assert.Equal(TimeSpan.FromMinutes(6), memory.Remaining("model-scan", TimeSpan.FromMinutes(10), TimeSpan.FromHours(24), now + TimeSpan.FromMinutes(4)));
+        // A loop whose first pass is a period away counts the period.
+        Assert.Null(memory.Remaining("reaper", null, TimeSpan.FromMinutes(5), now));
+        Assert.Equal(TimeSpan.FromMinutes(1), memory.Remaining("reaper", null, TimeSpan.FromMinutes(5), now + TimeSpan.FromMinutes(4)));
+        // Past its wait: due at once. Once a pass ran, the last pass counts, not the first start.
+        Assert.Equal(TimeSpan.Zero, memory.Remaining("model-scan", TimeSpan.FromMinutes(10), TimeSpan.FromHours(24), now + TimeSpan.FromMinutes(30)));
+        memory.Record("model-scan", now + TimeSpan.FromMinutes(31));
+        Assert.Equal(TimeSpan.FromHours(24) - TimeSpan.FromMinutes(1), memory.Remaining("model-scan", TimeSpan.FromMinutes(10), TimeSpan.FromHours(24), now + TimeSpan.FromMinutes(32)));
+    }
+
+    [Fact]
+    public void AWallClockThatJumps_NeverMakesALoopWaitLongerThanItsPeriodOrNegative()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        var period = TimeSpan.FromMinutes(30);
+        var memory = new MarketplaceHub.Worker.PeriodicMemory();
+        memory.Record("scan", now);
+        // The clock was set back an hour: the last pass lies in the future, the wait is capped at the period.
+        Assert.Equal(period, memory.Remaining("scan", null, period, now - TimeSpan.FromHours(1)));
+        // The clock jumped forward a day: due at once.
+        Assert.Equal(TimeSpan.Zero, memory.Remaining("scan", null, period, now + TimeSpan.FromDays(1)));
+        // The same for a loop that never ran: its first start lies in the future after a step back, the wait is capped.
+        memory.Remaining("fresh", TimeSpan.FromMinutes(10), period, now);
+        Assert.Equal(TimeSpan.FromMinutes(10), memory.Remaining("fresh", TimeSpan.FromMinutes(10), period, now - TimeSpan.FromHours(1)));
+        Assert.Equal(TimeSpan.Zero, memory.Remaining("fresh", TimeSpan.FromMinutes(10), period, now + TimeSpan.FromDays(1)));
     }
 
     [Fact]

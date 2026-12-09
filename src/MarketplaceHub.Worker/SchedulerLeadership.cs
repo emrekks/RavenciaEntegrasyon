@@ -71,6 +71,9 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
 
     public bool IsLeader => leader;
 
+    // How long this leadership has lasted (zero when not leader).
+    internal TimeSpan LeadershipAge => leader ? Stopwatch.GetElapsedTime(leaderSince) : TimeSpan.Zero;
+
     // Test seam: called at the start of every check of the lock (the connection and the number of failed checks in a row so far).
     internal Func<NpgsqlConnection, int, Task>? VerifyProbe { get; set; }
 

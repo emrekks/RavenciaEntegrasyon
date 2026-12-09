@@ -11,6 +11,9 @@ internal sealed class PeriodicMemory
 {
     private static readonly AsyncLocal<PeriodicMemory?> Scope = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> lastPass = new(StringComparer.Ordinal);
+    // When a loop first started waiting for its first pass; a loop that never got to run (the leadership ended in that wait) goes on
+    // with what is left of its wait instead of waiting all of it again.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> firstStart = new(StringComparer.Ordinal);
 
     // Makes this memory the one the loops started from the current execution context use.
     public void Use() => Scope.Value = this;
@@ -27,10 +30,17 @@ internal sealed class PeriodicMemory
         if (loop != "unnamed") lastPass[loop] = at;
     }
 
+    // The wait is never longer than what the loop asked for, whatever the wall clock did meanwhile (a clock set back would
+    // otherwise make a pass wait longer than its period), and never negative (a clock set forward: due at once).
     internal TimeSpan? Remaining(string loop, TimeSpan? firstPassAfter, TimeSpan period, DateTimeOffset now)
     {
-        if (!lastPass.TryGetValue(loop, out var last)) return firstPassAfter;
-        var left = last + period - now;
-        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        if (loop == "unnamed") return firstPassAfter;
+        if (lastPass.TryGetValue(loop, out var last)) return Clamp(last + period - now, period);
+        var wait = firstPassAfter ?? period;
+        if (firstStart.TryGetValue(loop, out var started)) return Clamp(started + wait - now, wait);
+        firstStart[loop] = now;
+        return firstPassAfter;
     }
+
+    private static TimeSpan Clamp(TimeSpan left, TimeSpan most) => left < TimeSpan.Zero ? TimeSpan.Zero : left > most ? most : left;
 }

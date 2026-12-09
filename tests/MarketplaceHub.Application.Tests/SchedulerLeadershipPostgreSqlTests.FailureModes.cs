@@ -113,11 +113,9 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
         using var stoppingSteady = new CancellationTokenSource();
         await using var stable = new SchedulerLeadership(scratch.ConnectionString, Settings(stableSeconds: 0.3), new ListLogger());
         var runSteady = stable.RunAsync(steady.Functions, _ => Task.CompletedTask, stoppingSteady.Token);
-        await Eventually(() => steady.Started[0] == 1, "the worker leads");
-        await Task.Delay(TimeSpan.FromSeconds(0.5));
+        await Eventually(() => steady.Started[0] == 1 && stable.LeadershipAge >= TimeSpan.FromSeconds(0.3), "the worker has led for longer than the stable time");
         Assert.Equal(1, await scratch.KillLockHolderAsync());
-        await Eventually(() => steady.Started[0] == 2 && stable.IsLeader, "the worker leads again");
-        await Task.Delay(TimeSpan.FromSeconds(0.5));
+        await Eventually(() => steady.Started[0] == 2 && stable.LeadershipAge >= TimeSpan.FromSeconds(0.3), "the worker leads again, for longer than the stable time");
         Assert.Equal(1, await scratch.KillLockHolderAsync());
         await Eventually(() => steady.Started[0] == 3 && stable.IsLeader, "the worker leads a third time");
         Assert.Equal(new[] { TimeSpan.FromSeconds(0.2), TimeSpan.FromSeconds(0.2) }, stable.LossDelays);
