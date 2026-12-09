@@ -21,7 +21,9 @@ public static class JobEndpoints
         // platform (or platforms, a comma list) keeps the jobs of those connection platforms; search keeps the jobs one
         // identifier names (job id, correlation id, marketplace id), so a job is found by its number at any age.
         // groupBy=model: a model's product jobs of one send come as one row (JobModelGroupPolicy); limit then counts rows.
-        api.MapGet("/page", async (HttpContext http, IJobOperationsService service, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom, string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy) =>
+        api.MapGet("/page",
+            async (HttpContext http, IJobOperationsService service, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom,
+                string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy) =>
             Tenant(http) is { } tenant
                 ? Result(http, await service.PageAsync(
                     tenant.TenantId,
@@ -121,7 +123,9 @@ public static class JobEndpoints
             if (tenant is null) return Unauthorized(http);
             if (RequireIdempotency(http) is { } idempotencyFailure) return idempotencyFailure;
             if (!command.Confirmed) return Problem(http, new("EXPLICIT_CONFIRMATION_REQUIRED", "Bu tek seferlik dış fatura iletimi için açık onay zorunludur.", 422));
-            if (!OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(command.OrderNumber)) return Problem(http, new("ONE_TIME_INVOICE_ORDER_NOT_AUTHORIZED", "Tek seferlik fatura iletimi yalnızca yetkilendirilmiş test siparişleri için yetkilendirildi.", 403));
+            if (!OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(command.OrderNumber)) return Problem(http,
+                new("ONE_TIME_INVOICE_ORDER_NOT_AUTHORIZED",
+                    "Tek seferlik fatura iletimi yalnızca yetkilendirilmiş test siparişleri için yetkilendirildi.", 403));
             var result = await service.EnqueueOneTimeInvoiceDeliveryAsync(
                 tenant.TenantId,
                 id,

@@ -60,7 +60,9 @@ public static class JobPriorityPolicy
         MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate
             or MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.ReturnStatusSync or MarketplaceJobTypes.ReturnAction => Interactive,
 
-        MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync => userInitiated ? Interactive : Default,
+        MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync or MarketplaceJobTypes.HepsiburadaReturnSync =>
+            userInitiated
+            ? Interactive : Default,
 
         MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation
             or MarketplaceJobTypes.ReturnReconciliation or MarketplaceJobTypes.StockReconciliation

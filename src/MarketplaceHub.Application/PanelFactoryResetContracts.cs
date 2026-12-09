@@ -17,7 +17,8 @@ public sealed record PanelFactoryResetCommand(string? Confirmation, IReadOnlyLis
 // owner may empty it (Loglar, SEC-002; a choice holding it, Paneli Tamamen Sıfırla included, is refused to others with 403).
 public sealed record PanelFactoryResetGroupView(string Key, string Label, string Description, string Section, IReadOnlyList<string> Requires, long Count, bool OwnerOnly = false);
 
-public sealed record PanelFactoryResetJobView(Guid JobId, string Status, bool Full, IReadOnlyList<string> Categories, IReadOnlyList<string> Steps, int Step, string? ProgressLabel, int? ProgressPercent, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
+public sealed record PanelFactoryResetJobView(Guid JobId, string Status, bool Full, IReadOnlyList<string> Categories, IReadOnlyList<string> Steps,
+    int Step, string? ProgressLabel, int? ProgressPercent, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
 
 // Steps: a full reset's steps; Kept: what stays.
 public sealed record PanelFactoryResetView(IReadOnlyList<PanelFactoryResetGroupView> Groups, long Total, IReadOnlyList<string> Steps, IReadOnlyList<string> Kept, string ConfirmationWord, string PartialConfirmationWord, PanelFactoryResetJobView? Job);
