@@ -89,7 +89,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderInge
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.RefusedOrders.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.PazaramaOpenOrders.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.PttAvmPartialVariants.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|30
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|9
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.BrandDiff.cs|3
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReferenceSyncService.BrandReferences.cs|2
@@ -124,4 +124,3 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipmen
 long-lines|src/MarketplaceHub.Infrastructure/SizeCharts/SizeChartService.cs|1
 long-lines|src/MarketplaceHub.Worker/Worker.cs|10
 method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
-method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|SyncPriceInventoryOnce|440
