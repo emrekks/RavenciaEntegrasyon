@@ -236,11 +236,12 @@ public static class DashboardIntegrationMatrix
     internal sealed record PolicyRow(Guid ConnectionId, string ResourceType, int IntervalSeconds, bool Enabled, bool IdleBackoffEnabled, int? IdleIntervalSeconds);
 
     // A scheduled read folded into the same read already running (MarketplaceSyncExecutionLock.CoalescedCode) did
-    // nothing itself: it is no sign that the flow works.
+    // nothing itself: it is no sign that the flow works. Nor is the owner's own click (InlineJobKeys): a one-order read says nothing
+    // about the scheduled flow.
     internal static IQueryable<SuccessRow> SuccessQuery(AppDbContext db, Guid tenantId, Guid?[] connectionIds, DateTimeOffset since)
     {
         var jobTypes = Kinds.SelectMany(x => x.JobTypes).Distinct().ToArray();
-        return db.IntegrationJobs.AsNoTracking()
+        return db.IntegrationJobs.AsNoTracking().ExcludingInlineRuns()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CreatedAt >= since && jobTypes.Contains(x.JobType) && x.Status == JobStatus.Succeeded
                 && (x.LastErrorCode == null || x.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode))
             .GroupBy(x => new { x.ConnectionId, x.JobType })
@@ -260,7 +261,7 @@ public static class DashboardIntegrationMatrix
         // or last retried by hand (since is now less ProblemWindow).
         var normalCodes = NormalWaitCodes;
         var waitingSince = since + ProblemWindow - NormalWaitBound;
-        var query = db.IntegrationJobs.AsNoTracking()
+        var query = db.IntegrationJobs.AsNoTracking().ExcludingInlineRuns()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CreatedAt >= since && jobTypes.Contains(x.JobType)
                 && (Failed.Contains(x.Status) || Retrying.Contains(x.Status) && (x.LastErrorCode == null || !waitingCodes.Contains(x.LastErrorCode)
                     && !((normalCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_BUSY") || x.LastErrorCode.EndsWith("_RATE_LIMITED") || x.LastErrorCode.EndsWith("_LOCAL_QUOTA_WAIT")

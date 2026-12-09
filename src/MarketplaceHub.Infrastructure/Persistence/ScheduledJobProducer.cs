@@ -272,9 +272,10 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                 // the execution group keeps the queue coalesced before it reaches
                 // the worker's advisory lock. The queued job types are read once per connection: jobs this pass
                 // adds are not saved yet, the reservations in step 3 cover them.
+                // The owner's own click (InlineJobKeys) is no queued run of the flow: it neither holds the scheduler back nor stands for it.
                 if (!activeJobTypesByConnection.TryGetValue(row.Connection.Id, out var activeJobTypes))
                 {
-                    activeJobTypes = (await db.IntegrationJobs.AsNoTracking()
+                    activeJobTypes = (await db.IntegrationJobs.AsNoTracking().ExcludingInlineRuns()
                         .Where(x => x.TenantId == row.Policy.TenantId && x.ConnectionId == row.Connection.Id
                             && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
                         .Select(x => new { x.JobType, x.Status })

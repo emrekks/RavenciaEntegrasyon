@@ -46,7 +46,8 @@ public static partial class MarketplaceEndpoints
             ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await save.SaveAsync(tenant.TenantId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
             .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
-        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor) =>
+        // The test is a job of the connection (queued, leased for this request, closed with its outcome): ConnectionTestInlineRunner.
+        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IConnectionTestInlineRunner runner) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             var platform = await db.PlatformConnections.AsNoTracking()
@@ -56,10 +57,7 @@ public static partial class MarketplaceEndpoints
             if (platform is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404));
 
             var (marketplace, jobType) = MarketplaceConnectionTestDispatchPolicy.Resolve(platform);
-            var result = marketplace
-                ? await marketplaceProcessor.ProcessAsync(tenant.TenantId, id, jobType, "{}", http.TraceIdentifier, http.RequestAborted)
-                : await invoicingProcessor.ProcessAsync(tenant.TenantId, id, jobType, "{}", http.TraceIdentifier, http.RequestAborted);
-            return Results.Ok(result);
+            return Results.Ok(await runner.RunAsync(tenant.TenantId, id, jobType, marketplace, http.TraceIdentifier, http.RequestAborted));
         }).WithServerBudget().RequireIdempotencyKey().Produces<JobExecutionResult>();
         // n11 cargo template names from the seller panel, offered as choices for the product create setting.
         api.MapGet("/connections/{id:guid}/n11-shipment-templates", async (Guid id, HttpContext http, AppDbContext db, MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient n11) =>
@@ -307,11 +305,11 @@ public static partial class MarketplaceEndpoints
                 : Problem(http, MarketplaceErrorStatus.ToServiceError(result.Error));
         }).LiveMarketplaceRead().Produces<OrderFinanceView>();
         api.MapPut("/orders/{id:guid}/shopify-status", UpdateShopifyOrderStatusAsync).RequireIdempotencyKey().Produces<ShopifyOrderStatusResult>().IfMatch();
-        api.MapPost("/orders/{id:guid}/instant-process", async (Guid id, HttpContext http, AppDbContext db, IMarketplaceSalesService service, IMarketplaceJobProcessor marketplaceProcessor) =>
+        api.MapPost("/orders/{id:guid}/instant-process", async (Guid id, HttpContext http, AppDbContext db, IMarketplaceSalesService service, IInstantOrderReadRunner orderReads) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             if (RequireIdempotency(http) is { } missingContext) return missingContext;
-            return await InstantProcessOrderAsync(id, tenant, http, db, service, marketplaceProcessor, http.RequestAborted);
+            return await InstantProcessOrderAsync(id, tenant, http, db, service, orderReads, http.RequestAborted);
         }).WithServerBudget().RequireIdempotencyKey().Produces<ShipmentView>();
         api.MapPost("/connections/{connectionId:guid}/order-sync-jobs", async (Guid connectionId, OrderSyncCommand command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueOrderSyncAsync(tenant.TenantId, connectionId, command.ExternalOrderId, command.Full, http.TraceIdentifier, http.RequestAborted, command.PackageNumber)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/connections/{connectionId:guid}/product-sync-jobs", async (Guid connectionId, bool? full, bool? newOnly, bool? existingOnly, bool? mappingOnly, bool? optionsOnly, bool? includeArchived, bool? includeDrafts, bool? includePendingApproval, bool? updateExistingProducts, bool? updatePrices, bool? updateStock, bool? updateExistingPricesAndStock, string? lookup, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueProductSyncAsync(tenant.TenantId, connectionId, full == true, newOnly == true, existingOnly == true, mappingOnly == true, optionsOnly == true, includeArchived == true, includeDrafts == true, includePendingApproval == true, updateExistingProducts != false, (updatePrices ?? updateExistingPricesAndStock) == true, (updateStock ?? updateExistingPricesAndStock) == true, lookup, http.TraceIdentifier, http.RequestAborted)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
