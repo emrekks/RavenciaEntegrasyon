@@ -57,7 +57,7 @@
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-r > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-none { width: 16px; height: 11px; border: 1px dashed var(--rr-line-strong); border-radius: 0; }
 @media (max-width: 760px) {
-  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open strong { font-size: 20px; }
+  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open strong { font-size: 19px; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-pk .rr-metric-sub { font-size: 12px; }
   /* On a phone the İptal card stacks its chip under the count, so "N Paket | M Adet Ürün" keeps its line. */
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-metric-chipped { grid-template-columns: minmax(0, 1fr); }
