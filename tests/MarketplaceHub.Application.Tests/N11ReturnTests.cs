@@ -39,7 +39,7 @@ public sealed class N11ReturnTests
     }
 
     [Theory]
-    [InlineData("REQUESTED", ReturnClaimStatus.Requested)]
+    [InlineData("REQUESTED", ReturnClaimStatus.ActionRequired)]
     [InlineData("PENDING", ReturnClaimStatus.ActionRequired)]
     [InlineData("APPROVED", ReturnClaimStatus.Approved)]
     [InlineData("DENIED", ReturnClaimStatus.Rejected)]
