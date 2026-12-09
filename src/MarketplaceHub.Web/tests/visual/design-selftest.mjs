@@ -3,7 +3,10 @@
 //   10  D3   a visible 20 px text is off the scale (bad); a label hidden with font-size: 0 is not a size (good)
 //   11  D12  "Beden tablosu" on a plain button breaks Title Case (bad); the same text as the name of a reply template,
 //            which the owner typed himself, is not judged (good)
-//   12  D9   a framed card stretched below its content beside a card at content height is a dead gap (bad); a side column
+//   13  D4   a card with other padding than the cards beside it (bad); a tab row and a heading divided by one border line
+//            keep their own padding (good)
+//   14  D6   a block pulled over its sibling by a negative margin overlaps (bad); a sticky bar rests over content (good)
+//   12  D9  a framed card stretched below its content beside a card at content height is a dead gap (bad); a side column
 //            of a workbench (one divider border, no radius) takes the workbench's height by design (good)
 
 const frame = 'border:1px solid #666;border-radius:12px;padding:8px;box-sizing:border-box'
@@ -23,13 +26,25 @@ const d9 = state => state === 'bad'
   ? `<div data-case="12-bad" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch">${card(['Kısa'])}${card(tall)}</div>`
   : `<div data-case="12-good" style="display:grid;grid-template-columns:200px 1fr;gap:0;align-items:stretch"><aside style="display:flex;flex-direction:column;background:#222;border-right:1px solid #666;font-size:13px"><div>Kütüphane</div></aside>${card(tall)}</div>`
 
-export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}</div>`
+const padded = (pad, text) => `<div style="border:1px solid #666;border-radius:12px;padding:${pad}px;box-sizing:border-box;font-size:13px;min-height:56px"><div>${text}</div></div>`
+const d4 = state => state === 'bad'
+  ? `<div data-case="13-bad" style="display:grid;gap:8px">${padded(8, 'Bir')}${padded(8, 'İki')}${padded(8, 'Üç')}${padded(20, 'Dört')}</div>`
+  : `<div data-case="13-good" style="display:grid;gap:8px">${padded(8, 'Bir')}${padded(8, 'İki')}${padded(8, 'Üç')}<div class="rv-tabs" style="border:1px solid #666;padding:0 4px;min-height:56px;font-size:13px"><a>Sekme</a><a>Sekme 2</a></div><header style="border-bottom:1px solid #666;padding:0 0 20px;min-height:56px;font-size:13px"><span>Başlık</span><span>Eylem</span></header><div style="display:grid;gap:8px">${padded(0, 'Liste')}${padded(0, 'Liste 2')}${padded(12, 'Filtre')}</div></div>`
+
+const overlapBox = (extra, text) => `<div style="border:1px solid #666;border-radius:12px;padding:8px;box-sizing:border-box;font-size:13px;min-height:56px;${extra}">${text}</div>`
+const d6 = state => state === 'bad'
+  ? `<div data-case="14-bad" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px', 'Üste binen blok')}</div>`
+  : `<div data-case="14-good" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px;position:sticky;bottom:0', 'Yapışkan çubuk')}</div>`
+
+export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}</div>`
 
 /** What each case must (bad) and must not (good) produce. */
 export const designSelfTestExpectations = [
   { case: '10', rule: 'D3', what: 'görünür 20 px yazı ölçek dışı; font-size: 0 ile gizlenen etiket boy sayılmaz' },
   { case: '11', rule: 'D12', what: 'düz düğmede "Beden tablosu" Title Case dışı; yanıt şablonunun (sahibin yazdığı) adı yargılanmaz' },
   { case: '12', rule: 'D9', what: 'çerçeveli kart yanındaki kartın yüksekliğine gerilirse ölü boşluk; tek çizgili yan sütun çalışma alanının yüksekliğini alır' },
+  { case: '13', rule: 'D4', what: 'yanındakilerden başka iç boşluklu kart; sekme satırı (.rv-tabs) ve tek çizgiyle ayrılan başlık kendi boşluğunu korur' },
+  { case: '14', rule: 'D6', what: 'negatif kenar boşluğuyla üst bloğa binen blok; yapışkan çubuk içeriğin üstünde durur' },
 ]
 
 /** Compares the findings ({ rule, case, msg }) with the expectations; returns the failures. */

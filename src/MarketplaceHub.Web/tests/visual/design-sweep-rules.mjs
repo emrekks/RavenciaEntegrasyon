@@ -164,6 +164,12 @@ export function auditDesign(cfg) {
     }
   })
 
+  const isDivider = el => {
+    const s = css(el)
+    const lines = ['Top', 'Right', 'Bottom', 'Left'].filter(side => px(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none' && alpha(s[`border${side}Color`]) > 0)
+    return lines.length === 1 && alpha(s.backgroundColor) === 0 && (s.backgroundImage === 'none' || s.backgroundImage.startsWith('url(')) && px(s.borderTopLeftRadius) === 0
+  }
+
   // Cards: a box of some size with a background or a border holding other elements.
   const isCard = el => { const r = el.getBoundingClientRect(); return r.width >= 120 && r.height >= 48 && el.children.length > 0 && hasBox(el) && !el.matches('main, .app-shell, section.content, button, a, input, select, textarea, table, thead, tbody, tr, td, th, img, svg, ul, ol, li, label') }
   const cards = all.filter(isCard)
@@ -181,12 +187,14 @@ export function auditDesign(cfg) {
       const parent = card.parentElement
       if (!parent || seen.has(parent) || !/(flex|grid)/.test(css(parent).display)) continue
       seen.add(parent)
-      const siblings = [...parent.children].filter(kid => cards.includes(kid) && inFlow(kid))
+      // A tab row keeps its padding for its tabs and a heading divided by one border line is no card: neither is judged against the cards beside it.
+      const siblings = [...parent.children].filter(kid => cards.includes(kid) && inFlow(kid) && !kid.matches('.rv-tabs') && !isDivider(kid))
       if (siblings.length < 2) continue
       const keys = siblings.map(kid => pads(kid).join(' '))
       const counts = keys.reduce((map, key) => map.set(key, (map.get(key) ?? 0) + 1), new Map())
       if (counts.size < 2) continue
       const common = [...counts].sort((a, b) => b[1] - a[1])[0][0]
+      if (common === '0 0 0 0') continue // frames whose rows carry the padding (lists, tables) set no norm for a card beside them
       siblings.forEach((kid, index) => { if (keys[index] !== common && counts.get(keys[index]) < counts.get(common)) add('D4', kid, `kart iç boşluğu ${keys[index]} px, yanındaki kartlar ${common} px`, { prop: 'padding', value: keys[index], expected: common }) })
     }
   })
@@ -206,7 +214,8 @@ export function auditDesign(cfg) {
   run('D6', () => {
     const content = el => ownText(el).length || hasBox(el) || el.matches('img, svg, button, input, select')
     for (const parent of all) {
-      const kids = [...parent.children].filter(kid => kid instanceof HTMLElement && !kid.closest(cfg.skip) && shown(kid) && inFlow(kid) && !/^(inline|contents)$/.test(css(kid).display) && content(kid))
+      // A sticky bar rests over the content only until the pane scrolls: it is not an overlap.
+      const kids = [...parent.children].filter(kid => kid instanceof HTMLElement && !kid.closest(cfg.skip) && shown(kid) && inFlow(kid) && css(kid).position !== 'sticky' && !/^(inline|contents)$/.test(css(kid).display) && content(kid))
       if (kids.length < 2 || kids.length > 60) continue
       const rects = kids.map(kid => kid.getBoundingClientRect())
       for (let i = 0; i < kids.length; i += 1) for (let j = i + 1; j < kids.length; j += 1) {
