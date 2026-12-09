@@ -38,7 +38,8 @@ public static class SecurityPolicyEndpoints
         return View(http, requireMfa, TenantSecurityPolicy.ServerRequiresMfa(configuration), version);
     }
 
-    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, TenantSecurityPolicy policy, IConfiguration configuration, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, TenantSecurityPolicy policy, IConfiguration configuration,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         var setting = await policy.LoadForChangeAsync(tenant.TenantId, http.RequestAborted);

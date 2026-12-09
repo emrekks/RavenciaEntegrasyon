@@ -206,7 +206,9 @@ public static class UserManagementEndpoints
 
     internal sealed record AddedBody(bool Added, string? TemporaryPassword);
 
-    private static async Task<IResult> ChangeRoleAsync(Guid id, RoleRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
+    private static async Task<IResult> ChangeRoleAsync(Guid id, RoleRequest request, HttpContext http, AppDbContext db,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (ParseRole(request.Role) is not { } role) return Invalid("Geçerli bir rol seçin.");
@@ -234,7 +236,9 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ChangeStatusAsync(Guid id, StatusRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
+    private static async Task<IResult> ChangeStatusAsync(Guid id, StatusRequest request, HttpContext http, AppDbContext db,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
@@ -258,7 +262,9 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ResetPasswordAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
+    private static async Task<IResult> ResetPasswordAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
@@ -283,7 +289,9 @@ public static class UserManagementEndpoints
         return Results.Ok(new { temporaryPassword = temporary });
     }
 
-    private static async Task<IResult> ResetMfaAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
+    private static async Task<IResult> ResetMfaAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
@@ -309,7 +317,9 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RevokeSessionsAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
+    private static async Task<IResult> RevokeSessionsAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time,
+        UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");

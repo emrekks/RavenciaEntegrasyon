@@ -12,7 +12,9 @@ public static class ReportsEndpoints
         // The sales report: calendar days in the tenant's time zone (yyyy-MM-dd), optional platform codes and store ids
         // (comma separated), day / week / month buckets (chosen by the period length when left out), and whether test
         // stores count.
-        api.MapGet("/reports/sales", async (HttpContext http, IReportsService service, string? from, string? to, string? platformCodes, string? dateFrom, string? dateTo, string? platforms, string? connectionIds, string? granularity, bool? includeTest) =>
+        api.MapGet("/reports/sales",
+            async (HttpContext http, IReportsService service, string? from, string? to, string? platformCodes, string? dateFrom, string? dateTo,
+                string? platforms, string? connectionIds, string? granularity, bool? includeTest) =>
         {
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
@@ -27,12 +29,16 @@ public static class ReportsEndpoints
             return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportSalesView>();
         // Sipariş Kârlılık Analizi: the period's orders with each one's profit, a page at a time.
-        api.MapGet("/reports/order-profitability", async (HttpContext http, IReportsService service, string? from, string? to, string? platformCodes, string? dateFrom, string? dateTo, string? platforms, string? search, string? sort, string? dir, int? page, int? limit, int? pageSize, string? after) =>
+        api.MapGet("/reports/order-profitability",
+            async (HttpContext http, IReportsService service, string? from, string? to, string? platformCodes, string? dateFrom, string? dateTo,
+                string? platforms, string? search, string? sort, string? dir, int? page, int? limit, int? pageSize, string? after) =>
         {
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_RANGE_INVALID", "Tarihler yyyy-AA-gg biçiminde olmalıdır.", 400);
-            if (page is < 0 or > 100_000 || limit is not null and (< 1 or > 200) || pageSize is not null and (< 1 or > 200) || sort is not (null or "" or "date" or "amount" or "profit" or "profitOnCost" or "margin") || dir is not (null or "" or "asc" or "desc"))
+            if (page is < 0 or > 100_000 || limit is not null and (< 1 or > 200) || pageSize is not null and (< 1 or > 200)
+                || sort is not (null or "" or "date" or "amount" or "profit" or "profitOnCost" or "margin")
+                || dir is not (null or "" or "asc" or "desc"))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_QUERY_INVALID", "Sayfa, sıralama ya da yön geçersiz.", 400);
             // Unified paging (PagingContract): the order is total (ReportsService breaks ties by the order id), so the list
             // also takes the cursor; after, the nextCursor of the previous page, wins over page.
@@ -60,7 +66,10 @@ public static class ReportsEndpoints
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_RANGE_INVALID", "Tarihler yyyy-AA-gg biçiminde olmalıdır.", 400);
-            var result = await service.StockAsync(tenant.TenantId, new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false, DeadByUnits: !MarketplaceHub.Api.Security.CostProfitVisibility.CanSee(tenant.Role)), http.RequestAborted);
+            var result = await service.StockAsync(tenant.TenantId,
+                new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false,
+                    DeadByUnits: !MarketplaceHub.Api.Security.CostProfitVisibility.CanSee(tenant.Role)),
+                http.RequestAborted);
             return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportInventoryView>();
         // Stok's Tahmini Kâr: the real profit on cost of each of the last whole months (the platforms as the tab's filter).
@@ -79,7 +88,9 @@ public static class ReportsEndpoints
             return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<PayoutView>();
         // The records of one payout, of a store's due day in a region, or of a search by order, invoice or record number.
-        api.MapGet("/reports/payouts/lines", async (HttpContext http, IPayoutsService service, string? platformCodes, string? platforms, Guid? connectionId, string? payoutId, string? day, string? region, string? kind, string? q, int? page, int? limit, string? after) =>
+        api.MapGet("/reports/payouts/lines",
+            async (HttpContext http, IPayoutsService service, string? platformCodes, string? platforms, Guid? connectionId, string? payoutId,
+                string? day, string? region, string? kind, string? q, int? page, int? limit, string? after) =>
         {
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             DateOnly? due = null;

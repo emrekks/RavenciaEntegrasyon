@@ -137,7 +137,9 @@ public static class FullStockReconcilePolicy
     public static int? CursorOfBatchKey(string? key)
     {
         var parts = key?.Split(':');
-        return parts is { Length: >= 4 } && key!.StartsWith(DedupPrefix, StringComparison.Ordinal) && parts[^2] == "batch" && int.TryParse(parts[^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : null;
+        return parts is { Length: >= 4 } && key!.StartsWith(DedupPrefix, StringComparison.Ordinal) && parts[^2] == "batch"
+            && int.TryParse(parts[^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor)
+            ? cursor : null;
     }
     // Every round has a key of its own; the run holds at most one waiting round (FullStockReconcileRuns.QueueRoundAsync).
     public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
@@ -516,7 +518,9 @@ public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, 
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
 // Mode: the nightly run's way (FullStockReconcileModes).
-public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full, string? CycleMode = null);
+public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version,
+    int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full,
+    string? CycleMode = null);
 
 public sealed record FullStockReconcileConnectionView(
     Guid ConnectionId,
@@ -539,7 +543,8 @@ public sealed record FullStockReconcileStarted(IReadOnlyList<FullStockReconcileR
 // The morning summary of one connection (phase A4): its nightly way, whether DIFF may be chosen there (PTT AVM: FULL or
 // SHADOW only), its last nightly run that reached its end with the summary line, and A3's gate (computed in one place).
 // OpenDiffProblem: the open problem record's count (the one Sorunlar shows; 0: none open).
-public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string PlatformCode, string DisplayName, string Mode, bool DiffAllowed, string? DiffRefusedReason, FullStockReconcileRunView? LastRun, string? Line, FullStockReconcileShadowGate Gate, int OpenDiffProblem = 0);
+public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string PlatformCode, string DisplayName, string Mode, bool DiffAllowed,
+    string? DiffRefusedReason, FullStockReconcileRunView? LastRun, string? Line, FullStockReconcileShadowGate Gate, int OpenDiffProblem = 0);
 
 // One line of a nightly run (full_stock_reconcile_lines) as the window lists it: the variant, what the read saw, what was sent
 // and what the proof read found, with the outcome in words.

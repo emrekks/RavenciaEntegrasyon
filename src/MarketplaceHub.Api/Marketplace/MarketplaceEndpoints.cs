@@ -21,7 +21,9 @@ public static partial class MarketplaceEndpoints
     public static IEndpointRouteBuilder MapMarketplaceEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
-        api.MapGet("/connections", async (HttpContext http, IMarketplaceConnectionService service, int? limit, string? after) => Tenant(http) is { } tenant ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<ConnectionView>>();
+        api.MapGet("/connections", async (HttpContext http, IMarketplaceConnectionService service, int? limit, string? after) => Tenant(http) is { } tenant
+            ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http))
+            .Produces<PageResult<ConnectionView>>();
         api.MapPost("/connections", async (CreateConnectionCommand command, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
@@ -29,7 +31,9 @@ public static partial class MarketplaceEndpoints
             if (result is { Succeeded: true, Value: { } created }) await AuditAsync(http, tenant, "CONNECTION_CREATED", created.Id, $"{created.PlatformCode}:{created.Environment}");
             return Created(result, "/api/v1/connections");
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>(StatusCodes.Status201Created);
-        api.MapGet("/connections/{id:guid}", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<ConnectionView>();
+        api.MapGet("/connections/{id:guid}", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version)
+            : Unauthorized(http))
+            .Produces<ConnectionView>();
         api.MapPatch("/connections/{id:guid}", async (Guid id, UpdateConnectionCommand command, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -38,7 +42,9 @@ public static partial class MarketplaceEndpoints
             // The role refusal is the panel's own 403, not a marketplace's (which WithEtag reports as 502).
             return result.Error is { Code: "PERMISSION_DENIED" } denied ? Problem(http, denied) : WithEtag(http, result, x => x.Version);
         }).Produces<ConnectionView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        api.MapPut("/connections/{id:guid}/credential", async (Guid id, CredentialCommand command, HttpContext http, ConnectionCredentialSave save) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await save.SaveAsync(tenant.TenantId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure! : MissingContext(http)).WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
+        api.MapPut("/connections/{id:guid}/credential", async (Guid id, CredentialCommand command, HttpContext http, ConnectionCredentialSave save) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
+            ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await save.SaveAsync(tenant.TenantId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
+            .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
         api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor) =>
         {
@@ -77,7 +83,9 @@ public static partial class MarketplaceEndpoints
             await AuditAsync(http, tenant, "PTTAVM_REST_PROBE", id, result.AuditReason());
             return Results.Ok(result);
         }).WithServerBudget().RequireGate(ApiGate.Elevated).NotIdempotent("each call makes up to three live PttAVM REST reads and records one audit line").Produces<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestProbeResult>();
-        api.MapPut("/connections/{id:guid}/active", async (Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted), x => x.Version) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
+        api.MapPut("/connections/{id:guid}/active", async (Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
+            ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
+            .WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
@@ -85,20 +93,27 @@ public static partial class MarketplaceEndpoints
             return Accepted(await service.EnqueueInitialDataSyncAsync(tenant.TenantId, id, http.Request.Headers["Idempotency-Key"].ToString(), version, http.TraceIdentifier, http.RequestAborted));
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
         api.MapPost("/connections/{id:guid}/deep-delete", DeepDeleteConnectionAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<OperationalDataResetView>().IfMatch();
-        api.MapGet("/connections/{id:guid}/full-reset", async (Guid id, HttpContext http, IOperationalDataMaintenanceService service) => Tenant(http) is { } tenant ? Result(await service.FullResetAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).RequireGate(ApiGate.Elevated).Produces<ConnectionFullResetView>();
+        api.MapGet("/connections/{id:guid}/full-reset", async (Guid id, HttpContext http, IOperationalDataMaintenanceService service) => Tenant(http) is { } tenant
+            ? Result(await service.FullResetAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<ConnectionFullResetView>();
         api.MapPost("/connections/{id:guid}/full-reset", FullResetConnectionAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionFullResetView>().IfMatch();
         // Paneli Tamamen Sıfırla (owner and administrators only, RoleAuthorizationMiddleware): the session that asks stays signed in.
-        api.MapGet("/settings/factory-reset", async (HttpContext http, IPanelFactoryResetService service) => Tenant(http) is { } tenant ? Result(await service.GetAsync(tenant.TenantId, http.RequestAborted), Results.Ok) : Unauthorized(http)).RequireGate(ApiGate.Elevated).Produces<PanelFactoryResetView>();
+        api.MapGet("/settings/factory-reset", async (HttpContext http, IPanelFactoryResetService service) => Tenant(http) is { } tenant ? Result(await service.GetAsync(tenant.TenantId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<PanelFactoryResetView>();
         api.MapPost("/settings/factory-reset", FactoryResetAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PanelFactoryResetView>();
-        api.MapGet("/connections/{id:guid}/capabilities", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? Result(await service.CapabilitiesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<IReadOnlyList<CapabilityView>>();
+        api.MapGet("/connections/{id:guid}/capabilities", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant
+            ? Result(await service.CapabilitiesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Produces<IReadOnlyList<CapabilityView>>();
         api.MapPost("/connections/{id:guid}/sync-policies/{resourceType}/runs", async (Guid id, string resourceType, HttpContext http, IScheduledJobProducer producer) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null
                 ? Accepted(await producer.RunNowAsync(tenant.TenantId, id, resourceType, OperationCorrelation(http), http.RequestAborted))
                 : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // G: the automatic price/stock pipeline of every connection, and the kill switch that turns it off everywhere.
-        api.MapGet("/price-stock-monitor", async (HttpContext http, IPriceStockMonitorService service) => Tenant(http) is { } tenant ? Results.Ok(await service.MonitorAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<PriceStockMonitorView>();
+        api.MapGet("/price-stock-monitor", async (HttpContext http, IPriceStockMonitorService service) => Tenant(http) is { } tenant ? Results.Ok(await service.MonitorAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<PriceStockMonitorView>();
         // API Sağlığı: per connection, the key / schedule lag / error rate / quota / queue age / webhook signals from stored data.
-        api.MapGet("/api-health-signals", async (HttpContext http, IApiHealthSignalsService service) => Tenant(http) is { } tenant ? Results.Ok(await service.SignalsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<ApiHealthSignalsView>();
+        api.MapGet("/api-health-signals", async (HttpContext http, IApiHealthSignalsService service) => Tenant(http) is { } tenant ? Results.Ok(await service.SignalsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<ApiHealthSignalsView>();
         // The lists behind the monitor's and the health cells' numbers for one connection (İşlem Takibi detail windows), read-only.
         api.MapGet("/price-stock-monitor/{connectionId:guid}/invalid-offers", async (Guid connectionId, HttpContext http, IPriceStockMonitorService service, string? search, string? reason, int? page, int? pageSize) =>
         {
@@ -177,7 +192,8 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.ResolveAsync(tenant.TenantId, issueId, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<OperationalIssueView>().Idempotent("closes the issue; a repeat finds it closed");
-        api.MapGet("/api-health-signals/{connectionId:guid}/attempts", async (Guid connectionId, HttpContext http, IApiHealthSignalsService service, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "class")] string? attemptClass, int? page, int? pageSize) =>
+        api.MapGet("/api-health-signals/{connectionId:guid}/attempts",
+            async (Guid connectionId, HttpContext http, IApiHealthSignalsService service, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "class")] string? attemptClass, int? page, int? pageSize) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var request = NumberedPageRequest.From(page, pageSize);
@@ -188,9 +204,13 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             return Results.Ok(await service.StopAllAutomaticWritesAsync(tenant.TenantId, tenant.UserId, OperationCorrelation(http), http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PriceStockEmergencyStopView>();
-        api.MapGet("/connections/{id:guid}/sync-policies", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? Result(await service.SyncPoliciesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<IReadOnlyList<SyncPolicyView>>();
+        api.MapGet("/connections/{id:guid}/sync-policies", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant
+            ? Result(await service.SyncPoliciesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Produces<IReadOnlyList<SyncPolicyView>>();
         // Yazma Durumu (ARC-012): whether each external write of the connection would go now, and every gate that holds it. Reads only.
-        api.MapGet("/connections/{id:guid}/write-permission", async (Guid id, HttpContext http, IWritePermissionService service) => Tenant(http) is { } tenant ? Result(await service.DiagnoseAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<WritePermissionView>();
+        api.MapGet("/connections/{id:guid}/write-permission", async (Guid id, HttpContext http, IWritePermissionService service) => Tenant(http) is { } tenant
+            ? Result(await service.DiagnoseAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Produces<WritePermissionView>();
         api.MapPut("/connections/{id:guid}/sync-policies/{resourceType}", async (Guid id, string resourceType, UpdateSyncPolicyCommand command, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http); var expected = OptionalIfMatch(http, out var malformed); if (malformed is not null) return malformed;
@@ -216,9 +236,15 @@ public static partial class MarketplaceEndpoints
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.OpenPanelPriceOffersAsync(tenant.TenantId, tenant.UserId, id, http.RequestAborted), Results.Ok) : MissingContext(http))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PanelPriceOffersOpened>();
 
-        api.MapGet("/orders", async (HttpContext http, IMarketplaceSalesService service, int? limit, int? page, string? after, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? sort, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
+        api.MapGet("/orders",
+            async (HttpContext http, IMarketplaceSalesService service, int? limit, int? page, string? after, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType,
+                string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? sort, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
             Tenant(http) is { } tenant
-                ? Results.Ok(PersonalDataVisibility.ForRole(InvoiceLinkVisibility.ForRole(await service.OrdersAsync(tenant.TenantId, PageSize(limit), PageNumber(page), after, OrderQuery(tenant.Role, status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, sort, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped), http.RequestAborted), tenant.Role), tenant.Role))
+                ? Results.Ok(PersonalDataVisibility.ForRole(InvoiceLinkVisibility.ForRole(await service.OrdersAsync(tenant.TenantId, PageSize(limit), PageNumber(page), after,
+                    OrderQuery(tenant.Role, status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, sort, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped),
+                    http.RequestAborted),
+                    tenant.Role),
+                    tenant.Role))
                 : Unauthorized(http)).Produces<PageResult<OrderListView>>();
         // Records that a shipping label of the order was printed, so every computer sees it.
         // 409 LABEL_BLOCKED_BY_INVOICE while a micro-export (or unknown export) order's invoice must come first (SK-1).
@@ -238,7 +264,9 @@ public static partial class MarketplaceEndpoints
         // Tab counters for the same filters as GET /orders (the status tab itself is ignored).
         // cards=true (the Siparişler page): the answer also carries the Yeniden Gönderim and Mikro İhracat cards (Cards), each
         // counted as tabs=RESENT&resentNotShipped=true and tabs=PENDING&micro=true count it, in one request instead of three.
-        api.MapGet("/orders/summary", async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped, bool? cards) =>
+        api.MapGet("/orders/summary",
+            async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom,
+                DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped, bool? cards) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var query = OrderQuery(tenant.Role, null, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped);
@@ -250,12 +278,19 @@ public static partial class MarketplaceEndpoints
             return Results.Ok(await service.OrderSummaryWithCardsAsync(tenant.TenantId, query, tabList, resentCard, microCard, http.RequestAborted));
         }).Produces<OrderSummaryView>();
         // Orders per platform and cargo choice for the same filters as GET /orders, status tab included.
-        api.MapGet("/orders/facets", async (HttpContext http, IMarketplaceSalesService service, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
+        api.MapGet("/orders/facets",
+            async (HttpContext http, IMarketplaceSalesService service, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion,
+                DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
             Tenant(http) is { } tenant
-                ? Results.Ok(await service.OrderFacetsAsync(tenant.TenantId, OrderQuery(tenant.Role, status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped), http.RequestAborted))
+                ? Results.Ok(await service.OrderFacetsAsync(tenant.TenantId,
+                    OrderQuery(tenant.Role, status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped),
+                    http.RequestAborted))
                 : Unauthorized(http)).Produces<OrderFacetsView>();
         api.MapPost("/orders/shopify-csv-import", ImportShopifyOrdersAsync).DisableAntiforgery().RequireIdempotencyKey().Produces<ShopifyOrderCsvImportResult>();
-        api.MapGet("/orders/product-image", async (HttpContext http, IMarketplaceSalesService service, string? barcode, Guid? connectionId, string? productName, string? size) => Tenant(http) is { } tenant ? Result(await service.ProductImageAsync(tenant.TenantId, barcode, http.TraceIdentifier, http.RequestAborted, connectionId, productName), value => Results.Redirect(size == "thumb" ? ProductImageThumbnailUrl(value) : value)) : Unauthorized(http)).LiveMarketplaceRead().Produces(StatusCodes.Status302Found);
+        api.MapGet("/orders/product-image", async (HttpContext http, IMarketplaceSalesService service, string? barcode, Guid? connectionId, string? productName, string? size) => Tenant(http) is { } tenant
+            ? Result(await service.ProductImageAsync(tenant.TenantId, barcode, http.TraceIdentifier, http.RequestAborted, connectionId, productName), value => Results.Redirect(size == "thumb" ? ProductImageThumbnailUrl(value) : value))
+            : Unauthorized(http))
+            .LiveMarketplaceRead().Produces(StatusCodes.Status302Found);
         api.MapGet("/orders/{id:guid}", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? WithEtag(http, PersonalDataVisibility.ForRole(InvoiceLinkVisibility.ForRole(await service.OrderAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<OrderDetailView>();
         api.MapGet("/orders/{id:guid}/finance", async (Guid id, HttpContext http, AppDbContext db, IOrderFinancePort finance, TimeProvider clock) =>
         {
@@ -307,7 +342,8 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             if (string.Equals(command.Action?.Trim(), "INVOICED", StringComparison.OrdinalIgnoreCase) && !RoleAuthorizationMiddleware.IsElevated(tenant.Role))
                 return Problem(http, new("PERMISSION_DENIED", "Pazaryerine fatura bilgisi göndermek yalnız sahip ve yöneticiler içindir.", 403));
-            return TryIfMatch(http, out var version, out var failure) ? Accepted(await service.EnqueueShipmentActionAsync(tenant.TenantId, id, version, command, http.Request.Headers["Idempotency-Key"].ToString(), OperationCorrelation(http), http.RequestAborted)) : failure!;
+            return TryIfMatch(http, out var version, out var failure)
+                ? Accepted(await service.EnqueueShipmentActionAsync(tenant.TenantId, id, version, command, http.Request.Headers["Idempotency-Key"].ToString(), OperationCorrelation(http), http.RequestAborted)) : failure!;
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
         api.MapPost("/shipments/{id:guid}/instant-process", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Result(await service.ProcessShipmentInstantAsync(tenant.TenantId, id, version, http.Request.Headers["Idempotency-Key"].ToString(), OperationCorrelation(http), http.RequestAborted), value => { http.Response.Headers.ETag = $"\"v{value.Version}\""; return Results.Ok(value); }) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<ShipmentView>().IfMatch();
         api.MapPost("/shipments/{id:guid}/instant-cargo-provider", async (Guid id, ShipmentActionCommand command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Result(await service.ChangeCargoProviderInstantAsync(tenant.TenantId, id, version, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => { http.Response.Headers.ETag = $"\"v{value.Version}\""; return Results.Ok(value); }) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<ShipmentView>().IfMatch();

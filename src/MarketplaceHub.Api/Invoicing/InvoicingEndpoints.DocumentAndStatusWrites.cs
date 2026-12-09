@@ -64,7 +64,19 @@ public static partial class InvoicingEndpoints
         var stored = staged.RelativePath;
         var now = timeProvider.GetUtcNow();
         var document = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenant.TenantId, InvoiceId = id, DocumentType = "MANUAL_UPLOAD", FileAssetId = assetId, Sha256 = hash, CreatedAt = now };
-        db.FileAssets.Add(new FileAsset { Id = assetId, TenantId = tenant.TenantId, Classification = "INVOICE_DOCUMENT_MANUAL", RelativePath = stored, OriginalNameSafe = Path.GetFileName(file.FileName), MimeType = mimeType, SizeBytes = bytes.LongLength, Sha256 = hash, Status = "ACTIVE", CreatedAt = now });
+        db.FileAssets.Add(new FileAsset
+        {
+            Id = assetId,
+            TenantId = tenant.TenantId,
+            Classification = "INVOICE_DOCUMENT_MANUAL",
+            RelativePath = stored,
+            OriginalNameSafe = Path.GetFileName(file.FileName),
+            MimeType = mimeType,
+            SizeBytes = bytes.LongLength,
+            Sha256 = hash,
+            Status = "ACTIVE",
+            CreatedAt = now
+        });
         db.InvoiceDocuments.Add(document);
         if (providerPlatform == "SHOPIFY")
         {
@@ -73,7 +85,17 @@ public static partial class InvoicingEndpoints
             invoice.UpdatedAt = now;
             invoice.BumpVersion();
         }
-        db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "INVOICE_DOCUMENT_MANUAL_UPLOAD", TargetType = "Invoice", TargetId = id.ToString("D"), Reason = $"{mimeType}:{bytes.LongLength}", CorrelationId = http.TraceIdentifier, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenant.TenantId,
+            ActorUserId = tenant.UserId,
+            Action = "INVOICE_DOCUMENT_MANUAL_UPLOAD",
+            TargetType = "Invoice",
+            TargetId = id.ToString("D"),
+            Reason = $"{mimeType}:{bytes.LongLength}",
+            CorrelationId = http.TraceIdentifier,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(http.RequestAborted);
         staged.Commit();
         return Results.Created($"/api/v1/invoices/{id:D}/documents/{document.Id:D}/content", new { document.Id, document.DocumentType, document.Sha256, document.CreatedAt, duplicate = false });
@@ -99,7 +121,17 @@ public static partial class InvoicingEndpoints
         package.ManualInvoiceStatus = status;
         package.UpdatedAt = now;
         package.BumpVersion();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "SHOPIFY_INVOICE_STATUS_MANUAL", TargetType = "ShipmentPackage", TargetId = package.Id.ToString("D"), Reason = status, CorrelationId = http.TraceIdentifier, CreatedAt = now });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenant.TenantId,
+            ActorUserId = tenant.UserId,
+            Action = "SHOPIFY_INVOICE_STATUS_MANUAL",
+            TargetType = "ShipmentPackage",
+            TargetId = package.Id.ToString("D"),
+            Reason = status,
+            CorrelationId = http.TraceIdentifier,
+            CreatedAt = now
+        });
         await db.SaveChangesAsync(http.RequestAborted);
         return Results.Ok(new { id = package.Id, status = status == "UPLOADED" ? "FATURA_KONTROLDE" : "FATURA_BEKLIYOR", version = package.Version });
     }
@@ -132,7 +164,10 @@ public static partial class InvoicingEndpoints
         if (packagePlatforms.Count != packageIds.Length) return Problem(http, new("RESOURCE_NOT_FOUND", "Seçilen fatura siparişlerinin bir kısmı bulunamadı.", 404));
         // Only where the marketplace cannot tell the panel about an invoice uploaded in its own seller panel: Shopify has
         // no invoice of its own, n11, PTT AVM and Pazarama report only invoices sent through the API.
-        if (packagePlatforms.Any(x => !ManualInvoiceStatusPlatforms.Contains(x.PlatformCode))) return Problem(http, new("MANUAL_INVOICE_STATUS_PLATFORM_UNSUPPORTED", "Elle fatura durumu yalnızca Shopify, N11, PttAVM ve Pazarama siparişlerinde kullanılabilir; Trendyol ve Hepsiburada faturayı kendileri bildirir. Hiçbir sipariş güncellenmedi.", 422));
+        if (packagePlatforms.Any(x => !ManualInvoiceStatusPlatforms.Contains(x.PlatformCode))) return Problem(http,
+            new("MANUAL_INVOICE_STATUS_PLATFORM_UNSUPPORTED",
+                "Elle fatura durumu yalnızca Shopify, N11, PttAVM ve Pazarama siparişlerinde kullanılabilir; Trendyol ve Hepsiburada faturayı kendileri bildirir. Hiçbir sipariş güncellenmedi.",
+                422));
         var packages = await db.ShipmentPackages.Where(x => x.TenantId == tenant.TenantId && packageIds.Contains(x.Id)).ToListAsync(http.RequestAborted);
         // A package of a fully cancelled order refuses the whole request, as a package of another marketplace does.
         var orderIds = packages.Select(package => package.OrderId).Distinct().ToList();
@@ -146,7 +181,17 @@ public static partial class InvoicingEndpoints
             package.ManualInvoiceStatus = status;
             package.UpdatedAt = now;
             package.BumpVersion();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = "INVOICE_WORKSPACE_STATUS_MANUAL", TargetType = "ShipmentPackage", TargetId = package.Id.ToString("D"), Reason = status, CorrelationId = http.TraceIdentifier, CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenant.TenantId,
+                ActorUserId = tenant.UserId,
+                Action = "INVOICE_WORKSPACE_STATUS_MANUAL",
+                TargetType = "ShipmentPackage",
+                TargetId = package.Id.ToString("D"),
+                Reason = status,
+                CorrelationId = http.TraceIdentifier,
+                CreatedAt = now
+            });
         }
         // "Fatura Bekliyor" on an n11, Pazarama or PTT AVM package whose invoice was cancelled reopens it for a new
         // invoice: these marketplaces cannot report that the cancelled invoice's link no longer counts.
@@ -179,7 +224,18 @@ public static partial class InvoicingEndpoints
         {
             if (command.Hidden) hiddenIds.Add(packageId);
             else hiddenIds.Remove(packageId);
-            db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = command.Hidden ? "INVOICE_WORKSPACE_PACKAGE_HIDDEN" : "INVOICE_WORKSPACE_PACKAGE_UNHIDDEN", TargetType = "ShipmentPackage", TargetId = packageId.ToString("D"), Reason = command.Hidden ? "HIDDEN" : "VISIBLE", CorrelationId = http.TraceIdentifier, CreatedAt = timeProvider.GetUtcNow() });
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenant.TenantId,
+                ActorUserId = tenant.UserId,
+                Action = command.Hidden
+                ? "INVOICE_WORKSPACE_PACKAGE_HIDDEN" : "INVOICE_WORKSPACE_PACKAGE_UNHIDDEN",
+                TargetType = "ShipmentPackage",
+                TargetId = packageId.ToString("D"),
+                Reason = command.Hidden ? "HIDDEN" : "VISIBLE",
+                CorrelationId = http.TraceIdentifier,
+                CreatedAt = timeProvider.GetUtcNow()
+            });
         }
         var now = timeProvider.GetUtcNow();
         var json = JsonSerializer.Serialize(hiddenIds);
