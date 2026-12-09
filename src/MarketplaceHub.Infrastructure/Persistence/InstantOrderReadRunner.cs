@@ -16,8 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // failed read is no problem record (OpenJobFailures leaves it out), as it never was.
 public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor processor, TimeProvider timeProvider) : IInstantOrderReadRunner
 {
-    // The dedup key's prefix of these jobs (OpenJobFailures keeps jobs with it out of the problem counters).
-    internal const string KeyPrefix = "user:instant-order-read:";
+    // The dedup key's prefix of these jobs (InlineJobKeys: the health readers leave jobs with it out).
+    internal const string KeyPrefix = InlineJobKeys.InstantOrderRead;
 
     public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
         new InlineJobRunner(db, leases, timeProvider).RunAsync(

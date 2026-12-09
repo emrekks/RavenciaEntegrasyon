@@ -1564,7 +1564,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   Tek deneme: Worker aynı okumayı ikinci kez yalnız sunucu testin ortasında kapanırsa, süre sınırı dolarsa ya da beklenmedik bir istisna olursa çalıştırır; okuma aynı siparişi
   ikinci kez okuyunca satır, stok hareketi, bildirim ya da "oluştu" olayı eklemez (yalnız siparişin ve paketin güncelleme zamanı yenilenir). Mağazada sipariş kilidini tutan bir iş varsa
   (zamanlanmış okuma, webhook) tık "sipariş okuması meşgul" (503) cevabı alır ve iş iptal edilir; tık sürerken o mağazanın zamanlanmış okumaları sırasını bekler. Elle başlatılan bu okumanın
-  başarısızlığı yalnız ekranda görünür, Sorun sütununa, Sorun Kayıtları'na ve zile düşmez (`OpenJobFailures.cs` › `Open`). Şart: dış yazma ana anahtarı ve **Kargo İşlemleri** izni açık.
+  başarısızlığı yalnız ekranda görünür, Sorun sütununa, Sorun Kayıtları'na ve zile düşmez (`OpenJobFailures.cs` › `Open`). Aynı kuralla (`InlineJobKeys.cs` › `ExcludingInlineRuns`)
+  Entegrasyon Durumu'nun hücreleri tıkın işini ne "son başarı" ne "sorun" sayar (tek siparişlik okuma takılmış bir akışı canlı göstermez, başarısızlığı hücreyi bozmaz), eski bir zamanlanmış hatayı da kapatmaz
+  ve zamanlayıcı onu "sırada bir okuma var" diye saymaz. Akışın sağlığını imleçten okuyanlar (sipariş tazelik kapısı, okuma takıldı alarmı, API Sağlığı gecikmesi) bu işlere zaten bakmaz. Şart: dış yazma ana anahtarı ve **Kargo İşlemleri** izni açık.
   Hepsiburada'da aynı düğme **Paket Oluştur**'u çalıştırır. Sunucu PttAVM'de yine de reddeder
   (`SHIPMENT_ACTION_UNSUPPORTED`, `ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`).
 - **Paket Oluştur**: yalnız Hepsiburada, sipariş henüz kargoya verilmemişse.

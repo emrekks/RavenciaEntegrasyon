@@ -17,7 +17,7 @@ public sealed class ConnectionTestInlineRunner(AppDbContext db, IJobLeaseService
 
     public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken) =>
         new InlineJobRunner(db, leases, timeProvider).RunAsync(
-            new IntegrationJobRequest(tenantId, connectionId, jobType, "{}", $"user:connection-test:{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
+            new IntegrationJobRequest(tenantId, connectionId, jobType, "{}", $"{InlineJobKeys.ConnectionTest}{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
             {
                 Priority = JobPriorityPolicy.For(jobType, userInitiated: true)
             },
