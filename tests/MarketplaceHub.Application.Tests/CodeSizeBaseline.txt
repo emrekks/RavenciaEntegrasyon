@@ -291,4 +291,3 @@ long-lines|src/MarketplaceHub.Worker/Worker.cs|10
 method|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|UpdateProductAsync|535
 method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
 method|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|SyncPriceInventoryOnce|440
-method|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|ApplyAsync|594
