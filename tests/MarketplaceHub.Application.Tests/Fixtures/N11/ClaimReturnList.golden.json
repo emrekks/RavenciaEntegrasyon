@@ -41,7 +41,7 @@
     {
       "ExternalClaimId": "98766",
       "ExternalOrderId": "205412345679",
-      "RawStatus": "Created",
+      "RawStatus": "WaitingInAction",
       "ReasonCode": "WRONG_SIZE",
       "ReasonText": "Beden uymadı",
       "ActionDueAt": null,
@@ -52,7 +52,7 @@
           "ExternalOrderLineId": "",
           "Quantity": 0,
           "AlternateExternalOrderLineIds": null,
-          "RawStatus": "Created",
+          "RawStatus": "WaitingInAction",
           "AcceptDetail": null,
           "Note": null,
           "Resolved": null,

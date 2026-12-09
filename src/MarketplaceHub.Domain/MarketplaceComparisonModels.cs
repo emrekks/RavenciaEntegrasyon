@@ -91,3 +91,18 @@ public sealed class MarketplaceComparisonRow
     // The fields that differ, wrapped in commas (",STOCK,SALE_PRICE,") so one field matches exactly.
     public string? DifferingFields { get; set; }
 }
+
+// An hourly check's read (PRF-011): its "same" results are never stored as rows; each page that found some keeps them here
+// in one record (the variant, its listing's rank and code, the marketplace stock and the cells, JSON), only for what the
+// read and its cycle's plan still need (second listings, "Pazaryerinde Yok", the counts, the difference set, K9's proof).
+// They go with the cycle's plan (FullStockReconcileHourly.DropSameRowsAsync), else with the read's rows (the retention).
+public sealed class MarketplaceComparisonSamePage
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid RunId { get; set; }
+    // How many results Entries holds (the read's "same" count is their sum).
+    public int Count { get; set; }
+    public required string Entries { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}

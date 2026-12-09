@@ -262,7 +262,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             .GroupBy(x => x.Outcome).Select(group => new { Outcome = group.Key, Count = group.Count() })
             .ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
         var closedAs = status(comparison);
-        comparison.Same = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Same);
+        comparison.Same = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Same) + await MarketplaceComparisonSameLedger.CountAsync(db, comparison.TenantId, comparison.Id, cancellationToken);
         comparison.Different = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Different);
         comparison.Skipped = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Skipped);
         comparison.PassiveOffer = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.PassiveOffer);
@@ -298,12 +298,14 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Select(x => new MarketplaceComparisonPreviousRun(x.Id, x.CreatedAt, x.Same, x.Different, x.Skipped, x.Unmatched, x.Missing, x.Unreadable, x.PassiveOffer, x.SecondListing, x.NotApproved))
             .FirstOrDefault();
-        // PRF-011: a completed read with "same" results and its rows still there, none of them "same" (an hourly check's read
-        // once its cycle planned, FullStockReconcileHourly.DropSameRowsAsync).
+        // PRF-011: a completed read with "same" results and its rows still there, none of them "same" (an hourly check's read:
+        // it keeps them beside its rows until its cycle planned, FullStockReconcileHourly.DropSameRowsAsync).
         var sameCounted = runs.Where(x => x.Purpose == MarketplaceComparisonPurposes.NightlyRead && x.Status == MarketplaceComparisonStatuses.Completed && x.Same > 0 && x.RowsPurgedAt == null).Select(x => x.Id).ToArray();
         var sameStored = sameCounted.Length == 0 ? [] : (await db.MarketplaceComparisonRows.AsNoTracking()
             .Where(x => x.TenantId == tenantId && sameCounted.Contains(x.RunId) && x.Outcome == MarketplaceComparisonOutcomes.Same)
             .Select(x => x.RunId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        if (sameCounted.Length > 0)
+            sameStored.UnionWith(await db.MarketplaceComparisonSamePages.AsNoTracking().Where(x => x.TenantId == tenantId && sameCounted.Contains(x.RunId)).Select(x => x.RunId).Distinct().ToListAsync(cancellationToken));
         return runs.Select(x =>
         {
             names.TryGetValue(x.ConnectionId, out var connection);

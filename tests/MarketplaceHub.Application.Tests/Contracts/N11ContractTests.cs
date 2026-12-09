@@ -156,6 +156,25 @@ public sealed class N11ContractTests
         answer.AssertMatches(name, result.Error);
     }
 
+    // The return decisions as the SOAP envelopes n11 receives (iade-talepleri-servisi, read 9 Dec 2026): an approval names the
+    // claim only (no splitQuantity, which the page does not document); a denial carries the reason, the note and the
+    // shipment back as CUSTOM, except reason 41 (the product did not reach the store), which sends no shipment.
+    [Fact]
+    public void ReturnDecisionEnvelopesAreTheDocumentedOnes()
+    {
+        var envelopes = new
+        {
+            Approve = N11HttpClient.SoapEnvelope("ClaimReturnApprove", Account(), N11HttpClient.ClaimReturnApproveBody("28560332")),
+            Deny = N11HttpClient.SoapEnvelope("ClaimReturnDeny", Account(), N11HttpClient.ClaimReturnDenyBody(
+                new ReturnActionCommand("28560332", [], "REJECT", "21", "Ürün kullanılmış", [], ReturnShipment: new("7", "TRK-1")))),
+            DenyNotReceived = N11HttpClient.SoapEnvelope("ClaimReturnDeny", Account(), N11HttpClient.ClaimReturnDenyBody(
+                new ReturnActionCommand("28560332", [], "REJECT", N11ReturnDenyRule.ProductNotReceivedReasonId, "Ürün ulaşmadı", [], ReturnShipment: new("7", "TRK-1"))))
+        };
+
+        ContractFixture.MatchesGolden("N11/ClaimReturnDecisions.golden.json", envelopes);
+        Assert.DoesNotContain("splitQuantity", envelopes.Approve, StringComparison.Ordinal);
+    }
+
     // A REST 401 is followed by one read-only SOAP call that tells a wrong key pair from REST access not enabled.
     [Fact]
     public async Task ARejectedKeyIsAnAuthenticationFailure()

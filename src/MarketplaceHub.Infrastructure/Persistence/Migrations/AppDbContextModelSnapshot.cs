@@ -17,7 +17,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -4440,6 +4440,35 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ConnectionId", "Purpose");
 
                     b.ToTable("marketplace_comparison_runs", "catalog");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.MarketplaceComparisonSamePage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Entries")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "RunId");
+
+                    b.ToTable("marketplace_comparison_same_pages", "catalog");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.MarketplaceDelivery", b =>
@@ -10059,6 +10088,16 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.MarketplaceComparisonRow", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.MarketplaceComparisonRun", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.MarketplaceComparisonSamePage", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.MarketplaceComparisonRun", null)
                         .WithMany()

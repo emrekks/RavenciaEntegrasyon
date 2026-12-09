@@ -19,7 +19,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   DIFF sends the variants decided "send" through the normal plan (the nightly price rules unchanged) and reads no proof;
 //   SHADOW ("Saatlik Gölge") sends nothing and records what it would have sent.
 // Only lines of variants the read found different or unknown are written (no "same" lines); the decisions are their outcomes.
-// Once the plan is saved, the read's own "same" rows go too (DropSameRowsAsync, PRF-011).
+// The read keeps its "same" results beside its rows, never as rows; once the plan is saved they go too (DropSameRowsAsync,
+// PRF-011).
 internal static class FullStockReconcileHourly
 {
     // How many earlier trusted reads K5's streak and K2's previous cycle look at.
@@ -191,27 +192,32 @@ internal static class FullStockReconcileHourly
 
     private static readonly FullStockReconcileRuns.Plan EmptyPlan = new([], [], [], []);
 
-    // PRF-011: an hourly read writes a row for every listing (~3,400 a connection on live, 7 Dec 2026); the retention kept
-    // the rows of a connection's last 3 reads (~48,000 "same" rows, ~26 MB, about a third of the table). Its "same" rows
-    // serve only the read itself (its second listings, "Pazaryerinde Yok", the counts) and this cycle's plan: the
-    // difference set (a candidate without a row is NO_ROW, never "same") and K9's judgement of the previous cycle by this
-    // read. Once the plan is saved (the phase is past READ and the plan was claimed, so it is never planned again), nothing
-    // reads them: the next cycle judges by its own read, the lines carry what K2-K5 look back at, and the sends go by the
-    // plan. They go now; their count stays on the read (Same) and the run (SameCount). The rows are still written, so the
-    // insert volume is unchanged; what lasts is the smaller table. The deep run's read keeps every row (a SHADOW night's
-    // proof reads it again for its gate). MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows = true keeps them as before.
+    // PRF-011: an hourly read compared every listing (~3,400 a connection on live, 7 Dec 2026) and wrote a row for each, most
+    // of them "same", only to delete those once the plan was saved. Its "same" results serve only the read itself (its
+    // second listings, "Pazaryerinde Yok", the counts) and this cycle's plan: the difference set (a candidate without a result
+    // is NO_ROW, never "same") and K9's judgement of the previous cycle by this read. The read now keeps them beside its rows,
+    // one compact record per page (MarketplaceComparisonSameLedger), never as rows; every reader takes both, so the counts,
+    // the plan and the sends are what they were. Once the plan is saved (the phase is past READ and the plan was claimed, so
+    // it is never planned again), nothing reads them: the next cycle judges by its own read, the lines carry what K2-K5 look
+    // back at, and the sends go by the plan. They go now; their count stays on the read (Same) and the run (SameCount). The
+    // deep run's read keeps every row (a SHADOW night's proof reads it again for its gate).
+    // MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows = true: an hourly read writes its "same" rows and keeps them, as
+    // before PRF-011.
     // Best effort: the plan is saved and goes on whatever happens here. The delete runs under its own short time limit, not
     // the job's token (a shutdown does not turn a saved plan into a failed turn; the turn stops at its next step as it did
-    // before); a failure (a lock, a timeout, a deadlock with a reset) is logged and the retention removes the rows later.
+    // before); a failure (a lock, a timeout, a deadlock with a reset) is logged and the retention removes them later.
     internal static readonly TimeSpan DropSameRowsTimeLimit = TimeSpan.FromSeconds(10);
+
+    internal static bool KeepsSameRows(IConfiguration? configuration) => configuration?.GetValue("MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows", false) ?? false;
 
     internal static async Task DropSameRowsAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, Guid comparisonId)
     {
-        if (run.Cycle != FullStockReconcileCycles.Hourly || run.Phase is null or FullStockReconcilePhases.Read
-            || configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows", false)) return;
+        if (run.Cycle != FullStockReconcileCycles.Hourly || run.Phase is null or FullStockReconcilePhases.Read || KeepsSameRows(configuration)) return;
         try
         {
             using var limit = new CancellationTokenSource(DropSameRowsTimeLimit);
+            await db.MarketplaceComparisonSamePages.Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId).ExecuteDeleteAsync(limit.Token);
+            // A read written before PRF-011's second step (or while KeepSameRows was set) has them as rows.
             await db.MarketplaceComparisonRows
                 .Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
                 .ExecuteDeleteAsync(limit.Token);

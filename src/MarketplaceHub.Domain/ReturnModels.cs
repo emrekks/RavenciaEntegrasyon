@@ -21,12 +21,13 @@ public static class MarketplaceReturnStatus
     // The marketplaces' status words, written as Canonicalize compares them: letters and digits only, upper case.
     private static readonly IReadOnlyDictionary<string, ReturnClaimStatus> Words = new Dictionary<string, ReturnClaimStatus>(StringComparer.Ordinal)
     {
-        // Trendyol Created, Hepsiburada NewRequest; n11 REQUESTED arrives as Created (N11ReturnMapper.CanonicalStatus).
+        // Trendyol Created, Hepsiburada NewRequest.
         // A Created claim with a cargo tracking link is on its way back (Canonicalize).
         ["CREATED"] = ReturnClaimStatus.Requested,
         ["NEWREQUEST"] = ReturnClaimStatus.Requested,
         // Waiting for the seller: Trendyol WaitingInAction/InAnalysis/WaitingFraudCheck, Hepsiburada AwaitingAction/
-        // AwaitingPreApproval, n11 PENDING/PENDED/APPROVAL_WAITING and Pazarama 1 (both arrive as WaitingInAction).
+        // AwaitingPreApproval, n11 REQUESTED/PENDING/PENDED (N11ReturnMapper.CanonicalStatus) and Pazarama 1 (both arrive
+        // as WaitingInAction).
         // Shopify REQUESTED is a return the customer asked for that waits for the seller's approve or decline.
         ["AWAITINGPREAPPROVAL"] = ReturnClaimStatus.ActionRequired,
         ["WAITINGINACTION"] = ReturnClaimStatus.ActionRequired,

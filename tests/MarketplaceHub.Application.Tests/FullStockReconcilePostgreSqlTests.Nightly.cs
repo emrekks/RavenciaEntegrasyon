@@ -25,12 +25,14 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         return Assert.Single(started.Value!.Runs).Id;
     }
 
-    // The comparison the run opened, closed as its job would close it.
-    private async Task CompleteComparisonAsync(Seed seed, Guid comparisonId, IEnumerable<ReadLine> lines, string status = MarketplaceComparisonStatuses.Completed, string? error = null)
+    // The comparison the run opened, closed as its job would close it. sameAside: its "same" results kept beside the rows, as
+    // an hourly check's read keeps them (MarketplaceComparisonSameLedger), never as rows.
+    private async Task CompleteComparisonAsync(Seed seed, Guid comparisonId, IEnumerable<ReadLine> lines, string status = MarketplaceComparisonStatuses.Completed, string? error = null, bool sameAside = false)
     {
         await using var db = fixture.CreateContext();
         var comparison = await db.MarketplaceComparisonRuns.SingleAsync(x => x.Id == comparisonId);
         var count = 0;
+        var kept = new List<MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonSameLedger.Entry>();
         foreach (var line in lines)
         {
             count++;
@@ -42,6 +44,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
                 new(MarketplaceComparisonFields.SalePrice, Outcome(line.PanelSale, line.MarketSale), Text(line.PanelSale), Text(line.MarketSale), line.MarketSale is null ? MarketplaceComparisonNotes.NoMarketplaceValue : null)
             };
             var differing = cells.Where(cell => cell.Outcome == MarketplaceComparisonOutcomes.Different).Select(cell => cell.Field).ToList();
+            if (sameAside && MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonCells.RowOutcome(cells) == MarketplaceComparisonOutcomes.Same)
+            {
+                kept.Add(new(seed.Variants[line.Key], 3, line.Key, Text(line.MarketStock), cells));
+                continue;
+            }
             db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
             {
                 Id = Guid.CreateVersion7(),
@@ -55,6 +62,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
                 DifferingFields = differing.Count == 0 ? null : $",{string.Join(',', differing)},"
             });
         }
+        MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonSameLedger.AddRead(db, seed.Run.Tenant.Id, comparisonId, kept, Start);
         comparison.Status = status;
         comparison.Error = error;
         comparison.ListingsRead = count;

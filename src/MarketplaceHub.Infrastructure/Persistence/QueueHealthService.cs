@@ -128,10 +128,11 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
 
     // Running jobs and the queued jobs a slot could take now, per job type, priority and connection. A runnable
     // job whose connection lock group is busy or in a quota backoff waits for that, not for a slot, so it is not
-    // queue depth. The per-type metrics use the same rows.
+    // queue depth. The per-type metrics use the same rows. busy is MATERIALIZED as in the census (RunnableJobKindsAsync):
+    // the running jobs are read once whatever the statistics say, never once per queued job.
     internal static Task<List<RunnableDepthRow>> RunnableDepthAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<RunnableDepthRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
@@ -186,14 +187,17 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         var ahead = deferral?.AheadJobTypes.ToArray() ?? [];
         var aheadMinimum = deferral?.MinimumAheadPriority ?? 0;
         var aheadMaximum = deferral?.MaximumAheadPriority ?? 0;
+        // busy and capped_load are MATERIALIZED like the steps below (CI of 8 Dec 2026): busy is referenced once, so PostgreSQL
+        // otherwise inlines it into the per-row EXISTS, and with stale statistics (a table last analyzed while it held many
+        // running jobs) it scanned integration.jobs once per runnable row: 40 000 loops, or minutes past the command timeout.
         return await db.Database.SqlQuery<JobKindRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
                   ON running_group.job_type = running."JobType"
                 WHERE running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL),
-            capped_load AS (
+            capped_load AS MATERIALIZED (
                 SELECT running."ConnectionId", count(*) AS running_count
                 FROM integration.jobs running
                 WHERE {capOn} AND running."Status" = 'LEASED' AND running."LeaseExpiresAt" > {now} AND running."ConnectionId" IS NOT NULL
@@ -287,11 +291,11 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
 
     // The oldest AvailableAt among queued jobs a slot could take now, across every tenant, for /health/queues. Same
     // rule as RunnableDepthAsync (keep the two in step): a job waiting for its connection's busy lock group or a quota
-    // backoff is waiting by design, so it does not make the queue look stuck.
+    // backoff is waiting by design, so it does not make the queue look stuck. busy is MATERIALIZED (read once).
     public static async Task<DateTimeOffset?> OldestRunnableAvailableAtAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<OldestRunnableRow>($"""
-            WITH busy AS (
+            WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS running_group(job_type, lock_group)
