@@ -33,6 +33,21 @@ public sealed class ShopifyManualStatusPolicyTests
         Assert.False(ShopifyManualStatusPolicy.StillHolds(At, null, At.AddHours(1), "NEW"));
         Assert.True(ShopifyManualStatusPolicy.StillHolds(At, null, At.AddMinutes(-1), "SHIPPED"));
     }
+
+    [Fact]
+    public void The_row_that_keeps_a_manual_status_current_is_new_readable_and_never_a_request_key()
+    {
+        var manual = ShopifyManualStatusPolicy.SourceEventId("NEW", "key-1");
+        var repeat = ShopifyManualStatusPolicy.ReassertedSourceEventId(manual, "NEW", At);
+
+        Assert.Equal("NEW", ShopifyManualStatusPolicy.RemoteStatusAt(repeat));
+        Assert.NotEqual(manual, repeat);
+        Assert.DoesNotContain(ShopifyManualStatusPolicy.KeySuffix("key-1"), repeat, StringComparison.Ordinal);
+        Assert.Equal(repeat, ShopifyManualStatusPolicy.ReassertedSourceEventId(manual, "NEW", At));
+        Assert.NotEqual(repeat, ShopifyManualStatusPolicy.ReassertedSourceEventId(manual, "NEW", At.AddMinutes(1)));
+        // A repeat of a repeat stays readable too.
+        Assert.Equal("NEW", ShopifyManualStatusPolicy.RemoteStatusAt(ShopifyManualStatusPolicy.ReassertedSourceEventId(repeat, "NEW", At.AddMinutes(1))));
+    }
 }
 
 [Collection("postgres-integration")]

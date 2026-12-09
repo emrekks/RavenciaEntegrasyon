@@ -11,7 +11,8 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // saves itself), with a few rows changed by hand between steps to reach the branches a read alone does not (a package in
 // manual review, unpacked by the panel, picked a moment ago). Every step pins what the run counted, re-read and noted for
 // the bell, and how often the context saved; the end pins every row of the tenant (JobGolden.TablesAsync). The goldens
-// were written by the code before the split and must not change.
+// were written by the code before the split and must not change, except shopify.golden.json step 5, which pinned a defect
+// (the manual Shopify status row was moved, the append-only history refused the save of the page) and now shows the page stored.
 [Collection("postgres-integration")]
 public sealed class UpsertOrderCoreCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -89,6 +90,77 @@ public sealed class UpsertOrderCoreCharacterizationPostgreSqlTests(PostgreSqlTen
         foreach (var package in await check.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync())
             known[package.Id] = $"package:{orderNames[package.OrderId]}/{package.ExternalPackageId}";
         JobGolden.Matches($"OrderUpserts/{scenario}.golden.json", new { Runs = runs, Tables = await JobGolden.TablesAsync(check, tenantId, known) }, known);
+    }
+
+    // A Shopify status set by hand holds while the marketplace status stays the one it was set against. The marketplace
+    // touching the order meanwhile used to move the manual row's time, which the append-only history refuses: the save of
+    // the whole page failed. Now the page is stored, the order keeps the panel's status, and the manual row stays as it
+    // was while a new row repeats it at the marketplace's time (once per marketplace change).
+    [PostgreSqlFact]
+    public async Task AManualShopifyStatusIsKeptByANewRowWhenTheMarketplaceTouchesTheOrder()
+    {
+        var clock = new FrozenClock(Now);
+        var (tenantId, connectionId, _) = await SeedAsync("SHOPIFY");
+        RemoteOrderLine[] lines = [Line("S1", "SKU-A", 1m, price: 150m), Line("S2", "SKU-B", 1m, price: 50m)];
+        async Task Read(RemoteOrder[] page)
+        {
+            await using var db = Context(clock, new SaveCounter());
+            await new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), clock, null, new JobRunContext { NewOrderNotices = true })
+                .UpsertOrders(tenantId, connectionId, page, CancellationToken.None);
+        }
+        async Task<List<OrderStatusHistory>> History()
+        {
+            await using var db = Context(clock, new SaveCounter());
+            return await db.OrderStatusHistory.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.RecordedAt).ThenBy(x => x.Id).ToListAsync();
+        }
+        async Task<string> StatusOf(string externalOrderId)
+        {
+            await using var db = Context(clock, new SaveCounter());
+            return await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.ExternalOrderId == externalOrderId).Select(x => x.DerivedStatus).SingleAsync();
+        }
+        RemoteOrder Touched(DateTimeOffset at, string packageStatus = "UNFULFILLED") =>
+            Order("SH1", at, lines, Pkg("SP1", packageStatus, at, Alloc("S1", 1m), Alloc("S2", 1m)));
+
+        await Read([Touched(H(-10))]);
+        var manual = new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = default, CanonicalStatus = "DELIVERED", RawStatus = ShopifyManualStatusPolicy.RawStatusPrefix + "DELIVERED", SourceEventId = ShopifyManualStatusPolicy.SourceEventId("NEW", "manual-1"), OccurredAt = H(-8.5), RecordedAt = H(-8.5) };
+        await using (var db = Context(clock, new SaveCounter()))
+        {
+            manual.OrderId = (await db.Orders.SingleAsync(x => x.TenantId == tenantId && x.ExternalOrderId == "SH1")).Id;
+            db.OrderStatusHistory.Add(manual);
+            await db.SaveChangesAsync();
+        }
+        var before = await History();
+
+        // The marketplace changed the order later without changing its status; another order is on the same page.
+        await Read([Touched(H(-8)), Order("SH2", H(-8), [Line("S3", "SKU-C", 1m)], Pkg("SP2", "UNFULFILLED", H(-8), Alloc("S3", 1m)))]);
+
+        Assert.Equal("DELIVERED", await StatusOf("SH1"));
+        Assert.Equal("NEW", await StatusOf("SH2"));
+        var after = await History();
+        // Nothing the history held was changed or removed.
+        foreach (var row in before)
+        {
+            var kept = Assert.Single(after, x => x.Id == row.Id);
+            Assert.Equal((row.CanonicalStatus, row.RawStatus, row.SourceEventId, row.OccurredAt, row.RecordedAt), (kept.CanonicalStatus, kept.RawStatus, kept.SourceEventId, kept.OccurredAt, kept.RecordedAt));
+        }
+        var added = after.Where(x => before.All(old => old.Id != x.Id) && x.RawStatus.StartsWith(ShopifyManualStatusPolicy.RawStatusPrefix, StringComparison.Ordinal)).ToList();
+        var repeat = Assert.Single(added);
+        Assert.Equal(("DELIVERED", manual.OrderId, H(-8)), (repeat.CanonicalStatus, repeat.OrderId, repeat.OccurredAt));
+        Assert.Equal("NEW", ShopifyManualStatusPolicy.RemoteStatusAt(repeat.SourceEventId));
+        Assert.DoesNotContain(ShopifyManualStatusPolicy.KeySuffix("manual-1"), repeat.SourceEventId, StringComparison.Ordinal);
+
+        // The same read again adds nothing; a later touch adds one more row.
+        await Read([Touched(H(-8))]);
+        Assert.Equal(after.Count, (await History()).Count);
+        await Read([Touched(H(-7))]);
+        Assert.Equal(after.Count + 1, (await History()).Count);
+        Assert.Equal("DELIVERED", await StatusOf("SH1"));
+
+        // The marketplace's own status change ends it: the order follows the marketplace again, and no manual row is added.
+        var manualRows = (await History()).Count(x => x.RawStatus.StartsWith(ShopifyManualStatusPolicy.RawStatusPrefix, StringComparison.Ordinal));
+        await Read([Touched(H(-6), "PROCESSING")]);
+        Assert.Equal("PROCESSING", await StatusOf("SH1"));
+        Assert.Equal(manualRows, (await History()).Count(x => x.RawStatus.StartsWith(ShopifyManualStatusPolicy.RawStatusPrefix, StringComparison.Ordinal)));
     }
 
     private AppDbContext Context(TimeProvider clock, SaveCounter saves) =>

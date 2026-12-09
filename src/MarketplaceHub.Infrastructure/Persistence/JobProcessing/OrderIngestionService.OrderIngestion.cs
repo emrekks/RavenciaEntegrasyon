@@ -1034,16 +1034,24 @@ internal sealed partial class OrderIngestionService
         var (tenantId, order) = (upsert.TenantId, upsert.Order!);
         if (upsert.IsShopify)
         {
-            var manualStatus = await db.OrderStatusHistory
+            var manualStatus = await db.OrderStatusHistory.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.RawStatus.StartsWith(ShopifyManualStatusPolicy.RawStatusPrefix))
                 .OrderByDescending(x => x.OccurredAt)
                 .FirstOrDefaultAsync(cancellationToken);
-            if (manualStatus is not null && ShopifyManualStatusPolicy.StillHolds(manualStatus.OccurredAt, ShopifyManualStatusPolicy.RemoteStatusAt(manualStatus.SourceEventId), order.LastRemoteModifiedAt, order.DerivedStatus))
+            var remoteStatusAtManual = manualStatus is null ? null : ShopifyManualStatusPolicy.RemoteStatusAt(manualStatus.SourceEventId);
+            if (manualStatus is not null && ShopifyManualStatusPolicy.StillHolds(manualStatus.OccurredAt, remoteStatusAtManual, order.LastRemoteModifiedAt, order.DerivedStatus))
             {
                 order.DerivedStatus = manualStatus.CanonicalStatus;
-                // Still valid after this read: the lists treat a manual status as current while it
-                // is not older than the order's last marketplace change.
-                if (manualStatus.OccurredAt < order.LastRemoteModifiedAt) manualStatus.OccurredAt = order.LastRemoteModifiedAt;
+                // Still valid after this read: the lists treat a manual status as current while it is not older than
+                // the order's last marketplace change. The history is append-only, so the manual row is not moved
+                // (moving it was refused at save and dropped the whole page); a new row repeats it at the marketplace's
+                // time. It holds here only because the marketplace status is the one the manual row was set against.
+                if (manualStatus.OccurredAt < order.LastRemoteModifiedAt && remoteStatusAtManual is not null)
+                {
+                    var eventId = ShopifyManualStatusPolicy.ReassertedSourceEventId(manualStatus.SourceEventId, remoteStatusAtManual, order.LastRemoteModifiedAt);
+                    if (!db.OrderStatusHistory.Local.Any(x => x.OrderId == order.Id && x.SourceEventId == eventId))
+                        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, CanonicalStatus = manualStatus.CanonicalStatus, RawStatus = manualStatus.RawStatus, SourceEventId = eventId, OccurredAt = order.LastRemoteModifiedAt, RecordedAt = upsert.Now });
+                }
             }
         }
     }
