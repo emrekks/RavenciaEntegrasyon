@@ -1050,7 +1050,17 @@ internal sealed partial class OrderIngestionService
                 {
                     var eventId = ShopifyManualStatusPolicy.ReassertedSourceEventId(manualStatus.SourceEventId, remoteStatusAtManual, order.LastRemoteModifiedAt);
                     if (!db.OrderStatusHistory.Local.Any(x => x.OrderId == order.Id && x.SourceEventId == eventId))
-                        db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, CanonicalStatus = manualStatus.CanonicalStatus, RawStatus = manualStatus.RawStatus, SourceEventId = eventId, OccurredAt = order.LastRemoteModifiedAt, RecordedAt = upsert.Now });
+                        db.OrderStatusHistory.Add(new OrderStatusHistory
+                        {
+                            Id = Guid.CreateVersion7(),
+                            TenantId = tenantId,
+                            OrderId = order.Id,
+                            CanonicalStatus = manualStatus.CanonicalStatus,
+                            RawStatus = manualStatus.RawStatus,
+                            SourceEventId = eventId,
+                            OccurredAt = order.LastRemoteModifiedAt,
+                            RecordedAt = upsert.Now
+                        });
                 }
             }
         }
