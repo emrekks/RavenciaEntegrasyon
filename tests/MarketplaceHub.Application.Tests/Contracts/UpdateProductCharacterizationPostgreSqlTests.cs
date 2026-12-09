@@ -276,7 +276,9 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
         await w.Update("operations-deletes-plain-draft-variant", "D", v => Card(v, status: "DRAFT") with { VariantIdsToDelete = [v.Variants[0].Id], VariantUpdates = [Row(v.Variants[1])] }, mayDeleteLive: false);
         await w.TieLink("I", 0);
         await w.Update("operations-deletes-linked-draft-variant", "I", v => Card(v, status: "DRAFT") with { VariantIdsToDelete = [v.Variants[0].Id], VariantUpdates = [Row(v.Variants[1])] }, mayDeleteLive: false);
+        var versionOfJ = (await w.ViewAsync("J")).Version;
         await w.Update("card-put-on-sale-under-the-lock", "J", v => Card(v, status: "DRAFT") with { VariantIdsToDelete = [v.Variants[0].Id], VariantUpdates = [Row(v.Variants[1])] }, mayDeleteLive: false,
+            version: _ => versionOfJ, before: async _ => await w.Raw($"""UPDATE catalog.products SET "Status" = 'Draft', "Version" = {versionOfJ} WHERE "Id" = {w.IdOf("J")}"""),
             underLock: async () => await w.Raw($"""UPDATE catalog.products SET "Status" = 'ACTIVE', "Version" = "Version" + 1 WHERE "Id" = {w.IdOf("J")}"""));
         await w.Update("owner-deletes-live-variant", "A", v => Card(v) with { VariantIdsToDelete = [v.Variants[0].Id], VariantUpdates = [Row(v.Variants[1])] });
     }
@@ -318,7 +320,7 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
     {
         await w.CreateCard("A", "Bluz Siyah", "Siyah", "BLZ-SY");
         await w.AddColour("B", "A", "Bluz Bordo", "Bordo", "BLZ-BR");
-        await w.Update("version-moved-before-the-save", "A", v => Card(v, description: "Eski"), before: async () => await w.Raw($"""UPDATE catalog.products SET "Version" = "Version" + 1 WHERE "Id" = {w.IdOf("A")}"""), version: v => v.Version);
+        await w.Update("version-moved-before-the-save", "A", v => Card(v, description: "Eski"), before: async _ => await w.Raw($"""UPDATE catalog.products SET "Version" = "Version" + 1 WHERE "Id" = {w.IdOf("A")}"""), version: v => v.Version);
         await w.Update("version-moved-during-the-save", "A", v => Card(v, description: "Yeni"), duringSave: async () => await w.Raw($"""UPDATE catalog.products SET "Version" = "Version" + 1 WHERE "Id" = {w.IdOf("A")}"""));
         await w.Update("code-taken-during-the-save", "A", v => Card(v) with { VariantUpdates = [Row(By(v, "BLZ-SY-M"), sku: "BLZ-SY-TAKEN"), Row(By(v, "BLZ-SY-L"))] },
             duringSave: async () => await w.Raw($"""UPDATE catalog.product_variants SET "Sku" = 'BLZ-SY-TAKEN', "SkuNormalized" = 'BLZ-SY-TAKEN' WHERE "Id" = {w.VariantBySku("B", "BLZ-BR-M").Id}"""));
@@ -516,37 +518,63 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
 
         // One save through the service the way the API calls it: the opened card read fresh, the command built from it.
         public async Task Update(string step, string alias, Func<ProductView, UpdateProductCommand> build, bool mayDeleteLive = true, Guid? idOverride = null, Func<ProductView, long>? version = null,
-            Func<Task>? before = null, Func<Task>? duringSave = null, Func<Task>? underLock = null, Exception? failDuringSave = null, bool expectThrow = false)
+            Func<ProductView, Task>? before = null, Func<Task>? duringSave = null, Func<Task>? underLock = null, Exception? failDuringSave = null, bool expectThrow = false)
         {
-            foreach (var known in aliases.Keys.ToList()) await ViewAsync(known);
-            var view = await ViewAsync(alias, idOverride);
-            if (before is not null) await before();
-            var trace = new SaveTrace(duringSave, failDuringSave);
-            var locks = new LockHook(underLock);
-            await using var db = Context(trace, locks);
-            var id = idOverride ?? IdOf(alias);
-            var command = build(view);
-            ServiceResult<ProductView>? result = null;
-            string? thrown = null;
-            try
+            var number = ++stepNo;
+            // A save that deletes rows runs in a serializable transaction, which another test's serializable transaction can
+            // fail (the predicate locks are page-wide, not tenant-wide): the save then says that nothing was saved, so the same
+            // save is made again. A conflict a step injects itself (duringSave, failDuringSave) is the step's own answer.
+            for (var attempt = 1; ; attempt++)
             {
-                result = await Service(db).UpdateProductAsync(TenantId, id, version?.Invoke(view) ?? view.Version, command, CancellationToken.None, ActorId, $"corr-{++stepNo}", mayDeleteLive);
+                foreach (var known in aliases.Keys.ToList()) await ViewAsync(known);
+                var view = await ViewAsync(alias, idOverride);
+                if (before is not null) await before(view);
+                var trace = new SaveTrace(duringSave, failDuringSave);
+                var locks = new LockHook(underLock);
+                await using var db = Context(trace, locks);
+                var id = idOverride ?? IdOf(alias);
+                var command = build(view);
+                ServiceResult<ProductView>? result = null;
+                string? thrown = null;
+                try
+                {
+                    result = await Service(db).UpdateProductAsync(TenantId, id, version?.Invoke(view) ?? view.Version, command, CancellationToken.None, ActorId, $"corr-{number}", mayDeleteLive);
+                }
+                catch (Exception exception) when (IsSerializationFailure(exception) && failDuringSave is null && attempt < 10)
+                {
+                    // The same, raised by a read of the transaction instead of its save (the service lets that one through).
+                    await Task.Delay(200 * attempt);
+                    continue;
+                }
+                catch (Exception exception) when (expectThrow)
+                {
+                    thrown = $"{exception.GetType().Name}: {exception.Message}";
+                }
+                if (result?.Error?.Code == "SAVE_CONFLICT_RETRY" && failDuringSave is null && duringSave is null && attempt < 10)
+                {
+                    await Task.Delay(200 * attempt);
+                    continue;
+                }
+                Assert.True(expectThrow == (thrown is not null), $"{step}: thrown={thrown}");
+                await NameAllAsync();
+                Runs.Add(new
+                {
+                    Step = $"{number}. {step}",
+                    Succeeded = result?.Succeeded,
+                    Thrown = thrown,
+                    Error = result?.Error is { } error ? new { error.Status, error.Code, error.Message, FieldErrors = error.FieldErrors?.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value) } : null,
+                    Result = result?.Value is { } saved ? Summary(saved) : null,
+                    Saves = trace.Saves
+                });
+                return;
             }
-            catch (Exception exception) when (expectThrow)
-            {
-                thrown = $"{exception.GetType().Name}: {exception.Message}";
-            }
-            Assert.True(expectThrow == (thrown is not null), $"{step}: thrown={thrown}");
-            await NameAllAsync();
-            Runs.Add(new
-            {
-                Step = $"{stepNo}. {step}",
-                Succeeded = result?.Succeeded,
-                Thrown = thrown,
-                Error = result?.Error is { } error ? new { error.Status, error.Code, error.Message, FieldErrors = error.FieldErrors?.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value) } : null,
-                Result = result?.Value is { } saved ? Summary(saved) : null,
-                Saves = trace.Saves
-            });
+        }
+
+        private static bool IsSerializationFailure(Exception exception)
+        {
+            for (var current = exception; current is not null; current = current.InnerException)
+                if (current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected }) return true;
+            return false;
         }
 
         // The rows are listed by name, not in the order the read returned them (ties in the sort order come back in id order,
