@@ -6,11 +6,13 @@ using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -33,12 +35,18 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         public int Tests;
         public int Discoveries;
         public Guid? CheckedCredentialId;
+        // The marketplace quotes the keys it was sent in its refusal text (some do).
+        public bool Quote;
+        public System.Collections.Concurrent.ConcurrentQueue<string> Logs { get; } = new();
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource? Gate;
     }
 
     private WebApplicationFactory<SessionAuthMiddleware> Host(Outcome outcome, Calls calls) => fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
+        // The API logs through Serilog; every ILogger of the request is sent to the capture instead, at every level.
+        services.RemoveAll<ILoggerFactory>();
+        services.AddSingleton<ILoggerFactory>(_ => new LoggerFactory([new CaptureProvider(calls.Logs)], new LoggerFilterOptions { MinLevel = LogLevel.Trace }));
         services.RemoveAll<IConnectionPort>();
         services.AddScoped<IConnectionPort>(provider => new ScriptedMarketplace(outcome, calls, provider.GetRequiredService<AppDbContext>()));
     }));
@@ -326,30 +334,61 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         Assert.Equal(0, calls.Tests);
     }
 
-    // The keys never reach a queue row, an event or the audit trail in the clear.
-    [PostgreSqlFact]
-    public async Task The_keys_are_in_no_job_row_event_or_audit_line()
+    // The keys never reach a queue row, an event, the audit trail or a log line in the clear, also when the marketplace's refusal
+    // quotes them: the job keeps the text with the keys masked, the caller is answered with the text as it came (as before).
+    [PostgreSqlTheory]
+    [InlineData(Outcome.Pass)]
+    [InlineData(Outcome.Refuse)]
+    [InlineData(Outcome.Timeout)]
+    public async Task The_keys_are_in_no_job_row_attempt_event_audit_line_or_log_even_when_the_marketplace_quotes_them(Outcome outcome)
     {
         var seed = await SeedAsync();
-        var calls = new Calls();
+        var calls = new Calls { Quote = true };
         try
         {
-            using var host = Host(Outcome.Pass, calls);
-            Assert.Equal(HttpStatusCode.OK, (await PutAsync(host, seed)).Status);
+            using var host = Host(outcome, calls);
+            var (status, body, _) = await PutAsync(host, seed);
+
+            // The answer is the marketplace's text as it came.
+            if (outcome == Outcome.Pass) Assert.Equal(HttpStatusCode.OK, status);
+            else
+            {
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
+                Assert.Contains(NewPassword, body.GetProperty("title").GetString(), StringComparison.Ordinal);
+            }
 
             await using var db = NewContext();
+            var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).ToListAsync();
             var texts = new List<string>();
-            texts.AddRange((await db.IntegrationJobs.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).ToListAsync()).Select(job => JsonSerializer.Serialize(job)));
+            texts.AddRange(jobs.Select(job => JsonSerializer.Serialize(job)));
+            texts.AddRange((await db.JobAttempts.AsNoTracking().Where(x => jobs.Select(job => job.Id).Contains(x.JobId)).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
             texts.AddRange((await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
             texts.AddRange((await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            texts.AddRange(calls.Logs);
             Assert.All(texts, text =>
             {
                 Assert.DoesNotContain(NewPassword, text, StringComparison.Ordinal);
                 Assert.DoesNotContain(NewUser, text, StringComparison.Ordinal);
             });
             Assert.NotEmpty(texts);
+            Assert.NotEmpty(calls.Logs);
+            // The job's own text is there with the mask where the keys were.
+            if (outcome != Outcome.Pass) Assert.Contains(InlineRunSecrets.Mask, Assert.Single(jobs).LastErrorSummary, StringComparison.Ordinal);
         }
         finally { await CleanupAsync(seed); }
+    }
+
+    private sealed class CaptureProvider(System.Collections.Concurrent.ConcurrentQueue<string> lines) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Capture(lines);
+        public void Dispose() { }
+
+        private sealed class Capture(System.Collections.Concurrent.ConcurrentQueue<string> lines) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => lines.Enqueue(formatter(state, exception) + exception);
+        }
     }
 
     private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("credential-save-lease-key-32-bytes!!"));
@@ -390,8 +429,8 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
             var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == context.ConnectionId, cancellationToken);
             return outcome switch
             {
-                Outcome.Refuse => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.Authentication, "PTTAVM_CREDENTIALS_REJECTED", "API kullanıcı adı veya şifresi hatalı.", 401, null, null)),
-                Outcome.Timeout => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.TransientNetwork, "PTTAVM_TIMEOUT", "Pazaryeri zamanında yanıt vermedi.", null, null, null)),
+                Outcome.Refuse => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.Authentication, "PTTAVM_CREDENTIALS_REJECTED", (calls.Quote ? $"Kullanıcı {NewUser} ve şifre {NewPassword} kabul edilmedi." : "API kullanıcı adı veya şifresi hatalı."), 401, null, null)),
+                Outcome.Timeout => AdapterResult<ConnectionIdentity>.Failure(new(AdapterErrorClass.TransientNetwork, "PTTAVM_TIMEOUT", (calls.Quote ? $"Zaman aşımı: {NewUser} / {NewPassword} isteği yanıtsız kaldı." : "Pazaryeri zamanında yanıt vermedi."), null, null, null)),
                 _ => AdapterResult<ConnectionIdentity>.Success(new(connection.PlatformCode, connection.Environment, connection.ExternalStoreId, connection.ApiVersion, "scope"))
             };
         }

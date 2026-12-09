@@ -6,6 +6,7 @@ using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,10 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    public enum Outcome { Found, Timeout, Refused }
+    public enum Outcome { Found, Timeout, Refused, RefusedQuoting, TimeoutQuoting }
+
+    private const string SavedKey = "kayitli-anahtar-77ZQ";
+    private const string SavedSecret = "kayitli-sifre-77ZQ-XY";
 
     private sealed class Calls
     {
@@ -234,6 +238,57 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
         finally { await CleanupAsync(seed); }
     }
 
+    // A marketplace's refusal can quote the keys it was sent: the answer keeps the text as it came, the job, its attempt and every
+    // event keep it with the store's saved keys masked.
+    [PostgreSqlTheory]
+    [InlineData(Outcome.RefusedQuoting)]
+    [InlineData(Outcome.TimeoutQuoting)]
+    public async Task The_saved_keys_are_masked_in_the_queue_when_the_marketplace_quotes_them_and_not_in_the_answer(Outcome outcome)
+    {
+        var seed = await SeedAsync();
+        var calls = new Calls();
+        try
+        {
+            using var host = Host(outcome, calls, null);
+            var protector = host.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("MarketplaceHub.PlatformCredential.v1");
+            await using (var setup = NewContext())
+            {
+                setup.PlatformCredentials.Add(new PlatformCredential
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = fixture.TenantId,
+                    ConnectionId = seed.ConnectionId,
+                    CredentialType = "BASIC",
+                    ProtectedPayload = BoundSecret.ProtectForConnection(protector, fixture.TenantId, seed.ConnectionId, JsonSerializer.Serialize(new { apiKey = SavedKey, apiSecret = SavedSecret })),
+                    MaskedHint = "***"
+                });
+                await setup.SaveChangesAsync();
+            }
+
+            var (_, body) = await PostAsync(host, seed.OrderId);
+
+            Assert.Contains(SavedSecret, body.GetProperty("title").GetString(), StringComparison.Ordinal);
+            await using var db = NewContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.ConnectionId);
+            Assert.Contains(InlineRunSecrets.Mask, job.LastErrorSummary, StringComparison.Ordinal);
+            var texts = new List<string> { JsonSerializer.Serialize(job) };
+            texts.AddRange((await db.JobAttempts.AsNoTracking().Where(x => x.JobId == job.Id).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            texts.AddRange((await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            texts.AddRange((await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId).ToListAsync()).Select(item => JsonSerializer.Serialize(item)));
+            Assert.All(texts, text =>
+            {
+                Assert.DoesNotContain(SavedKey, text, StringComparison.Ordinal);
+                Assert.DoesNotContain(SavedSecret, text, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            await using var db = NewContext();
+            await db.PlatformCredentials.Where(x => x.ConnectionId == seed.ConnectionId).ExecuteDeleteAsync();
+            await CleanupAsync(seed);
+        }
+    }
+
     // The orders lock is taken by another job of the store (a scheduled read, a webhook): the targeted read is answered busy
     // (503) without a marketplace call, as it always was.
     [PostgreSqlFact]
@@ -392,7 +447,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             var hanging = new HangingProcessor();
             using var shutdown = new CancellationTokenSource();
             await using var apiDb = NewContext();
-            var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), hanging, TimeProvider.System);
+            var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), hanging, TimeProvider.System, new EphemeralDataProtectionProvider());
             var jobType = MarketplaceJobTypes.ForPlatform("PAZARAMA", MarketplaceJobTypes.OrderSync);
             var payload = JsonSerializer.Serialize(new { connectionId = seed.ConnectionId, externalOrderId = seed.OrderNumber, full = false });
             var request = runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, payload, "crash-read", shutdown.Token);
@@ -446,7 +501,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             foreach (var (failure, code, attempts) in new (Exception, string, int)[] { (new OperationCanceledException(), "INLINE_BUDGET_EXHAUSTED", 0), (new InvalidOperationException("boom"), "INLINE_EXECUTION_FAILED", 1) })
             {
                 await using var apiDb = NewContext();
-                var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), TimeProvider.System);
+                var runner = new InstantOrderReadRunner(apiDb, Leases(apiDb), new FailingProcessor(failure), TimeProvider.System, new EphemeralDataProtectionProvider());
                 await Assert.ThrowsAsync(failure.GetType(), () => runner.RunAsync(fixture.TenantId, seed.ConnectionId, jobType, "{}", "cut-short-read", CancellationToken.None));
                 await using var db = NewContext();
                 var job = await db.IntegrationJobs.AsNoTracking().OrderByDescending(x => x.CreatedAt).FirstAsync(x => x.ConnectionId == seed.ConnectionId);
@@ -591,6 +646,8 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             {
                 Outcome.Timeout => AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.TransientNetwork, "PAZARAMA_TIMEOUT", "Pazaryeri zamanında yanıt vermedi.", null, null, null)),
                 Outcome.Refused => AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.Authentication, "PAZARAMA_CREDENTIALS_REJECTED", "API anahtarı hatalı.", 401, null, null)),
+                Outcome.RefusedQuoting => AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.Authentication, "PAZARAMA_CREDENTIALS_REJECTED", $"Anahtar {SavedKey} ve şifre {SavedSecret} kabul edilmedi.", 401, null, null)),
+                Outcome.TimeoutQuoting => AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.TransientNetwork, "PAZARAMA_TIMEOUT", $"Zaman aşımı: {SavedKey} / {SavedSecret} isteği yanıtsız kaldı.", null, null, null)),
                 _ => AdapterResult<RemoteOrder>.Success(order!, null)
             });
         }

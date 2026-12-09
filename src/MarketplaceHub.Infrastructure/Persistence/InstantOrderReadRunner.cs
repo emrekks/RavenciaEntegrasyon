@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -14,17 +15,19 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // click runs, the store's scheduled order reads wait their turn instead of meeting the processor's lock. No job id goes to the
 // processor on purpose: the answer of a busy store stays the one this call always gave (TARGETED_ORDER_SYNC_BUSY). The owner's own
 // failed read is no problem record (OpenJobFailures leaves it out), as it never was.
-public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor processor, TimeProvider timeProvider) : IInstantOrderReadRunner
+public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService leases, IMarketplaceJobProcessor processor, TimeProvider timeProvider, IDataProtectionProvider protection) : IInstantOrderReadRunner
 {
     // The dedup key's prefix of these jobs (InlineJobKeys: the health readers leave jobs with it out).
     internal const string KeyPrefix = InlineJobKeys.InstantOrderRead;
 
-    public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
-        new InlineJobRunner(db, leases, timeProvider).RunAsync(
+    public async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
+        await new InlineJobRunner(db, leases, timeProvider).RunAsync(
             new IntegrationJobRequest(tenantId, connectionId, jobType, payloadJson, $"{KeyPrefix}{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
             {
                 Priority = JobPriorityPolicy.ForUser(jobType)
             },
             leased => processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken),
-            cancellationToken);
+            cancellationToken,
+            // The keys saved for the store are masked in the error text the job keeps (InlineRunSecrets).
+            await InlineRunSecrets.SavedAsync(db, protection, tenantId, connectionId, cancellationToken));
 }

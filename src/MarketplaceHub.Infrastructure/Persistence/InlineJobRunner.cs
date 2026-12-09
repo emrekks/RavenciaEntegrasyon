@@ -27,7 +27,7 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
     // One more than the try the request makes: only a lost lease (the server died mid-run) uses it.
     internal const int MaximumAttempts = 2;
 
-    public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken)
+    public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken, IReadOnlyCollection<string>? secrets = null)
     {
         var leased = leases.AddLeased(request with { TriggerType = "user", MaxAttempts = MaximumAttempts }, JobRetryPolicy.DefaultLeaseDuration);
         await db.SaveChangesAsync(cancellationToken);
@@ -52,16 +52,18 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
             throw;
         }
 
-        var recorded = result with { BackOffConnection = false };
+        // What goes into the queue is the result with the run's secret values masked (a marketplace's refusal can quote what it was
+        // sent); the caller is answered with the result as it came.
+        var queued = result with { BackOffConnection = false, ErrorSummary = InlineRunSecrets.Masked(result.ErrorSummary, secrets ?? []) };
         if (result is { Kind: JobCompletionKind.Retry, RefundAttempt: true })
         {
             // A deferral: the work did not complete, the caller has the answer, and nothing queues it again.
-            await leases.CompleteAsync(leased.Id, leased.LeaseToken, recorded, CancellationToken.None);
-            await CancelQueuedAsync(leased.Id, result);
+            await leases.CompleteAsync(leased.Id, leased.LeaseToken, queued, CancellationToken.None);
+            await CancelQueuedAsync(leased.Id, queued);
         }
         else
             await leases.CompleteAsync(leased.Id, leased.LeaseToken,
-                result.Kind == JobCompletionKind.Retry ? JobExecutionResult.Dead(result.ErrorCode ?? "INLINE_RUN_FAILED", result.ErrorSummary, result.RemoteRequestId) : recorded,
+                result.Kind == JobCompletionKind.Retry ? JobExecutionResult.Dead(queued.ErrorCode ?? "INLINE_RUN_FAILED", queued.ErrorSummary, queued.RemoteRequestId) : queued,
                 CancellationToken.None);
         return result;
     }

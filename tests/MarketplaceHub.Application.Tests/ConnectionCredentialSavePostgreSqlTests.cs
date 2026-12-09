@@ -180,6 +180,8 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
             var connections = new MarketplaceConnectionService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, fixture.TokenHasher, fixture.TimeProvider, configuration);
             var services = new ServiceCollection();
             services.AddSingleton(fixture.TimeProvider);
+            services.AddSingleton<IDataProtectionProvider>(dataProtection);
+            services.AddSingleton<IDataProtectionProvider>(dataProtection);
             services.AddScoped(_ => fixture.CreateContext());
             services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
             await using var provider = services.BuildServiceProvider();
@@ -223,6 +225,45 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // ARC-007 F3, the lock the check's job must not meet: the job row has a foreign key to the connection row, and a second
+    // connection adding it takes only a key-share lock on that row, which a transaction that UPDATEs the row's ordinary columns
+    // (version, status, last test and error, a new credential beside it: what the save and the check do) does not hold off. So
+    // the job is written without waiting while the credential transaction is open. A change of the row's KEY columns inside that
+    // transaction would make the job insert wait for its end (up to the command timeout, 120 s): nothing in the save or the check
+    // does that today, and nothing may; if one ever must, the job is added first.
+    [PostgreSqlFact]
+    public async Task AJobRowIsAddedFromASecondConnectionWithoutWaiting_WhileTheCredentialTransactionUpdatesTheConnectionRow()
+    {
+        var seeded = await SeedAsync("PTTAVM", "ACTIVE", working: true);
+        try
+        {
+            await using var keys = fixture.CreateContext();
+            await using var transaction = await keys.Database.BeginTransactionAsync();
+            var connection = await keys.PlatformConnections.SingleAsync(x => x.Id == seeded.Connection.Id);
+            connection.LastTestedAt = DateTimeOffset.UtcNow;
+            connection.LastErrorCode = "PTTAVM_CREDENTIALS_REJECTED";
+            connection.LastErrorClass = nameof(AdapterErrorClass.Authentication);
+            connection.Status = "DRAFT";
+            connection.BumpVersion();
+            keys.PlatformCredentials.Add(new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, CredentialType = "BASIC", ProtectedPayload = "protected", MaskedHint = "***", CreatedAt = DateTimeOffset.UtcNow });
+            await keys.SaveChangesAsync();
+
+            await using var second = fixture.CreateContext();
+            var leased = new JobLeaseService(second, fixture.TokenHasher, fixture.TimeProvider).AddLeased(
+                new IntegrationJobRequest(seeded.Tenant.Id, connection.Id, "PTTAVM_CONNECTION_TEST", "{}", $"{InlineJobKeys.ConnectionTest}{connection.Id:N}:{Guid.NewGuid():N}", "fk-lock", DateTimeOffset.UtcNow) { TriggerType = "user" },
+                JobRetryPolicy.DefaultLeaseDuration);
+            await second.SaveChangesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(JobStatus.Leased, (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == leased.Id)).Status);
+            await transaction.RollbackAsync();
+        }
+        finally
+        {
+            await DeleteTenantAsync(seeded.Tenant.Id);
+        }
+    }
+
     private sealed class HangingProcessor : IMarketplaceJobProcessor
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -245,6 +286,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         var processor = new MarketplaceJobProcessor(db, port, null!, null!, null!, null!, null!, null!, null!, null!, null!, configuration, fixture.TimeProvider);
         var services = new ServiceCollection();
         services.AddSingleton(fixture.TimeProvider);
+        services.AddSingleton<IDataProtectionProvider>(dataProtection);
         services.AddScoped(_ => fixture.CreateContext());
         services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
         await using var provider = services.BuildServiceProvider();
