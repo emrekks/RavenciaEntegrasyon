@@ -155,6 +155,23 @@ public sealed class ListingSaleStateTests
     }
 
     [Fact]
+    public void AVariantIdListedUnderSeveralBarcodesGivesTheLinkTheStateOfItsOwnBarcode()
+    {
+        // Live 9 Dec 2026: Trendyol variantId 1013134938 under three barcodes, one of them (not the panel's) on sale.
+        var page = new[]
+        {
+            Remote("1013134938", "TYBU1UAP2DEKDB6M94", "S1", ListingSaleState.OffSale, ListingSaleState.Archived),
+            Remote("1013134938", "0101010101421", "S2", ListingSaleState.OnSale),
+            Remote("1013134938", "TYBX9I6EE63XZA0M92", "S3", ListingSaleState.OffSale, ListingSaleState.StockZero)
+        };
+
+        Assert.Equal(new ListingSaleStateRead(ListingSaleState.OffSale, ListingSaleState.StockZero), ListingSaleStateReads.For("1013134938", "TYBX9I6EE63XZA0M92", "S3", page));
+        // A link whose barcode none of them carries still reads them all (as before): different states are unknown.
+        Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1013134938", "OTHER", "S9", page));
+        Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("1013134938", null, null, page));
+    }
+
+    [Fact]
     public void AnAnswerThatDoesNotSayMakesTheStateUnknown() =>
         Assert.Equal(new ListingSaleStateRead(null, null), ListingSaleStateReads.For("11", null, null, [Remote("11", null, "S", null)]));
 

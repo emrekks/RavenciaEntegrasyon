@@ -39,6 +39,33 @@ public sealed class MarketplaceComparisonPolicyTests
     }
 
     [Fact]
+    public void A_trendyol_listing_is_its_barcode_not_its_variant_id()
+    {
+        // Live 9 Dec 2026: variantId 1013134938 listed under three barcodes; the panel links one of them.
+        var linked = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        IReadOnlyList<MarketplaceComparisonJob.LinkCodes> links = [new(linked, "1013134938", "TYBX9I6EE63XZA0M92", "TYBX9I6EE63XZA0M92", null, null)];
+        var empty = new Dictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
+        static RemoteCatalogVariant Listing(string id, string? barcode) => new(id, barcode ?? "", barcode, null, new Dictionary<string, string>(), false, 10, 10, 20, 0, "TRY", "{}");
+        var product = new RemoteCatalogProduct("767428994", "0014", "Ürün", "", null, null, null, null, [], [Listing("1013134938", "TYBX9I6EE63XZA0M92")], "{}");
+        (Guid?, string?) Match(string platform, RemoteCatalogVariant variant, IReadOnlyList<MarketplaceComparisonJob.LinkCodes> with)
+        {
+            var (id, note, _) = MarketplaceComparisonJob.Match(platform, variant, product, with, empty);
+            return (id, note);
+        }
+
+        Assert.Equal((linked, (string?)null), Match("TRENDYOL", Listing("1013134938", "tybx9i6ee63xza0m92 "), links));
+        // Another barcode under the same variantId is not the link's listing.
+        Assert.Equal(((Guid?)null, MarketplaceComparisonNotes.NoLink), Match("TRENDYOL", Listing("1013134938", "0101010101421"), links));
+        // ... unless a link holds that barcode itself.
+        Assert.Equal((other, (string?)null), Match("TRENDYOL", Listing("1013134938", "0101010101421"), [.. links, new(other, "0101010101421", "0101010101421", "0101010101421", null, null)]));
+        // A listing without a barcode, a link without one, and other marketplaces match by the id as before.
+        Assert.Equal((linked, (string?)null), Match("TRENDYOL", Listing("1013134938", null), links));
+        Assert.Equal((linked, (string?)null), Match("TRENDYOL", Listing("1013134938", "0101010101421"), [links[0] with { ExternalBarcode = null }]));
+        Assert.Equal((linked, (string?)null), Match("HEPSIBURADA", Listing("1013134938", "0101010101421"), links));
+    }
+
+    [Fact]
     public void The_read_names_what_makes_a_listing_stock_incomparable()
     {
         var plain = new RemoteCatalogVariant("V1", "SKU", "869", null, new Dictionary<string, string>(), false, 10, 10, 20, 3, "TRY", "{}");

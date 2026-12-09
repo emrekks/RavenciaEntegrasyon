@@ -16,6 +16,10 @@ public static class ListingSaleStateReads
         var barcode = Clean(externalBarcode);
         var sku = Clean(externalSku);
         IReadOnlyList<RemoteCatalogVariant> matches = id is null ? [] : variants.Where(variant => Same(variant.ExternalVariantId, id)).ToList();
+        // Trendyol can list more than one barcode under one variantId (live 9 Dec 2026, one of them on sale): the link's
+        // own barcode among them is its listing.
+        if (matches.Count > 1 && barcode is not null && matches.Where(variant => Same(Clean(variant.Barcode), barcode)).ToList() is { Count: > 0 } own)
+            matches = own;
         if (matches.Count == 0)
             matches = variants.Where(variant => Clean(variant.Barcode) is { } code && (Same(code, barcode) || Same(code, id))).ToList();
         if (matches.Count == 0)
