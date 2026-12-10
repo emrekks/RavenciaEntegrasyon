@@ -981,6 +981,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.VariantId, x.CreatedAt, x.Id }).IsDescending(false, false, true, true);
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt, x.Id }).IsDescending(false, false, true, true);
             entity.HasIndex(x => x.JobId);
+            // A submit reads each line's previous values from the offer's own applied rows, newest first (PriceStockSendLogRecorder.AddAsync):
+            // before this index it read the connection's whole log (about 19,000 rows) for every request. Created CONCURRENTLY by
+            // migration AddPriceStockSendLogOfferIndex.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.OfferId, x.CreatedAt }).IsDescending(false, false, false, true);
             // The hourly repair pass looks for rows still SUBMITTED across every tenant (PriceStockSendLogRepair); almost
             // none are, so this nearly empty partial index keeps that look off the whole table (PRF-004).
             entity.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"Result\" = 'SUBMITTED'").HasDatabaseName("IX_price_stock_send_log_Submitted_CreatedAt_Id");
