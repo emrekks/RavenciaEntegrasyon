@@ -62,6 +62,8 @@ node tests/visual/style-snapshot.mjs --list
   `guard-*` scenarios, the other screens, which must not move when a selector reaches beyond its own screen. Add the states
   of the next screen BEFORE changing its CSS; a class the CSS names and no snapshot shows (compare the CSS's classes with the
   `@class` lines) is a state the check cannot see.
+- When a change makes a difference, `node tests/visual/style-culprits.mjs --before <snapshots> --after <snapshots> --dist <before build> --css <the file's text before the change>[,<another>]` names the rules of the stylesheet that match the differing elements and declare the differing properties: those keep their old selector or `!important`, the rest of the change stays (a tried change is repeated until the snapshots agree).
+- A scenario may name a `hover` selector, a `before(page)` set-up (a failing endpoint) and `api` overrides (empty, long and failing answers).
 - Same sources of stability as the capture (frozen clock, no motion, SMIL animations stopped at their first frame, API
   mocked, other hosts refused); `--stability` proves it for the scenarios you name. Compare only snapshots made with the same
   Chromium build. Output is gzip text (about 1 MiB a snapshot).
@@ -222,6 +224,8 @@ npm run check:design-allow                                           # the backl
   (`scripts/design-sweep-allow-baseline.json`) may only shrink. Fix the CSS, then write the list again.
 
 ## Cascade check
+
+`cascade-allow.json` holds the few pairs the static model reports as a changed winner although no element carries both sides' classes; each entry names the pair (`--print-keys` writes the keys), the reason and the style-snapshot evidence, and is consulted only when that pair shows up in the compared change.
 
 ```bash
 npm run check:cascade                       # HEAD vs working tree
