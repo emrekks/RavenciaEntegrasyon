@@ -51,8 +51,10 @@ internal static class OfferWriteMirrorAudit
     }
 }
 
-// Runs the scan once an hour in the worker and writes one line with the counts per platform (a warning when a lane is parted;
-// a plain line otherwise). A pass that fails or runs past its limit is logged once and tried again the next hour.
+// Runs the scan once an hour in the worker and writes one line with the counts per platform: a warning when a lane is parted
+// while the mirror is switched on (then it must be 0), a plain information line otherwise (with the mirror off the background
+// fold alone writes the model, so a gap is expected and only measured). A pass that fails or runs past its limit is logged once
+// and tried again the next hour. Every worker host runs it (it is not a leader task): a read-only scan, so two hosts only read twice.
 public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<OfferWriteMirrorAuditor> logger) : BackgroundService
 {
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(10);
@@ -84,8 +86,8 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
             var rows = await OfferWriteMirrorAudit.ScanAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
             var parted = rows.Sum(row => row.StockParted + row.PriceParted);
             var text = string.Join(", ", rows.Select(row => $"{row.Platform} {row.Offers} offers: {row.StockParted} stock / {row.PriceParted} price parted"));
-            if (parted > 0) logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms", parted, text, watch.ElapsedMilliseconds);
-            else logger.LogInformation("Offer write shadow mirror scan: no lane parted from LastSent* ({Detail}) in {ElapsedMs} ms", text, watch.ElapsedMilliseconds);
+            if (parted > 0 && OfferWriteShadow.Current.MirrorEnabled) logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms", parted, text, watch.ElapsedMilliseconds);
+            else logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only)", parted, text, watch.ElapsedMilliseconds);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
