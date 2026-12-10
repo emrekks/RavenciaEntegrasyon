@@ -187,7 +187,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
             services.AddLogging();
             services.AddLogging();
             services.AddScoped(_ => fixture.CreateContext());
-            services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
+            services.AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
             await using var provider = services.BuildServiceProvider();
             var save = new ConnectionCredentialSave(db, connections, hanging, null!, provider.GetRequiredService<IServiceScopeFactory>());
             var request = save.SaveAsync(seeded.Tenant.Id, seeded.Connection.Id, seeded.Connection.Version, new CredentialCommand("yenikullanici1", "yenisifre1"), "mid-save-crash", shutdown.Token);
@@ -203,7 +203,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
             // the reaper hands the job back, the worker runs the check again.
             await other.Database.ExecuteSqlRawAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'");
             await other.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
-            var worker = new JobLeaseService(other, fixture.TokenHasher, fixture.TimeProvider);
+            var worker = JobLeases.For(other, fixture.TokenHasher, fixture.TimeProvider);
             Assert.True(await worker.ReapExpiredAsync(CancellationToken.None) >= 1);
             await other.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
             other.ChangeTracker.Clear();
@@ -253,7 +253,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
             await keys.SaveChangesAsync();
 
             await using var second = fixture.CreateContext();
-            var leased = new JobLeaseService(second, fixture.TokenHasher, fixture.TimeProvider).AddLeased(
+            var leased = JobLeases.For(second, fixture.TokenHasher, fixture.TimeProvider).AddLeased(
                 new IntegrationJobRequest(seeded.Tenant.Id, connection.Id, "PTTAVM_CONNECTION_TEST", "{}", $"{InlineJobKeys.ConnectionTest}{connection.Id:N}:{Guid.NewGuid():N}", "fk-lock", DateTimeOffset.UtcNow) { TriggerType = "user" },
                 JobRetryPolicy.DefaultLeaseDuration);
             await second.SaveChangesAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -293,7 +293,7 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         services.AddSingleton<IDataProtectionProvider>(dataProtection);
         services.AddLogging();
         services.AddScoped(_ => fixture.CreateContext());
-        services.AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
+        services.AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), fixture.TokenHasher, fixture.TimeProvider));
         await using var provider = services.BuildServiceProvider();
         var save = new ConnectionCredentialSave(db, connections, processor, null!, provider.GetRequiredService<IServiceScopeFactory>());
         return await save.SaveAsync(seeded.Tenant.Id, seeded.Connection.Id, seeded.Connection.Version, new CredentialCommand("yenikullanici1", "yenisifre1"), "credential-save-test", CancellationToken.None);
