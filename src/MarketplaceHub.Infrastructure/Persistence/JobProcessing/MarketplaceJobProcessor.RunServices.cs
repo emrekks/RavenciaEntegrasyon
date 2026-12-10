@@ -14,5 +14,5 @@ public sealed partial class MarketplaceJobProcessor
             ? current
             : runServices = new JobRunServices(db, issues, cursors, connections, references, products, inventoryPrice, orders, orderPackages,
                 hepsiburadaInvoiceStatus, returns, configuration, timeProvider, invoiceBilling, logger, VariantLinks, files, effectGuard,
-                WriteSwitches, forRun);
+                WriteSwitches, errorMask, forRun);
 }

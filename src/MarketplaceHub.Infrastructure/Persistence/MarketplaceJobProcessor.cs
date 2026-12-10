@@ -12,7 +12,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
     IProductPort products, IInventoryPricePort inventoryPrice, IOrderPort orders, IHepsiburadaInvoiceStatusPort hepsiburadaInvoiceStatus,
     IOrderPackageReadPort orderPackages, IReturnPort returns, IMarketplaceQuestionService questions, IPrivateFileStorage files,
     IConfiguration configuration, TimeProvider timeProvider, IInvoicingBillingService? invoiceBilling = null,
-    IEnumerable<IJobHandler>? handlers = null, ILogger<MarketplaceJobProcessor>? logger = null)
+    IEnumerable<IJobHandler>? handlers = null, ILogger<MarketplaceJobProcessor>? logger = null, JobErrorMask? errorMask = null)
     : IMarketplaceJobProcessor
 {
     // The job types that have their own handler class; built here when the processor is made without DI.

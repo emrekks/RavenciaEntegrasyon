@@ -624,7 +624,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
 
     private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("connection-test-lease-key-32-bytes!!"));
 
-    private static JobLeaseService Leases(AppDbContext db) => new(db, Hasher, TimeProvider.System);
+    private static JobLeaseService Leases(AppDbContext db) => JobLeases.For(db, Hasher, TimeProvider.System);
 
     // ARC-007 F1: a test is one job of the connection (it was none before), leased by the request for one attempt and closed
     // with the test's own outcome; once closed, nothing can lease it again, the worker included.

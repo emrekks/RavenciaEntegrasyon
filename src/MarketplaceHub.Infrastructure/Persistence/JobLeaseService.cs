@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider) : IJobLeaseService
+// errorMask is required: every way of building the service (the container's, the worker's lease-control pool) must say how the error
+// text of a completed job is masked, so no path writes a marketplace's quoted keys into the queue (JobErrorMask).
+public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
@@ -484,6 +486,12 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return true;
     }
 
+    // The error text of a finished run goes into the job, its attempt and what is derived from them (the failure alerts, the job
+    // screens). An adapter's refusal can quote what it was sent, so the connection's saved keys (and every form they come back in,
+    // InlineRunSecrets) are masked here, the one place every completion passes (the worker's, the inline runners'); see JobErrorMask.
+    private async Task<JobExecutionResult> MaskedAsync(IntegrationJob job, JobExecutionResult result, CancellationToken cancellationToken) =>
+        string.IsNullOrEmpty(result.ErrorSummary) ? result : result with { ErrorSummary = await errorMask.MaskedAsync(db, job.TenantId, job.ConnectionId, result.ErrorSummary, cancellationToken) };
+
     // Review of 28 Nov: a parked job is waiting, never shown as failing. A job with no error behind it (it came from PENDING, or
     // from a finished slice) goes back to PENDING: the panel's retry count, the Genel Bakış matrix and "Yeniden Denenecek" read
     // RETRY_SCHEDULED as a problem. A job retried after a real error keeps RETRY_SCHEDULED and its error, as it was leased.
@@ -495,6 +503,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
+        result = await MaskedAsync(job, result, cancellationToken);
         // Consecutive write conflicts are counted on the job: only the first few version conflicts go without an
         // attempt, and a duplicate insert that keeps coming back goes to review.
         (result, job.ConflictCount) = MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.Apply(result, job.ConflictCount);

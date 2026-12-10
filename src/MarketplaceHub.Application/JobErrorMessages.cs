@@ -70,6 +70,7 @@ public static class JobErrorMessages
         ["PRICE_INVENTORY_BATCH_STATUS_UNKNOWN"] = "Pazaryeri fiyat-stok için panelin tanımadığı bir durum bildirdi; sonuç bilinmiyor. Pazaryeri panelinde kontrol edin.",
         ["PRICE_INVENTORY_PARTIAL_FAILURE"] = "Pazaryeri fiyat-stok güncellemesindeki bazı ürünleri reddetti; reddedilenler ve sebepleri işin ayrıntısında. Sebebi düzeltip yeniden gönderin.",
         ["PRICE_INVENTORY_PAYLOAD_INVALID"] = "Fiyat-stok isteği eksik ya da hatalı hazırlandı; pazaryerine gönderilmedi. Fiyat ve stoku kaydedip yeniden gönderin.",
+        ["PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN"] = "Pazaryeri stoğu yazdı, fiyatı reddetti; reddedilen fiyat ve sebebi işin ayrıntısında. Fiyatı düzeltip yeniden gönderin.",
         ["PRICE_INVENTORY_REJECTED"] = "Pazaryeri fiyat-stok güncellemesindeki tüm ürünleri reddetti; sebepler işin ayrıntısında. Sebebi düzeltip yeniden gönderin.",
         ["PRICE_INVENTORY_SUPERSEDED"] = "Fiyat veya stok bu arada yeniden değişti; eski değerler gönderilmedi, yenileri gönderilecek.",
         ["PRICE_INVENTORY_STATE_INCOMPLETE"] = "Fiyat-stok kontrolü için panelin stok hesabı eksik; pazaryerine stok gönderilmedi. Stok yeniden hesaplanınca otomatik denenecek.",

@@ -326,7 +326,7 @@ public static class PriceInventoryOutboxPolicy
     private static readonly string[] PreSendStopCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CONNECTION_NOT_FOUND"];
 
     // The marketplace answered and refused these very values; sent again they would be refused again.
-    private static readonly string[] RefusedValueCodes = ["PRICE_INVENTORY_REJECTED", "PRICE_INVENTORY_PARTIAL_FAILURE"];
+    private static readonly string[] RefusedValueCodes = ["PRICE_INVENTORY_REJECTED", "PRICE_INVENTORY_PARTIAL_FAILURE", "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN"];
 
     public static bool RefusedValues(string? lastErrorCode) => RefusedValueCodes.Contains(lastErrorCode, StringComparer.Ordinal);
 
