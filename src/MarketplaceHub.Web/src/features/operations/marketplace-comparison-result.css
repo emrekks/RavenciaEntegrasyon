@@ -43,8 +43,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-success { background: var(--rv-color-accent-soft); }
 /* The result's filter card holds the search and at most two fields: one row with Temizle and Filtrele while it fits. */
 @container fshell (min-width: 621px) {
-  main .mpc.mpc .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) { grid-template-columns: minmax(200px, 1.4fr) repeat(2, minmax(172px, 1fr)) auto; }
-  main .mpc.mpc .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) > :is(.rr-search, .rr-fbtns) { grid-column: auto; }
+  main .mpc .rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) { grid-template-columns: minmax(200px, 1.4fr) repeat(2, minmax(172px, 1fr)) auto; }
+  main .mpc .rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) > :is(.rr-search, .rr-fbtns) { grid-column: auto; }
 }
 /* A differing field beside the stock: its name and both values, one chip each. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-fields { min-width: 96px; white-space: normal; }

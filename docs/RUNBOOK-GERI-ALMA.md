@@ -122,8 +122,10 @@ Yedekler `marketplacehub_backup_staging` volume'ündedir (`<UTC zaman damgası>/
 `private-volumes.tar.gz`, `SHA256SUMS`). Her deploy ve geri alma öncesinde taze set alınır; saklama:
 son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve 6 ayın
 her birinin en yeni seti; en yeni set her durumda kalır (`deploy/backup/backup.sh`, `BACKUP_KEEP_*`). Disk
-%85'i geçecekse en eski haftalık setler önce
-silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+%85'i geçecekse en eski haftalık setler önce silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+Drive kopyasının en son yüklediği set bunların hiçbirinde silinmez: deploy betikleri adını worker'ın yükleme kaydından
+okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayıt denetimi o seti yerelde arar. Bir gün
+çok deploy olsa da set yerinde kalır; sonraki Drive yüklemesinde koruma yeni sete geçer.
 
 1. **Hangi set?** Bozan deploy'un hemen öncesindeki set: `releases.tsv`'deki deploy zamanından hemen
    önceki zaman damgası (deploy logunda "Backup set created at /backup/<set>" satırı).
@@ -300,7 +302,8 @@ rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off
 Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
 Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
 WAL arşivi açıkken (`archive_mode=on`, bölüm 9a) aynı çalışma ayrıca `restore-drill.sh --pitr` ile 30 dk öncesine
-zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar.
+zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar. En eski taban yedek 30 dk'dan gençse
+(arşivin açıldığı gün) adım ATLANIR ve başarısız sayılmaz; arşiv açıkken hiç taban yedek yoksa başarısız olur (gerçek alarm).
 Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
 (`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
 
