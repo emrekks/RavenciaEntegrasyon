@@ -86,6 +86,12 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         return connection;
     }
 
+    // The whole appearance answer: the three values that change, the built-in palettes and theme list that do not.
+    private static string AppearanceBody(string fontFamily, string fontSize, long version) =>
+        $"{{\"settings\":{{\"fontFamily\":\"{fontFamily}\",\"fontSize\":\"{fontSize}\",\"themeMode\":\"dark\",{AppearanceRest},\"version\":{version}}}";
+
+    private const string AppearanceRest = "\"colors\":{\"dark\":{\"bg\":\"#101014\",\"sidebar\":\"#18181f\",\"surface\":\"#18181f\",\"surfaceRaised\":\"#202028\",\"surfaceSoft\":\"#272730\",\"border\":\"#303039\",\"borderStrong\":\"#41414d\",\"ink\":\"#f4f4f7\",\"muted\":\"#aaaab9\",\"subtle\":\"#858595\",\"primary\":\"#8b5cf6\",\"primaryHover\":\"#7c3aed\",\"primarySoft\":\"#302443\",\"accent\":\"#4adea0\",\"accentSoft\":\"#1c332c\",\"warning\":\"#f6c16b\",\"warningSoft\":\"#382f22\",\"danger\":\"#fb858b\",\"dangerSoft\":\"#3c252b\",\"info\":\"#83b4ff\"},\"light\":{\"bg\":\"#d4d9e2\",\"sidebar\":\"#dde1e8\",\"surface\":\"#e5e8ee\",\"surfaceRaised\":\"#ebeef3\",\"surfaceSoft\":\"#d9dde6\",\"border\":\"#bfc6d3\",\"borderStrong\":\"#96a0b4\",\"ink\":\"#1b2232\",\"muted\":\"#4b566c\",\"subtle\":\"#69758d\",\"primary\":\"#5b44d2\",\"primaryHover\":\"#4b36bb\",\"primarySoft\":\"#d8d2f4\",\"accent\":\"#0f7864\",\"accentSoft\":\"#cde4db\",\"warning\":\"#8a560d\",\"warningSoft\":\"#eadab5\",\"danger\":\"#a2344f\",\"dangerSoft\":\"#eacdd5\",\"info\":\"#2f5aa8\"}},\"colorThemes\":[{\"id\":\"default-dark\",\"name\":\"Ravencia — Grafit\",\"builtIn\":true,\"palette\":{\"bg\":\"#101014\",\"sidebar\":\"#18181f\",\"surface\":\"#18181f\",\"surfaceRaised\":\"#202028\",\"surfaceSoft\":\"#272730\",\"border\":\"#303039\",\"borderStrong\":\"#41414d\",\"ink\":\"#f4f4f7\",\"muted\":\"#aaaab9\",\"subtle\":\"#858595\",\"primary\":\"#8b5cf6\",\"primaryHover\":\"#7c3aed\",\"primarySoft\":\"#302443\",\"accent\":\"#4adea0\",\"accentSoft\":\"#1c332c\",\"warning\":\"#f6c16b\",\"warningSoft\":\"#382f22\",\"danger\":\"#fb858b\",\"dangerSoft\":\"#3c252b\",\"info\":\"#83b4ff\"}}]}";
+
     // ---- Settings › appearance (the other four settings pairs are pinned by ApiEndToEndTests, PlatformUpdateChoiceEndToEndTests, ResendReminderEndToEndTests)
 
     [PostgreSqlFact]
@@ -108,16 +114,14 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             Assert.Equal(HttpStatusCode.OK, first.StatusCode);
             Assert.Null(first.Headers.ETag);
             var defaults = await BodyAsync(first);
-            Assert.Contains("\"version\":0", defaults, StringComparison.Ordinal);
+            Assert.Equal(AppearanceBody("inter", "md", 0), defaults);
             Assert.Contains("\"fontFamily\":\"inter\"", defaults, StringComparison.Ordinal);
 
             using var saved = await client.SendAsync(Keyed(HttpMethod.Put, "/api/v1/settings/appearance", csrf, new { fontFamily = "arial", fontSize = "lg" }));
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             Assert.Equal("\"v1\"", saved.Headers.ETag?.Tag);
             var savedBody = await BodyAsync(saved);
-            Assert.Contains("\"version\":1", savedBody, StringComparison.Ordinal);
-            Assert.Contains("\"fontFamily\":\"arial\"", savedBody, StringComparison.Ordinal);
-            Assert.Contains("\"fontSize\":\"lg\"", savedBody, StringComparison.Ordinal);
+            Assert.Equal(AppearanceBody("arial", "lg", 1), savedBody);
 
             using var read = await client.GetAsync("/api/v1/settings/appearance");
             Assert.Equal("\"v1\"", read.Headers.ETag?.Tag);
@@ -126,7 +130,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             using var second = await client.SendAsync(Keyed(HttpMethod.Put, "/api/v1/settings/appearance", csrf, new { fontFamily = "system", fontSize = "sm" }, ifMatch: 1));
             Assert.Equal(HttpStatusCode.OK, second.StatusCode);
             Assert.Equal("\"v2\"", second.Headers.ETag?.Tag);
-            Assert.Contains("\"version\":2", await BodyAsync(second), StringComparison.Ordinal);
+            Assert.Equal(AppearanceBody("system", "sm", 2), await BodyAsync(second));
 
             using var stale = await client.SendAsync(Keyed(HttpMethod.Put, "/api/v1/settings/appearance", csrf, new { fontFamily = "arial", fontSize = "lg" }, ifMatch: 1));
             Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
