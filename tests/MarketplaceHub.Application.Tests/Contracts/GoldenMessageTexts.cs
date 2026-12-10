@@ -93,7 +93,7 @@ internal static class GoldenMessageTexts
         ["PRICE_INVENTORY_OUTCOME_UNKNOWN"] = "Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: REMOTE_5XX (HTTP 503) golden: REMOTE_5XX",
         ["PRICE_INVENTORY_OUTCOME_UNKNOWN#2"] = "Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: NETWORK_TIMEOUT (HTTP yok) golden: NETWORK_TIMEOUT",
         ["PRICE_INVENTORY_PARTIAL_FAILURE"] = "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.",
-        ["PRICE_INVENTORY_PARTIAL_FAILURE#2"] = "Pazar yeri stoğu yazdı, fiyatı reddetti; fiyat sonraki gönderimde yeniden denenecek.",
+        ["PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN"] = "Pazar yeri stoğu yazdı, fiyatı reddetti.",
         ["PRICE_INVENTORY_PUSH_IN_FLIGHT"] = "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.",
         ["PRICE_INVENTORY_REJECTED"] = "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.",
         ["PRICE_INVENTORY_REJECTED#2"] = "Pazar yeri fiyat-stok isteğini satır sonucu vermeden tamamen reddetti; fiyat ve stok değerlerini kontrol edin.",

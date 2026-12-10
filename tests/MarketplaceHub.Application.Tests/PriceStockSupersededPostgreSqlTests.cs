@@ -1175,7 +1175,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // Second review of 8 Dec 2026: after a cut, the next send writes the stock while Shopify refuses the price
     // (SHOPIFY_STOCK_ONLY_APPLIED). The stock went through, so the cut's "not sent" record closes; the price refusal ends the
-    // job as a partial failure (the stock was written, so it is not "all refused"; its own problem comes from the job).
+    // job is blocked with its own code (the stock was written, so it is not "all refused"; its own problem comes from the job).
     [PostgreSqlFact]
     public async Task Shopify_ACutWhoseStockGoesWithARefusedPrice_ClosesItsNotSentRecord()
     {
@@ -1187,8 +1187,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var job = await CatchUpAsync(seed, marketplace, "stock-only");
         Assert.NotNull(job);
         var result = await SendToEndAsync(seed, marketplace, job!.Id, "stock-only");
-        Assert.Equal((false, "PRICE_INVENTORY_PARTIAL_FAILURE"), (result.Succeeded, result.ErrorCode));
-        Assert.Equal(PriceStockService.StockWrittenPriceRefusedSummary, result.ErrorSummary);
+        // Still Blocked, as before (the owner's rule: an old error drops with a later success); only its code and text no longer say "every line refused".
+        Assert.Equal((JobCompletionKind.Blocked, PriceStockService.StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti."), (result.Kind, result.ErrorCode, result.ErrorSummary));
         Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }

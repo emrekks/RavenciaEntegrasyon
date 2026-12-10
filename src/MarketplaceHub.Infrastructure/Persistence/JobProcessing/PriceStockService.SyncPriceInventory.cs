@@ -660,11 +660,8 @@ internal sealed partial class PriceStockService
         var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, pttAvmAfter, correlationId, cancellationToken) : null;
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
-            : success == 0 && stockOnly == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId)
-            // Shopify wrote the stock of a line and refused its price (SHOPIFY_STOCK_ONLY_APPLIED): the stock went through, so the batch is not
-            // "all refused" even when no line was taken whole (one line, or every line). It ends as a partial failure, as a batch with a fully
-            // taken line already did; when nothing but prices was refused the summary says so.
-            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", success == 0 && failed == stockOnly ? StockWrittenPriceRefusedSummary : "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+            : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
 }

@@ -197,7 +197,16 @@ internal sealed partial class PriceStockService(
     internal static TimeSpan UnclearAnswerRetryDelay(string platformCode) =>
         string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30);
 
-    internal const string StockWrittenPriceRefusedSummary = "Pazar yeri stoğu yazdı, fiyatı reddetti; fiyat sonraki gönderimde yeniden denenecek.";
+    // A batch none of whose lines was taken whole stops (Blocked). When every refused line is one Shopify wrote the stock of and refused the
+    // price of (SHOPIFY_STOCK_ONLY_APPLIED; one line, or all of them), "every line refused" would be wrong: it has its own code and text. It
+    // stays Blocked and counts as refused values (PriceInventoryOutboxPolicy.RefusedValues), so its lifecycle and the automatic send rule are
+    // the ones of PRICE_INVENTORY_REJECTED. Any other refusal beside them keeps the old code.
+    internal const string StockWrittenPriceRefusedCode = "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN";
+
+    internal static JobExecutionResult RefusedBatchResult(int refused, int stockOnlyApplied, string? operationId) =>
+        stockOnlyApplied > 0 && refused == stockOnlyApplied
+            ? JobExecutionResult.Blocked(StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti.", operationId)
+            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", operationId);
 
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
         : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_LINES_NOT_SENT", $"Gönderim yarıda kesildi; {notSent} satırın fiyatı veya stoğu gönderilmedi ve sonraki gönderimde yeniden gidecek.");

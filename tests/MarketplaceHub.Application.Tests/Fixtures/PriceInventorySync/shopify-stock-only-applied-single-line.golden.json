@@ -51,9 +51,9 @@
     {
       "Step": "3. send-2",
       "Result": {
-        "Kind": "ManualReview",
-        "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
-        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE#2>",
+        "Kind": "Blocked",
+        "ErrorCode": "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN",
+        "ErrorSummary": "<message:PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN>",
         "RetryAfter": null,
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -450,7 +450,7 @@
           "LastChangedCount": 1,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
-          "LastError": "PRICE_INVENTORY_PARTIAL_FAILURE",
+          "LastError": "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN",
           "LastErrorAt": "T+00:01:15",
           "LastFailedCount": 1,
           "LastInsertedCount": 0,
