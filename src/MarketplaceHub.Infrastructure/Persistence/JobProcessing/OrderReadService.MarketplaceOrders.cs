@@ -65,18 +65,18 @@ internal sealed partial class OrderReadService
             {
                 if (string.IsNullOrWhiteSpace(result.Value.NextCursor)) throw new InvalidOperationException("Shopify sipariş sayfası hasMore=true ancak nextCursor boş döndü.");
                 window = ShopifyOrderHistoryPolicy.Next(window, result.Value.NextCursor, latestSeen);
-                cursor.OpaqueCursor = ShopifyOrderHistoryPolicy.Encode(window);
+                SyncCursorWrites.SetCursor(cursor, ShopifyOrderHistoryPolicy.Encode(window));
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 continue;
             }
 
-            cursor.OpaqueCursor = null;
-            cursor.LastModifiedWatermark = window.Until.AddSeconds(-60);
+            SyncCursorWrites.SetCursor(cursor, null);
+            SyncCursorWrites.SetWatermark(cursor, window.Until.AddSeconds(-60));
             cursor.BumpVersion();
             if (readsBaseline && baselineCursor is not null)
             {
-                baselineCursor.LastSuccessAt = now;
+                SyncCursorWrites.MarkSuccess(baselineCursor, now);
                 baselineCursor.BumpVersion();
             }
             await db.SaveChangesAsync(cancellationToken);
@@ -169,7 +169,7 @@ internal sealed partial class OrderReadService
             // resumes from the last complete window.
             if (cursor.LastModifiedWatermark is null || windowEnd > cursor.LastModifiedWatermark)
             {
-                cursor.LastModifiedWatermark = windowEnd;
+                SyncCursorWrites.SetWatermark(cursor, windowEnd);
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
@@ -231,7 +231,7 @@ internal sealed partial class OrderReadService
             cancellationToken.ThrowIfCancellationRequested();
         }
         // The watermark is the moment of this finished run; the next run starts a few days before it.
-        cursor.LastModifiedWatermark = now;
+        SyncCursorWrites.SetWatermark(cursor, now);
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;

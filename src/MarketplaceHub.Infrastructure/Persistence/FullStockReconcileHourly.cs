@@ -70,7 +70,7 @@ internal static class FullStockReconcileHourly
         cursor.LastAttemptAt = at;
         if (breaker is null)
         {
-            cursor.LastSuccessAt = at;
+            SyncCursorWrites.MarkSuccess(cursor, at);
             cursor.ConsecutiveFailureCount = 0;
             return;
         }

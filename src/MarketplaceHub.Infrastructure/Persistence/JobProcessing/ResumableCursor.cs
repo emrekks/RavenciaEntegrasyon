@@ -24,7 +24,7 @@ internal static class ResumableCursor
 
     public static void Save<TState>(SyncCursor cursor, TState state)
     {
-        cursor.OpaqueCursor = Serialize(state);
+        SyncCursorWrites.SetCursor(cursor, Serialize(state));
         cursor.BumpVersion();
     }
 }

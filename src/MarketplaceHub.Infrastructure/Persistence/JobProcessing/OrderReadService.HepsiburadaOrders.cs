@@ -97,9 +97,7 @@ internal sealed partial class OrderReadService
             if (windowEnd > state.AnchorEnd) windowEnd = state.AnchorEnd;
             if (windowEnd <= state.StartAt)
             {
-                cursor.OpaqueCursor = null;
-                cursor.LastModifiedWatermark = state.AnchorEnd;
-                cursor.LastSuccessAt = timeProvider.GetUtcNow();
+                SyncCursorWrites.Complete(cursor, state.AnchorEnd, timeProvider.GetUtcNow());
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
@@ -243,9 +241,7 @@ internal sealed partial class OrderReadService
             if (windowEnd > state.AnchorEnd) windowEnd = state.AnchorEnd;
             if (windowEnd <= state.StartAt)
             {
-                cursor.OpaqueCursor = null;
-                cursor.LastModifiedWatermark = state.AnchorEnd;
-                cursor.LastSuccessAt = timeProvider.GetUtcNow();
+                SyncCursorWrites.Complete(cursor, state.AnchorEnd, timeProvider.GetUtcNow());
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
@@ -263,7 +259,7 @@ internal sealed partial class OrderReadService
                 new(state.Offset.ToString(System.Globalization.CultureInfo.InvariantCulture), 10),
                 cancellationToken);
             if (!page.IsSuccess) { TrackResultFailure(page.Error); throw JobProcessingException.FromAdapter(page.Error!); }
-            if (includeStatusLists && statusListsCursor.LastSuccessAt != now) { statusListsCursor.LastSuccessAt = now; statusListsCursor.BumpVersion(); }
+            if (includeStatusLists && statusListsCursor.LastSuccessAt != now) { SyncCursorWrites.MarkSuccess(statusListsCursor, now); statusListsCursor.BumpVersion(); }
             foreach (var item in page.Value!.Items) TrackReceived();
             foreach (var issue in (page.Value.Issues ?? []).Where(issue => issue.Code != HepsiburadaPackagePolicy.OrderToReadCode))
                 await RecordIssue(tenantId, $"package-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
