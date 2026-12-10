@@ -180,8 +180,8 @@ done
 # docs/RUNBOOK-GERI-ALMA.md section 7 and the read-only role ravencia_ro): without them the restore below stops at the first
 # GRANT and every deploy's migration rehearsal and the monthly drill fail. restore-roles.sql creates them NOLOGIN; the drill
 # itself logs in as marketplacehub.
-sudo docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -f - \
-  < "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/restore-roles.sql" >/dev/null
+restore_roles_sql="$(< "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/restore-roles.sql")"
+sudo docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "$restore_roles_sql" >/dev/null
 echo "Restore drill: isolated PostgreSQL is ready."
 
 sudo docker run --rm \
