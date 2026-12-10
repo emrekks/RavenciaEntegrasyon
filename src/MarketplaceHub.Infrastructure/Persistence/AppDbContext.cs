@@ -602,12 +602,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             if (entry.State == EntityState.Added)
             {
-                if (entry.Entity.LastCursorAdvancedAt is null
-                    && (!string.IsNullOrWhiteSpace(entry.Entity.OpaqueCursor) || entry.Entity.LastModifiedWatermark is not null))
-                {
-                    entry.Entity.LastCursorAdvancedAt = now;
-                }
-
+                SyncCursorProgressTracker.TrackAddition(entry.Entity, now);
                 continue;
             }
 

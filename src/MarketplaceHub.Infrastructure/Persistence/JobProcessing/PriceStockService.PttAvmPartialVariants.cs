@@ -330,8 +330,7 @@ internal static class PttAvmPartialStateStore
             var next = change(PttAvmPartialVariantState.Parse(row.OpaqueCursor));
             var json = next.ToJson();
             if (string.Equals(json, row.OpaqueCursor, StringComparison.Ordinal)) return next;
-            var written = await Row(db, tenantId, connectionId).Where(x => x.Version == row.Version)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.OpaqueCursor, json).SetProperty(x => x.Version, row.Version + 1), cancellationToken);
+            var written = await SyncCursorWrites.TrySetCursorAtVersionAsync(Row(db, tenantId, connectionId), row.Version, json, cancellationToken);
             if (written == 1) return next;
         }
         throw new DbUpdateConcurrencyException("PttAVM kısmi gönderim durumu art arda başka bir işle çakıştı; yazılamadı.");

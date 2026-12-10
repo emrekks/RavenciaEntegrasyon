@@ -1226,11 +1226,11 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             row = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, ResourceType = ReactivationCatchUpPolicy.PauseResource, Version = 1 };
             db.SyncCursors.Add(row);
         }
-        row.OpaqueCursor = ReactivationCatchUpPolicy.Serialize(snapshot);
+        SyncCursorWrites.SetCursor(row, ReactivationCatchUpPolicy.Serialize(snapshot));
         row.LastAttemptAt = timeProvider.GetUtcNow();
         // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
         // "still running" note. A new activation replaces an earlier one that never got its note.
-        row.LastSuccessAt = null;
+        SyncCursorWrites.MarkSuccess(row, null);
         row.LastSliceAt = null;
         row.BumpVersion();
     }

@@ -121,14 +121,14 @@ internal sealed partial class ReturnReadService
                 if (state.StoreFrontIndex + 1 < TrendyolReadStorefronts.ReturnCodes.Length)
                 {
                     state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, Page = 0, PageCursor = null };
-                    cursor.OpaqueCursor = SerializeReturnSyncState(state);
+                    SyncCursorWrites.SetCursor(cursor, SerializeReturnSyncState(state));
                     cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     continue;
                 }
-                cursor.OpaqueCursor = null;
+                SyncCursorWrites.SetCursor(cursor, null);
                 // As at the normal end: the window's end is the next run's start, so claims changed during this run are not skipped.
-                cursor.LastModifiedWatermark = state.EndAt ?? timeProvider.GetUtcNow();
+                SyncCursorWrites.SetWatermark(cursor, state.EndAt ?? timeProvider.GetUtcNow());
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 break;
@@ -143,7 +143,7 @@ internal sealed partial class ReturnReadService
                     var (failures, restart) = ReturnPageRefusal(state, result.Error);
                     if (failures != state.PermanentFailures)
                     {
-                        cursor.OpaqueCursor = restart ? null : SerializeReturnSyncState(state with { PermanentFailures = failures });
+                        SyncCursorWrites.SetCursor(cursor, restart ? null : SerializeReturnSyncState(state with { PermanentFailures = failures }));
                         cursor.BumpVersion();
                         await db.SaveChangesAsync(cancellationToken);
                     }
@@ -177,16 +177,16 @@ internal sealed partial class ReturnReadService
             }
             else
             {
-                cursor.OpaqueCursor = null;
+                SyncCursorWrites.SetCursor(cursor, null);
                 // The window's end (when the run started) is the next run's start, so claims changed while
                 // this run read are not skipped.
-                cursor.LastModifiedWatermark = state.EndAt ?? timeProvider.GetUtcNow();
+                SyncCursorWrites.SetWatermark(cursor, state.EndAt ?? timeProvider.GetUtcNow());
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 finished = true;
                 break;
             }
-            cursor.OpaqueCursor = SerializeReturnSyncState(state);
+            SyncCursorWrites.SetCursor(cursor, SerializeReturnSyncState(state));
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             // The read hands its lock and slot back between storefronts and every few pages; the saved state
@@ -253,9 +253,7 @@ internal sealed partial class ReturnReadService
                 await db.SaveChangesAsync(cancellationToken);
                 continue;
             }
-            cursor.OpaqueCursor = null;
-            cursor.LastModifiedWatermark = state.Anchor;
-            cursor.LastSuccessAt = timeProvider.GetUtcNow();
+            SyncCursorWrites.Complete(cursor, state.Anchor, timeProvider.GetUtcNow());
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;
@@ -307,9 +305,7 @@ internal sealed partial class ReturnReadService
         }
         cancellationToken.ThrowIfCancellationRequested();
         NoteWideReturnRead(wideCursor, lookbackDays, PazaramaReturnLookbackDays, now);
-        cursor.OpaqueCursor = null;
-        cursor.LastModifiedWatermark = now;
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.Complete(cursor, now, timeProvider.GetUtcNow());
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -343,7 +339,7 @@ internal sealed partial class ReturnReadService
     private static void NoteWideReturnRead(SyncCursor wideCursor, int lookbackDays, int wideDays, DateTimeOffset now)
     {
         if (lookbackDays < wideDays) return;
-        wideCursor.LastSuccessAt = now;
+        SyncCursorWrites.MarkSuccess(wideCursor, now);
         wideCursor.BumpVersion();
     }
 
@@ -460,9 +456,7 @@ internal sealed partial class ReturnReadService
         ThrowAtReturnPageGuard(walk, "N11");
         cancellationToken.ThrowIfCancellationRequested();
         NoteWideReturnRead(wideCursor, lookbackDays, N11ReturnLookbackDays, now);
-        cursor.OpaqueCursor = null;
-        cursor.LastModifiedWatermark = now;
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.Complete(cursor, now, timeProvider.GetUtcNow());
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;

@@ -121,8 +121,8 @@ internal sealed partial class OrderIngestionService
         var passEnded = rows.Count < batchSize;
         // A pass read in one batch knows every open code at once; only a pass of several batches marks what it saw.
         var multiBatchPass = afterId != Guid.Empty || !passEnded;
-        cursor.OpaqueCursor = passEnded ? null : rows[^1].Line.Id.ToString("D");
-        cursor.LastModifiedWatermark = passEnded ? null : passStartedAt;
+        SyncCursorWrites.SetCursor(cursor, passEnded ? null : rows[^1].Line.Id.ToString("D"));
+        SyncCursorWrites.SetWatermark(cursor, passEnded ? null : passStartedAt);
         cursor.LastAttemptAt = timeProvider.GetUtcNow();
         var issuePrefix = $"order-line-variant-unmatched:{connectionId:N}:";
         var codes = rows.ToDictionary(row => row.Line.Id, row => OrderLineVariantMatcher.Codes(platformCode, row.Line.Sku, row.Line.Barcode, row.Line.SourceSnapshotJson));

@@ -132,7 +132,7 @@ describe('ProductQuickEditModal drafts', () => {
     await type(stockBox('SKU-1'), '9')
     await click(barButton('Kaydet'))
     expect(sent).toEqual([])
-    expect(bar()?.textContent).toContain('1 varyantın stoğu değişecek')
+    expect(bar()?.textContent).toContain('1 varyantın stoğu değişecek: toplam 6 adet eklenecek.')
     expect(bar()?.textContent).toContain('Otomatik dış yazması açık pazaryerlerine gönderilir')
     await click(barButton('Onayla ve Kaydet'))
     expect(sent.map(call => [call.path, call.method, call.body.onHand, call.body.expectedOnHand])).toEqual([['/inventory/v1/on-hand', 'PUT', 9, 3]])

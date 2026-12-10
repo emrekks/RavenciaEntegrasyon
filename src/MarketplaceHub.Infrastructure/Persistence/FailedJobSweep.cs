@@ -55,7 +55,7 @@ internal static class FailedJobSweep
                 if (rows.Count < take) { position = null; break; }
                 position = (rows[^1].CreatedAt, rows[^1].Id);
             }
-            cursor.OpaqueCursor = position is { } kept ? $"{kept.At.UtcTicks.ToString(CultureInfo.InvariantCulture)}|{kept.Id:N}" : null;
+            SyncCursorWrites.SetCursor(cursor, position is { } kept ? $"{kept.At.UtcTicks.ToString(CultureInfo.InvariantCulture)}|{kept.Id:N}" : null);
             cursor.LastAttemptAt = now;
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
