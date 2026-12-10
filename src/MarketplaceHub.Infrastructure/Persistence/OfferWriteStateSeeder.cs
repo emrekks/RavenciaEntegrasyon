@@ -59,8 +59,11 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
         // F1's mirror (the results folded in the pipeline's own transaction): the gate wants failures and diverged at 0 over the window.
         var mirror = (shadow.Mirrored, shadow.MirrorLeft, shadow.MirrorSkipped, shadow.MirrorFailures, shadow.MirrorDiverged);
         if (always || mirror != lastMirror)
-            logger.LogInformation("Offer write shadow mirror, {Window}: {Folded} send log rows folded in the pipeline's transaction, {Left} left for the background fold, {Skipped} saves without a usable transaction, {Failed} failed, {Diverged} diverged from LastSent* (enabled: {Enabled})",
-                window, mirror.Mirrored - lastMirror.Mirrored, mirror.MirrorLeft - lastMirror.Left, mirror.MirrorSkipped - lastMirror.Skipped, mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
+            logger.LogInformation(
+                "Offer write shadow mirror, {Window}: {Folded} send log rows folded in the pipeline's transaction, {Left} left for the background fold, "
+                + "{Skipped} saves without a usable transaction, {Failed} failed, {Diverged} diverged from LastSent* (enabled: {Enabled})",
+                window, mirror.Mirrored - lastMirror.Mirrored, mirror.MirrorLeft - lastMirror.Left, mirror.MirrorSkipped - lastMirror.Skipped,
+                mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
         lastMirror = mirror;
     }
 }
