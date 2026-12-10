@@ -56,6 +56,31 @@ export async function applyVariantStockSets(updates: VariantStockSet[], send: (u
   return { saved, failed }
 }
 
+// The confirmation's "how many units": the sum of the rises and of the falls over the drafts. A draft that is empty or not a
+// number has no known difference and adds nothing; no difference at all gives ''.
+export function stockDeltaText(drafts: Iterable<{ value: string; original: string }>) {
+  let added = 0
+  let removed = 0
+  for (const draft of drafts) {
+    const next = parseStockInput(draft.value)
+    const before = parseStockInput(draft.original)
+    if (next.kind !== 'value' || before.kind !== 'value') continue
+    const diff = next.value - before.value
+    if (diff > 0) added += diff; else removed -= diff
+  }
+  const units = (count: number) => count.toLocaleString('tr-TR')
+  if (added && removed) return `${units(added)} adet eklenecek, ${units(removed)} adet azalacak`
+  if (added) return `toplam ${units(added)} adet eklenecek`
+  if (removed) return `toplam ${units(removed)} adet azalacak`
+  return ''
+}
+
+// The tail of the confirmation line ("...değişecek" + this): only when stock is the sole kind of draft.
+export function stockDeltaSuffix(drafts: Iterable<{ value: string; original: string }>, otherDraftCount: number) {
+  const text = otherDraftCount ? '' : stockDeltaText(drafts)
+  return text ? `: ${text}` : ''
+}
+
 export function bulkEditSummary(total: number, failures: Array<{ sku: string; message: string }>) {
   const succeeded = total - failures.length
   if (!failures.length) return `${total} varyant başarıyla güncellendi.`
