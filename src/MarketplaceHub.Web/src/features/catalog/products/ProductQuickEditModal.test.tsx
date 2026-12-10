@@ -186,7 +186,25 @@ describe('ProductQuickEditModal price mode tabs', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     root = createRoot(container, { onUncaughtError: error => { errors.push(error) } })
     await act(async () => {
-      root.render(<QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal mode="price" products={[product]} connections={[{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }, { id: 'c2', displayName: 'N11', platformCode: 'N11' }] as never} onChanged={async () => undefined} onClose={() => undefined} /></MemoryRouter></QueryClientProvider>)
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter>
+          <ProductQuickEditModal mode="price"
+            products={
+            [product]
+          }
+            connections={
+            [{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }, { id: 'c2', displayName: 'N11', platformCode: 'N11' }] as never
+          }
+            onChanged={
+            async () => undefined
+          }
+            onClose={
+            () => undefined
+          } />
+        </MemoryRouter>
+      </QueryClientProvider>)
     })
   }
 
@@ -265,7 +283,12 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
     for (const color of colors) expect(groupBox(color).closest('.rr-cr-row')!.querySelectorAll('input.rr-mx-in')).toHaveLength(1)
     expect(note()).toContain('3 varyant')
     // One row per colour, each with its own variant in the one size column.
-    const rowsOf = (color: string) => Array.from(document.body.querySelectorAll('.rr-cr-row')).filter(row => row.querySelector('.rr-cr-color b')?.textContent === color).flatMap(row => Array.from(row.querySelectorAll('input.rr-mx-in')).map(input => input.getAttribute('aria-label')))
+    const rowsOf =
+      (color: string) =>
+      Array.from(document.body.querySelectorAll('.rr-cr-row')).filter(row =>
+      row.querySelector('.rr-cr-color b')?.textContent === color).flatMap(row =>
+      Array.from(row.querySelectorAll('input.rr-mx-in')).map(input =>
+      input.getAttribute('aria-label')))
     expect(rowsOf('Bordo')).toEqual(['SKU-v0 stok'])
     expect(rowsOf('Füme')).toEqual(['SKU-v1 stok'])
     expect(rowsOf('Gri')).toEqual(['SKU-v2 stok'])
@@ -305,11 +328,22 @@ describe('ProductQuickEditModal with the products list copies', () => {
   // each product is read by id. The "Özel Fiyat" choice must come from the read copies, never from the list's.
   // (null here, absent on the wire: the window treats both as not read)
   const listCopy: Product = { ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: null })) }
-  const readCopy = (followsPanelPrice: boolean): Product => ({ ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion: 1, listPrice: 500, salePrice: 450, currency: 'TRY', followsPanelPrice })] })) })
+  const readCopy = (followsPanelPrice: boolean): Product => (
+    {
+      ...product,
+      variants: product.variants.map(item => (
+        { ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion: 1, listPrice: 500, salePrice: 450, currency: 'TRY', followsPanelPrice })] }
+      ))
+    }
+  )
   const switches = () => Array.from(document.body.querySelectorAll<HTMLInputElement>('input.rr-qt-switch'))
   async function renderInTurn(...steps: Product[][]) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const view = (products: Product[]) => <QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal mode="price" products={products} connections={[{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }] as never} onChanged={async () => undefined} onClose={() => undefined} /></MemoryRouter></QueryClientProvider>
+    const view = (products: Product[]) => <QueryClientProvider client={
+      client
+    }>
+      <MemoryRouter><ProductQuickEditModal mode="price" products={products} connections={[{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }] as never} onChanged={async () => undefined} onClose={() => undefined} /></MemoryRouter>
+    </QueryClientProvider>
     root = createRoot(container, { onUncaughtError: error => { errors.push(error) } })
     for (const [index, products] of steps.entries()) {
       await act(async () => { root.render(view(products)) })

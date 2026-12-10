@@ -13,7 +13,12 @@ const ring = (dashed = false) => <circle cx="8" cy="8" r="6.6" fill="none" strok
 const glyphs: Record<InvoiceGlyphKind, ReactNode> = {
   placed: <>{line('M1.4 2.4h2.1l1.7 7.6h7.3l1.6-5.6H4.1')}<circle cx="6" cy="12.7" r="1.15" fill="currentColor" /><circle cx="11.6" cy="12.7" r="1.15" fill="currentColor" /></>,
   packing: <>{line('M2.6 6.4 8 8.8l5.4-2.4V12L8 14.4 2.6 12z')}{line('M8 8.8v5.6')}{line('M2.6 6.4 1.4 4.1 6.8 1.8 8 4.1M13.4 6.4l1.2-2.3-5.4-2.3L8 4.1')}</>,
-  carrier: <>{line('M1.4 4.2h8.2v7.2H1.4z')}{line('M9.6 6.6h2.7l2.3 2.5v2.3H9.6')}<circle cx="4.4" cy="11.9" r="1.35" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.3} /><circle cx="11.7" cy="11.9" r="1.35" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.3} /></>,
+  carrier: <>
+    {line('M1.4 4.2h8.2v7.2H1.4z')}
+    {line('M9.6 6.6h2.7l2.3 2.5v2.3H9.6')}
+    <circle cx="4.4" cy="11.9" r="1.35" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.3} />
+    <circle cx="11.7" cy="11.9" r="1.35" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.3} />
+  </>,
   done: <><circle cx="8" cy="8" r="7.3" fill="currentColor" /><path d="m4.9 8.2 2.1 2.1 4.1-4.4" fill="none" stroke="var(--rv-color-surface)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></>,
   waiting: <>{ring()}{line('M8 4.9V8l2 1.3')}</>,
   sending: <><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeOpacity={0.38} strokeWidth={1.4} />{line('M8 1.4a6.6 6.6 0 0 1 6.6 6.6')}{line('M5.6 8h4.6M8.4 6l2 2-2 2')}</>,
@@ -46,7 +51,15 @@ export function invoiceGlyphKind(status: string | null | undefined): InvoiceGlyp
   if (label === 'Fatura Bekliyor' || label === 'İncelenecek') return 'waiting'
   if (label === 'Faturası Mevcut') return 'done'
   if (label === 'Fatura İletiliyor' || label === 'E-Faturam Cevap Bekleniyor' || label === 'Fatura İşleniyor (Otomatik Yeniden Denenecek)') return 'sending'
-  if (label === 'Fatura İletilemedi' || label === 'Fatura Oluşturulamadı' || label === 'Alıcı Reddetti' || label === 'Fatura Sonucu Belirsiz' || label === 'Fatura Düzeltme Gerekli' || label === 'İnceleme Gerekli' || label === 'Fatura İnceleme Gerekiyor') return 'failed'
+  if (
+    label === 'Fatura İletilemedi'
+      || label === 'Fatura Oluşturulamadı'
+      || label === 'Alıcı Reddetti'
+      || label === 'Fatura Sonucu Belirsiz'
+      || label === 'Fatura Düzeltme Gerekli'
+      || label === 'İnceleme Gerekli'
+      || label === 'Fatura İnceleme Gerekiyor'
+  ) return 'failed'
   if (label === 'Fatura İptal' || label === 'İade Edildi, Fatura Kesilmez' || label === 'İptal Edildi') return 'cancelled'
   return 'idle'
 }

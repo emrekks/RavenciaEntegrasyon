@@ -37,13 +37,51 @@ export type AppearanceSettingsEnvelope = Omit<ApiAnswer<'getSettingsAppearance'>
 }
 
 const defaultDarkPalette: AppearancePalette = {
-  bg: '#101014', sidebar: '#17171c', surface: '#17171c', surfaceRaised: '#1d1d23', surfaceSoft: '#22222a', border: '#2a2a32', borderStrong: '#383842', ink: '#ececf0', muted: '#a3a3b0', subtle: '#8a8a99', primary: '#8b5cf6', primaryHover: '#7c3aed', primarySoft: '#272139', accent: '#46b98f', accentSoft: '#1e2e2c', warning: '#e2aa4b', warningSoft: '#332c23', danger: '#e4636f', dangerSoft: '#342228', info: '#83b4ff'
+  bg: '#101014',
+  sidebar: '#17171c',
+  surface: '#17171c',
+  surfaceRaised: '#1d1d23',
+  surfaceSoft: '#22222a',
+  border: '#2a2a32',
+  borderStrong: '#383842',
+  ink: '#ececf0',
+  muted: '#a3a3b0',
+  subtle: '#8a8a99',
+  primary: '#8b5cf6',
+  primaryHover: '#7c3aed',
+  primarySoft: '#272139',
+  accent: '#46b98f',
+  accentSoft: '#1e2e2c',
+  warning: '#e2aa4b',
+  warningSoft: '#332c23',
+  danger: '#e4636f',
+  dangerSoft: '#342228',
+  info: '#83b4ff'
 }
 
 // Soft by design: no pure white anywhere, so large light areas stay easy on the eyes. It is only the starting
 // point; the palette is editable in Settings and saved with the account.
 export const defaultLightPalette: AppearancePalette = {
-  bg: '#e1e4eb', sidebar: '#eaedf2', surface: '#eaedf2', surfaceRaised: '#f0f2f6', surfaceSoft: '#dfe3ea', border: '#c9d0dc', borderStrong: '#a4aec0', ink: '#2f3a4f', muted: '#525e77', subtle: '#59657d', primary: '#5b44d2', primaryHover: '#4b36bb', primarySoft: '#e0dcf6', accent: '#0f7864', accentSoft: '#d3e8df', warning: '#8a560d', warningSoft: '#efe1c0', danger: '#a2344f', dangerSoft: '#efd5dc', info: '#2f5aa8'
+  bg: '#e1e4eb',
+  sidebar: '#eaedf2',
+  surface: '#eaedf2',
+  surfaceRaised: '#f0f2f6',
+  surfaceSoft: '#dfe3ea',
+  border: '#c9d0dc',
+  borderStrong: '#a4aec0',
+  ink: '#2f3a4f',
+  muted: '#525e77',
+  subtle: '#59657d',
+  primary: '#5b44d2',
+  primaryHover: '#4b36bb',
+  primarySoft: '#e0dcf6',
+  accent: '#0f7864',
+  accentSoft: '#d3e8df',
+  warning: '#8a560d',
+  warningSoft: '#efe1c0',
+  danger: '#a2344f',
+  dangerSoft: '#efd5dc',
+  info: '#2f5aa8'
 }
 
 // Sade: darker, cooler surfaces with thin lines and a single violet accent. It is the default dark theme.
@@ -56,7 +94,26 @@ export const defaultAppearanceColorTheme: AppearanceColorThemeProfile = {
 
 // The former default stays available as a built-in choice.
 const grafitDarkPalette: AppearancePalette = {
-  bg: '#101014', sidebar: '#18181f', surface: '#18181f', surfaceRaised: '#202028', surfaceSoft: '#272730', border: '#303039', borderStrong: '#41414d', ink: '#f4f4f7', muted: '#aaaab9', subtle: '#8d8d9d', primary: '#8b5cf6', primaryHover: '#7c3aed', primarySoft: '#302443', accent: '#4adea0', accentSoft: '#1c332c', warning: '#f6c16b', warningSoft: '#382f22', danger: '#fb858b', dangerSoft: '#3c252b', info: '#83b4ff'
+  bg: '#101014',
+  sidebar: '#18181f',
+  surface: '#18181f',
+  surfaceRaised: '#202028',
+  surfaceSoft: '#272730',
+  border: '#303039',
+  borderStrong: '#41414d',
+  ink: '#f4f4f7',
+  muted: '#aaaab9',
+  subtle: '#8d8d9d',
+  primary: '#8b5cf6',
+  primaryHover: '#7c3aed',
+  primarySoft: '#302443',
+  accent: '#4adea0',
+  accentSoft: '#1c332c',
+  warning: '#f6c16b',
+  warningSoft: '#382f22',
+  danger: '#fb858b',
+  dangerSoft: '#3c252b',
+  info: '#83b4ff'
 }
 
 export const grafitAppearanceColorTheme: AppearanceColorThemeProfile = {
@@ -178,7 +235,10 @@ function normalizePalette(value: unknown, fallback: AppearancePalette): Appearan
 function normalizeColors(value: unknown, fromBeforeGrafitTheme = false): AppearanceColors {
   if (!value || typeof value !== 'object') return { dark: { ...defaultDarkPalette }, light: { ...defaultLightPalette } }
   const candidate = value as Partial<AppearanceColors>
-  return { dark: fromBeforeGrafitTheme ? migrateFormerDarkDefault(normalizePalette(candidate.dark, defaultDarkPalette)) : normalizePalette(candidate.dark, defaultDarkPalette), light: migrateFormerLightDefault(normalizePalette(candidate.light, defaultLightPalette)) }
+  return {
+    dark: fromBeforeGrafitTheme ? migrateFormerDarkDefault(normalizePalette(candidate.dark, defaultDarkPalette)) : normalizePalette(candidate.dark, defaultDarkPalette),
+    light: migrateFormerLightDefault(normalizePalette(candidate.light, defaultLightPalette))
+  }
 }
 
 // Accounts that saved an earlier default palette (never edited by hand) follow the current default.

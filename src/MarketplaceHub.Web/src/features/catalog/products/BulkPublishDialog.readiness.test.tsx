@@ -7,9 +7,80 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Two selected records: RYP006 has no description (a required gap everywhere), RYP007 is complete. The category has a
 // Renk option (its Web Color) and maps on the store with no marketplace attributes, so only the product checks decide.
 const api = vi.hoisted(() => {
-  const requirements = [{ attributeId: 'a-renk', isRequired: false, allowsCustomValue: false, displayOrder: 1, role: 'OPTION', isWebColor: true, attribute: { id: 'a-renk', version: 1, code: 'option-renk', name: 'Renk', dataType: 'TEXT', values: [{ id: 'red', value: 'Kırmızı' }], roles: ['OPTION'] } }]
-  const variant = (id: string, sku: string) => ({ id, version: 1, sku, barcode: `${sku}-B`, modelCode: sku, optionSignature: 'Renk:Kırmızı', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 3, available: 3, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: ['https://cdn.example/a.jpg'], options: { Renk: 'Kırmızı' }, attributes: [] })
-  const product = (id: string, sku: string, description: string) => ({ id, version: 1, title: `Elbise ${sku}`, description, brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T10:00:00Z', variants: [variant(`${id}-v`, sku)], primaryImageUrl: null, totalStock: 3, startingPrice: 90, currency: 'TRY', modelCode: sku, activePlatforms: [], mediaUrls: [], attributes: [], vatRate: 20 })
+  const requirements = [
+    {
+      attributeId: 'a-renk',
+      isRequired: false,
+      allowsCustomValue: false,
+      displayOrder: 1,
+      role: 'OPTION',
+      isWebColor: true,
+      attribute: { id: 'a-renk', version: 1, code: 'option-renk', name: 'Renk', dataType: 'TEXT', values: [{ id: 'red', value: 'Kırmızı' }], roles: ['OPTION'] }
+    }
+  ]
+  const variant = (
+    id: string,
+    sku: string
+  ) => (
+    {
+      id,
+      version: 1,
+      sku,
+      barcode: `${sku}-B`,
+      modelCode: sku,
+      optionSignature: 'Renk:Kırmızı',
+      status: 'ACTIVE',
+      weight: null,
+      width: null,
+      height: null,
+      length: null,
+      desi: 1,
+      costPrice: null,
+      onHand: 3,
+      available: 3,
+      inventoryVersion: 1,
+      offerId: null,
+      listPrice: 100,
+      salePrice: 90,
+      currency: 'TRY',
+      offerStatus: null,
+      priceVersion: null,
+      offerVersion: null,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: null,
+      safetyStock: 0,
+      mediaUrls: ['https://cdn.example/a.jpg'],
+      options: { Renk: 'Kırmızı' },
+      attributes: []
+    }
+  )
+  const product = (
+    id: string,
+    sku: string,
+    description: string
+  ) => (
+    {
+      id,
+      version: 1,
+      title: `Elbise ${sku}`,
+      description,
+      brandId: 'b1',
+      categoryId: 'c1',
+      status: 'ACTIVE',
+      updatedAt: '2026-11-01T10:00:00Z',
+      variants: [variant(`${id}-v`, sku)],
+      primaryImageUrl: null,
+      totalStock: 3,
+      startingPrice: 90,
+      currency: 'TRY',
+      modelCode: sku,
+      activePlatforms: [],
+      mediaUrls: [],
+      attributes: [],
+      vatRate: 20
+    }
+  )
   const products: Record<string, unknown> = { p6: product('p6', 'RYP006', ''), p7: product('p7', 'RYP007', 'Açıklama'), p8: product('p8', 'RYP008', 'Açıklama') }
   return {
     requirements,
@@ -99,7 +170,9 @@ async function settle(rounds = 8) {
 async function render(productIds: string[], connections = [connection]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
-  await act(async () => { root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={[]} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>) })
+  await act(async () => {
+    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={[]} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+  })
 }
 
 const card = () => document.querySelector('article.publish-platform-card')!

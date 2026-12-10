@@ -31,8 +31,33 @@ export default function JobModelGroupRows({ group, open, onToggle, title, attemp
   const marks = groupAcknowledgement(group.cards.map(card => card.job))
   return <>
     <tr className={`jobs-reference-row jobs-model-group-row${open ? ' is-open' : ''}`} onClick={() => onToggle(group.key)}>
-      <td><div className="jobs-reference-type"><button type="button" className="jobs-reference-type-icon jobs-model-group-toggle" aria-expanded={open} aria-label={`${toggleLabel}: ${title}, ${group.cards.length} iş`} title={toggleLabel} onClick={event => { event.stopPropagation(); onToggle(group.key) }}><UiIcon name="chevronDown" size={16} /></button><span className="jobs-reference-type-content"><strong>{title}</strong><small title={line}>{line}</small></span></div></td>
-      <td><div className="jobs-model-group-state"><span className={`jobs-reference-status ${state.tone}`} title={state.counts ?? undefined}><JobStateGlyph tone={state.tone} />{state.label}</span><JobAckControl allowed={ack.allowed} pending={ack.pending} unseen={marks.unseen} seen={marks.seen} seenTitle={`${marks.seen.length} hata görüldü olarak işaretli`} onMark={ack.onMark} onClear={ack.onClear} /></div></td>
+      <td>
+        <div className="jobs-reference-type">
+          <button type="button"
+            className="jobs-reference-type-icon jobs-model-group-toggle"
+            aria-expanded={
+            open
+          }
+            aria-label={
+            `${toggleLabel}: ${title}, ${group.cards.length} iş`
+          }
+            title={
+            toggleLabel
+          }
+            onClick={
+            event => { event.stopPropagation(); onToggle(group.key) }
+          }>
+            <UiIcon name="chevronDown" size={16} />
+          </button>
+          <span className="jobs-reference-type-content"><strong>{title}</strong><small title={line}>{line}</small></span>
+        </div>
+      </td>
+      <td>
+        <div className="jobs-model-group-state">
+          <span className={`jobs-reference-status ${state.tone}`} title={state.counts ?? undefined}><JobStateGlyph tone={state.tone} />{state.label}</span>
+          <JobAckControl allowed={ack.allowed} pending={ack.pending} unseen={marks.unseen} seen={marks.seen} seenTitle={`${marks.seen.length} hata görüldü olarak işaretli`} onMark={ack.onMark} onClear={ack.onClear} />
+        </div>
+      </td>
       <td className="jobs-reference-attempt">{attempts}</td>
       <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day} · {group.cards.length} iş</small></div></td>
       <td><span className="jobs-reference-correlation" title={correlationId}>{correlationId}</span></td>

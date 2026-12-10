@@ -81,24 +81,121 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
   const c16 = { ...c15, ...useEditorChecks(c15) }
   const c17 = { ...c16, ...useEditorSubmit(c16) }
   const editor: EditorContext = c17
-  const { error, submitting, form, attributeSelections, attributeTextValues, setAttributeTextValues, variantRows, setVariantRows, variantChannelPricing, marketplaceCodesOpen, setMarketplaceCodesOpen, quickEditOpen, setQuickEditOpen, marketplaceCodesVariant, setMarketplaceCodesVariant, wizardStep, setWizardStep, webColorAutoEnabled, manualWebColorValueId, setManualWebColorValueId, staleProductVersion, leavingAfterSave, variantPlatformPricing, setVariantPlatformPricing, variantPlatformPricingSaving, showFeedback, optionEditRowKey, setOptionEditRowKey, editorDirty, productToEdit, productToCopy, categories, brands, connections, editorHydrating, requirements, leafCategories, mappedRequirements, webColorRequirement, reloadEditedProduct, variantPricingPlatforms, variantFilterGroups, selectedVariantPlatformRow, toggleAttributeValue, rowOptionEntries, optionAttributeFor, rowHasOptionValue, applyVariantOptionChanges, toggleWebColorAuto, saveVariantPlatformPricingMatrix, handleInvalid, dismissProductError, submit } = editor
+  const {
+    error,
+    submitting,
+    form,
+    attributeSelections,
+    attributeTextValues,
+    setAttributeTextValues,
+    variantRows,
+    setVariantRows,
+    variantChannelPricing,
+    marketplaceCodesOpen,
+    setMarketplaceCodesOpen,
+    quickEditOpen,
+    setQuickEditOpen,
+    marketplaceCodesVariant,
+    setMarketplaceCodesVariant,
+    wizardStep,
+    setWizardStep,
+    webColorAutoEnabled,
+    manualWebColorValueId,
+    setManualWebColorValueId,
+    staleProductVersion,
+    leavingAfterSave,
+    variantPlatformPricing,
+    setVariantPlatformPricing,
+    variantPlatformPricingSaving,
+    showFeedback,
+    optionEditRowKey,
+    setOptionEditRowKey,
+    editorDirty,
+    productToEdit,
+    productToCopy,
+    categories,
+    brands,
+    connections,
+    editorHydrating,
+    requirements,
+    leafCategories,
+    mappedRequirements,
+    webColorRequirement,
+    reloadEditedProduct,
+    variantPricingPlatforms,
+    variantFilterGroups,
+    selectedVariantPlatformRow,
+    toggleAttributeValue,
+    rowOptionEntries,
+    optionAttributeFor,
+    rowHasOptionValue,
+    applyVariantOptionChanges,
+    toggleWebColorAuto,
+    saveVariantPlatformPricingMatrix,
+    handleInvalid,
+    dismissProductError,
+    submit
+  } = editor
 
   if (duplicateProductId && productToCopy.isLoading) return <Page title="Yeni Ürün Ekle" eyebrow="Katalog"><div className="panel" role="status">Kaynak ürünün bilgileri forma hazırlanıyor…</div></Page>
-  if (duplicateProductId && productToCopy.isError) return <Page title="Yeni Ürün Ekle" eyebrow="Katalog"><ErrorToast title="Kopyalanacak Ürün Yüklenemedi" error={productToCopy.error} /><Link className="button-link secondary" to="/products">Ürünlere Dön</Link></Page>
+  if (
+    duplicateProductId && productToCopy.isError
+  ) return <Page title="Yeni Ürün Ekle"
+    eyebrow="Katalog">
+    <ErrorToast title="Kopyalanacak Ürün Yüklenemedi" error={productToCopy.error} />
+    <Link className="button-link secondary" to="/products">Ürünlere Dön</Link>
+  </Page>
 
-  return <EditorShell publishOnly={publishOnly} className={`product-add-page${editProductId ? ' product-edit-page' : ''}${editorHydrating ? ' is-hydrating' : ''}`} title={editProductId ? productToEdit.data?.title || 'Ürün Düzenle' : 'Yeni Ürün Ekle'} eyebrow={editProductId ? 'Ürün Düzenle' : 'Katalog'} meta={editProductId && productToEdit.data?.modelCode ? <p className="product-page-heading-meta">Model Kodu: <b>{productToEdit.data.modelCode}</b></p> : editProductId && productToEdit.isPending ? <p className="product-page-heading-meta" aria-hidden="true">Model Kodu: <b>…</b></p> : undefined}>
+  return <EditorShell publishOnly={
+    publishOnly
+  }
+    className={
+    `product-add-page${editProductId ? ' product-edit-page' : ''}${editorHydrating ? ' is-hydrating' : ''}`
+  }
+    title={
+    editProductId ? productToEdit.data?.title || 'Ürün Düzenle' : 'Yeni Ürün Ekle'
+  }
+    eyebrow={
+    editProductId ? 'Ürün Düzenle' : 'Katalog'
+  }
+    meta={
+    editProductId && productToEdit.data?.modelCode ? <p className="product-page-heading-meta">Model Kodu: <b>{productToEdit.data.modelCode}</b>
+    </p> : editProductId && productToEdit.isPending ? <p className="product-page-heading-meta"
+      aria-hidden="true">Model Kodu: <b>…</b>
+    </p> : undefined
+  }>
     {!publishOnly && <UnsavedChangesGuard when={editorDirty} allowNavigationRef={leavingAfterSave} />}
-    {staleProductVersion != null && <div className="product-stale-banner" role="alert"><span><strong>Ürün başka bir işlemle güncellendi.</strong> Kaydedilmemiş değişiklikleriniz korunuyor; kaydederseniz sunucu sürüm çakışmasını bildirir.</span><button type="button" className="secondary" onClick={reloadEditedProduct}>Güncel Ürünü Yükle</button></div>}
+    {
+      staleProductVersion != null && <div className="product-stale-banner"
+        role="alert">
+        <span><strong>Ürün başka bir işlemle güncellendi.</strong> Kaydedilmemiş değişiklikleriniz korunuyor; kaydederseniz sunucu sürüm çakışmasını bildirir.</span>
+        <button type="button" className="secondary" onClick={reloadEditedProduct}>Güncel Ürünü Yükle</button>
+      </div>
+    }
     {quickEditOpen && <Suspense fallback={null}><ProductQuickEditModal onClose={() => setQuickEditOpen(false)} draft={{ title: form.title, modelCode: form.modelCode, rows: variantRows,
       // The marketplaces of the card: the same Özel Fiyat state as the card's switch, and each variant's offer price there (a staged draft first).
       isNewProduct: !editor.editProductId,
-      channels: editor.platformCards.map(card => ({ connectionId: card.connection.id, name: card.name, platformCode: card.connection.platformCode, takesListPrice: channelTakesListPrice(card.connection.platformCode), custom: card.connection.id in editor.channelPricing, onToggleCustom: () => editor.toggleCustomChannelPrice(card.connection.id) })),
+      channels: editor.platformCards.map(card => (
+        {
+          connectionId: card.connection.id,
+          name: card.name,
+          platformCode: card.connection.platformCode,
+          takesListPrice: channelTakesListPrice(card.connection.platformCode),
+          custom: card.connection.id in editor.channelPricing,
+          onToggleCustom: () => editor.toggleCustomChannelPrice(card.connection.id)
+        }
+      )),
       // As Turkish text ("1250,5") with the numbers it was made from: a side left as loaded goes back as that number.
       channelPrice: (rowKey, connectionId) => {
         const staged = variantChannelPricing[`${rowKey}:${connectionId}`]
         if (staged) return { list: priceFieldText(staged.listPrice), sale: priceFieldText(staged.salePrice), follows: false, values: { list: staged.listPrice, sale: staged.salePrice } }
         const platform = variantRows.find(row => row.key === rowKey)?.platformStatuses?.find(item => item.connectionId === connectionId)
-        return platform?.offerId ? { list: priceFieldText(platform.listPrice), sale: priceFieldText(platform.salePrice), follows: platform.followsPanelPrice !== false, values: { list: platform.listPrice ?? null, sale: platform.salePrice ?? null } } : null
+        return platform?.offerId ? {
+          list: priceFieldText(platform.listPrice),
+          sale: priceFieldText(platform.salePrice),
+          follows: platform.followsPanelPrice !== false,
+          values: { list: platform.listPrice ?? null, sale: platform.salePrice ?? null }
+        } : null
       },
       // Staged as the editor's per-variant marketplace price drafts (variantChannelPricing): only the page's Kaydet writes them.
       onApplyChannelPrices: changes => {
@@ -111,8 +208,83 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       setVariantRows(rows => rows.map(row => { const change = byKey.get(row.key); return change ? { ...row, stock: change.stock, listPrice: change.listPrice, salePrice: change.salePrice, costPrice: change.costPrice } : row }))
       if (changes.length) showFeedback('Toplu Düzenleme Uygulandı', `${changes.length} varyantın değerleri tabloya yazıldı. Kalıcı olması için Kaydet’e basın.`, 'success')
     } }} /></Suspense>}
-    {variantPlatformPricing && selectedVariantPlatformRow && <BulkVariantPlatformPricingModal row={selectedVariantPlatformRow} rows={variantRows} platforms={selectedVariantPlatformRow.platformStatuses?.length ? selectedVariantPlatformRow.platformStatuses : variantPricingPlatforms} savedDrafts={variantChannelPricing} productName={form.title} modelCode={form.modelCode} filterGroups={variantFilterGroups.filter(group => isColorOptionName(group.name) || isSizeOptionName(group.name))} matchesFilterValue={rowMatchesVariantMediaValue} saving={variantPlatformPricingSaving} onClose={() => setVariantPlatformPricing(null)} onSave={drafts => void saveVariantPlatformPricingMatrix(drafts)} confirmWrites={Boolean(editProductId)} />}
-    {!publishOnly && <div className="product-add-wizardbar"><div className="product-add-stepper"><EditorStepTabs step={wizardStep} onStep={setWizardStep} errors={stepErrorCounts({ requiredFieldInvalid: editor.requiredFieldInvalid, fieldErrors: editor.fieldErrors, variantCodeIssueSummary: editor.variantCodeIssueSummary })} ariaLabel={editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'} /></div></div>}<form id="product-creation-form" className="product-creation-workspace product-add-workspace" data-wizard-step={wizardStep} aria-busy={editorHydrating || submitting || undefined} inert={editorHydrating || submitting || undefined} onSubmit={submit} onInvalidCapture={handleInvalid} onChange={dismissProductError} noValidate>
+    {
+      variantPlatformPricing && selectedVariantPlatformRow && <BulkVariantPlatformPricingModal row={
+        selectedVariantPlatformRow
+      }
+        rows={
+        variantRows
+      }
+        platforms={
+        selectedVariantPlatformRow.platformStatuses?.length ? selectedVariantPlatformRow.platformStatuses : variantPricingPlatforms
+      }
+        savedDrafts={
+        variantChannelPricing
+      }
+        productName={
+        form.title
+      }
+        modelCode={
+        form.modelCode
+      }
+        filterGroups={
+        variantFilterGroups.filter(group => isColorOptionName(group.name) || isSizeOptionName(group.name))
+      }
+        matchesFilterValue={
+        rowMatchesVariantMediaValue
+      }
+        saving={
+        variantPlatformPricingSaving
+      }
+        onClose={
+        () => setVariantPlatformPricing(null)
+      }
+        onSave={
+        drafts => void saveVariantPlatformPricingMatrix(drafts)
+      }
+        confirmWrites={
+        Boolean(editProductId)
+      } />
+    }
+    {
+      !publishOnly && <div className="product-add-wizardbar">
+        <div className="product-add-stepper">
+          <EditorStepTabs step={
+            wizardStep
+          }
+            onStep={
+            setWizardStep
+          }
+            errors={
+            stepErrorCounts({ requiredFieldInvalid: editor.requiredFieldInvalid, fieldErrors: editor.fieldErrors, variantCodeIssueSummary: editor.variantCodeIssueSummary })
+          }
+            ariaLabel={
+            editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'
+          } />
+        </div>
+      </div>
+    }
+    <form id="product-creation-form"
+      className="product-creation-workspace product-add-workspace"
+      data-wizard-step={
+      wizardStep
+    }
+      aria-busy={
+      editorHydrating || submitting || undefined
+    }
+      inert={
+      editorHydrating || submitting || undefined
+    }
+      onSubmit={
+      submit
+    }
+      onInvalidCapture={
+      handleInvalid
+    }
+      onChange={
+      dismissProductError
+    }
+      noValidate>
     {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
     <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
       <EditorBasicsSection editor={editor} />
@@ -151,7 +323,19 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
         onClose={() => setOptionEditRowKey(null)}
         onSave={(changes, applyToAll) => applyVariantOptionChanges(row.key, changes, applyToAll)} />
     })()}
-    {(marketplaceCodesOpen || marketplaceCodesVariant) && editProductId && <MarketplaceCodesDialog productId={editProductId} rows={variantRows.filter(row => !marketplaceCodesVariant || row.key === marketplaceCodesVariant).map(row => ({ variantId: row.key, label: displayVariantOptionSignature(row.optionSignature, row.options) }))} onClose={() => { setMarketplaceCodesOpen(false); setMarketplaceCodesVariant(null) }} />}
+    {
+      (
+        marketplaceCodesOpen || marketplaceCodesVariant
+      ) && editProductId && <MarketplaceCodesDialog productId={
+        editProductId
+      }
+        rows={
+        variantRows.filter(row => !marketplaceCodesVariant || row.key === marketplaceCodesVariant).map(row => ({ variantId: row.key, label: displayVariantOptionSignature(row.optionSignature, row.options) }))
+      }
+        onClose={
+        () => { setMarketplaceCodesOpen(false); setMarketplaceCodesVariant(null) }
+      } />
+    }
     <DesiCalculatorDialog editor={editor} />
 
     <EditorPublishStep editor={editor} />
@@ -169,7 +353,10 @@ export function ProductPublishPopup({ productId, onClose }: { productId: string;
   return createPortal(
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <DialogSurface as="section" onClose={onClose} className="workspace-modal product-publish-popup-modal" aria-labelledby="product-publish-popup-title" onMouseDown={event => event.stopPropagation()}>
-        <header><div><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></div><button type="button" className="modal-close" onClick={onClose} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button></header>
+        <header>
+          <div><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
+        </header>
         <div className="product-publish-popup-body"><NewProductPage key={productId} editProductId={productId} publishOnly /></div>
       </DialogSurface>
     </div>,

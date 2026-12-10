@@ -23,17 +23,54 @@ afterEach(() => { act(() => root.unmount()); container.remove(); document.body.i
 async function settle() { await act(async () => { await Promise.resolve() }) }
 
 const counts = { different: 1, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, same: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
-const row = (id: string, size: string) => ({ id, size, sku: id === '2' ? `869${id}` : `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null })
+const row = (
+  id: string,
+  size: string
+) => (
+  { id, size, sku: id === '2' ? `869${id}` : `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null }
+)
 const colour = (key: string, name: string, ids: string[], title: string | null = 'Kadın Bluz') => ({ key, colour: name, title, counts, panelTotal: 1, marketplaceTotal: 2, rows: ids.map(id => row(id, `B${id}`)) })
 const model = (key: string, colours: ReturnType<typeof colour>[]) => ({ key, modelCode: key, brand: null, counts, panelTotal: 1, marketplaceTotal: 2, hasDifference: true, colours })
 const groups = { models: [model('MZ1', [colour('siyah', 'Siyah', ['1', '2']), colour('beyaz', 'Beyaz', ['3'])]), model('MZ2', [colour('mavi', 'Mavi', ['4'])])], unmatched: [], rowCount: 4, truncated: false }
-const run = { id: 'run-1', connectionId: 'c1', connectionName: 'Mağaza', platformCode: 'HEPSIBURADA', status: 'COMPLETED', statusLabel: 'Tamamlandı', fields: ['STOCK'], createdAt: '2026-12-02T08:00:00Z', pagesRead: 1, listingsRead: 4, scope: 'ALL', scopeModelCount: 0, rowsPurged: false, previous: null, error: null, cancelRequested: false, same: 0, different: 4, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
+const run = {
+  id: 'run-1',
+  connectionId: 'c1',
+  connectionName: 'Mağaza',
+  platformCode: 'HEPSIBURADA',
+  status: 'COMPLETED',
+  statusLabel: 'Tamamlandı',
+  fields: ['STOCK'],
+  createdAt: '2026-12-02T08:00:00Z',
+  pagesRead: 1,
+  listingsRead: 4,
+  scope: 'ALL',
+  scopeModelCount: 0,
+  rowsPurged: false,
+  previous: null,
+  error: null,
+  cancelRequested: false,
+  same: 0,
+  different: 4,
+  skipped: 0,
+  unmatched: 0,
+  missing: 0,
+  unreadable: 0,
+  passiveOffer: 0,
+  secondListing: 0,
+  notApproved: 0
+}
 
 async function openResult(shownRun: object = run, shownGroups: object = groups) {
   hubPoll.mockImplementation(async (path: string) => path.includes('/groups') ? shownGroups : [shownRun])
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  await act(async () => { root.render(<ToastStackContext.Provider value={{ show: toastShow, dismiss: vi.fn(), dismissKey: vi.fn(), dismissWhere: vi.fn() }}><QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider></ToastStackContext.Provider>) })
+  await act(async () => {
+    root.render(<ToastStackContext.Provider value={
+      { show: toastShow, dismiss: vi.fn(), dismissKey: vi.fn(), dismissWhere: vi.fn() }
+    }>
+      <QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider>
+    </ToastStackContext.Provider>)
+  })
   await until(() => container.querySelector('.mpc-card-open'), 'the run card')
   await act(async () => { container.querySelector<HTMLButtonElement>('.mpc-card-open')!.click() })
   await until(() => container.querySelector('tbody.mpc-model, td.mpc-empty, .mpc-result-head'), 'the result view')

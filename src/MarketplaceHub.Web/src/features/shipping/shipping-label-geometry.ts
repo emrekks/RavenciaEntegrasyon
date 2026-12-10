@@ -53,7 +53,15 @@ export function draggedShippingLabelPosition(start: ShippingLabelBlockPosition, 
 // A resize works in the block's own, turned axes: the pointer's movement is turned back into them, the handle's edge
 // moves with it and the opposite edge stays where it is on the paper. On a block turned 90° the handle drawn on the
 // right is its own top edge, so dragging it to the right makes the block taller in its own axes, wider on the paper.
-export function resizedShippingLabelPosition(start: ShippingLabelBlockPosition, rotation: number, edge: ShippingLabelResizeEdge, delta: ShippingLabelPointerDelta, paper: ShippingLabelPaperPx, step = shippingLabelSnapPercent, minimum = shippingLabelMinimumBlockSize): ShippingLabelBlockPosition {
+export function resizedShippingLabelPosition(
+  start: ShippingLabelBlockPosition,
+  rotation: number,
+  edge: ShippingLabelResizeEdge,
+  delta: ShippingLabelPointerDelta,
+  paper: ShippingLabelPaperPx,
+  step = shippingLabelSnapPercent,
+  minimum = shippingLabelMinimumBlockSize
+): ShippingLabelBlockPosition {
   const radians = (rotation * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)

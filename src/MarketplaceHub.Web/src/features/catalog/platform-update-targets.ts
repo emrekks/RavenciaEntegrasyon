@@ -2,7 +2,17 @@ import type { MarketplaceConnection } from './shared'
 
 // The marketplaces "Platformlarda Güncelle" can send an update to (the editor's Hızlı Güncelle and the product list's
 // "Platformlara Güncelle"), and what each takes.
-export const isProductUpdateConnection = (item: MarketplaceConnection) => ['TRENDYOL', 'HEPSIBURADA', 'SHOPIFY', 'PAZARAMA', 'N11', 'PTTAVM'].includes(item.platformCode.trim().toUpperCase()) && ['ACTIVE', 'VERIFIED'].includes(item.status.trim().toUpperCase())
+export const isProductUpdateConnection = (item: MarketplaceConnection) => [
+  'TRENDYOL',
+  'HEPSIBURADA',
+  'SHOPIFY',
+  'PAZARAMA',
+  'N11',
+  'PTTAVM'
+].includes(item.platformCode.trim().toUpperCase()) && [
+  'ACTIVE',
+  'VERIFIED'
+].includes(item.status.trim().toUpperCase())
 export const productUpdateCapabilities = (platformCode: string) => {
   const code = platformCode.trim().toUpperCase()
   if (code === 'TRENDYOL') return { writable: true, content: true, categoryAttributes: true, detail: 'Ürün bilgileri, fiyat ve stok güncellenebilir.' }

@@ -30,10 +30,58 @@ export function PagerNumbers({ page, totalPages, disabled = false, onGo }: { pag
   const phone = useMediaQuery('(max-width: 760px)')
   return <>{pagerPages(page, total, phone ? 1 : 2).map((value, index) => value === null
     ? <span key={`gap-${index}`} className="rr-pages-gap" aria-hidden="true">…</span>
-    : <button key={value} type="button" className={value === page ? 'rr-on' : undefined} data-of={value === page ? total : undefined} data-edge={total > 1 && (value === 1 || value === total) ? '' : undefined} aria-current={value === page ? 'page' : undefined} aria-label={total > 1 && value === 1 ? 'Sayfa 1, ilk sayfa' : total > 1 && value === total ? `Sayfa ${total}, son sayfa` : undefined} disabled={disabled} onClick={() => onGo(value)}>{value}</button>)}</>
+    : <button key={
+      value
+    }
+      type="button"
+      className={
+      value === page ? 'rr-on' : undefined
+    }
+      data-of={
+      value === page ? total : undefined
+    }
+      data-edge={
+      total > 1 && (value === 1 || value === total) ? '' : undefined
+    }
+      aria-current={
+      value === page ? 'page' : undefined
+    }
+      aria-label={
+      total > 1 && value === 1 ? 'Sayfa 1, ilk sayfa' : total > 1 && value === total ? `Sayfa ${total}, son sayfa` : undefined
+    }
+      disabled={
+      disabled
+    }
+      onClick={
+      () => onGo(value)
+    }>
+      {value}
+    </button>)
+    }
+    </>
 }
 
-export function Pager({ page, totalPages, hasNext, onPageChange, onPrevious, onNext, disabled = false, className, ariaLabel = 'Sayfalama' }: { page: number; totalPages: number; hasNext?: boolean; onPageChange: (page: number) => void; onPrevious?: () => void; onNext?: () => void; disabled?: boolean; className?: string; ariaLabel?: string }) {
+export function Pager({
+  page,
+  totalPages,
+  hasNext,
+  onPageChange,
+  onPrevious,
+  onNext,
+  disabled = false,
+  className,
+  ariaLabel = 'Sayfalama'
+}: {
+  page: number;
+  totalPages: number;
+  hasNext?: boolean;
+  onPageChange: (page: number) => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  disabled?: boolean;
+  className?: string;
+  ariaLabel?: string
+}) {
   const safeTotal = Math.max(1, totalPages)
   const safePage = Math.min(Math.max(1, page), safeTotal)
   const [draft, setDraft] = useState('')
@@ -46,6 +94,34 @@ export function Pager({ page, totalPages, hasNext, onPageChange, onPrevious, onN
       <PagerNumbers page={safePage} totalPages={safeTotal} disabled={disabled} onGo={go} />
       <button type="button" aria-label="Sonraki" disabled={disabled || !(hasNext ?? safePage < safeTotal)} onClick={() => (onNext ? onNext() : go(safePage + 1))}><UiIcon name="chevronRight" size={16} /></button>
     </div>
-    <label className="rr-jump"><span className="rr-jump-label">Sayfaya Git</span><input className="rr-in" type="number" inputMode="numeric" min={1} max={safeTotal} placeholder={String(safePage)} aria-label="Sayfa numarası" value={draft} disabled={disabled} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); jump() } }} /><button type="button" className="rr-btn" disabled={disabled} onClick={jump}>Git</button></label>
+    <label className="rr-jump">
+      <span className="rr-jump-label">Sayfaya Git</span>
+      <input className="rr-in"
+        type="number"
+        inputMode="numeric"
+        min={
+        1
+      }
+        max={
+        safeTotal
+      }
+        placeholder={
+        String(safePage)
+      }
+        aria-label="Sayfa numarası"
+        value={
+        draft
+      }
+        disabled={
+        disabled
+      }
+        onChange={
+        event => setDraft(event.target.value)
+      }
+        onKeyDown={
+        event => { if (event.key === 'Enter') { event.preventDefault(); jump() } }
+      } />
+      <button type="button" className="rr-btn" disabled={disabled} onClick={jump}>Git</button>
+    </label>
   </nav>
 }

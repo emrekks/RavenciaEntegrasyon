@@ -14,7 +14,18 @@ const rollingMilliseconds: Partial<Record<JobListTimeRange, number>> = {
 const presetLabels: Partial<Record<JobListTimeRange, string>> = { today: 'Bugün', week: 'Bu Hafta', month: 'Bu Ay', '30d': 'Son 30 Gün', year: 'Bu Yıl' }
 
 /** The range menu of İşlem Takibi's heading, shared by the job list and the send log (Loglar). Tüm Zamanlar is no range. */
-export const jobTimeRanges = [['24h', 'Son 24 Saat'], ['today', 'Bugün'], ['week', 'Bu Hafta'], ['month', 'Bu Ay'], ['30d', 'Son 30 Gün'], ['year', 'Bu Yıl'], ['all', 'Tüm Zamanlar']] as const satisfies ReadonlyArray<readonly [JobListTimeRange, string]>
+export const jobTimeRanges = [
+  ['24h', 'Son 24 Saat'],
+  ['today', 'Bugün'],
+  ['week', 'Bu Hafta'],
+  ['month', 'Bu Ay'],
+  ['30d', 'Son 30 Gün'],
+  ['year', 'Bu Yıl'],
+  ['all', 'Tüm Zamanlar']
+] as const satisfies ReadonlyArray<readonly [
+  JobListTimeRange,
+  string
+]>
 
 /** The menu's choices; a link that opens on Son 7 Gün adds it while it is the chosen one. */
 export function jobTimeRangeOptions(selected: JobListTimeRange | '') {

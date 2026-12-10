@@ -22,10 +22,22 @@ function serverRequiredFields() {
 }
 
 const complete = { ...EMPTY_EDITOR_FORM, title: 'Elbise', brandId: 'b1', categoryId: 'c1', modelCode: 'M1', baseSku: 'S1', barcode: 'B1', listPrice: '100', salePrice: '90', vatRate: '20' }
-const row = (extra: Partial<VariantDraft> = {}): VariantDraft => ({ key: 'r1', optionSignature: 'Tek Ürün', options: {}, attributeValueIds: {}, sku: 'S1', barcode: 'B1', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra })
+const row = (extra: Partial<VariantDraft> = {
+  }): VariantDraft => (
+  { key: 'r1', optionSignature: 'Tek Ürün', options: {}, attributeValueIds: {}, sku: 'S1', barcode: 'B1', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra }
+)
 const saveInput = (extra: Partial<EditorSaveValidationInput> = {}): EditorSaveValidationInput => ({
   form: { ...complete, description: '<p>Açıklama</p>' }, automaticBarcodes: false, hasVariants: false, rows: [row()], editing: false, initialDesi: 1, cardPriceIssue: null, variantAttributeIds: [], requirements: [],
-  colorOptionRequirement: undefined, webColorRequirement: undefined, webColor: { autoEnabled: true, manualValueId: '' }, attributeSelections: {}, attributeTextValues: {}, mediaUrls: [], mediaFileCount: 0, copySourceVariants: null, selectedChannels: [], ...extra
+  colorOptionRequirement: undefined,
+  webColorRequirement: undefined,
+  webColor: { autoEnabled: true, manualValueId: '' },
+  attributeSelections: {},
+  attributeTextValues: {},
+  mediaUrls: [],
+  mediaFileCount: 0,
+  copySourceVariants: null,
+  selectedChannels: [],
+  ...extra
 })
 
 describe('the required fields', () => {
@@ -38,7 +50,12 @@ describe('the required fields', () => {
   it('count a price of 0 as missing: prices must be above 0', () => {
     expect(validateEditor({ form: complete, automaticBarcodes: false, hasVariants: false }, { kind: 'live' }).missingRequired).toEqual([])
     expect(validateEditor({ form: { ...complete, listPrice: '0', salePrice: '0,00' }, automaticBarcodes: false, hasVariants: false }, { kind: 'live' }).missingRequired).toEqual(['listPrice', 'salePrice'])
-    expect(validateEditor({ form: { ...EMPTY_EDITOR_FORM, warrantyMonths: '', desi: '' }, automaticBarcodes: false, hasVariants: false }, { kind: 'live' }).missingRequired).toEqual([...REQUIRED_EDITOR_FIELDS.filter(field => field !== 'deliveryDays')])
+    expect(validateEditor(
+      { form: { ...EMPTY_EDITOR_FORM, warrantyMonths: '', desi: '' }, automaticBarcodes: false, hasVariants: false },
+      { kind: 'live' }
+    ).missingRequired).toEqual([
+      ...REQUIRED_EDITOR_FIELDS.filter(field => field !== 'deliveryDays')
+    ])
   })
 
   it('let a draft be incomplete, keep a new card or a draft as a draft on Kaydet, and stop an active card’s save', () => {
@@ -99,7 +116,10 @@ describe('validateEditor', () => {
 
   it('stops a save on an Özel Fiyat card whose sale price was emptied after editing', () => {
     const emptied = [{ id: 'ty', name: 'Trendyol', draft: { listPrice: '130', salePrice: '' }, edited: true }]
-    expect(validateEditor(saveInput({ form: complete, customChannels: emptied }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues).toContainEqual("Trendyol Özel Fiyat: Satış fiyatını girin ya da Özel Fiyat'ı kapatın.")
+    expect(validateEditor(
+      saveInput({ form: complete, customChannels: emptied }),
+      { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }
+    ).issues).toContainEqual("Trendyol Özel Fiyat: Satış fiyatını girin ya da Özel Fiyat'ı kapatın.")
     expect(validateEditor(saveInput({ form: complete, customChannels: [{ ...emptied[0], edited: false }] }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues.join(' ')).not.toContain('Özel Fiyat')
   })
 

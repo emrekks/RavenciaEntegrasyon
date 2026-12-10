@@ -45,9 +45,21 @@ export function ImportsPage() {
       await client.invalidateQueries({ queryKey: queryKeys.imports() })
     })
   }
-  return <Page title="İçe Aktarımlar" eyebrow="Katalog" className="catalog-list-page" action={<div className="actions"><button type="button" disabled={pending.isPending} onClick={() => create('CSV')}>CSV Başlat</button><button type="button" disabled={pending.isPending} onClick={() => create('XLSX')}>XLSX Başlat</button></div>}>
+  return <Page title="İçe Aktarımlar"
+    eyebrow="Katalog"
+    className="catalog-list-page"
+    action={
+    <div className="actions"><button type="button" disabled={pending.isPending} onClick={() => create('CSV')}>CSV Başlat</button><button type="button" disabled={pending.isPending} onClick={() => create('XLSX')}>XLSX Başlat</button></div>
+  }>
     <ErrorToast title="İçe Aktarım Hatası" error={error ?? query.error} />
-    {!query.data?.items.length ? <EmptyState title="Henüz İçe Aktarım Yok">İçe aktarma başlattığınızda oturumlar burada listelenir.</EmptyState> : <div className="table-wrap"><table><thead><tr><th scope="col">Kaynak</th><th scope="col">Durum</th><th scope="col">Satır</th><th scope="col"></th></tr></thead><tbody>{query.data.items.map(item => <tr key={item.id}><td>{item.sourceType}</td><td><Tag>{statusLabel(item.status)}</Tag></td><td>{item.validRows}/{item.totalRows}</td><td><Link to={`/imports/${item.id}`}>İncele</Link></td></tr>)}</tbody></table></div>}
+    {
+      !query.data?.items.length ? <EmptyState title="Henüz İçe Aktarım Yok">İçe aktarma başlattığınızda oturumlar burada listelenir.</EmptyState> : <div className="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Kaynak</th><th scope="col">Durum</th><th scope="col">Satır</th><th scope="col"></th></tr></thead>
+          <tbody>{query.data.items.map(item => <tr key={item.id}><td>{item.sourceType}</td><td><Tag>{statusLabel(item.status)}</Tag></td><td>{item.validRows}/{item.totalRows}</td><td><Link to={`/imports/${item.id}`}>İncele</Link></td></tr>)}</tbody>
+        </table>
+      </div>
+    }
   </Page>
 }
 
@@ -80,7 +92,14 @@ export function ImportDetailPage() {
     const headers = String(data.get('headers')).split(',').map(x => x.trim())
     const fields = String(data.get('fields')).split(',').map(x => x.trim())
     pending.mutate(async () => {
-      await hubApi(`/imports/${id}/column-mapping`, { method: 'PUT', headers: { 'If-Match': `"v${version}"` }, body: JSON.stringify({ profileName: 'Manuel eşleme', variantGroupKey: null, mappings: headers.map((sourceColumn, sortOrder) => ({ sourceColumn, targetField: fields[sortOrder], sortOrder })) }) })
+      await hubApi(
+        `/imports/${id}/column-mapping`,
+        {
+          method: 'PUT',
+          headers: { 'If-Match': `"v${version}"` },
+          body: JSON.stringify({ profileName: 'Manuel eşleme', variantGroupKey: null, mappings: headers.map((sourceColumn, sortOrder) => ({ sourceColumn, targetField: fields[sortOrder], sortOrder })) })
+        }
+      )
       await client.invalidateQueries({ queryKey: queryKeys.import(id) })
     })
   }
@@ -96,25 +115,62 @@ export function ImportDetailPage() {
   function decide(candidate: Candidate, decision: 'CREATE' | 'LINK' | 'SKIP') {
     if (pending.isPending) return
     pending.mutate(async () => {
-      await hubApi(`/imports/${id}/decisions/${candidate.id}`, { method: 'PUT', headers: { 'If-Match': `"v${candidate.version}"` }, body: JSON.stringify({ decision, productId: decision === 'LINK' ? candidate.productId : null, variantId: decision === 'LINK' ? candidate.variantId : null }) })
+      await hubApi(
+        `/imports/${id}/decisions/${candidate.id}`,
+        { method: 'PUT', headers: { 'If-Match': `"v${candidate.version}"` }, body: JSON.stringify({ decision, productId: decision === 'LINK' ? candidate.productId : null, variantId: decision === 'LINK' ? candidate.variantId : null }) }
+      )
       await client.invalidateQueries({ queryKey: queryKeys.candidates(id) })
       await client.invalidateQueries({ queryKey: queryKeys.import(id) })
     })
   }
   if (!session.data) return <Page title="İçe Aktarım" eyebrow="Katalog" className="catalog-list-page"><ErrorToast title="İçe Aktarım Yüklenemedi" error={session.error} /><p>Yükleniyor…</p></Page>
-  const metrics: Array<[string, string | number, CardIconName, CardTone?]> = [['Durum', statusLabel(session.data.status), 'activity'], ['Toplam', session.data.totalRows, 'layers'], ['Geçerli', session.data.validRows, 'circleCheck', 'ok'], ['Hatalı', session.data.errorRows, 'alert', session.data.errorRows > 0 ? 'bad' : undefined]]
+  const metrics: Array<[
+    string,
+    string | number,
+    CardIconName,
+    CardTone?
+  ]> = [
+    ['Durum', statusLabel(session.data.status), 'activity'],
+    ['Toplam', session.data.totalRows, 'layers'],
+    ['Geçerli', session.data.validRows, 'circleCheck', 'ok'],
+    ['Hatalı', session.data.errorRows, 'alert', session.data.errorRows > 0 ? 'bad' : undefined]
+  ]
   return <Page title={`İçe Aktarım ${session.data.id.slice(0, 8)}`} eyebrow="Katalog" className="catalog-list-page">
     <div className="metrics">{metrics.map(([label, value, icon, tone]) => <article key={label}><CardBackgroundIcon name={icon} tone={tone} /><small>{label}</small><strong>{value}</strong></article>)}</div>
     <ErrorToast title="İçe Aktarım İşlemi Başarısız" error={error} />
     {session.data.status === 'CREATED' && <div className="detail-grid">
       <form className="panel" onSubmit={upload}><h2>1. Dosya</h2><input name="file" type="file" accept=".csv,.xlsx" required /><button disabled={pending.isPending}>Yükle</button></form>
-      <form className="panel" onSubmit={map}><h2>2. Kolon Eşleme</h2><label>Başlıklar<input name="headers" defaultValue={importTemplateHeaders} placeholder="Ürün,SKU,Barkod" required /></label><label>Hedefler<input name="fields" defaultValue={importTemplateFields} placeholder="title,sku,barcode" required /></label><p className="rv-field-hint">Şablonun sütunları hazır eşlenmiştir. Garanti Süresi (Ay): 0-240 (0 = garanti yok), Teslimat Süresi (Gün): 1-30; boş bırakılırsa garanti yok ve 1 gün kalır.</p><div className="actions"><button disabled={pending.isPending}>Kaydet</button><a className="button-link secondary" download="urun-iceri-aktarma-sablonu.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(importTemplateCsv())}`}>Şablon İndir</a></div></form>
+      <form className="panel"
+        onSubmit={
+        map
+      }>
+        <h2>2. Kolon Eşleme</h2>
+        <label>Başlıklar<input name="headers" defaultValue={importTemplateHeaders} placeholder="Ürün,SKU,Barkod" required /></label>
+        <label>Hedefler<input name="fields" defaultValue={importTemplateFields} placeholder="title,sku,barcode" required /></label>
+        <p className="rv-field-hint">Şablonun sütunları hazır eşlenmiştir. Garanti Süresi (Ay): 0-240 (0 = garanti yok), Teslimat Süresi (Gün): 1-30; boş bırakılırsa garanti yok ve 1 gün kalır.</p>
+        <div className="actions">
+          <button disabled={pending.isPending}>Kaydet</button>
+          <a className="button-link secondary" download="urun-iceri-aktarma-sablonu.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(importTemplateCsv())}`}>Şablon İndir</a>
+        </div>
+      </form>
     </div>}
     <div className="actions spaced">
       {session.data.status === 'CREATED' && session.data.sourceAssetId && <button type="button" disabled={pending.isPending} onClick={() => job('preview')}>Önizleme Oluştur</button>}
       {session.data.status === 'READY_TO_APPLY' && <button type="button" disabled={pending.isPending} onClick={() => job('apply')}>Kararları Uygula</button>}
       {session.data.errorRows > 0 && <a className="button-link secondary" href={`/api/v1/imports/${id}/errors.csv`}>Hataları İndir</a>}
     </div>
-    {candidates.data?.items.map(candidate => <article className="candidate" key={candidate.id}><div><Tag>{candidate.matchRule}</Tag><code>{candidate.safeSummary}</code>{candidateWarnings(candidate.safeSummary).map(warning => <p className="rv-field-hint" role="note" key={warning}>{warning}</p>)}</div><div className="actions"><button type="button" disabled={pending.isPending} onClick={() => decide(candidate, 'CREATE')}>Yeni</button>{candidate.productId && <button type="button" disabled={pending.isPending} onClick={() => decide(candidate, 'LINK')}>Eşle</button>}<button type="button" className="secondary" disabled={pending.isPending} onClick={() => decide(candidate, 'SKIP')}>Atla</button></div></article>)}
+    {
+      candidates.data?.items.map(candidate => <article className="candidate"
+        key={
+        candidate.id
+      }>
+        <div><Tag>{candidate.matchRule}</Tag><code>{candidate.safeSummary}</code>{candidateWarnings(candidate.safeSummary).map(warning => <p className="rv-field-hint" role="note" key={warning}>{warning}</p>)}</div>
+        <div className="actions">
+          <button type="button" disabled={pending.isPending} onClick={() => decide(candidate, 'CREATE')}>Yeni</button>
+          {candidate.productId && <button type="button" disabled={pending.isPending} onClick={() => decide(candidate, 'LINK')}>Eşle</button>}
+          <button type="button" className="secondary" disabled={pending.isPending} onClick={() => decide(candidate, 'SKIP')}>Atla</button>
+        </div>
+      </article>)
+    }
   </Page>
 }

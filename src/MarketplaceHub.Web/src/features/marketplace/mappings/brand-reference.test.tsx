@@ -81,7 +81,11 @@ describe('brand reference picker', () => {
   })
 
   it('answers a repeated search from the cache until the brand list changes', async () => {
-    const view = (current: BrandReferenceSlice) => <QueryClientProvider client={client}><BrandReferencePicker connectionId="conn-1" snapshot={current} value="2216217" selectedName="Polo Garage" placeholder="Seçin" onChange={() => undefined} /></QueryClientProvider>
+    const view = (current: BrandReferenceSlice) => <QueryClientProvider client={
+      client
+    }>
+      <BrandReferencePicker connectionId="conn-1" snapshot={current} value="2216217" selectedName="Polo Garage" placeholder="Seçin" onChange={() => undefined} />
+    </QueryClientProvider>
     const { host, rerender } = render(view(snapshot))
     expect(host.querySelector('.panel-category-picker-trigger')?.textContent).toContain('Polo Garage')
     const open = async () => { act(() => host.querySelector<HTMLButtonElement>('.panel-category-picker-trigger')!.click()); await wait(20) }

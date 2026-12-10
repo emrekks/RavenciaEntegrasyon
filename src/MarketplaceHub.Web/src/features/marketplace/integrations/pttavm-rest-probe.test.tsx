@@ -14,7 +14,21 @@ vi.mock('../../../shared/api', async importOriginal => {
     state.calls.push({ path, method: init?.method })
     return {
       verdict: 'AUTH_REFUSED', summary: 'PttAVM REST, kayıtlı API kullanıcı adı ve şifresini 3 denemede de reddetti.', modelBarcode: 'MDL-1', variantBarcode: 'MDL-1-S', startedAt: '2026-12-06T10:00:00Z',
-      attempts: [{ label: 'A1', description: 'Belgelenen başlıklar', method: 'POST', host: 'integration-api.pttavm.com', path: '/api/v1/products/get-by-barcodes', httpStatus: 401, outcome: 'AUTH_REFUSED', responseBytes: 42, elapsedMs: 120, fields: ['message'], note: 'Unauthorized' }],
+      attempts: [
+        {
+          label: 'A1',
+          description: 'Belgelenen başlıklar',
+          method: 'POST',
+          host: 'integration-api.pttavm.com',
+          path: '/api/v1/products/get-by-barcodes',
+          httpStatus: 401,
+          outcome: 'AUTH_REFUSED',
+          responseBytes: 42,
+          elapsedMs: 120,
+          fields: ['message'],
+          note: 'Unauthorized'
+        }
+      ],
       samples: []
     }
   }
@@ -31,9 +45,36 @@ describe('PttAVM REST probe texts', () => {
   })
 
   it('writes an attempt and a sample on one line each', () => {
-    expect(attemptLine({ label: 'A2', description: 'HTTP Basic', method: 'POST', host: 'integration-api.pttavm.com', path: '/api/v1/products/get-by-barcodes', httpStatus: null, outcome: 'TIMEOUT', responseBytes: 0, elapsedMs: 20000, fields: [], note: null }))
+    expect(attemptLine({
+      label: 'A2',
+      description: 'HTTP Basic',
+      method: 'POST',
+      host: 'integration-api.pttavm.com',
+      path: '/api/v1/products/get-by-barcodes',
+      httpStatus: null,
+      outcome: 'TIMEOUT',
+      responseBytes: 0,
+      elapsedMs: 20000,
+      fields: [],
+      note: null
+    }))
       .toBe('A2 · HTTP Basic · integration-api.pttavm.com/api/v1/products/get-by-barcodes · HTTP yanıtı yok · Zaman aşımı · 0 bayt')
-    const sample = { kind: 'VARIANT', barcode: 'MDL-1-S', found: true, matchedAs: 'VARIANT', rowBarcode: 'MDL-1', quantity: 14, priceWithVat: 249.9, priceWithoutVat: null, active: true, variantCount: 2, variantsWithCodeAndStock: 2, variantsWithPrice: 2, variantQuantity: 4, variantPrice: 0 }
+    const sample = {
+      kind: 'VARIANT',
+      barcode: 'MDL-1-S',
+      found: true,
+      matchedAs: 'VARIANT',
+      rowBarcode: 'MDL-1',
+      quantity: 14,
+      priceWithVat: 249.9,
+      priceWithoutVat: null,
+      active: true,
+      variantCount: 2,
+      variantsWithCodeAndStock: 2,
+      variantsWithPrice: 2,
+      variantQuantity: 4,
+      variantPrice: 0
+    }
     expect(sampleLine(sample)).toBe("Varyant MDL-1-S: stok 14, KDV'li fiyat 249,9, kodu ve stoğu olan varyant 2/2, varyant stoğu 4, varyant fiyatı 0")
     expect(sampleLine({ ...sample, kind: 'MODEL', found: false })).toBe('Model MDL-1-S: yanıtta yok')
   })

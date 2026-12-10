@@ -18,7 +18,12 @@ export const brandListShrinkKey = (connectionId: string) => [...brandReferenceKe
 export function BrandListShrinkNotice({ connectionId, platformLabel }: { connectionId: string; platformLabel: string }) {
   const client = useQueryClient()
   const lacksRole = useLacksElevatedRole()
-  const shrink = useQuery({ queryKey: brandListShrinkKey(connectionId), queryFn: ({ signal }) => hubApi<BrandListShrink | null>(`/reference-data/brands/shrink?connectionId=${encodeURIComponent(connectionId)}`, { signal }), enabled: !!connectionId, retry: false })
+  const shrink = useQuery({
+    queryKey: brandListShrinkKey(connectionId),
+    queryFn: ({ signal }) => hubApi<BrandListShrink | null>(`/reference-data/brands/shrink?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
+    enabled: !!connectionId,
+    retry: false
+  })
   const approve = useMutation({
     mutationFn: () => hubApi<BrandListShrink>(`/reference-data/brands/shrink/approval?connectionId=${encodeURIComponent(connectionId)}`, { method: 'POST', body: '{}' }),
     onSuccess: value => client.setQueryData(brandListShrinkKey(connectionId), value)

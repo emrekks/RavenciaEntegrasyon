@@ -3,7 +3,19 @@
 // it as one job (PANEL_FACTORY_RESET) and lists its steps; the panel follows the job step by step.
 
 export type PanelFactoryResetGroup = { key: string; label: string; description: string; section: string; requires: string[]; count: number }
-export type PanelFactoryResetJob = { jobId: string; status: string; full: boolean; categories: string[]; steps: string[]; step: number; progressLabel: string | null; progressPercent: number | null; error: string | null; createdAt: string; completedAt: string | null }
+export type PanelFactoryResetJob = {
+  jobId: string;
+  status: string;
+  full: boolean;
+  categories: string[];
+  steps: string[];
+  step: number;
+  progressLabel: string | null;
+  progressPercent: number | null;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null
+}
 export type PanelFactoryResetView = { groups: PanelFactoryResetGroup[]; total: number; steps: string[]; kept: string[]; confirmationWord: string; partialConfirmationWord: string; job: PanelFactoryResetJob | null }
 export type PanelResetStepState = 'done' | 'running' | 'pending' | 'failed'
 

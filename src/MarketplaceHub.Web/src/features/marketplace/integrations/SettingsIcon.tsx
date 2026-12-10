@@ -13,5 +13,16 @@ const settingsIconPaths: Record<SettingsIconName, string[]> = {
 }
 // Section icons in the same 1.6 line weight as the status shapes.
 export function SettingsIcon({ name }: { name: SettingsIconName }) {
-  return <svg className="cs-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'info' && <circle cx="8" cy="8" r="6.2" />}{name === 'key' && <circle cx="5.5" cy="10.5" r="3" />}{settingsIconPaths[name].map(path => <path key={path} d={path} />)}</svg>
+  return <svg className="cs-icon"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true">
+    {name === 'info' && <circle cx="8" cy="8" r="6.2" />}
+    {name === 'key' && <circle cx="5.5" cy="10.5" r="3" />}
+    {settingsIconPaths[name].map(path => <path key={path} d={path} />)}
+  </svg>
 }

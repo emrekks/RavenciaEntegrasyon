@@ -20,7 +20,22 @@ import type { VariantCodeActionsResult } from './use-variant-code-actions'
 import type { EditorMediaActionsResult } from './use-editor-media-actions'
 
 export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult) {
-  const { selectedChannelIds, setSelectedChannelIds, setPlatformUpdateDialogOpen, platformUpdateConnectionIds, setPlatformUpdateConnectionIds, platformUpdatePreferences, setPlatformUpdatePreferences, setSavingPlatformUpdateChoice, platformUpdateChoice, pendingPlatformUpdate, showFeedback, connections, blockedByVariantCodeRules, productUpdateTargets } = c
+  const {
+    selectedChannelIds,
+    setSelectedChannelIds,
+    setPlatformUpdateDialogOpen,
+    platformUpdateConnectionIds,
+    setPlatformUpdateConnectionIds,
+    platformUpdatePreferences,
+    setPlatformUpdatePreferences,
+    setSavingPlatformUpdateChoice,
+    platformUpdateChoice,
+    pendingPlatformUpdate,
+    showFeedback,
+    connections,
+    blockedByVariantCodeRules,
+    productUpdateTargets
+  } = c
   function updateChannel(id: string) {
     const selected = selectedChannelIds.includes(id)
     const platformCode = connections.data?.items.find(item => item.id === id)?.platformCode
@@ -89,7 +104,11 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
     // The saved choice is read from the server; until it is, the window opens instead of sending a guess.
     if (!platformUpdateChoice.loaded) {
       openPlatformUpdateDialog()
-      showFeedback('Hızlı Güncelle Ayarı Okunamadı', platformUpdateChoice.failed ? 'Kayıtlı seçim okunamadı; gönderilecek bilgileri ve platformları kontrol edip Gönder’e basın.' : 'Kayıtlı seçim yükleniyor; gönderilecek bilgileri ve platformları kontrol edip Gönder’e basın.', 'info')
+      showFeedback(
+        'Hızlı Güncelle Ayarı Okunamadı',
+        platformUpdateChoice.failed ? 'Kayıtlı seçim okunamadı; gönderilecek bilgileri ve platformları kontrol edip Gönder’e basın.' : 'Kayıtlı seçim yükleniyor; gönderilecek bilgileri ve platformları kontrol edip Gönder’e basın.',
+        'info'
+      )
       return
     }
     const updateableIds = updateableProductConnectionIds()

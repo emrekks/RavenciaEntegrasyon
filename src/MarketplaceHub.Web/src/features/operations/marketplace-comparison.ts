@@ -63,7 +63,17 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 /** The result chips: each outcome with its count, the same ones last. */
 /** missing is null when the run did not read every page: what the marketplace lacks is then not known. A read that kept no
  * "same" rows (sameRowsDropped) counts them on the Aynı chip, which lists nothing and stays off. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'> & { sameRowsDropped?: boolean }): Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success'; disabled: boolean }> {
+export function outcomeChips(run: Pick<ComparisonRun,
+'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'> & {
+  sameRowsDropped?: boolean
+}): Array<{
+  value: ComparisonOutcomeFilter;
+  label: string;
+  title: string;
+  count: number | null;
+  tone: 'danger' | 'warning' | 'muted' | 'success';
+  disabled: boolean
+}> {
   const chips: Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> = [
     { value: 'DIFFERENT', label: 'Farklı', title: 'Farklı', count: run.different, tone: 'danger' },
     { value: 'SKIPPED', label: 'Gönderim Atlıyor', title: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
@@ -148,7 +158,12 @@ export function outcomeShortLabel(outcome: string, direction: string | null | un
   if (outcome === 'SKIPPED') return 'Gönderim Atlıyor'
   if (outcome === 'UNMATCHED' && direction === 'MARKETPLACE_ON_SALE') return 'Pazaryerinde Satışta, Panelde Yok'
   if (outcome === 'DIFFERENT') return direction === 'MARKETPLACE_HIGHER' ? 'Pazaryeri Fazla' : direction === 'MARKETPLACE_LOWER' ? 'Pazaryeri Az' : 'Farklı'
-  return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan', NOT_APPROVED: 'Onaylanmamış' } as Record<string, string>)[outcome] ?? outcome
+  return (
+    { SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan', NOT_APPROVED: 'Onaylanmamış' } as Record<string,
+    string>
+  )[
+    outcome
+  ] ?? outcome
 }
 
 const priceFields = new Set(['SALE_PRICE', 'LIST_PRICE'])

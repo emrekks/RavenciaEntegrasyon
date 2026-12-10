@@ -49,7 +49,10 @@ export function AlertEmailSettingsSection() {
     if (!saved) return
     setBusy('save'); setNotice(null); setTestResult(null)
     try {
-      const next = await hubApi<ApiAnswer<'putSettingsAlertEmail'>>('/settings/alert-email', { method: 'PUT', headers: settingsIfMatch(saved.version), body: JSON.stringify({ senderAddress: sender.trim(), recipients: cleanRecipients, appPassword: changingPassword ? password : null }) })
+      const next = await hubApi<ApiAnswer<'putSettingsAlertEmail'>>(
+        '/settings/alert-email',
+        { method: 'PUT', headers: settingsIfMatch(saved.version), body: JSON.stringify({ senderAddress: sender.trim(), recipients: cleanRecipients, appPassword: changingPassword ? password : null }) }
+      )
       client.setQueryData(queryKeys.alertEmailSettings(), next)
       setNotice({ kind: 'success', message: 'Alarm e-postası ayarları kaydedildi. Sunucu sonraki alarmda bu ayarları kullanır.' })
     } catch (reason) {
@@ -75,18 +78,90 @@ export function AlertEmailSettingsSection() {
     {notice && <SettingsNotice {...notice} />}
     <SettingsPaneHead section="alerts" description="Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir." />
     <div className="ss-body">
-      {query.isPending ? <LoadingState>Alarm ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Alarm bildirimlerini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Alarm ayarları alınamadı.</span></div> : <>
+      {
+        query.isPending ? <LoadingState>Alarm ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout"
+          role="alert">
+          <SettingsIcon name="lock" />
+          <span>Alarm bildirimlerini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span>
+        </div> : query.isError || !saved ? <div className="ss-callout is-danger"
+          role="alert">
+          <SettingsIcon name="alert" />
+          <span>Alarm ayarları alınamadı.</span>
+        </div> : <>
         <div className="ss-pair">
-          <label className="ss-fld"><small>Gönderen Gmail Adresi</small><input className="ss-in" type="email" inputMode="email" autoComplete="off" spellCheck={false} value={sender} maxLength={254} placeholder="ravencia.alarm@gmail.com" onChange={event => setSender(event.target.value)} /></label>
-          <div className="ss-fld"><small>Uygulama Şifresi<FieldHelp label="Uygulama Şifresi"><b>İki Adımlı Doğrulama</b> açıkken <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a> sayfasında “Ravencia” adıyla şifre oluşturup 16 harfi yapıştırın. Google hesap şifrenizi girmeyin.</FieldHelp></small>{saved.appPasswordSaved && !changingPassword
-            ? <div className="ss-in ss-secret"><span className="ss-secret-dots" aria-hidden="true">••••••••••••••••</span><span className="ss-secret-state"><SettingsGlyph state="done" />Kayıtlı</span><button type="button" className="ss-btn is-xs" onClick={() => setChangingPassword(true)}>Değiştir</button></div>
-            : <div className="ss-alert-row ss-secret-edit"><input className="ss-in" type="password" autoComplete="new-password" spellCheck={false} aria-label="Uygulama Şifresi" value={password} maxLength={40} placeholder="abcd efgh ijkl mnop" onChange={event => setPassword(event.target.value)} />{saved.appPasswordSaved && <button type="button" className="ss-btn is-xs" onClick={() => { setPassword(''); setChangingPassword(false) }}>Vazgeç</button>}</div>}
+          <label className="ss-fld">
+            <small>Gönderen Gmail Adresi</small>
+            <input className="ss-in" type="email" inputMode="email" autoComplete="off" spellCheck={false} value={sender} maxLength={254} placeholder="ravencia.alarm@gmail.com" onChange={event => setSender(event.target.value)} />
+          </label>
+          <div className="ss-fld">
+            <small>Uygulama Şifresi<FieldHelp label="Uygulama Şifresi">
+                <b>İki Adımlı Doğrulama</b> açıkken <a href="https://myaccount.google.com/apppasswords"
+                  target="_blank"
+                  rel="noreferrer">myaccount.google.com/apppasswords</a> sayfasında “Ravencia” adıyla şifre oluşturup 16 harfi yapıştırın. Google hesap şifrenizi girmeyin.</FieldHelp>
+            </small>
+            {saved.appPasswordSaved && !changingPassword
+            ? <div className="ss-in ss-secret">
+              <span className="ss-secret-dots" aria-hidden="true">••••••••••••••••</span>
+              <span className="ss-secret-state"><SettingsGlyph state="done" />Kayıtlı</span>
+              <button type="button" className="ss-btn is-xs" onClick={() => setChangingPassword(true)}>Değiştir</button>
+            </div>
+            : <div className="ss-alert-row ss-secret-edit">
+              <input className="ss-in"
+                type="password"
+                autoComplete="new-password"
+                spellCheck={
+                false
+              }
+                aria-label="Uygulama Şifresi"
+                value={
+                password
+              }
+                maxLength={
+                40
+              }
+                placeholder="abcd efgh ijkl mnop"
+                onChange={
+                event => setPassword(event.target.value)
+              } />
+              {saved.appPasswordSaved && <button type="button" className="ss-btn is-xs" onClick={() => { setPassword(''); setChangingPassword(false) }}>Vazgeç</button>}
+            </div>
+            }
           </div>
         </div>
         <div className="ss-fld" role="group" aria-label="Alıcılar"><small>Alıcılar</small>
           {recipients.map((recipient, index) => <div key={index} className="ss-alert-row">
-            <input className="ss-in" type="email" inputMode="email" autoComplete="off" spellCheck={false} aria-label={`${index + 1}. Alıcı`} value={recipient} maxLength={254} placeholder="ornek@ravencia.com" onChange={event => setRecipients(current => current.map((value, position) => position === index ? event.target.value : value))} />
-            {recipients.length > 1 && <button type="button" className="ss-btn is-xs is-quiet" aria-label={`${index + 1}. Alıcıyı Kaldır`} onClick={() => setRecipients(current => current.filter((_, position) => position !== index))}><SettingsIcon name="trash" /></button>}
+            <input className="ss-in"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              spellCheck={
+              false
+            }
+              aria-label={
+              `${index + 1}. Alıcı`
+            }
+              value={
+              recipient
+            }
+              maxLength={
+              254
+            }
+              placeholder="ornek@ravencia.com"
+              onChange={
+              event => setRecipients(current => current.map((value, position) => position === index ? event.target.value : value))
+            } />
+            {
+              recipients.length > 1 && <button type="button"
+                className="ss-btn is-xs is-quiet"
+                aria-label={
+                `${index + 1}. Alıcıyı Kaldır`
+              }
+                onClick={
+                () => setRecipients(current => current.filter((_, position) => position !== index))
+              }>
+                <SettingsIcon name="trash" />
+              </button>
+            }
           </div>)}
           {recipients.length < maximumAlertRecipients && <div><button type="button" className="ss-btn is-xs" onClick={() => setRecipients(current => [...current, ''])}><SettingsIcon name="plus" />Alıcı Ekle</button></div>}
         </div>

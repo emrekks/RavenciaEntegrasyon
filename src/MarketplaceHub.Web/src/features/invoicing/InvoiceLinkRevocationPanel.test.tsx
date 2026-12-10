@@ -17,8 +17,29 @@ import { settleWhileBusy } from '../../test/render'
 
 let busyClient: QueryClient | null = null
 
-const trendyol: InvoiceLinkRevocation = { deliveryStateId: 'state-ty', packageId: 'pkg-1', platformCode: 'TRENDYOL', platformName: 'Trendyol', packageNumber: '4050000001', status: 'REVOCATION_REQUIRED', errorCode: null, mode: 'AUTOMATIC', instructions: 'Trendyol fatura linkini silme servisi sunuyor.', canAct: true, blockedReason: null, updatedAt: '2026-10-20T10:00:00Z' }
-const hepsiburada: InvoiceLinkRevocation = { ...trendyol, deliveryStateId: 'state-hb', platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', packageNumber: 'HB-1', mode: 'VERIFY_ONLY', instructions: 'Hepsiburada Satıcı Paneli’nde faturayı kaldırın.' }
+const trendyol: InvoiceLinkRevocation = {
+  deliveryStateId: 'state-ty',
+  packageId: 'pkg-1',
+  platformCode: 'TRENDYOL',
+  platformName: 'Trendyol',
+  packageNumber: '4050000001',
+  status: 'REVOCATION_REQUIRED',
+  errorCode: null,
+  mode: 'AUTOMATIC',
+  instructions: 'Trendyol fatura linkini silme servisi sunuyor.',
+  canAct: true,
+  blockedReason: null,
+  updatedAt: '2026-10-20T10:00:00Z'
+}
+const hepsiburada: InvoiceLinkRevocation = {
+  ...trendyol,
+  deliveryStateId: 'state-hb',
+  platformCode: 'HEPSIBURADA',
+  platformName: 'Hepsiburada',
+  packageNumber: 'HB-1',
+  mode: 'VERIFY_ONLY',
+  instructions: 'Hepsiburada Satıcı Paneli’nde faturayı kaldırın.'
+}
 const n11: InvoiceLinkRevocation = { ...trendyol, deliveryStateId: 'state-n11', platformCode: 'N11', platformName: 'n11', packageNumber: 'N11-1', mode: 'MANUAL', canAct: false, instructions: 'n11 fatura linkini silme servisi sunmuyor.' }
 
 let container: HTMLDivElement

@@ -11,7 +11,23 @@ let busyClient: QueryClient | null = null
 
 const card = (id: string, model: string) => ({
   id, title: `Örnek Ürün ${model}`, description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 1,
-  variants: [{ id: `${id}-v1`, sku: `${model}-S`, modelCode: model, optionSignature: 'Renk:Siyah|Beden:S', status: 'ACTIVE', version: 1, onHand: 0, available: 0, salePrice: 450, currency: 'TRY', mediaUrls: [], options: { Renk: 'Siyah', Beden: 'S' }, productId: id }],
+  variants: [
+    {
+      id: `${id}-v1`,
+      sku: `${model}-S`,
+      modelCode: model,
+      optionSignature: 'Renk:Siyah|Beden:S',
+      status: 'ACTIVE',
+      version: 1,
+      onHand: 0,
+      available: 0,
+      salePrice: 450,
+      currency: 'TRY',
+      mediaUrls: [],
+      options: { Renk: 'Siyah', Beden: 'S' },
+      productId: id
+    }
+  ],
   primaryImageUrl: null, familyImageUrl: null, totalStock: 0, startingPrice: 450, currency: 'TRY', modelCode: model, activePlatforms: [], platformStatuses: [], categoryPath: 'Bluz', hasCustomMediaOrder: false
 }) as unknown as Product
 
@@ -34,7 +50,13 @@ describe('Düşük Stok model cards are an accordion', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+      </QueryClientProvider>)
+    })
     expect(cards()).toHaveLength(3)
     expect(document.querySelector('.rr-pair-left, .rr-pair-right, .rr-row-hot')).toBeNull()
     expect(head(0).title).toBe('')
@@ -58,7 +80,13 @@ describe('Düşük Stok model cards are an accordion', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+      </QueryClientProvider>)
+    })
     act(() => head(0).click())
     await settle()
     expect(cards()[0].classList.contains('rr-lowf-full')).toBe(true)
@@ -76,7 +104,9 @@ describe('Düşük Stok model cards are an accordion', () => {
     root = createRoot(container)
     const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
     const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
-    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>)
+    })
     act(() => head(0).click())
     await settle()
     const rows = [...document.querySelectorAll<HTMLElement>('.rr-lowc > .rr-lowc-h')]
@@ -100,7 +130,13 @@ describe('Düşük Stok model cards are an accordion', () => {
     const opened: Array<[string, string, string | undefined, string | undefined]> = []
     const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
     const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
-    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={(url, title, code, colour) => opened.push([url, title, code, colour])} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={(url, title, code, colour) => opened.push([url, title, code, colour])} /></MemoryRouter>
+      </QueryClientProvider>)
+    })
     act(() => head(0).click())
     await settle()
     const colours = [...document.querySelectorAll<HTMLElement>('.rr-lowc')]

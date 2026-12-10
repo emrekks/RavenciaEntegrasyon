@@ -17,8 +17,18 @@ export const staticResetGroups: ReadonlyArray<{ key: string; label: string; desc
   { key: 'REFERENCES', label: 'Pazaryeri Referans Listeleri', description: 'Pazaryerlerinden indirilen kategori, özellik ve marka listeleri.', section: 'Pazaryeri Kayıtları' },
   { key: 'PROMOTIONS', label: 'Promosyon, Komisyon ve Reklam Dosyaları', description: 'Yüklenen komisyon tarifeleri, promosyon teklif dosyaları ve reklam raporları.', section: 'Pazaryeri Kayıtları' },
   { key: 'JOBS', label: 'İşlem Takibi', description: 'Bütün işler ve denemeleri (çalışan sıfırlama hariç), eşitleme imleçleri, mutabakat ve dış işlem kayıtları, iç değişiklik olayları; eşitleme baştan başlar.', section: 'Sistem Kayıtları' },
-  { key: 'LOGS', label: 'Loglar', description: 'API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu ve gelen webhook kayıtları. Denetim kaydı (kim, ne zaman, ne yaptı) silinmez. Yalnız hesap sahibi silebilir.', section: 'Sistem Kayıtları' },
+  {
+    key: 'LOGS',
+    label: 'Loglar',
+    description: 'API istek kayıtları, yapay zekâ kullanım logu, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu ve gelen webhook kayıtları. Denetim kaydı (kim, ne zaman, ne yaptı) silinmez. Yalnız hesap sahibi silebilir.',
+    section: 'Sistem Kayıtları'
+  },
   { key: 'NOTIFICATIONS', label: 'Bildirimler', description: 'Sorun bildirimleri ve alarmlar, bildirim merkezi ve bu tarayıcıdaki bildirim geçmişi.', section: 'Sistem Kayıtları' },
   { key: 'DASHBOARD', label: 'Raporlar ve Özet Tabloları', description: 'Pano özeti, günlük ciro, düşük stok ve eşitleme durumu tabloları; yeniden hesaplanır.', section: 'Sistem Kayıtları' },
-  { key: 'LEGACY_CONNECTIONS', label: 'Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar', description: 'Silinmiş bağlantıların kalan kayıtları ve yerine yenisi girilmiş eski giriş bilgileri; açık bağlantılar ve geçerli anahtarları kalır.', section: 'Sistem Kayıtları' }
+  {
+    key: 'LEGACY_CONNECTIONS',
+    label: 'Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar',
+    description: 'Silinmiş bağlantıların kalan kayıtları ve yerine yenisi girilmiş eski giriş bilgileri; açık bağlantılar ve geçerli anahtarları kalır.',
+    section: 'Sistem Kayıtları'
+  }
 ]

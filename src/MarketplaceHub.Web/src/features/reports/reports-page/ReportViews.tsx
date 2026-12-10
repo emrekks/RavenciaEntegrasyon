@@ -3,7 +3,31 @@ import { TabSlidePanel } from '../../../shared/tab-slide'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { change, formatCount, formatNumber, formatPercent, formatTl, type ReportGroup, type ReportSales } from '../report-format'
 import { SalesMap } from '../SalesMap'
-import { type OpsSub, SubTabs, Panel, Bars, moneyBreakdown, profitReason, missingCostTip, profitLabel, estimateLine, signedTl, type Kpi, KpiStrip, previousText, previousRate, percent, previousMoney, netProfitTip, netLossTip, netSalesTip, returnRateTip, UnlinkedDeductions, profitSteps, topGroups } from './report-parts'
+import {
+  type OpsSub,
+  SubTabs,
+  Panel,
+  Bars,
+  moneyBreakdown,
+  profitReason,
+  missingCostTip,
+  profitLabel,
+  estimateLine,
+  signedTl,
+  type Kpi,
+  KpiStrip,
+  previousText,
+  previousRate,
+  percent,
+  previousMoney,
+  netProfitTip,
+  netLossTip,
+  netSalesTip,
+  returnRateTip,
+  UnlinkedDeductions,
+  profitSteps,
+  topGroups
+} from './report-parts'
 import { Deferred } from './Deferred'
 import { barsEstimate, fixed, moversEstimate, stackedEstimate, tableEstimate } from './deferred-estimates'
 import { Platforms, Cities, Movers, Products, BrandsAndCategories, Returns, Cancellations, Cargo, TimeOfDay, Customers, CostAndProfit, Invoices } from './SalesTables'
@@ -43,7 +67,11 @@ export const ProductsView = memo(function ProductsView({ data, sub, onSub }: { d
         <Bars label="En çok satan ürünler" format={formatNumber} items={[...data.topProducts].sort((a, b) => b.soldQuantity - a.soldQuantity).slice(0, 8)
           .map(product => ({ key: product.variantId ?? product.sku, label: product.title, value: product.soldQuantity, note: formatTl(product.salesAmount) }))} />
       </Panel>
-      <Deferred name="topReturned" estimate={barsEstimate(data.topReturned.some(product => product.returnedQuantity > 0) ? Math.min(8, data.topReturned.length) : 0)}><Panel title="En Çok İade Edilenler" description="İade adedine göre; yanında iade oranı." className="reports-list">
+      <Deferred name="topReturned"
+        estimate={
+        barsEstimate(data.topReturned.some(product => product.returnedQuantity > 0) ? Math.min(8, data.topReturned.length) : 0)
+      }>
+        <Panel title="En Çok İade Edilenler" description="İade adedine göre; yanında iade oranı." className="reports-list">
         <Bars label="En çok iade edilen ürünler" format={formatNumber} items={[...data.topReturned].sort((a, b) => b.returnedQuantity - a.returnedQuantity).slice(0, 8)
           .map(product => ({ key: product.variantId ?? product.sku, label: product.title, value: product.returnedQuantity, note: formatPercent(product.returnRate) }))} />
       </Panel></Deferred>
@@ -65,7 +93,12 @@ export const ProductsView = memo(function ProductsView({ data, sub, onSub }: { d
       { value: 'brands', label: 'Marka ve Kategori', icon: 'layers', count: formatCount(data.brands.filter(group => group.known).length) }
     ]} /></Deferred>
     {/* These sub-tabs sit under the lists, so a change keeps the scroll where they are. */}
-    <Deferred name="productTables" estimate={sub === 'brands' ? stackedEstimate(tableEstimate(data.brands.length, 43), tableEstimate(data.categories.length, 43)) : stackedEstimate(tableEstimate(data.topProducts.length, 83), tableEstimate(data.topReturned.length, 83))}><TabSlidePanel active={sub} order={['products', 'brands']} scrollToTop={false} role="tabpanel">{sub === 'brands' ? <BrandsAndCategories data={data} /> : <Products data={data} />}</TabSlidePanel></Deferred>
+    <Deferred name="productTables"
+      estimate={
+      sub === 'brands' ? stackedEstimate(tableEstimate(data.brands.length, 43), tableEstimate(data.categories.length, 43)) : stackedEstimate(tableEstimate(data.topProducts.length, 83), tableEstimate(data.topReturned.length, 83))
+    }>
+      <TabSlidePanel active={sub} order={['products', 'brands']} scrollToTop={false} role="tabpanel">{sub === 'brands' ? <BrandsAndCategories data={data} /> : <Products data={data} />}</TabSlidePanel>
+    </Deferred>
   </div>
 })
 

@@ -13,7 +13,13 @@ export function MobileActionMenu({ children, label = 'Diğer işlemler', primary
   const root = useRef<HTMLDivElement>(null)
   useDismissable(open, [root], () => setOpen(false))
   // Each item keeps its original index as CSS order, so the desktop order never changes.
-  const items = Children.toArray(children).map((child, index) => isValidElement(child) ? cloneElement(child as ReactElement<{ style?: CSSProperties }>, { style: { ...(child.props as { style?: CSSProperties }).style, ['--mam-order' as string]: index, ['--mam-primary-order' as string]: Math.max(0, primary.indexOf(index)) } as CSSProperties }) : child)
+  const items = Children.toArray(children).map((
+    child,
+    index
+  ) => isValidElement(child) ? cloneElement(
+    child as ReactElement<{ style?: CSSProperties }>,
+    { style: { ...(child.props as { style?: CSSProperties }).style, ['--mam-order' as string]: index, ['--mam-primary-order' as string]: Math.max(0, primary.indexOf(index)) } as CSSProperties }
+  ) : child)
   const primaryItems = primary.filter(index => index < items.length).map(index => items[index])
   const rest = items.filter((_, index) => !primary.includes(index))
   const iconItems = items.length === 3 ? rest : []

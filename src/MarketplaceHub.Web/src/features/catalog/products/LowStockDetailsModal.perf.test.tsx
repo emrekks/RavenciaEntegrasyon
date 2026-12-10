@@ -29,7 +29,27 @@ function records(): Product[] {
       const sizes = ['S', 'M', 'L', 'XL', '2XL'].slice(0, 2 + ((model + colour) % 4))
       items.push({
         id, title: `Kadın ${categories[model % 4]} - ${name}`, description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 1,
-        variants: sizes.map((size, index) => ({ id: `${id}-${size}`, sku: `${code}-${name}-${size}`, barcode: index % 2 ? `869${model}${colour}${index}` : null, modelCode: code, optionSignature: `Renk:${name}|Beden:${size}`, status: 'ACTIVE', version: 1, onHand: (model + colour + index) % 3 === 0 ? 2 : 0, available: 0, salePrice: 450, currency: 'TRY', mediaUrls: [], options: { Renk: name, Beden: size }, productId: id })),
+        variants: sizes.map((
+          size,
+          index
+        ) => (
+          {
+            id: `${id}-${size}`,
+            sku: `${code}-${name}-${size}`,
+            barcode: index % 2 ? `869${model}${colour}${index}` : null,
+            modelCode: code,
+            optionSignature: `Renk:${name}|Beden:${size}`,
+            status: 'ACTIVE',
+            version: 1,
+            onHand: (model + colour + index) % 3 === 0 ? 2 : 0,
+            available: 0,
+            salePrice: 450,
+            currency: 'TRY',
+            mediaUrls: [],
+            options: { Renk: name, Beden: size },
+            productId: id
+          }
+        )),
         primaryImageUrl: `https://cdn.example.test/${id}.jpg`, familyImageUrl: null, totalStock: 0, startingPrice: 450, currency: 'TRY', modelCode: code, activePlatforms: [], platformStatuses: [],
         categoryPath: `Kadın > ${categories[model % 4]}`, hasCustomMediaOrder: false, familyKey: `model:b1:${code.toLowerCase()}`
       } as unknown as Product)

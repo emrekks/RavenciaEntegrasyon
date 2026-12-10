@@ -108,7 +108,13 @@ export type VariantCodeIssueSummary = { missingBarcodes: number; missingSkus: nu
 // The variant code callout: missing codes, codes another card holds and broken rules counted apart, the platforms
 // named only for the rules. `isHeld` says whether a refused save (or the live check) named a row's code as another
 // card's; `isDuplicate` whether another row of the table holds the same code (variantCodeDuplicates).
-export function summarizeVariantCodeIssues(rows: readonly { key: string; barcode: string; sku: string }[], issuesByKey: ReadonlyMap<string, readonly PlatformCodeIssue[]>, isHeld: (field: PlatformCodeField, code: string) => boolean = () => false, isDuplicate: (rowKey: string, field: PlatformCodeField) => boolean = () => false): VariantCodeIssueSummary | null {
+export function summarizeVariantCodeIssues(
+  rows: readonly { key: string; barcode: string; sku: string }[],
+  issuesByKey: ReadonlyMap<string,
+  readonly PlatformCodeIssue[]>,
+  isHeld: (field: PlatformCodeField, code: string) => boolean = () => false,
+  isDuplicate: (rowKey: string, field: PlatformCodeField) => boolean = () => false
+): VariantCodeIssueSummary | null {
   let duplicateRows = 0
   let duplicateSkuRows = 0
   let missingBarcodes = 0

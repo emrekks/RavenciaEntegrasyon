@@ -6,5 +6,23 @@ import { attributeNumberHelp, attributeNumberUnreadable } from './editor-number'
 export function AttributeTextValueInput({ numeric, value, onChange, ariaLabel, placeholder }: { numeric: boolean; value: string; onChange: (value: string) => void; ariaLabel?: string; placeholder: string }) {
   if (!numeric) return <input aria-label={ariaLabel} value={value} onChange={event => onChange(event.target.value)} type="text" placeholder={placeholder} />
   const unreadable = attributeNumberUnreadable(value)
-  return <input aria-label={ariaLabel} value={value} onChange={event => onChange(event.target.value)} type="text" inputMode="decimal" autoComplete="off" aria-invalid={unreadable || undefined} title={unreadable ? `Sayı okunamadı; ${attributeNumberHelp}` : undefined} placeholder="Örn. 12,5" />
+  return <input aria-label={
+    ariaLabel
+  }
+    value={
+    value
+  }
+    onChange={
+    event => onChange(event.target.value)
+  }
+    type="text"
+    inputMode="decimal"
+    autoComplete="off"
+    aria-invalid={
+    unreadable || undefined
+  }
+    title={
+    unreadable ? `Sayı okunamadı; ${attributeNumberHelp}` : undefined
+  }
+    placeholder="Örn. 12,5" />
 }

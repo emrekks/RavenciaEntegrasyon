@@ -19,7 +19,22 @@ import type { AttributeActionsResult } from './use-attribute-actions'
 import type { VariantActionsResult } from './use-variant-actions'
 
 export function useVariantCodeActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult) {
-  const { setNotice, operationToasts, form, setForm, variantRows, setVariantRows, setBarcodeSkuMenuOpen, setBarcodePasteMenuOpen, pendingVariantCodeGeneration, setPendingVariantCodeGeneration, variantRowsRef, showFeedback, productToEdit, codeRulePlatforms } = c
+  const {
+    setNotice,
+    operationToasts,
+    form,
+    setForm,
+    variantRows,
+    setVariantRows,
+    setBarcodeSkuMenuOpen,
+    setBarcodePasteMenuOpen,
+    pendingVariantCodeGeneration,
+    setPendingVariantCodeGeneration,
+    variantRowsRef,
+    showFeedback,
+    productToEdit,
+    codeRulePlatforms
+  } = c
   function applyBarcodeToSku(mode: 'missing' | 'all') {
     const rowsWithBarcode = variantRows.filter(row => row.barcode.trim())
     if (!rowsWithBarcode.length) {

@@ -17,7 +17,9 @@ describe('ReturnExchangeMarkDialog', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const invalidated = vi.spyOn(client, 'invalidateQueries')
     const host = document.createElement('div'); document.body.append(host)
-    await act(async () => { createRoot(host).render(<QueryClientProvider client={client}><ReturnExchangeMarkDialog item={{ id: 'r1', version: 3, orderNumber: '100' }} marked onClose={() => undefined} onDone={() => undefined} /></QueryClientProvider>) })
+    await act(async () => {
+      createRoot(host).render(<QueryClientProvider client={client}><ReturnExchangeMarkDialog item={{ id: 'r1', version: 3, orderNumber: '100' }} marked onClose={() => undefined} onDone={() => undefined} /></QueryClientProvider>)
+    })
     const save = Array.from(document.body.querySelectorAll<HTMLButtonElement>('footer button')).find(button => button.classList.contains('rr-primary'))!
     await act(async () => { save.click() })
     await settleWhileBusy(client, 1, 10)

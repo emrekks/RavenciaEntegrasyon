@@ -61,7 +61,32 @@ export function VariantMediaBulkSelect({ label, value, placeholder, options, dis
 
   return <div className="variant-media-bulk-field category-attribute-dropdown" ref={rootRef}>
     <span id={`${id}-label`}>{label}</span>
-    <button ref={triggerRef} type="button" className={`category-attribute-select-trigger active${selected ? '' : ' is-placeholder'}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined} aria-labelledby={`${id}-label ${id}-value`} disabled={disabled} onClick={() => setOpen(current => !current)} onKeyDown={triggerKeyDown}>
+    <button ref={
+      triggerRef
+    }
+      type="button"
+      className={
+      `category-attribute-select-trigger active${selected ? '' : ' is-placeholder'}`
+    }
+      aria-haspopup="listbox"
+      aria-expanded={
+      open
+    }
+      aria-controls={
+      open ? `${id}-list` : undefined
+    }
+      aria-labelledby={
+      `${id}-label ${id}-value`
+    }
+      disabled={
+      disabled
+    }
+      onClick={
+      () => setOpen(current => !current)
+    }
+      onKeyDown={
+      triggerKeyDown
+    }>
       <span id={`${id}-value`}>{selected?.label ?? placeholder}{selected?.assigned && <span className="sr-only">, {selected.imageCount ?? 0} görsel atandı</span>}</span>
       {selected?.assigned && <i className="variant-media-value-check" aria-hidden="true">{selected.imageCount ?? <UiIcon name="check" />}</i>}
       <UiIcon name="chevronDown" />

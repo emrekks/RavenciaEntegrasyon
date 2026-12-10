@@ -46,7 +46,11 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
           <h3 id="qf-groups">Sebeplere Göre</h3>
           <div className="md-wrap"><table className="md-tbl qf-tbl qf-groups"><thead><tr><th scope="col">Sebep</th><th scope="col" className="qf-num">Adet</th><th scope="col">İlk Görülme</th><th scope="col">Son Görülme</th></tr></thead><tbody>
             {data.groups.map(group => <tr key={`${group.errorCode ?? ''}|${group.reason ?? ''}`}>
-              <td className="qf-reason"><span>{failureReason(group.reason, group.errorCode)}</span>{group.errorCode ? <small className="qf-code">{group.errorCode}</small> : null}{group.transient ? <small className="qf-hint">{transientHint}</small> : null}</td>
+              <td className="qf-reason">
+                <span>{failureReason(group.reason, group.errorCode)}</span>
+                {group.errorCode ? <small className="qf-code">{group.errorCode}</small> : null}
+                {group.transient ? <small className="qf-hint">{transientHint}</small> : null}
+              </td>
               <td className="qf-num" data-label="Adet"><b>{count(group.count)}</b></td>
               <td className="qf-time" data-label="İlk Görülme">{formatDateTime(group.firstSeen)}</td>
               <td className="qf-time" data-label="Son Görülme">{formatDateTime(group.lastSeen)}</td>
@@ -56,7 +60,10 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
         </section>
         <section className="qf-part" aria-labelledby="qf-attempts">
           <h3 id="qf-attempts">Başarısız Denemeler</h3>
-          <div className="md-wrap"><table className="md-tbl qf-tbl qf-attempts"><thead><tr><th scope="col">Zaman</th><th scope="col">Mağaza</th><th scope="col" className="qf-num">Deneme</th><th scope="col">Sebep</th><th scope="col">Sonuç</th><th scope="col" /></tr></thead><tbody>
+          <div className="md-wrap">
+            <table className="md-tbl qf-tbl qf-attempts">
+              <thead><tr><th scope="col">Zaman</th><th scope="col">Mağaza</th><th scope="col" className="qf-num">Deneme</th><th scope="col">Sebep</th><th scope="col">Sonuç</th><th scope="col" /></tr></thead>
+              <tbody>
             {data.items.map(item => {
               const outcome = failureOutcome(item.jobStatus)
               return <tr key={item.attemptId}>
@@ -69,7 +76,10 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
               </tr>
             })}
           </tbody></table></div>
-          <div className="md-foot"><span className="rr-lead">{count(data.totalCount)} denemeden {data.items.length ? `${count(first)}–${count(first + data.items.length - 1)}` : '0'} gösteriliyor</span>{pages > 1 ? <Pager page={data.page} totalPages={pages} onPageChange={setPage} /> : null}</div>
+          <div className="md-foot">
+            <span className="rr-lead">{count(data.totalCount)} denemeden {data.items.length ? `${count(first)}–${count(first + data.items.length - 1)}` : '0'} gösteriliyor</span>
+            {pages > 1 ? <Pager page={data.page} totalPages={pages} onPageChange={setPage} /> : null}
+          </div>
         </section>
       </>}
     </>}

@@ -10,11 +10,30 @@ const listPage = (after: string | null) => ({
   items: after ? [] : [{
     id: 'p1', title: 'Triko Kazak', description: '', brandId: 'b1', categoryId: 'c1', status: fixture.status, updatedAt: '2026-11-01T00:00:00Z', version: 3,
     variants: [
-      { id: 'v1', sku: 'RYP-1-S', barcode: '869001', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:S', status: fixture.status, version: 1, onHand: 4, available: 4, salePrice: 450, listPrice: 500, currency: 'TRY', mediaUrls: ['/api/v1/files/product-media/a/content'], options: { Renk: 'Bej', Beden: 'S' }, productId: 'p1' },
+      {
+        id: 'v1',
+        sku: 'RYP-1-S',
+        barcode: '869001',
+        modelCode: 'RYP001',
+        optionSignature: 'Renk:Bej|Beden:S',
+        status: fixture.status,
+        version: 1,
+        onHand: 4,
+        available: 4,
+        salePrice: 450,
+        listPrice: 500,
+        currency: 'TRY',
+        mediaUrls: ['/api/v1/files/product-media/a/content'],
+        options: { Renk: 'Bej', Beden: 'S' },
+        productId: 'p1'
+      },
       { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
     primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: fixture.plain ? 0 : 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
-    platformStatuses: fixture.plain ? [] : [{ platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }],
+    platformStatuses: fixture.plain ? [
+      ] : [
+      { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
+    ],
     categoryPath: 'Giyim > Kazak', hasCustomMediaOrder: false
   }],
   nextCursor: after ? undefined : 'cursor-2', hasMore: !after, totalCount: fixture.totalCount

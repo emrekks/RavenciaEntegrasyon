@@ -12,7 +12,12 @@ import { buildCreatePayload, buildUpdatePayload, placeholderIdsToDelete, savePro
 import type { Product } from '../shared'
 import type { VariantDraft } from './editor-types'
 
-const row = (key: string, extra: Partial<VariantDraft> = {}): VariantDraft => ({ key, optionSignature: `Renk:${key}`, options: { Renk: key }, attributeValueIds: {}, sku: `SKU-${key}`, barcode: `B-${key}`, stock: 2, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra })
+const row = (
+  key: string,
+  extra: Partial<VariantDraft> = {}
+): VariantDraft => (
+  { key, optionSignature: `Renk:${key}`, options: { Renk: key }, attributeValueIds: {}, sku: `SKU-${key}`, barcode: `B-${key}`, stock: 2, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra }
+)
 const form = { ...EMPTY_EDITOR_FORM, title: 'Elbise', description: '<p>Açıklama<script>x</script></p>', brandId: 'b1', categoryId: 'c1', modelCode: ' M1 ', desi: '2,5', warrantyMonths: '24', deliveryDays: '3', vatRate: '20' }
 const input = (rows: VariantDraft[], extra: Partial<ProductPayloadInput> = {}): ProductPayloadInput => ({
   form,
@@ -72,7 +77,10 @@ describe('buildCreatePayload', () => {
 describe('buildUpdatePayload', () => {
   it('is made against the seeded product: its family versions, its variants and their loaded values', () => {
     const product = seeded([{ id: 'a', modelCode: 'M1', desi: 1 }, { id: 'gone', modelCode: 'M1', desi: 1 }])
-    const payload = buildUpdatePayload({ ...input([row('a', { costPrice: 40, loadedCostPrice: 25, loadedVersion: 3 }), row('new')]), persistAttributes: false, removedVariantIds: ['gone', 'unknown'], placeholderIdsToDelete: [], initialModelCode: 'M1' }, product)
+    const payload = buildUpdatePayload(
+      { ...input([row('a', { costPrice: 40, loadedCostPrice: 25, loadedVersion: 3 }), row('new')]), persistAttributes: false, removedVariantIds: ['gone', 'unknown'], placeholderIdsToDelete: [], initialModelCode: 'M1' },
+      product
+    )
     expect(payload.loadedFamilyVersions).toEqual({ p1: 4, p2: 7 })
     expect(payload).not.toHaveProperty('attributes')
     expect(payload.trendyolWebColorValueId).toBe('00000000-0000-0000-0000-000000000000')
@@ -82,7 +90,10 @@ describe('buildUpdatePayload', () => {
     expect(payload.warrantyMonths).toBe(24)
   })
   it('writes the attributes when the category’s requirements are loaded, and an emptied warranty as a clear', () => {
-    const payload = buildUpdatePayload({ ...input([row('a')], { form: { ...form, warrantyMonths: '' } }), persistAttributes: true, removedVariantIds: [], placeholderIdsToDelete: ['ph'], initialModelCode: 'M1' }, seeded([{ id: 'a', modelCode: 'M1', desi: 2.5 }]))
+    const payload = buildUpdatePayload(
+      { ...input([row('a')], { form: { ...form, warrantyMonths: '' } }), persistAttributes: true, removedVariantIds: [], placeholderIdsToDelete: ['ph'], initialModelCode: 'M1' },
+      seeded([{ id: 'a', modelCode: 'M1', desi: 2.5 }])
+    )
     expect(payload).toMatchObject({ attributes: [], warrantyMonths: null, clearWarrantyMonths: true, placeholderVariantIdsToDelete: ['ph'] })
     expect(payload.variantUpdates[0]).not.toHaveProperty('desi')
   })

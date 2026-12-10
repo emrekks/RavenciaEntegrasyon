@@ -27,9 +27,43 @@ export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }
   const lastRound = item.run ?? item.lastNightly ? lastCycleLine(item) : ''
   return <>
     <div className={`cs-frow cs-frow-expand${open ? ' is-open' : ''}`} role="row" data-flow="full-stock-reconcile">
-      <button type="button" className="cs-fname" title="Zamanlama, çalışma ve ayrıntılar" onClick={onToggle} aria-haspopup="dialog" aria-expanded={open}><span className="cs-fcol"><span className="cs-ftitle">{fullStockTitleFor(item.schedule.frequency)}</span><span className="cs-fsub" title={lastRound || undefined}>{scheduleText(item.schedule, item.automaticWritesOpen)}{lastRound && ` · Son Tur: ${lastRound}`}</span></span></button>
-      <span className="cs-fmeta"><span className={`cs-fstate${flow.issue ? ' is-warn' : ''}`} title={flow.detail}><MappingStateGlyph {...fullStockFlowGlyph(flow)} />{stateLabel(state)}</span><span className="cs-ftime"><DateText value={flow.lastSuccessAt} /></span></span>
-      <span className="cs-switch-field"><em className="cs-switch-state">{flow.enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={flow.enabled && item.automaticWritesOpen} disabled={state.saving || !item.automaticWritesOpen} onChange={event => toggle(event.target.checked)} aria-label={`${fullStockTitleFor(item.schedule.frequency)} akışını ${flow.enabled ? 'kapat' : 'aç'}`} /></span>
+      <button type="button"
+        className="cs-fname"
+        title="Zamanlama, çalışma ve ayrıntılar"
+        onClick={
+        onToggle
+      }
+        aria-haspopup="dialog"
+        aria-expanded={
+        open
+      }>
+        <span className="cs-fcol">
+          <span className="cs-ftitle">{fullStockTitleFor(item.schedule.frequency)}</span>
+          <span className="cs-fsub" title={lastRound || undefined}>{scheduleText(item.schedule, item.automaticWritesOpen)}{lastRound && ` · Son Tur: ${lastRound}`}</span>
+        </span>
+      </button>
+      <span className="cs-fmeta">
+        <span className={`cs-fstate${flow.issue ? ' is-warn' : ''}`} title={flow.detail}><MappingStateGlyph {...fullStockFlowGlyph(flow)} />{stateLabel(state)}</span>
+        <span className="cs-ftime"><DateText value={flow.lastSuccessAt} /></span>
+      </span>
+      <span className="cs-switch-field">
+        <em className="cs-switch-state">{flow.enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em>
+        <input type="checkbox"
+          role="switch"
+          className="cs-switch"
+          checked={
+          flow.enabled && item.automaticWritesOpen
+        }
+          disabled={
+          state.saving || !item.automaticWritesOpen
+        }
+          onChange={
+          event => toggle(event.target.checked)
+        }
+          aria-label={
+          `${fullStockTitleFor(item.schedule.frequency)} akışını ${flow.enabled ? 'kapat' : 'aç'}`
+        } />
+      </span>
     </div>
     {open && children}
   </>

@@ -13,7 +13,10 @@ vi.mock('../../shared/api', async importOriginal => {
     state.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined, key: new Headers(init?.headers).get('Idempotency-Key') })
     if (state.forbidden) throw new actual.ApiRequestError('Bu işlem için yeterli yetkiniz yok.', 403, 'PERMISSION_DENIED')
     if (path === '/settings/factory-reset' && method === 'POST') {
-      const running = { ...(state.view as PanelFactoryResetView), job: { jobId: 'j1', status: 'LEASED', full: true, categories: ['ORDERS', 'LOGS'], steps: baseView.steps, step: 2, progressLabel: 'Siparişler siliniyor', progressPercent: 20, error: null, createdAt: '2026-11-12T10:00:00Z', completedAt: null } }
+      const running = {
+        ...(state.view as PanelFactoryResetView),
+        job: { jobId: 'j1', status: 'LEASED', full: true, categories: ['ORDERS', 'LOGS'], steps: baseView.steps, step: 2, progressLabel: 'Siparişler siliniyor', progressPercent: 20, error: null, createdAt: '2026-11-12T10:00:00Z', completedAt: null }
+      }
       state.view = running
       return running
     }
@@ -29,7 +32,10 @@ import { settleWhileBusy } from '../../test/render'
 let busyClient: QueryClient | null = null
 
 const baseView: PanelFactoryResetView = {
-  groups: [{ key: 'ORDERS', label: 'Siparişler, Paketler ve İadeler', description: 'x', section: 'Satış ve Faturalar', requires: ['INVOICES'], count: 1200 }, { key: 'LOGS', label: 'Loglar', description: 'y', section: 'Sistem Kayıtları', requires: [], count: 34000 }],
+  groups: [
+    { key: 'ORDERS', label: 'Siparişler, Paketler ve İadeler', description: 'x', section: 'Satış ve Faturalar', requires: ['INVOICES'], count: 1200 },
+    { key: 'LOGS', label: 'Loglar', description: 'y', section: 'Sistem Kayıtları', requires: [], count: 34000 }
+  ],
   total: 35200,
   steps: ['Süren işlerin bitmesi bekleniyor', 'Faturalar ve belgeleri siliniyor', 'Siparişler, paketler, iadeler ve sorular siliniyor', 'Tamamlandı'],
   // The server's list (PanelFactoryResetInventory.KeptForPanel).

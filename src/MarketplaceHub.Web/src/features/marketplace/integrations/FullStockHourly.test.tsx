@@ -27,7 +27,9 @@ vi.mock('../../../shared/api', async importOriginal => {
   const answer = async (path: string, init?: RequestInit) => {
     if (path.endsWith('/schedule')) { state.puts.push(String(init?.body)); return {} }
     if (path.startsWith('/connections/full-stock-reconcile?'))
-      return [{ connectionId: 'c1', platformCode: state.platformCode, displayName: 'Mağazam', automaticWritesOpen: true, schedule: state.schedule, run: state.run, lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }]
+      return [
+        { connectionId: 'c1', platformCode: state.platformCode, displayName: 'Mağazam', automaticWritesOpen: true, schedule: state.schedule, run: state.run, lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }
+      ]
     throw new Error(`Test API fixture does not handle ${path}`)
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer) }
@@ -54,7 +56,19 @@ describe('hourly schedule text', () => {
   })
 
   it('sums up an hourly cycle: sent or what the shadow would send, and what it held back', () => {
-    expect(hourlyFigures(run(), nightly()).map(figure => `${figure.label}=${figure.value}`)).toEqual(['Okunan=3.930', 'Aynı=3.900', 'Fark (Stok / Fiyat)=4 (3 / 1)', 'Gönderilirdi (Gölge)=2', 'Doğrulama Bekliyor=1', 'Yolda=1', 'Pazaryeri Farklı Gösteriyor=0', 'Okunamadı=2'])
+    expect(hourlyFigures(
+      run(),
+      nightly()
+    ).map(figure => `${figure.label}=${figure.value}`)).toEqual([
+      'Okunan=3.930',
+      'Aynı=3.900',
+      'Fark (Stok / Fiyat)=4 (3 / 1)',
+      'Gönderilirdi (Gölge)=2',
+      'Doğrulama Bekliyor=1',
+      'Yolda=1',
+      'Pazaryeri Farklı Gösteriyor=0',
+      'Okunamadı=2'
+    ])
     expect(hourlyFigures({ ...run('DIFF'), sent: 2 }, nightly())[3]).toEqual({ label: 'Gönderilen', value: '2' })
     expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'DIFF_CAP', awaitingApproval: true }) }))).toBe('Onay Bekliyor')
     expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED' }) }))).toBe('Tur Durduruldu')
