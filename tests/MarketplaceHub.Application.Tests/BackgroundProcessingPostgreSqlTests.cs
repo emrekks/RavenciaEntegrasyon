@@ -31,7 +31,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             for (var round = 1; round <= JobConflictPolicy.DeferredVersionConflicts + 1; round++)
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
                 var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
                 Assert.NotNull(lease);
@@ -76,7 +76,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             foreach (var (job, code) in new[] { (update, "PRODUCT_UPDATE_SUPERSEDED"), (publish, "PRODUCT_PUBLICATION_SUPERSEDED") })
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
                 Assert.NotNull(lease);
                 Assert.True(await leases.CompleteAsync(job.Id, lease.LeaseToken, JobExecutionResult.Blocked(code, "yenisi var"), CancellationToken.None));
@@ -166,7 +166,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         try
         {
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: returnCheck.Id));
             var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: packageCheck.Id);
@@ -246,7 +246,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         try
         {
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
             var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
             Assert.NotNull(lease);
@@ -655,7 +655,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             async Task RunAsync(JobExecutionResult result)
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
                 var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
                 Assert.NotNull(lease);
@@ -725,7 +725,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             foreach (var result in new[] { busy, waiting })
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
                 var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
                 Assert.NotNull(lease);

@@ -67,7 +67,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             async Task<LeasedJob?> Lease(Guid jobId, WorkerLane lane, JobConnectionCap? connectionCap)
             {
                 await using var db = fixture.CreateContext();
-                return await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
+                return await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
                     includedJobTypes: [.. lane.IncludedJobTypes], excludedJobTypes: [.. lane.ExcludedJobTypes], connectionCap: connectionCap, onlyJobId: jobId);
             }
         }
@@ -177,7 +177,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             async Task<LeasedJob?> Lease(Guid jobId, WorkerLane lane, JobDeferral? deferral)
             {
                 await using var leaseDb = fixture.CreateContext();
-                return await new JobLeaseService(leaseDb, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
+                return await JobLeases.For(leaseDb, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
                     includedJobTypes: [.. lane.IncludedJobTypes], excludedJobTypes: [.. lane.ExcludedJobTypes], onlyJobId: jobId, deferral: deferral);
             }
         }
@@ -246,7 +246,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             async Task<LeasedJob?> Lease(Guid jobId, WorkerLane lane, JobDeferral? jobDeferral)
             {
                 await using var leaseDb = fixture.CreateContext();
-                return await new JobLeaseService(leaseDb, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
+                return await JobLeases.For(leaseDb, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), lane.MaximumPriority, lane.MinimumPriority, CancellationToken.None,
                     includedJobTypes: [.. lane.IncludedJobTypes], excludedJobTypes: [.. lane.ExcludedJobTypes], onlyJobId: jobId,
                     connectionCap: DispatcherLanes.ConnectionCap(settings), deferral: jobDeferral);
             }
@@ -334,7 +334,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             }
 
             Task<PlanFacts> LeasePlanAsync(bool withDeferral) => PlanOfAsync("FOR UPDATE OF job SKIP LOCKED", async db =>
-                await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), background.MaximumPriority, background.MinimumPriority, CancellationToken.None,
+                await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), background.MaximumPriority, background.MinimumPriority, CancellationToken.None,
                     includedJobTypes: [.. background.IncludedJobTypes], excludedJobTypes: [.. background.ExcludedJobTypes],
                     connectionCap: withDeferral ? DispatcherLanes.ConnectionCap(settings) : null, deferral: withDeferral ? DispatcherLanes.DeferralFor(DispatcherLanes.Background, settings) : null));
         }
@@ -654,7 +654,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 .AddScoped(_ => new AppDbContext(options))
                 .AddSingleton(new TokenHasher(System.Text.Encoding.UTF8.GetBytes("dispatcher-e2e-test-key-32-bytes!!!")))
                 .AddSingleton(TimeProvider.System)
-                .AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
+                .AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
                 .AddSingleton<IMarketplaceJobProcessor>(processor)
                 .BuildServiceProvider();
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

@@ -56,7 +56,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 var scheduled = Job(a.Tenant.Id, a.Other.Id, MarketplaceJobTypes.OrderSync, JobStatus.Pending);
                 db.IntegrationJobs.Add(scheduled);
                 await db.SaveChangesAsync();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: scheduled.Id));
                 Assert.NotNull(await leases.TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: jobId));
             }

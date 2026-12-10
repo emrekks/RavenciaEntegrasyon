@@ -40,7 +40,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
 
     private static readonly TokenHasher Hasher = new(Encoding.UTF8.GetBytes("instant-order-lease-key-32-bytes!!!"));
 
-    private static JobLeaseService Leases(AppDbContext db) => new(db, Hasher, TimeProvider.System);
+    private static JobLeaseService Leases(AppDbContext db) => JobLeases.For(db, Hasher, TimeProvider.System);
 
     private WebApplicationFactory<SessionAuthMiddleware> Host(Outcome outcome, Calls calls, RemoteOrder? order) => fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
