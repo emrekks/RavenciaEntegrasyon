@@ -75,6 +75,12 @@ export function stockDeltaText(drafts: Iterable<{ value: string; original: strin
   return ''
 }
 
+// The tail of the confirmation line ("...değişecek" + this): only when stock is the sole kind of draft.
+export function stockDeltaSuffix(drafts: Iterable<{ value: string; original: string }>, otherDraftCount: number) {
+  const text = otherDraftCount ? '' : stockDeltaText(drafts)
+  return text ? `: ${text}` : ''
+}
+
 export function bulkEditSummary(total: number, failures: Array<{ sku: string; message: string }>) {
   const succeeded = total - failures.length
   if (!failures.length) return `${total} varyant başarıyla güncellendi.`
