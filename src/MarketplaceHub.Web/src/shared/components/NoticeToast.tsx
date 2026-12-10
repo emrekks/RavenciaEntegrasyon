@@ -4,6 +4,8 @@ import { appendNotification, notificationError, type NotificationContext } from 
 import { composeNotice } from '../notice-copy'
 import { isStillRunning, stillRunningTitle } from '../idempotency'
 import { isAbortedRequest } from '../api/abort'
+import type { ToastReport } from '../toast-report'
+import { ToastReportView } from './ToastReportView'
 import { ToneIcon } from './ToneIcon'
 import { ToastViewportContext } from './toast-stack-context'
 import { UiIcon } from './UiIcon'
@@ -13,23 +15,27 @@ export type NoticeToastKind = 'success' | 'error' | 'info' | 'warning' | 'pendin
 
 // A top-right notification of the panel. Inside the shell it is drawn into the shared toast column, below the toasts
 // already shown. Tone shows only in the icon tile and the countdown bar, the card itself always follows the theme.
-export function NoticeToast({ kind, message, lines, title, onClose, durationMs, className }: {
+export function NoticeToast({ kind, message, lines, report, title, onClose, onExpandedChange, durationMs, className }: {
   kind: NoticeToastKind
   message: string
   /** Several outcomes (one per marketplace) shown as a list instead of one run-on paragraph. */
   lines?: readonly string[]
+  /** The same outcomes as one block per marketplace with short rows (toast-report.ts); drawn instead of `lines`. */
+  report?: ToastReport
   title?: string
   onClose?: () => void
+  /** Whether a row of the report is open, so the owner of the timer can hold it while it is read. */
+  onExpandedChange?: (expanded: boolean) => void
   durationMs?: number
   className?: string
 }) {
   const failed = kind === 'error'
   const several = !!lines && lines.length > 1
   // Title and body follow the wording policy (notice-copy.ts): a body never repeats its title.
-  const copy = composeNotice(kind, title, several ? '' : lines?.[0] ?? message)
+  const copy = composeNotice(kind, title, several || report ? '' : lines?.[0] ?? message)
   const viewport = useContext(ToastViewportContext)
   const toast = <div
-    className={['app-toast', `app-toast-${kind}`, className].filter(Boolean).join(' ')}
+    className={['app-toast', `app-toast-${kind}`, report && 'app-toast-report', className].filter(Boolean).join(' ')}
     role={failed ? 'alert' : 'status'}
     aria-live={failed ? 'assertive' : 'polite'}
     aria-busy={kind === 'pending' || undefined}
@@ -52,7 +58,9 @@ export function NoticeToast({ kind, message, lines, title, onClose, durationMs, 
     </span>
     <div className="app-toast-content">
       <strong>{copy.title}</strong>
-      {several
+      {report
+        ? <ToastReportView report={report} onExpandedChange={onExpandedChange} />
+        : several
         ? <ul className="app-toast-lines">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
         : copy.body && <p>{copy.body}</p>}
     </div>
