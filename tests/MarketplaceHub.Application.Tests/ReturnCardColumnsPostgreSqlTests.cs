@@ -266,7 +266,8 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
         var (tenantId, claimId, orderLineIds) = await SeedAsync();
         try
         {
-            string[] plain = [.. SaveHookTracePostgreSqlTests.BeforeSave, .. SaveHookTracePostgreSqlTests.PlainWrite];
+            // Both saves write two statements (the rows and their outbox event): EF commits its own transaction inside the write.
+            string[] twoStatements = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", .. SaveHookTracePostgreSqlTests.EfCommit, .. SaveHookTracePostgreSqlTests.PlainWrite[1..]];
             var changedAt = new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
             await using (var db = fixture.CreateContext())
             {
@@ -276,7 +277,7 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
                 claim.Status = ReturnClaimStatus.Approved;
                 claim.LastRemoteModifiedAt = changedAt;
                 await db.SaveChangesAsync();
-                Assert.Equal(plain, db.SaveHookTrace);
+                Assert.Equal(twoStatements, db.SaveHookTrace);
             }
             await using (var read = fixture.CreateContext())
             {
@@ -290,7 +291,7 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
                 db.SaveHookTrace = [];
                 db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claimId, OrderLineId = orderLineIds[1], ExternalLineId = "trace-extra", Quantity = 1m, RawStatus = "WaitingInAction" });
                 await db.SaveChangesAsync();
-                Assert.Equal(plain, db.SaveHookTrace);
+                Assert.Equal(twoStatements, db.SaveHookTrace);
                 Assert.Empty(db.ChangeTracker.Entries<ReturnClaim>());
             }
             await using (var read = fixture.CreateContext())

@@ -428,7 +428,10 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var seed = await SeedAsync("IPN-H", InvoiceStatus.Accepted);
         try
         {
-            string[] beforeRecord = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", "CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter", "DeferredModelValuesRefresh", "InvoiceProblemRecord"];
+            // The invoice row and its outbox event are two statements: EF commits its own transaction inside the write, and the commit steps run there.
+            string[] afterWrite = ["CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter", "DeferredModelValuesRefresh", "InvoiceProblemRecord"];
+            string[] beforeRecord = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", .. SaveHookTracePostgreSqlTests.EfCommit, .. afterWrite];
+            string[] inCallersTransaction = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", .. afterWrite, "GivenModelFieldsForget"];
             await using (var db = fixture.CreateContext())
             {
                 var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
@@ -438,7 +441,6 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 // The notice's own save runs inside InvoiceProblemRecord, so its steps follow the step's name; the outer save ends as every save does.
                 Assert.Equal(beforeRecord, db.SaveHookTrace!.Take(beforeRecord.Length));
                 Assert.Equal("GivenModelFieldsForget", db.SaveHookTrace![^1]);
-                Assert.DoesNotContain("CommitInvoiceProblemFlush", db.SaveHookTrace);
             }
             Assert.Single(await NoticesAsync(seed.TenantId));
 
@@ -450,7 +452,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 db.SaveHookTrace = [];
                 invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
                 await db.SaveChangesAsync();
-                string[] inside = [.. beforeRecord, "GivenModelFieldsForget"];
+                string[] inside = inCallersTransaction;
                 Assert.Equal(inside, db.SaveHookTrace);
                 var before = (await NoticesAsync(seed.TenantId)).Count;
                 await transaction.CommitAsync();

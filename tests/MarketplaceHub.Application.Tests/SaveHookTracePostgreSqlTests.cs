@@ -17,6 +17,9 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         "DataChangeOutbox", "AppendOnlyGuard", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 
+    // A save of several statements has EF open and commit its own transaction inside EntityFrameworkWrite: the commit steps run there.
+    internal static readonly string[] EfCommit = ["CommitDeferredModelValuesRefresh", "CommitInvoiceProblemFlush"];
+
     // What follows the pre-save steps in a save no hook has model or notice work for.
     internal static readonly string[] PlainWrite = ["EntityFrameworkWrite", "CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter", "DeferredModelValuesRefresh", "GivenModelFieldsForget"];
 
