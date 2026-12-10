@@ -134,7 +134,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
         AcknowledgedAt = at
     };
 
-    private static IntegrationJob Job(PlatformConnection connection, string type, JobStatus status, DateTimeOffset endedAt) => new()
+    private static IntegrationJob Job(PlatformConnection connection, string type, JobStatus status, DateTimeOffset endedAt) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = connection.TenantId,
@@ -152,7 +152,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
         CreatedAt = endedAt.AddMinutes(-1),
         CompletedAt = status is JobStatus.RetryScheduled ? null : endedAt,
         Version = 1
-    };
+    }.Stamped();
 
     private static PlatformConnection Connection(Guid tenantId, string platform) => new()
     {

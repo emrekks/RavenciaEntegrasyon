@@ -177,7 +177,7 @@ public sealed class PazaramaFamilyOrderPostgreSqlTests(PostgreSqlTenantIsolation
                 CorrelationId = $"pzo-{suffix}",
                 CreatedAt = createdAt,
                 Version = 1
-            };
+            }.Stamped();
             jobs.Add(job);
             return job;
         }

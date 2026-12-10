@@ -911,7 +911,7 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
             CorrelationId = "y4-old",
             CreatedAt = fixture.Now.AddDays(-1),
             Version = 1
-        };
+        }.Stamped();
         await SeedAsync(seed, db => { db.MarketplaceDeliveryStates.Add(observation); db.IntegrationJobs.Add(oldFetch); });
         try
         {
@@ -1465,7 +1465,7 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
             CorrelationId = $"deep-audit-{key}",
             CreatedAt = fixture.Now,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private async Task SeedAsync(Seed seed, Action<AppDbContext>? extra = null)

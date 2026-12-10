@@ -112,8 +112,8 @@ alma, fatura kesme, iade kararı gibi kullanıcı işlemleri kuyruk beklemeden a
     - Hız sınırlayıcı yok.
     - Webhook alıcısı yalnız iade yükünü tanıyor.
 12. **`TriggerType` ve politika ezilmesi.**
-    - 18 Ekim'de yeni işte `ResourceType` "jobs" ise `TriggerType` iş türünden yeniden türetiliyordu (`AppDbContext.cs` ›
-      `ApplyIntegrationJobMetadata`); bugün kullanıcı veya webhook için açılmış iş bunu korur.
+    - 18 Ekim'de yeni işte `ResourceType` "jobs" ise `TriggerType` iş türünden yeniden türetiliyordu (o gün bir `SaveChanges` kancası; bugün işin
+      kurulduğu `JobEnqueueContracts.cs` › `IntegrationJobFactory`); bugün kullanıcı veya webhook için açılmış iş bunu korur.
     - Kullanıcının seçtiği aralık eski bir varsayılana eşitse `IsKnownDefault` onu yeni varsayılana çeviriyordu
       (`ScheduledJobProducer.cs` › `IsKnownDefault`); bugün yalnız kullanıcının kendi seçmediği (`UserDefined` olmayan) politika
       yükseltilir (`ShouldUpgradeToDefault`).

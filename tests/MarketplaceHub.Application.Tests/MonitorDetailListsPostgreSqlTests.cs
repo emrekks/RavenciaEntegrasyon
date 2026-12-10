@@ -238,7 +238,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
             LastErrorSummary = code is null ? null : $"{code} özeti",
             AttemptCount = 1,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static Tenant NewTenant(string code)

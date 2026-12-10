@@ -97,7 +97,7 @@ public sealed class ListingSaleStatePostgreSqlTests(PostgreSqlTenantIsolationFix
         var payloadJson = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, "H-NEW", now.AddMinutes(-5), now.AddDays(7), "tracking-a2"));
         await using (var db = fixture.CreateContext())
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenantId, ConnectionId = connectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pa:{jobId:N}", EffectIdempotencyKey = $"pa:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pa", CreatedAt = now, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenantId, ConnectionId = connectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pa:{jobId:N}", EffectIdempotencyKey = $"pa:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pa", CreatedAt = now, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
         // The trackingId names only the size this file carried.
@@ -146,7 +146,7 @@ public sealed class ListingSaleStatePostgreSqlTests(PostgreSqlTenantIsolationFix
         var variants = $$"""{"items":[{{string.Join(",", Enumerable.Range(0, 3).Select(size => $$"""{"barcode":"{{code}}-{{size}}","dimensionalWeight":2}"""))}}]}""";
         var payload = new ProductUpdateJobPayload(jobId, productId, profileId, "SUBMIT_VARIANTS", "APPROVED", "H-UPDATE", "{}", """{"items":[]}""", variants, """{"items":[]}""", null, null);
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenantId, ConnectionId = connectionId, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pu", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenantId, ConnectionId = connectionId, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pu", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return new(tenantId, connectionId, profileId, jobId);
     }

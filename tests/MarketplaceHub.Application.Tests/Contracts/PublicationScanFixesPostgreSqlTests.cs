@@ -218,7 +218,7 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             await db.IntegrationJobs.Where(x => x.Id == old.Value).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Blocked));
             var dedup = $"product-update:{run.Connection.Id:N}:{card.Id:N}:running";
-            db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = dedup, Priority = 10, Status = JobStatus.Pending, AvailableAt = Start, MaxAttempts = 10, CorrelationId = "review6", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = dedup, Priority = 10, Status = JobStatus.Pending, AvailableAt = Start, MaxAttempts = 10, CorrelationId = "review6", CreatedAt = Start, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
 
