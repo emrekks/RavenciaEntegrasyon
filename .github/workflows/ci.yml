@@ -991,15 +991,17 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: |
           for attempt in 1 2 3; do
+            status=0
             if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then
-              npx playwright install-deps chromium && exit 0
+              npx playwright install-deps chromium || status=$?
             else
-              npx playwright install --with-deps chromium && exit 0
+              npx playwright install --with-deps chromium || status=$?
             fi
-            echo "::warning::Chromium install failed (attempt $attempt of 3)"
+            [[ "$status" -ne 0 ]] || exit 0
+            echo "::warning::Chromium install failed on attempt $attempt of 3 (exit code $status)"
+            [[ "$attempt" -lt 3 ]] || exit "$status"
             sleep 20
           done
-          exit 1
 
       - name: Build frontend
         working-directory: src/MarketplaceHub.Web
