@@ -321,7 +321,7 @@ public sealed class WorkerLaneFairnessPostgreSqlTests(PostgreSqlTenantIsolationF
         public async Task<Guid?> PeekAsync(JobFairness? fairness, JobBulkhead? bulkhead = null, Guid? onlyJobId = null)
         {
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, TimeProvider.System);
+            var leases = JobLeases.For(db, fixture.TokenHasher, TimeProvider.System);
             var job = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: onlyJobId,
                 includedJobTypes: [JobType], fairness: fairness, bulkhead: bulkhead);
             if (job is null) return null;

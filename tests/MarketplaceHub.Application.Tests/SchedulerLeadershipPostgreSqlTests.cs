@@ -242,7 +242,7 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
             .AddScoped(_ => new AppDbContext(options))
             .AddSingleton(new TokenHasher(System.Text.Encoding.UTF8.GetBytes("scheduler-leadership-test-key-32-bytes")))
             .AddSingleton(TimeProvider.System)
-            .AddScoped<IJobLeaseService>(provider => new JobLeaseService(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
+            .AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
             .AddSingleton<IMarketplaceJobProcessor>(new IdleProcessor())
             .AddSingleton<IScheduledJobProducer>(new CountingProducer(name, calls))
             .BuildServiceProvider();

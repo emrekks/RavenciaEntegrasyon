@@ -869,7 +869,9 @@ internal sealed partial class ProductJobService
         if (kind == JobCompletionKind.Retry)
             job.AvailableAt = now.Add(result.RetryAfter is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.FromMinutes(5));
         job.LastErrorCode = kind == JobCompletionKind.Dead && result.Kind == JobCompletionKind.Retry ? result.ErrorCode ?? "MAX_ATTEMPTS_EXHAUSTED" : result.ErrorCode;
-        job.LastErrorSummary = result.ErrorSummary;
+        // Written beside the lease service's completion, so it masks the connection's saved keys the same way (JobErrorMask).
+        var summary = errorMask is null ? result.ErrorSummary : await errorMask.MaskedAsync(db, job.TenantId, job.ConnectionId, result.ErrorSummary, cancellationToken);
+        job.LastErrorSummary = summary;
         job.BumpVersion();
         var attempt = new JobAttempt
         {
@@ -881,7 +883,7 @@ internal sealed partial class ProductJobService
             CompletedAt = now,
             Succeeded = kind == JobCompletionKind.Succeeded,
             ErrorCode = job.LastErrorCode,
-            ErrorSummary = result.ErrorSummary is null ? "Bağlantının bekleyen ürünleriyle birlikte tek liste okumasında kontrol edildi." : $"{result.ErrorSummary} Bağlantının bekleyen ürünleriyle birlikte tek liste okumasında kontrol edildi."
+            ErrorSummary = summary is null ? "Bağlantının bekleyen ürünleriyle birlikte tek liste okumasında kontrol edildi." : $"{summary} Bağlantının bekleyen ürünleriyle birlikte tek liste okumasında kontrol edildi."
         };
         db.JobAttempts.Add(attempt);
         var outboxEvent = JobLeaseService.NewJobEvent(job, now);

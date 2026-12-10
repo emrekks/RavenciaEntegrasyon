@@ -21,6 +21,7 @@ internal sealed partial class ProductJobService(
     JobWriteSwitches writeSwitches,
     OrderIngestionService orderIngestion,
     VariantLinkBookkeeping variantLinks,
+    JobErrorMask? errorMask,
     JobRunContext run)
 {
     // The payload deadline is the authoritative approval bound. The worker currently

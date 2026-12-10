@@ -518,7 +518,7 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         {
             await using (var db = fixture.CreateContext())
             {
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: parked.Id);
                 Assert.NotNull(leased);
                 Assert.True(await leases.ParkForQuotaAsync(leased.Id, leased.LeaseToken, CancellationToken.None));
@@ -554,7 +554,7 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             var park = new JobQuotaPark([parked.Id]);
             await using (var db = fixture.CreateContext())
             {
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 // Parked: neither the job nor the job behind it in its group; another group of the store and a user's action
                 // ahead of it in the group go.
                 Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: parked.Id, quotaPark: park));
@@ -568,7 +568,7 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             await using (var db = fixture.CreateContext())
             {
                 // The park is over: the job goes before the one behind it, by its original place, not by its hand-back.
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 var next = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobType: ReadType);
                 Assert.Equal(parked.Id, next?.Id);
                 Assert.Equal(1, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == parked.Id)).AttemptCount);

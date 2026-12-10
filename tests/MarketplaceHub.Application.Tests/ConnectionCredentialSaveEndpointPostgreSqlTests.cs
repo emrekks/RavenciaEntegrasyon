@@ -106,7 +106,7 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
             LastErrorClass = working ? null : "Authentication",
             Version = 1
         };
-        var credential = new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connection.Id, CredentialType = "BASIC", ProtectedPayload = "protected", MaskedHint = "***", CreatedAt = now.AddDays(-5) };
+        var credential = new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connection.Id, CredentialType = "BASIC", ProtectedPayload = BoundSecret.ProtectForConnection(fixture.Host!.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>().CreateProtector(BoundSecret.CredentialPurpose), fixture.TenantId, connection.Id, """{"ApiKey":"eski-kullanici-1","ApiSecret":"eski-sifre-1"}"""), MaskedHint = "***", CreatedAt = now.AddDays(-5) };
         await using var db = NewContext();
         db.PlatformConnections.Add(connection);
         db.PlatformCredentials.Add(credential);
@@ -419,7 +419,7 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         using var db = NewContext();
         // As the owner's own connection test: its failure is answered on screen, no problem record (InlineJobKeys).
         Assert.DoesNotContain(job.Id, OpenJobFailures.Query(db, job.TenantId, includeAcknowledged: true).Select(x => x.Id).ToList());
-        Assert.Null(new JobLeaseService(db, Hasher, TimeProvider.System).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id).GetAwaiter().GetResult());
+        Assert.Null(JobLeases.For(db, Hasher, TimeProvider.System).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, null, job.Id).GetAwaiter().GetResult());
     }
 
     // Seen from another connection while the check runs: the job is already there, leased, though the keys are not saved yet.

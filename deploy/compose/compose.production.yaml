@@ -11,6 +11,10 @@ services:
     logging: !override
       driver: journald
       options: { tag: "{{.Name}}" }
+  pg-wal-archive-volume:
+    logging: !override
+      driver: journald
+      options: { tag: "{{.Name}}" }
   migrate:
     image: ${MARKETPLACEHUB_APP_IMAGE:?set immutable application image with digest}
     build: null

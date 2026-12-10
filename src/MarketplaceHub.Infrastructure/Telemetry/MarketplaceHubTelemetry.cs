@@ -37,6 +37,9 @@ public static class MarketplaceHubTelemetry
         "marketplacehub.maintenance.pass.duration", unit: "s", description: "How long a worker maintenance pass ran, by loop and outcome.");
     public static readonly Counter<long> MaintenancePassFailures = Meter.CreateCounter<long>(
         "marketplacehub.maintenance.pass.failures", unit: "{pass}", description: "Worker maintenance passes that failed, by loop.");
+    // ARC-002: the steps AppDbContext.SaveChangesAsync runs besides the write (SaveHooks.Pipeline), by step name; the count is the calls.
+    public static readonly Histogram<double> SaveHookDuration = Meter.CreateHistogram<double>(
+        "marketplacehub.persistence.save_hook.duration", unit: "s", description: "How long a SaveChanges hook step ran, by hook (step name).");
     public static readonly Counter<long> MarketplaceRequests = Meter.CreateCounter<long>(
         "marketplacehub.marketplace.requests", unit: "{request}", description: "Requests sent to a marketplace, by client and status.");
     public static readonly Histogram<double> MarketplaceRequestDuration = Meter.CreateHistogram<double>(
