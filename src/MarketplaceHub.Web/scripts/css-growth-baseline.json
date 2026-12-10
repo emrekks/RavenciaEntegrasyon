@@ -428,7 +428,7 @@
   "src/features/operations/queue-failures.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 35,
+    "classRepeats": 10,
     "unlayered": 31
   },
   "src/features/operations/queue-quota.css": {
