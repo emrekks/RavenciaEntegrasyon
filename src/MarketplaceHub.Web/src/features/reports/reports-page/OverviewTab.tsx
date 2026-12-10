@@ -7,7 +7,47 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { change, noValue, formatCount, formatDay, formatHours, formatNumber, formatPercent, formatTl, formatTlShort, formatTlWhole, platformName, type Change, type ReportGroup, type ReportReason, type ReportSales } from '../report-format'
 import { AdReportModal, adReportQuery, adReportRow, combined, reportAge, roasText, staleDays, type AdReports } from '../AdReport'
 import { Columns, Donut, Progress, useReveal, type ColumnPoint, type Part } from '../report-visuals'
-import { MetricSourceContext, type DetailKey, Delta, type OpenDetail, TipMark, TipText, previousLine, previousRate, Card, type Money, moneyBreakdown, profitReason, missingCostTip, profitLabel, estimateLine, signedTl, type Kpi, KpiStrip, wholeLiras, previousText, percent, previousMoney, explain, commissionGap, cargoGap, vatMore, netProfitTip, netLossTip, netSalesTip, returnRateTip, unlinkedDeductions, financeCosts, trendyolRead, feeCategories, costFigure, coveredNote, profitSteps, weightedHours, weekdays } from './report-parts'
+import {
+  MetricSourceContext,
+  type DetailKey,
+  Delta,
+  type OpenDetail,
+  TipMark,
+  TipText,
+  previousLine,
+  previousRate,
+  Card,
+  type Money,
+  moneyBreakdown,
+  profitReason,
+  missingCostTip,
+  profitLabel,
+  estimateLine,
+  signedTl,
+  type Kpi,
+  KpiStrip,
+  wholeLiras,
+  previousText,
+  percent,
+  previousMoney,
+  explain,
+  commissionGap,
+  cargoGap,
+  vatMore,
+  netProfitTip,
+  netLossTip,
+  netSalesTip,
+  returnRateTip,
+  unlinkedDeductions,
+  financeCosts,
+  trendyolRead,
+  feeCategories,
+  costFigure,
+  coveredNote,
+  profitSteps,
+  weightedHours,
+  weekdays
+} from './report-parts'
 import { ProfitBridge } from './ProfitBridge'
 import { Deferred } from './Deferred'
 import { fixed, heroEstimate } from './deferred-estimates'
@@ -98,15 +138,52 @@ function PeriodCard({ data }: { data: ReportSales }) {
       <dl className="reports-period-facts">
         <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-best`}>En İyi {names.unit}</button></dt>
           <dd><strong style={fitChars(hasBest && best ? short(best.value) : '—')}>{hasBest && best ? short(best.value) : '—'}</strong><small>{hasBest && best ? bestWhen(best) : noValue}</small></dd>
-          <span role="tooltip" id={`${tip}-best`} className="reports-hover-tip"><TipText title={`En İyi ${names.unit}`} text={`Dönemin ${measureOf[measure]} en yüksek ${names.its}${hasBest && best ? `: ${format(best.value)}` : ''}; grafikte mor sütunla gösterilir.`} /></span></div>
+          <span role="tooltip"
+            id={
+            `${tip}-best`
+          }
+            className="reports-hover-tip">
+            <TipText title={`En İyi ${names.unit}`} text={`Dönemin ${measureOf[measure]} en yüksek ${names.its}${hasBest && best ? `: ${format(best.value)}` : ''}; grafikte mor sütunla gösterilir.`} />
+          </span>
+          </div>
         <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-average`}>{names.every} Ortalama</button></dt>
           <dd><strong style={fitChars(noAmount || average === null ? '—' : short(average))}>{noAmount || average === null ? '—' : short(average)}</strong>
             <small>{!noAmount && average !== null && <Delta delta={change(average, previousAverage)} />}{previousAverage === null ? 'önceki dönem: —' : `önceki ${short(previousAverage)}`}</small></dd>
-          <span role="tooltip" id={`${tip}-average`} className="reports-hover-tip"><TipText title={`${names.every} Ortalama`} text={`Bir ${names.of} ortalama ${measureOf[measure]}${noAmount || average === null ? '' : `: ${format(average)}`}.\n${previousLine(previousAverage === null ? null : format(previousAverage))}`} /></span></div>
+          <span role="tooltip"
+            id={
+            `${tip}-average`
+          }
+            className="reports-hover-tip">
+            <TipText title={
+              `${names.every} Ortalama`
+            }
+              text={
+              `Bir ${names.of} ortalama ${measureOf[measure]}${noAmount || average === null ? '' : `: ${format(average)}`}.\n${previousLine(previousAverage === null ? null : format(previousAverage))}`
+            } />
+          </span>
+          </div>
         <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-ahead`}>Önceki Döneme Göre</button></dt>
-          <dd><strong className={!noAmount && compared.length > 0 && ahead > compared.length - ahead ? 'is-good' : undefined} style={fitChars(noAmount || !compared.length ? '—' : `${ahead} ${unit} önde`)}>{noAmount || !compared.length ? '—' : `${ahead} ${unit} önde`}</strong>
+          <dd>
+            <strong className={
+              !noAmount && compared.length > 0 && ahead > compared.length - ahead ? 'is-good' : undefined
+            }
+              style={
+              fitChars(noAmount || !compared.length ? '—' : `${ahead} ${unit} önde`)
+            }>
+              {noAmount || !compared.length ? '—' : `${ahead} ${unit} önde`}
+            </strong>
             {!noAmount && compared.length > 0 ? <Progress value={ahead / compared.length} shown={shown} tone={ahead > compared.length - ahead ? 'good' : undefined} /> : <small>Önceki dönem: —</small>}</dd>
-          <span role="tooltip" id={`${tip}-ahead`} className="reports-hover-tip"><TipText title="Önceki Döneme Göre" text={`Önceki dönemin aynı sıradaki ${names.from} yüksek geçen ${names.many}${noAmount || !compared.length ? '' : `: ${ahead} ${unit} önde, ${compared.length - ahead} ${unit} geride; toplam ${compared.length} ${unit}`}.`} /></span></div>
+          <span role="tooltip"
+            id={
+            `${tip}-ahead`
+          }
+            className="reports-hover-tip">
+            <TipText title="Önceki Döneme Göre"
+              text={
+              `Önceki dönemin aynı sıradaki ${names.from} yüksek geçen ${names.many}${noAmount || !compared.length ? '' : `: ${ahead} ${unit} önde, ${compared.length - ahead} ${unit} geride; toplam ${compared.length} ${unit}`}.`
+            } />
+          </span>
+          </div>
       </dl>
     </>}
   </Card>
@@ -143,7 +220,9 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
   const items: Kpi[] = [
     { key: 'net', label: 'Net Ciro', value: noAmount && !empty ? null : now.netRevenue, format: formatTl, delta: noAmount && !empty ? null : change(now.netRevenue, then.netRevenue),
       note: noAmount && !empty ? previousText(null, '₺0') : `Toplam ${formatTl(now.grossSales)} · İade ${formatTl(now.returnedAmount)}`,
-      tip: `${costHidden ? netSalesTip.replace(" Kâr Hesabı'ndaki Satış Tutarı − İade Edilen Tutar.", "") : netSalesTip} Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır.\n${previousLine(then.ordersWithAmount > 0 ? formatTl(then.netRevenue) : null, '₺0')}`, split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl) },
+      tip: `${costHidden ? netSalesTip.replace(" Kâr Hesabı'ndaki Satış Tutarı − İade Edilen Tutar.", "") : netSalesTip} Alttaki toplam, iadeler düşülmeden önceki satış tutarıdır.\n${previousLine(then.ordersWithAmount > 0 ? formatTl(then.netRevenue) : null, '₺0')}`,
+      split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl)
+      },
     { key: 'profit', label: profitLabel(money), value: empty ? 0 : profit, format: formatTl,
       delta: change(profit, earlierProfit),
       note: profit === null ? profitReason(money, noAmount) ?? 'Sipariş başına ₺0' : now.ordersWithAmount === 0 ? 'Sipariş başına ₺0' : `Sipariş başına ${signedTl(profit / now.ordersWithAmount)}`,
@@ -157,7 +236,9 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
       note: `Ürün maliyeti ${money?.cost && money.profit !== null ? formatTl(money.cost) : '₺0'}`,
       tip: `Net kârın ürün maliyetine oranı: ürüne harcanan her liranın getirdiği kâr.${estimateLine(money)}\n${previousRate(earlierOnCost, then.ordersWithAmount > 0)}`, tone: (onCost ?? 0) < 0 ? 'bad' : undefined },
     { key: 'orders', label: 'Sipariş', value: now.orders, format: formatCount, delta: change(now.orders, then.orders), note: `${formatCount(now.cancelledOrders)} iptal · sepet ${noAmount ? '₺0' : formatTl(now.averageOrderValue)}`,
-      tip: `Dönemde gelen sipariş sayısı; iptal edilenler sayılmaz, tutarı okunmayan ve TL dışındaki siparişler sayılır. Ana sayfadaki Toplam Sipariş yalnız tutarı olanları sayar; sepet de tutarı olan siparişlere bölünür.\n${previousLine(formatCount(then.orders))}`, split: split(row => row.orders, formatCount) },
+      tip: `Dönemde gelen sipariş sayısı; iptal edilenler sayılmaz, tutarı okunmayan ve TL dışındaki siparişler sayılır. Ana sayfadaki Toplam Sipariş yalnız tutarı olanları sayar; sepet de tutarı olan siparişlere bölünür.\n${previousLine(formatCount(then.orders))}`,
+      split: split(row => row.orders, formatCount)
+      },
     // The units sold (cancellations out, returns not taken off), with what the customers kept and sent back under it;
     // the Satış card under the strip leads with the same figure (owner, 7 Nov 2026: the strip as 3 + 3).
     // C-11: beside Net Ciro (returns taken off) the label says this count keeps the returns in.
@@ -191,7 +272,12 @@ function costLines(data: ReportSales, money: Money): OverviewCost[] {
     { key: 'cargo', label: 'Kargo', value: finance ? cargo?.value ?? 0 : null, tone: 'cargo', note: explain('cargo', finance ? cargoGap(data) : notRead) },
     // The service fee and the withholding tax are on every order. The rest is listed only when the period carries one,
     // on an order or apart ("Diğer Kesintiler" and "Ödeme Komisyonu" also not when nothing is read).
-    ...feeCategories.filter(fee => ['SERVICE_FEE', 'STOPPAGE'].includes(fee.category) || apart(fee.category) || (finance ? finance.lines.some(item => item.category === fee.category && item.amount !== 0) : !['OTHER_DEDUCTION', 'PAYMENT_FEE'].includes(fee.category))).map(fee =>
+    ...feeCategories.filter(fee => [
+      'SERVICE_FEE',
+      'STOPPAGE'
+    ].includes(fee.category) || apart(fee.category) || (
+      finance ? finance.lines.some(item => item.category === fee.category && item.amount !== 0) : !['OTHER_DEDUCTION', 'PAYMENT_FEE'].includes(fee.category)
+    )).map(fee =>
       ({ key: fee.key, label: fee.category === 'EARLY_PAYMENT' ? 'Erken Ödeme Kesintisi' : fee.category === 'OTHER_DEDUCTION' ? 'Diğer Kesintiler' : fee.label,
         value: costFigure(data, fee.category), tone: fee.key, note: explain(fee.key, finance ? coveredNote(data, fee.category) : notRead) })),
     { key: 'vat', label: 'Net KDV', value: finance?.netVat?.net ?? null, tone: 'vat', note: explain('vat', finance?.netVat ? vatMore(finance.netVat.net) : notRead) }
@@ -260,7 +346,8 @@ function productMetrics(data: ReportSales, money: Money | null): Metric[] {
     { key: 'profit', label: 'Adet Başına Kâr', value: profit === null || now.keptQuantity === 0 ? '—' : signedTl(profit / now.keptQuantity), tone: profit !== null && profit < 0 ? 'bad' : undefined,
       note: `Müşteride kalan her ürüne düşen ortalama tahmini kâr.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
     { key: 'discount', label: 'Satıcı İndirimi', value: discountKnown ? formatTl(discount ?? 0) : '—', sub: discountKnown ? `liste fiyatının ${formatPercent((discount ?? 0) / list)} kadarı` : undefined,
-      note: `Satıcının liste fiyatından yaptığı indirim; pazaryerinin indirimi sayılmaz. ${discountKnown ? 'Liste fiyatı yalnız Trendyol ve Hepsiburada siparişlerinde okunur.' : 'Bu dönemde liste fiyatı okunmadı; yalnız Trendyol ve Hepsiburada siparişlerinde okunur.'}` },
+      note: `Satıcının liste fiyatından yaptığı indirim; pazaryerinin indirimi sayılmaz. ${discountKnown ? 'Liste fiyatı yalnız Trendyol ve Hepsiburada siparişlerinde okunur.' : 'Bu dönemde liste fiyatı okunmadı; yalnız Trendyol ve Hepsiburada siparişlerinde okunur.'}`
+      },
     { key: 'vatFree', label: 'KDV Hariç Net Satış', value: noAmount || now.vatFreeNetRevenue === undefined ? '—' : formatTl(now.vatFreeNetRevenue),
       note: 'İadeler düşülmüş satışın KDV hariç tutarı, muhasebeyle karşılaştırmak için. TL dışındaki siparişler sayılmaz.' }
   ]
@@ -347,7 +434,15 @@ function returnMetrics(data: ReportSales): Metric[] {
   const reasonsTotal = data.returnReasons.reduce((sum, reason) => sum + reason.count, 0)
   const topReason = [...data.returnReasons].filter(reason => reason.known && reason.count > 0).sort((a, b) => b.count - a.count)[0]
   return [
-    { key: 'rate', label: 'İade Oranı', value: formatPercent(now.returnRate), sub: `önceki ${formatPercent(before.returnRate)}`, delta: change(now.returnRate, before.returnRate, 'rate'), invert: true, previous: formatPercent(before.returnRate), detail: 'returns',
+    {
+      key: 'rate',
+      label: 'İade Oranı',
+      value: formatPercent(now.returnRate),
+      sub: `önceki ${formatPercent(before.returnRate)}`,
+      delta: change(now.returnRate, before.returnRate, 'rate'),
+      invert: true,
+      previous: formatPercent(before.returnRate),
+      detail: 'returns',
       note: `${returnRateTip}\n${previousLine(formatPercent(before.returnRate), '%0')}` },
     // The amount the customers paid for what they sent back: the İade Edilen Tutar taken off on Kâr Köprüsü.
     { key: 'returned', label: 'İade Edilen', value: valueWithUnit(now.returnedQuantity, 'adet', formatNumber), sub: `${formatCount(now.returnClaims)} talep · ${formatTl(now.returnedAmount)}`, detail: 'returns',
@@ -397,7 +492,8 @@ function operationMetrics(data: ReportSales): Metric[] {
       note: `Kargoya verilen paketin müşteriye ulaşmasına kadar geçen ortalama süre.${deliver.hours === null ? ' Bu dönemde teslim anı okunan paket yok.' : ` ${formatCount(deliver.measured)} pakette ölçüldü.`}` },
     // The period's packages only (its orders): Faturalar and the overview count every open package, so the period is named.
     { key: 'invoice', label: 'Faturasız Paket', value: formatCount(notInvoiced), sub: `${invoicePeriod(data)} ${formatCount(packages)} paket içinde`, tone: notInvoiced > 0 ? 'warn' : undefined, detail: 'invoices',
-      note: `Seçilen dönemin (${invoicePeriod(data)}) siparişlerinde faturası henüz kesilmemiş paketler; bir tane bile varsa uyarı rengiyle yazılır.\nFaturalar sayfası ve Genel Bakış dönemden bağımsız bütün açık paketleri sayar, bu yüzden sayıları farklı olabilir.` },
+      note: `Seçilen dönemin (${invoicePeriod(data)}) siparişlerinde faturası henüz kesilmemiş paketler; bir tane bile varsa uyarı rengiyle yazılır.\nFaturalar sayfası ve Genel Bakış dönemden bağımsız bütün açık paketleri sayar, bu yüzden sayıları farklı olabilir.`
+      },
     { key: 'stock', label: 'Stok Riski', value: valueWithUnit(low, 'ürün', formatCount), tone: low > 0 ? 'warn' : undefined, detail: 'stock',
       note: 'Stoğu, dönemin satış hızıyla bir haftadan az yetecek çok satan ürünler.' },
     // Trendyol and Hepsiburada only: N11's and Pazarama's answer times are not reliable (marketplace-docs).
@@ -571,8 +667,27 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
       rows: [line(back, 'returned', 'İade Edilen Adet', formatNumber(now.returnedQuantity)),
         { key: 'claims', label: 'İade Talebi', value: formatCount(now.returnClaims), detail: 'returns', note: 'Müşterilerin açtığı iade talepleri; reddedilen ve iptal edilenler sayılmaz.' },
         // Exchange requests on their own row, for information (owner, 18 Nov 2026).
-        ...((now.exchangeClaims ?? 0) > 0 ? [{ key: 'exchanges', label: 'Değişim Talebi', value: formatCount(now.exchangeClaims), detail: 'returns' as const, note: 'Ürün değişimi istenen talepler, bilgi için. Hepsiburada değişimi iade sayılmaz; Trendyol talebi kabul edildiyse iade olarak sayılmaya devam eder.' }] : []),
-        { key: 'amount', label: 'İade Edilen Tutar', value: formatTlWhole(now.returnedAmount), detail: 'returns', note: costHidden ? 'İade edilen ürünler için müşterinin ödediği tutar.' : 'İade edilen ürünler için müşterinin ödediği tutar; Kâr Köprüsü\'nde satıştan düşülür.' },
+        ...(
+          (
+            now.exchangeClaims ?? 0
+          ) > 0 ? [
+            {
+              key: 'exchanges',
+              label: 'Değişim Talebi',
+              value: formatCount(now.exchangeClaims),
+              detail: 'returns' as const,
+              note: 'Ürün değişimi istenen talepler, bilgi için. Hepsiburada değişimi iade sayılmaz; Trendyol talebi kabul edildiyse iade olarak sayılmaya devam eder.'
+            }
+          ] : [
+            ]
+        ),
+        {
+          key: 'amount',
+          label: 'İade Edilen Tutar',
+          value: formatTlWhole(now.returnedAmount),
+          detail: 'returns',
+          note: costHidden ? 'İade edilen ürünler için müşterinin ödediği tutar.' : 'İade edilen ürünler için müşterinin ödediği tutar; Kâr Köprüsü\'nde satıştan düşülür.'
+        },
         line(back, 'returnCargo', 'İade Kargo Bedeli'), line(back, 'operation', 'Yurt Dışı Operasyon İade Bedeli'), line(back, 'returnCost', 'Toplam İade Maliyeti'),
         ...reasonRow('returnReason', topReturn, returnTotal, 'İade taleplerinde', 'returns')] },
     { key: 'cancels', title: 'İptal', tipTitle: 'İptal Oranı', value: metric(back, 'cancel').value, aside: `${formatCount(now.cancelledOrders)} sipariş iptal`, note: metric(back, 'cancel').note, tone: metric(back, 'cancel').tone,

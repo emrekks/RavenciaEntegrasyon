@@ -37,7 +37,17 @@ export function NoticeToast({ kind, message, lines, title, onClose, durationMs, 
   >
     <span className="app-toast-icon" aria-hidden="true">
       {kind === 'pending'
-        ? <svg className="app-toast-spinner" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" opacity=".25" /><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" /></svg>
+        ? <svg className="app-toast-spinner"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round">
+          <circle cx="12" cy="12" r="8.5" opacity=".25" />
+          <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" />
+        </svg>
         : <ToneIcon kind={kind} />}
     </span>
     <div className="app-toast-content">

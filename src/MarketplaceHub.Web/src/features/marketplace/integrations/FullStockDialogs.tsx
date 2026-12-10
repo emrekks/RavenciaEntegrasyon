@@ -25,7 +25,13 @@ function saveBlob(blob: Blob, fileName: string) {
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
   const sentence = priceSentence(summary)
-  return <section className="fsr-prices" aria-label="Fiyat değişiklikleri"><h3>Fiyat</h3>{sentence && <p className="fsr-resume">{sentence}</p>}<p className="fsr-muted">Değişiklikler, pazaryerinin aynı kod için son onayladığı fiyata göre sayılır; onaylı fiyatı olmayan teklifin fiyatı ilk kez gönderilecek sayılır.</p><dl className="fsr-summary">{priceFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl></section>
+  return <section className="fsr-prices"
+    aria-label="Fiyat değişiklikleri">
+    <h3>Fiyat</h3>
+    {sentence && <p className="fsr-resume">{sentence}</p>}
+    <p className="fsr-muted">Değişiklikler, pazaryerinin aynı kod için son onayladığı fiyata göre sayılır; onaylı fiyatı olmayan teklifin fiyatı ilk kez gönderilecek sayılır.</p>
+    <dl className="fsr-summary">{priceFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
+  </section>
 }
 
 // Devam Et's window: what the remaining units send now, prices included, read from the server when the window opens.
@@ -41,11 +47,36 @@ export function ResumeDialog({ run, busy, onClose, onResume }: { run: NonNullabl
     staleTime: 0, gcTime: 0, retry: false, enabled: !unplanned
   })
   const summary = preview.data?.connections[0]
-  const foot = <><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !unplanned && (!summary || preview.isError)} onClick={() => { onClose(); onResume() }}>Devam Et</button></>
-  if (unplanned) return <RrModal crumb={fullStockRunTitle} title="Kontrolü Sürdür" size="md" modalClass="fsr-modal" onClose={onClose} foot={foot}><p className="fsr-resume">{phase === 'READ' ? `Devam Et pazaryerini yeniden okur; ne gönderileceği okumadan sonra belirlenir (${modeLabel(run.mode)}).` : 'Gönderim bitti; Devam Et kanıt okumasına döner ve pazaryerine bir şey göndermez.'}</p></RrModal>
+  const foot = <>
+    <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
+    <button type="button" className="rr-btn rr-primary" disabled={busy || !unplanned && (!summary || preview.isError)} onClick={() => { onClose(); onResume() }}>Devam Et</button>
+  </>
+  if (
+    unplanned
+  ) return <RrModal crumb={
+    fullStockRunTitle
+  }
+    title="Kontrolü Sürdür"
+    size="md"
+    modalClass="fsr-modal"
+    onClose={
+    onClose
+  }
+    foot={
+    foot
+  }>
+    <p className="fsr-resume">{phase === 'READ' ? `Devam Et pazaryerini yeniden okur; ne gönderileceği okumadan sonra belirlenir (${modeLabel(run.mode)}).` : 'Gönderim bitti; Devam Et kanıt okumasına döner ve pazaryerine bir şey göndermez.'}</p>
+  </RrModal>
   return <RrModal crumb={fullStockRunTitle} title="Kontrolü Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={foot}><p className="fsr-resume">{resumeText(run)}</p>
     {preview.isLoading ? <RrLoading text="Kalan teklifler hesaplanıyor…" /> : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} />
-      : <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{preview.data!.confirmText}</b></p></>}</RrModal>
+      : <>
+        <dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
+        <PriceBlock summary={summary} />
+        <p className="fsr-muted">{summary.priceNote}</p>
+        <p className="fsr-resume"><b>{preview.data!.confirmText}</b></p>
+      </>
+      }
+      </RrModal>
 }
 
 // Eksikleri Gönder (review of 2 Dec 2026): the server's summary of the missing offers first, as Başlat shows its own; of a
@@ -65,14 +96,31 @@ export function MissingDialog({ runId, onClose, onSent }: { runId: string; onClo
   })
   const data = preview.data
   const summary = data?.preview.connections[0]
-  const foot = <><span className="rr-note" role="status">{error}</span><button type="button" className="rr-btn" onClick={onClose} disabled={send.isPending}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={!summary || summary.toSend === 0 || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Başlatılıyor…' : data?.preview.confirmText ?? 'Gönder'}</button></>
+  const foot = <>
+    <span className="rr-note" role="status">{error}</span>
+    <button type="button" className="rr-btn" onClick={onClose} disabled={send.isPending}>Vazgeç</button>
+    <button type="button" className="rr-btn rr-primary" disabled={!summary || summary.toSend === 0 || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Başlatılıyor…' : data?.preview.confirmText ?? 'Gönder'}</button>
+  </>
   return <RrModal crumb={fullStockRunTitle} title="Eksikleri Gönder" size="lg" modalClass="fsr-modal" locked={send.isPending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Eksik teklifler hesaplanıyor…" /> : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>
       <div className="rr-callout rr-warn" role="note"><RrIcon name="alert" /><span><b>{data!.preview.warning}</b> {data!.priceMode === 'STOCK' ? 'Bu çalışma yalnız stok gönderir.' : summary.priceNote}</span></div>
       <dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
       {data!.priceMode !== 'STOCK' && <PriceBlock summary={summary} />}
-      {(data!.previouslyRefused ?? 0) > 0 && <section className="fsr-excluded" aria-label="Daha önce reddedilenler"><h3>{data!.previouslyRefused.toLocaleString('tr-TR')} teklif daha önce reddedildi, yeniden gönderilecek</h3><ul>{(data!.refusals ?? []).map(item => <li key={item.reason}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.reason}</span></li>)}</ul></section>}
-      {data!.heldPrices > 0 && <label className="fsr-held"><input type="checkbox" checked={sendHeld} onChange={event => setSendHeld(event.target.checked)} /><span>{data!.heldPrices.toLocaleString('tr-TR')} teklifin zamanlanmış çalışmada bekletilen fiyatını da gönder; işaretlemezseniz yalnız stokları gider.</span></label>}
+      {
+        (
+          data!.previouslyRefused ?? 0
+        ) > 0 && <section className="fsr-excluded"
+          aria-label="Daha önce reddedilenler">
+          <h3>{data!.previouslyRefused.toLocaleString('tr-TR')} teklif daha önce reddedildi, yeniden gönderilecek</h3>
+          <ul>{(data!.refusals ?? []).map(item => <li key={item.reason}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.reason}</span></li>)}</ul>
+        </section>
+      }
+      {
+        data!.heldPrices > 0 && <label className="fsr-held">
+          <input type="checkbox" checked={sendHeld} onChange={event => setSendHeld(event.target.checked)} />
+          <span>{data!.heldPrices.toLocaleString('tr-TR')} teklifin zamanlanmış çalışmada bekletilen fiyatını da gönder; işaretlemezseniz yalnız stokları gider.</span>
+        </label>
+      }
     </>}
   </RrModal>
 }
@@ -113,19 +161,53 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   const data = preview.data
   const summary = data?.connections[0]
   // What the way does, in the field's title (no paragraph in the window).
-  const modeTitle = [modeHint(mode), summary?.platformCode === 'PTTAVM' ? pttDiffNote : '', mode === 'DIFF' ? 'Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider. Gece kuralları geçerlidir: ilk kez gidecek fiyat ve fiyat koruması onayınızı bekler.' : ''].filter(Boolean).join(' ')
+  const modeTitle = [
+    modeHint(mode),
+    summary?.platformCode === 'PTTAVM' ? pttDiffNote : '',
+    mode === 'DIFF' ? 'Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider. Gece kuralları geçerlidir: ilk kez gidecek fiyat ve fiyat koruması onayınızı bekler.' : ''
+  ].filter(Boolean).join(' ')
   const canStart = Boolean(summary?.eligible && !summary.activeRunId && summary.toSend > 0)
   const confirmLabel = mode === 'FULL' ? data?.confirmText ?? 'Gönder' : mode === 'SHADOW' ? `Gölge Çalıştır: önce oku, ${data?.confirmText ?? 'gönder'}` : 'Oku ve Yalnız Farkı Gönder'
-  const foot = <><span className="rr-note" role="status">{error}</span><button type="button" className="rr-btn" onClick={onClose} disabled={start.isPending}>Vazgeç</button><button type="button" className="rr-btn" onClick={() => void exportList()} disabled={!canStart || exporting}><RrIcon name="download" />{exporting ? 'Hazırlanıyor…' : 'Excel’e Aktar'}</button><button type="button" className="rr-btn rr-primary" disabled={!canStart || start.isPending} onClick={() => start.mutate()}>{start.isPending ? 'Başlatılıyor…' : confirmLabel}</button></>
-  return <RrModal crumb="Veri Eşitleme" title={fullStockStartLabel} desc={summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'} size="lg" modalClass="fsr-modal" locked={start.isPending} onClose={onClose} foot={foot}>
+  const foot = <>
+    <span className="rr-note" role="status">{error}</span>
+    <button type="button" className="rr-btn" onClick={onClose} disabled={start.isPending}>Vazgeç</button>
+    <button type="button" className="rr-btn" onClick={() => void exportList()} disabled={!canStart || exporting}><RrIcon name="download" />{exporting ? 'Hazırlanıyor…' : 'Excel’e Aktar'}</button>
+    <button type="button" className="rr-btn rr-primary" disabled={!canStart || start.isPending} onClick={() => start.mutate()}>{start.isPending ? 'Başlatılıyor…' : confirmLabel}</button>
+  </>
+  return <RrModal crumb="Veri Eşitleme"
+    title={
+    fullStockStartLabel
+  }
+    desc={
+    summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'
+  }
+    size="lg"
+    modalClass="fsr-modal"
+    locked={
+    start.isPending
+  }
+    onClose={
+    onClose
+  }
+    foot={
+    foot
+  }>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok ve fiyat hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && summary ? <>
       <div className="rr-callout rr-warn" role="note"><RrIcon name="alert" /><span><b>{data.warning}</b> {summary.priceNote}</span></div>
-      <div className="sync-policy-modal-fields fsr-mode"><label htmlFor={modeId} title={modeTitle}><span>Yöntem</span><PanelSelect id={modeId} ariaLabel="Yöntem" value={mode} onChange={setMode} options={modeOptionsFor(summary.platformCode)} /></label></div>
+      <div className="sync-policy-modal-fields fsr-mode">
+        <label htmlFor={modeId} title={modeTitle}><span>Yöntem</span><PanelSelect id={modeId} ariaLabel="Yöntem" value={mode} onChange={setMode} options={modeOptionsFor(summary.platformCode)} /></label>
+      </div>
       {mode === 'DIFF' && gate && !gate.ready && <GateNote gate={gate} platformCode={summary.platformCode} />}
       {!summary.eligible ? <p className="fsr-note" role="note"><RrIcon name="info" />{summary.skipReason}</p> : summary.activeRunId ? <p className="fsr-note" role="note"><RrIcon name="info" />Bu bağlantıda süren bir kontrol var.</p> : <>
         <dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
         <PriceBlock summary={summary} />
-        {summary.excluded.length > 0 && <section className="fsr-excluded" aria-label="Gönderilmeyecekler"><h3>Gönderilmeyecekler</h3><ul>{summary.excluded.map(item => <li key={item.reason}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.reason}</span></li>)}</ul></section>}
+        {
+          summary.excluded.length > 0 && <section className="fsr-excluded"
+            aria-label="Gönderilmeyecekler">
+            <h3>Gönderilmeyecekler</h3>
+            <ul>{summary.excluded.map(item => <li key={item.reason}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.reason}</span></li>)}</ul>
+          </section>
+        }
       </>}
     </> : null}
   </RrModal>

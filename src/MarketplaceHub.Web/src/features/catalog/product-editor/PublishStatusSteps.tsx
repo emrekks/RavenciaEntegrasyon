@@ -7,7 +7,14 @@ const stroke = { fill: 'none', stroke: 'currentColor', strokeLinecap: 'round', s
 const icons: Record<'box' | 'send' | 'clock' | 'store', ReactNode> = {
   box: <g strokeWidth={2.2}><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" /><path d="M3 7.5 12 12l9-4.5M12 12v9" /></g>,
   send: <path d="M4 12 20 4l-6 16-3-7-7-1Z" strokeWidth={2.4} />,
-  clock: <g strokeWidth={2.2}><circle cx="12" cy="12" r="9.5" strokeWidth={2} /><path className="publish-clock-hand publish-clock-hour" d="M12 12V7.5" strokeWidth={2.6} /><path className="publish-clock-hand publish-clock-minute" d="M12 12V4.6" /><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" /></g>,
+  clock: <g strokeWidth={
+    2.2
+  }>
+    <circle cx="12" cy="12" r="9.5" strokeWidth={2} />
+    <path className="publish-clock-hand publish-clock-hour" d="M12 12V7.5" strokeWidth={2.6} />
+    <path className="publish-clock-hand publish-clock-minute" d="M12 12V4.6" />
+    <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+  </g>,
   store: <g strokeWidth={2.2}><path d="M4 9h16l-1-5H5L4 9Z" /><path d="M5 9v11h14V9M10 20v-6h4v6" /></g>
 }
 const stepIcons = ['box', 'send', 'clock', 'store'] as const
@@ -29,7 +36,17 @@ export function PublishStatusSteps({ steps, fit, unit = 'varyant' }: { steps: Pu
         </span>
       </span>)}
     </span>
-    {chips.length ? <span className="publish-steps-label publish-steps-chips" aria-hidden="true">{chips.map(badge => <b key={badge.tone} className={`publish-steps-chip is-${badge.tone}`}>{badge.text}<span className="publish-steps-chip-word">{badge.chip.slice(badge.text.length)}</span></b>)}</span>
-      : <span className={`publish-steps-label publish-steps-word is-${steps.steps.includes('fail') ? 'fail' : steps.steps.includes('now') ? 'now' : steps.steps.every(state => state === 'idle') ? 'idle' : 'ok'}`} aria-hidden="true">{steps.label}</span>}
+    {
+      chips.length ? <span className="publish-steps-label publish-steps-chips"
+        aria-hidden="true">
+        {chips.map(badge => <b key={badge.tone} className={`publish-steps-chip is-${badge.tone}`}>{badge.text}<span className="publish-steps-chip-word">{badge.chip.slice(badge.text.length)}</span></b>)}
+      </span>
+      : <span className={
+        `publish-steps-label publish-steps-word is-${steps.steps.includes('fail') ? 'fail' : steps.steps.includes('now') ? 'now' : steps.steps.every(state => state === 'idle') ? 'idle' : 'ok'}`
+      }
+        aria-hidden="true">
+        {steps.label}
+      </span>
+      }
   </span>
 }

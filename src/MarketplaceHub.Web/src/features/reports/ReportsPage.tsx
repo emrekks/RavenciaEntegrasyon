@@ -96,7 +96,12 @@ export function ReportsPage() {
   const [platforms, setPlatforms] = useState<string[] | null>(null)
   const metricSource = useMetricSource({ platforms })
   const query = reportQuery({ from: range.from, to: range.to, platforms, granularity: '', includeTest: false })
-  const report = useQuery({ queryKey: queryKeys.reportsSales(query), queryFn: async ({ signal }) => readReportSales(await hubApi<ApiAnswer<'getReportsSales'>>(`/reports/sales?${query}`, { signal })), staleTime: 60_000, placeholderData: previous => previous })
+  const report = useQuery({
+    queryKey: queryKeys.reportsSales(query),
+    queryFn: async ({ signal }) => readReportSales(await hubApi<ApiAnswer<'getReportsSales'>>(`/reports/sales?${query}`, { signal })),
+    staleTime: 60_000,
+    placeholderData: previous => previous
+  })
   const data = report.data
   // The tabs draw the report a moment after it arrives (a background render React can interrupt), so the period and
   // platform controls answer at once; the figures, tabs and counts all change together when it is drawn.
@@ -122,7 +127,11 @@ export function ReportsPage() {
       <div><p className="eyebrow">Analiz</p><h1>Raporlar</h1><p className="reports-lead">Satış, iade, iptal, kargo {costHidden ? 've stok' : 've kârlılık'}; platform, şehir ve ürün kırılımıyla, önceki dönemle karşılaştırmalı.</p></div>    </div>
     <div className="reports-filters" role="search" aria-label="Rapor filtreleri">
       <div className="reports-field reports-period-field" role="group" aria-label="Dönem"><div className="reports-period-row">
-        <div className="reports-segmented" role="group" aria-label="Hazır dönemler">{presets.map(preset => <button key={preset.key} type="button" aria-pressed={preset.key === activePreset} onClick={() => { setDraft(null); setPickedPreset(preset.key); setRange(preset.range) }}><span>{preset.label}</span></button>)}</div>
+        <div className="reports-segmented"
+          role="group"
+          aria-label="Hazır dönemler">
+          {presets.map(preset => <button key={preset.key} type="button" aria-pressed={preset.key === activePreset} onClick={() => { setDraft(null); setPickedPreset(preset.key); setRange(preset.range) }}><span>{preset.label}</span></button>)}
+        </div>
         <div className={`reports-period-custom${activePreset ? '' : ' is-active'}`}><DateRangePicker from={draft?.from ?? range.from} to={draft ? draft.to : range.to} label="Özel Dönem"
           onChange={next => { if (next.from && next.to) { setDraft(null); setRange({ from: next.from, to: next.to }) } else setDraft(next) }} /></div>
         {/* The custom period and the platforms at the row's right end; the charts group by day, week or month on their own. */}

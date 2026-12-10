@@ -24,5 +24,12 @@ export function UnreadableReturnsLink() {
   const open = count.data?.openCount ?? 0
   if (!canRead || open <= 0) return null
   const unseen = count.data?.unseenCount ?? 0
-  return <Link className={`rr-btn${unseen > 0 ? ' rr-unreadable-link-warn' : ''}`} to="/returns/unreadable" title={`${open} iade talebi pazaryeri kaydı eksik ya da tutarsız olduğu için panele alınamadı.`}><RrIcon name="alert" />Okunamayan İadeler ({open.toLocaleString('tr-TR')})</Link>
+  return <Link className={
+    `rr-btn${unseen > 0 ? ' rr-unreadable-link-warn' : ''}`
+  }
+    to="/returns/unreadable"
+    title={
+    `${open} iade talebi pazaryeri kaydı eksik ya da tutarsız olduğu için panele alınamadı.`
+  }>
+    <RrIcon name="alert" />Okunamayan İadeler ({open.toLocaleString('tr-TR')})</Link>
 }

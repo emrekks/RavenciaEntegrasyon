@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 type Call = { method: string; path: string; ifMatch: string | null; body: unknown }
 const api = vi.hoisted(() => ({ calls: [] as Call[], refusePut: new Set<string>(), valueMappings: [] as unknown[] }))
 
-const mapping = (localId: string, externalId: string, extra: Record<string, unknown> = {}) => ({ id: `m-${localId}`, connectionId: 'c1', snapshotId: 's1', localId, scopeExternalId: '', externalId, status: 'VERIFIED', verifiedAt: null, version: 2, ...extra })
+const mapping = (
+  localId: string,
+  externalId: string,
+  extra: Record<string,
+  unknown> = {}
+) => (
+  { id: `m-${localId}`, connectionId: 'c1', snapshotId: 's1', localId, scopeExternalId: '', externalId, status: 'VERIFIED', verifiedAt: null, version: 2, ...extra }
+)
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -91,7 +98,14 @@ describe('mapping backup import (A-7)', () => {
   })
 
   it('counts a mapping with no panel item or marketplace record to put it on apart from an unchanged one', async () => {
-    const result = await importMappingBundle({ bundle: { ...bundle, categoryMappings: [mapping('k-missing', 'ext-x')] as never, attributeValueMappings: [mapping('src-mavi', 'r-yok', { scopeExternalId: 'cat-1/remote-renk' })] as never }, selection, connectionId: 'c1', referenceSnapshotId: 's1', categories, attributes: [renk] })
+    const result = await importMappingBundle({
+      bundle: { ...bundle, categoryMappings: [mapping('k-missing', 'ext-x')] as never, attributeValueMappings: [mapping('src-mavi', 'r-yok', { scopeExternalId: 'cat-1/remote-renk' })] as never },
+      selection,
+      connectionId: 'c1',
+      referenceSnapshotId: 's1',
+      categories,
+      attributes: [renk]
+    })
     expect(result).toMatchObject({ written: 0, unchanged: 0, unplaced: 2 })
   })
 })

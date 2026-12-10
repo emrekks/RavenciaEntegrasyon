@@ -86,7 +86,10 @@ export function AiSettingsSection() {
       client.setQueryData(queryKeys.aiSettings(), next)
       // O9: a new key belongs to another workspace; the skills uploaded with the old one are forgotten.
       const skillsForgotten = saved.skills.some(skill => skill.uploaded) && !next.skills.some(skill => skill.uploaded)
-      setNotice({ kind: 'success', message: skillsForgotten ? 'Yapay zekâ ayarları kaydedildi. Yeni anahtar için becerileri “Beceriyi Yükle” ile yeniden yükleyin; beden tablosu ancak ondan sonra oluşturulabilir.' : 'Yapay zekâ ayarları kaydedildi.' })
+      setNotice({
+        kind: 'success',
+        message: skillsForgotten ? 'Yapay zekâ ayarları kaydedildi. Yeni anahtar için becerileri “Beceriyi Yükle” ile yeniden yükleyin; beden tablosu ancak ondan sonra oluşturulabilir.' : 'Yapay zekâ ayarları kaydedildi.'
+      })
     } catch (reason) {
       setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Yapay zekâ ayarları kaydedilemedi.' })
     } finally { setBusy(null) }
@@ -134,13 +137,44 @@ export function AiSettingsSection() {
     {notice && <SettingsNotice {...notice} />}
     <SettingsPaneHead section="ai" description="Claude API anahtarı ve beceriler; panelin yapay zekâ özellikleri (ilk olarak beden tablosu) bunları kullanır." />
     <div className="ss-body">
-      {query.isPending ? <LoadingState>Yapay zekâ ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Yapay zekâ ayarlarını yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Yapay zekâ ayarları alınamadı.</span></div> : <>
+      {
+        query.isPending ? <LoadingState>Yapay zekâ ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout"
+          role="alert">
+          <SettingsIcon name="lock" />
+          <span>Yapay zekâ ayarlarını yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span>
+        </div> : query.isError || !saved ? <div className="ss-callout is-danger"
+          role="alert">
+          <SettingsIcon name="alert" />
+          <span>Yapay zekâ ayarları alınamadı.</span>
+        </div> : <>
         <div className="ss-pair">
-          <div className="ss-fld"><small>Claude API Anahtarı<FieldHelp label="Claude API Anahtarı">Anahtarı Claude Console’da (platform.claude.com) oluşturup yapıştırın. Şifreli saklanır; ekranda ve kayıtlarda görünmez.</FieldHelp></small>{saved.apiKeySaved && !changingKey
-            ? <div className="ss-in ss-secret"><span className="ss-secret-dots" aria-hidden="true">••••••••••••••••</span><span className="ss-secret-state"><SettingsGlyph state="done" />Kayıtlı</span><button type="button" className="ss-btn is-xs" onClick={() => setChangingKey(true)}>Değiştir</button></div>
-            : <div className="ss-alert-row ss-secret-edit"><input className="ss-in" type="password" autoComplete="new-password" spellCheck={false} aria-label="Claude API Anahtarı" value={apiKey} maxLength={300} placeholder="sk-ant-…" onChange={event => setApiKey(event.target.value)} />{saved.apiKeySaved && <button type="button" className="ss-btn is-xs" onClick={() => { setApiKey(''); setChangingKey(false) }}>Vazgeç</button>}</div>}
+          <div className="ss-fld">
+            <small>Claude API Anahtarı<FieldHelp label="Claude API Anahtarı">Anahtarı Claude Console’da (platform.claude.com) oluşturup yapıştırın. Şifreli saklanır; ekranda ve kayıtlarda görünmez.</FieldHelp></small>
+            {saved.apiKeySaved && !changingKey
+            ? <div className="ss-in ss-secret">
+              <span className="ss-secret-dots" aria-hidden="true">••••••••••••••••</span>
+              <span className="ss-secret-state"><SettingsGlyph state="done" />Kayıtlı</span>
+              <button type="button" className="ss-btn is-xs" onClick={() => setChangingKey(true)}>Değiştir</button>
+            </div>
+            : <div className="ss-alert-row ss-secret-edit">
+              <input className="ss-in" type="password" autoComplete="new-password" spellCheck={false} aria-label="Claude API Anahtarı" value={apiKey} maxLength={300} placeholder="sk-ant-…" onChange={event => setApiKey(event.target.value)} />
+              {saved.apiKeySaved && <button type="button" className="ss-btn is-xs" onClick={() => { setApiKey(''); setChangingKey(false) }}>Vazgeç</button>}
+            </div>
+            }
           </div>
-          <label className="ss-fld"><small>Varsayılan Model</small><PanelSelect ariaLabel="Varsayılan Model" value={model} onChange={setModel} options={[...aiModelOptions.map(option => ({ value: option.value, label: option.label })), ...(aiModelOptions.some(option => option.value === model) ? [] : [{ value: model, label: model }])]} /></label>
+          <label className="ss-fld">
+            <small>Varsayılan Model</small>
+            <PanelSelect ariaLabel="Varsayılan Model"
+              value={
+              model
+            }
+              onChange={
+              setModel
+            }
+              options={
+              [...aiModelOptions.map(option => ({ value: option.value, label: option.label })), ...(aiModelOptions.some(option => option.value === model) ? [] : [{ value: model, label: model }])]
+            } />
+          </label>
         </div>
         <div className="ss-alert-row">
           <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void testConnection()}><SettingsIcon name="sparkle" />{busy === 'test' ? 'Sınanıyor…' : 'Bağlantıyı Sına'}</button>
@@ -151,11 +185,25 @@ export function AiSettingsSection() {
           <div className="ss-ai-skills">{saved.skills.map(skill => {
             const blocked = !configured || dirty || busy !== null
             return <div key={skill.key} className="ss-ai-skill">
-              <span className="ss-ai-skill-copy"><b>{skill.title}</b><small>{skill.description}</small><span className="ss-tag"><SettingsGlyph state={!skill.uploaded ? 'none' : skill.upToDate ? 'done' : 'pending'} />{aiSkillState(skill)}</span></span>
+              <span className="ss-ai-skill-copy">
+                <b>{skill.title}</b>
+                <small>{skill.description}</small>
+                <span className="ss-tag"><SettingsGlyph state={!skill.uploaded ? 'none' : skill.upToDate ? 'done' : 'pending'} />{aiSkillState(skill)}</span>
+              </span>
               <input ref={element => { if (element) skillInputs.current.set(skill.key, element); else skillInputs.current.delete(skill.key) }} type="file" accept=".skill,.zip" hidden aria-label={`${skill.title} beceri dosyası`}
                 onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void uploadSkill(skill, file) }} />
               <span className="ss-alert-row">
-                <button type="button" className="ss-btn" disabled={blocked} onClick={() => skillInputs.current.get(skill.key)?.click()}><SettingsIcon name="plus" />{busy === `skill:${skill.key}` ? 'Yükleniyor…' : skill.uploaded ? 'Beceriyi Güncelle' : 'Beceriyi Yükle'}</button>
+                <button type="button"
+                  className="ss-btn"
+                  disabled={
+                  blocked
+                }
+                  onClick={
+                  () => skillInputs.current.get(skill.key)?.click()
+                }>
+                  <SettingsIcon name="plus" />
+                  {busy === `skill:${skill.key}` ? 'Yükleniyor…' : skill.uploaded ? 'Beceriyi Güncelle' : 'Beceriyi Yükle'}
+                </button>
                 {!skill.uploaded && <button type="button" className="ss-btn is-xs" disabled={blocked} onClick={() => void uploadSkill(skill)}>Panelle Gelen Sürümü Yükle</button>}
               </span>
               {skillFile?.key === skill.key && <span role="status" className="ss-help ss-ai-skill-result">{skillFile.label} yükleniyor…</span>}
@@ -164,7 +212,15 @@ export function AiSettingsSection() {
           })}{saved.skills.length === 0 && <span className="ss-help">Yüklenecek beceri yok.</span>}</div>
         </div>
         <div className="ss-fld" role="group" aria-label="Kullanım Kaydı"><small>Kullanım Kaydı</small>
-          {usage.isPending ? <LoadingState>Kullanım kaydı yükleniyor…</LoadingState> : usage.isError ? <span className="ss-help">Kullanım kaydı alınamadı.</span> : !usage.data?.items.length ? <span className="ss-help">Henüz yapay zekâ kullanımı yok.</span> : <div className="ss-ai-usage-wrap"><table className="ss-ai-usage">
+          {
+            usage.isPending
+              ? <LoadingState>Kullanım kaydı yükleniyor…</LoadingState>
+              : usage.isError
+              ? <span className="ss-help">Kullanım kaydı alınamadı.</span>
+              : !usage.data?.items.length
+              ? <span className="ss-help">Henüz yapay zekâ kullanımı yok.</span>
+              : <div className="ss-ai-usage-wrap">
+              <table className="ss-ai-usage">
             <thead><tr><th scope="col">Tarih</th><th scope="col">Özellik</th><th scope="col">Kişi</th><th scope="col">Konu</th><th scope="col">Token (Girdi / Çıktı)</th><th scope="col">Maliyet</th><th scope="col">Durum</th></tr></thead>
             <tbody>{usage.data.items.map(entry => <tr key={entry.id}>
               <td>{formatSettingsDate(entry.createdAt)}</td>
@@ -173,7 +229,15 @@ export function AiSettingsSection() {
               <td>{entry.subjectLabel ?? '—'}</td>
               <td className="is-num">{aiTokens(entry)}</td>
               <td className="is-num">{aiCost(entry.costUsd)}</td>
-              <td title={entry.error ?? undefined}><span className="ss-tag"><SettingsGlyph state={entry.status === 'SUCCEEDED' ? 'done' : entry.status === 'CANCELLED' ? 'none' : 'bad'} />{entry.status === 'SUCCEEDED' ? 'Başarılı' : entry.status === 'CANCELLED' ? 'İptal Edildi' : 'Başarısız'}</span>{entry.error ? <small className="ss-ai-usage-error">{entry.error}</small> : null}</td>
+              <td title={
+                entry.error ?? undefined
+              }>
+                <span className="ss-tag">
+                  <SettingsGlyph state={entry.status === 'SUCCEEDED' ? 'done' : entry.status === 'CANCELLED' ? 'none' : 'bad'} />
+                  {entry.status === 'SUCCEEDED' ? 'Başarılı' : entry.status === 'CANCELLED' ? 'İptal Edildi' : 'Başarısız'}
+                </span>
+                {entry.error ? <small className="ss-ai-usage-error">{entry.error}</small> : null}
+              </td>
             </tr>)}</tbody>
           </table></div>}
         </div>

@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { axisLabel, matrixCellText } from './DashboardPage'
-import { addDays, channelTotals, dayKeys, daySeries, hourSeries, istanbulHour, otherCurrencies, periodDays, periodFigures, prefetchInTurn, presetLabels, presetOrder, primaryCurrency, revenueReport, type Performance, type PerformanceRow } from './dashboard-performance'
+import {
+  addDays,
+  channelTotals,
+  dayKeys,
+  daySeries,
+  hourSeries,
+  istanbulHour,
+  otherCurrencies,
+  periodDays,
+  periodFigures,
+  prefetchInTurn,
+  presetLabels,
+  presetOrder,
+  primaryCurrency,
+  revenueReport,
+  type Performance,
+  type PerformanceRow
+} from './dashboard-performance'
 
 const row = (day: string, connectionId: string, amount: number, extra: Partial<PerformanceRow> = {}): PerformanceRow =>
   ({ day, connectionId, currency: 'TRY', amount, orderCount: 1, productQuantity: 2, packageCount: 1, returnedAmount: 0, returnedOrderCount: 0, ...extra })

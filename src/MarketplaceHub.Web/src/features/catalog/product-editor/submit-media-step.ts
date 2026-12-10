@@ -120,7 +120,18 @@ export async function runMediaStep(input: MediaStepInput, progress: MediaStepPro
     await reconcile(variantProductId, variant.id, plan.items, altText)
     for (const upload of plan.uploads) {
       const file = mediaFiles.find(item => item.id === upload.fileId)?.file
-      if (file) { const data = new FormData(); data.set('file', file); data.set('productId', variantProductId); data.set('variantId', variant.id); data.set('mediaRole', upload.sortOrder === 0 ? 'PRIMARY' : 'GALLERY'); data.set('sortOrder', String(upload.sortOrder)); data.set('altText', altText); await hubApi('/files/product-media', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: data }) }
+      if (
+        file
+      ) {
+        const data = new FormData();
+        data.set('file', file);
+        data.set('productId', variantProductId);
+        data.set('variantId', variant.id);
+        data.set('mediaRole', upload.sortOrder === 0 ? 'PRIMARY' : 'GALLERY');
+        data.set('sortOrder', String(upload.sortOrder));
+        data.set('altText', altText);
+        await hubApi('/files/product-media', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: data })
+      }
     }
     writtenVariantMediaIds.add(variant.id)
   }

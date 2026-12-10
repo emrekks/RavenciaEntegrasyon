@@ -23,5 +23,12 @@ export function UnreadableOrdersLink() {
   const open = count.data?.openCount ?? 0
   if (!canRead || open <= 0) return null
   const unseen = count.data?.unseenCount ?? 0
-  return <Link className={`rr-btn${unseen > 0 ? ' rr-unreadable-link-warn' : ''}`} to="/orders/unreadable" title={`${open} sipariş pazaryeri kaydı eksik ya da tutarsız olduğu için panele alınamadı.`}><RrIcon name="alert" />Okunamayan Siparişler ({open.toLocaleString('tr-TR')})</Link>
+  return <Link className={
+    `rr-btn${unseen > 0 ? ' rr-unreadable-link-warn' : ''}`
+  }
+    to="/orders/unreadable"
+    title={
+    `${open} sipariş pazaryeri kaydı eksik ya da tutarsız olduğu için panele alınamadı.`
+  }>
+    <RrIcon name="alert" />Okunamayan Siparişler ({open.toLocaleString('tr-TR')})</Link>
 }

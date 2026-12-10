@@ -31,7 +31,11 @@ async function open(role = 'ADMINISTRATOR', onNotice: (message: string, kind: st
   busyClient = client
   client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role, state: 'ACTIVE', tenantId: 'tenant-1' })
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><InvoiceWorkspacePreviewModal targets={[{ orderId: 'order-1', packageId: 'pkg-1', providerConnectionId: 'provider-1' }]} onClose={() => {}} onComplete={() => {}} onNotice={onNotice} /></QueryClientProvider>)
+    root.render(<QueryClientProvider client={
+      client
+    }>
+      <InvoiceWorkspacePreviewModal targets={[{ orderId: 'order-1', packageId: 'pkg-1', providerConnectionId: 'provider-1' }]} onClose={() => {}} onComplete={() => {}} onNotice={onNotice} />
+    </QueryClientProvider>)
   })
   await settleWhileBusy(busyClient, 1, 15)
 }

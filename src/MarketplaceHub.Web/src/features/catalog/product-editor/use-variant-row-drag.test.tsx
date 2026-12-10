@@ -11,7 +11,16 @@ describe('moveVariantRow', () => {
     let api: ReturnType<typeof useVariantRowDrag> | undefined
     const noop = () => undefined
     function Probe() {
-      api = useVariantRowDrag({ setVariantRows, setDraggedVariantKey: noop, setDragOverVariantKey: noop, pointerDraggedVariantKey: null, setPointerDraggedVariantKey: noop, pointerDraggedVariantRef: { current: null }, pointerDragSourceRef: { current: null }, pointerDragIdRef: { current: null } } as never)
+      api = useVariantRowDrag({
+        setVariantRows,
+        setDraggedVariantKey: noop,
+        setDragOverVariantKey: noop,
+        pointerDraggedVariantKey: null,
+        setPointerDraggedVariantKey: noop,
+        pointerDraggedVariantRef: { current: null },
+        pointerDragSourceRef: { current: null },
+        pointerDragIdRef: { current: null }
+      } as never)
       return null
     }
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

@@ -58,7 +58,26 @@ export function PanelValueMultiSelect({ label, options, selectedIds, assignedEls
       {sorted.map(option => {
         const state = stateOf(option.id)
         const isSelected = state === 'here'
-        return <button type="button" role="option" aria-selected={isSelected} className={`${isSelected ? 'active ' : ''}is-${state}`} key={option.id} disabled={state === 'elsewhere' && !allowReuse} title={state === 'elsewhere' ? `Zaten ${assignedElsewhere[option.id]} değerine eşli` : undefined} onClick={() => onToggle(option.id)}>
+        return <button type="button"
+          role="option"
+          aria-selected={
+          isSelected
+        }
+          className={
+          `${isSelected ? 'active ' : ''}is-${state}`
+        }
+          key={
+          option.id
+        }
+          disabled={
+          state === 'elsewhere' && !allowReuse
+        }
+          title={
+          state === 'elsewhere' ? `Zaten ${assignedElsewhere[option.id]} değerine eşli` : undefined
+        }
+          onClick={
+          () => onToggle(option.id)
+        }>
           <i aria-hidden="true">{isSelected ? <UiIcon name="check" size={14} /> : null}</i>
           <span>{option.value}</span>
           <em>{state === 'unmatched' ? 'Eşleşmedi' : state === 'elsewhere' ? `Eşli: ${assignedElsewhere[option.id]}` : 'Eşleşti'}</em>

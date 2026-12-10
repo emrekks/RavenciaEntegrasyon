@@ -60,14 +60,38 @@ export function EmergencyStopButton({ anyOpen, onFeedback }: { anyOpen: boolean;
   const stop = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'postPriceStockMonitorEmergencyStop'>>('/price-stock-monitor/emergency-stop', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
     onSuccess: async result => {
-      onFeedback({ kind: 'success', title: 'Otomatik Yazmalar Durduruldu', message: `${result.connectionsStopped} bağlantıda otomatik fiyat-stok gönderimi kapatıldı; ${result.jobsCancelled} gönderilmemiş otomatik iş iptal edildi. Panelden başlatılan gönderimler ve sonucu beklenen istekler sürer.` })
+      onFeedback({
+        kind: 'success',
+        title: 'Otomatik Yazmalar Durduruldu',
+        message: `${result.connectionsStopped} bağlantıda otomatik fiyat-stok gönderimi kapatıldı; ${result.jobsCancelled} gönderilmemiş otomatik iş iptal edildi. Panelden başlatılan gönderimler ve sonucu beklenen istekler sürer.`
+      })
       await Promise.all([client.invalidateQueries({ queryKey: priceStockMonitorQueryKey }), client.invalidateQueries({ queryKey: queryKeys.syncPolicies() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
     },
     onError: reason => onFeedback(failureNotice(reason, 'Otomatik yazmalar durdurulamadı.'))
   })
   const confirmStop = async () => {
-    const accepted = await confirm({ title: 'Tüm Otomatik Yazmalar Durdurulsun mu?', message: 'Her bağlantıda otomatik fiyat ve stok gönderimi kapatılır ve bekleyen fiyat-stok işleri iptal edilir. Yeniden açtığınızda kapalıyken yapılan değişiklikler gönderilmez; stok ve fiyatları elle kontrol etmeniz gerekir.', confirmLabel: 'Tümünü Durdur', destructive: true })
+    const accepted = await confirm({
+      title: 'Tüm Otomatik Yazmalar Durdurulsun mu?',
+      message: 'Her bağlantıda otomatik fiyat ve stok gönderimi kapatılır ve bekleyen fiyat-stok işleri iptal edilir. Yeniden açtığınızda kapalıyken yapılan değişiklikler gönderilmez; stok ve fiyatları elle kontrol etmeniz gerekir.',
+      confirmLabel: 'Tümünü Durdur',
+      destructive: true
+    })
     if (accepted) stop.mutate()
   }
-  return <>{confirmDialog}<button type="button" className="psm-stop" disabled={stop.isPending || !anyOpen} title={anyOpen ? undefined : 'Açık otomatik yazma yok.'} onClick={() => void confirmStop()}>{stop.isPending ? 'Durduruluyor…' : 'Tüm Otomatik Yazmaları Durdur'}</button></>
+  return <>
+    {confirmDialog}
+    <button type="button"
+      className="psm-stop"
+      disabled={
+      stop.isPending || !anyOpen
+    }
+      title={
+      anyOpen ? undefined : 'Açık otomatik yazma yok.'
+    }
+      onClick={
+      () => void confirmStop()
+    }>
+      {stop.isPending ? 'Durduruluyor…' : 'Tüm Otomatik Yazmaları Durdur'}
+    </button>
+  </>
 }

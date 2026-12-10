@@ -4,7 +4,19 @@ import { DialogSurface, TitleHint, UiIcon } from '../../../shared/components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { bulkPublishPlatformName } from '../products/bulk-publish-status'
 import type { MarketplaceConnection } from '../shared'
-import { availablePlatformUpdateFields, platformUpdateFieldLabel, platformUpdateFieldsForStores, platformUpdateGroups, platformUpdatePlan, platformUpdateSendsPriceOrStock, platformUpdateSendsWholeCard, platformUpdateSummary, type PlatformUpdateField, type PlatformUpdateGroup, type PlatformUpdateGroupKey } from './platform-update-fields'
+import {
+  availablePlatformUpdateFields,
+  platformUpdateFieldLabel,
+  platformUpdateFieldsForStores,
+  platformUpdateGroups,
+  platformUpdatePlan,
+  platformUpdateSendsPriceOrStock,
+  platformUpdateSendsWholeCard,
+  platformUpdateSummary,
+  type PlatformUpdateField,
+  type PlatformUpdateGroup,
+  type PlatformUpdateGroupKey
+} from './platform-update-fields'
 
 // blockReason: why the caller holds the store back (the product list: none of the selected products is on it); detail:
 // a line the card shows under its facts (the product list: how many of the selected products are on it);
@@ -57,7 +69,26 @@ type ShownGroup = Omit<PlatformUpdateGroup, 'fields'> & { fields: { key: Platfor
 // The product list's "Platformlara Güncelle" opens the same window for several products (BulkPlatformUpdateDialog):
 // with its own eyebrow and intro, the selected products above the fields, no Kaydet, and Gönder held while
 // `sendBlocked` names a reason.
-export function PlatformUpdateDialog({ targets, selectedIds, onSelectedIdsChange, fields, onFieldsChange, openGroups, onOpenGroupsChange, submitting, familyReach, onClose, onSave, onSend, eyebrow = 'Hızlı Güncelle Ayarı', intro, sendBlocked, previewCards, previewUnsaved, children }: {
+export function PlatformUpdateDialog({
+  targets,
+  selectedIds,
+  onSelectedIdsChange,
+  fields,
+  onFieldsChange,
+  openGroups,
+  onOpenGroupsChange,
+  submitting,
+  familyReach,
+  onClose,
+  onSave,
+  onSend,
+  eyebrow = 'Hızlı Güncelle Ayarı',
+  intro,
+  sendBlocked,
+  previewCards,
+  previewUnsaved,
+  children
+}: {
   targets: PlatformUpdateTarget[]
   selectedIds: string[]
   onSelectedIdsChange: (connectionIds: string[]) => void
@@ -96,7 +127,10 @@ export function PlatformUpdateDialog({ targets, selectedIds, onSelectedIdsChange
   const sendsAnything = plans.some(plan => plan.sends.length > 0)
   // Picked stores whose write switch is closed: Kaydet keeps them, Gönder waits (said before it is pressed, not after).
   const writeClosed = selected.filter(target => platformUpdateWriteClosed(target))
-  const writeClosedNote = writeClosed.length ? `${writeClosed.map(target => target.connection.displayName || bulkPublishPlatformName(target.connection.platformCode)).join(', ')} için pazaryerine yazma kapalı; Gönder bekler${onSave ? ', Kaydet seçimi saklar' : ''}.` : ''
+  const writeClosedNote =
+    writeClosed.length
+    ? `${writeClosed.map(target => target.connection.displayName || bulkPublishPlatformName(target.connection.platformCode)).join(', ')} için pazaryerine yazma kapalı; Gönder bekler${onSave ? ', Kaydet seçimi saklar' : ''}.`
+    : ''
   const sendsPriceOrStock = selected.some(target => platformUpdateSendsPriceOrStock(target.connection.platformCode, visibleFields))
   const close = () => { if (!submitting) onClose() }
   const setField = (field: PlatformUpdateField, on: boolean) => onFieldsChange(on ? [...new Set([...fields, field])] : fields.filter(item => item !== field))
@@ -124,41 +158,131 @@ export function PlatformUpdateDialog({ targets, selectedIds, onSelectedIdsChange
   return createPortal(
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
       <DialogSurface as="section" onClose={close} className="workspace-modal product-publish-popup-modal platform-update-modal" aria-labelledby="platform-update-title" onMouseDown={event => event.stopPropagation()}>
-        <header><div><p className="eyebrow">{eyebrow}</p><h2 id="platform-update-title">Platformlarda Güncelle</h2>{intro && <p>{intro}</p>}</div><button type="button" className="modal-close" onClick={close} disabled={submitting} aria-label="Platform güncelleme penceresini kapat"><UiIcon name="close" /></button></header>
-        <div className="product-publish-popup-body"><div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Ürünü platformlarda güncelle"><div className="product-publish-layout"><div className="product-publish-main">
+        <header>
+          <div><p className="eyebrow">{eyebrow}</p><h2 id="platform-update-title">Platformlarda Güncelle</h2>{intro && <p>{intro}</p>}</div>
+          <button type="button" className="modal-close" onClick={close} disabled={submitting} aria-label="Platform güncelleme penceresini kapat"><UiIcon name="close" /></button>
+        </header>
+        <div className="product-publish-popup-body">
+          <div className="product-add-page product-publish-popup"><section className="product-publish-step" aria-label="Ürünü platformlarda güncelle"><div className="product-publish-layout"><div className="product-publish-main">
           {children}
           {groups.length > 0 && <section className="platform-update-section" aria-labelledby="platform-update-fields-title">
-            <PlatformUpdateSectionHead id="platform-update-fields-title" title="Gönderilecek Bilgiler" hint={`${visibleFields.length}/${available.length} bilgi seçili`} help="Seçtiğiniz bilgiler her mağazaya, o mağazanın aldığı kadarıyla gönderilir. Shopify seçime bakmaz: tüm model kartını tek istekte alır.">
+            <PlatformUpdateSectionHead id="platform-update-fields-title"
+              title="Gönderilecek Bilgiler"
+              hint={
+              `${visibleFields.length}/${available.length} bilgi seçili`
+            }
+              help="Seçtiğiniz bilgiler her mağazaya, o mağazanın aldığı kadarıyla gönderilir. Shopify seçime bakmaz: tüm model kartını tek istekte alır.">
               <button type="button" disabled={submitting || allFieldsPicked} onClick={() => setGroup(available, true)}>Tümünü Seç</button>
               <button type="button" disabled={submitting || !visibleFields.length} onClick={() => setGroup(available, false)}>Temizle</button>
             </PlatformUpdateSectionHead>
             <div className="platform-update-field-groups" role="group" aria-label="Gönderilecek bilgiler">
-              {groups.map(group => <PlatformUpdateFieldGroup key={group.key} group={group} picked={fields} open={openGroups.includes(group.key)} locked={submitting} onToggleOpen={() => toggleOpen(group.key)} onGroupChange={on => setGroup(group.fields.map(field => field.key), on)} onFieldChange={setField} />)}
+              {
+                groups.map(group => <PlatformUpdateFieldGroup key={
+                  group.key
+                }
+                  group={
+                  group
+                }
+                  picked={
+                  fields
+                }
+                  open={
+                  openGroups.includes(group.key)
+                }
+                  locked={
+                  submitting
+                }
+                  onToggleOpen={
+                  () => toggleOpen(group.key)
+                }
+                  onGroupChange={
+                  on => setGroup(group.fields.map(field => field.key), on)
+                }
+                  onFieldChange={
+                  setField
+                } />)
+              }
             </div>
             {sendsPriceOrStock && <p className="platform-update-manual-note" role="note"><UiIcon name="info" size={14} /><span>{manualPriceStockNote}</span></p>}
           </section>}
           <section className="platform-update-section" aria-labelledby="platform-update-stores-title">
-            <PlatformUpdateSectionHead id="platform-update-stores-title" title="Platformlar" hint={`${selected.length}/${selectable.length} mağaza seçili${selectable.length < targets.length ? ` · ${targets.length - selectable.length} mağaza güncellenemez` : ''}`}>
+            <PlatformUpdateSectionHead id="platform-update-stores-title"
+              title="Platformlar"
+              hint={
+              `${selected.length}/${selectable.length} mağaza seçili${selectable.length < targets.length ? ` · ${targets.length - selectable.length} mağaza güncellenemez` : ''}`
+            }>
               {selectable.length > 0 && <>
                 <button type="button" disabled={submitting || allStoresPicked} onClick={() => selectStores(selectableIds)}>Tümünü Seç</button>
                 <button type="button" disabled={submitting || !selected.length} onClick={() => selectStores([])}>Hiçbirini Seçme</button>
               </>}
             </PlatformUpdateSectionHead>
             {targets.length
-              ? <div className="publish-platform-grid" role="group" aria-label="Güncellenecek platformlar">{targets.map(target => <PlatformUpdateCard key={target.connection.id} target={target} selected={selectedIds.includes(target.connection.id)} fields={visibleFields} locked={submitting} familyReach={familyReach} onToggle={() => toggleStore(target.connection.id)} />)}</div>
+              ? <div className="publish-platform-grid"
+                role="group"
+                aria-label="Güncellenecek platformlar">
+                {
+                  targets.map(target => <PlatformUpdateCard key={
+                    target.connection.id
+                  }
+                    target={
+                    target
+                  }
+                    selected={
+                    selectedIds.includes(target.connection.id)
+                  }
+                    fields={
+                    visibleFields
+                  }
+                    locked={
+                    submitting
+                  }
+                    familyReach={
+                    familyReach
+                  }
+                    onToggle={
+                    () => toggleStore(target.connection.id)
+                  } />)
+                }
+              </div>
               : <div className="publish-connections-empty"><strong>Güncellenebilir Bağlantı Yok</strong><p>Ürün güncellemek için Entegrasyonlar sayfasından yazma yetkisi olan aktif bir bağlantı ekleyin.</p></div>}
           </section>
-          {previewCards && <Suspense fallback={null}><PlatformUpdatePreview targets={selected.map(target => ({ connectionId: target.connection.id, productIds: previewCards(target.connection) }))} fields={visibleFields} unsaved={previewUnsaved} /></Suspense>}
+          {
+            previewCards && <Suspense fallback={
+              null
+            }>
+              <PlatformUpdatePreview targets={selected.map(target => ({ connectionId: target.connection.id, productIds: previewCards(target.connection) }))} fields={visibleFields} unsaved={previewUnsaved} />
+            </Suspense>
+          }
         </div></div></section></div></div>
         <footer className="publish-selection-footer platform-update-footer">
-          <div><strong>{selected.length ? `${selected.length} platform seçildi` : 'Güncellenecek platform seçilmedi'}</strong><small>{!selected.length ? 'Güncellenecek mağazaları kartların üstünden seçin.' : !sendsAnything ? 'Seçili mağazalara gidecek bir bilgi seçilmedi.' : sendBlocked || writeClosedNote || (onSave ? '' : 'Gönder seçili bilgileri seçili mağazalara hemen gönderir.')}</small></div>
+          <div>
+            <strong>{selected.length ? `${selected.length} platform seçildi` : 'Güncellenecek platform seçilmedi'}</strong>
+            <small>
+              {
+                !selected.length ? 'Güncellenecek mağazaları kartların üstünden seçin.' : !sendsAnything ? 'Seçili mağazalara gidecek bir bilgi seçilmedi.' : sendBlocked || writeClosedNote || (
+                  onSave ? '' : 'Gönder seçili bilgileri seçili mağazalara hemen gönderir.'
+                )
+              }
+            </small>
+          </div>
           {!selected.length && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
           {selected.length > 0 && !sendsAnything && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir bilgi seçin</span>}
           {sendsAnything && writeClosed.length > 0 && <span className="publish-selection-warning"><UiIcon name="alert" /> Yazma Kapalı</span>}
           <div className="platform-update-actions">
             <button type="button" className="secondary" onClick={close} disabled={submitting}>Vazgeç</button>
             {onSave && <button type="button" className="secondary" onClick={() => onSave(visibleFields)} disabled={submitting || !selected.length || !sendsAnything}>Kaydet</button>}
-            <button type="button" onClick={() => onSend(visibleFields)} disabled={submitting || !selected.length || !sendsAnything || Boolean(sendBlocked) || writeClosed.length > 0} title={writeClosedNote || undefined}>{submitting ? 'Gönderiliyor…' : 'Gönder'}</button>
+            <button type="button"
+              onClick={
+              () => onSend(visibleFields)
+            }
+              disabled={
+              submitting || !selected.length || !sendsAnything || Boolean(sendBlocked) || writeClosed.length > 0
+            }
+              title={
+              writeClosedNote || undefined
+            }>
+              {submitting ? 'Gönderiliyor…' : 'Gönder'}
+            </button>
           </div>
         </footer>
       </DialogSurface>
@@ -199,9 +323,25 @@ function PlatformUpdateFieldGroup({ group, picked, open, locked, onToggleOpen, o
     </header>
     {open && <div className="platform-update-group-body" id={bodyId}>
       <div className="platform-update-field-list">
-        {fields.map(field => <label key={field.key} className="platform-update-field"><input type="checkbox" checked={picked.includes(field.key)} disabled={locked} onChange={event => onFieldChange(field.key, event.target.checked)} /><span>{field.label}</span></label>)}
+        {
+          fields.map(field => <label key={
+            field.key
+          }
+            className="platform-update-field">
+            <input type="checkbox" checked={picked.includes(field.key)} disabled={locked} onChange={event => onFieldChange(field.key, event.target.checked)} />
+            <span>{field.label}</span>
+          </label>)
+        }
         {/* Not a pick of its own: it goes whenever the field it rides with goes, so its box follows that field. */}
-        {linked.map(item => <label key={item.label} className="platform-update-field is-linked"><input type="checkbox" checked={picked.includes(item.with)} disabled /><span>{item.label}<small>{platformUpdateFieldLabel(item.with)} ile</small></span></label>)}
+        {
+          linked.map(item => <label key={
+            item.label
+          }
+            className="platform-update-field is-linked">
+            <input type="checkbox" checked={picked.includes(item.with)} disabled />
+            <span>{item.label}<small>{platformUpdateFieldLabel(item.with)} ile</small></span>
+          </label>)
+        }
       </div>
     </div>}
   </section>
@@ -234,17 +374,48 @@ function PlatformUpdateCard({ target, selected, fields, locked, familyReach, onT
   // What goes, as small chips: the dialog's fields first, then (dashed) what the requests also carry, last (struck
   // through) the picked fields this marketplace does not take.
   type Chip = { label: string; kind?: 'extra' | 'skipped' }
-  const chips: Chip[] = writable && plan.sends.length ? [...plan.sends.map(label => ({ label })), ...plan.extras.map(label => ({ label, kind: 'extra' as const })), ...plan.skipped.map(field => ({ label: platformUpdateFieldLabel(field), kind: 'skipped' as const }))] : []
+  const chips: Chip[] = writable && plan.sends.length ? [
+    ...plan.sends.map(label => ({ label })),
+    ...plan.extras.map(label => ({ label, kind: 'extra' as const })),
+    ...plan.skipped.map(field => ({ label: platformUpdateFieldLabel(field), kind: 'skipped' as const }))
+  ] : [
+    ]
   return <article className={`publish-platform-card${on ? ' selected' : ''}${writable ? '' : ' is-readonly'}${closed ? ' is-write-closed' : ''}`}>
     <button type="button" className="publish-platform-card-head" onClick={onToggle} aria-pressed={on} disabled={locked || !writable}>
-      <span className={`publish-platform-mark ${connection.platformCode.trim().toLocaleLowerCase('tr-TR')}`}>{logo ? <img className={`publish-platform-logo ${platformLogoClass(connection.platformCode)}`} src={logo} alt="" aria-hidden="true" /> : <b aria-hidden="true">{storeName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'R'}</b>}</span>
+      <span className={
+        `publish-platform-mark ${connection.platformCode.trim().toLocaleLowerCase('tr-TR')}`
+      }>
+        {logo ? <img className={`publish-platform-logo ${platformLogoClass(connection.platformCode)}`} src={logo} alt="" aria-hidden="true" /> : <b aria-hidden="true">{storeName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'R'}</b>}
+      </span>
       <span><strong>{storeName}</strong><small>{subtitle}</small></span>
       <i className={`publish-platform-toggle${on ? ' on' : ''}`} aria-hidden="true"><b /></i>
     </button>
     <dl className="publish-platform-facts">
       <div><dt>Mağaza</dt><dd title={connection.externalStoreId ? `Mağaza no: ${connection.externalStoreId}` : undefined}>{connection.externalStoreId || '—'}</dd></div>
       <div><dt>Platform</dt><dd>{platformName}</dd></div>
-      <div className="platform-update-sends"><dt>Gönderilecek</dt><dd title={sends}>{chips.length ? <ul className="platform-update-chips">{chips.map(chip => <li key={`${chip.kind}-${chip.label}`} className={chip.kind ? `is-${chip.kind}` : undefined} title={chip.kind === 'extra' ? 'Seçim değil, aynı istekte birlikte gider' : undefined}>{chip.kind === 'skipped' ? <s>{chip.label}</s> : chip.label}</li>)}</ul> : writable ? sends : '—'}</dd>
+      <div className="platform-update-sends">
+        <dt>Gönderilecek</dt>
+        <dd title={
+          sends
+        }>
+          {
+            chips.length ? <ul className="platform-update-chips">
+              {
+                chips.map(chip => <li key={
+                  `${chip.kind}-${chip.label}`
+                }
+                  className={
+                  chip.kind ? `is-${chip.kind}` : undefined
+                }
+                  title={
+                  chip.kind === 'extra' ? 'Seçim değil, aynı istekte birlikte gider' : undefined
+                }>
+                  {chip.kind === 'skipped' ? <s>{chip.label}</s> : chip.label}
+                </li>)
+              }
+            </ul> : writable ? sends : '—'
+          }
+        </dd>
         {wholeCard && <small className="platform-update-whole-card">Shopify seçime bakmaz: hangi bilgi seçilirse seçilsin tüm model kartı (fiyat ve stok dahil) tek istekte gider.</small>}
         {writable && !wholeCard && plan.bundled.length > 0 && <small>Seçilmedi ama aynı istekte birlikte gider: {plan.bundled.map(platformUpdateFieldLabel).join(', ')}.</small>}
       </div>

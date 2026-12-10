@@ -99,7 +99,37 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
     </div>
     {summary.isLoading ? <Busy text="Özet yükleniyor…" /> : summary.isError ? <p role="alert" className="jc-note is-error">Özet alınamadı.</p> : <>
       <ul className="jc-counts" aria-label="Gidenler ve değişenler özeti">
-        {counts.map(item => { const group = chipGroups[item.key]; const on = group !== undefined && groups.includes(group); return <li key={item.key}>{group ? <button type="button" className={`jc-chip${on ? ' is-on' : ''}`} aria-pressed={on} title={on ? 'Süzgeci kaldır' : `Yalnız ${item.label} satırlarını göster`} onClick={() => { setGroups(current => on ? current.filter(value => value !== group) : [...current, group]); setPage(1) }}><small>{item.label}</small><strong>{formatCount(item.value)}</strong></button> : <><small>{item.label}</small><strong>{formatCount(item.value)}</strong></>}</li> })}
+        {
+          counts.map(item => {
+            const group = chipGroups[item.key];
+            const on = group !== undefined && groups.includes(group);
+            return <li key={
+              item.key
+            }>
+              {
+                group ? <button type="button"
+                  className={
+                  `jc-chip${on ? ' is-on' : ''}`
+                }
+                  aria-pressed={
+                  on
+                }
+                  title={
+                  on ? 'Süzgeci kaldır' : `Yalnız ${item.label} satırlarını göster`
+                }
+                  onClick={
+                  () => { setGroups(current => on ? current.filter(value => value !== group) : [...current, group]); setPage(1) }
+                }>
+                  <small>{item.label}</small>
+                  <strong>{formatCount(item.value)}</strong>
+                </button> : <>
+                  <small>{item.label}</small>
+                  <strong>{formatCount(item.value)}</strong>
+                </>
+              }
+            </li>
+          })
+        }
       </ul>
       {outcome && <p className="jc-note" role="status">{outcome}</p>}
       {productImport && <p className="jc-hint">Liste, bu çekimin çalıştığı süre içinde aynı mağazadan panele işlenen stok ve mağaza fiyatı değişikliklerinden oluşur (Ürün Hareketleri).</p>}
@@ -112,7 +142,19 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
     </>}
     <label className="jc-search">
       <span className="sr-only">Satırlarda ara</span>
-      <input value={searchText} maxLength={100} placeholder="Barkod, stok kodu veya model kodu ara" onChange={event => setSearchText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setSearch(searchText.trim()); setPage(1) } }} />
+      <input value={
+        searchText
+      }
+        maxLength={
+        100
+      }
+        placeholder="Barkod, stok kodu veya model kodu ara"
+        onChange={
+        event => setSearchText(event.target.value)
+      }
+        onKeyDown={
+        event => { if (event.key === 'Enter') { setSearch(searchText.trim()); setPage(1) } }
+      } />
     </label>
     {list.isLoading ? <Busy text="Satırlar yükleniyor…" /> : list.isError && !list.data ? <p role="alert" className="jc-note is-error">Satırlar alınamadı.</p> : <>
       {lines.length > 0 ? <>

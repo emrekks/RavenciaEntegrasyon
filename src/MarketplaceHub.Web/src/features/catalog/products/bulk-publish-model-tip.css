@@ -35,6 +35,7 @@
 .bulk-publish-model-tip > small { color: var(--rv-color-muted); font-size: 12px; }
 
 /* Bulk publish popup: a note above the footer for records with no KDV Oranı on their product card. */
-.bulk-publish-vat { display: flex; align-items: flex-start; gap: var(--rv-space-2); margin-bottom: var(--rv-space-3); padding: var(--rv-space-3) var(--rv-space-4); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg); }
+.bulk-publish-vat { display: flex; align-items: flex-start; gap: var(--rv-space-2); margin-bottom: var(--rv-space-3); padding: var(--rv-space-3) var(--rv-space-4); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
+  border-radius: var(--rv-radius-lg); }
 .bulk-publish-vat > svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--rv-color-warning); }
 .bulk-publish-vat > small { flex: 1 1 auto; min-width: 0; color: var(--rv-color-muted); font-size: 12px; line-height: 1.4; }

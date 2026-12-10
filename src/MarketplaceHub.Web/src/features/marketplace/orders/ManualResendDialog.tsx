@@ -44,7 +44,20 @@ export function ManualResendDialog({ legacyCount, onClearLegacy, onClose }: { le
       return `${displayOrderNumber(created.orderNumber)} Yeniden Gönderimler'e eklendi.`
     }, 'Yeniden gönderim eklenemedi.')
   }
-  return <RrModal crumb="Siparişler" label="Yeniden Gönderim Ekle" title={<>Yeniden Gönderim Ekle<TitleHint label="Yeniden Gönderim Ekle">{MANUAL_RESEND_NOTE}</TitleHint></>} desc="Platformu seçin, sipariş numarasını yazın" overlayCloses={orderNumber.trim() === ''} size="md" modalClass="rr-mresend-modal" onClose={onClose}
+  return <RrModal crumb="Siparişler"
+    label="Yeniden Gönderim Ekle"
+    title={
+    <>Yeniden Gönderim Ekle<TitleHint label="Yeniden Gönderim Ekle">{MANUAL_RESEND_NOTE}</TitleHint></>
+  }
+    desc="Platformu seçin, sipariş numarasını yazın"
+    overlayCloses={
+    orderNumber.trim() === ''
+  }
+    size="md"
+    modalClass="rr-mresend-modal"
+    onClose={
+    onClose
+  }
     foot={<button type="button" className="rr-btn rr-quiet" onClick={onClose}>Kapat</button>}>
     <div className="rr-mresend">
       {legacyCount > 0 && <div className="rr-mresend-legacy" role="note">
@@ -58,7 +71,23 @@ export function ManualResendDialog({ legacyCount, onClearLegacy, onClose }: { le
             options={stores.map(store => ({ value: store.id, text: store.displayName, label: <span className="rr-mresend-opt"><RrLogo code={store.platformCode} />{store.displayName}</span> }))} />
         </div>
         <label className="rr-fld rr-mresend-number"><small>Sipariş No</small>
-          <input className="rr-in" value={orderNumber} disabled={busy} inputMode="text" autoComplete="off" enterKeyHint="done" placeholder="Pazaryeri sipariş no" aria-invalid={message?.kind === 'error' ? true : undefined} onChange={event => { setOrderNumber(event.target.value); setMessage(null) }} />
+          <input className="rr-in"
+            value={
+            orderNumber
+          }
+            disabled={
+            busy
+          }
+            inputMode="text"
+            autoComplete="off"
+            enterKeyHint="done"
+            placeholder="Pazaryeri sipariş no"
+            aria-invalid={
+            message?.kind === 'error' ? true : undefined
+          }
+            onChange={
+            event => { setOrderNumber(event.target.value); setMessage(null) }
+          } />
         </label>
         <button type="submit" className="rr-btn rr-primary rr-mresend-add" disabled={busy}>Ekle</button>
       </form>}
@@ -71,7 +100,19 @@ export function ManualResendDialog({ legacyCount, onClearLegacy, onClose }: { le
           <RrLogo code={record.platformCode} />
           <span className="rr-mresend-main"><b className="rr-num">{displayOrderNumber(record.orderNumber)}</b><small>{record.connectionName} · {formatDateTime(record.createdAt)}</small></span>
           <span className={`rr-mresend-state${record.shippedAt ? ' is-shipped' : ''}`}>{manualResendStatus(record)}</span>
-          {!lacksElevated && <button type="button" className="rr-btn rr-mresend-remove" disabled={busy} aria-label={`${displayOrderNumber(record.orderNumber)} kaydını kaldır`} onClick={() => void run(async () => { await records.remove(record.id); return `${displayOrderNumber(record.orderNumber)} Yeniden Gönderimler'den kaldırıldı.` }, 'Kayıt kaldırılamadı.')}>Kaldır</button>}
+          {
+            !lacksElevated && <button type="button"
+              className="rr-btn rr-mresend-remove"
+              disabled={
+              busy
+            }
+              aria-label={
+              `${displayOrderNumber(record.orderNumber)} kaydını kaldır`
+            }
+              onClick={
+              () => void run(async () => { await records.remove(record.id); return `${displayOrderNumber(record.orderNumber)} Yeniden Gönderimler'den kaldırıldı.` }, 'Kayıt kaldırılamadı.')
+            }>Kaldır</button>
+          }
         </li>)}</ul>}
     </div>
   </RrModal>

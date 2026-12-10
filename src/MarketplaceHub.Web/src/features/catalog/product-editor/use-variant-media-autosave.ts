@@ -16,7 +16,25 @@ import type { EditorSeedResult } from './use-editor-seed'
 import type { VariantRowDragResult } from './use-variant-row-drag'
 
 export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult) {
-  const { editProductId, client, submitting, mediaAutoSaveTick, setMediaAutoSaveTick, variantRows, chartKey, requestBaseline, adjustBaseline, initialEditVariantMediaRefs, showFeedback, mediaAssignmentFormWasClean, mediaAutoSave, mediaAutoSaveInFlight, editorDirty, productToEdit, adoptOwnProductWrite } = c
+  const {
+    editProductId,
+    client,
+    submitting,
+    mediaAutoSaveTick,
+    setMediaAutoSaveTick,
+    variantRows,
+    chartKey,
+    requestBaseline,
+    adjustBaseline,
+    initialEditVariantMediaRefs,
+    showFeedback,
+    mediaAssignmentFormWasClean,
+    mediaAutoSave,
+    mediaAutoSaveInFlight,
+    editorDirty,
+    productToEdit,
+    adoptOwnProductWrite
+  } = c
   // Image assignments made in the window are saved on their own right away on the edit page: only the variants'
   // pictures, never the rest of the form (unsaved prices or stock stay unsaved). The effect runs after variantRows has
   // committed so it sees the new references. New variants and pictures still to upload wait for the product save.
@@ -34,7 +52,14 @@ export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & Edi
     mediaAutoSaveInFlight.current = true
     try {
       for (const request of requests) {
-        await hubApi('/files/product-media-reconcile', { method: 'PUT', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title} · ${request.optionSignature}` }) })
+        await hubApi(
+          '/files/product-media-reconcile',
+          {
+            method: 'PUT',
+            headers: { 'Idempotency-Key': newIdempotencyKey() },
+            body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title} · ${request.optionSignature}` })
+          }
+        )
         initialEditVariantMediaRefs.current = { ...initialEditVariantMediaRefs.current, [request.variantId]: request.items.map(item => `url|${item.url}`) }
       }
       // A form with no other edits stays clean; other unsaved edits are left for the Kaydet button, the baseline moving

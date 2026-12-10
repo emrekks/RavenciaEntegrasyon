@@ -16,7 +16,12 @@ vi.mock('../../shared/api', async importOriginal => {
     if (apiState.failing.has(route)) throw new Error(`${route} failed`)
     // The worker's snapshot is a step behind (9 against 4): the Bekleyen card reads the menu badge's /orders/summary instead.
     if (route === '/orders/summary') return { new: 3, processing: 1, pending: 4, resent: 2, pendingByConnection: { ty: 3, hb: 1 }, pendingUnitsByConnection: bootstrapOverride.units === undefined ? { ty: 34, hb: 1 } : bootstrapOverride.units }
-    if (route === '/dashboard/bootstrap') return { metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 } }, channels: [{ connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }] }
+    if (
+      route === '/dashboard/bootstrap'
+    ) return {
+      metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 } },
+      channels: [{ connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }]
+    }
     if (route === '/dashboard/cancellations') return { stores: [
       { connectionId: 'ty', cancelledOrders: 2, partialOrders: 1, cancelledUnits: 4, unknownTimeOrders: 0, unknownTimeUnits: 0 },
       { connectionId: 'hb', cancelledOrders: 0, partialOrders: 0, cancelledUnits: 0, unknownTimeOrders: 1, unknownTimeUnits: 3 },
@@ -29,13 +34,33 @@ vi.mock('../../shared/api', async importOriginal => {
     if (route.endsWith('/instant-notifications')) return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
     throw new Error(`unhandled ${path}`)
   }
-  return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') && bootstrapOverride.connections ? [{ id: 'conn-1', platformCode: 'TRENDYOL', status: 'ACTIVE' }] : [], totalCount: 0 })) }
+  return {
+    ...original,
+    hubApi: vi.fn(respond),
+    hubPoll: vi.fn(respond),
+    loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') && bootstrapOverride.connections ? [{ id: 'conn-1', platformCode: 'TRENDYOL', status: 'ACTIVE' }] : [], totalCount: 0 }))
+  }
 })
 
 function payoutAnswer(next: { day: string; amount: number; platformCode: string } | null, platforms: Array<{ platformCode: string; nextDay: string | null; nextAmount: number | null }>, read: boolean) {
   return {
     today: '2026-12-01', daysBack: 90, expected: 0, expectedRecords: 0, unknown: 0, unknownRecords: 0, earlyPaymentsTaken: 0, earlyPayments: 0, lastPaid: null,
-    next: next && { key: `next:${next.day}`, kind: 'PAYOUT_DAY', connectionId: 'ty', platformCode: next.platformCode, storeName: 'Mağaza', region: 'TR_GULF', regionName: null, day: next.day, amount: next.amount, linesAmount: null, records: 3, status: 'EXPECTED', estimates: null, carried: null },
+    next: next && {
+      key: `next:${next.day}`,
+      kind: 'PAYOUT_DAY',
+      connectionId: 'ty',
+      platformCode: next.platformCode,
+      storeName: 'Mağaza',
+      region: 'TR_GULF',
+      regionName: null,
+      day: next.day,
+      amount: next.amount,
+      linesAmount: null,
+      records: 3,
+      status: 'EXPECTED',
+      estimates: null,
+      carried: null
+    },
     regions: [], upcoming: [], past: [],
     platforms: platforms.map(item => ({ ...item, expected: 0, records: 0, unknown: 0, pendingDelivery: 0, pendingDeliveryOrders: 0 })),
     coverage: read ? [{ connectionId: 'ty', platformCode: 'TRENDYOL', storeName: 'Mağaza', state: 'READ', lastSyncedAt: null }] : [],

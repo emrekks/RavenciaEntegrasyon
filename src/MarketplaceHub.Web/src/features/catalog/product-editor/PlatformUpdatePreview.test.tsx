@@ -35,7 +35,16 @@ const trendyol: ProductUpdatePreviewConnection = {
   models: [{
     label: 'MZ300',
     fields: [
-      { field: 'TITLE', unit: 'COLOR', state: 'CHANGES', changed: 2, same: 0, unknown: 1, sentSame: 0, changes: [{ label: 'Siyah', before: 'Kadın Siyah Eski Bluz', after: 'Kadın Siyah Triko Bluz' }, { label: 'Bordo', before: 'Eski', after: 'Yeni' }] },
+      {
+        field: 'TITLE',
+        unit: 'COLOR',
+        state: 'CHANGES',
+        changed: 2,
+        same: 0,
+        unknown: 1,
+        sentSame: 0,
+        changes: [{ label: 'Siyah', before: 'Kadın Siyah Eski Bluz', after: 'Kadın Siyah Triko Bluz' }, { label: 'Bordo', before: 'Eski', after: 'Yeni' }]
+      },
       { field: 'DESCRIPTION', unit: 'COLOR', state: 'CHANGES', changed: 1, same: 2, unknown: 0, sentSame: 0, changes: [{ label: 'Siyah', before: 'eski metin…', after: 'yeni metin…', beforeLength: 812, afterLength: 640 }] },
       { field: 'DESI', unit: 'VARIANT', state: 'UNKNOWN', changed: 0, same: 2, unknown: 6, sentSame: 0, changes: [] }
     ]
@@ -46,7 +55,15 @@ const trendyol: ProductUpdatePreviewConnection = {
   knownValuesSentAt: '2026-11-17T22:30:00Z'
 }
 
-const sameStore: ProductUpdatePreviewConnection = { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', models: [{ label: 'MZ300', fields: [{ field: 'TITLE', unit: 'COLOR', state: 'SAME', changed: 0, same: 3, unknown: 0, sentSame: 0, changes: [] }] }], unknownFields: [], problems: [], knownValuesReadAt: null }
+const sameStore: ProductUpdatePreviewConnection = {
+  connectionId: 'hb',
+  platformCode: 'HEPSIBURADA',
+  displayName: 'Hepsiburada Mağaza',
+  models: [{ label: 'MZ300', fields: [{ field: 'TITLE', unit: 'COLOR', state: 'SAME', changed: 0, same: 3, unknown: 0, sentSame: 0, changes: [] }] }],
+  unknownFields: [],
+  problems: [],
+  knownValuesReadAt: null
+}
 
 const everywhere = (productIds: string[]): PreviewTarget[] => [{ connectionId: 'ty', productIds }, { connectionId: 'hb', productIds }]
 

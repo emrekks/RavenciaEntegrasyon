@@ -17,8 +17,36 @@ export function EditorStepTabs({ step, onStep, errors, ariaLabel }: { step: Edit
     {EDITOR_STEPS.map(item => {
       const active = item.step === step
       const errorCount = errors[item.step]
-      return <button key={item.step} type="button" role="tab" data-step={item.step} className={`${active ? 'is-active' : ''}${errorCount ? ' has-errors' : ''}`.trim() || undefined} aria-selected={active} tabIndex={active ? 0 : -1} aria-label={`${item.step}. ${item.label}${errorCount ? `, ${errorCount} hata` : ''}`} onClick={() => onStep(item.step)} onKeyDown={event => onKeyDown(event, item.step)}>
-        <span className="rv-tab-label"><span className="rv-step-num">{item.step}</span><span className="product-step-label"><span className="product-step-label-long">{item.label}</span><span className="product-step-label-short" aria-hidden="true">{item.short}</span></span></span>
+      return <button key={
+        item.step
+      }
+        type="button"
+        role="tab"
+        data-step={
+        item.step
+      }
+        className={
+        `${active ? 'is-active' : ''}${errorCount ? ' has-errors' : ''}`.trim() || undefined
+      }
+        aria-selected={
+        active
+      }
+        tabIndex={
+        active ? 0 : -1
+      }
+        aria-label={
+        `${item.step}. ${item.label}${errorCount ? `, ${errorCount} hata` : ''}`
+      }
+        onClick={
+        () => onStep(item.step)
+      }
+        onKeyDown={
+        event => onKeyDown(event, item.step)
+      }>
+        <span className="rv-tab-label">
+          <span className="rv-step-num">{item.step}</span>
+          <span className="product-step-label"><span className="product-step-label-long">{item.label}</span><span className="product-step-label-short" aria-hidden="true">{item.short}</span></span>
+        </span>
         {errorCount > 0 && <span className="product-step-errors" aria-hidden="true">{errorCount}</span>}
       </button>
     })}

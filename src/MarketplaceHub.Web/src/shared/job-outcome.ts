@@ -243,7 +243,10 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
     if (feedback.settled) { onUpdate(feedback, false); return feedback }
     if (elapsed >= shortWaitMs + longWaitMs) {
       // Unknown stays unknown: what is still open is said to be open, never done.
-      const open = outcomes.map(outcome => isSettledOutcome(outcome) ? outcome : { state: 'unknown' as const, line: outcome.line.replace(/(?:aktarımı|güncellemesi) sürüyor; sonuç gelince bildirilecek\./u, "sonucu henüz bilinmiyor; İşlem Takibi'nden ya da ürün kartından kontrol edin.") })
+      const open = outcomes.map(outcome => isSettledOutcome(outcome) ? outcome : {
+        state: 'unknown' as const,
+        line: outcome.line.replace(/(?:aktarımı|güncellemesi) sürüyor; sonuç gelince bildirilecek\./u, "sonucu henüz bilinmiyor; İşlem Takibi'nden ya da ürün kartından kontrol edin.")
+      })
       const last = summarize(open)
       onUpdate(last, false)
       return last
@@ -253,7 +256,8 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
   }
 }
 
-const outcomeWords: Record<JobOutcomeState, string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
+const outcomeWords: Record<JobOutcomeState,
+string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
 const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced']
 
 /**

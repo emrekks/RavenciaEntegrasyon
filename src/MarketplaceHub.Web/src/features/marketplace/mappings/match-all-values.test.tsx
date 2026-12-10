@@ -27,7 +27,13 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/mappings/categories/tunik')) return categoryMapping
     if (path.startsWith('/mappings/categories')) return [categoryMapping]
     if (path.startsWith('/catalog/categories/tunik/attribute-requirements')) return []
-    if (path.startsWith('/reference-data/categories/1209242/attributes/1494/values')) return { snapshotId: 'beden-values', resourceType: 'ATTRIBUTE_VALUES', items: [{ externalId: 'n-s', name: 'S', isActive: true }, { externalId: 'n-m', name: 'M', isActive: true }, { externalId: 'n-xl', name: 'XL', isActive: true }] }
+    if (
+      path.startsWith('/reference-data/categories/1209242/attributes/1494/values')
+    ) return {
+      snapshotId: 'beden-values',
+      resourceType: 'ATTRIBUTE_VALUES',
+      items: [{ externalId: 'n-s', name: 'S', isActive: true }, { externalId: 'n-m', name: 'M', isActive: true }, { externalId: 'n-xl', name: 'XL', isActive: true }]
+    }
     if (path.startsWith('/reference-data/categories/1209242/attributes')) return { snapshotId: 'attrs', resourceType: 'CATEGORY_ATTRIBUTES', items: [{ externalId: '1494', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }] }
     if (path.startsWith('/reference-data/categories')) return { snapshotId: 'cats', items: [{ externalId: '1209242', name: 'Tesettür Tunik', path: 'Kadın Giyim & Aksesuar / Tesettür Giyim / Tesettür Tunik', isActive: true, isLeaf: true }] }
     if (path.startsWith('/mappings/attribute-values')) return state.valueMappings.map(item => ({ ...item }))

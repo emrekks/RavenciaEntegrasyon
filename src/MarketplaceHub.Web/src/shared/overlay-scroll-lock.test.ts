@@ -60,7 +60,9 @@ describe('overlay scroll lock', () => {
 describe('overlay scroll lock in a Home Screen app', () => {
   it('does not pin body and stops a touch move outside a scrolling part of the window', async () => {
     const original = window.matchMedia
-    window.matchMedia = ((query: string) => ({ matches: query.includes('standalone'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
+    window.matchMedia = (
+      (query: string) => ({ matches: query.includes('standalone'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })
+    ) as typeof window.matchMedia
     const uninstall = installOverlayScrollLock()
     const overlay = document.createElement('div'); overlay.className = 'rr-overlay'
     document.body.append(overlay)

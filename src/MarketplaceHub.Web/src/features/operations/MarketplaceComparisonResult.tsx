@@ -14,7 +14,36 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  colourIsLevel, colourOpenKey, everythingOpen, netDifference, rowResultLabel, secondaryVariantCode, sharedProductTitle, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, rowsPurgedText, sameRowsDroppedText, scopeText, valueText,
+  colourIsLevel,
+  colourOpenKey,
+  everythingOpen,
+  netDifference,
+  rowResultLabel,
+  secondaryVariantCode,
+  sharedProductTitle,
+  cellText,
+  comparisonFieldLabels,
+  comparisonRowQuery,
+  countParts,
+  countText,
+  differenceText,
+  differingCells,
+  fieldsText,
+  orderedSections,
+  quantityText,
+  rowTone,
+  directionTone,
+  emptyComparisonFilters,
+  isOpen,
+  outcomeChips,
+  progressText,
+  queryString,
+  resendProductIds,
+  runTime,
+  rowsPurgedText,
+  sameRowsDroppedText,
+  scopeText,
+  valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun
 } from './marketplace-comparison'
 import './marketplace-comparison-result.css'
@@ -107,9 +136,44 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}
     <div className="mpc-chips" role="tablist" aria-label="Karşılaştırma sonucu">
       <button type="button" role="tab" aria-selected={filters.outcome === 'differences'} className={`mpc-chip${filters.outcome === 'differences' ? ' is-on' : ''}`} onClick={() => update({ outcome: 'differences' })}>Yalnız Farklılar</button>
-      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} title={chip.title} disabled={chip.disabled} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
+      {
+        outcomeChips(run).map(chip => <button key={
+          chip.value
+        }
+          type="button"
+          role="tab"
+          aria-selected={
+          filters.outcome === chip.value
+        }
+          className={
+          `mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`
+        }
+          title={
+          chip.title
+        }
+          disabled={
+          chip.disabled
+        }
+          onClick={
+          () => update({ outcome: chip.value as ComparisonOutcomeFilter })
+        }>
+          {chip.label} <b>{countText(chip.count)}</b>
+        </button>)
+      }
     </div>
-    <OpsFilterCard label="Karşılaştırma filtreleri" active={activeFilters} clearCount={(filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (searchText.trim() ? 1 : 0)} onClear={() => { setSearchText(''); update({ direction: '', field: '', search: '' }) }} onApply={() => update({ search: searchText })}>
+    <OpsFilterCard label="Karşılaştırma filtreleri"
+      active={
+      activeFilters
+    }
+      clearCount={
+      (filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (searchText.trim() ? 1 : 0)
+    }
+      onClear={
+      () => { setSearchText(''); update({ direction: '', field: '', search: '' }) }
+    }
+      onApply={
+      () => update({ search: searchText })
+    }>
       <SearchField label="Ürün Ara" ariaLabel="Karşılaştırmada ara" placeholder="Model kodu, stok kodu, barkod veya ürün adı" value={searchText} onChange={value => setSearchText(value.slice(0, 100))} onEnter={() => update({ search: searchText })} />
       {run.fields.length > 1 && <ChoiceField name="Farklı Alan" value={filters.field} options={fieldOptions} onChange={value => update({ field: value })} />}
       {hasStock && <ChoiceField name="Stok Farkı" value={filters.direction} options={directionOptions} onChange={value => update({ direction: value as ComparisonFilters['direction'] })} />}
@@ -118,16 +182,67 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
       {chosenRows.length > 0 && <span className="mpc-selected">{`${chosenRows.length.toLocaleString('tr-TR')} satır seçildi`}</span>}
       <div className="jobs-reference-toolbar-actions">
         <Button variant="secondary" size="sm" className="mpc-open-all" disabled={sections.length === 0} aria-pressed={everyOpen} onClick={openAll}>{everyOpen ? 'Tümünü Kapat' : 'Tümünü Aç'}</Button>
-        <Button variant="secondary" size="sm" disabled={resendIds.length === 0} onClick={() => setResend(resendIds)} title="Seçili satırların modellerini Stoğu Pazaryerlerine Yeniden Gönder penceresinde açar.">Stoğu Pazaryerlerine Yeniden Gönder</Button>
+        <Button variant="secondary"
+          size="sm"
+          disabled={
+          resendIds.length === 0
+        }
+          onClick={
+          () => setResend(resendIds)
+        }
+          title="Seçili satırların modellerini Stoğu Pazaryerlerine Yeniden Gönder penceresinde açar.">Stoğu Pazaryerlerine Yeniden Gönder</Button>
         <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!data?.rowCount} />
       </div>
     </div>
     {run.sameRowsDropped && <div role="status" className="jobs-reference-state">{sameRowsDroppedText}</div>}
     {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
-    {run.rowsPurged ? <div role="status" className="jobs-reference-state">{rowsPurgedText}</div> : groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
+    {
+      run.rowsPurged ? <div role="status"
+        className="jobs-reference-state">
+        {rowsPurgedText}
+      </div> : groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={
+        groups.error
+      }
+        onRetry={
+        () => void groups.refetch()
+      } /> : <>
       <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
-        <colgroup>{hasStock ? <><col className="mpc-col-gutter" /><col className="mpc-col-pick" /><col className="mpc-col-variant" /><col className="mpc-col-code" /><col className="mpc-col-result" /><col className="mpc-col-stock" /><col className="mpc-col-stock-mp" /><col className="mpc-col-diff" /><col /><col className="mpc-col-gutter" /></> : <><col className="mpc-col-gutter" /><col className="mpc-col-pick" /><col className="mpc-col-variant" /><col className="mpc-col-code" /><col className="mpc-col-result" /><col /><col className="mpc-col-gutter" /></>}</colgroup>
-        <thead><tr><th scope="col" className="mpc-gutter" aria-hidden="true" /><th scope="col"><span className="sr-only">Seç</span></th><th scope="col">Varyant</th><th scope="col">Barkod</th><th scope="col">Sonuç</th>{hasStock && <><th scope="col" className="is-num">Panel Stok</th><th scope="col" className="is-num">{marketplaceName} Stok</th><th scope="col" className="is-num">Fark</th></>}<th scope="col" title={`Her çipte ilk değer panelin, ikinci değer ${marketplaceName} değeridir.`}>Farklı Alanlar (Panel → Pazaryeri)</th><th scope="col" className="mpc-gutter" aria-hidden="true" /></tr></thead>
+        <colgroup>
+          {
+            hasStock ? <>
+              <col className="mpc-col-gutter" />
+              <col className="mpc-col-pick" />
+              <col className="mpc-col-variant" />
+              <col className="mpc-col-code" />
+              <col className="mpc-col-result" />
+              <col className="mpc-col-stock" />
+              <col className="mpc-col-stock-mp" />
+              <col className="mpc-col-diff" />
+              <col />
+              <col className="mpc-col-gutter" />
+            </> : <>
+              <col className="mpc-col-gutter" />
+              <col className="mpc-col-pick" />
+              <col className="mpc-col-variant" />
+              <col className="mpc-col-code" />
+              <col className="mpc-col-result" />
+              <col />
+              <col className="mpc-col-gutter" />
+            </>
+          }
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="mpc-gutter" aria-hidden="true" />
+            <th scope="col"><span className="sr-only">Seç</span></th>
+            <th scope="col">Varyant</th>
+            <th scope="col">Barkod</th>
+            <th scope="col">Sonuç</th>
+            {hasStock && <><th scope="col" className="is-num">Panel Stok</th><th scope="col" className="is-num">{marketplaceName} Stok</th><th scope="col" className="is-num">Fark</th></>}
+            <th scope="col" title={`Her çipte ilk değer panelin, ikinci değer ${marketplaceName} değeridir.`}>Farklı Alanlar (Panel → Pazaryeri)</th>
+            <th scope="col" className="mpc-gutter" aria-hidden="true" />
+          </tr>
+        </thead>
         {sections.map(({ group, unmatched }) => {
           const open = opened.has(group.key)
           const modelTitle = sharedProductTitle(group.colours)
@@ -138,7 +253,12 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
               <td className="mpc-head-main" colSpan={2}>
                 <button type="button" className="mpc-toggle" aria-expanded={open}>
                   <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
-                  <span className="mpc-model-name"><strong>{group.modelCode ?? 'Model kodu yok'}</strong>{shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}{group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
+                  <span className="mpc-model-name">
+                    <strong>{group.modelCode ?? 'Model kodu yok'}</strong>
+                    {shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}
+                    {group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}
+                    {group.brand ? <small>{group.brand}</small> : null}
+                  </span>
                   {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
                 </button>
               </td>
@@ -147,7 +267,47 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
               {hasStock && <><TotalCells panel={group.panelTotal} marketplace={group.marketplaceTotal} unmatched={unmatched} shown={showTotals} /><td className="mpc-col-fill" colSpan={2} /></>}
             </tr>
             {open && group.colours.length > 0 && <>
-              {group.colours.map(colour => <ColourRows key={colour.key} colour={colour} modelTitle={modelTitle} level={colourIsLevel(group)} open={opened.has(colourOpenKey(group.key, colour.key))} onToggle={() => toggle(colourOpenKey(group.key, colour.key))} unmatched={unmatched} marketplaceName={marketplaceName} hasStock={hasStock} showTotals={showTotals} columns={columns} chosen={chosen} onPick={pick} />)}
+              {
+                group.colours.map(colour => <ColourRows key={
+                  colour.key
+                }
+                  colour={
+                  colour
+                }
+                  modelTitle={
+                  modelTitle
+                }
+                  level={
+                  colourIsLevel(group)
+                }
+                  open={
+                  opened.has(colourOpenKey(group.key, colour.key))
+                }
+                  onToggle={
+                  () => toggle(colourOpenKey(group.key, colour.key))
+                }
+                  unmatched={
+                  unmatched
+                }
+                  marketplaceName={
+                  marketplaceName
+                }
+                  hasStock={
+                  hasStock
+                }
+                  showTotals={
+                  showTotals
+                }
+                  columns={
+                  columns
+                }
+                  chosen={
+                  chosen
+                }
+                  onPick={
+                  pick
+                } />)
+              }
               <tr className="mpc-spacer is-end" aria-hidden="true"><td colSpan={columns + 2} /></tr>
             </>}
             <tr className="mpc-model-gap" aria-hidden="true"><td colSpan={columns + 2} /></tr>
@@ -161,7 +321,12 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
   </div>
 }
 
-const directionOptions = [{ value: '', label: 'Tüm Farklar' }, { value: 'MARKETPLACE_HIGHER', label: 'Pazaryeri Fazla' }, { value: 'MARKETPLACE_LOWER', label: 'Pazaryeri Az' }, { value: 'MARKETPLACE_ON_SALE', label: 'Pazaryerinde Satışta, Panelde Yok' }]
+const directionOptions = [
+  { value: '', label: 'Tüm Farklar' },
+  { value: 'MARKETPLACE_HIGHER', label: 'Pazaryeri Fazla' },
+  { value: 'MARKETPLACE_LOWER', label: 'Pazaryeri Az' },
+  { value: 'MARKETPLACE_ON_SALE', label: 'Pazaryerinde Satışta, Panelde Yok' }
+]
 
 function CountsLine({ counts }: { counts: ComparisonCounts }) {
   return <span className="mpc-counts">{countParts(counts).map(part => <span key={part.label} className={`is-${part.tone}`}>{part.label} <b>{part.count.toLocaleString('tr-TR')}</b></span>)}</span>
@@ -181,7 +346,34 @@ function TotalCells({ panel, marketplace, unmatched, shown }: { panel: number; m
 }
 
 // A colour is one block (head bar and, when open, its sizes) inside the open model, with its own frame and a gap above.
-function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, marketplaceName, hasStock, showTotals, columns, chosen, onPick }: { colour: ComparisonColourGroup; modelTitle: string | null; level: boolean; open: boolean; onToggle: () => void; unmatched: boolean; marketplaceName: string; hasStock: boolean; showTotals: boolean; columns: number; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
+function ColourRows({
+  colour,
+  modelTitle,
+  level,
+  open,
+  onToggle,
+  unmatched,
+  marketplaceName,
+  hasStock,
+  showTotals,
+  columns,
+  chosen,
+  onPick
+}: {
+  colour: ComparisonColourGroup;
+  modelTitle: string | null;
+  level: boolean;
+  open: boolean;
+  onToggle: () => void;
+  unmatched: boolean;
+  marketplaceName: string;
+  hasStock: boolean;
+  showTotals: boolean;
+  columns: number;
+  chosen: Record<string,
+  ComparisonRow>;
+  onPick: (row: ComparisonRow) => void
+}) {
   // Rows picked inside a closed colour stay picked; the head says how many.
   const picked = colour.rows.reduce((count, row) => count + (chosen[row.id] ? 1 : 0), 0)
   // The product name reads once, in the model header; a colour names it only when it is another product card's name.
@@ -222,7 +414,9 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
           <td className="is-num" data-label={`${marketplaceName} Stok`}>{valueText(row.marketplaceValue)}</td>
           <td className={`is-num mpc-diff is-${directionTone(row.direction)}`} data-label="Fark">{differenceText(row.difference)}</td>
         </>}
-        <td className="mpc-fields mpc-edge-r" data-label="Farklı Alanlar (Panel → Pazaryeri)">{differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)} · ${marketplaceName} ${cellText(cell.marketplace)}`}>
+        <td className="mpc-fields mpc-edge-r"
+          data-label="Farklı Alanlar (Panel → Pazaryeri)">
+          {differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)} · ${marketplaceName} ${cellText(cell.marketplace)}`}>
           <b>{cell.fieldLabel}</b><span>{cellText(cell.panel)} → {cellText(cell.marketplace)}</span>
         </span>)}{row.note ? <small className="mpc-row-note">{row.note}</small> : null}</td>
         {/* On a phone the row is a card and the note one of its lines; on a wider screen it reads under the row. */}

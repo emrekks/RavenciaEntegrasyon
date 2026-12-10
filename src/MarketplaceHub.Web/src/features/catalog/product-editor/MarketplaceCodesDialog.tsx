@@ -128,8 +128,31 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
     const { key, value, error, state, link } = cell(variantId, connection)
     const known = knownVariants.has(variantId)
     return <>
-      <input className={`marketplace-code-input technical-field${state === 'changed' ? ' is-changed' : state === 'broken' ? ' is-broken' : ''}`} value={value} placeholder={codePlaceholders[connection.platformCode] ?? 'Kod'} autoComplete="off" spellCheck={false}
-        disabled={!known || save.isPending} title={!known ? 'Önce ürünü kaydedin.' : state === 'broken' ? link?.healthReason ?? 'Pazaryeri bu kodu tanımıyor.' : undefined} aria-label={label} aria-invalid={error || state === 'broken' ? true : undefined}
+      <input className={
+        `marketplace-code-input technical-field${state === 'changed' ? ' is-changed' : state === 'broken' ? ' is-broken' : ''}`
+      }
+        value={
+        value
+      }
+        placeholder={
+        codePlaceholders[connection.platformCode] ?? 'Kod'
+      }
+        autoComplete="off"
+        spellCheck={
+        false
+      }
+        disabled={
+          !known || save.isPending
+        }
+          title={
+          !known ? 'Önce ürünü kaydedin.' : state === 'broken' ? link?.healthReason ?? 'Pazaryeri bu kodu tanımıyor.' : undefined
+        }
+          aria-label={
+          label
+        }
+          aria-invalid={
+          error || state === 'broken' ? true : undefined
+        }
         onChange={event => {
           const next = event.target.value
           setDrafts(current => ({ ...current, [key]: next }))
@@ -145,7 +168,19 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
   // A typed code not saved yet keeps the window open on a click outside (scan D-11); the cross and Vazgeç still close it.
   return <div className="workspace-modal-backdrop marketplace-codes-backdrop" role="presentation" onMouseDown={() => { if (!changes.length) onClose() }}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal marketplace-codes-modal" aria-labelledby="marketplace-codes-title" onMouseDown={event => event.stopPropagation()}>
-      <header><div><p className="eyebrow">{single ? 'Varyant Eşleştirme' : 'Varyantlar'}</p><h2 id="marketplace-codes-title">{single ? single.label : 'Pazaryeri Kodları'}<TitleHint label={single ? single.label : 'Pazaryeri Kodları'}>{single ? 'Bu varyantın pazaryerlerindeki kodları.' : 'Her varyantın Hepsiburada SKU’su ve Shopify Variant ID’si.'} Fiyat ve stok bu kodlarla gönderilir; boşaltılan kod eşleşmeyi kaldırır.</TitleHint></h2></div><button type="button" className="modal-close" onClick={onClose} aria-label="Pencereyi kapat"><UiIcon name="close" /></button></header>
+      <header>
+        <div>
+          <p className="eyebrow">{single ? 'Varyant Eşleştirme' : 'Varyantlar'}</p>
+          <h2 id="marketplace-codes-title">
+            {single ? single.label : 'Pazaryeri Kodları'}
+            <TitleHint label={
+              single ? single.label : 'Pazaryeri Kodları'
+            }>
+              {single ? 'Bu varyantın pazaryerlerindeki kodları.' : 'Her varyantın Hepsiburada SKU’su ve Shopify Variant ID’si.'} Fiyat ve stok bu kodlarla gönderilir; boşaltılan kod eşleşmeyi kaldırır.</TitleHint>
+          </h2>
+        </div>
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Pencereyi kapat"><UiIcon name="close" /></button>
+      </header>
       <div className="marketplace-codes-body">
         {codes.isLoading ? <Busy text="Kodlar yükleniyor…" />
           : codes.isError ? <p className="marketplace-codes-note" role="alert">Pazaryeri kodları okunamadı.</p>
@@ -165,17 +200,42 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
                     </span>
                   </span>
                   <span className="marketplace-code-field">{codeField(single.variantId, connection, fieldLabel(single.label, connection))}</span>
-                  {state === 'broken' && <small className="marketplace-code-reason">{link?.healthReason ?? 'Pazaryeri bu kodu tanımıyor.'} {link?.healthStatus === 'REJECTED' ? 'Toplu fiyat ve stok bu koda gönderilmez; kodu düzeltip kaydedin.' : 'Kodu pazaryerinde kontrol edip gerekirse düzeltin.'}</small>}
+                  {
+                    state === 'broken' && <small className="marketplace-code-reason">
+                      {link?.healthReason ?? 'Pazaryeri bu kodu tanımıyor.'} {link?.healthStatus === 'REJECTED' ? 'Toplu fiyat ve stok bu koda gönderilmez; kodu düzeltip kaydedin.' : 'Kodu pazaryerinde kontrol edip gerekirse düzeltin.'}
+                    </small>
+                  }
                   {state === 'unverified' && <small className="marketplace-code-reason is-info">Kod henüz pazaryerinden okunmadı; bir sonraki ürün aktarımında doğrulanır.</small>}
                 </li>
               })}</ul>
               : <div className="marketplace-codes-table-wrap"><table className="marketplace-codes-table">
                 <thead><tr><th scope="col">Varyant</th>{connections.map(connection => <th scope="col" key={connection.connectionId}><CodeHead connection={connection} connections={connections} /></th>)}</tr></thead>
-                <tbody>{rows.map(row => <tr key={row.variantId}><th scope="row">{row.label}</th>{connections.map(connection => <td key={connection.connectionId} data-l={`${platformNames[connection.platformCode] ?? connection.platformCode} · ${marketplaceCodeColumnLabel(connection, connections)}`}>{codeField(row.variantId, connection, fieldLabel(row.label, connection))}</td>)}</tr>)}</tbody>
+                <tbody>
+                  {
+                    rows.map(row => <tr key={
+                      row.variantId
+                    }>
+                      <th scope="row">{row.label}</th>
+                      {
+                        connections.map(connection => <td key={
+                          connection.connectionId
+                        }
+                          data-l={
+                          `${platformNames[connection.platformCode] ?? connection.platformCode} · ${marketplaceCodeColumnLabel(connection, connections)}`
+                        }>
+                          {codeField(row.variantId, connection, fieldLabel(row.label, connection))}
+                        </td>)
+                      }
+                    </tr>)
+                  }
+                </tbody>
               </table></div>}
         {status && <p className={`marketplace-codes-status is-${status.kind}`} role={status.kind === 'error' ? 'alert' : 'status'}>{status.message}</p>}
       </div>
-      <footer><button type="button" className="secondary" onClick={onClose}>Kapat</button><button type="button" disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? 'Kaydediliyor…' : changes.length ? `Kaydet (${changes.length.toLocaleString('tr-TR')})` : 'Kaydet'}</button></footer>
+      <footer>
+        <button type="button" className="secondary" onClick={onClose}>Kapat</button>
+        <button type="button" disabled={!canSave} onClick={() => save.mutate()}>{save.isPending ? 'Kaydediliyor…' : changes.length ? `Kaydet (${changes.length.toLocaleString('tr-TR')})` : 'Kaydet'}</button>
+      </footer>
     </DialogSurface>
   </div>
 }

@@ -25,7 +25,8 @@
 
 /* The delivery retry of an issued invoice (InvoiceDeliveryAutoRetryPolicy): its next attempt or "Tekrar Gönder".
    "İade Belgesi Gerekli" (lines of the issued invoice were returned; it is still delivered) uses the same callout. */
-.invoice-delivery-retry, .invoice-return-document { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
+.invoice-delivery-retry, .invoice-return-document { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
 .invoice-delivery-retry > .ui-icon, .invoice-return-document > .ui-icon { flex: none; }
 .invoice-delivery-retry > span, .invoice-return-document > span { flex: 1; min-width: 0; }
 .invoice-delivery-retry strong, .invoice-return-document strong { color: var(--rv-color-ink); font-weight: 600; }

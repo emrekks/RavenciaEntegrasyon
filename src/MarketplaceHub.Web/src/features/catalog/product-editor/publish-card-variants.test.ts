@@ -112,7 +112,17 @@ describe('publish card plan', () => {
   it('opens a new colour of a multi-colour card as its own group (RYP006)', () => {
     const live = ['Haki', 'Kahverengi', 'Kiremit', 'Lacivert', 'Siyah', 'Vizon'].flatMap(colour => [1, 2, 3].map(() => coloured(colour, matched('c1'))))
     const rows = [...live, ...[19, 20, 21].map(n => sku(coloured('Mürdüm', status('c1')), `RYP006-${n}`))]
-    expect(publishCardPlan(rows, 'c1')).toEqual({ send: true, variants: 3, addsToListing: true, hasMissingVariant: false, liveVariants: 18, groups: [{ kind: 'new-colour', colour: 'Mürdüm', variants: 3, skus: ['RYP006-19', 'RYP006-20', 'RYP006-21'] }] })
+    expect(publishCardPlan(
+      rows,
+      'c1'
+    )).toEqual({
+      send: true,
+      variants: 3,
+      addsToListing: true,
+      hasMissingVariant: false,
+      liveVariants: 18,
+      groups: [{ kind: 'new-colour', colour: 'Mürdüm', variants: 3, skus: ['RYP006-19', 'RYP006-20', 'RYP006-21'] }]
+    })
   })
 
   it('sorts a mixed card: new sizes of a live colour, a new colour, and the variants already there', () => {
@@ -125,10 +135,31 @@ describe('publish card plan', () => {
 
   // Shopify, n11, Pazarama, PttAVM hold the whole family as one product: a new colour is a new variant of it.
   it('adds a new colour to a marketplace that holds the family as one product, even on a split family', () => {
-    expect(publishCardPlan([coloured('Haki', matched('c1')), sku(coloured('Mürdüm'), 'M-1')], 'c1', { colourCardsInFamily: true, familyIsOneProduct: true })).toEqual({ send: true, variants: 1, addsToListing: true, hasMissingVariant: false, liveVariants: 1, groups: [{ kind: 'new-colour', colour: 'Mürdüm', variants: 1, skus: ['M-1'] }] })
+    expect(publishCardPlan(
+      [coloured('Haki', matched('c1')), sku(coloured('Mürdüm'), 'M-1')],
+      'c1',
+      { colourCardsInFamily: true, familyIsOneProduct: true }
+    )).toEqual({
+      send: true,
+      variants: 1,
+      addsToListing: true,
+      hasMissingVariant: false,
+      liveVariants: 1,
+      groups: [{ kind: 'new-colour', colour: 'Mürdüm', variants: 1, skus: ['M-1'] }]
+    })
   })
 
   it('sends the new variants of a card without a colour option', () => {
-    expect(publishCardPlan([{ platformStatuses: [matched('c1')] }, { platformStatuses: [] }], 'c1')).toEqual({ send: true, variants: 1, addsToListing: true, hasMissingVariant: false, liveVariants: 1, groups: [{ kind: 'existing-colour', colour: null, variants: 1, skus: [] }] })
+    expect(publishCardPlan(
+      [{ platformStatuses: [matched('c1')] }, { platformStatuses: [] }],
+      'c1'
+    )).toEqual({
+      send: true,
+      variants: 1,
+      addsToListing: true,
+      hasMissingVariant: false,
+      liveVariants: 1,
+      groups: [{ kind: 'existing-colour', colour: null, variants: 1, skus: [] }]
+    })
   })
 })

@@ -23,7 +23,12 @@ function ProductReadRecords({ jobId, sentence }: { jobId: string; sentence: stri
   useEffect(() => { const timeout = window.setTimeout(() => { setSearch(searchText.trim()); setPage(1) }, 350); return () => window.clearTimeout(timeout) }, [searchText])
   const query = useQuery({
     queryKey: queryKeys.job(jobId, 'read-records', search, problemsOnly, page), placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => hubPoll<ProductReadPage>(`/jobs/${jobId}/read-records?${new URLSearchParams({ page: String(page), pageSize: String(jobListPageSize), ...(search ? { search } : {}), ...(problemsOnly ? { onlyProblems: 'true' } : {}) })}`, { signal })
+    queryFn: ({
+      signal
+    }) => hubPoll<ProductReadPage>(
+      `/jobs/${jobId}/read-records?${new URLSearchParams({ page: String(page), pageSize: String(jobListPageSize), ...(search ? { search } : {}), ...(problemsOnly ? { onlyProblems: 'true' } : {}) })}`,
+      { signal }
+    )
   })
   const data = query.data
   return <section className="publication-job-variants publication-job-read" aria-label="Çekilen Kayıtlar">

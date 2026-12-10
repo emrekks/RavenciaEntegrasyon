@@ -55,13 +55,28 @@ export function PttAvmRestProbeButton({ connectionId }: { connectionId: string }
   const open = result !== null || failure !== null
   const close = () => { setResult(null); setFailure(null) }
   return <>
-    <button type="button" className="secondary" disabled={probe.isPending} onClick={() => probe.mutate()} title="PttAVM REST ürün okumasını kayıtlı API kullanıcısıyla dener; hiçbir şey yazmaz.">{probe.isPending ? 'Deneniyor…' : 'REST Okumasını Dene'}</button>
+    <button type="button"
+      className="secondary"
+      disabled={
+      probe.isPending
+    }
+      onClick={
+      () => probe.mutate()
+    }
+      title="PttAVM REST ürün okumasını kayıtlı API kullanıcısıyla dener; hiçbir şey yazmaz.">
+      {probe.isPending ? 'Deneniyor…' : 'REST Okumasını Dene'}
+    </button>
     {open && <RrModal crumb="PttAVM" title="REST Okuma Denemesi" size="lg" onClose={close} foot={<button type="button" className="secondary" onClick={close}>Kapat</button>}>
       {failure ? <p role="alert">{failure}</p> : result && <div>
         <p><strong>{outcomeLabel(result.verdict)}</strong></p>
         <p>{result.summary}</p>
         {result.modelBarcode && <p>Örnek barkodlar: model {result.modelBarcode}, varyant {result.variantBarcode}</p>}
-        {result.attempts.length > 0 && <><h3>Denemeler</h3><ul>{result.attempts.map(attempt => <li key={attempt.label}>{attemptLine(attempt)}{attempt.note ? ` · ${attempt.note}` : ''}{attempt.fields.length > 0 ? <><br /><small>Alanlar: {attempt.fields.join(', ')}</small></> : null}</li>)}</ul></>}
+        {
+          result.attempts.length > 0 && <>
+            <h3>Denemeler</h3>
+            <ul>{result.attempts.map(attempt => <li key={attempt.label}>{attemptLine(attempt)}{attempt.note ? ` · ${attempt.note}` : ''}{attempt.fields.length > 0 ? <><br /><small>Alanlar: {attempt.fields.join(', ')}</small></> : null}</li>)}</ul>
+          </>
+        }
         {result.samples.length > 0 && <><h3>Örnek Barkodlar</h3><ul>{result.samples.map(sample => <li key={sample.kind}>{sampleLine(sample)}</li>)}</ul></>}
         <p><small>Sonuç denetim kaydına (PTTAVM_REST_PROBE) yazıldı. Pazaryerine ve kataloğa hiçbir şey yazılmadı; bağlantı durumu değişmedi.</small></p>
       </div>}

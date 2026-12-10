@@ -96,7 +96,10 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
   const otherCandidates = candidates.filter(item => item.isRequired !== true)
   return <details className="attribute-defaults-panel" open={expanded || undefined}>
     <summary>
-      <span className="panel-summary-title">Platform Varsayılanları<TitleHint label="Platform Varsayılanları">Ürünlerde boş kalan alanlar için {dative(platformLabel)} gönderilecek sabit değerler. Örn. Menşei için TR seçerseniz, menşei boş ürünlerde TR gider.</TitleHint></span>
+      <span className="panel-summary-title">Platform Varsayılanları<TitleHint label="Platform Varsayılanları">Ürünlerde boş kalan alanlar için {
+            dative(platformLabel)
+          } gönderilecek sabit değerler. Örn. Menşei için TR seçerseniz, menşei boş ürünlerde TR gider.</TitleHint>
+      </span>
       <b className="panel-summary-count" aria-label={defaults.isSuccess ? `${existing.length} varsayılan` : 'Varsayılan sayısı bilinmiyor'}>{defaults.isSuccess ? existing.length : '—'}</b>
     </summary>
     <div className="attribute-defaults-body">
@@ -112,7 +115,20 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
             {existing.map(item => <li key={item.externalAttributeId}>
               <span>{item.attributeName}</span>
               <strong>{defaultValueLabel(item)}</strong>
-              <button type="button" className="secondary attribute-defaults-remove" aria-label={`${item.attributeName} varsayılanını kaldır`} title="Varsayılanı kaldır" disabled={busy} onClick={() => void remove(item)}><UiIcon name="close" /></button>
+              <button type="button"
+                className="secondary attribute-defaults-remove"
+                aria-label={
+                `${item.attributeName} varsayılanını kaldır`
+              }
+                title="Varsayılanı kaldır"
+                disabled={
+                busy
+              }
+                onClick={
+                () => void remove(item)
+              }>
+                <UiIcon name="close" />
+              </button>
             </li>)}
           </ul>
           : <p className="attribute-defaults-state">Henüz varsayılan yok.</p>}
@@ -122,7 +138,17 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
         <div className="attribute-defaults-form">
           <label>
             <span>Özellik</span>
-            <PanelSelect ariaLabel="Özellik" value={attributeId} placeholder="Özellik Seçin…" onChange={next => { setAttributeId(next); setSearch(''); setValueId(''); setCustomValue('') }} options={[{ value: '', label: 'Özellik Seçin…' }, ...requiredCandidates.map(item => ({ value: item.externalId, label: `${item.name} (Zorunlu)`, text: item.name })), ...otherCandidates.map(item => ({ value: item.externalId, label: item.name }))]} />
+            <PanelSelect ariaLabel="Özellik"
+              value={
+              attributeId
+            }
+              placeholder="Özellik Seçin…"
+              onChange={
+              next => { setAttributeId(next); setSearch(''); setValueId(''); setCustomValue('') }
+            }
+              options={
+              [{ value: '', label: 'Özellik Seçin…' }, ...requiredCandidates.map(item => ({ value: item.externalId, label: `${item.name} (Zorunlu)`, text: item.name })), ...otherCandidates.map(item => ({ value: item.externalId, label: item.name }))]
+            } />
           </label>
           {selected && freeText && <label>
             <span>Gönderilecek Değer</span>
@@ -136,7 +162,24 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
         {selected && !freeText && (values.isLoading ? <p className="attribute-defaults-state">Değer listesi yükleniyor…</p>
           : values.isError ? <p className="attribute-defaults-state">Bu özelliğin değer listesi henüz alınmamış; önce kategori alanlarını yenileyin.</p>
             : <div className="attribute-defaults-values" role="listbox" aria-label={`${selected.name} değerleri`}>
-              {shownValues.map(item => <button type="button" role="option" aria-selected={valueId === item.externalId} key={item.externalId} className={valueId === item.externalId ? 'is-chosen' : undefined} onClick={() => setValueId(item.externalId)}>{item.name}</button>)}
+              {
+                shownValues.map(item => <button type="button"
+                  role="option"
+                  aria-selected={
+                  valueId === item.externalId
+                }
+                  key={
+                  item.externalId
+                }
+                  className={
+                  valueId === item.externalId ? 'is-chosen' : undefined
+                }
+                  onClick={
+                  () => setValueId(item.externalId)
+                }>
+                  {item.name}
+                </button>)
+              }
               {!shownValues.length && <p className="attribute-defaults-state">Aramayla eşleşen değer yok.</p>}
             </div>)}
         {selected && <div className="attribute-defaults-actions">

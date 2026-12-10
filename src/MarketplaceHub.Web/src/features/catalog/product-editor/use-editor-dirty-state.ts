@@ -11,7 +11,31 @@ import type { EditorStateResult } from './use-editor-state'
 import type { EditorMediaPointerResult } from './use-editor-media-pointer'
 
 export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorMediaPointerResult) {
-  const { editProductId, duplicateProductId, form, attributeSelections, attributeTextValues, variantRows, setVariantRows, channelPricing, variantChannelPricing, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, familyMediaOrder, sizeChartUrl, removedVariantIds, baselineRequest, requestBaseline, baseline, takeBaseline, webColorAutoEnabled, manualWebColorValueId, fieldErrors, lastFieldReveal } = c
+  const {
+    editProductId,
+    duplicateProductId,
+    form,
+    attributeSelections,
+    attributeTextValues,
+    variantRows,
+    setVariantRows,
+    channelPricing,
+    variantChannelPricing,
+    mediaFiles,
+    setMediaFiles,
+    pendingFamilyMediaRemovals,
+    familyMediaOrder,
+    sizeChartUrl,
+    removedVariantIds,
+    baselineRequest,
+    requestBaseline,
+    baseline,
+    takeBaseline,
+    webColorAutoEnabled,
+    manualWebColorValueId,
+    fieldErrors,
+    lastFieldReveal
+  } = c
   useEffect(() => {
     if (!Object.values(fieldErrors).some(Boolean)) return
     const frame = requestAnimationFrame(() => { lastFieldReveal.current = Date.now(); revealFieldError(document.getElementById('product-creation-form')) })
@@ -19,7 +43,24 @@ export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorM
   // The page's own dependency list, unchanged by the split: the names it leaves out are useEditorState's setters and refs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldErrors])
-  const currentDirtyFields = useMemo(() => editorDirtyFields({ form, variantRows, attributeSelections, attributeTextValues, familyMediaOrder, mediaFiles, removedVariantIds, pendingFamilyMediaRemovals, channelPricing, variantChannelPricing, webColorAutoEnabled, manualWebColorValueId, sizeChartUrl }), [attributeSelections, attributeTextValues, channelPricing, familyMediaOrder, form, manualWebColorValueId, mediaFiles, pendingFamilyMediaRemovals, removedVariantIds, sizeChartUrl, variantChannelPricing, variantRows, webColorAutoEnabled])
+  const currentDirtyFields = useMemo(
+    () => editorDirtyFields({
+      form,
+      variantRows,
+      attributeSelections,
+      attributeTextValues,
+      familyMediaOrder,
+      mediaFiles,
+      removedVariantIds,
+      pendingFamilyMediaRemovals,
+      channelPricing,
+      variantChannelPricing,
+      webColorAutoEnabled,
+      manualWebColorValueId,
+      sizeChartUrl
+    }),
+    [attributeSelections, attributeTextValues, channelPricing, familyMediaOrder, form, manualWebColorValueId, mediaFiles, pendingFamilyMediaRemovals, removedVariantIds, sizeChartUrl, variantChannelPricing, variantRows, webColorAutoEnabled]
+  )
   // A new product compares with the empty form it opened with; a copy and an edit with the form right after seeding.
   const changedFields = useMemo(() => baseline === null ? [] : changedEditorFields(currentDirtyFields, baseline), [baseline, currentDirtyFields])
   const editorDirty = changedFields.length > 0

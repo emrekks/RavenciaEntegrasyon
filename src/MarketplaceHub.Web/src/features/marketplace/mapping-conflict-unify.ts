@@ -51,7 +51,12 @@ export function planUnify(conflict: Conflict, chosenExternalId: string, valueLis
     const fromNames = remove.map(item => item.name)
     if (!list || list instanceof Error) { skipped.push({ scopeExternalId, categoryName, fromNames, reason: `değer listesi okunamadı${list instanceof Error && list.message ? ` (${list.message})` : ''}` }); continue }
     // Only a value still offered in that category's current list is written; an id from another category is never sent.
-    if (!list.items.some(item => item.externalId === chosenExternalId && item.isActive !== false)) { skipped.push({ scopeExternalId, categoryName, fromNames, reason: `“${chosenName}” bu kategorinin ${platformLabel} değer listesinde yok` }); continue }
+    if (
+      !list.items.some(item => item.externalId === chosenExternalId && item.isActive !== false)
+    ) {
+      skipped.push({ scopeExternalId, categoryName, fromNames, reason: `“${chosenName}” bu kategorinin ${platformLabel} değer listesinde yok` });
+      continue
+    }
     targets.push({ scopeExternalId, categoryName, remove, snapshotId: list.snapshotId })
   }
   return { targets, skipped, anchor }

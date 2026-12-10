@@ -60,7 +60,28 @@ function PromptForm({ options, onDone }: { options: PromptOptions; onDone: (valu
   </>}>
     <form ref={formRef} className="rv-prompt-form" onSubmit={submit} noValidate>
       <label className="rv-field" htmlFor={inputId}><span>{options.label}</span>
-        <input id={inputId} type={options.inputType ?? 'text'} value={value} placeholder={options.placeholder} onChange={event => { setValue(event.target.value); if (problem) setProblem(null) }} aria-invalid={Boolean(problem)} aria-describedby={problem ? problemId : undefined} data-autofocus />
+        <input id={
+          inputId
+        }
+          type={
+          options.inputType ?? 'text'
+        }
+          value={
+          value
+        }
+          placeholder={
+          options.placeholder
+        }
+          onChange={
+          event => { setValue(event.target.value); if (problem) setProblem(null) }
+        }
+          aria-invalid={
+          Boolean(problem)
+        }
+          aria-describedby={
+          problem ? problemId : undefined
+        }
+          data-autofocus />
       </label>
       {problem && <small id={problemId} className="rv-field-error" role="alert">{problem}</small>}
     </form>

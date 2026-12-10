@@ -23,7 +23,12 @@ import { mediaStepParts, newMediaStepProgress, runMediaStep, type MediaStepInput
 import type { Product } from '../shared'
 import type { VariantDraft } from './editor-types'
 
-const row = (key: string, mediaRefs: string[]): VariantDraft => ({ key, optionSignature: `Renk:${key}`, options: { Renk: key }, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs })
+const row = (
+  key: string,
+  mediaRefs: string[]
+): VariantDraft => (
+  { key, optionSignature: `Renk:${key}`, options: { Renk: key }, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs }
+)
 const file = (id: string) => ({ id, file: new File([new Uint8Array(1)], `${id}.jpg`, { type: 'image/jpeg' }) })
 const product = { id: 'p1', version: 2, mediaUrls: ['https://cdn/a.jpg'], variants: [{ id: 'v1', productId: 'p1', sku: 'SKU-siyah' }] } as unknown as Product
 const input = (extra: Partial<MediaStepInput>): MediaStepInput => ({
@@ -61,7 +66,13 @@ describe('runMediaStep', () => {
 
   it('a create writes its picture links to the one card first', async () => {
     await runMediaStep(input({ editing: false, mediaUrls: ['https://cdn/a.jpg', 'https://cdn/b.jpg'], initialVariantMediaRefs: {} }), newMediaStepProgress())
-    expect(api.calls[0]).toEqual({ method: 'PUT', path: '/files/product-media-reconcile', body: expect.objectContaining({ productId: 'p1', variantId: null, items: [{ url: 'https://cdn/a.jpg', sortOrder: 0 }, { url: 'https://cdn/b.jpg', sortOrder: 1 }] }) })
+    expect(api.calls[
+      0
+    ]).toEqual({
+      method: 'PUT',
+      path: '/files/product-media-reconcile',
+      body: expect.objectContaining({ productId: 'p1', variantId: null, items: [{ url: 'https://cdn/a.jpg', sortOrder: 0 }, { url: 'https://cdn/b.jpg', sortOrder: 1 }] })
+    })
   })
 
   it('keeps what it uploaded before a failed upload', async () => {

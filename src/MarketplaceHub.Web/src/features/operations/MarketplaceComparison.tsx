@@ -36,7 +36,14 @@ export function MarketplaceComparison({ headSlot = null }: { headSlot?: HTMLElem
   })
   const list = runs.data ?? []
   const current = list.find(run => run.id === selected) ?? null
-  const startButton = <Button aria-label="Karşılaştırma Başlat" onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} /><span className="jc-export-long">Karşılaştırma Başlat</span><span className="jc-export-short" aria-hidden="true">Başlat</span></Button>
+  const startButton = <Button aria-label="Karşılaştırma Başlat"
+    onClick={
+    () => setStarting(true)
+  }>
+    <UiIcon name="refresh" size={14} />
+    <span className="jc-export-long">Karşılaştırma Başlat</span>
+    <span className="jc-export-short" aria-hidden="true">Başlat</span>
+  </Button>
   if (current) return <Suspense fallback={<Busy text="Sonuç yükleniyor…" />}><ComparisonResult run={current} onBack={() => setSelected(null)} /></Suspense>
   return <div className="mpc">
     {headSlot && createPortal(startButton, headSlot)}
@@ -70,7 +77,14 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
     <div className={`mpc-card-bar${running ? ' is-progress' : ''}`} aria-hidden="true">
       {!running && <><i className="is-same" style={{ width: `${share.same}%` }} /><i className="is-different" style={{ width: `${share.different}%` }} /><i className="is-other" style={{ width: `${share.other}%` }} /></>}
     </div>
-    <p className={`mpc-card-state${run.error ? ' is-warning' : ''}`} title={run.error ?? undefined}>{run.error ?? (running ? `Okunuyor: ${progressText(run)}` : run.rowsPurged ? rowsPurgedText : run.previous && run.status === 'COMPLETED' ? `Önceki sonuca göre (${runTime(run.previous.createdAt)})` : ' ')}</p>
+    <p className={
+      `mpc-card-state${run.error ? ' is-warning' : ''}`
+    }
+      title={
+      run.error ?? undefined
+    }>
+      {run.error ?? (running ? `Okunuyor: ${progressText(run)}` : run.rowsPurged ? rowsPurgedText : run.previous && run.status === 'COMPLETED' ? `Önceki sonuca göre (${runTime(run.previous.createdAt)})` : ' ')}
+    </p>
     <dl className="mpc-card-figures">{figureSlots(run).map(slot => <div key={slot.key} className={`is-${slot.tone}`}>
       <dt>{slot.label}</dt>
       <dd><b>{countText(slot.value)}</b>{slot.delta != null && <small className={`is-${slot.deltaTone}`}>{deltaText(slot.delta)}</small>}</dd>
@@ -85,7 +99,11 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
       <ul className="mpc-history">{history.map(entry => <li key={entry.id}>
         <button type="button" onClick={() => { setShowHistory(false); onOpen(entry.id) }}>
           <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)} · {fieldsText(entry.fields)}</small></span>
-          <span className="mpc-history-figures"><span className="is-danger"><small>Farklı</small><b>{countText(entry.different)}</b></span><span><small>Aynı</small><b>{countText(entry.same)}</b></span><span><small>Eşleşmeyen</small><b>{countText(entry.unmatched)}</b></span></span>
+          <span className="mpc-history-figures">
+            <span className="is-danger"><small>Farklı</small><b>{countText(entry.different)}</b></span>
+            <span><small>Aynı</small><b>{countText(entry.same)}</b></span>
+            <span><small>Eşleşmeyen</small><b>{countText(entry.unmatched)}</b></span>
+          </span>
           <span className={`mpc-status is-${entry.status.toLowerCase()}`}>{entry.rowsPurged ? 'Özet' : entry.statusLabel}</span>
         </button>
       </li>)}</ul>
@@ -128,7 +146,11 @@ export function StartComparisonDialog({ onClose, onStarted, productIds }: { onCl
       onStarted(started)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Karşılaştırma başlatılamadı.') } finally { setSending(false) }
   }
-  const foot = <><span className="rr-note" role="status">{error}</span><button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void start()} disabled={sending || chosenUsable.length === 0 || fields.length === 0}>{sending ? 'Başlatılıyor…' : 'Karşılaştırmayı Başlat'}</button></>
+  const foot = <>
+    <span className="rr-note" role="status">{error}</span>
+    <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
+    <button type="button" className="rr-btn rr-primary" onClick={() => void start()} disabled={sending || chosenUsable.length === 0 || fields.length === 0}>{sending ? 'Başlatılıyor…' : 'Karşılaştırmayı Başlat'}</button>
+  </>
   const desc = productIds?.length
     ? `Seçtiğiniz ${productIds.length.toLocaleString('tr-TR')} ürünün modelleri (tüm renkleriyle) seçtiğiniz pazaryerlerinde panelle karşılaştırılır. Hiçbir şey gönderilmez.`
     : 'Seçtiğiniz pazaryerlerinin ilanları bir kez okunur ve seçtiğiniz alanlar panelle karşılaştırılır. Hiçbir şey gönderilmez.'
@@ -138,7 +160,15 @@ export function StartComparisonDialog({ onClose, onStarted, productIds }: { onCl
         <div className="mpc-choices">{all.map(option => {
           const usable = usableFor(option)
           const name = option.connectionName || marketplacePlatformLabel(option.platformCode)
-          return <label key={option.connectionId} className={`mpc-choice${usable ? '' : ' is-off'}`} title={option.running ? 'Bu pazaryerinde bir karşılaştırma sürüyor.' : usable ? undefined : 'Bu pazaryeri seçilen alanların hiçbirini karşılaştıramıyor.'}>
+          return <label key={
+            option.connectionId
+          }
+            className={
+            `mpc-choice${usable ? '' : ' is-off'}`
+          }
+            title={
+            option.running ? 'Bu pazaryerinde bir karşılaştırma sürüyor.' : usable ? undefined : 'Bu pazaryeri seçilen alanların hiçbirini karşılaştıramıyor.'
+          }>
             <input type="checkbox" className="rr-cb" disabled={!usable} checked={usable && connections.includes(option.connectionId)} onChange={() => setConnections(current => toggle(current, option.connectionId))} />
             <PlatformSquareMark code={option.platformCode} name={name} size="sm" /><span>{name}</span>{option.running ? <small>Sürüyor</small> : !usable ? <small>Alan Yok</small> : null}
           </label>

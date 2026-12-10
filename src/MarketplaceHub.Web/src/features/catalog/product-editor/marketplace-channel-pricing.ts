@@ -44,7 +44,16 @@ export function channelPricingAfterRefill(saved: Readonly<Record<string, Channel
 export type SavedChannelOffer = ApiAnswer<'postChannelOffers'>
 // One saved (variant, marketplace) offer written into the form's rows at once: when a later write of the same save
 // fails, the offers already written keep their new versions, so the next try does not send a stale version (412).
-export function rowsWithSavedOffer<R extends { key: string; platformStatuses?: VariantPlatformStatus[] | null }>(rows: ReadonlyArray<R>, rowKey: string, connectionId: string, saved: Pick<SavedChannelOffer, 'id' | 'version' | 'listPrice' | 'salePrice' | 'currency'>): R[] {
+export function rowsWithSavedOffer<R extends {
+  key: string;
+  platformStatuses?: VariantPlatformStatus[] | null
+}>(
+  rows: ReadonlyArray<R>,
+  rowKey: string,
+  connectionId: string,
+  saved: Pick<SavedChannelOffer,
+  'id' | 'version' | 'listPrice' | 'salePrice' | 'currency'>
+): R[] {
   return rows.map(row => row.key !== rowKey ? row : {
     ...row,
     platformStatuses: row.platformStatuses?.map(platform => platform.connectionId === connectionId
@@ -72,7 +81,19 @@ const samePrice = (left: string, right: string) => left.trim() === right.trim() 
 // loaded: the texts the cells held before this read. A side still holding its loaded text was not typed: it takes the
 // stored price read now (review 24 Nov 2026: after a refused write the untouched side sent its old value back at the
 // new version, undoing a price another user saved meanwhile). Only the sides the person typed stay theirs.
-export function refreshedMatrixDrafts(current: Record<string, ChannelPricingDraft>, fresh: Record<string, ChannelPricingDraft>, dirtyKeys: readonly string[], loaded: Record<string, ChannelPricingDraft> = {}): { drafts: Record<string, ChannelPricingDraft>; dirtyKeys: string[] } {
+export function refreshedMatrixDrafts(
+  current: Record<string,
+  ChannelPricingDraft>,
+  fresh: Record<string,
+  ChannelPricingDraft>,
+  dirtyKeys: readonly string[],
+  loaded: Record<string,
+  ChannelPricingDraft> = {}
+): {
+  drafts: Record<string,
+  ChannelPricingDraft>;
+  dirtyKeys: string[]
+} {
   const drafts = { ...fresh }
   const stillDirty: string[] = []
   for (const key of dirtyKeys) {

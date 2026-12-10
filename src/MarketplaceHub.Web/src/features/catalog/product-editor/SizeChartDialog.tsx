@@ -11,7 +11,19 @@ import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { chartDrawnMeanwhile, isUnknownSizeChartOutcome, sizeChartFailureMessage, sizeChartGenerateInit } from './size-chart-outcome'
 import { Button, FieldHelp, IconButton, Modal, UiIcon } from '../../../shared/components'
-import { addSizeChartColumn, initialSizeChartDraft, maximumSizeChartColumns, newColumnIssue, presetSizeChartColumns, removeSizeChartColumn, setSizeChartCell, sizeChartCellKey, sizeChartColumnLabel, validateSizeChartDraft, type SizeChartDraft } from './size-chart-measurements'
+import {
+  addSizeChartColumn,
+  initialSizeChartDraft,
+  maximumSizeChartColumns,
+  newColumnIssue,
+  presetSizeChartColumns,
+  removeSizeChartColumn,
+  setSizeChartCell,
+  sizeChartCellKey,
+  sizeChartColumnLabel,
+  validateSizeChartDraft,
+  type SizeChartDraft
+} from './size-chart-measurements'
 import './size-chart.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
@@ -24,7 +36,20 @@ export function SizeChartButton({ productId, sizes, disabledReason, onUse }: { p
   return <div className="size-chart-trigger">
     {/* Why it is off sits behind a "?" on the label line, so the button stays level with the fields beside it. */}
     <span className="size-chart-trigger-label">{disabledReason ? <FieldHelp id="size-chart-disabled-reason" label="Beden Tablosu">{disabledReason}</FieldHelp> : <span aria-hidden="true">&nbsp;</span>}</span>
-    <button type="button" className="secondary size-chart-button" disabled={Boolean(disabledReason)} title={disabledReason ?? 'Ölçüleri girip Ravencia tasarımında beden tablosu görseli oluşturun.'} aria-describedby={disabledReason ? 'size-chart-disabled-reason' : undefined} onClick={() => setOpen(true)}>Beden Tablosu</button>
+    <button type="button"
+      className="secondary size-chart-button"
+      disabled={
+      Boolean(disabledReason)
+    }
+      title={
+      disabledReason ?? 'Ölçüleri girip Ravencia tasarımında beden tablosu görseli oluşturun.'
+    }
+      aria-describedby={
+      disabledReason ? 'size-chart-disabled-reason' : undefined
+    }
+      onClick={
+      () => setOpen(true)
+    }>Beden Tablosu</button>
     {open && productId && createPortal(<SizeChartDialog productId={productId} sizes={sizes} onClose={() => setOpen(false)} onUse={url => { onUse(url); setOpen(false) }} />, document.body)}
   </div>
 }
@@ -84,7 +109,10 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
       // replays the chart it drew (or answers that it is still drawing) instead of a second paid run; a drawn chart or
       // an answered error renews it.
       const body = JSON.stringify(checked.payload)
-      const generated = await sendWithVersionedIdempotencyKey(versionedIdempotencyKey('size-chart', productId, drawKey, body), key => hubApi<SizeChartResult>(`/products/${productId}/size-chart/generate`, sizeChartGenerateInit(key, body, controller.signal)))
+      const generated = await sendWithVersionedIdempotencyKey(
+        versionedIdempotencyKey('size-chart', productId, drawKey, body),
+        key => hubApi<SizeChartResult>(`/products/${productId}/size-chart/generate`, sizeChartGenerateInit(key, body, controller.signal))
+      )
       setDrawKey(newIdempotencyKey('draw'))
       if (controller.signal.aborted) return
       setResult(generated)
@@ -121,7 +149,19 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
       : <Button disabled={!draft || !aiReady || running} onClick={() => void generate()}>{running ? 'Oluşturuluyor…' : 'Oluştur'}</Button>}
   </>
 
-  return <Modal open title="Beden Tablosu Oluştur" className="size-chart-modal" onClose={close} keepOpenOnOutsideClick={unsaved} description="Ölçüler cm cinsindendir. Tablo yalnız girdiğiniz sayılarla çizilir; Kullan görseli ürünün son görseli olarak ekler ve Kaydet ile ürüne bağlanır; pazaryerine Hızlı Güncelle, Platformlarda Güncelle ya da Yayınla ile gider." footer={footer}>
+  return <Modal open
+    title="Beden Tablosu Oluştur"
+    className="size-chart-modal"
+    onClose={
+    close
+  }
+    keepOpenOnOutsideClick={
+    unsaved
+  }
+    description="Ölçüler cm cinsindendir. Tablo yalnız girdiğiniz sayılarla çizilir; Kullan görseli ürünün son görseli olarak ekler ve Kaydet ile ürüne bağlanır; pazaryerine Hızlı Güncelle, Platformlarda Güncelle ya da Yayınla ile gider."
+    footer={
+    footer
+  }>
     {info.isPending ? <p className="size-chart-note" role="status"><UiIcon name="loader" /> Ölçüler yükleniyor…</p>
       : info.isError ? <p className="error size-chart-error" role="alert">{info.error instanceof Error ? info.error.message : 'Beden tablosu bilgisi alınamadı.'}</p>
       : !draft || !draft.rows.length ? <p className="error size-chart-error" role="alert">Bu ürünün Beden değeri yok.</p>
@@ -131,19 +171,83 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
           <table className="size-chart-table">
             <thead><tr><th scope="col">Beden</th>{draft.columns.map((column, columnIndex) => <th scope="col" key={`${column}-${columnIndex}`}>
               <span className="size-chart-column-head"><span title={columnErrors[columnIndex]} className={columnErrors[columnIndex] ? 'is-invalid' : undefined}>{sizeChartColumnLabel(column)}</span>
-                {draft.columns.length > 1 && <IconButton size="sm" className="size-chart-icon-button" disabled={running} label={`${column} kolonunu kaldır`} title="Kolonu kaldır" onClick={() => setDraft(removeSizeChartColumn(draft, columnIndex))}><UiIcon name="close" size={14} /></IconButton>}</span>
+                {
+                  draft.columns.length > 1 && <IconButton size="sm"
+                    className="size-chart-icon-button"
+                    disabled={
+                    running
+                  }
+                    label={
+                    `${column} kolonunu kaldır`
+                  }
+                    title="Kolonu kaldır"
+                    onClick={
+                    () => setDraft(removeSizeChartColumn(draft, columnIndex))
+                  }>
+                    <UiIcon name="close" size={14} />
+                  </IconButton>
+                }
+                </span>
             </th>)}</tr></thead>
             <tbody>{draft.rows.map((row, rowIndex) => <tr key={row.size}><th scope="row">{row.size}</th>{draft.columns.map((column, columnIndex) => {
               const message = cellErrors[sizeChartCellKey(rowIndex, columnIndex)]
-              return <td key={`${column}-${columnIndex}`}><input inputMode="decimal" autoComplete="off" aria-label={`${row.size} ${sizeChartColumnLabel(column)}`} aria-invalid={message ? true : undefined} title={message} disabled={running} value={row.values[columnIndex] ?? ''} onChange={event => setDraft(setSizeChartCell(draft, rowIndex, columnIndex, event.target.value))} />{message && <small className="size-chart-cell-error">{message}</small>}</td>
+              return <td key={
+                `${column}-${columnIndex}`
+              }>
+                <input inputMode="decimal"
+                  autoComplete="off"
+                  aria-label={
+                  `${row.size} ${sizeChartColumnLabel(column)}`
+                }
+                  aria-invalid={
+                  message ? true : undefined
+                }
+                  title={
+                  message
+                }
+                  disabled={
+                  running
+                }
+                  value={
+                  row.values[columnIndex] ?? ''
+                }
+                  onChange={
+                  event => setDraft(setSizeChartCell(draft, rowIndex, columnIndex, event.target.value))
+                } />
+                {message && <small className="size-chart-cell-error">{message}</small>}
+              </td>
             })}</tr>)}</tbody>
           </table>
         </div>
         <div className="size-chart-columns">
-          <Button variant="secondary" className="size-chart-add" disabled={running || draft.columns.length >= maximumSizeChartColumns} aria-expanded={columnMenuOpen} onClick={() => setColumnMenuOpen(value => !value)}><UiIcon name="plus" size={14} />Kolon Ekle</Button>
+          <Button variant="secondary"
+            className="size-chart-add"
+            disabled={
+            running || draft.columns.length >= maximumSizeChartColumns
+          }
+            aria-expanded={
+            columnMenuOpen
+          }
+            onClick={
+            () => setColumnMenuOpen(value => !value)
+          }>
+            <UiIcon name="plus" size={14} />Kolon Ekle</Button>
           {columnMenuOpen && <div className="size-chart-column-menu" role="group" aria-label="Kolon ekle">
             {presetSizeChartColumns.filter(name => !newColumnIssue(name, draft.columns)).map(name => <Button key={name} variant="secondary" onClick={() => addColumn(name)}>{name}</Button>)}
-            <input value={columnName} maxLength={24} placeholder="Başka bir ölçü" aria-label="Yeni kolon adı" onChange={event => setColumnName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addColumn(columnName) } }} />
+            <input value={
+              columnName
+            }
+              maxLength={
+              24
+            }
+              placeholder="Başka bir ölçü"
+              aria-label="Yeni kolon adı"
+              onChange={
+              event => setColumnName(event.target.value)
+            }
+              onKeyDown={
+              event => { if (event.key === 'Enter') { event.preventDefault(); addColumn(columnName) } }
+            } />
             <Button variant="secondary" disabled={!columnName.trim() || Boolean(columnIssue)} onClick={() => addColumn(columnName)}>Ekle</Button>
             {columnIssue && <small className="size-chart-cell-error">{columnIssue}</small>}
           </div>}
