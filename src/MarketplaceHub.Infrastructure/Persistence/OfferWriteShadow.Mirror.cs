@@ -47,6 +47,9 @@ internal sealed partial class OfferWriteShadow
     // The whole mirror's time (a test sets its own; the process reads MirrorBudgetKey).
     internal TimeSpan MirrorBudget { get; init; } = DefaultMirrorBudget;
 
+    // A test's hook: runs inside the mirror's savepoint after its timeouts are set and before it folds (a slow or failing mirror).
+    internal Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task>? MirrorStep { get; init; }
+
     public bool MirrorEnabled
     {
         get
@@ -103,11 +106,13 @@ internal sealed partial class OfferWriteShadow
                 return 0;
             }
             before = await SetLocalTimeoutsAsync(connection, transaction, budget.Token);
+            if (MirrorStep is { } step) await step(connection, transaction, budget.Token);
             var options = new FoldOptions(verdicts, InPipelineTransaction: true);
             var now = DateTimeOffset.UtcNow;
             var chunks = sendRows.Chunk(Chunk).ToList();
             for (var index = 0; index < chunks.Count; index++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (budget.IsCancellationRequested)
                 {
                     left += chunks.Skip(index).Sum(chunk => chunk.Length);
@@ -121,7 +126,7 @@ internal sealed partial class OfferWriteShadow
             }
             await transaction.ReleaseAsync(Savepoint, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && (exception is not OperationCanceledException || budget.IsCancellationRequested))
         {
             // Back to before the mirror: the pipeline's own rows (written before the savepoint) stand, the model's rows are the
             // background fold's. Rolling back the savepoint also puts the timeouts back.
