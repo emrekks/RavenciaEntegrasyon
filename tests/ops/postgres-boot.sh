@@ -143,6 +143,27 @@ echo "SHOW shared_preload_libraries = $(q 'show shared_preload_libraries'); arch
 step "4. pg_stat_statements and the archive"
 # restore-drill-pitr.sh and the runbook unpack a base backup into this directory.
 [[ "$(q 'show data_directory')" == /var/lib/postgresql/18/docker ]] || die "the data directory is $(q 'show data_directory'), not /var/lib/postgresql/18/docker"
+# The archive command itself, as the server has it, on a test segment: archived once; the same segment again is success (the
+# server retries one after a crash that came before it marked it done); a different file under the same name fails and the
+# archived copy stays as it was.
+pg_exec() { "${compose[@]}" "${extra[@]}" exec -T -u postgres postgres sh -c "$1"; }
+archive_command="$(q 'show archive_command')"
+run_archive() { # $1 = file to archive; prints the exit code
+  local command="${archive_command//%f/CI_TEST_SEGMENT}" status=0
+  command="${command//%p/$1}"
+  pg_exec "$command" >/dev/null 2>&1 || status=$?
+  printf '%s' "$status"
+}
+pg_exec 'head -c 200000 /dev/urandom > /tmp/ci-segment-a; head -c 200000 /dev/urandom > /tmp/ci-segment-b'
+[[ "$(run_archive /tmp/ci-segment-a)" == 0 ]] || die "the archive command failed on a new segment"
+pg_exec "gzip -t $archive_dir/CI_TEST_SEGMENT.gz && ! test -e $archive_dir/CI_TEST_SEGMENT.gz.part" || die "the archived test segment is broken or left a .part"
+before_sum="$(pg_exec "sha256sum $archive_dir/CI_TEST_SEGMENT.gz")"
+[[ "$(run_archive /tmp/ci-segment-a)" == 0 ]] || die "archiving the same segment twice must succeed (cmp or gzip missing in the image?)"
+[[ "$(run_archive /tmp/ci-segment-b)" != 0 ]] || die "a different file under an archived name must fail"
+[[ "$(pg_exec "sha256sum $archive_dir/CI_TEST_SEGMENT.gz")" == "$before_sum" ]] || die "the archived copy was overwritten"
+pg_exec "rm -f $archive_dir/CI_TEST_SEGMENT.gz* /tmp/ci-segment-a /tmp/ci-segment-b"
+echo "archive command: new segment archived, repeat accepted, different content refused"
+
 q 'create extension if not exists pg_stat_statements' >/dev/null
 [[ "$(q 'select count(*) > 0 from pg_stat_statements')" == t ]] || die "pg_stat_statements collected nothing"
 q "insert into boot_proof_existing values (2, 'before the WAL switch')" >/dev/null
@@ -196,5 +217,28 @@ printf '%s\n' "$drill"
 [[ "$drill" == *"PITR drill passed:"* ]] || die "the point-in-time drill did not pass"
 [[ "$drill" == *"recovery stopping before commit"* ]] || die "recovery did not stop at the target (it replayed past it or ended early)"
 [[ "$drill" != *"no transaction replayed"* ]] || die "recovery replayed nothing after the base backup"
+
+step "6. rotation: the third base backup removes the oldest one and the WAL only it needed; an old failed attempt is cleaned"
+root="$(sudo docker volume inspect --format '{{.Mountpoint}}' marketplacehub_pg_wal_archive)"
+list_bases() { sudo find "$root/base" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' -printf '%f\n' | sort; }
+oldest_before="$(list_bases | head -n 1)"
+[[ -n "$oldest_before" ]] || die "no base backup to rotate"
+sudo mkdir "$root/base/.20200101T000000Z.partial"
+sudo touch -d '3 hours ago' "$root/base/.20200101T000000Z.partial"
+sleep 1
+bash deploy/backup/wal-archive.sh basebackup
+sleep 1
+bash deploy/backup/wal-archive.sh basebackup
+mapfile -t bases < <(list_bases)
+(( ${#bases[@]} == 2 )) || die "expected 2 base backups after rotation, found ${#bases[@]}: ${bases[*]}"
+[[ "${bases[*]}" != *"$oldest_before"* ]] || die "the oldest base backup $oldest_before was not removed"
+sudo test ! -e "$root/base/.20200101T000000Z.partial" || die "the old failed attempt was not cleaned up"
+start="$(sudo tar -xzOf "$root/base/${bases[0]}/base.tar.gz" backup_label | sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]\{24\}\))$/\1/p')"
+[[ -n "$start" ]] || die "no start segment in the oldest kept base backup"
+while IFS= read -r wal_file; do
+  [[ "${wal_file:0:24}" > "$start" || "${wal_file:0:24}" == "$start" || "$wal_file" == *.history.gz ]] || die "WAL $wal_file is older than $start and was not removed"
+done < <(sudo ls "$root/wal")
+sudo test -f "$root/wal/$start.gz" || die "the first WAL segment the oldest base backup needs ($start) is gone"
+echo "kept bases: ${bases[*]}; WAL from $start on"
 
 step "postgres-boot: all proofs passed"

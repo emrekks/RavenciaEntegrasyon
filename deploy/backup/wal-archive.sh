@@ -60,8 +60,11 @@ case "${1:-}" in
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
     # As the postgres user, so the files belong to the database server like the WAL it archives. Without -X the backup
     # waits until its last segment is archived; the archive is what makes it consistent.
+    # A failed earlier attempt leaves a half-written ".<time>.partial" directory: the ones over an hour old (no run takes that
+    # long) are removed first, so they do not fill the volume.
     "${sudo_cmd[@]}" docker exec -u postgres "$postgres" sh -ceu "
       mkdir -p '$container_root/base'
+      find '$container_root/base' -mindepth 1 -maxdepth 1 -type d -name '.????????T??????Z.partial' -mmin +60 -exec rm -rf {} +
       rm -rf '$container_root/base/.$stamp.partial'
       pg_basebackup -U marketplacehub -D '$container_root/base/.$stamp.partial' -Ft -z -X none --checkpoint=fast
       mv '$container_root/base/.$stamp.partial' '$container_root/base/$stamp'"

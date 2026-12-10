@@ -442,7 +442,9 @@ her deploy ve her felaket kurulumu aynı ayarlarla açılır, sunucuda elle ayar
    `shared_preload_libraries = pg_stat_statements`, `pg_stat_statements.track = top`, `max_wal_size = 4GB`,
    `log_parameter_max_length = 0`, `log_parameter_max_length_on_error = 0`; WAL arşivi için `archive_mode = on`,
    `archive_timeout = 300`, `archive_command` (bölüm 9a); servis için `stop_grace_period: 120s` (1,5 GiB `shared_buffers`
-   kapanışta yazılır; 10 sn'de öldürülürse sonraki açılış çökme kurtarması yapar). `ci.yml` › `Validate merged Compose
+   kapanışta yazılır; 10 sn'de öldürülürse sonraki açılış çökme kurtarması yapar) ve `cap_add`'e `KILL`: init süreci
+   (`init: true`, tini) `docker stop`'un SIGINT'ini uid 999'daki postgres'e iletemezse ("Operation not permitted") konteyner
+   ölür ve her yeniden başlatmada çökme kurtarması olur; `postgres-boot` işi bunu yakaladı. `ci.yml` › `Validate merged Compose
    manifests` adımı bu ayarların, `stop_grace_period`'ın ve arşiv volume'ünün kaybolmadığını denetler.
 2. **Açılış kanıtı (yayından önce, CI):** `ci.yml` › `postgres-boot` işi (betik `tests/ops/postgres-boot.sh`) Compose'un
    postgres servisini dosyadaki imaj özeti, `command`, volume'ler ve volume sahibi tek seferlik servisiyle (okunur, kopya
@@ -455,8 +457,12 @@ her deploy ve her felaket kurulumu aynı ayarlarla açılır, sunucuda elle ayar
    Validate ve Deploy durur; **postgres açılmayacak bir paket canlıya hiç gitmez.**
 3. **Var olan veri dizini ve ayarlar:** `wal_level` değişmez (varsayılan `replica`, arşiv için yeterli); `max_wal_size`
    1GB → 4GB ve `max_connections` yalnız bellek/kontrol noktası boyutunu etkiler, dizin biçimi değişmez; `shared_preload_libraries`
-   kütüphane dosyası yoksa postgres açılmaz (resmî imajda var, CI kanıtlar); `archive_mode=on` açılışta arşiv dizini yazılamasa
-   bile postgres AÇILIR, yalnız arşiv hata verir (alarm, bölüm 9a): veritabanı bu yüzden düşmez. `ALTER SYSTEM` ile yazılan
+   kütüphane dosyası yoksa postgres açılmaz (resmî imajda var, CI kanıtlar); `archive_mode=on` ile arşiv dizini yazılamazsa
+   postgres AÇILIR, yalnız arşiv hata verir (alarm, bölüm 9a). **Ama** arşiv dizinini hazırlayan tek seferlik
+   `pg-wal-archive-volume` servisi başarısız olursa (volume bağlanamadı, `chown` hata verdi) `depends_on` yüzünden postgres
+   HİÇ başlamaz: belirtisi deploy'un `up` adımında "dependency failed to start: container marketplacehub-pg-wal-archive-volume-1
+   exited (1)" ve `postgres` konteynerinin hiç yaratılmamasıdır (`sudo docker logs marketplacehub-pg-wal-archive-volume-1`).
+   Çözüm: nedeni düzeltin; acil durumda bölüm 9a'nın sonundaki ACİL dönüş komutlarıyla eski compose'tan postgres'i başlatın `ALTER SYSTEM` ile yazılan
    `postgresql.auto.conf` değerleri (`log_parameter_max_length = 0`, 10 Aralık) `pg_data` içinde kalır; komut satırı `-c`
    ayarı auto.conf'tan **önceliklidir**, ikisi çelişmez (değerler aynı). İsteğe bağlı temizlik: `ALTER SYSTEM RESET
    log_parameter_max_length` + `SELECT pg_reload_conf()`.
@@ -509,11 +515,25 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 
 ### 9a. Yerel WAL arşivi + Drive kopyası (canlı düzenek)
 
+**Yayından ÖNCE canlıda salt okunur doğrulananlar** (hepsi `~/RavenciaEntegrasyon` kökünde; biri tutmuyorsa deploy etmeyin):
+```bash
+PSQL='sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc'
+$PSQL "show wal_level"                                    # replica (arşiv için yeterli; minimal olsaydı postgres açılmazdı)
+$PSQL "select name, setting, sourcefile from pg_file_settings where sourcefile like '%postgresql.auto.conf'"   # yalnız log_parameter_max_length=0
+df -h /                                                   # %70'in altında (bugün %21)
+$PSQL "select pg_size_pretty(sum(size)) from pg_ls_waldir()"   # pg_wal boyutu: beklenen 1-2 GB civarı; çok büyükse önce nedenini bulun
+sudo test -s deploy/secrets/alert_webhook_url.txt && echo alarm-kanali-var   # yoksa healthwatch/arşiv alarmı DIŞARI gitmez (panel e-postası ayrıca)
+sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.6@sha256:7493... ile AYNI
+$PSQL "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
+sudo systemctl list-timers 'ravencia-*' --no-pager        # yedek (08:59/20:59) ve Drive kopyası (09:30/21:30) pencerelerinin dışındasınız
+```
+Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa gönderme).
+
 **Uçtan uca:**
 
 - **Arşivleme:** `archive_mode=on`, `archive_timeout=300`, `archive_command` her biten WAL parçasını gzip'leyip
-  `/var/lib/postgresql/wal-archive/wal/<parça>.gz` dosyasına yazar (önce `.part`, sonra `mv`; var olan dosyanın üstüne
-  yazmaz, komut hata verir ve PostgreSQL yeniden dener). Hedef ayrı Docker volume'ü `marketplacehub_pg_wal_archive`
+  `/var/lib/postgresql/wal-archive/wal/<parça>.gz` dosyasına yazar (önce `.part`, dosya ve dizin `sync` ile diske zorlanır, sonra `mv`). Hedefte aynı ad varsa: içerik AYNIYSA başarı (PostgreSQL
+  parçayı arşivlemişken `.done` yapamadan çökerse yeniden dener), FARKLIYSA hata ve üstüne yazılmaz. Hedef ayrı Docker volume'ü `marketplacehub_pg_wal_archive`
   (`pg_data` içinde değil: `pg_basebackup` ve veri dizini onu içermez). Sahipliği her deploy'da `pg-wal-archive-volume`
   tek seferlik servisi postgres'ten önce verir (`wal/` ve `base/` oluşturur, `postgres` sahibi, 0700): **sunucuda elle
   dizin ya da izin adımı yoktur.** Parça en geç 5 dk'da bir arşivlenir (yazma varsa), yani sunucu sağken kurtarma noktası
@@ -522,6 +542,14 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
   Sınırlayan mekanizma yoktur, alarm vardır: `healthwatch.sh` arşivleme hatası (son başarıdan sonra hata) ya da 20 dk'dır
   arşivlenmeyen parça için alarm verir (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`), ayrıca kök disk ≥ %85 alarmı (disk 193 GB,
   %21 dolu). Alarm gelince: `sudo bash deploy/backup/wal-archive.sh status` ve `/prod-logs logs postgres --grep archive`.
+  **Arşiv takıldıysa** (`failed_count` artıyor): önce hangi parça: `/prod-sql "select last_failed_wal, last_failed_time, last_archived_wal from pg_stat_archiver"`
+  ve `/prod-logs logs postgres --grep "archive command failed"`. Yaygın nedenler: disk dolu (`df -h /`), volume yazılamıyor, aynı adla
+  FARKLI içerikli bir dosya (yeni küme sonrası eski arşiv; aşağıdaki "Yeni küme, eski arşiv"). Neden giderilince PostgreSQL aynı
+  parçayı kendiliğinden yeniden dener, elle bir şey gerekmez; `archived_count` artmaya başlayınca alarm bir sonraki turda kapanır.
+  Fark eden dosya: `sudo ls -l $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_pg_wal_archive)/wal/<last_failed_wal>.gz*`;
+  içerik gerçekten eskiyse (başka kümeden) o dosya taşınır/silinir, sonra PostgreSQL arşivlemeyi yeniden dener.
+  **Beklenen alarm:** ilk taban yedek alınmadan `ravencia-wal-ship.timer` (08:45/20:45 UTC) çalışırsa "No base backup yet" ile
+  düşer ve alarm gelir; bu beklenendir, `wal-archive.sh basebackup` bir kez çalışınca kendiliğinden biter.
 - **Taban yedek:** `ravencia-wal-basebackup.timer` her gün 02:30 UTC (+≤15 dk): `pg_basebackup -Ft -z -X none
   --checkpoint=fast` ile `base/<UTC zaman>/base.tar.gz`. Son 2 taban kalır (`KEEP_BASE`); sonra `pg_archivecleanup -b -x .gz`
   en eski tutulan tabanın başlangıç parçasından önceki WAL'ı ve eski yedek-geçmiş dosyalarını siler. Yani arşivde en çok
@@ -543,17 +571,6 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 **Sunucuda yapılacaklar (bir kerelik).** Deploy kendisi hallerini yapar: volume ve sahipliği, systemd birimleri ve
 zamanlayıcılar (`install-backup-timer.sh`), healthwatch denetimi (`archive_mode=on` olunca devreye girer). Elle yalnız
 şunlar kalır; hepsi `~/RavenciaEntegrasyon` kökünde:
-
-*Deploy'dan ÖNCE (salt okunur kontrol, sessiz bir saatte; Drive kopyası 09:30/21:30 ve yedek 08:59/20:59 UTC pencerelerinden uzak):*
-```bash
-df -h /                                           # %70'in altında olmalı (bugün %21)
-sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
-  "show wal_level; show archive_mode; show max_wal_size; show shared_preload_libraries"       # replica, off, 1GB, boş
-sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
-  "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
-sudo systemctl list-timers 'ravencia-*' --no-pager   # yedek ve Drive kopyası pencerelerinin dışında mısın
-```
-Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa gönderme).
 
 *Deploy bittikten SONRA (deploy kilidini kendin tutma; sırayla):*
 ```bash
@@ -612,7 +629,7 @@ Açıldıktan sonra: `ALTER SYSTEM RESET restore_command`, `RESET recovery_targe
 başka bir ana dönülecekse `recovery_target_timeline = 'current'` da ekleyin (yoksa PostgreSQL en son zaman çizgisini izler).
 
 **Yeni küme, eski arşiv:** `pg_data` volume'ü silinip yeni bir küme kurulursa (aynı sunucuda), eski `pg_wal_archive` içeriği
-yeni kümeyle uyumsuzdur ve parça adları çakışır (`archive_command` var olan dosyanın üstüne yazmaz: arşiv hata verir, alarm
+yeni kümeyle uyumsuzdur ve parça adları çakışır (`archive_command` aynı adlı FARKLI dosyanın üstüne yazmaz: arşiv hata verir, alarm
 gelir). O zaman postgres ve tek seferlik servisin konteynerlerini silip volume'ü kaldırın (compose yeniden yaratır):
 `sudo docker rm -f marketplacehub-postgres-1 marketplacehub-pg-wal-archive-volume-1 && sudo docker volume rm marketplacehub_pg_wal_archive`,
 sonra deploy/`up` ve ilk taban yedeğini yeniden alın. Aynı kümede mantıksal geri yükleme (bölüm 3: `drop database` + `pg_restore`) arşivi etkilemez.

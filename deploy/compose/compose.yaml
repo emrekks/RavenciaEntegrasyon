@@ -73,10 +73,14 @@ services:
       pg-wal-archive-volume: { condition: service_completed_successfully }
     # Hardening (U3). The official entrypoint starts as root, fixes ownership and modes of the data and socket
     # directories (CHOWN, DAC_OVERRIDE, FOWNER) and then drops to the postgres user with gosu (SETUID, SETGID);
-    # nothing else is kept. The root filesystem stays writable: PostgreSQL keeps its socket and lock files there.
+    # KILL is for the init process (init: true, tini, pid 1, root): `docker stop` sends SIGINT to it and it forwards it to
+    # postgres, which runs as uid 999; without CAP_KILL the forward fails ("tini: Unexpected error when forwarding signal:
+    # Operation not permitted"), tini exits 1, the container dies and PostgreSQL is killed mid-way: crash recovery at every
+    # restart, whatever stop_grace_period says (found by the postgres-boot job). Nothing else is kept.
+    # The root filesystem stays writable: PostgreSQL keeps its socket and lock files there.
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL]
     # Pools: API 25 (app_db_connection.txt), Worker 55 (Database:MaxPoolSize in its
     # appsettings.json overrides the file), each shared rate limiter 5, and one connection outside the pools
     # per worker for the scheduler leadership lock (Worker:Leadership, unpooled). About 93 in
@@ -121,14 +125,16 @@ services:
       - -c
       - max_wal_size=4GB
       # WAL archive (VERITABANI-DAGITIM-8): every finished WAL segment, gzip-compressed, into the archive volume; at the
-      # latest every 5 minutes. A segment already there is never overwritten (the command fails and PostgreSQL retries,
-      # the health watch alerts). archive_mode, like shared_preload_libraries above, needs the restart this release does.
+      # latest every 5 minutes. A segment already there is never overwritten: identical content counts as archived (PostgreSQL
+      # retries a segment after a crash that came before it marked it done), different content fails and the health watch
+      # alerts. The new file and its directory are fsynced before the segment counts as archived.
+      # archive_mode, like shared_preload_libraries above, needs the restart this release does.
       - -c
       - archive_mode=on
       - -c
       - archive_timeout=300
       - -c
-      - archive_command=test ! -f /var/lib/postgresql/wal-archive/wal/%f.gz && gzip -c %p > /var/lib/postgresql/wal-archive/wal/%f.gz.part && mv /var/lib/postgresql/wal-archive/wal/%f.gz.part /var/lib/postgresql/wal-archive/wal/%f.gz
+      - archive_command=if test -f /var/lib/postgresql/wal-archive/wal/%f.gz; then gzip -dc /var/lib/postgresql/wal-archive/wal/%f.gz | cmp -s - %p; else gzip -c %p > /var/lib/postgresql/wal-archive/wal/%f.gz.part && sync /var/lib/postgresql/wal-archive/wal/%f.gz.part && mv /var/lib/postgresql/wal-archive/wal/%f.gz.part /var/lib/postgresql/wal-archive/wal/%f.gz && sync /var/lib/postgresql/wal-archive/wal; fi
       # Parameter values stay out of the logs (audit OPS-016): a slow statement is logged with its SQL text, and by default
       # also with a "DETAIL: parameters" line that can hold customer names, addresses and phone numbers (journald keeps
       # it 30 days). 0 logs no parameter at all; the _on_error setting is 0 by default and written out so it stays.
