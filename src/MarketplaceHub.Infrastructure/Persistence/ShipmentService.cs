@@ -18,6 +18,7 @@ internal sealed partial class ShipmentService(SalesContext sales, MarketplaceSal
 
     private IQueryable<ShipmentPackage> CurrentShipmentPackages() => sales.CurrentShipmentPackages();
     private Task<bool> IsStageConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.IsStageConnection(tenantId, connectionId, cancellationToken);
+    private Task<bool> ManualWriteSwitchesOpen(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.ManualWriteSwitchesOpen(tenantId, connectionId, cancellationToken);
     private Task<bool> IsProductionConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.IsProductionConnection(tenantId, connectionId, cancellationToken);
     private Task<bool> WritesEnabled(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.WritesEnabled(tenantId, connectionId, cancellationToken);
     private Task<bool> ExternalWritePolicyEnabledAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) => sales.ExternalWritePolicyEnabledAsync(tenantId, connectionId, resourceType, cancellationToken);

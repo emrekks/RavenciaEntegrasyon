@@ -20,7 +20,7 @@ internal sealed class JobWriteSwitches(AppDbContext db, IConfiguration configura
     internal async Task<bool> ExternalWriteMasterAllowedAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
-        return connection is not null && (string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) || WritesEnabled(connection.SettingsJson));
+        return connection is not null && (IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection) || WritesEnabled(connection.SettingsJson));
     }
 
     // The PTT AVM MANUAL_WRITE switch, checked after the master switch (the callers check that first). A missing row
@@ -55,7 +55,7 @@ internal sealed class JobWriteSwitches(AppDbContext db, IConfiguration configura
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null) return false;
-        if (!string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) && !WritesEnabled(connection.SettingsJson)) return false;
+        if (!IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection) && !WritesEnabled(connection.SettingsJson)) return false;
         return await ExternalWritePolicyEnabledAsync(tenantId, connectionId, resourceType, cancellationToken);
     }
 

@@ -381,8 +381,9 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             .FirstOrDefaultAsync(cancellationToken);
 
     // Hepsiburada SIT certification: an upload of the imported SIT offers, started from the panel on a STAGE
-    // connection. It is a manual Stage operation, so the global/connection write switches and the automatic
-    // price/stock policies do not apply; the worker sends it as a manual operation and the adapter still
+    // connection. It is a manual operation, so the automatic price/stock policies do not apply, but it meets the
+    // same external-write gate as every send the owner starts (the server's switch and the connection's own;
+    // owner decision, 10 Dec 2026). The worker sends it as a manual operation and the adapter still
     // requires an operational STAGE connection with PRICE_WRITE/INVENTORY_WRITE evidence. Each click (a new
     // Idempotency-Key) makes a new upload, so a fresh inventoryUploadId can always be produced.
     private async Task<ServiceResult<Guid>> EnqueueHepsiburadaStagePriceInventoryAsync(Guid tenantId, PlatformConnection connection, string idempotencyKey, string correlationId, string? stockCode, CancellationToken cancellationToken)
@@ -390,6 +391,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (!IntegrationRuntimePolicy.IsOperationalStage(connection)) return ServiceResult<Guid>
             .Fail("STAGE_CONNECTION_NOT_READY",
                 "Test fiyat-stok yüklemesi için bağlantı etkin olmalı ve son bağlantı testi hatasız bitmeli; önce bağlantıyı test edin.", 422);
+        if (PanelWritesBlocked(connection) is { } blocked) return blocked;
         if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>
             .Fail("HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada giriş bilgileri test hesabında doğrulanana kadar fiyat-stok gönderilemez.",
                 422);

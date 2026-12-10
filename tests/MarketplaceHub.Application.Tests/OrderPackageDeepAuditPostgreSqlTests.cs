@@ -187,7 +187,8 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         new("PKG-BARCODE", "HX", "HepsiJet", "Panel", 1, 1, "Depo", "Standart", [new(lineId, quantity)]);
 
     private MarketplaceSalesService NewService(AppDbContext db, IOrderPort port) =>
-        new(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, TimeProvider.System);
+        // A Hepsiburada test environment meets the write switches like a live connection (owner decision, 10 Dec 2026): the server flag and the seeded connection's own switch are on.
+        new(db, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), null!, port, null!, null!, TimeProvider.System);
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid OrderId, Guid PackageId, Guid LineId);
 
@@ -211,7 +212,7 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}"[..20], DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "STAGE", DisplayName = code, ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1" };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "STAGE", DisplayName = code, ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
         var order = new Order
         {
             Id = Guid.CreateVersion7(),

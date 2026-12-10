@@ -847,15 +847,10 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         }
 
         var connectionIds = blockedConnectionIds.Select(x => x.ConnectionId).ToArray();
-        // A STAGE (SIT) Hepsiburada connection runs its certification writes as manual Stage operations with
-        // the write switches off: its product create/update jobs and the price/stock uploads started from
-        // the panel are not cancelled here. Its automatic jobs, and every PRODUCTION connection, still are.
-        var stageHepsiburadaIds = connections
-            .Where(x => !WritesEnabled(x.SettingsJson) && HepsiburadaStageCertificationPolicy.IsStageHepsiburada(x))
-            .Select(x => x.Id)
-            .ToArray();
+        // A STAGE (SIT) Hepsiburada connection is no exception (owner decision, 10 Dec 2026): with its write switches
+        // off, its product create/update jobs and its price/stock uploads are cancelled like a PRODUCTION connection's.
         var blockedHepsiburadaIds = connections
-            .Where(x => x.PlatformCode == "HEPSIBURADA" && !WritesEnabled(x.SettingsJson) && !HepsiburadaStageCertificationPolicy.IsStageHepsiburada(x))
+            .Where(x => x.PlatformCode == "HEPSIBURADA" && !WritesEnabled(x.SettingsJson))
             .Select(x => x.Id)
             .ToArray();
         var policies = await db.ConnectionSyncPolicies
@@ -872,7 +867,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         var jobs = await db.IntegrationJobs
             .Where(x => connectionIds.Contains(x.ConnectionId!.Value)
                 && (x.JobType == MarketplaceJobTypes.StockReconciliation
-                    || x.JobType == MarketplaceJobTypes.PriceInventorySync && !(x.TriggerType == "user" && stageHepsiburadaIds.Contains(x.ConnectionId!.Value))
+                    || x.JobType == MarketplaceJobTypes.PriceInventorySync
                     || x.JobType == MarketplaceJobTypes.StockProjectionDispatch
                     || blockedHepsiburadaIds.Contains(x.ConnectionId!.Value) && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate))
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled))

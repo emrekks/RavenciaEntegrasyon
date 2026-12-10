@@ -42,7 +42,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-partial-failure", "trendyol-all-rejected", "trendyol-price-refused", "trendyol-transient-error", "trendyol-push-refusals",
         "trendyol-repeat-request", "trendyol-poll-outcomes", "trendyol-poll-superseded", "trendyol-poll-version-conflict", "trendyol-unknown-code-twice",
         "trendyol-price-sources", "trendyol-early-exits", "trendyol-full-batch-withdrawn",
-        "hepsiburada-listing-pending", "hepsiburada-depot-and-contract", "hepsiburada-stage-manual", "n11-automatic-stock-and-price", "pazarama-partial",
+        "hepsiburada-listing-pending", "hepsiburada-depot-and-contract", "hepsiburada-stage-manual", "hepsiburada-stage-manual-writes-on", "n11-automatic-stock-and-price", "pazarama-partial",
         "pttavm-whole-send", "shopify-automatic-price-and-stock", "shopify-stock-only-applied-single-line", "shopify-stock-only-applied-all-lines", "shopify-price-only-applied-single-line"
     ];
 
@@ -55,6 +55,23 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using var culture = JobGolden.InvariantCulture();
         var w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json");
+    }
+
+    // Offer write model, phase F1 (the mirror): every scenario with the mirror on matches its golden but for the transaction its
+    // polled answer's save runs in, and the model's confirmed values then equal the pipeline's record (LastSent*) on every lane.
+    [PostgreSqlTheory]
+    [MemberData(nameof(Scenarios))]
+    public async Task AScenarioSendsAndStoresTheSameThingsWithTheMirrorOnAndItAgreesWithLastSent(string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
+        World w;
+        using (OfferWriteShadow.Use(mirror)) w = await Scenario(scenario);
+        await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
+        Assert.Equal(0L, mirror.MirrorFailures);
+        Assert.Equal((0L, 0L), (mirror.MirrorSkipped, mirror.MirrorLeft));
     }
 
     private Task<World> Scenario(string scenario) => scenario switch
@@ -85,7 +102,8 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-full-batch-withdrawn" => FullBatchWithdrawn(scenario),
         "hepsiburada-listing-pending" => HepsiburadaListingPending(scenario),
         "hepsiburada-depot-and-contract" => HepsiburadaDepotAndContract(scenario),
-        "hepsiburada-stage-manual" => HepsiburadaStageManual(scenario),
+        "hepsiburada-stage-manual" => HepsiburadaStageManual(scenario, writesOn: false),
+        "hepsiburada-stage-manual-writes-on" => HepsiburadaStageManual(scenario, writesOn: true),
         "n11-automatic-stock-and-price" => N11Automatic(scenario),
         "pazarama-partial" => PazaramaPartial(scenario),
         "pttavm-whole-send" => PttAvmWhole(scenario),
@@ -465,10 +483,11 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         return w;
     }
 
-    // A Hepsiburada STAGE connection's manual upload is not gated by the write switches and is built from the imported offers.
-    private async Task<World> HepsiburadaStageManual(string scenario)
+    // A Hepsiburada STAGE connection's manual upload is built from the imported offers and meets the write switches like a
+    // PRODUCTION send (owner decision, 10 Dec 2026): refused without calling Hepsiburada while they are off, sent as before with them on.
+    private async Task<World> HepsiburadaStageManual(string scenario, bool writesOn)
     {
-        var w = await World.CreateWithAsync(fixture, scenario, "HEPSIBURADA", [V1(), V2()], [], writesOn: false, environment: "STAGE");
+        var w = await World.CreateWithAsync(fixture, scenario, "HEPSIBURADA", [V1(), V2()], [], writesOn: writesOn, environment: "STAGE");
         var job = await w.QueueStageAsync();
         await w.ChainAsync("stage-upload", job, Script(poll: n => n == 1 ? InProgress() : Completed()));
         return w;
@@ -776,8 +795,18 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             }
         }
 
-        public async Task MatchesAsync(string golden)
+        // mirrorOn: the polled answer's save runs in an explicit transaction (the mirror's), which is the only thing its golden
+        // line may say differently; every other line, call and row is compared as it is.
+        public async Task MatchesAsync(string golden, bool mirrorOn = false)
         {
+            if (mirrorOn)
+                foreach (dynamic run in Run.Runs)
+                {
+                    var saves = (List<string>)run.Saves;
+                    for (var index = 0; index < saves.Count; index++)
+                        if (saves[index].StartsWith("transaction: ", StringComparison.Ordinal) && saves[index].Contains("PriceStockSendLog", StringComparison.Ordinal))
+                            saves[index] = "no-" + saves[index];
+                }
             await using var check = fixture.CreateContext();
             JobGolden.Matches(golden, new { Runs = Run.Runs, Tables = await JobGolden.TablesAsync(check, TenantId, Run.Known) }, Run.Known);
         }

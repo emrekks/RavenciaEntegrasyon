@@ -8,7 +8,8 @@ namespace MarketplaceHub.Application;
 /// connection: a test order from an imported hbSku, a manual price/stock upload of the
 /// imported offers, and a product import before PRODUCT_WRITE evidence exists. Every rule
 /// is false for any other platform or environment, so a PRODUCTION Hepsiburada connection
-/// keeps all of its existing gates.
+/// keeps all of its existing gates. None of these allowances opens a write gate: a STAGE
+/// connection sends only while the write switches are on, like a PRODUCTION one.
 /// </summary>
 public static class HepsiburadaStageCertificationPolicy
 {
@@ -43,9 +44,10 @@ public static class HepsiburadaStageCertificationPolicy
         externalIds.Where(LooksLikeHepsiburadaSku).Select(value => value!.Trim()).FirstOrDefault();
 
     // A price/stock send started from the panel (manual payload) on a STAGE Hepsiburada connection is
-    // the SIT inventory upload: it runs as a manual Stage operation instead of an automatic write, so
-    // the global/connection write switches that guard automatic sends do not apply to it.
-    public static bool IsManualStagePriceInventory(PlatformConnection connection, bool manualPayload) =>
+    // the SIT inventory upload: it is built from the imported offers and goes to the adapter as a manual operation
+    // instead of an automatic write. It meets the same write gates as a PRODUCTION send (the server's switch, the
+    // connection's switch, the write policies): with external writes off nothing is sent (owner decision, 10 Dec 2026).
+    public static bool IsStagePriceInventoryUpload(PlatformConnection connection, bool manualPayload) =>
         manualPayload && IsStageHepsiburada(connection);
 
     // The batch or tracking id a job's payload carries (Trendyol batchRequestId, Hepsiburada trackingId or
