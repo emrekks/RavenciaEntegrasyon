@@ -136,7 +136,7 @@ public static class JobEnqueueSites
     public static readonly IReadOnlyDictionary<string, int> CreatingCallsPerFile = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocumentDelivery.cs"] = 1,
-        ["src/MarketplaceHub.Application/SynchronizationPolicies.cs"] = 1,
+        ["src/MarketplaceHub.Application/ScheduleCadencePolicies.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Imports/ImportService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PttAvmProductUpdate.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs"] = 4,
