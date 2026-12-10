@@ -12,7 +12,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
 {
     internal const int DaysBack = 90;
     private const int LinesPageSize = 100;
-    private static readonly string[] Platforms = ["TRENDYOL", "PAZARAMA", "N11", "HEPSIBURADA"];
+    private static readonly string[] Platforms = [PlatformCodes.Trendyol, PlatformCodes.Pazarama, PlatformCodes.N11, PlatformCodes.Hepsiburada];
 
     public async Task<ServiceResult<PayoutView>> SummaryAsync(Guid tenantId, PayoutQuery query, CancellationToken cancellationToken)
     {
@@ -87,13 +87,13 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             var from = fees.Min(x => x.TransactionDate).AddDays(-1).ToUniversalTime();
             var to = fees.Max(x => x.TransactionDate).AddDays(1).ToUniversalTime();
             extra = (await Rows(tenantId, fees.Select(x => x.ConnectionId).Distinct().ToArray())
-                    .Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
+                    .Where(x => x.PlatformCode == PlatformCodes.Trendyol && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
                         && x.Category == MarketplaceFinanceCategories.Cargo && x.TransactionDate >= from && x.TransactionDate <= to)
                     .ToListAsync(cancellationToken))
                 .Where(x => !known.Contains(x.Id)).ToList();
         }
         List<PayoutRow> all = extra.Count == 0 ? rows : [.. rows, .. extra];
-        var invoices = all.Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
+        var invoices = all.Where(x => x.PlatformCode == PlatformCodes.Trendyol && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
             && x.Category == MarketplaceFinanceCategories.Cargo).ToList();
         if (invoices.Count == 0) return rows;
         var serials = invoices.Select(x => x.InvoiceNumber ?? x.ExternalId).Distinct().ToArray();
@@ -113,12 +113,12 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
                 .Distinct()
                 .ToListAsync(cancellationToken))
             .GroupBy(x => (x.ConnectionId, x.OrderNumber))
-            .ToDictionary(group => group.Key, group => group.Select(x => PayoutBuilder.Region("TRENDYOL", x.Country, x.Affiliate)).Distinct().ToList());
+            .ToDictionary(group => group.Key, group => group.Select(x => PayoutBuilder.Region(PlatformCodes.Trendyol, x.Country, x.Affiliate)).Distinct().ToList());
         var regions = items.GroupBy(x => (x.ConnectionId, x.InvoiceSerialNumber))
             .Select(group => (group.Key, Regions: group.SelectMany(x => orders.GetValueOrDefault((x.ConnectionId, x.OrderNumber)) ?? [PayoutBuilder.UnknownRegion]).Distinct().ToList()))
             .Where(x => x.Regions.Count == 1 && x.Regions[0] != PayoutBuilder.UnknownRegion)
             .ToDictionary(x => x.Key, x => x.Regions[0]);
-        var placed = PayoutBuilder.WithServiceFeeRegions(all.Select(row => row.PlatformCode == "TRENDYOL" && row.PaymentOrderId == null && row.Category == MarketplaceFinanceCategories.Cargo
+        var placed = PayoutBuilder.WithServiceFeeRegions(all.Select(row => row.PlatformCode == PlatformCodes.Trendyol && row.PaymentOrderId == null && row.Category == MarketplaceFinanceCategories.Cargo
             && regions.TryGetValue((row.ConnectionId, row.InvoiceNumber ?? row.ExternalId), out var region) ? row with { RegionOverride = region } : row).ToList(), parcels);
         // The cargo invoices read only to place a fee stay out: the rows come back as they were asked, in their order.
         return extra.Count == 0 ? placed : [.. placed.Take(rows.Count)];
@@ -131,7 +131,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
     {
         var from = since.ToUniversalTime();
         var rows = await Rows(tenantId, [connectionId])
-            .Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
+            .Where(x => x.PlatformCode == PlatformCodes.Trendyol && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
                 && (x.Category == MarketplaceFinanceCategories.Cargo || x.Category == MarketplaceFinanceCategories.ServiceFee) && x.TransactionDate >= from)
             .ToListAsync(cancellationToken);
         var placed = await WithCargoRegionsAsync(tenantId, rows, cancellationToken);
@@ -148,7 +148,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
     // tariff, the orders whose cargo is billed already and the VAT rate of the products their open records sold.
     private async Task<PayoutForecast> ForecastAsync(Guid tenantId, IReadOnlyDictionary<Guid, PayoutStore> stores, IReadOnlyList<PayoutRow> rows, CancellationToken cancellationToken)
     {
-        var open = rows.Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.Settlements && x.OrderNumber != null).ToList();
+        var open = rows.Where(x => x.PlatformCode == PlatformCodes.Trendyol && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.Settlements && x.OrderNumber != null).ToList();
         var connections = open.Select(x => x.ConnectionId).Distinct().Where(stores.ContainsKey).ToArray();
         var now = timeProvider.GetUtcNow();
         var tariffs = new Dictionary<Guid, decimal>();
@@ -170,7 +170,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Select(order => new { order.ConnectionId, order.OrderNumber, order.CustomerSnapshotJson })
             .ToListAsync(cancellationToken);
         var sameDay = snapshots
-            .Where(x => OrderSnapshotReader.RowMarks("TRENDYOL", null, x.CustomerSnapshotJson, "{}")?.FastDeliveryType == "SameDayShipping")
+            .Where(x => OrderSnapshotReader.RowMarks(PlatformCodes.Trendyol, null, x.CustomerSnapshotJson, "{}")?.FastDeliveryType == "SameDayShipping")
             .Select(x => (x.ConnectionId, x.OrderNumber))
             .ToHashSet();
         return new(tariffs,
@@ -199,7 +199,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
         read = PayoutBuilder.Stage(read, await ListedAsync(tenantId, read, cancellationToken), today);
         // A Pazarama return's cargo debt stands on the payout day that takes it (WithPazaramaCargoDebts), worked out from
         // every agreement of the store, so a search or a day finds it as the summary counts it.
-        if (string.IsNullOrEmpty(query.PayoutId) && ids.Any(id => stores[id].PlatformCode == "PAZARAMA"))
+        if (string.IsNullOrEmpty(query.PayoutId) && ids.Any(id => stores[id].PlatformCode == PlatformCodes.Pazarama))
         {
             var agreements = await Rows(tenantId, ids).Where(x => x.Source == PazaramaFinanceSyncJobHandler.Source).ToListAsync(cancellationToken);
             read.AddRange(PayoutBuilder.WithPazaramaCargoDebts(agreements, today).Where(x => x.PazaramaCargoDebt
@@ -361,7 +361,7 @@ internal static class PayoutBuilder
     // The other marketplaces pay without regions; their records carry none.
     public const string NoRegion = "NONE";
     // The marketplaces whose payouts are read, in the order their cards stand.
-    internal static readonly string[] PayoutPlatformOrder = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA"];
+    internal static readonly string[] PayoutPlatformOrder = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama];
 
     private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
@@ -389,7 +389,7 @@ internal static class PayoutBuilder
 
     public static string StoreFrontRegion(string platformCode, string? storeFront)
     {
-        if (platformCode != "TRENDYOL") return NoRegion;
+        if (platformCode != PlatformCodes.Trendyol) return NoRegion;
         var code = storeFront?.Trim();
         if (string.IsNullOrEmpty(code)) return UnknownRegion;
         if (string.Equals(code, "AZ", StringComparison.OrdinalIgnoreCase)) return Azerbaijan;
@@ -399,7 +399,7 @@ internal static class PayoutBuilder
 
     public static string Region(string platformCode, string? country, string? affiliate)
     {
-        if (platformCode != "TRENDYOL") return NoRegion;
+        if (platformCode != PlatformCodes.Trendyol) return NoRegion;
         if (string.Equals(affiliate, "TRENDYOLAZJV", StringComparison.OrdinalIgnoreCase)) return Azerbaijan;
         if (country is null) return UnknownRegion;
         if (EuropeCountries.Contains(country)) return Europe;
@@ -437,7 +437,7 @@ internal static class PayoutBuilder
     internal static List<PayoutRow> Stage(IEnumerable<PayoutRow> rows, IReadOnlySet<(Guid ConnectionId, string PayoutId)> listed, DateOnly today)
     {
         var list = rows.ToList();
-        var pending = list.Where(row => row.PlatformCode == "TRENDYOL" && !string.IsNullOrEmpty(row.PaymentOrderId) && !listed.Contains((row.ConnectionId, row.PaymentOrderId!)))
+        var pending = list.Where(row => row.PlatformCode == PlatformCodes.Trendyol && !string.IsNullOrEmpty(row.PaymentOrderId) && !listed.Contains((row.ConnectionId, row.PaymentOrderId!)))
             .GroupBy(row => (row.ConnectionId, Id: row.PaymentOrderId!))
             .ToDictionary(group => group.Key, group =>
             {
@@ -480,7 +480,7 @@ internal static class PayoutBuilder
             Azerbaijan => ReportCosts.AzerbaijanServiceFeePerOrder,
             _ => null
         };
-        var cargo = rows.Where(row => row.PlatformCode == "TRENDYOL" && row.PaymentOrderId == null && row.Source == TrendyolFinanceRequestContract.OtherFinancials
+        var cargo = rows.Where(row => row.PlatformCode == PlatformCodes.Trendyol && row.PaymentOrderId == null && row.Source == TrendyolFinanceRequestContract.OtherFinancials
                 && row.Category == MarketplaceFinanceCategories.Cargo && row.RegionOverride is { } region && FeePerParcel(region) is not null)
             .Select(row => (row.ConnectionId, Day: Day(row.TransactionDate), Region: row.RegionOverride!,
                 Fee: parcels.TryGetValue((row.ConnectionId, row.InvoiceNumber ?? row.ExternalId), out var count) ? count * FeePerParcel(row.RegionOverride!)!.Value : 0m))
@@ -503,7 +503,7 @@ internal static class PayoutBuilder
     // 145.09 beside an 11-parcel invoice) is explained: it stays apart and raises nothing. Rows: as WithServiceFeeRegions
     // returned them; `parcels`: each cargo invoice's parcel count.
     internal static List<DateOnly> UnmatchedFeeNights(IEnumerable<PayoutRow> rows, IReadOnlyDictionary<(Guid ConnectionId, string InvoiceSerialNumber), int> parcels) =>
-        rows.Where(row => row.PlatformCode == "TRENDYOL" && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials)
+        rows.Where(row => row.PlatformCode == PlatformCodes.Trendyol && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials)
             .GroupBy(row => (row.ConnectionId, Day: Day(row.TransactionDate)))
             .Where(night =>
             {
@@ -519,7 +519,7 @@ internal static class PayoutBuilder
 
     // An open Trendyol platform service fee invoice (not the international fee): one WithServiceFeeRegions may place.
     internal static bool IsOpenServiceFee(PayoutRow row) =>
-        row.PlatformCode == "TRENDYOL" && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials
+        row.PlatformCode == PlatformCodes.Trendyol && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials
         && row.Category == MarketplaceFinanceCategories.ServiceFee && !TrendyolFinanceCategorizer.Fold(row.TransactionType).Contains("uluslararasi", StringComparison.Ordinal);
 
     // A Pazarama return's allowance leaves its cargo debt out (live: −725 + 104.40 commission + 6.59 withholding = −614.01,
@@ -709,9 +709,9 @@ internal static class PayoutBuilder
     // marketplaces and an unknown Trendyol region pay on the due day (DUE_DAY).
     private static (DateOnly Day, string Kind) PayDay(PayoutRow row, DateOnly due, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid, ref string region)
     {
-        if (row.PlatformCode == "HEPSIBURADA") return (WeekdayOnOrAfter(due, DayOfWeek.Tuesday), "PAYOUT_DAY");
-        if (row.PlatformCode == "TRENDYOL" && region == Europe) return (EuropePayoutDay(row, due, lastPaid), "PAYOUT_DAY");
-        if (row.PlatformCode != "TRENDYOL" || region is not (TrGulf or Azerbaijan)) return (due, "DUE_DAY");
+        if (row.PlatformCode == PlatformCodes.Hepsiburada) return (WeekdayOnOrAfter(due, DayOfWeek.Tuesday), "PAYOUT_DAY");
+        if (row.PlatformCode == PlatformCodes.Trendyol && region == Europe) return (EuropePayoutDay(row, due, lastPaid), "PAYOUT_DAY");
+        if (row.PlatformCode != PlatformCodes.Trendyol || region is not (TrGulf or Azerbaijan)) return (due, "DUE_DAY");
         var settlement = row.Source == TrendyolFinanceRequestContract.Settlements;
         var day = settlement ? PayoutDayOnOrBefore(due) : PayoutDayOnOrAfter(due);
         if (!settlement && lastPaid is not null && lastPaid.TryGetValue((row.ConnectionId, region), out var last) && day <= last)
@@ -729,8 +729,8 @@ internal static class PayoutBuilder
     // 28 Sep and 26 Oct 2026), so its record is past due only once that Monday has passed; every other record once its
     // due day has passed.
     private static DateOnly PaidOn(PayoutRow row, DateOnly due, string region, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid) =>
-        row.PlatformCode == "HEPSIBURADA" ? WeekdayOnOrAfter(due, DayOfWeek.Tuesday)
-        : row.PlatformCode == "TRENDYOL" && region == Europe ? EuropePayoutDay(row, due, lastPaid)
+        row.PlatformCode == PlatformCodes.Hepsiburada ? WeekdayOnOrAfter(due, DayOfWeek.Tuesday)
+        : row.PlatformCode == PlatformCodes.Trendyol && region == Europe ? EuropePayoutDay(row, due, lastPaid)
         : due;
 
     // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa's payout takes only part of the
@@ -811,7 +811,7 @@ internal static class PayoutBuilder
                 // A Trendyol payout day to come also loses the deductions billed the evening before it: estimated as
                 // Trendyol's own Ödeme Özeti does, the group's amount is the records less them.
                 var estimates = forecast is not null && group.Key.Kind == "PAYOUT_DAY" && group.Key.Region is TrGulf or Azerbaijan or Europe
-                    && stores.GetValueOrDefault(group.Key.ConnectionId)?.PlatformCode == "TRENDYOL"
+                    && stores.GetValueOrDefault(group.Key.ConnectionId)?.PlatformCode == PlatformCodes.Trendyol
                     ? Estimate(group.Select(x => (x.Row, x.Line)).ToList(), group.Key.Region, forecast) : [];
                 var key = $"due:{group.Key.ConnectionId:N}:{group.Key.Day:yyyy-MM-dd}:{group.Key.Region}:{group.Key.Kind}";
                 return estimates.Count == 0
@@ -951,7 +951,7 @@ internal static class PayoutBuilder
     // Avrupa rule), so only its read records can tell.
     internal static bool AwaitsRead(PayoutRow row, PayoutLineView line, IReadOnlyDictionary<(Guid, string), DateOnly> unread)
     {
-        if (row.PlatformCode != "TRENDYOL" || row.Source != TrendyolFinanceRequestContract.Settlements || row.PendingPayoutDay is not null || line.DueDay is not { } due) return false;
+        if (row.PlatformCode != PlatformCodes.Trendyol || row.Source != TrendyolFinanceRequestContract.Settlements || row.PendingPayoutDay is not null || line.DueDay is not { } due) return false;
         if (!unread.TryGetValue((row.ConnectionId, line.Region), out var paid)) return false;
         DateOnly? day = line.Region switch
         {

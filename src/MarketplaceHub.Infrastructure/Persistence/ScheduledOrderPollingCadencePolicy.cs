@@ -1,3 +1,5 @@
+using MarketplaceHub.Application;
+
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 public static class ScheduledOrderPollingCadencePolicy
@@ -29,33 +31,33 @@ public static class ScheduledOrderPollingCadencePolicy
     {
         // The Trendyol order stream brings every status change; the open-package scan is a
         // half-hourly safety net that reads the packages fifty at a time.
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && resourceType == "ORDER_LIFECYCLE")
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && resourceType == "ORDER_LIFECYCLE")
         {
             return (1800, jitterSeconds);
         }
 
         // Packages delivered without cargo details are rare; checking them every half hour is enough.
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && resourceType == "ORDER_CARGO_INFO")
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && resourceType == "ORDER_CARGO_INFO")
         {
             return (1800, jitterSeconds);
         }
 
         // Trendyol and n11 reconciliation re-read whole windows, so the 1- and 3-day passes run hourly
         // and every six hours; the 90-day pass stays daily. Trendyol return reconciliation follows suit.
-        if (platformCode?.ToUpperInvariant() is "TRENDYOL" or "N11" && resourceType is "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM"
-            || string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && resourceType is "RETURN_RECONCILE_SHORT" or "RETURN_RECONCILE_MEDIUM")
+        if (platformCode?.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.N11 && resourceType is "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM"
+            || string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && resourceType is "RETURN_RECONCILE_SHORT" or "RETURN_RECONCILE_MEDIUM")
         {
             return (resourceType.EndsWith("_SHORT", StringComparison.Ordinal) ? 3600 : 21_600, jitterSeconds);
         }
 
         // The incremental return reads already bring status changes; the open-return scans of
         // Trendyol and Hepsiburada are a half-hourly safety net.
-        if (platformCode?.ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" && resourceType == "RETURN_LIFECYCLE")
+        if (platformCode?.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada && resourceType == "RETURN_LIFECYCLE")
         {
             return (1800, jitterSeconds);
         }
 
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
             && IsShopifyReadPolicy(resourceType))
         {
             // New and changed orders every two minutes (read by updated_at); the open-order scan
@@ -73,7 +75,7 @@ public static class ScheduledOrderPollingCadencePolicy
 
         // PTT AVM documents no rate limit and answers a whole order-date window per request: new orders
         // every two minutes, the open-order status scan every quarter hour.
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) && resourceType is "ORDERS" or "ORDER_LIFECYCLE")
+        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) && resourceType is "ORDERS" or "ORDER_LIFECYCLE")
         {
             return (resourceType == "ORDERS" ? 120 : 900, Math.Min(jitterSeconds, 30));
         }
@@ -81,8 +83,8 @@ public static class ScheduledOrderPollingCadencePolicy
         // New orders of Trendyol, Hepsiburada, N11 and Pazarama every two minutes at most; Hepsiburada's and Pazarama's
         // open-order scans bring cancellations (stock back to the panel) and keep the same pace. A shorter configured
         // cadence stays.
-        if (platformCode?.ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA" && resourceType == "ORDERS"
-            || platformCode?.ToUpperInvariant() is "HEPSIBURADA" or "PAZARAMA" && resourceType == "ORDER_LIFECYCLE")
+        if (platformCode?.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama && resourceType == "ORDERS"
+            || platformCode?.ToUpperInvariant() is PlatformCodes.Hepsiburada or PlatformCodes.Pazarama && resourceType == "ORDER_LIFECYCLE")
         {
             return (Math.Min(intervalSeconds, UnnotifiedOrderIntervalSeconds), jitterSeconds);
         }
@@ -90,7 +92,7 @@ public static class ScheduledOrderPollingCadencePolicy
         // Hepsiburada invoice state is read from order details and the missing-invoice list. The
         // batch covers every open Hepsiburada order at today's volume, and invoices sent from the
         // panel are recorded when they are delivered, so a half-hourly pass is enough.
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
             && resourceType == "ORDER_INVOICE_RECONCILIATION"
             && intervalSeconds is 900 or 300)
         {
@@ -100,7 +102,7 @@ public static class ScheduledOrderPollingCadencePolicy
         // A Shopify order holds only the invoice link the panel writes, and every write is read back at once; the
         // invoice scan only notices a link changed by hand in Shopify. Every quarter hour it read the same orders 93
         // times a day (1 Nov 2026), so it runs every six hours.
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
             && resourceType == "ORDER_INVOICE_RECONCILIATION"
             && intervalSeconds == 900)
         {
