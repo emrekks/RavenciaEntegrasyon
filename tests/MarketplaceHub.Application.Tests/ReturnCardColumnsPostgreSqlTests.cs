@@ -257,6 +257,48 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
         }
     }
 
+    // ARC-002: the hook's two steps in a real save. A claim the save changes takes its columns in the save itself
+    // (ReturnCardColumnsBefore); a line saved alone leaves the claim to the step after the write (ReturnCardColumnsAfter), which writes
+    // it from the database without tracking it. Both steps are in the trace of every save; the claim's columns are what they did.
+    [PostgreSqlFact]
+    public async Task SaveHookTrace_TheCardColumnsStepsWriteTheClaim_BeforeAndAfterTheWrite()
+    {
+        var (tenantId, claimId, orderLineIds) = await SeedAsync();
+        try
+        {
+            string[] plain = [.. SaveHookTracePostgreSqlTests.BeforeSave, .. SaveHookTracePostgreSqlTests.PlainWrite];
+            var changedAt = new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+            await using (var db = fixture.CreateContext())
+            {
+                db.SaveHookTrace = [];
+                var claim = await db.ReturnClaims.SingleAsync(x => x.Id == claimId);
+                (await db.ReturnLines.SingleAsync(x => x.ClaimId == claimId && x.RawStatus == "WaitingInAction")).RawStatus = "Rejected";
+                claim.Status = ReturnClaimStatus.Approved;
+                claim.LastRemoteModifiedAt = changedAt;
+                await db.SaveChangesAsync();
+                Assert.Equal(plain, db.SaveHookTrace);
+            }
+            await using (var read = fixture.CreateContext())
+            {
+                var claim = await read.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == claimId);
+                Assert.Equal(("APPROVED", false, (DateTimeOffset?)changedAt), (claim.TabGroup, claim.CardSplit, claim.ApprovedAt));
+            }
+
+            // A new waiting line saved alone: the claim is not tracked, ReturnCardColumnsAfter splits it.
+            await using (var db = fixture.CreateContext())
+            {
+                db.SaveHookTrace = [];
+                db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claimId, OrderLineId = orderLineIds[1], ExternalLineId = "trace-extra", Quantity = 1m, RawStatus = "WaitingInAction" });
+                await db.SaveChangesAsync();
+                Assert.Equal(plain, db.SaveHookTrace);
+                Assert.Empty(db.ChangeTracker.Entries<ReturnClaim>());
+            }
+            await using (var read = fixture.CreateContext())
+                Assert.True((await read.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == claimId)).CardSplit);
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
     // Review finding 5: the repair pass says which tenants are still off the columns after it.
     [PostgreSqlFact]
     public async Task The_repair_pass_names_the_tenants_still_stale()

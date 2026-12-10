@@ -11,11 +11,14 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private static readonly string[] BeforeSave =
+    internal static readonly string[] BeforeSave =
     [
         "ResetReaddressedOfferMarks", "SyncCursorProgress", "IntegrationJobMetadata", "OrderBuyerType", "OrderCustomerSearchName",
         "DataChangeOutbox", "AppendOnlyGuard", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
+
+    // What follows the pre-save steps in a save no hook has model or notice work for.
+    internal static readonly string[] PlainWrite = ["EntityFrameworkWrite", "CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter", "DeferredModelValuesRefresh", "GivenModelFieldsForget"];
 
     private Tenant NewTenant() => new()
     {
@@ -64,6 +67,34 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
             db.SaveHookTrace);
         await using var check = fixture.CreateContext();
         Assert.Equal(1, check.IntegrationOutboxEvents.Count(x => x.TenantId == tenant.Id && x.ResourceType == "products"));
+    }
+
+    // Inside the caller's transaction the save opens none and commits none: the settling steps follow the links at once, and
+    // the commit steps (deferred model values, deferred invoice notices) run when the caller commits.
+    [PostgreSqlFact]
+    public async Task ACardSaveInACallersTransaction_OpensNoTransaction_AndTheCommitStepsRunAtTheCallersCommit()
+    {
+        var tenant = NewTenant();
+        await using (var setup = fixture.CreateContext())
+        {
+            setup.Tenants.Add(tenant);
+            await setup.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.SaveHookTrace = [];
+        db.Products.Add(NewCard(tenant.Id));
+        await db.SaveChangesAsync();
+        string[] insideSave =
+        [
+            .. BeforeSave, "ProductModelLock", "ProductModelGiveNewCards", "EntityFrameworkWrite", "CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter",
+            "ProductModelLinkAfterSave", "ProductModelSettleFresh", "DeferredModelValuesRefresh", "GivenModelFieldsForget",
+        ];
+        Assert.Equal(insideSave, db.SaveHookTrace);
+
+        await transaction.CommitAsync();
+        Assert.Equal([.. insideSave, "CommitDeferredModelValuesRefresh", "CommitInvoiceProblemFlush"], db.SaveHookTrace);
     }
 
     [PostgreSqlFact]
