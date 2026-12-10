@@ -94,6 +94,12 @@ const openNth = (selector, index, waitFor) => async page => {
   await page.locator(waitFor).first().waitFor()
 }
 const healthOpeners = '.rr-mx-open, a.rr-link, .rr-mx-foot-link, .psm-stop'
+const monitorWithOffers = { ...fixture('GET /price-stock-monitor'), connections: fixture('GET /price-stock-monitor').connections.map(row => (row.platformCode === 'HEPSIBURADA' ? { ...row, invalidOffers: 3 } : row)) }
+const invalidOffer = (index, reasonCode, reasonSummary) => ({ offerId: `o-${index}`, variantId: `v-${index}`, productId: `p-${index}`, sku: `SKU-${index}`, barcode: `869000000${index}`, productTitle: index === 2 ? 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise Çok Uzun Bir Ürün Adı' : `Ürün ${index}`, variantLabel: 'Bej / 38', reasonCode, reasonSummary, panelListPrice: 1299, panelSalePrice: 999, offerListPrice: 899, offerSalePrice: null, currency: 'TRY', lastSeenAt: '2026-10-20T06:10:00Z' })
+const invalidOffersApi = [
+  ['GET /price-stock-monitor', monitorWithOffers],
+  ['^/price-stock-monitor/[^/]+/invalid-offers$', { items: [invalidOffer(1, 'CHANNEL_OFFER_INVALID', 'Fiyat girilmemiş'), invalidOffer(2, 'HEPSIBURADA_LISTING_LINK_REQUIRED', 'Bağlantı gerekli'), invalidOffer(3, 'CHANNEL_OFFER_INVALID', 'Liste fiyatı düşük')], page: 1, pageSize: 50, totalCount: 3, filteredCount: 3, reasons: [{ reasonCode: 'CHANNEL_OFFER_INVALID', count: 2 }, { reasonCode: 'HEPSIBURADA_LISTING_LINK_REQUIRED', count: 1 }], reasonCodes: ['CHANNEL_OFFER_INVALID', 'HEPSIBURADA_LISTING_LINK_REQUIRED'] }],
+]
 const longActivity = { ...fixture('GET /product-activity'), items: Array.from({ length: 4 }, (_, round) => fixture('GET /product-activity').items.map(item => ({ ...item, id: `${item.id}-${round}` }))).flat() }
 longActivity.totalCount = longActivity.items.length
 
@@ -112,6 +118,14 @@ const operations = [
   { name: 'ops-queue-failures-orders-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 1, '.qf-modal') },
   { name: 'ops-comparison-result', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.waitForTimeout(600) } },
   { name: 'ops-notifications-detail', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-btn', { hasText: 'Ayrıntı' }).first().click(); await page.locator('.ncl-detail').first().waitFor() } },
+  { name: 'ops-comparison-result-open-all', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.locator('.mpc-open-all').click(); await page.waitForTimeout(600) } },
+  { name: 'ops-comparison-history-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-history').click(); await page.locator('.mpc-history').first().waitFor() } },
+  { name: 'ops-comparison-start-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.getByRole('button', { name: /Karşılaştırma Başlat/ }).first().click(); await page.locator('.mpc-start').waitFor() } },
+  { name: 'ops-health-offers-window', path: jobsPath('api-saglik'), api: invalidOffersApi, act: async page => {
+    await page.locator('.rr-mx-open').nth(1).click(); await page.locator('.md-modal').waitFor()
+    await page.getByRole('button', { name: /Gönderilemeyen Teklifler/ }).click(); await page.locator('.md-tbl .md-pick').first().waitFor()
+  } },
+  { name: 'ops-notifications-filter-on', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-toolbar .jobs-reference-status-summary > span[role="button"]').first().click(); await page.waitForTimeout(300) } },
   // Hover and focus.
   { name: 'ops-loglar-hover-kind', path: jobsPath('loglar'), hover: '.pal-kind' },
   { name: 'ops-loglar-hover-row', path: jobsPath('loglar'), hover: '.psl-row' },
@@ -120,6 +134,7 @@ const operations = [
   { name: 'ops-notifications-hover-status', path: jobsPath('bildirimler'), hover: '.ncl-toolbar .jobs-reference-status-summary > span[role="button"]' },
   { name: 'ops-queue-hover-fail', path: jobsPath('kuyruk-kota'), hover: '.qq-fail-link' },
   { name: 'ops-comparison-hover-open', path: jobsPath('pazaryeri-karsilastirma'), hover: '.mpc-card-open' },
+  { name: 'ops-health-problems-hover-tab', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal'), hover: '.md-tabs button:not(.md-on)' },
   { name: 'ops-health-hover-open', path: jobsPath('api-saglik'), hover: '.rr-mx-open' },
   { name: 'ops-notifications-focus', path: jobsPath('bildirimler'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 22; index += 1) await page.keyboard.press('Tab') } },
   { name: 'ops-loglar-focus', path: jobsPath('loglar'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 20; index += 1) await page.keyboard.press('Tab') } },
