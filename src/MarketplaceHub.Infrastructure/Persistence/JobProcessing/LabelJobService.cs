@@ -51,7 +51,7 @@ internal sealed class LabelJobService(
             "Capability canary yalnız Trendyol STAGE seller 2738 bağlantısında çalışır.");
         // LABEL_WRITE sends a Picking request and creates a common label: both are writes, so the switches apply to the test store too.
         if (payload.CapabilityCode == MarketplaceCapabilities.LabelWrite && !writeSwitches.WritesEnabled(connection.SettingsJson))
-            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için etiket yazma canary'si çalıştırılmadı.");
+            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için etiket yazma testi çalıştırılmadı.");
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
         if (package is null || string.IsNullOrWhiteSpace(package.CargoTrackingNumber)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_TARGET_INVALID", "Canary için takip numaralı Stage paketi bulunamadı.");
         var context = Context(tenantId, connectionId, correlationId, $"stage-capability-probe:{payload.JobId:N}") with { IsStageCapabilityProbe = true };

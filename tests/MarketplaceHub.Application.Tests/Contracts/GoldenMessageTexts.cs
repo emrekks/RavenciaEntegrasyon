@@ -30,7 +30,7 @@ internal static class GoldenMessageTexts
         ["EXTERNAL_EFFECT_UNRESOLVED"] = "Önceki paket aksiyonunun sonucu doğrulanamadan kapatıldı; tekrar gönderilmedi. Pazaryeri panelinden kontrol edin.",
         ["EXTERNAL_WRITES_DISABLED"] = "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.",
         ["EXTERNAL_WRITES_DISABLED#2"] = "Dış yazma kapalı olduğu için test siparişi oluşturulmadı.",
-        ["EXTERNAL_WRITES_DISABLED#3"] = "Dış yazma kapalı olduğu için etiket yazma canary'si çalıştırılmadı.",
+        ["EXTERNAL_WRITES_DISABLED#3"] = "Dış yazma kapalı olduğu için etiket yazma testi çalıştırılmadı.",
         ["EXTERNAL_WRITE_POLICY_DISABLED#1"] = "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
         ["EXTERNAL_WRITE_POLICY_DISABLED#2"] = "Kargo dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
         ["EXTERNAL_WRITE_POLICY_DISABLED#3"] = "Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
