@@ -262,6 +262,6 @@ public sealed class ProductWriteSupersessionPostgreSqlTests(PostgreSqlTenantIsol
             CorrelationId = "write",
             CreatedAt = createdAt,
             Version = 1
-        };
+        }.Stamped();
     }
 }

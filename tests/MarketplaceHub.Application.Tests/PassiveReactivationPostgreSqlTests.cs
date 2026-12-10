@@ -526,7 +526,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         var asset = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Classification = "INVOICE_DOCUMENT", RelativePath = "psv/invoice.pdf", MimeType = "application/pdf", SizeBytes = 10, Sha256 = new string('B', 64), Status = "ACTIVE", CreatedAt = now };
         var document = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenant.Id, InvoiceId = invoice.Id, DocumentType = "PDF", FileAssetId = asset.Id, Sha256 = asset.Sha256, PermanentUrl = "https://documents.example.test/psv.pdf", CreatedAt = now };
         // The earlier delivery job used up its retries without sending: the retry needs a delivery.
-        var deadDelivery = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = marketplace.Id, JobType = InvoicingJobTypes.MarketplaceDelivery, PayloadJson = JsonSerializer.Serialize(new { invoiceId = invoice.Id }), PayloadVersion = 1, PayloadHash = "psv", JobDedupKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", EffectIdempotencyKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", Status = JobStatus.Dead, AvailableAt = now.AddYears(5), CorrelationId = "psv-dead", CreatedAt = now.AddDays(-2), CompletedAt = now.AddDays(-2), Version = 1 };
+        var deadDelivery = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = marketplace.Id, JobType = InvoicingJobTypes.MarketplaceDelivery, PayloadJson = JsonSerializer.Serialize(new { invoiceId = invoice.Id }), PayloadVersion = 1, PayloadHash = "psv", JobDedupKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", EffectIdempotencyKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", Status = JobStatus.Dead, AvailableAt = now.AddYears(5), CorrelationId = "psv-dead", CreatedAt = now.AddDays(-2), CompletedAt = now.AddDays(-2), Version = 1 }.Stamped();
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         seededTenants.Add(tenant.Id);
@@ -579,7 +579,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
             CreatedAt = createdAt,
             CompletedAt = completedAt,
             Version = 1
-        };
+        }.Stamped();
         await using var db = fixture.CreateContext();
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();

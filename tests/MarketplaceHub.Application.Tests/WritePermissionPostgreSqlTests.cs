@@ -19,7 +19,7 @@ namespace MarketplaceHub.Application.Tests;
 // Item conditions are kept satisfied (one active, linked offer with a valid price and stock) and the order read off, so the
 // row is about the connection's gates alone; OrderFreshness_HoldsTheDispatch_AndEvaluateSaysCheckedAtSend covers that gate.
 [Collection("postgres-integration")]
-public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
     private const string Barcode = "869300000077";
@@ -386,7 +386,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.True(draft.Succeeded, draft.Error?.Code);
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, seed.ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null,
             Automatic: true, Trigger: PriceStockSendTriggers.Reconcile, ResendVariantIds: [seed.VariantId], ResendRideAlong: true));
-        var job = new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"write-permission:{jobId:N}", EffectIdempotencyKey = $"write-permission:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "wp", CreatedAt = Start, Version = 1 };
+        var job = new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"write-permission:{jobId:N}", EffectIdempotencyKey = $"write-permission:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "wp", CreatedAt = Start, Version = 1 }.Stamped();
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();
         return job;

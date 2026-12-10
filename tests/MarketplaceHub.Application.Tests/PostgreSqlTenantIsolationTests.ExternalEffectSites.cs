@@ -218,11 +218,11 @@ public sealed partial class PostgreSqlTenantIsolationTests
         package.CargoProviderExternalId = "ARASMP";
         var actionJob = NewJob(tenant.Id);
         actionJob.ConnectionId = connection.Id;
-        actionJob.JobType = MarketplaceJobTypes.ShipmentAction;
+        actionJob.JobType = MarketplaceJobTypes.ShipmentAction; actionJob.Stamped();
         actionJob.PayloadJson = JsonSerializer.Serialize(new ShipmentActionJobPayload(actionJob.Id, package.Id, "PICKING", "{}"));
         var labelJob = NewJob(tenant.Id);
         labelJob.ConnectionId = connection.Id;
-        labelJob.JobType = MarketplaceJobTypes.CommonLabel;
+        labelJob.JobType = MarketplaceJobTypes.CommonLabel; labelJob.Stamped();
         labelJob.PayloadJson = JsonSerializer.Serialize(new CommonLabelJobPayload(labelJob.Id, package.Id, "SUBMIT", 1, 0m, fixture.Now.AddMinutes(-1), fixture.Now.AddHours(1)));
         var attempt = new ShipmentDocumentAttempt { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PackageId = package.Id, IdempotencyKey = labelJob.EffectIdempotencyKey, Status = "PENDING", CreatedAt = fixture.Now };
         await using var seedDb = fixture.CreateContext();

@@ -292,7 +292,7 @@ public sealed class PriceStockSendLogShopifyPostgreSqlTests(PostgreSqlTenantIsol
             CreatedAt = now.AddDays(-2),
             CompletedAt = status is JobStatus.Succeeded or JobStatus.ManualReview ? now.AddDays(-2).AddMinutes(1) : null,
             Version = 1
-        };
+        }.Stamped();
         await using var db = fixture.CreateContext();
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();

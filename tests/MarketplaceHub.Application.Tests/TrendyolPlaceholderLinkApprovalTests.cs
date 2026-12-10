@@ -152,7 +152,7 @@ public sealed class TrendyolPlaceholderLinkApprovalTests(PostgreSqlTenantIsolati
         }
         var jobId = Guid.CreateVersion7();
         var payloadJson = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, product.Id, profile.Id, "H-SENT", now.AddMinutes(-10), now.AddDays(7), null));
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pa:{jobId:N}", EffectIdempotencyKey = $"pa:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pa", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pa:{jobId:N}", EffectIdempotencyKey = $"pa:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pa", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return new(tenant.Id, connection.Id, profile.Id, product.Id, jobId, payloadJson, siblingVariantId);
     }

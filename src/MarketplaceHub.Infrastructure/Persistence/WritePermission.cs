@@ -55,7 +55,8 @@ internal sealed record WritePermissionResult(WritePermissionState State, IReadOn
 
 // ARC-012 / O8: whether an external write may go for a connection, with every gate that holds it, in the order the send
 // meets them. A pure function of a WriteGateSnapshot. It decides nothing: every send path keeps its own gates (none was
-// switched to call this, roadmap O8 "kapılar ilk adımda bu fonksiyona bağlanmaz"); each stage below is decided by the very
+// switched to call this, roadmap O8 "kapılar ilk adımda bu fonksiyona bağlanmaz"; since plan item 6 phase F1 the paths only hand
+// their decision to WriteGateShadow, which compares it with EvaluateStage and counts, and still decides nothing); each stage below is decided by the very
 // functions those paths call (ExternalWriteGate, IntegrationRuntimePolicy, AutomaticPriceStockWriteGate,
 // StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, PanelPriceStockSendPolicy, PttAvmManualWritePolicy,
 // FullStockReconcileRuns.SkipReason, InvoiceMarketplaceAutoDeliveryPolicy, CapabilityEvidencePolicy) or by the same
@@ -118,6 +119,36 @@ internal static class WritePermission
             default:
                 throw new ArgumentException($"{resource} is not written by {trigger}.", nameof(trigger));
         }
+    }
+
+    // Whether one stage of Evaluate's chains lets the write through for the snapshot, and the reasons that hold it when it does
+    // not (WriteGateShadow, plan item 6 phase F1: a path that decides one stage is compared with that stage, not with the whole
+    // chain). A pure function like Evaluate; Evaluate's own results do not use it.
+    internal static (bool Passes, IReadOnlyList<WritePermissionReason> Reasons) EvaluateStage(WriteGateSnapshot snapshot, WriteGateStage stage)
+    {
+        var gates = new Gates(snapshot);
+        var chain = new Chain();
+        switch (stage)
+        {
+            case WriteGateStage.ChangeEnqueue: gates.ChangeEnqueue(chain); break;
+            case WriteGateStage.AutomaticDispatch: gates.AutomaticDispatch(chain); break;
+            case WriteGateStage.AutomaticSubmit: gates.AutomaticSubmit(chain); break;
+            case WriteGateStage.CatchUpSchedule: gates.CatchUpSchedule(chain); break;
+            case WriteGateStage.NightlyScheduleSlot: gates.FullReconcileSchedule(chain, hourly: false); break;
+            case WriteGateStage.HourlyScheduleSlot: gates.FullReconcileSchedule(chain, hourly: true); break;
+            case WriteGateStage.PanelSendService: gates.PanelSendService(chain); break;
+            case WriteGateStage.PanelSendSubmit: gates.PanelSendSubmit(chain); break;
+            case WriteGateStage.PublicationService: gates.PublicationService(chain); break;
+            case WriteGateStage.PublicationSubmit: gates.PublicationSubmit(chain); break;
+            case WriteGateStage.InvoiceQueue: gates.InvoiceQueue(chain); break;
+            case WriteGateStage.ShipmentService: gates.OrderActionService(chain, shipment: true); break;
+            case WriteGateStage.ShipmentJob: gates.OrderActionJob(chain, shipment: true); break;
+            case WriteGateStage.ReturnService: gates.OrderActionService(chain, shipment: false); break;
+            case WriteGateStage.ReturnJob: gates.OrderActionJob(chain, shipment: false); break;
+            default: throw new ArgumentOutOfRangeException(nameof(stage), stage, null);
+        }
+        var result = chain.Result(0);
+        return (result.State != WritePermissionState.Closed, result.Reasons);
     }
 
     // The (resource, trigger) pairs Evaluate answers.

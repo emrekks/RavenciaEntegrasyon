@@ -773,7 +773,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         }
     }
 
-    private IntegrationJob NewDeliveryJob(Seed seed, string key, string payload, JobStatus status) => new()
+    private IntegrationJob NewDeliveryJob(Seed seed, string key, string payload, JobStatus status) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = seed.Tenant.Id,
@@ -788,7 +788,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         CorrelationId = key,
         CreatedAt = fixture.Now.AddMinutes(-5),
         Version = 1
-    };
+    }.Stamped();
 
     [PostgreSqlFact]
     public async Task ReplaceCancelledInvoice_RequiresTheProviderToReportTheCancellationAndMarksTheLinkForRemoval()
@@ -2010,7 +2010,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         });
     }
 
-    private IntegrationJob NewSubmitJob(Seed seed, Invoice invoice, JobStatus status) => new()
+    private IntegrationJob NewSubmitJob(Seed seed, Invoice invoice, JobStatus status) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = seed.Tenant.Id,
@@ -2025,7 +2025,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         CorrelationId = "audit-retry-frozen",
         CreatedAt = fixture.Now.AddDays(-1),
         Version = 1
-    };
+    }.Stamped();
 
     private async Task<InvoiceWorkspaceConfirmItemResult> PreviewAndConfirmRetryAsync(Seed seed, Invoice invoice, IDataProtectionProvider protection, decimal expectedPayable)
     {

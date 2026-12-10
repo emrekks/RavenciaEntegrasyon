@@ -111,7 +111,7 @@ public sealed class JobLeaseServiceSecretMaskPostgreSqlTests(PostgreSqlTenantIso
             CorrelationId = $"jls-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);

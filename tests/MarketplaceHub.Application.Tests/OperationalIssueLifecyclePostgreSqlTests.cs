@@ -706,7 +706,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
             LastErrorSummary = code is null ? null : $"{code} özeti",
             AttemptCount = 1,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static Tenant NewTenant(string code)

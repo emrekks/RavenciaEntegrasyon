@@ -894,7 +894,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, seeded.ConnectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, scope, Automatic: true, Trigger: PriceStockSendTriggers.Order, PttAvmPartial: draft.PttAvmPartial));
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seeded.TenantId, ConnectionId = seeded.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ptt-partial:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "ptt-partial", CreatedAt = DateTimeOffset.UtcNow, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seeded.TenantId, ConnectionId = seeded.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ptt-partial:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "ptt-partial", CreatedAt = DateTimeOffset.UtcNow, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return jobId;
     }

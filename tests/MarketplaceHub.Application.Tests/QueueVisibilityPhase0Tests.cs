@@ -406,7 +406,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             CreatedAt = at,
             LockGroup = lockGroup ?? $"group-{suffix}",
             Version = 1
-        };
+        }.Stamped();
     }
 
     private async Task CleanupAsync(Guid tenantId)

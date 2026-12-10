@@ -246,7 +246,7 @@ public sealed class TrendyolUpdateGroupsPostgreSqlTests(PostgreSqlTenantIsolatio
             var jobId = Guid.CreateVersion7();
             var payload = new ProductUpdateJobPayload(jobId, product.Id, profile.Id, "SUBMIT_CONTENT", "APPROVED", hash, "{}", content, """{"items":[]}""", """{"items":[]}""", null, null, SendGroupId: groupId);
             var payloadJson = JsonSerializer.Serialize(payload);
-            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pu", CreatedAt = now.AddMilliseconds(card), Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "pu", CreatedAt = now.AddMilliseconds(card), Version = 1 }.Stamped());
             profiles.Add(profile.Id);
             jobs.Add(jobId);
         }

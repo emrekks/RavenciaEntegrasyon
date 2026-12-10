@@ -54,6 +54,10 @@ public sealed class PostgreSqlWebhookInboxConcurrencyTests(PostgreSqlTenantIsola
                 Assert.Equal(MarketplaceJobTypes.WebhookIngest, job.JobType);
                 Assert.Equal(JobStatus.Pending, job.Status);
                 Assert.Equal("webhook", job.TriggerType);
+                // The row is a raw insert (WebhookInboxWriter): no SaveChanges hook ever ran for it, so it keeps the entity's
+                // unset resource and operation (IntegrationJobMetadataCharacterizationPostgreSqlTests: ARC-002 F2).
+                Assert.Equal("jobs", job.ResourceType);
+                Assert.Equal("execute", job.OperationType);
                 Assert.Equal(connection.Id, job.ConnectionId);
                 Assert.Equal(JobRetryPolicy.DefaultMaxAttempts, job.MaxAttempts);
                 Assert.Equal(0, job.AttemptCount);

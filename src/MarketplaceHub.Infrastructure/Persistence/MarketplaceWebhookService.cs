@@ -110,7 +110,14 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         };
         var job = IntegrationJobFactory.New(new IntegrationJobRequest(connection.TenantId, connection.Id, jobType, payload, dedup, correlationId,
             now)
-        { TriggerType = "webhook", LockGroup = MarketplaceSyncExecutionLock.WebhookIngestGroup(envelope.ResourceType) });
+        {
+            TriggerType = "webhook",
+            LockGroup = MarketplaceSyncExecutionLock.WebhookIngestGroup(envelope.ResourceType),
+            // A raw insert (WebhookInboxWriter), never saved through SaveChanges: no hook ever gave this row its resource and operation type,
+            // so it is stored with the entity's unset ones, as every webhook job live was. Naming the unset value keeps the factory from
+            // stamping it (PostgreSqlWebhookInboxConcurrencyTests pins it); dropping this line stamps these jobs from their job type.
+            ResourceType = IntegrationJobMetadataPolicy.UnsetResourceType
+        });
         // Either answer is 200: a repeated delivery (Trendyol sends the same package twice, milliseconds apart) is already queued.
         await WebhookInboxWriter.InsertAsync(db, inbox, job, cancellationToken);
         await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscription.Id && x.Status == "ACTIVE")

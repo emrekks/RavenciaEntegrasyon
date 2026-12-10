@@ -843,6 +843,6 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             CorrelationId = $"bg-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
     }
 }
