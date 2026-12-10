@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# docs/patches/*.patch are the owner's prepared, NOT applied, host-side changes (docs/RUNBOOK-GERI-ALMA.md sections 7-9 and
+# docs/patches/*.patch are the owner's prepared, NOT applied, host-side changes (docs/RUNBOOK-GERI-ALMA.md section
 # 10): each one must still apply cleanly to the tree, and the tree must not carry it yet. When a change to the same files
 # makes one stale, regenerate it (apply it with `git apply --3way`, fix, `git diff > <patch>`, check the files out again).
 # When the owner applies one, the commit that applies it deletes the patch file and updates its runbook section.

@@ -179,7 +179,7 @@ internal sealed partial class ShipmentService
             && !string.Equals(connection.Environment, "PRODUCTION",
                 StringComparison.OrdinalIgnoreCase)) return ServiceResult<CreateOrderPackageResult>
             .Fail("ENVIRONMENT_INVALID", "Paket oluşturma yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (!stage && !await WritesEnabled(tenantId, connection.Id, cancellationToken)) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
+        if (!await ManualWriteSwitchesOpen(tenantId, connection.Id, cancellationToken)) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         var policy = await ExternalWritePolicyAsync(tenantId, connection.Id, MarketplaceExternalWritePolicies.Shipment, cancellationToken);
         if (!policy.Enabled) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Kargo dış yazma akışı kapalı.", 422);
 
