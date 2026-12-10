@@ -631,13 +631,15 @@ jobs:
       - name: Build application image (restore + publish stage)
         run: docker build --target build --tag marketplacehub-app:ci-build .
 
-      - name: Development settings stay out of the published API
+      - name: Development settings stay out of the published API and worker
         run: |
           set -Eeuo pipefail
-          if docker run --rm --entrypoint sh marketplacehub-app:ci-build -c 'test -e /out/api/appsettings.Development.json'; then
-            echo "appsettings.Development.json reached the published API output." >&2
-            exit 1
-          fi
+          for app in api worker; do
+            if docker run --rm --entrypoint sh marketplacehub-app:ci-build -c "test -e /out/$app/appsettings.Development.json"; then
+              echo "appsettings.Development.json reached the published $app output." >&2
+              exit 1
+            fi
+          done
 
       # The runtime image the server builds from the same Dockerfile (the build stage above is cached).
       - name: Build application runtime image
