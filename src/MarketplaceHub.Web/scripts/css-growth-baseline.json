@@ -404,7 +404,7 @@
   "src/features/operations/monitor-detail.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 95,
+    "classRepeats": 21,
     "unlayered": 98
   },
   "src/features/operations/notification-center.css": {
