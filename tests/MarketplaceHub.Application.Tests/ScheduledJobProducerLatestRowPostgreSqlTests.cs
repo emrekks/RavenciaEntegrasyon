@@ -65,7 +65,7 @@ public sealed class ScheduledJobProducerLatestRowPostgreSqlTests(PostgreSqlTenan
         await using (var db = fixture.CreateStrictContext())
             await new ExternalEffectSweep(db, fixture.TimeProvider).SweepAsync(CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())
-            Assert.Null(await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: Guid.CreateVersion7()));
+            Assert.Null(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: Guid.CreateVersion7()));
         await using (var db = fixture.CreateStrictContext())
             await ReturnCardColumns.StaleTenantsAsync(db, CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())

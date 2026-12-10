@@ -32,10 +32,21 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0.13@sha256:d5633778c754e89a386882eddf8d
 WORKDIR /app
 # age (BSD-3-Clause, the distribution's signed package): the worker encrypts the off-site backup copy to the owner's
 # age public key with it (Sistem Ayarları › Google Drive Yedeği, AgeCommandEncryptor).
-RUN apt-get update \
- && apt-get install -y --no-install-recommends age \
- && rm -rf /var/lib/apt/lists/* \
- && age --version
+# A transient mirror fault (a "Hash Sum mismatch" while the Ubuntu mirror syncs) must not fail the build: apt retries
+# each download itself (Acquire::Retries) and the whole update + install is retried up to three times with the lists
+# cleared first. The package and the final image content are the same as before.
+RUN set -eu; \
+    attempt=1; \
+    until rm -rf /var/lib/apt/lists/* \
+        && apt-get -o Acquire::Retries=5 update \
+        && apt-get -o Acquire::Retries=5 install -y --no-install-recommends age; do \
+      if [ "$attempt" -ge 3 ]; then echo "apt failed after $attempt attempts" >&2; exit 1; fi; \
+      echo "apt attempt $attempt failed, retrying" >&2; \
+      attempt=$((attempt + 1)); \
+      sleep $((attempt * 15)); \
+    done; \
+    rm -rf /var/lib/apt/lists/*; \
+    age --version
 RUN mkdir -p /var/lib/marketplacehub/files /var/lib/marketplacehub/dp-keys /var/lib/marketplacehub/backups \
  && chown -R ${APP_UID}:${APP_UID} /var/lib/marketplacehub
 COPY --from=build --chown=${APP_UID}:${APP_UID} /out/api ./api

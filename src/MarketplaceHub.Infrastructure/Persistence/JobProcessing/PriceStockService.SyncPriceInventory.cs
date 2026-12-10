@@ -309,7 +309,7 @@ internal sealed partial class PriceStockService
                         Short(unknown, 500), cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                 }
-                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, UnclearAnswerRetryDelay(connection.PlatformCode), submit.Error!.RemoteRequestId);
             }
             effectGuard.Release(effect);
             // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
@@ -475,7 +475,7 @@ internal sealed partial class PriceStockService
         var (isHepsiburada, isPttAvm, isTrendyol) = (sync.IsHepsiburada, sync.IsPttAvm, sync.IsTrendyol);
         var (offers, lineByBarcode, sendLog) = (sync.Offers, sync.LineByBarcode, sync.SendLog);
         var (StockCurrent, PriceCurrent) = (sync.StockCurrent, sync.PriceCurrent);
-        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0;
+        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0; var stockOnly = 0;
         var movedMarks = new List<MovedMark>();
         var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
@@ -554,7 +554,7 @@ internal sealed partial class PriceStockService
             // stock mark moves on, the price mark stays, so the price is tried again with the next send.
             if (found.Found && string.Equals(found.Remote!.ErrorCode, StockOnlyAppliedCode, StringComparison.Ordinal))
             {
-                failed++;
+                failed++; stockOnly++;
                 if (StockCurrent(line) && !line.StockHeld && !line.QuantityOmitted)
                 {
                     offer.LastStockProjectionVersion = line.ProjectionVersion;
@@ -634,11 +634,11 @@ internal sealed partial class PriceStockService
                     $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
+        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, stockOnly, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
     }
 
     // The answer is closed: the "not sent" records, the follow-up sends of values that moved, the offers' save, the link health, the listing lookups, PTT AVM's partial check and the job's result.
-    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
+    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, int stockOnly, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
         Dictionary<Guid, string> unknownCodes, List<Guid> confirmedCodes, HashSet<Guid> succeededVariants, List<string> stockThrough, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
@@ -660,8 +660,8 @@ internal sealed partial class PriceStockService
         var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, pttAvmAfter, correlationId, cancellationToken) : null;
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
-            : success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE",
-                "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+            : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
 }

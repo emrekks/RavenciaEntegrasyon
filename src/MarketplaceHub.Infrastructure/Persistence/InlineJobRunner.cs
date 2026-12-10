@@ -27,7 +27,7 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
     // One more than the try the request makes: only a lost lease (the server died mid-run) uses it.
     internal const int MaximumAttempts = 2;
 
-    public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken, IReadOnlyCollection<string>? secrets = null)
+    public async Task<JobExecutionResult> RunAsync(IntegrationJobRequest request, Func<LeasedJob, Task<JobExecutionResult>> run, CancellationToken cancellationToken, InlineRunSecrets.RunSecrets? secrets = null)
     {
         var leased = leases.AddLeased(request with { TriggerType = "user", MaxAttempts = MaximumAttempts }, JobRetryPolicy.DefaultLeaseDuration);
         await db.SaveChangesAsync(cancellationToken);
@@ -54,7 +54,7 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
 
         // What goes into the queue is the result with the run's secret values masked (a marketplace's refusal can quote what it was
         // sent); the caller is answered with the result as it came.
-        var queued = result with { BackOffConnection = false, ErrorSummary = InlineRunSecrets.Masked(result.ErrorSummary, secrets ?? []) };
+        var queued = result with { BackOffConnection = false, ErrorSummary = secrets is null ? result.ErrorSummary : InlineRunSecrets.Masked(result.ErrorSummary, secrets) };
         if (result is { Kind: JobCompletionKind.Retry, RefundAttempt: true })
         {
             // A deferral: the work did not complete, the caller has the answer, and nothing queues it again.
