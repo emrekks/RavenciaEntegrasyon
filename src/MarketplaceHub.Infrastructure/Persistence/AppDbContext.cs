@@ -199,13 +199,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
         // SaveHooksArchitectureTests fails when this method and that list disagree.
+        // The guard throws before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
+        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) TrackSyncCursorProgress();
         using (SaveHooks.Time(SaveHooks.IntegrationJobMetadata, this)) ApplyIntegrationJobMetadata();
         using (SaveHooks.Time(SaveHooks.OrderBuyerType, this)) OrderBuyerTypes.Apply(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.OrderCustomerSearchName, this)) OrderCustomerSearchNames.Apply(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
-        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
         // SIPARIS-STOK-9: the Returns page's card columns of every return claim this save touches: the claims it changes in
         // the save itself (after the outbox events, so the columns raise none), the others right after it, outside the
         // tracker (ReturnCardColumns).

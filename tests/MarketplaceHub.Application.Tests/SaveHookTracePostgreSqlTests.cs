@@ -13,8 +13,8 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
 {
     internal static readonly string[] BeforeSave =
     [
-        "ResetReaddressedOfferMarks", "SyncCursorProgress", "IntegrationJobMetadata", "OrderBuyerType", "OrderCustomerSearchName",
-        "DataChangeOutbox", "AppendOnlyGuard", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
+        "AppendOnlyGuard", "ResetReaddressedOfferMarks", "SyncCursorProgress", "IntegrationJobMetadata", "OrderBuyerType", "OrderCustomerSearchName",
+        "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 
     // A save of several statements has EF open and commit its own transaction inside EntityFrameworkWrite: the commit steps run there.
@@ -118,6 +118,45 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         db.SaveHookTrace = [];
         entry.Reason = "changed";
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
-        Assert.Equal(BeforeSave[..7], db.SaveHookTrace);
+        // The guard is the first step: it throws before any other has run.
+        Assert.Equal(["AppendOnlyGuard"], db.SaveHookTrace);
+    }
+
+    // The guard runs before every step that adds or changes something: a save it refuses leaves no outbox event in the tracker,
+    // no order column changed and no sent mark cleared (it ran after the outbox and the order columns before ARC-002 F2).
+    [PostgreSqlFact]
+    public async Task AThrowingGuard_LeavesNoOutboxEventAndNoOrderColumnInTheTracker()
+    {
+        await using var db = fixture.CreateContext();
+        var entry = new AuditLog { Action = "trace", TargetType = "test", Reason = "trace", CorrelationId = Guid.NewGuid().ToString("N"), CreatedAt = fixture.Now };
+        db.AuditLogs.Add(entry);
+        await db.SaveChangesAsync();
+        var order = new Order
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = Guid.CreateVersion7(),
+            ConnectionId = Guid.CreateVersion7(),
+            ExternalOrderId = "guard-1",
+            OrderNumber = "guard-1",
+            Currency = "TRY",
+            CustomerSnapshotJson = """{"firstName":"Guard","lastName":"Test"}""",
+            ShipmentAddressSnapshotJson = "{}",
+            InvoiceAddressSnapshotJson = "{}",
+            DerivedStatus = "Created",
+            OrderedAt = fixture.Now,
+            LastRemoteModifiedAt = fixture.Now,
+            CreatedAt = fixture.Now,
+            UpdatedAt = fixture.Now,
+            Version = 1
+        };
+        db.Orders.Add(order);
+        entry.Reason = "changed";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+
+        Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
+        Assert.Null(order.BuyerType);
+        Assert.Null(order.CustomerSearchName);
+        Assert.Null(order.CustomerSearchStamp);
     }
 }

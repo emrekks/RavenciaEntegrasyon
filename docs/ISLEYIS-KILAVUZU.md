@@ -2755,13 +2755,13 @@ değil): kancaların süresini yazımla karşılaştırmak içindir.
 
 | Adım | Evre | Tetikleyen varlıklar | Yan etki |
 |---|---|---|---|
-| `ResetReaddressedOfferMarks` | Yazımdan önce (1) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
-| `SyncCursorProgress` | Yazımdan önce (2) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır |
-| `IntegrationJobMetadata` | Yazımdan önce (3) | `IntegrationJob` | Kaynak türü "jobs" kalan yeni iş, iş türünden kaynak türü, işlem türü ve (kullanıcı/webhook değilse) tetikleyici türü alır |
-| `OrderBuyerType` | Yazımdan önce (4) | `Order` | Yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin BuyerType'ı |
-| `OrderCustomerSearchName` | Yazımdan önce (5) | `Order` | CustomerSearchName ve CustomerSearchStamp |
-| `DataChangeOutbox` | Yazımdan önce (6) | 22 tür: sipariş, sipariş satırı, paket, paket satır dağılımı, ürün, varyant, görsel, stok kalemi, stok defteri, rezervasyon, iade, iade satırı, fatura, fatura satırı, fatura belgesi, elle fatura belgesi ve teslim durumu, pazaryeri fatura referans geçmişi, pazaryeri teslimi ve durumu, bağlantı, soru | Eklenen, değişen ya da silinen her satır için kaynak türü, küme ve kayıt başına bir değişiklik olayı (yalnız "son kontrol" saati değişen satır hariç); raporlar, panel yenilemesi ve rapor önbelleği bunlara bağlıdır |
-| `AppendOnlyGuard` | Yazımdan önce (7) | `AuditLog`, `OrderStatusHistory`, `ProductChangeEntry`, `InvoiceLine`, `InvoicePartySnapshot`, `InvoiceDocument`, `InvoiceSubmissionAttempt`, `MarketplaceDelivery`, `MarketplaceInvoiceReferenceHistory` | Eklenebilir-yalnız satır değiştirilir ya da silinirse hata fırlatır, hiçbir şey yazılmaz |
+| `AppendOnlyGuard` | Yazımdan önce (1) | `AuditLog`, `OrderStatusHistory`, `ProductChangeEntry`, `InvoiceLine`, `InvoicePartySnapshot`, `InvoiceDocument`, `InvoiceSubmissionAttempt`, `MarketplaceDelivery`, `MarketplaceInvoiceReferenceHistory` | Eklenebilir-yalnız satır değiştirilir ya da silinirse hata fırlatır, hiçbir şey yazılmaz |
+| `ResetReaddressedOfferMarks` | Yazımdan önce (2) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
+| `SyncCursorProgress` | Yazımdan önce (3) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır |
+| `IntegrationJobMetadata` | Yazımdan önce (4) | `IntegrationJob` | Kaynak türü "jobs" kalan yeni iş, iş türünden kaynak türü, işlem türü ve (kullanıcı/webhook değilse) tetikleyici türü alır |
+| `OrderBuyerType` | Yazımdan önce (5) | `Order` | Yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin BuyerType'ı |
+| `OrderCustomerSearchName` | Yazımdan önce (6) | `Order` | CustomerSearchName ve CustomerSearchStamp |
+| `DataChangeOutbox` | Yazımdan önce (7) | 22 tür: sipariş, sipariş satırı, paket, paket satır dağılımı, ürün, varyant, görsel, stok kalemi, stok defteri, rezervasyon, iade, iade satırı, fatura, fatura satırı, fatura belgesi, elle fatura belgesi ve teslim durumu, pazaryeri fatura referans geçmişi, pazaryeri teslimi ve durumu, bağlantı, soru | Eklenen, değişen ya da silinen her satır için kaynak türü, küme ve kayıt başına bir değişiklik olayı (yalnız "son kontrol" saati değişen satır hariç); raporlar, panel yenilemesi ve rapor önbelleği bunlara bağlıdır |
 | `ReturnCardColumnsBefore` | Yazımdan önce (8) | `ReturnClaim`, `ReturnLine`, `ReturnDecision` | Kayıtla eklenen/değişen iadenin TabGroup, CardSplit, ApprovedAt sütunları (iki okuma); diğer iadeler `ReturnCardColumnsAfter`'a bırakılır |
 | `ProductModelLinkCapture` | Yazımdan önce (9) | `Product`, `ProductVariant`, `ProductAttributeAssignment`, `ProductSizeChart`, `ProductMedia` | Değişen kart, varyant, model kodu, marka ve verilen model alanları yazımdan önce okunur (özgün değerler sonra yok) |
 | `CatalogListGenerationBump` | Yazımdan önce (10) | `Product`, `ProductVariant` | Kartı/varyantı değişen kiracının sayacı artar (ürün listesinin önbellekli kural denetimi) |
@@ -2783,7 +2783,7 @@ değil): kancaların süresini yazımla karşılaştırmak içindir.
 | `InvoiceProblemSavepoints` | Kayıt noktasında | | Bekleyen bildirimler kayıt noktasında sayılır, ona dönüşte kesilir (süre ölçülmez) |
 | `InvoiceProblemDrop` | İşlem commit'siz biterse | | İşlemin bekleyen fatura bildirimleri düşürülür (süre ölçülmez) |
 
-Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
+Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `AppendOnlyGuard` en başta çalışır (fırlattığında outbox olayı, sipariş sütunu ya da temizlenmiş gönderim işareti izleyicide kalmaz); `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
 gelir (kart sütunları iadede kendi olayını doğurmaz); `ProductModelLinkCapture` ve `InvoiceProblemCapture` özgün değerleri
 yazımdan önce okur; model satırları kart satırı yazılmadan kilitlenir; ürün listesi sayacı yazımdan önce ve sonra artar;
 fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yazılmaz.
