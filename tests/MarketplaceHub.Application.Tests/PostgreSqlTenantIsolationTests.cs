@@ -10590,7 +10590,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             CorrelationId = $"corr-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static ApiIdempotencyRecord NewIdempotencyRecord(Guid tenantId, string route, string key) => new()
