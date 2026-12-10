@@ -24,6 +24,40 @@ public sealed partial class WritePermissionPostgreSqlTests
             Lines.Add((logLevel, formatter(state, exception)));
     }
 
+    // The shadow's own context and connection, as the host's service scope gives one.
+    private WriteGateContextSource OwnSource() => () => { var own = fixture.CreateContext(); return (own, own); };
+
+    // Counts every command the context it is on runs.
+    private sealed class CommandCounter : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int commands;
+        public int Commands => Volatile.Read(ref commands);
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref commands);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+        {
+            Interlocked.Increment(ref commands);
+            return base.ReaderExecuting(command, eventData, result);
+        }
+    }
+
+    // A read that does not come back within the shadow's budget (it waits for its cancellation).
+    private sealed class SlowRead(TaskCompletionSource? started = null) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken)
+        {
+            started?.TrySetResult();
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+            return result;
+        }
+    }
+
     // What the matrix tallies for one test: the paths that reached the shadow and what each said.
     private sealed class Tally
     {
@@ -42,10 +76,10 @@ public sealed partial class WritePermissionPostgreSqlTests
 
     // A shadow of this row's configuration put in place for the rest of the calling test method (the paths read it from the
     // ambient scope; the scope is set here, synchronously, so it flows into every later await of the caller).
-    private static (WriteGateShadow Shadow, ListLogger Log) Watch(Seed seed)
+    private (WriteGateShadow Shadow, ListLogger Log) Watch(Seed seed)
     {
         var log = new ListLogger();
-        var shadow = new WriteGateShadow(seed.Configuration, log, enabled: true, sample: TimeSpan.Zero);
+        var shadow = new WriteGateShadow(seed.Configuration, log, enabled: true, sample: TimeSpan.Zero, source: OwnSource());
         WriteGateShadow.Use(shadow);
         return (shadow, log);
     }
@@ -299,7 +333,7 @@ public sealed partial class WritePermissionPostgreSqlTests
     public async Task Shadow_AnExceptionInTheComparison_DoesNotTouchThePath()
     {
         var seed = await SeedAsync(new GateState("N11"));
-        var shadow = new WriteGateShadow(new ThrowingConfiguration(), new ListLogger(), enabled: true, sample: TimeSpan.Zero);
+        var shadow = new WriteGateShadow(new ThrowingConfiguration(), new ListLogger(), enabled: true, sample: TimeSpan.Zero, source: OwnSource());
         using (WriteGateShadow.Use(shadow))
         {
             await using var db = fixture.CreateContext(new FrozenClock(Start));
@@ -326,7 +360,7 @@ public sealed partial class WritePermissionPostgreSqlTests
     public async Task Shadow_SamplesPerDecision_AndSkipsInsideATransaction()
     {
         var seed = await SeedAsync(new GateState("N11"));
-        var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.FromMinutes(1));
+        var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.FromMinutes(1), source: OwnSource());
         await using (var db = fixture.CreateContext())
         {
             for (var index = 0; index < 5; index++)
@@ -341,6 +375,81 @@ public sealed partial class WritePermissionPostgreSqlTests
             Assert.Equal(1, shadow.Skipped);
             Assert.Equal(2, shadow.Compared);
         }
+        await RetireAsync(seed);
+    }
+
+    // The path's context and connection are never the shadow's: a comparison runs no command on the context it is told about,
+    // and a path that runs with the shadow on runs exactly the commands it runs with it off.
+    [PostgreSqlFact]
+    public async Task Shadow_RunsNoCommandOnThePathsContext()
+    {
+        var seed = await SeedAsync(new GateState("N11"));
+        var counter = new CommandCounter();
+        await using (var main = fixture.CreateContextWith(counter))
+        {
+            var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.Zero, source: OwnSource());
+            await shadow.CompareAsync(main, seed.Configuration, "p", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+            Assert.Equal(1, shadow.Compared);
+            Assert.Equal(0, counter.Commands);
+        }
+        // The same path, the same state, the shadow off and on: the same commands on the path's context.
+        var commands = new List<int>();
+        foreach (var on in new[] { false, true })
+        {
+            var twin = await SeedAsync(new GateState("N11"));
+            var twinCounter = new CommandCounter();
+            using (WriteGateShadow.Use(new WriteGateShadow(twin.Configuration, null, enabled: on, sample: TimeSpan.Zero, source: OwnSource())))
+            {
+                await using var main = fixture.CreateContextWith(twinCounter);
+                await StockProjectionOutbox.EnqueueAsync(main, twin.TenantId, [new StockProjectionChange(twin.VariantId, 1, "shadow-twin")], Start, CancellationToken.None);
+                await main.SaveChangesAsync();
+            }
+            commands.Add(twinCounter.Commands);
+            await RetireAsync(twin);
+        }
+        Assert.Equal(commands[0], commands[1]);
+        await RetireAsync(seed);
+    }
+
+    // A read that outlives the budget is cut and counted (TimedOut, not Failures); the path's connection and the session-level
+    // advisory lock it holds (MarketplaceSyncExecutionLock) are untouched: another session still cannot take the lock.
+    [PostgreSqlFact]
+    public async Task Shadow_ABudgetOverrun_LeavesThePathsConnectionAndAdvisoryLockInPlace()
+    {
+        var seed = await SeedAsync(new GateState("N11"));
+        await using var main = fixture.CreateContext();
+        await using var held = await MarketplaceSyncExecutionLock.TryAcquireAsync(main, seed.ConnectionId, MarketplaceJobTypes.PriceInventorySync, CancellationToken.None);
+        Assert.NotNull(held);
+        var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.Zero, budget: TimeSpan.FromMilliseconds(300),
+            source: () => { var slow = fixture.CreateContextWith(new SlowRead()); return (slow, slow); });
+        await shadow.CompareAsync(main, seed.Configuration, "p", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+        Assert.Equal(1, shadow.TimedOut);
+        Assert.Equal(0, shadow.Failures);
+        Assert.Equal(0, shadow.Compared);
+        Assert.Equal(System.Data.ConnectionState.Open, main.Database.GetDbConnection().State);
+        await using (var other = fixture.CreateContext())
+            Assert.Null(await MarketplaceSyncExecutionLock.TryAcquireAsync(other, seed.ConnectionId, MarketplaceJobTypes.PriceInventorySync, CancellationToken.None));
+        Assert.Equal(1, await main.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").SingleAsync());
+        await RetireAsync(seed);
+    }
+
+    // At the limit a comparison is skipped, never waited for.
+    [PostgreSqlFact]
+    public async Task Shadow_AtTheConcurrencyLimit_SkipsInsteadOfWaiting()
+    {
+        var seed = await SeedAsync(new GateState("N11"));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.Zero, maxReaders: 1, budget: TimeSpan.FromSeconds(2),
+            source: () => { var slow = fixture.CreateContextWith(new SlowRead(started)); return (slow, slow); });
+        await using var main = fixture.CreateContext();
+        var first = shadow.CompareAsync(main, seed.Configuration, "p", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+        await started.Task;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await shadow.CompareAsync(main, seed.Configuration, "q", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), "the second comparison waited");
+        Assert.Equal(1, shadow.Skipped);
+        await first;
+        Assert.Equal(1, shadow.TimedOut);
         await RetireAsync(seed);
     }
 }

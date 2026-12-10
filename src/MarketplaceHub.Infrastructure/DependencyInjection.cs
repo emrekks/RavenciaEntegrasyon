@@ -37,7 +37,6 @@ public static class DependencyInjection
         OfferWriteShadow.Configure(configuration, null);
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates, plan item 6 phase F1: the shadow comparison with WritePermission (decides nothing; MarketplaceSync:WriteGateShadow:Enabled).
-        WriteGateShadow.Configure(configuration, null);
         services.AddHostedService<WriteGateShadowStartup>();
         services.AddIdentityCore<ApplicationUser>(options =>
         {

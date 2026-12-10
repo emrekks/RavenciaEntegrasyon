@@ -71,7 +71,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests
                     evaluated = WritePermission.Evaluate((await WriteGateSnapshot.LoadAsync(db, configuration, seed.Tenant.Id, seed.Marketplace.Id, CancellationToken.None))!, WriteResource.InvoiceLink, WriteTrigger.InvoiceLinkDelivery);
 
                 // Plan item 6, phase F1: the queue's own decision is handed to the shadow, which must agree (InvoiceQueue stage).
-                var shadow = new WriteGateShadow(configuration, null, enabled: true, sample: TimeSpan.Zero);
+                var shadow = new WriteGateShadow(configuration, null, enabled: true, sample: TimeSpan.Zero, source: () => { var own = fixture.CreateContext(); return (own, own); });
                 WriteGateShadow.Use(shadow);
                 await using (var db = fixture.CreateContext())
                     Assert.True((await NewProcessor(db, new DocumentProvider(), settings).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,

@@ -354,9 +354,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   `EnqueueProductPriceInventorySyncAsync`), ürün yayını işinin SUBMIT kapısı (`ProductJobService.ProductCreate.cs` › `CreateProductCore`),
   fatura linki kuyruğu (`InvoicingJobProcessor.cs` › `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları
   (`ActionJobService.cs`). Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
-  yolda ek yük dakikada yedi okumadır); kapalı bağlantıda ya da açık bir işlemin içindeyken (`CurrentTransaction`) karşılaştırma yapılmaz
-  ve sayılır. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
-  işlemler ve worker, beş dakikada bir (değişmişse) "Write gate shadow" özet satırını yazar: kaç karar karşılaştırıldı, kaç fark çıktı.
+  yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
+  servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
+  en çok iki gölge okuması çalışır, fazlası beklemeden atlanır; okuma 3 sn'yi aşarsa kesilir ve `TimedOut` sayılır (`Failures`'tan ayrı).
+  Yolun açık bir işlemi (`CurrentTransaction`) varsa karşılaştırma yapılmaz ve `Skipped` sayılır: ayrı bağlantı işlemin
+  henüz commit edilmemiş değişikliklerini göremez ve yanlış fark üretirdi. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
+  işlemler ve worker, beş dakikada bir (değişmişse) "Write gate shadow" özet satırını yazar: kaç karar karşılaştırıldı, kaç fark çıktı, kaçı atlandı, hata verdi ya da zaman aşımına uğradı.
   Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
   aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
   ve aynısı api için; 7 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
