@@ -2417,7 +2417,7 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar. Bütün çalışma ağaçları için tek kilit (60 dakikadan
    eski kilit devralınır). Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
-   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout, ui-design, gate.
+   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
 3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
    deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
 4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu
@@ -2844,7 +2844,7 @@ _Son doğrulama: 9 Aralık 2026._
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 
 ### 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
-_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
+_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; ARC-002 kapanış faz A: hata politikası tablosu, adım başına süre bütçesi ve atlama envanteri; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
 
 Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
 türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
@@ -2895,6 +2895,28 @@ Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır)
 gelir (kart sütunları iadede kendi olayını doğurmaz); `ProductModelLinkCapture` ve `InvoiceProblemCapture` özgün değerleri
 yazımdan önce okur; model satırları kart satırı yazılmadan kilitlenir; ürün listesi sayacı yazımdan önce ve sonra artar;
 fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yazılmaz.
+
+**Hata politikası ve süre bütçesi.** Her adımın başarısız olunca ne yaptığı ve en çok ne kadar sürebileceği kodda tek tablodadır
+(`SaveHookPolicies.cs` › `All`); `SaveHookPoliciesArchitectureTests` tabloyu boru hattıyla eşler ve politika matrisini sabit bir liste olarak
+tutar. Yedi politika vardır: **Rejects** (koruma ya da denetim: hiçbir şey yazılmadan hata fırlatır; `AppendOnlyGuard` ve üç `…Check`),
+**Throws** (hata kaydı düşürür, kayıt geri alınır; çoğu adım), **ThrowsInTransactionElseLogged** (`ReturnCardColumnsBefore/After`: işlem
+içinde kaydı düşürür, dışında günlüğe yazıp sürer, kart sütunları saatlik onarımı bekler), **ThrowsInTransactionElseRecordedAsIssue**
+(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar), **RecordedAsIssue**
+(`DeferredModelValuesRefresh`, `CommitDeferredModelValuesRefresh`: commit sonrası, sorun açılır, commit durur), **SwallowedAndLogged**
+(`InvoiceProblemCapture/Record`, `CommitInvoiceProblemFlush`: fatura akışı bildirim yüzünden asla düşmez; adım başına dakikada en çok bir uyarı)
+ve **Bookkeeping** (bellek içi defter tutma). Politikası "kaydı düşürür"ten fazlası olan adımlar kendini gösteren testi tabloda adıyla
+taşır; testi henüz olmayanlar testteki açık boşluk listesindedir (yalnız kısalır). Her adımın süre bütçesi aynı tablodadır
+(`BudgetMs`): adım bütçeyi aşarsa `marketplacehub.persistence.save_hook.over_budget` sayacı artar (etiket `hook` = adım adı) ve adım başına
+dakikada en çok bir uyarı günlüğe yazılır ("SaveChanges step … took … ms, over its budget of … ms"; satır, kiracı ya da değer yok). Bütçeler
+sakin bir sunucunun çok üstünde başlangıç değerleridir; bir haftalık canlı `save_hook.duration` okumasıyla sıkılaştırılır (sahip adımı).
+
+**Kancaları atlayan yazımlar.** `ExecuteUpdate`/`ExecuteDelete` ve ham SQL yazarları bu adımları çalıştırmaz.
+`HookedTableBulkWriteArchitectureTests.Allowed` bunları sayar ve artmasına izin vermez (123 atlama, 102 anahtar, 28 dosya);
+`HookBypassInventory.cs` her dosya için hangi sembollerin yazdığını, neden güvenli olduğunu ve atlanan adımın işini hangi onarımın
+(ör. saatlik `BackfillAsync`, iade kartı sütunu onarımı, model taraması, sıfırlamanın kendi olayı) telafi ettiğini yazar;
+`HookBypassInventoryArchitectureTests` her dosyanın girişi olmasını, girişin adlandırdığı sembollerin dosyada durmasını ve atlanan
+adımın boru hattından türetilebilmesini (adı elle yazılmaz) sınar. Yeni bir atlama hem tabana hem bu envantere nedeniyle eklenir
+ya da izleyiciden geçer.
 
 ---
 

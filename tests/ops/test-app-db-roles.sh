@@ -145,6 +145,56 @@ assert_contains "$output" "install-app-db-roles.sh --apply" "and says what to ru
 # The migration rehearsal's isolated database knows only the superuser: the drill logs in as it, whatever the app uses.
 assert_contains "$drill" 'Username=*) part="Username=marketplacehub" ;;' "the drill logs in as the superuser of its own database"
 
+# --apply-isolated (the migration rehearsal and the monthly drill set the roles up in their own disposable database): its
+# target is explicit and checked, so it can never reach the live cluster or the live secrets. Every refusal happens before
+# docker is called: the stub docker fails the test if it is reached.
+cat > "$work/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"printenv POSTGRES_USER"*|*"printenv POSTGRES_DB"*) echo marketplacehub ;;
+  *psql*) cat >> "$STUB_PSQL_LOG" ;;
+  *) echo "unexpected docker $*" >&2; exit 1 ;;
+esac
+echo "$*" >> "$STUB_DOCKER_LOG"
+EOF
+isolated_secrets="$work/isolated-secrets"
+mkdir -p "$isolated_secrets"
+printf 'Host=postgres;Database=marketplacehub;Username=marketplacehub;Password=superpass1' > "$isolated_secrets/app_db_connection.txt"
+isolated() { PATH="$work/bin:$PATH" STUB_PSQL_LOG="$work/psql.log" STUB_DOCKER_LOG="$work/docker.log" "$@" 2>&1; }
+rm -f "$work/psql.log" "$work/docker.log"
+live_secrets="$repository_root/deploy/secrets"
+made_live_secrets=false
+if [[ ! -d "$live_secrets" ]]; then mkdir -p "$live_secrets"; made_live_secrets=true; fi
+for target in marketplacehub-postgres-1 marketplacehub_postgres_1 marketplacehub-postgres-1_db "marketplacehub_rehearsal_x_db" ""; do
+  status=0; output="$(isolated bash "$script" --apply-isolated "$target" "$isolated_secrets")" || status=$?
+  assert_eq "2" "$status" "--apply-isolated refuses the container '$target'"
+done
+status=0; output="$(isolated bash "$script" --apply-isolated marketplacehub_rehearsal_20261211t000000z_db "$live_secrets")" || status=$?
+assert_eq "2" "$status" "--apply-isolated refuses the live secrets directory"
+status=0; output="$(isolated bash "$script" --apply-isolated marketplacehub_rehearsal_20261211t000000z_db "$live_secrets/../secrets")" || status=$?
+assert_eq "2" "$status" "--apply-isolated refuses the live secrets directory by another spelling"
+status=0; output="$(isolated bash "$script" --apply-isolated marketplacehub_rehearsal_20261211t000000z_db "$work/missing")" || status=$?
+assert_eq "2" "$status" "--apply-isolated refuses a directory that does not exist"
+status=0; output="$(isolated bash "$script" --apply-isolated marketplacehub_rehearsal_20261211t000000z_db)" || status=$?
+assert_eq "2" "$status" "--apply-isolated needs both arguments"
+assert_eq "" "$(cat "$work/docker.log" 2>/dev/null || true)" "none of the refusals reached docker"
+# The environment's live defaults do not leak in: even with them set, only the arguments name the target.
+status=0
+output="$(isolated env RAVENCIA_POSTGRES_CONTAINER=marketplacehub-postgres-1 RAVENCIA_SECRETS_ROOT="$repository_root/deploy/secrets" \
+  bash "$script" --apply-isolated marketplacehub_rehearsal_20261211t000000z_db "$isolated_secrets")" || status=$?
+assert_eq "0" "$status" "--apply-isolated runs on a drill container"
+assert_contains "$(cat "$work/docker.log")" "exec marketplacehub_rehearsal_20261211t000000z_db printenv POSTGRES_USER" "it talks to the drill container"
+assert_not_contains "$(cat "$work/docker.log")" "marketplacehub-postgres-1" "it never names the live container, whatever the environment says"
+assert_eq "marketplacehub_owner" "$(field "$isolated_secrets/migrate_db_connection.txt" Username)" "the owner file is written into the given directory"
+assert_eq "marketplacehub_app" "$(field "$isolated_secrets/app_db_connection.app-role.txt" Username)" "the app file is written into the given directory"
+assert_eq "false" "$([[ -e "$live_secrets/migrate_db_connection.txt" || -e "$live_secrets/app_db_connection.app-role.txt" ]] && echo true || echo false)" "and nothing into the live secrets"
+if [[ "$made_live_secrets" == true ]]; then rmdir "$live_secrets" 2>/dev/null || true; fi
+# The restore drill is the one caller, and only in this mode.
+drill_calls="$(grep -n 'install-app-db-roles\|roles_script' "$repository_root/deploy/backup/restore-drill.sh" | grep 'bash ' || true)"
+# shellcheck disable=SC2016
+assert_contains "$drill_calls" '--apply-isolated "$db_container" "$temporary_root"' "the drill passes its own container and temporary directory"
+assert_not_contains "$drill_calls" '--apply "' "the drill never runs the live mode"
+
 callers="$(grep -rlE '(bash|sh|exec|source|\.)[[:space:]]+[^[:space:]]*install-app-db-roles' "$repository_root/deploy/scripts" "$repository_root/deploy/systemd" "$repository_root/deploy/compose" "$repository_root/deploy/backup" "$repository_root/.github" 2>/dev/null | grep -v 'deploy/scripts/install-app-db-roles.sh' || true)"
 assert_eq "" "$callers" "no deploy script, unit, compose file or workflow runs it"
 

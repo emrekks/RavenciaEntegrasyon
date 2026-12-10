@@ -97,6 +97,15 @@ süren bir deploy yarıda kesilebilir.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
+  Prova canlıdaki rol düzenini taklit eder (`deploy/secrets` içinde `migrate_db_connection.txt` varsa ya da
+  `app_db_connection.txt` `marketplacehub_app` ise): geri yüklemeden sonra izole kümede
+  `install-app-db-roles.sh --apply-isolated <prova konteyneri> <geçici dizin>` (canlı kümeye ya da canlı
+  `deploy/secrets`'e bağlanmayı reddeder; parolalar rastgele ve geçici dizinde, iş bitince silinir) sahiplik, yetki ve
+  varsayılan yetkileri kurar, migration `marketplacehub_owner` ile koşar, aylık tatbikatta API/Worker sağlığı
+  `marketplacehub_app` ile denenir. Sıra: roller (`restore-roles.sql`) → `pg_restore` → rol kurulumu → migration (owner) → sağlık (app).
+  Owner'ın yetkisiyle düşecek bir migration provada "prova: göç owner rolüyle düştü: <PostgreSQL hatası>" ile durur. Roller
+  henüz kurulmamış sunucuda (sahip geçişi yapmadıysa) eski yol aynen sürer: her şey süper kullanıcıyla, son satırda
+  `roles=superuser`. Geçen satırda `roles=owner+app` görünür (`Migration rehearsal passed: … roles=owner+app …`).
   Başarısız olursa ya da süre (`RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS`, varsayılan 1200 sn) dolarsa
   deploy üretime dokunmadan durur. Bedeli tam bir `pg_restore` + migration süresidir (veritabanı boyutuna
   göre birkaç dakika); bu yüzden varsayılan `auto` yalnız migration klasörü çalışan sürümden beri
@@ -467,7 +476,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | Birim | Ne zaman | Ne yapar |
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:59 UTC (11:59 ve 23:59 TR), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
-| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, migration/API/Worker sağlığını doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
+| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
 | `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
@@ -862,8 +871,7 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
-  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
-  `ui-design`) ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, sonda `gate`; bunlara bilgilendirici görsel iş `ui-design` ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
@@ -904,10 +912,14 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `size-lib.mjs` › `limits`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
-- `ui-layout` (yerleşim duman testi, yerleşim kuralları, ölçülü CSS sözleşmeleri) ve `ui-design` (tasarım taraması, telefon
-  katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) işleri `continue-on-error` ile **bilgilendiricidir**:
-  `gate`'in `needs` listesinde yoktur, kırmızı olsalar da Validate ve Deploy'u durdurmazlar; çıktıları 7 gün saklanır. İkisi de
-  yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`).
+- `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
+  `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
+  (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
+  Taban (`layout-baseline.json`) yalnız küçülür. Ölçüm: üç koşu aynı rapor, animasyonlar dondurulup işlemci 6 kat kısılınca da aynı;
+  Linux'ta 4–5 dk (en çok 11 dk). Chromium sistem kitaplıklarının kurulumu (apt) geçici hatalara karşı üç kez denenir.
+  `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) işi
+  `continue-on-error` ile **bilgilendiricidir** (Linux'ta 22–28 dk; `gate`'in `needs` listesinde yoktur); çıktıları 7 gün saklanır.
+  İkisi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`).
 - Ön yüz `npm run lint` adımı her zaman çalışır.
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
   `fast-deploy.sh` testleri yine koşar.
