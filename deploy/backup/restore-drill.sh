@@ -176,15 +176,12 @@ until sudo docker exec "$db_container" sh -ceu 'pg_isready -q -h 127.0.0.1 -U ma
   fi
   sleep 1
 done
-# Once the owner has set up the app database roles (docs/RUNBOOK-GERI-ALMA.md section 7) the dump carries GRANTs and
-# default privileges for marketplacehub_owner and marketplacehub_app. Roles live in the cluster, not in the dump: without
-# them the restore below stops at the first GRANT and every deploy's migration rehearsal fails. NOLOGIN here; the
-# drill itself logs in as marketplacehub.
-sudo docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "
-  DO \$\$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_owner') THEN CREATE ROLE marketplacehub_owner NOLOGIN; END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_app') THEN CREATE ROLE marketplacehub_app NOLOGIN; END IF;
-  END \$\$;" >/dev/null
+# The dump carries GRANTs and default privileges for roles that live in the cluster, not in the dump (the app roles of
+# docs/RUNBOOK-GERI-ALMA.md section 7 and the read-only role ravencia_ro): without them the restore below stops at the first
+# GRANT and every deploy's migration rehearsal and the monthly drill fail. restore-roles.sql creates them NOLOGIN; the drill
+# itself logs in as marketplacehub.
+sudo docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -f - \
+  < "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/restore-roles.sql" >/dev/null
 echo "Restore drill: isolated PostgreSQL is ready."
 
 sudo docker run --rm \

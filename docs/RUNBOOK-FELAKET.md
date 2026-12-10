@@ -221,19 +221,21 @@ dc up -d postgres
 until [ "$(sudo docker inspect --format '{{.State.Health.Status}}' marketplacehub-postgres-1)" = healthy ]; do sleep 2; done
 ```
 
-Roller küme içindedir, dökümde değildir; yoksa geri yükleme ilk `GRANT`'ta durur (`restore-drill.sh` de aynısını yapar):
+Roller küme içindedir, dökümde değildir; yoksa geri yükleme ilk `GRANT`'ta durur (`restore-drill.sh` de aynısını yapar). `deploy/backup/restore-roles.sql`
+`marketplacehub_owner`, `marketplacehub_app` ve `ravencia_ro` rollerini NOLOGIN, parolasız yaratır (var olana dokunmaz):
 
 ```bash
-sudo docker exec marketplacehub-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "
-  DO \$\$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_owner') THEN CREATE ROLE marketplacehub_owner NOLOGIN; END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_app') THEN CREATE ROLE marketplacehub_app NOLOGIN; END IF;
-  END \$\$;"
+sudo docker exec -i marketplacehub-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -f - < deploy/backup/restore-roles.sql
 sudo docker run --rm --network marketplacehub_backend -v "$HOME/ravencia-restore/$SET:/backup/$SET:ro" \
   -e PGHOST=postgres -e PGUSER=marketplacehub -e PGDATABASE=marketplacehub \
   -e PGPASSWORD="$(sudo cat deploy/secrets/postgres_password.txt)" \
   "$pg_image" pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
 ```
+
+Geri yüklenen roller NOLOGIN ve parolasızdır; yetkileri dökümden gelir ama girişleri gelmez. API ve Worker'ı başlatmadan önce
+üç rolün girişini ve parolalarını yeniden kurun: `bash deploy/scripts/install-app-db-roles.sh --apply` (owner ve app rolleri;
+`deploy/secrets` içindeki dosyalar korunur) ve `bash deploy/scripts/install-readonly-db-role.sh` (salt okunur `ravencia_ro`;
+sonra `bash deploy/scripts/install-readonly-access.sh` ile `ravencia-ro` komutu). Yoksa `/prod-sql` ve `ravencia-ro` çalışmaz.
 
 Dosya ve Data Protection anahtar halkası (`private-volumes.tar.gz` içinde `files/` ve `dp-keys/`); halka olmadan veritabanındaki
 şifreli değerler çözülemez:
