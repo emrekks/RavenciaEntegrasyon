@@ -16,7 +16,7 @@ belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, wor
 
 - **Ekran adları** panelde yazdığı gibidir (ör. **İşlem Takibi**, **Verileri Sıfırla**). Bir ad kalın yazılmışsa ekranda
   birebir o yazı vardır.
-- **Kaynak referansları** dosya adı ve **sembol adıyla** verilir: `Worker.cs` › `RunSchedulerAsync` (sınıf › yöntem),
+- **Kaynak referansları** dosya adı ve **sembol adıyla** verilir: `Worker.Scheduler.cs` › `RunSchedulerAsync` (sınıf › yöntem),
   `fast-deploy.sh` › "Migration rehearsal" bloğu. Satır numarası yazılmaz, çünkü kod her gün değişir ve numara kayar
   (denetim OPS-015). Dosyalar `src/` altındadır ve adıyla bulunur; adı birden çok yerde geçen dosyada klasör de yazılır:
   `operations/pages.tsx`, `invoicing/pages.tsx`. `deploy/…`, `docs/…`, `.github/…` depo köküne göredir.
@@ -379,7 +379,7 @@ Pazaryerine Yazma sekmesindedir.
 ### 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._
 
-**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`Worker.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
+**Nasıl çalışır.** Worker 10 sn'de bir zamanı gelen akışlara bakar (`Worker.Scheduler.cs` › `RunSchedulerAsync`; aralık `Worker:SchedulerScanSeconds`, varsayılan 10). Bir akış "zamanı geldi"
 sayılır: son kuyruğa koyma + Kontrol Sıklığı + o akışın sabit kayması (jitter, 0..n sn) ≤ şimdi
 (`ScheduledJobProducer.cs` › `IsDue`). Yalnız `ACTIVE` ya da `VERIFIED` bağlantılar ve **Otomatik Çalışma** açık akışlar
 kuyruğa girer; ilk veri çekimi sürerken o bağlantıya zamanlanmış iş üretilmez (`ScheduledJobProducer.cs` › `EnqueueDueAsync`).
@@ -704,7 +704,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Başka satıcıya ait teslimat 200 ile cevaplanır, kaydedilir, işlenmez (`WEBHOOK_MERCHANT_MISMATCH`). Aynı teslimat ikinci
   kez gelirse yeni iş açılmaz (`MarketplaceWebhookService.cs` › `ReceiveAsync`).
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
-  webhook'ları yeniden etkinleştirir (`Worker.cs` › `RunWebhookUpkeepAsync`).
+  webhook'ları yeniden etkinleştirir (`Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
@@ -713,7 +713,7 @@ _Son doğrulama: 9 Aralık 2026._
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`;
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
-  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `Worker.cs` › `RunWebhookUpkeepAsync`;
+  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`;
   `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
@@ -904,9 +904,9 @@ yazılmaya devam eder. **Açıklama ve desi** B2a ile modelden okunur (yukarıda
 kelimesi yeni renkle değişir (yoksa sona eklenir), Trendyol Web Color kopyalanmaz (`ProductFamilyNewColorCard.cs` › `ProductFamilyNewColorCard`).
 Yeni satır rengini taşıyan karta gider; hiçbir satır başka rengin kartına düşmez (`ProductFamilyVariantPlacement.cs` › `ProductFamilyVariantPlacement`).
 
-**Sınırlar**: bir ürün en çok **2 seçenek grubu** kullanır (`OPTION_LIMIT_EXCEEDED`, `CatalogService.cs` › `ValidateVariantOptionsAsync`). Kategoride
-seçenek rolünde başlık tanımlıysa yalnız onlardan seçilebilir (`OPTION_MAPPING_REQUIRED`, `CatalogService.cs` › `ValidateVariantOptionsAsync`).
-Tek kayıtta en çok 1000 varyant (`CatalogService.cs` › `CreateProductAsync`).
+**Sınırlar**: bir ürün en çok **2 seçenek grubu** kullanır (`OPTION_LIMIT_EXCEEDED`, `CatalogService.ProductValidation.cs` › `ValidateVariantOptionsAsync`). Kategoride
+seçenek rolünde başlık tanımlıysa yalnız onlardan seçilebilir (`OPTION_MAPPING_REQUIRED`, `CatalogService.ProductValidation.cs` › `ValidateVariantOptionsAsync`).
+Tek kayıtta en çok 1000 varyant (`CatalogService.ProductEditor.cs` › `CreateProductAsync`).
 
 ### 3.2 Zorunlu alanlar, Taslak ve kaydetme
 
@@ -916,9 +916,9 @@ _Son doğrulama: 9 Aralık 2026._
 
 | # | Etiket | Not |
 |---|---|---|
-| 1 | Ürün Adı | en çok 320 karakter (`CatalogService.cs` › `ValidateProductReferencesAsync`) |
+| 1 | Ürün Adı | en çok 320 karakter (`CatalogService.ProductValidation.cs` › `ValidateProductReferencesAsync`) |
 | 2 | Marka | yalnız etkin marka listelenir |
-| 3 | Panel Kategorisi | yalnız etkin **yaprak** kategori (`CatalogService.cs` › `ValidateProductReferencesAsync`) |
+| 3 | Panel Kategorisi | yalnız etkin **yaprak** kategori (`CatalogService.ProductValidation.cs` › `ValidateProductReferencesAsync`) |
 | 4 | Model Kodu | |
 | 5 | Stok Kodu | **Barkodları Otomatik Oluştur** açıkken ya da kartta birden çok varyant varken sorulmaz (`required-fields.ts` › `missingRequiredEditorFields`) |
 | 6 | Barkod | aynı istisna |
@@ -929,7 +929,7 @@ _Son doğrulama: 9 Aralık 2026._
 | 11 | Satış Fiyatı | 0'dan büyük olmalı |
 
 Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç); düzenleyici "Zorunlu Alan Eksik" uyarısıyla durur, sunucu da
-yeni kartta KDV'siz kaydı reddeder (`CatalogService.cs` › `CreateProductAsync`). KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+yeni kartta KDV'siz kaydı reddeder (`CatalogService.ProductEditor.cs` › `CreateProductAsync`). KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
@@ -949,23 +949,23 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
   Kaydet ile kaydedin.").
 - Taslak **stok sayımlarına girmez** (Stokta Yok, Düşük Stok, Toplam Stok, Stok raporu).
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
-  (`PRODUCT_DRAFT_NOT_ALLOWED`, `CatalogService.cs` › `UpdateProductAsync`).
+  (`PRODUCT_DRAFT_NOT_ALLOWED`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
 - Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
 
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 
 - **Yeni kart** satışa açık ya da kapalı kaydedilirken alanlardan biri eksikse reddedilir (`PRODUCT_REQUIRED_FIELDS_MISSING`,
   422, alan altı mesajlarıyla); eksikli kart yalnız taslak olarak kalır — düzenleyicinin **Ürünü Oluştur**'u bu yüzden
-  kartı taslağa çevirir (`CatalogService.cs` › `CreateProductAsync`).
+  kartı taslağa çevirir (`CatalogService.ProductEditor.cs` › `CreateProductAsync`).
 - **Mevcut kart** satışa açık/kapalı kalıyorsa, kaydı bir alanı boş bırakacaksa reddedilir; taslağa düşmez
-  (`CatalogService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
+  (`CatalogService.ProductEditor.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
 - **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
   olmayan üründe silinemez."; `ProductTransferService.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
-  bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogService.cs` › `BulkSetStatusAsync`;
+  bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogService.ProductList.cs` › `BulkSetStatusAsync`;
   `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogService.BulkField.cs` › `ApplyBulkFieldAsync`).
   Toplu Satışa Kapat zorunlu alana bakmaz.
 - **Klasik içe aktarma** (`/imports`): zorunlu alanı eksik yeni ürün **taslak** açılır (`ImportJobProcessor.cs` › `CreatesDraft`).
@@ -986,8 +986,8 @@ _Son doğrulama: 9 Aralık 2026._
   `ModelCodeUniquenessPolicy.cs` › `ConflictCode`). Bu denetim markaya bakmaz. Düzenleyici kaydı ya da Excel yüklemesi model kodunu başka
   ürünün koduna çevirirse de reddedilir (`MODEL_CODE_CHANGE_IN_USE`); düzenleyicinin kendi kodu altında satır eklemesi ve
   pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
-- **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `CatalogService.cs` › `CreateProductAsync`, `CatalogService.cs` › `UpdateProductAsync`).
-- **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `CatalogService.cs` › `CreateProductAsync`, `CatalogService.cs` › `UpdateProductAsync`).
+- **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `CatalogService.ProductEditor.cs` › `CreateProductAsync`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
+- **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `CatalogService.ProductEditor.cs` › `CreateProductAsync`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
   Tabloda aynı kod iki satırda ise alan kırmızı yanar.
 
@@ -1030,7 +1030,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   Sil ("Yerel katalogdan kalıcı olarak kaldır"). Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra
   dosya temizliğine verilir.
 
-**Ürün silme ve yeniden aktarma** (`CatalogService.cs` › `DeleteProductsAsync`; en çok 500 ürün):
+**Ürün silme ve yeniden aktarma** (`CatalogService.ProductDelete.cs` › `DeleteProductsAsync`; en çok 500 ürün):
 
 - **Kim siler** (8 Ara 2026): Sahip ve Yönetici her kartı; İşletme yalnız düz taslağı. Pazaryeri bağı, kanal teklifi, stok hareketi ya da
   sipariş satırı olan kart, taslak görünse de (pazaryerinden eksik alanla aktarılmış kart gibi) İşletme için silinemez
@@ -1408,7 +1408,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
-  `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `CatalogService.cs` › `UpdateProductAsync`).
+  `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
 
 - Hazırlık kontrolleri: Temel Ürün Verileri, Görsel Kalitesi, Varyant Bilgileri, Kategori ve Seçenekler, Varyant Görselleri,
   Web Color (Trendyol). Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori Eşle" ve "Şimdi eşle" (**Eksik
@@ -1708,14 +1708,14 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
-- Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoicingBillingService.cs` › `ManualPackagePolicy`). (canlı:
+- Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoicingBillingService.LineResolution.cs` › `ManualPackagePolicy`). (canlı:
   `billing.invoice_policies` 2 satır, ikisinde de `AutoSubmit=f`.)
 - Kesim yalnız önizlemedeki **Onayla ve Faturayı Kes** (çoklu: "Onayla ve Faturayı Kes (n)") ile yapılır
   (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici. Canlı sağlayıcıda korumalı işler açık onay ister;
   yoksa "Dış mali işlem için açık onay zorunludur." (`InvoicingEndpoints.cs` › `EnqueueProtected`).
 - Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
   düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
-  (`InvoicingJobProcessor.cs` › `ScanDue`).
+  (`InvoicingJobProcessor.ScanAndWatch.cs` › `ScanDue`).
 - **Kendiliğinden olanlar** (yeni mali belge üretmez):
   1. **Kesilmiş faturanın linkinin pazaryerine iletimi** (2 Kas kararı; `InvoiceMarketplaceAutoDeliveryPolicy.cs` › `InvoiceMarketplaceAutoDeliveryPolicy`).
      Şartlar: link hazır, genel ve fatura yazma anahtarları açık, bağlantı aktif ve canlı ortamda, bağlantıda dış yazma açık.
@@ -1735,7 +1735,7 @@ _Son doğrulama: 9 Aralık 2026._
   gün**), **İncelenecekler** (sahibin gözüne ihtiyaç duyan her satır; sahip işlediği satırı "Çözüldü Olarak İşaretle" ile
   işaretler, bu yalnız bir işarettir), **İptaller** (bütün ürünleri iptal edilmiş siparişler, faturalı ya da faturasız) ve **İadeler** (faturası olup iade
   adedi olan siparişler ve sahibin elle taşıdıkları). Faturasız tamamen iade edilmiş sipariş Fatura Bekleyen'de "Tam İptal" etiketiyle kalır.
-  Gizlenenler sekmesi kaldırıldı (1 Ara 2026). (`InvoicingBillingService.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
+  Gizlenenler sekmesi kaldırıldı (1 Ara 2026). (`InvoicingBillingService.WorkspaceMaterialize.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
   `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`; `InvoiceReviewContracts.cs` › `InvoiceReviewPolicy`)
 - **Sıralama** sunucuda yapılır (varsayılan "En Yeni Faturalar"; son seçim tarayıcıda saklanır). İadeler sekmesinde ayrıca
   "En Yeni İade Onayları" / "En Eski İade Onayları" vardır (sahip, 9 Ara 2026): satır, siparişin onaylanmış ya da tamamlanmış
@@ -1848,7 +1848,7 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 **İade ve fatura**
 
 - **İade faturası panelde kesilmez** (6 Kas kuralı): asıl faturaya bağlı istek reddedilir — "Panel iade ya da düzeltme faturası kesmez (sahip kararı, 6 Kasım 2026)…"
-  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoicingBillingService.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
+  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoicingBillingService.Drafts.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
   `SATIS`.
 - **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura yalnız müşteride kalan adetler için
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
@@ -1971,7 +1971,7 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | **Bekleyen Siparişler** · "N Paket \| M Adet Ürün" | Depoda hazırlanacak/gönderilecek siparişler | NEW, PROCESSING, READY_TO_SHIP, PARTIALLY_CANCELLED, MANUAL_REVIEW; etkin bağlantılar. Hepsiburada'da bir aydan eski, paketsiz ve hâlâ açık görünen sipariş düşülür. Adet = sipariş − iptal (iade düşülmez). (`DashboardModels.cs` › `PendingOrderStatuses`; `DashboardReadService.cs` › `PendingOrderMetricsQuery`) |
 | **Geciken Siparişler** | Bekleyenlerden kargoya verme son zamanı geçmiş olanlar | Son zaman boşsa gecikmiş sayılmaz (`DashboardReadService.cs` › `LateOrderMetricsQuery`) |
 | **Bekleyen İadeler** | Satıcı kararı bekleyen iade talepleri | Yalnız Aksiyon Bekliyor; talep edildi/kargoda olanlar dahil değil |
-| **Faturalar** · "N Bekleyen \| M Yaklaşan" | N: faturası kesilmemiş; M: teslimden **4 gün** geçmiş ve hâlâ fatura bekleyen | `DashboardModels.cs` › `InvoiceReminderStartDays`; `InvoicingBillingService.cs` › `WorkspaceSummaryCacheEntry` |
+| **Faturalar** · "N Bekleyen \| M Yaklaşan" | N: faturası kesilmemiş; M: teslimden **4 gün** geçmiş ve hâlâ fatura bekleyen | `DashboardModels.cs` › `InvoiceReminderStartDays`; `InvoicingBillingService.WorkspaceSummary.cs` › `WorkspaceSummaryCacheEntry` |
 | **İptal** · "N Sipariş \| K Kısmi İptal" | **Bugün** (İstanbul) iptal edilen siparişler | Satırın iptal zamanı bugünse (yoksa panelde görüldüğü zaman). Sipariş bir kez sayılır. İptal zamanı bilinmeyenler dökümde "Zamanı Bilinmiyor" satırında, karttaki sayıya girmez (`DashboardReadService.cs` › `CancellationsAsync`) |
 | **Düşük Stok** (ayrı kart değil; Aktif Ürün kartının altında "Düşük stok N") | Ürün sayısı | Bir renk grubunda **varyantların en az yarısının** (yukarı yuvarlanır) stoğu ≤ 0 olan ürün. Adet eşiği yok (`ProductStockPolicy.cs` › `IsLowStock`) |
 
@@ -2263,7 +2263,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 Kaynak sınırları: API ve Worker 1,5 GB bellek / 2 CPU; PostgreSQL 6 GB / 3 CPU. Konteynerler kendiliğinden yeniden başlar.
 Worker'ın veritabanı kalp atışı 120 sn'den eski kalırsa Worker kendini durdurur ve Docker yeniden başlatır; bu bilinçli bir
-kendini kurtarmadır (`Worker.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
+kendini kurtarmadır (`Worker.SupportLoops.cs` › `RunHealthWatchdogAsync`; eşik `Worker:HealthStaleAfterSeconds`, varsayılan 120).
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
@@ -2382,7 +2382,7 @@ pazaryeri kabul ettiği işi hâlâ işliyor; panelde "Kontrol Edildi · İşlen
 **Kira ve kira toplayıcı**: kiralama tek sorgudur; öncelik sırası, aynı bağlantı + kilit grubunda çalışan iş yoksa, bağlantının
 kota beklemesi bitmişse ve **Paneli Tamamen Sıfırla** sürmüyorsa (sürerken hesabın başka hiçbir işi başlamaz,
 `JobLeaseService.cs` › `TryLeaseAsync`). Aynı öncelikte daha az işi çalışan hesap öne geçer. Kira toplayıcı 30 sn'de bir süresi geçmiş
-kiraları geri alır (`LEASE_EXPIRED`; `Worker.cs` › `RunLeaseReaperAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
+kiraları geri alır (`LEASE_EXPIRED`; `Worker.SupportLoops.cs` › `RunLeaseReaperAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
 Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, diğer sipariş okumaları 10 dk, geri kalanı 60 dk (`JobTypeRegistry.cs` › `TimeoutOf`). Worker kapanırken
 (deploy) **yazma işleri** yarıda kesilmez (`JobTypeRegistry.cs` › `WritingJobTypes`).
 
@@ -2402,7 +2402,7 @@ kurtarma 6.
 | hot | 3 | Öncelik 0–2 diğer işler (webhook, yeni sipariş, yazmalar) |
 | background | 2 | Öncelik ≥3 diğer işler |
 
-Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`Worker.cs` › `RunJobNotificationListenerAsync`).
+Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk çekim 1→3). Yeni iş eklenince boştaki şeritler hemen uyanır (`Worker.SupportLoops.cs` › `RunJobNotificationListenerAsync`).
 
 **Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx` › `elevated`):
 
@@ -2566,7 +2566,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.cs` › `RunExternalEffectSweepAsync`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.Upkeep.cs` › `RunExternalEffectSweepAsync`). |
 
 ### 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -2648,7 +2648,7 @@ _Son doğrulama: 9 Aralık 2026._
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
   6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
-- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `Worker.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `Worker.Upkeep.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
 ### 6.10 İşlem Takibi sayfası
@@ -3054,7 +3054,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Pazaryerini canlı sorgulayan okumalar | Salt Okunur hariç hepsi | `RoleAuthorizationMiddleware.cs` › `IsLiveMarketplaceRead` |
 | Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
-| Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `CatalogService.cs` › `NotDraftDeleteCode` |
+| Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `CatalogService.ProductDelete.cs` › `NotDraftDeleteCode` |
 | Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |
 | Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes) | Yalnız Sahip; okuma, Bağlantıyı Test Et ve Şimdi Gönder Sahip ve Yönetici. age anahtarı ya da Google hesabı değişince Sahip'e Alarm Bildirimleri e-postası ve paylaşılan bildirim gider (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `OffsiteBackupChangeAlert.cs` |
@@ -3277,7 +3277,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 1. **Fatura asla kendiliğinden kesilmez.** Kesim yalnız Sahip ya da Yönetici önizlemede **Onayla ve Faturayı Kes** dediğinde
    olur; fatura politikası `AutoSubmit=false` yazılır, Fatura Süresi Taraması fatura kesmez. Tür seçimi (e-Arşiv / e-Fatura)
    otomatiktir ama mükellef sorgusu başarısızsa fatura durur; son kontrolde sipariş değiştiyse yeniden onay istenir. Kendiliğinden
-   olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoicingBillingService.cs` › `RetryDeliveryAction`).
+   olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoicingBillingService.Enqueue.cs` › `RetryDeliveryAction`).
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
    gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Bekleyen Stok ve
    Fiyat Gönderimi, gece Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı göndermez (PttAVM hariç: stoğu fiyatsız almaz) (2.5;
