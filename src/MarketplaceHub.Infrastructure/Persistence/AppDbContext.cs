@@ -199,11 +199,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
         // SaveHooksArchitectureTests fails when this method and that list disagree.
-        // The guard throws before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
+        // The two guards throw before any step below has added or changed anything (the outbox events, the order columns, the sent marks).
         using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
+        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadataCheck, this)) GuardIntegrationJobMetadata();
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) TrackSyncCursorProgress();
-        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadata, this)) ApplyIntegrationJobMetadata();
         using (SaveHooks.Time(SaveHooks.OrderBuyerType, this)) OrderBuyerTypes.Apply(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.OrderCustomerSearchName, this)) OrderCustomerSearchNames.Apply(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
@@ -620,17 +620,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         }
     }
 
-    private void ApplyIntegrationJobMetadata()
+    // A new job row says what it works on and how it started (ResourceType, OperationType, TriggerType); IntegrationJobFactory.New
+    // fills them from the job type where the job is built. A job added without them was built by hand: it is refused here, so a
+    // creation site nobody saw fails in a test instead of storing the unset values.
+    private void GuardIntegrationJobMetadata()
     {
         foreach (var entry in ChangeTracker.Entries<IntegrationJob>().Where(x => x.State == EntityState.Added))
-        {
-            if (entry.Entity.ResourceType != "jobs") continue;
-            var metadata = IntegrationJobMetadataPolicy.FromJobType(entry.Entity.JobType);
-            entry.Entity.ResourceType = metadata.ResourceType;
-            entry.Entity.OperationType = metadata.OperationType;
-            // A job created for a user or by a webhook keeps saying so.
-            if (entry.Entity.TriggerType is not ("user" or "webhook")) entry.Entity.TriggerType = metadata.TriggerType;
-        }
+            if (IntegrationJobMetadataPolicy.NeedsStamp(entry.Entity))
+                throw new InvalidOperationException(
+                    $"Job {entry.Entity.Id} ({entry.Entity.JobType}) was added without its resource, operation and trigger type: build it with IntegrationJobFactory.New (JobEnqueuer.Add).");
     }
 
     private void AppendDataChangeOutboxEvents()

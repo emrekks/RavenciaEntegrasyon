@@ -217,7 +217,7 @@ public sealed class JobReadRecordsPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             CompletedAt = now,
             AttemptCount = 1,
             Version = 1
-        };
+        }.Stamped();
         await using var db = fixture.CreateContext();
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();

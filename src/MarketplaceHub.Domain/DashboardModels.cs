@@ -146,6 +146,30 @@ public static class IntegrationJobMetadataPolicy
         _ => new("jobs", "execute", "system")
     };
 
+    // The resource type of a job row that has not been given its metadata (the entity's own default).
+    public const string UnsetResourceType = "jobs";
+
+    // Fills a new job's resource type, operation type and trigger type from its job type, where it was built
+    // (IntegrationJobFactory.New). A job that already names its resource type is left as it is; a job built for a user or by a
+    // webhook keeps saying so. This used to be a SaveChanges hook; AppDbContext now only refuses a job that still needs it (NeedsStamp).
+    public static void Stamp(IntegrationJob job)
+    {
+        if (job.ResourceType != UnsetResourceType) return;
+        var metadata = FromJobType(job.JobType);
+        job.ResourceType = metadata.ResourceType;
+        job.OperationType = metadata.OperationType;
+        if (job.TriggerType is not ("user" or "webhook")) job.TriggerType = metadata.TriggerType;
+    }
+
+    // True when Stamp would change the job: it was built by hand, not by the factory.
+    public static bool NeedsStamp(IntegrationJob job)
+    {
+        if (job.ResourceType != UnsetResourceType) return false;
+        var metadata = FromJobType(job.JobType);
+        return metadata.ResourceType != job.ResourceType || metadata.OperationType != job.OperationType
+            || job.TriggerType is not ("user" or "webhook") && metadata.TriggerType != job.TriggerType;
+    }
+
     public static IntegrationJobMetadata Apply(IntegrationJob job)
     {
         var metadata = FromJobType(job.JobType);

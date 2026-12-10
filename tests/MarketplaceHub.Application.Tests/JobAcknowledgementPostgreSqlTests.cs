@@ -254,7 +254,7 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
 
     private static Tenant Tenant(Guid id, DateTimeOffset now) => new() { Id = id, Code = $"jack-{Guid.NewGuid():N}", DisplayName = "jack", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
 
-    private static IntegrationJob Failed(PlatformConnection connection, string type, DateTimeOffset at, JobStatus status = JobStatus.Blocked) => new()
+    private static IntegrationJob Failed(PlatformConnection connection, string type, DateTimeOffset at, JobStatus status = JobStatus.Blocked) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = connection.TenantId,
@@ -273,7 +273,7 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         CreatedAt = at.AddMinutes(-1),
         CompletedAt = status == JobStatus.RetryScheduled ? null : at,
         Version = 1
-    };
+    }.Stamped();
 
     private static PlatformConnection Connection(Guid tenantId, string platform) => new()
     {

@@ -330,6 +330,6 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
             CorrelationId = $"tr-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
     }
 }

@@ -128,7 +128,7 @@ public sealed class LocalCircuitProductWritesPostgreSqlTests(PostgreSqlTenantIso
     {
         var now = DateTimeOffset.UtcNow;
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = jobType, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"lc:{jobId:N}", EffectIdempotencyKey = $"lc:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "lc", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = jobType, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"lc:{jobId:N}", EffectIdempotencyKey = $"lc:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "lc", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
     }
 

@@ -401,7 +401,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             CorrelationId = $"tally-{suffix}",
             CreatedAt = fixture.Now,
             Version = 1
-        });
+        }.Stamped());
         await seedDb.SaveChangesAsync();
         return (tenant, connection, watermark, jobId);
     }

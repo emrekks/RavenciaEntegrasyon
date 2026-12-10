@@ -13,7 +13,7 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
 {
     internal static readonly string[] BeforeSave =
     [
-        "AppendOnlyGuard", "ResetReaddressedOfferMarks", "SyncCursorProgress", "IntegrationJobMetadata", "OrderBuyerType", "OrderCustomerSearchName",
+        "AppendOnlyGuard", "IntegrationJobMetadataCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress", "OrderBuyerType", "OrderCustomerSearchName",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump", "InvoiceProblemCapture",
     ];
 
@@ -158,5 +158,49 @@ public sealed class SaveHookTracePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Null(order.BuyerType);
         Assert.Null(order.CustomerSearchName);
         Assert.Null(order.CustomerSearchStamp);
+    }
+
+    // A job added without its resource, operation and trigger type (built by hand, not by IntegrationJobFactory.New) is refused, not filled in,
+    // and the refusal comes before every step that adds or changes something.
+    [PostgreSqlFact]
+    public async Task AJobBuiltByHand_IsRefusedBeforeAnyStepHasRun_AndTheFactorysJobIsNot()
+    {
+        await using var db = fixture.CreateContext();
+        var tenant = NewTenant();
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync();
+        db.SaveHookTrace = [];
+        var byHand = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, JobType = "PRICE_INVENTORY_SYNC", PayloadJson = "{}", PayloadHash = "", JobDedupKey = "hand", EffectIdempotencyKey = "hand", CorrelationId = "hand" };
+        db.IntegrationJobs.Add(byHand);
+        db.Orders.Add(new Order
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = Guid.CreateVersion7(),
+            ExternalOrderId = "hand-1",
+            OrderNumber = "hand-1",
+            Currency = "TRY",
+            CustomerSnapshotJson = "{}",
+            ShipmentAddressSnapshotJson = "{}",
+            InvoiceAddressSnapshotJson = "{}",
+            DerivedStatus = "Created",
+            OrderedAt = fixture.Now,
+            LastRemoteModifiedAt = fixture.Now,
+            CreatedAt = fixture.Now,
+            UpdatedAt = fixture.Now,
+            Version = 1
+        });
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+
+        Assert.Contains("PRICE_INVENTORY_SYNC", error.Message, StringComparison.Ordinal);
+        Assert.Equal(["AppendOnlyGuard", "IntegrationJobMetadataCheck"], db.SaveHookTrace);
+        Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
+        Assert.Equal("jobs", byHand.ResourceType);
+        // The same job from the factory carries the three fields and saves.
+        db.ChangeTracker.Clear();
+        var built = MarketplaceHub.Infrastructure.Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenant.Id, null, "PRICE_INVENTORY_SYNC", "{}", "built", "built", fixture.Now));
+        await db.SaveChangesAsync();
+        Assert.Equal(("inventory", "sync", "scheduled"), (built.ResourceType, built.OperationType, built.TriggerType));
     }
 }

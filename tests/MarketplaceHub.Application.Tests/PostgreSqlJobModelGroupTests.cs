@@ -310,7 +310,7 @@ public sealed class PostgreSqlJobModelGroupTests(PostgreSqlTenantIsolationFixtur
             CreatedAt = createdAt,
             CompletedAt = createdAt.AddSeconds(1),
             Version = 1
-        };
+        }.Stamped();
     }
 
     private async Task CleanupAsync(Guid tenantId)

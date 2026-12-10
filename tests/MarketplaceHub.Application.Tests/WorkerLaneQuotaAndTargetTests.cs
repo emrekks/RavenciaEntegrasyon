@@ -651,6 +651,6 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             CorrelationId = $"lane-{suffix}",
             CreatedAt = now.AddMinutes(-1),
             Version = 1
-        };
+        }.Stamped();
     }
 }
