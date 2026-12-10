@@ -18,7 +18,7 @@ public sealed class SaveHooksArchitectureTests
     // the reasons for the order stand beside the list in SaveHooks.
     private static readonly string[] Expected =
     [
-        "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress", "OrderCustomerSearchName",
+        "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump",
         "InvoiceProblemCapture", "ProductModelLock", "ProductModelGiveNewCards", "EntityFrameworkWrite", "CatalogListGenerationBumpAfter",
         "ReturnCardColumnsAfter", "ProductModelLinkAfterSave", "ProductModelSettleFresh", "DeferredModelValuesRefresh",
@@ -59,6 +59,7 @@ public sealed class SaveHooksArchitectureTests
         Assert.Equal(0, At("AppendOnlyGuard"));
         Assert.Equal(1, At("IntegrationJobMetadataCheck"));
         Assert.Equal(2, At("OrderBuyerTypeCheck"));
+        Assert.Equal(3, At("OrderCustomerSearchNameCheck"));
         // The card columns a save writes onto a return claim raise no outbox event of their own.
         Assert.True(At("DataChangeOutbox") < At("ReturnCardColumnsBefore"));
         // Original values are gone after the write.
