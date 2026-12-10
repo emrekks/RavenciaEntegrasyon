@@ -2,11 +2,15 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider) : IJobLeaseService
+// protection and logger are optional only so the many tests that build the service by hand need no change; the container always
+// supplies both (JobLeaseServiceSecretMaskPostgreSqlTests resolves it through one), and without them a completion masks nothing.
+public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, IDataProtectionProvider? protection = null, ILogger<JobLeaseService>? logger = null) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
@@ -484,6 +488,17 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return true;
     }
 
+    // The error text of a finished run goes into the job, its attempt and what is derived from them (the failure alerts, the job
+    // screens). An adapter's refusal can quote what it was sent, so the connection's saved keys (and every form they come back in,
+    // InlineRunSecrets) are masked here, the one place every completion passes (the worker's, the inline runners'). The saved
+    // credential is read only when there is an error text and a connection: a run that succeeded without a summary reads none.
+    private async Task<JobExecutionResult> MaskedAsync(IntegrationJob job, JobExecutionResult result, CancellationToken cancellationToken)
+    {
+        if (protection is null || logger is null || string.IsNullOrEmpty(result.ErrorSummary) || job.ConnectionId is not { } connectionId) return result;
+        var secrets = await InlineRunSecrets.ForRunAsync(db, protection, logger, job.TenantId, connectionId, null, cancellationToken);
+        return result with { ErrorSummary = InlineRunSecrets.Masked(result.ErrorSummary, secrets) };
+    }
+
     // Review of 28 Nov: a parked job is waiting, never shown as failing. A job with no error behind it (it came from PENDING, or
     // from a finished slice) goes back to PENDING: the panel's retry count, the Genel Bakış matrix and "Yeniden Denenecek" read
     // RETRY_SCHEDULED as a problem. A job retried after a real error keeps RETRY_SCHEDULED and its error, as it was leased.
@@ -495,6 +510,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
+        result = await MaskedAsync(job, result, cancellationToken);
         // Consecutive write conflicts are counted on the job: only the first few version conflicts go without an
         // attempt, and a duplicate insert that keeps coming back goes to review.
         (result, job.ConflictCount) = MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.Apply(result, job.ConflictCount);

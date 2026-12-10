@@ -98,7 +98,7 @@ internal static class InlineRunSecrets
     }
 
     private static void Warn(ILogger logger, Guid connectionId, Exception exception) =>
-        logger.LogWarning("The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); an inline run masks only the keys of its own form in the queue's error text.", connectionId, exception.GetType().Name);
+        logger.LogWarning("The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); the error text a run writes into the queue is masked only with the keys the run was given.", connectionId, exception.GetType().Name);
 
     private static void Collect(JsonElement element, List<string?> values)
     {
