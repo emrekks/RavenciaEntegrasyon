@@ -3,74 +3,23 @@
     {
       "Step": "1. stage-upload-0",
       "Result": {
-        "Kind": "Retry",
-        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
-        "RetryAfter": "00:00:15",
-        "RemoteRequestId": "batch-golden-1",
-        "RefundAttempt": false,
-        "BackOffConnection": false,
-        "Succeeded": false,
-        "Continues": false
-      },
-      "Thrown": null,
-      "Calls": [
-        "inventory.Push key=price-inventory:job-1 \"{\\\"merchantId\\\":\\\"store-golden\\\",\\\"items\\\":[{\\\"hepsiburadaSku\\\":\\\"HBV00001GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-1\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5},{\\\"hepsiburadaSku\\\":\\\"HBV00002GOLDEN\\\",\\\"merchantSku\\\":\\\"PS-2\\\",\\\"price\\\":120.00,\\\"availableStock\\\":5}]}\""
-      ],
-      "Saves": [
-        "no-transaction: Added SyncCursor x1",
-        "no-transaction: Added ExternalEffectRecord x1",
-        "no-transaction: Added PriceStockSendLog x2, Modified ExternalEffectRecord x1, Modified IntegrationJob x1",
-        "no-transaction: Modified SyncCursor x1"
-      ],
-      "ClockReads": 6
-    },
-    {
-      "Step": "2. stage-upload-1",
-      "Result": {
-        "Kind": "Retry",
-        "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
-        "RetryAfter": "00:00:20",
-        "RemoteRequestId": "batch-golden-1",
-        "RefundAttempt": false,
-        "BackOffConnection": false,
-        "Succeeded": false,
-        "Continues": false
-      },
-      "Thrown": null,
-      "Calls": [
-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
-      ],
-      "Saves": [
-        "no-transaction: Modified SyncCursor x1",
-        "no-transaction: Modified SyncCursor x1"
-      ],
-      "ClockReads": 4
-    },
-    {
-      "Step": "3. stage-upload-2",
-      "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "Blocked",
+        "ErrorCode": "EXTERNAL_WRITES_DISABLED",
+        "ErrorSummary": "<message:EXTERNAL_WRITES_DISABLED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Thrown": null,
-      "Calls": [
-        "products.GetOperation key=price-inventory:job-1:poll \"batch-golden-1\""
-      ],
+      "Calls": [],
       "Saves": [
-        "no-transaction: Modified SyncCursor x1",
-        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
+        "no-transaction: Added SyncCursor x1",
         "no-transaction: Modified SyncCursor x1"
       ],
-      "ClockReads": 5
+      "ClockReads": 2
     }
   ],
   "Tables": [
@@ -82,13 +31,13 @@
           "Currency": "TRY",
           "FollowsPanelPrice": null,
           "Id": "offer-PS-1",
-          "LastPriceHash": "<hash>",
-          "LastSentAt": "T+00:01:00",
-          "LastSentCode": "869200000001",
-          "LastSentListPrice": 150.0000,
-          "LastSentQuantity": 5.0000,
-          "LastSentSalePrice": 120.0000,
-          "LastStockProjectionVersion": 1,
+          "LastPriceHash": null,
+          "LastSentAt": null,
+          "LastSentCode": null,
+          "LastSentListPrice": null,
+          "LastSentQuantity": null,
+          "LastSentSalePrice": null,
+          "LastStockProjectionVersion": null,
           "ListPrice": 150.0000,
           "PriceVersion": 1,
           "RoundingMode": "HALF_EVEN",
@@ -99,20 +48,20 @@
           "VariantId": "variant-PS-1",
           "VatInclusion": "INCLUDED",
           "VatRate": 20.0000,
-          "Version": 2
+          "Version": 1
         },
         {
           "ConnectionId": "connection",
           "Currency": "TRY",
           "FollowsPanelPrice": null,
           "Id": "offer-PS-2",
-          "LastPriceHash": "<hash>",
-          "LastSentAt": "T+00:01:00",
-          "LastSentCode": "869200000002",
-          "LastSentListPrice": 150.0000,
-          "LastSentQuantity": 5.0000,
-          "LastSentSalePrice": 120.0000,
-          "LastStockProjectionVersion": 1,
+          "LastPriceHash": null,
+          "LastSentAt": null,
+          "LastSentCode": null,
+          "LastSentListPrice": null,
+          "LastSentQuantity": null,
+          "LastSentSalePrice": null,
+          "LastStockProjectionVersion": null,
           "ListPrice": 150.0000,
           "PriceVersion": 1,
           "RoundingMode": "HALF_EVEN",
@@ -123,29 +72,7 @@
           "VariantId": "variant-PS-2",
           "VatInclusion": "INCLUDED",
           "VatRate": 20.0000,
-          "Version": 2
-        }
-      ]
-    },
-    {
-      "Table": "ExternalEffectRecord",
-      "Rows": [
-        {
-          "Action": null,
-          "CompletedAt": "T+00:00:04",
-          "ConnectionId": null,
-          "CreatedAt": "T+00:00:02",
-          "EffectType": "PRICE_INVENTORY_SYNC",
-          "ExpectedValue": null,
-          "Id": "id1",
-          "IdempotencyKey": "price-inventory:job-1",
-          "LastCheckedAt": null,
-          "Outcome": null,
-          "SentAt": "T+00:00:04",
-          "TargetId": null,
-          "TenantId": "tenant",
-          "UnclearChecks": 0,
-          "VerificationSeconds": 0
+          "Version": 1
         }
       ]
     },
@@ -176,7 +103,7 @@
           "PayloadJson": {
             "JobId": "job-1",
             "ConnectionId": "connection",
-            "Phase": "POLL",
+            "Phase": "SUBMIT",
             "PayloadHash": "9BC017D1240E60937651B20AB7DCF373E91FB9AE07D08D482A1CD63C56A962E6",
             "PayloadJson": {
               "merchantId": "store-golden",
@@ -237,8 +164,8 @@
                 "StockHeld": false
               }
             ],
-            "ExternalOperationId": "batch-golden-1",
-            "SubmittedAt": "2030-01-01T09:01:00+00:00",
+            "ExternalOperationId": null,
+            "SubmittedAt": null,
             "VariantId": null,
             "ProductId": null,
             "Manual": true,
@@ -370,61 +297,6 @@
       ]
     },
     {
-      "Table": "PriceStockSendLog",
-      "Rows": [
-        {
-          "Barcode": "869200000001",
-          "CompletedAt": "T+00:01:14",
-          "ConnectionId": "connection",
-          "CreatedAt": "T+00:00:05",
-          "Currency": "TRY",
-          "ErrorCode": null,
-          "ErrorMessage": null,
-          "ExternalRequestId": "batch-golden-1",
-          "Id": "id2",
-          "JobId": "job-1",
-          "NewListPrice": 150.0000,
-          "NewQuantity": 5.0000,
-          "NewSalePrice": 120.0000,
-          "OfferId": "offer-PS-1",
-          "PlatformCode": "HEPSIBURADA",
-          "PreviousListPrice": null,
-          "PreviousQuantity": null,
-          "PreviousSalePrice": null,
-          "Result": "APPLIED",
-          "StockCode": "PS-1",
-          "TenantId": "tenant",
-          "Trigger": "PANEL_SEND",
-          "VariantId": "variant-PS-1"
-        },
-        {
-          "Barcode": "869200000002",
-          "CompletedAt": "T+00:01:14",
-          "ConnectionId": "connection",
-          "CreatedAt": "T+00:00:05",
-          "Currency": "TRY",
-          "ErrorCode": null,
-          "ErrorMessage": null,
-          "ExternalRequestId": "batch-golden-1",
-          "Id": "id3",
-          "JobId": "job-1",
-          "NewListPrice": 150.0000,
-          "NewQuantity": 5.0000,
-          "NewSalePrice": 120.0000,
-          "OfferId": "offer-PS-2",
-          "PlatformCode": "HEPSIBURADA",
-          "PreviousListPrice": null,
-          "PreviousQuantity": null,
-          "PreviousSalePrice": null,
-          "Result": "APPLIED",
-          "StockCode": "PS-2",
-          "TenantId": "tenant",
-          "Trigger": "PANEL_SEND",
-          "VariantId": "variant-PS-2"
-        }
-      ]
-    },
-    {
       "Table": "Product",
       "Rows": [
         {
@@ -437,7 +309,7 @@
           "DeliveryDays": 1,
           "Description": "golden",
           "DescriptionOverride": null,
-          "FamilyId": "id4",
+          "FamilyId": "id1",
           "Id": "product",
           "SourcePolicyVersion": 1,
           "Status": "Active",
@@ -465,7 +337,7 @@
           "Description": "golden",
           "Desi": null,
           "FieldsSavedAt": null,
-          "Id": "id4",
+          "Id": "id1",
           "ModelCode": "PS-MODEL",
           "ModelCodeKey": "PS-MODEL",
           "TenantId": "tenant",
@@ -535,31 +407,31 @@
       "Rows": [
         {
           "ConnectionId": "connection",
-          "ConsecutiveFailureCount": 0,
+          "ConsecutiveFailureCount": 1,
           "CoveredThrough": null,
           "CursorStagnantSince": null,
-          "Id": "id5",
-          "LastAttemptAt": "T+00:01:11",
-          "LastChangedCount": 1,
+          "Id": "id2",
+          "LastAttemptAt": "T+00:00:01",
+          "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
-          "LastError": null,
-          "LastErrorAt": null,
-          "LastFailedCount": 0,
+          "LastError": "EXTERNAL_WRITES_DISABLED",
+          "LastErrorAt": "T+00:00:02",
+          "LastFailedCount": 1,
           "LastInsertedCount": 0,
           "LastModifiedWatermark": null,
           "LastRateLimitCount": 0,
-          "LastReceivedCount": 1,
-          "LastRequestCount": 1,
-          "LastRetryCount": 0,
+          "LastReceivedCount": 0,
+          "LastRequestCount": 0,
+          "LastRetryCount": 1,
           "LastSkippedCount": 0,
-          "LastSliceAt": "T+00:00:40",
-          "LastSuccessAt": "T+00:01:15",
+          "LastSliceAt": null,
+          "LastSuccessAt": null,
           "LastUpdatedCount": 0,
           "OpaqueCursor": null,
           "ResourceType": "PRICE_INVENTORY",
           "TenantId": "tenant",
-          "Version": 7
+          "Version": 3
         }
       ]
     },

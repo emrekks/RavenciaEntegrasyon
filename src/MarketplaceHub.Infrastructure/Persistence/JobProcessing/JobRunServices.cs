@@ -89,7 +89,7 @@ internal sealed class JobRunServices(
 
     private LabelJobService? labelJobs;
 
-    public LabelJobService LabelJobs => labelJobs ??= new(db, orders, files, timeProvider, effectGuard, OrderIngestion, run);
+    public LabelJobService LabelJobs => labelJobs ??= new(db, orders, files, timeProvider, effectGuard, writeSwitches, OrderIngestion, run);
 
     public ActionJobService ActionJobs => actionJobs ??= new(db, issues, orders, returns, files, timeProvider, effectGuard, writeSwitches, OrderIngestion, ReturnIngestion, ExternalEffectReconcile, run);
 }
