@@ -260,6 +260,61 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
         await transaction.RollbackAsync();
     }
 
+    // The pass looks at every marketplace with automatic writes, Shopify included (it used to leave Shopify out: its waiting
+    // price/stock jobs stayed and ended Blocked, its stored switch and its write policies stayed on). Writes off (the server's flag
+    // off, which turns the stored connection switch off too): the waiting write job is cancelled and the price policy closed. Writes
+    // on (both switches): nothing is cancelled, closed or rewritten.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", false)]
+    [InlineData("HEPSIBURADA", false)]
+    [InlineData("N11", false)]
+    [InlineData("PAZARAMA", false)]
+    [InlineData("PTTAVM", false)]
+    [InlineData("SHOPIFY", false)]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("HEPSIBURADA", true)]
+    [InlineData("N11", true)]
+    [InlineData("PAZARAMA", true)]
+    [InlineData("PTTAVM", true)]
+    [InlineData("SHOPIFY", true)]
+    public async Task ThePolicyPassClosesTheWriteAutomationOfEveryMarketplaceOnlyWhileWritesAreOff(string platform, bool writesOn)
+    {
+        var tenant = NewTenant("tr-policy-pass-platforms");
+        var connection = NewConnection(tenant);
+        connection.PlatformCode = platform;
+        connection.SettingsJson = "{\"ExternalWritesEnabled\":true}";
+        var write = NewJob(tenant.Id, MarketplaceJobTypes.PriceInventorySync);
+        write.ConnectionId = connection.Id;
+        var price = new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = MarketplaceExternalWritePolicies.Price, IntervalSeconds = 0, Enabled = true };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = writesOn ? "true" : "false" }).Build();
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        db.IntegrationJobs.Add(write);
+        db.ConnectionSyncPolicies.Add(price);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await new ScheduledJobProducer(db, fixture.TimeProvider, configuration).MaintainPoliciesAsync(includeDefaults: false, CancellationToken.None);
+
+        db.ChangeTracker.Clear();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == write.Id);
+        var policy = await db.ConnectionSyncPolicies.AsNoTracking().SingleAsync(x => x.Id == price.Id);
+        var stored = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == connection.Id);
+        if (writesOn)
+        {
+            Assert.Equal((JobStatus.Pending, true, 1L), (job.Status, policy.Enabled, stored.Version));
+            Assert.Contains("true", stored.SettingsJson, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Equal((JobStatus.Cancelled, false), (job.Status, policy.Enabled));
+            Assert.DoesNotContain("true", stored.SettingsJson, StringComparison.Ordinal);
+        }
+        await transaction.RollbackAsync();
+    }
+
     private static Task<int> JobEventsAsync(AppDbContext db, Guid jobId) =>
         db.IntegrationOutboxEvents.AsNoTracking().CountAsync(x => x.AggregateId == jobId && x.ResourceType == "jobs");
 
