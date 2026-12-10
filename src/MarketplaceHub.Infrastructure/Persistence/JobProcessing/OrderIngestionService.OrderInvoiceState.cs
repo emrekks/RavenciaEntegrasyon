@@ -161,7 +161,7 @@ internal sealed partial class OrderIngestionService
             {
                 // An earlier read marked an invoice nothing was ever sent for as removed: say what happened instead
                 // (no document, not delivered). Nothing is queued; the delivery waits for the operator.
-                invoice.LastErrorCode = InvoiceDeliveryRecoveryPolicy.DocumentMissingNotDeliveredErrorCode;
+                InvoiceStatusTransition.SetErrorCode(invoice, InvoiceDeliveryRecoveryPolicy.DocumentMissingNotDeliveredErrorCode);
                 invoice.UpdatedAt = observedAt;
                 invoice.BumpVersion();
             }
@@ -245,8 +245,7 @@ internal sealed partial class OrderIngestionService
                 && remoteUpdatedAt > delivery.CreatedAt;
             if (rejectedAfterDeliveryAttempt)
             {
-                invoice.Status = InvoiceStatus.MarketplaceFailed;
-                invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED");
                 invoice.UpdatedAt = observedAt;
                 invoice.BumpVersion();
             }
@@ -439,8 +438,7 @@ internal sealed partial class OrderIngestionService
     {
         if (invoice.Status == InvoiceStatus.ManualReview) return false;
         if (!InvoiceDeliveryRecoveryPolicy.DeliveryStateChanges(invoice.Status, invoice.LastErrorCode, status, lastErrorCode)) return false;
-        invoice.Status = status;
-        invoice.LastErrorCode = lastErrorCode;
+        InvoiceStatusTransition.Move(invoice, status, lastErrorCode);
         invoice.UpdatedAt = at;
         invoice.BumpVersion();
         return true;

@@ -47,7 +47,7 @@ public static partial class InvoicingEndpoints
             if (providerPlatform == "SHOPIFY" && invoice.Status != InvoiceStatus.Completed)
             {
                 var duplicateNow = timeProvider.GetUtcNow();
-                invoice.Status = InvoiceStatus.Completed;
+                InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.Completed);
                 invoice.IssuedAt ??= duplicateNow;
                 invoice.UpdatedAt = duplicateNow;
                 invoice.BumpVersion();
@@ -80,7 +80,7 @@ public static partial class InvoicingEndpoints
         db.InvoiceDocuments.Add(document);
         if (providerPlatform == "SHOPIFY")
         {
-            invoice.Status = InvoiceStatus.Completed;
+            InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.Completed);
             invoice.IssuedAt ??= now;
             invoice.UpdatedAt = now;
             invoice.BumpVersion();
