@@ -196,11 +196,11 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                         if (catchUp.Index < catchUp.Windows.Count) cursor = MarketplaceQuestionLiveCursorPolicy.FirstPage(pageBase);
                         else
                         {
-                            catchUp.Cursor.LastModifiedWatermark = null;
-                            catchUp.Cursor.LastSuccessAt = now;
+                            SyncCursorWrites.SetWatermark(catchUp.Cursor, null);
+                            SyncCursorWrites.MarkSuccess(catchUp.Cursor, now);
                             catchUp = null;
                         }
-                        if (catchUp is not null) catchUp.Cursor.OpaqueCursor = catchUp.Index.ToString(CultureInfo.InvariantCulture);
+                        if (catchUp is not null) SyncCursorWrites.SetCursor(catchUp.Cursor, catchUp.Index.ToString(CultureInfo.InvariantCulture));
                         catchUpCursor!.BumpVersion();
                     }
                     state.HistoryStatusIndex = cursor?.StatusIndex ?? statuses.Length;
@@ -619,7 +619,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         var updated = 0;
         foreach (var question in candidates)
         {
-            cursor.OpaqueCursor = question.Id.ToString("D");
+            SyncCursorWrites.SetCursor(cursor, question.Id.ToString("D"));
             cursor.LastAttemptAt = now;
             cursor.LastRequestCount++;
             cursor.BumpVersion();
@@ -657,7 +657,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             if (question.AnswerSubmissionStatus == "SUBMITTING") question.AnswerSubmissionStatus = "UNKNOWN";
             question.LastSyncedAt = now;
             if (question.Version == previousVersion) question.BumpVersion();
-            cursor.LastSuccessAt = now;
+            SyncCursorWrites.MarkSuccess(cursor, now);
             cursor.LastReceivedCount++;
             cursor.LastUpdatedCount++;
             cursor.LastError = null;
@@ -916,8 +916,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = CatchUpResource, Version = 1 };
             db.SyncCursors.Add(cursor);
         }
-        cursor.LastModifiedWatermark = start;
-        cursor.OpaqueCursor = "0";
+        SyncCursorWrites.SetWatermark(cursor, start);
+        SyncCursorWrites.SetCursor(cursor, "0");
         cursor.LastAttemptAt = now;
         cursor.BumpVersion();
         // The catch-up reads every status and kind of each window from the first page.

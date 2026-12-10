@@ -58,7 +58,7 @@ internal sealed partial class CatalogImportService
         if (cursor is null && serialized is null) return;
         cursor ??= await cursors.GetAsync(tenantId, connectionId, ProductImportRetryPolicy.CursorResource, cancellationToken);
         if (cursor.OpaqueCursor == serialized) return;
-        cursor.OpaqueCursor = serialized;
+        SyncCursorWrites.SetCursor(cursor, serialized);
         cursor.BumpVersion();
     }
 

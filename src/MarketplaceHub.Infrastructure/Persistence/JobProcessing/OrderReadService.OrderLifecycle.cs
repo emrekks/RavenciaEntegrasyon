@@ -38,7 +38,7 @@ internal sealed partial class OrderReadService
     {
         if (tally.HadReadFailure) run.OpenOrderReadFailed = true;
         if (tally.ConnectionFailure() is not { } failure) return;
-        cursor.OpaqueCursor = startOpaque;
+        SyncCursorWrites.SetCursor(cursor, startOpaque);
         await db.SaveChangesAsync(cancellationToken);
         throw JobProcessingException.FromAdapter(failure);
     }
@@ -105,9 +105,9 @@ internal sealed partial class OrderReadService
                     .Take(lifecycleBatchSize)
                     .ToListAsync(cancellationToken);
             }
-            cursor.OpaqueCursor = externalOrderIds.Count == lifecycleBatchSize
+            SyncCursorWrites.SetCursor(cursor, externalOrderIds.Count == lifecycleBatchSize
                 ? HepsiburadaLifecycleCursor(externalOrderIds[^1])
-                : null;
+                : null);
             // Orders Hepsiburada lists as cancelled but the panel does not are read again now.
             foreach (var cancelled in await HepsiburadaCancelledOrdersToRead(tenantId, connectionId, correlationId, hepsiburadaListedCancellations, cancellationToken, tally))
                 if (!externalOrderIds.Contains(cancelled, StringComparer.Ordinal)) externalOrderIds.Add(cancelled);
@@ -118,7 +118,7 @@ internal sealed partial class OrderReadService
             // The window scan runs no re-read of its own: the orders its pages refused wait on the re-read list for the
             // next order read (scan 2 Dec 2026, SF-2).
             await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
-            cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
+            SyncCursorWrites.SetWatermark(cursor, timeProvider.GetUtcNow());
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return true;
@@ -146,9 +146,9 @@ internal sealed partial class OrderReadService
             externalOrderIds = await lifecyclePage.OrderBy(id => id).Take(lifecycleBatchSize).ToListAsync(cancellationToken);
             if (externalOrderIds.Count == 0 && lastSeenOrderId is not null)
                 externalOrderIds = await openOrderIds.OrderBy(id => id).Take(lifecycleBatchSize).ToListAsync(cancellationToken);
-            cursor.OpaqueCursor = externalOrderIds.Count == lifecycleBatchSize
+            SyncCursorWrites.SetCursor(cursor, externalOrderIds.Count == lifecycleBatchSize
                 ? HepsiburadaLifecycleCursor(externalOrderIds[^1])
-                : null;
+                : null);
         }
 
         var recoveredOrders = new List<RemoteOrder>();
@@ -194,7 +194,7 @@ internal sealed partial class OrderReadService
         if (isHepsiburada)
             await ReconcileHepsiburadaPackageStatuses(tenantId, connectionId, correlationId, cancellationToken);
 
-        cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
+        SyncCursorWrites.SetWatermark(cursor, timeProvider.GetUtcNow());
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -272,7 +272,7 @@ internal sealed partial class OrderReadService
             // A slice whose failure is the connection's (OpenOrderReadTally) keeps the stored position.
             await FailWhenNothingRead(tally, cursor, cursor.OpaqueCursor, cancellationToken);
             if (received.Count > 0) await UpsertOrders(tenantId, connectionId, received, cancellationToken);
-            cursor.OpaqueCursor = TrendyolOpenScanCursor(next);
+            SyncCursorWrites.SetCursor(cursor, TrendyolOpenScanCursor(next));
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             if (sliceStarted.Elapsed >= budget)
@@ -343,12 +343,12 @@ internal sealed partial class OrderReadService
                 }
                 await CheckpointAsync(received, new(true, chunk[^1]));
             }
-            olderCursor.LastSuccessAt = now;
+            SyncCursorWrites.MarkSuccess(olderCursor, now);
             olderCursor.BumpVersion();
         }
 
-        cursor.OpaqueCursor = null;
-        cursor.LastModifiedWatermark = now;
+        SyncCursorWrites.SetCursor(cursor, null);
+        SyncCursorWrites.SetWatermark(cursor, now);
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -479,8 +479,8 @@ internal sealed partial class OrderReadService
 
         if (refreshedPackageCount > 0) await db.SaveChangesAsync(cancellationToken);
         cursor.LastAttemptAt = now;
-        cursor.LastSuccessAt = now;
-        cursor.OpaqueCursor = candidateCount > 0 ? nextOffset.ToString(CultureInfo.InvariantCulture) : null;
+        SyncCursorWrites.MarkSuccess(cursor, now);
+        SyncCursorWrites.SetCursor(cursor, candidateCount > 0 ? nextOffset.ToString(CultureInfo.InvariantCulture) : null);
         cursor.LastError = null;
         cursor.LastErrorAt = null;
         cursor.ConsecutiveFailureCount = 0;
@@ -538,8 +538,8 @@ internal sealed partial class OrderReadService
 
         if (packageBatch.Count == 0)
         {
-            cursor.OpaqueCursor = null;
-            cursor.LastSuccessAt = now;
+            SyncCursorWrites.SetCursor(cursor, null);
+            SyncCursorWrites.MarkSuccess(cursor, now);
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;
@@ -699,7 +699,7 @@ internal sealed partial class OrderReadService
                 await UpsertOrder(tenantId, connectionId, remoteOrder with { Packages = observations }, cancellationToken);
         }
 
-        cursor.OpaqueCursor = HepsiburadaPackageReconcileCursor(packageBatch[^1].Id);
+        SyncCursorWrites.SetCursor(cursor, HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }

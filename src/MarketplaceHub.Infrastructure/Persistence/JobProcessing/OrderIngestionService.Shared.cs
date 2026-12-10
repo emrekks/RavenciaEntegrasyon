@@ -39,8 +39,8 @@ internal sealed partial class OrderIngestionService
         counts = source == "reconciliation"
             ? counts with { Reconciliation = counts.Reconciliation + 1, RecentReconciliationPackages = [.. counts.RecentReconciliationPackages.Append(package.ExternalPackageId).TakeLast(20)] }
             : counts with { Stream = counts.Stream + 1 };
-        cursor.OpaqueCursor = JsonSerializer.Serialize(counts);
-        cursor.LastSuccessAt = now;
+        SyncCursorWrites.SetCursor(cursor, JsonSerializer.Serialize(counts));
+        SyncCursorWrites.MarkSuccess(cursor, now);
         cursor.BumpVersion();
     }
 }

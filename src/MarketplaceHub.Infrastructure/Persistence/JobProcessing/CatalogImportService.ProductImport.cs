@@ -291,7 +291,7 @@ internal sealed partial class CatalogImportService
         var scanRequired = importSession.Phase == "SCANNING";
         if (scanRequired && importSession.PageNumber == 0 && effectiveFullScan && cursor.OpaqueCursor is not null)
         {
-            cursor.OpaqueCursor = null;
+            SyncCursorWrites.SetCursor(cursor, null);
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -318,7 +318,7 @@ internal sealed partial class CatalogImportService
         // accidentally switch to the incremental window halfway through the backfill.
         if (!isShopify && !isHepsiburada && !flatCatalog && !hasCategoryMappings && cursor.OpaqueCursor is null && cursor.LastModifiedWatermark is not null)
         {
-            cursor.LastModifiedWatermark = null;
+            SyncCursorWrites.SetWatermark(cursor, null);
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -957,20 +957,20 @@ internal sealed partial class CatalogImportService
         if (!singleLookup)
         {
             var completedCursor = await Cursor(tenantId, connectionId, "PRODUCTS", cancellationToken);
-            completedCursor.OpaqueCursor = null;
+            SyncCursorWrites.SetCursor(completedCursor, null);
             // ISLEYICI-1 follow-up: a failed model holds the watermark for at most MaxHeldRuns runs in a row. The count
             // lives in a row of its own, made only once a run holds the watermark.
             var holdCursor = await db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == ProductImportScanPolicy.WatermarkHoldResource, cancellationToken);
             var completed = ProductImportScanPolicy.CompletedWatermark(importSession.CreatedAt, completedCursor.LastModifiedWatermark,
                 scoped: newOnly || existingOnly || mappingOnly || optionsOnly, failedModels, ProductImportScanPolicy.HeldRuns(holdCursor?.OpaqueCursor));
-            completedCursor.LastModifiedWatermark = completed.Watermark;
+            SyncCursorWrites.SetWatermark(completedCursor, completed.Watermark);
             completedCursor.BumpVersion();
             var heldCursorValue = ProductImportScanPolicy.HeldRunsCursor(completed.HeldRuns);
             if (holdCursor is null && heldCursorValue is not null)
                 holdCursor = await Cursor(tenantId, connectionId, ProductImportScanPolicy.WatermarkHoldResource, cancellationToken);
             if (holdCursor is not null && holdCursor.OpaqueCursor != heldCursorValue)
             {
-                holdCursor.OpaqueCursor = heldCursorValue;
+                SyncCursorWrites.SetCursor(holdCursor, heldCursorValue);
                 holdCursor.BumpVersion();
             }
             var releaseKey = $"product-sync-watermark-released:{connectionId}";

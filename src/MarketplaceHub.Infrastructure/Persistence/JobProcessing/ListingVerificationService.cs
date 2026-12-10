@@ -140,7 +140,7 @@ internal sealed class ListingVerificationService(
 
     private async Task SaveListingVerifyState(SyncCursor cursor, ListingVerificationState state, CancellationToken cancellationToken)
     {
-        cursor.OpaqueCursor = state.ToJson();
+        SyncCursorWrites.SetCursor(cursor, state.ToJson());
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -295,7 +295,7 @@ internal sealed class ListingVerificationService(
         else if (ListingVerificationPolicy.ObservesOnly(platform, 0)) await ResolveIssue(tenantId, $"listing-verify-observe:{connectionId}", cancellationToken);
         var cursor = await Cursor(tenantId, connectionId, ListingVerificationPolicy.StateCursorResource, cancellationToken);
         // A short scan (codes not judged) is not a full one: the day's run is queued again and the health shows it.
-        cursor.OpaqueCursor = state.Complete(now, full: healthy == 0 || complete).ToJson();
+        SyncCursorWrites.SetCursor(cursor, state.Complete(now, full: healthy == 0 || complete).ToJson());
         cursor.BumpVersion();
         if (queued.Count > 0)
         {
