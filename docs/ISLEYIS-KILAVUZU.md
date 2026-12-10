@@ -2735,6 +2735,56 @@ _Son doğrulama: 9 Aralık 2026._
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 
+### 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
+_Son doğrulama: 10 Aralık 2026 (büyük iş 7, faz F0: yalnız görünürlük; davranış değişmedi)._
+
+Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
+türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
+tetikleyen varlık türleri ve yan etkileri kodda `src/MarketplaceHub.Infrastructure/Persistence/SaveHooks.cs` › `Pipeline`'dadır;
+`SaveChangesAsync` o listedeki adımları **tam bu sırayla** çağırır ve `SaveHooksArchitectureTests` listeyle yöntemin, listeyle
+kancaların okuduğu varlık türlerinin ve listeyle bu tablonun uyuşmasını sabitler (yeni kanca, silinen kanca ya da değişen sıra
+testi düşürür). Senkron `SaveChanges` aynı tek yolu çalıştırır. Kancalar bu fazda yerinden **taşınmadı**; ham SQL ve
+`ExecuteUpdate` yazarları kancaları atlar (`HookedTableBulkWriteArchitectureTests` bu atlamaları sayar ve artmasına izin vermez).
+
+Her adımın süresi `marketplacehub.persistence.save_hook.duration` ölçümüne (saniye; tek etiket `hook` = adım adı; çağrı sayısı =
+ölçümün sayısı) yazılır; dinleyici yokken adım başına tek bayrak denetimidir. `EntityFrameworkWrite` satırın kendi yazımıdır (kanca
+değil): kancaların süresini yazımla karşılaştırmak içindir.
+
+| Adım | Evre | Tetikleyen varlıklar | Yan etki |
+|---|---|---|---|
+| `ResetReaddressedOfferMarks` | Yazımdan önce (1) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
+| `SyncCursorProgress` | Yazımdan önce (2) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır |
+| `IntegrationJobMetadata` | Yazımdan önce (3) | `IntegrationJob` | Kaynak türü "jobs" kalan yeni iş, iş türünden kaynak türü, işlem türü ve (kullanıcı/webhook değilse) tetikleyici türü alır |
+| `OrderBuyerType` | Yazımdan önce (4) | `Order` | Yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin BuyerType'ı |
+| `OrderCustomerSearchName` | Yazımdan önce (5) | `Order` | CustomerSearchName ve CustomerSearchStamp |
+| `DataChangeOutbox` | Yazımdan önce (6) | 22 tür: sipariş, sipariş satırı, paket, paket satır dağılımı, ürün, varyant, görsel, stok kalemi, stok defteri, rezervasyon, iade, iade satırı, fatura, fatura satırı, fatura belgesi, elle fatura belgesi ve teslim durumu, pazaryeri fatura referans geçmişi, pazaryeri teslimi ve durumu, bağlantı, soru | Eklenen, değişen ya da silinen her satır için kaynak türü, küme ve kayıt başına bir değişiklik olayı (yalnız "son kontrol" saati değişen satır hariç); raporlar, panel yenilemesi ve rapor önbelleği bunlara bağlıdır |
+| `AppendOnlyGuard` | Yazımdan önce (7) | `AuditLog`, `OrderStatusHistory`, `ProductChangeEntry`, `InvoiceLine`, `InvoicePartySnapshot`, `InvoiceDocument`, `InvoiceSubmissionAttempt`, `MarketplaceDelivery`, `MarketplaceInvoiceReferenceHistory` | Eklenebilir-yalnız satır değiştirilir ya da silinirse hata fırlatır, hiçbir şey yazılmaz |
+| `ReturnCardColumnsBefore` | Yazımdan önce (8) | `ReturnClaim`, `ReturnLine`, `ReturnDecision` | Kayıtla eklenen/değişen iadenin TabGroup, CardSplit, ApprovedAt sütunları (iki okuma); diğer iadeler `ReturnCardColumnsAfter`'a bırakılır |
+| `ProductModelLinkCapture` | Yazımdan önce (9) | `Product`, `ProductVariant`, `ProductAttributeAssignment`, `ProductSizeChart`, `ProductMedia` | Değişen kart, varyant, model kodu, marka ve verilen model alanları yazımdan önce okunur (özgün değerler sonra yok) |
+| `CatalogListGenerationBump` | Yazımdan önce (10) | `Product`, `ProductVariant` | Kartı/varyantı değişen kiracının sayacı artar (ürün listesinin önbellekli kural denetimi) |
+| `InvoiceProblemCapture` | Yazımdan önce (11) | `Invoice`, `ShipmentPackage`, `Order` | Satış faturasının sorun durumu hareketi ve "fatura gerekmiyor" kararını değiştiren paket/sipariş hareketi okunur; hata günlüğe yazılır, kayıt bildirimsiz sürer |
+| `ProductModelLock` | Yazım çevresi | (model bağı varsa) | Kaydın alan verdiği model satırları kilitlenir (kaydın işleminde) |
+| `ProductModelGiveNewCards` | Yazım çevresi | (model bağı varsa) | Yeni karta eklenmeden önce kendi modeli ("#kart-no") ve model değerleri verilir |
+| `EntityFrameworkWrite` | Yazım | | Satırların kendisi yazılır (kanca değil, ölçüm işareti) |
+| `CatalogListGenerationBumpAfter` | Yazımdan sonra | | Yazımdan önce bulunan kiracıların sayacı bir daha artar |
+| `ReturnCardColumnsAfter` | Yazımdan sonra | | Satırları/kararları kaydedilen diğer iadelerin kart sütunları veritabanındaki hâlinden yazılır (koşullu güncelleme) |
+| `ProductModelLinkAfterSave` | Yazımdan sonra | (model bağı varsa) | Kartlar modeline bağlanır (`products.FamilyId`), model açılır/yeniden anahtarlanır/silinir, değerleri yazılır (ModelMirror, ProductModelValues, EffectiveCatalog) |
+| `ProductModelSettleFresh` | İşlemden sonra | (model bağı varsa) | Yeni kartlara verilen kendi modeller kart satırları oturunca kesinleşir |
+| `DeferredModelValuesRefresh` | İşlemden sonra | | Çağıranın işleminde ertelenen modellerin türetilmiş değerleri yenilenir |
+| `InvoiceProblemRecord` | İşlemden sonra | (yakalama bir şey bulduysa) | Zilin fatura sorun bildirimleri yazılır; çağıranın işlemindeyse onun commit'ine ertelenir |
+| `GivenModelFieldsForget` | İşlemden sonra | | Bu kayıt için verilen model alanları unutulur (başarısız kayıt yeniden deneme için tutar) |
+| `ProductModelFreshForget` | Kayıt başarısızsa | | Yeni kartlara verilen kendi modeller geri alınır |
+| `ModelMirrorReportForget` | Kayıt başarısızsa | | Başarısız kaydın "modele yazıldı" bildirimi düşürülür |
+| `CommitDeferredModelValuesRefresh` | Her commit'te | | Ertelenen model değerleri commit'ten hemen sonra yenilenir |
+| `CommitInvoiceProblemFlush` | Her commit'te | | İşlem içindeki kayıtların fatura sorun bildirimleri commit'ten sonra yazılır |
+| `InvoiceProblemSavepoints` | Kayıt noktasında | | Bekleyen bildirimler kayıt noktasında sayılır, ona dönüşte kesilir (süre ölçülmez) |
+| `InvoiceProblemDrop` | İşlem commit'siz biterse | | İşlemin bekleyen fatura bildirimleri düşürülür (süre ölçülmez) |
+
+Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
+gelir (kart sütunları iadede kendi olayını doğurmaz); `ProductModelLinkCapture` ve `InvoiceProblemCapture` özgün değerleri
+yazımdan önce okur; model satırları kart satırı yazılmadan kilitlenir; ürün listesi sayacı yazımdan önce ve sonra artar;
+fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yazılmaz.
+
 ---
 
 ## 7. Sistem Ayarları, Kullanıcılar, Bildirimler ve Veri Temizliği

@@ -1,0 +1,177 @@
+using System.Diagnostics;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Telemetry;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// ARC-002 (audit 6 Dec 2026, big job 7 phase F0): the one inventory of what AppDbContext.SaveChangesAsync does besides
+// writing the saved rows. Every step has a name, the entity types whose tracker entries trigger it, and the side effect
+// it has. SaveChangesAsync calls each step as `using (SaveHooks.Time(SaveHooks.<Name>, this))` in exactly the order of
+// Pipeline (SaveHooksArchitectureTests reads the method and fails when a step is added, removed or moved without this
+// list changing, and when a hook starts reading a type this list does not name). The timing feeds the histogram
+// marketplacehub.persistence.save_hook.duration (one tag, the step name; its count is the number of calls); with no
+// listener attached it costs one flag check per step. Nothing here changes what a save does: moving a step out of
+// SaveChanges is a later phase, and the table in docs/ISLEYIS-KILAVUZU.md follows this list.
+internal enum SaveHookPhase
+{
+    // Before the save, outside its transaction: reads or changes the tracked entries (the order below is the order they run in).
+    BeforeSave,
+    // Around the save's own transaction: the model rows are locked and given to new cards before the rows are written.
+    BeforeWrite,
+    // The Entity Framework write itself (a marker, not a hook: its time next to the hooks' shows what they cost).
+    Write,
+    // After the write: still in the save's transaction (when it opened one) or after it.
+    AfterWrite,
+    // After the write and the commit of the transaction the save opened: nothing here is inside a transaction of this save.
+    AfterCommit,
+    // The save failed: the entries it touched are put back.
+    OnFailure,
+    // After any commit of a transaction of this context (CommitHookTransaction), not only a save's.
+    OnCommit,
+}
+
+internal sealed record SaveHookStep(string Name, SaveHookPhase Phase, string Source, Type[] Triggers, string Condition, string SideEffect, bool Timed = true);
+
+internal static class SaveHooks
+{
+    public const string ResetReaddressedOfferMarks = nameof(ResetReaddressedOfferMarks);
+    public const string SyncCursorProgress = nameof(SyncCursorProgress);
+    public const string IntegrationJobMetadata = nameof(IntegrationJobMetadata);
+    public const string OrderBuyerType = nameof(OrderBuyerType);
+    public const string OrderCustomerSearchName = nameof(OrderCustomerSearchName);
+    public const string DataChangeOutbox = nameof(DataChangeOutbox);
+    public const string AppendOnlyGuard = nameof(AppendOnlyGuard);
+    public const string ReturnCardColumnsBefore = nameof(ReturnCardColumnsBefore);
+    public const string ProductModelLinkCapture = nameof(ProductModelLinkCapture);
+    public const string CatalogListGenerationBump = nameof(CatalogListGenerationBump);
+    public const string InvoiceProblemCapture = nameof(InvoiceProblemCapture);
+    public const string ProductModelLock = nameof(ProductModelLock);
+    public const string ProductModelGiveNewCards = nameof(ProductModelGiveNewCards);
+    public const string EntityFrameworkWrite = nameof(EntityFrameworkWrite);
+    public const string CatalogListGenerationBumpAfter = nameof(CatalogListGenerationBumpAfter);
+    public const string ReturnCardColumnsAfter = nameof(ReturnCardColumnsAfter);
+    public const string ProductModelLinkAfterSave = nameof(ProductModelLinkAfterSave);
+    public const string ProductModelSettleFresh = nameof(ProductModelSettleFresh);
+    public const string DeferredModelValuesRefresh = nameof(DeferredModelValuesRefresh);
+    public const string InvoiceProblemRecord = nameof(InvoiceProblemRecord);
+    public const string GivenModelFieldsForget = nameof(GivenModelFieldsForget);
+    public const string ProductModelFreshForget = nameof(ProductModelFreshForget);
+    public const string ModelMirrorReportForget = nameof(ModelMirrorReportForget);
+    public const string CommitDeferredModelValuesRefresh = nameof(CommitDeferredModelValuesRefresh);
+    public const string CommitInvoiceProblemFlush = nameof(CommitInvoiceProblemFlush);
+    public const string InvoiceProblemSavepoints = nameof(InvoiceProblemSavepoints);
+    public const string InvoiceProblemDrop = nameof(InvoiceProblemDrop);
+
+    private const string Always = "Every save (the step looks at the tracker and does nothing when no triggering entry changed)";
+    private const string WhenModelLinks = "Only a save that adds or changes a card or variant, a model code or a card's brand, or gives a model field (ProductModelLinks.Capture returns a value)";
+
+    // Execution order. SaveChangesAsync lists the steps of the phases BeforeSave to OnFailure in this order (the failure steps
+    // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
+    //   - DataChangeOutbox runs before ReturnCardColumnsBefore: the card columns a save writes onto a return claim must raise
+    //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
+    //   - AppendOnlyGuard runs after DataChangeOutbox: a guard that throws leaves the events it added in the tracker (see the
+    //     report of this phase; the order is kept as it was).
+    //   - ProductModelLinkCapture and InvoiceProblemCapture read original values: they must run before the write.
+    //   - ProductModelLock runs before ProductModelGiveNewCards and both before the write: the model rows are locked before a card
+    //     row is written.
+    //   - CatalogListGenerationBump runs twice (before and after the write): a rule check that read rows before the commit is
+    //     never kept under the new counter.
+    //   - ProductModelSettleFresh, DeferredModelValuesRefresh and InvoiceProblemRecord run after the commit of the transaction the
+    //     save opened; a notice is never written into a caller's transaction (InvoiceProblemRecord defers to its commit).
+    public static readonly IReadOnlyList<SaveHookStep> Pipeline =
+    [
+        new(ResetReaddressedOfferMarks, SaveHookPhase.BeforeSave, "AppDbContext.ResetReaddressedOfferMarksAsync, ChannelOfferSendMarks", [typeof(MarketplaceVariantLink)], Always,
+            "A variant link that now points elsewhere (another marketplace id, barcode or stock code, another variant, or deleted): the offers of that connection " +
+            "and variant are loaded (one query) and their sent marks (LastPriceHash, LastStockProjectionVersion, LastSentCode) cleared"),
+        new(SyncCursorProgress, SaveHookPhase.BeforeSave, "AppDbContext.TrackSyncCursorProgress, SyncCursorProgressTracker", [typeof(SyncCursor)], Always,
+            "SyncCursor.LastCursorAdvancedAt is set when the cursor or watermark moved (new row: when it starts with one)"),
+        new(IntegrationJobMetadata, SaveHookPhase.BeforeSave, "AppDbContext.ApplyIntegrationJobMetadata, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
+            "A new job row still saying ResourceType \"jobs\" gets its resource type, operation type and (unless user or webhook) trigger type from its job type"),
+        new(OrderBuyerType, SaveHookPhase.BeforeSave, "OrderBuyerTypes.Apply", [typeof(Order)], Always,
+            "Order.BuyerType is set from the customer and invoice address snapshots of a new order or one whose snapshots changed (or that has none yet)"),
+        new(OrderCustomerSearchName, SaveHookPhase.BeforeSave, "OrderCustomerSearchNames.Apply", [typeof(Order)], Always,
+            "Order.CustomerSearchName and CustomerSearchStamp are set from the snapshots of a new order or one whose snapshots changed"),
+        new(DataChangeOutbox, SaveHookPhase.BeforeSave, "AppDbContext.AppendDataChangeOutboxEvents, OutboxChange",
+            [typeof(Order), typeof(OrderLine), typeof(ShipmentPackage), typeof(PackageLineAllocation), typeof(Product), typeof(ProductVariant), typeof(ProductMedia),
+                typeof(InventoryItem), typeof(StockLedgerEntry), typeof(StockReservation), typeof(ReturnClaim), typeof(ReturnLine), typeof(Invoice), typeof(InvoiceLine),
+                typeof(InvoiceDocument), typeof(ManualOrderInvoiceDocument), typeof(ManualOrderInvoiceDeliveryState), typeof(MarketplaceInvoiceReferenceHistory),
+                typeof(MarketplaceDelivery), typeof(MarketplaceDeliveryState), typeof(PlatformConnection), typeof(MarketplaceQuestion),
+                // Not a trigger: the events the caller already added are read, so none is announced twice.
+                typeof(IntegrationOutboxEvent)], Always,
+            "One IntegrationOutboxEvent per resource type, aggregate and save for every added, changed or deleted row of these types (except a row whose " +
+            "only change is a check time); the reports, the panel refresh and the report cache follow them"),
+        new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppDbContext.GuardAppendOnlyAudit",
+            [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),
+                typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,
+            "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written)"),
+        new(ReturnCardColumnsBefore, SaveHookPhase.BeforeSave, "ReturnCardColumns.BeforeSaveAsync", [typeof(ReturnClaim), typeof(ReturnLine), typeof(ReturnDecision)], Always,
+            "ReturnClaim.TabGroup, CardSplit and ApprovedAt of the claims the save adds or changes (two reads, no tracking); the other claims whose lines " +
+            "or decisions it saves are kept for ReturnCardColumnsAfter; a failure outside a transaction is only logged"),
+        new(ProductModelLinkCapture, SaveHookPhase.BeforeSave, "ProductModelLinks.Capture",
+            [typeof(Product), typeof(ProductVariant), typeof(ProductAttributeAssignment), typeof(ProductSizeChart), typeof(ProductMedia)], Always,
+            "Reads, before the write, the cards, variants, model codes and brands the save changes and the model fields it gives (GiveModel*); returns nothing to do when none"),
+        new(CatalogListGenerationBump, SaveHookPhase.BeforeSave, "CatalogListGenerations.Bump", [typeof(Product), typeof(ProductVariant)], Always,
+            "The in-process counter of every tenant whose card or variant the save adds, changes or deletes moves (the product list's cached rule check is keyed by it)"),
+        new(InvoiceProblemCapture, SaveHookPhase.BeforeSave, "AppDbContext.CaptureInvoiceProblems, InvoiceProblemNotices.Capture", [typeof(Invoice), typeof(ShipmentPackage), typeof(Order)], Always,
+            "Reads, before the write, the sale invoices whose problem state moves and the packages or orders that end a no-invoice-due stop; a failure is logged and the save goes on without notices"),
+        new(ProductModelLock, SaveHookPhase.BeforeWrite, "ProductModelLinks.LockPendingModelsAsync", [], WhenModelLinks,
+            "The model rows the save gives a field to are locked (in the save's own transaction, else one the save opens)"),
+        new(ProductModelGiveNewCards, SaveHookPhase.BeforeWrite, "ProductModelLinks.GiveNewCardsModels", [], WhenModelLinks,
+            "A new card is given its own model (\"#<card id>\") and the model's values before its insert"),
+        new(EntityFrameworkWrite, SaveHookPhase.Write, "DbContext.SaveChangesAsync", [], "Every save",
+            "The rows are written (a marker, not a hook)"),
+        new(CatalogListGenerationBumpAfter, SaveHookPhase.AfterWrite, "CatalogListGenerations.Bump", [], "Every save (a no-op when CatalogListGenerationBump found no tenant)",
+            "The counters of the tenants found before the write move again"),
+        new(ReturnCardColumnsAfter, SaveHookPhase.AfterWrite, "ReturnCardColumns.AfterSaveAsync", [], "Every save (a no-op when ReturnCardColumnsBefore left no other claim)",
+            "The card columns of the other claims whose lines or decisions the save wrote, from the database as it now stands (conditional update, no tracker)"),
+        new(ProductModelLinkAfterSave, SaveHookPhase.AfterWrite, "AppDbContext.LinkProductModelsAsync, ProductModelLinks.AfterSaveAsync", [], WhenModelLinks,
+            "Cards are linked to their model (products.FamilyId, raw update), models are opened, re-keyed or deleted and their values written (ModelMirror, " +
+            "ProductModelValues, EffectiveCatalog); a failure outside a transaction is recorded as PRODUCT_MODEL_LINK_FAILED"),
+        new(ProductModelSettleFresh, SaveHookPhase.AfterCommit, "ProductModelLinks.SettleFreshModelsAsync", [], WhenModelLinks,
+            "The own models given to new cards are settled once the card rows stand"),
+        new(DeferredModelValuesRefresh, SaveHookPhase.AfterCommit, "AppDbContext.RefreshDeferredModelValuesAsync", [], "Every save (a no-op when no model was deferred or a transaction is open)",
+            "The models whose derived values were deferred by saves inside a caller's transaction are refreshed (ProductModelValues)"),
+        new(InvoiceProblemRecord, SaveHookPhase.AfterCommit, "AppDbContext.AfterInvoiceSaveAsync, InvoiceProblemNotices.RecordAsync", [], "Only when InvoiceProblemCapture found a change",
+            "The bell's invoice problem notices are written (inside a caller's transaction they wait for its commit: CommitInvoiceProblemFlush)"),
+        new(GivenModelFieldsForget, SaveHookPhase.AfterCommit, "AppDbContext.ForgetGivenModelFields", [], "Every successful save",
+            "The model fields given to cards and variants for this save are dropped (a failed save keeps them for a retry)"),
+        new(ProductModelFreshForget, SaveHookPhase.OnFailure, "ProductModelLinks.ForgetFreshModels", [], "Only a failed save that had model links",
+            "The own models given to new cards are taken back"),
+        new(ModelMirrorReportForget, SaveHookPhase.OnFailure, "AppDbContext.ForgetModelMirrorReport", [], "Every failed save",
+            "What the failed save reported as written to models is dropped from ModelMirrorReport"),
+        new(CommitDeferredModelValuesRefresh, SaveHookPhase.OnCommit, "CommitHookTransaction.Commit, AppDbContext.RefreshDeferredModelValuesAsync", [], "Every commit of a transaction of this context",
+            "The deferred model values are refreshed right after the commit"),
+        new(CommitInvoiceProblemFlush, SaveHookPhase.OnCommit, "CommitHookTransaction.Commit, AppDbContext.FlushInvoiceProblemsAsync", [], "Every commit of a transaction of this context",
+            "The invoice problem notices of the saves made inside the transaction are written once it has committed"),
+        new(InvoiceProblemSavepoints, SaveHookPhase.OnCommit, "CommitHookTransaction.CreateSavepoint, RollbackToSavepoint", [], "Every savepoint of a transaction of this context",
+            "The pending notices are counted at a savepoint and cut back to it on a rollback to it (not timed: bookkeeping)", Timed: false),
+        new(InvoiceProblemDrop, SaveHookPhase.OnCommit, "CommitHookTransaction.Rollback, Dispose", [], "A transaction that ends without its commit",
+            "The pending invoice problem notices of the transaction are dropped (not timed: bookkeeping)", Timed: false),
+    ];
+
+    // The steps SaveChangesAsync itself runs, in its order (what SaveHooksArchitectureTests compares the method with).
+    public static IEnumerable<SaveHookStep> SaveSteps => Pipeline.Where(x => x.Phase != SaveHookPhase.OnCommit);
+
+    // `using (SaveHooks.Time(SaveHooks.<Step>, this)) …;` around a step: records the call in the context's trace (tests) and,
+    // when a metrics listener is attached, its duration. No allocation either way.
+    public static SaveHookTiming Time(string step, AppDbContext db) => new(step, db.SaveHookTrace);
+}
+
+internal readonly struct SaveHookTiming : IDisposable
+{
+    private readonly string _step;
+    private readonly long _started;
+
+    public SaveHookTiming(string step, List<string>? trace)
+    {
+        _step = step;
+        trace?.Add(step);
+        _started = MarketplaceHubTelemetry.SaveHookDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+    }
+
+    public void Dispose()
+    {
+        if (_started != 0)
+            MarketplaceHubTelemetry.SaveHookDuration.Record(Stopwatch.GetElapsedTime(_started).TotalSeconds, new KeyValuePair<string, object?>("hook", _step));
+    }
+}
