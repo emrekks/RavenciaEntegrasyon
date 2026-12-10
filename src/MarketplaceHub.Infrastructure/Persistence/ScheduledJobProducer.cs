@@ -170,6 +170,11 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         var openPriceStockConnections = new HashSet<Guid>();
         foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
             openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
+        // Write gates, plan item 6 phase F1: the catch-up flow's decision for each connection whose flow is on, compared with
+        // WritePermission's CatchUpSchedule stage (WriteGateShadow). Decides nothing.
+        foreach (var catchUp in policies.Where(row => row.Policy.ResourceType == StockRetryPolicy))
+            await WriteGateShadow.Current.CompareAsync(db, configuration, "ScheduledJobProducer.EnqueueDueAsync (catch-up)", catchUp.Policy.TenantId, catchUp.Connection.Id,
+                openPriceStockConnections.Contains(catchUp.Connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
         var reservedExecutionGroups = new HashSet<string>(StringComparer.Ordinal);
         var backgroundOrderReservations = new HashSet<Guid>();
         var activeJobTypesByConnection = new Dictionary<Guid, List<string>>();

@@ -350,6 +350,26 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   hiçbir gönderim yolunun kapısına bağlı değildir: kapıları var olan kodlar karar verir, kart onları bir arada okur (`WritePermission.cs` › `WritePermission`;
   `WritePermissionService.cs` › `Lines`; `WritePermissionCard.tsx` › `WritePermissionCard`; uç `GET /connections/{id}/write-permission`).
   Ürün, sipariş ve fatura bazındaki koşullar kartın dışındadır.
+  **Gölge karşılaştırma** (yazma kapılarını tek kontrole bağlama işinin ilk adımı): gönderim yolları kararı yine kendi kapılarıyla
+  verir; verdikten sonra kararı ve kendilerine karşılık gelen `WritePermission` aşamasını (`WritePermission.cs` › `EvaluateStage`) bir
+  gölgeye (`WriteGateShadow.cs` › `WriteGateShadow`) bildirir, gölge aynı soruyu bağlantının kayıtlı durumundan yanıtlar ve ikisinin
+  aynı olup olmadığını sayar. Gölgenin sonucunu hiçbir yol okumaz; pazaryerine hiçbir çağrı gitmez; gölge hata verirse yol etkilenmez
+  (hata yutulur ve sayılır). Kapsanan yollar: değişiklik kuyruğu (`StockProjectionOutbox.cs`), anlık gönderim ve bekleyen gönderim
+  taramasının kapısı (`PriceStockService.cs` › `StockProjectionGateAsync`), gönderim işinin SUBMIT kapısı (`PriceStockService.SyncPriceInventory.cs`
+  › `CheckSubmitGates`), bekleyen gönderim akışı (`ScheduledJobProducer.cs` › `EnqueueDueAsync`), gece ve saatlik kontrolün başlangıç
+  kapısı (`FullStockReconcileRuns.cs` › `StartScheduleAsync`), ürüne özel Platformlarda Güncelle (`InventoryService.cs` ›
+  `EnqueueProductPriceInventorySyncAsync`), ürün yayını işinin SUBMIT kapısı (`ProductJobService.ProductCreate.cs` › `CreateProductCore`),
+  fatura linki kuyruğu (`InvoicingJobProcessor.DeliveryConfirmation.cs` › `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları
+  (`ActionJobService.cs`). Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
+  yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
+  servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
+  en çok iki gölge okuması çalışır, fazlası beklemeden atlanır; okuma 3 sn'yi aşarsa kesilir ve `TimedOut` sayılır (`Failures`'tan ayrı).
+  Yolun açık bir işlemi (`CurrentTransaction`) varsa karşılaştırma yapılmaz ve `Skipped` sayılır: ayrı bağlantı işlemin
+  henüz commit edilmemiş değişikliklerini göremez ve yanlış fark üretirdi. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
+  işlemler ve worker, beş dakikada bir (değişmişse) "Write gate shadow" özet satırını yazar: kaç karar karşılaştırıldı, kaç fark çıktı, kaçı atlandı, hata verdi ya da zaman aşımına uğradı.
+  Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
+  aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
+  ve aynısı api için; 7 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`).

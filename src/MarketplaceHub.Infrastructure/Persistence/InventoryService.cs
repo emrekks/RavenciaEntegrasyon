@@ -447,12 +447,25 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                 && ((x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11") && x.Status == "ACTIVE"
                     || x.PlatformCode == "PAZARAMA" && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
                 cancellationToken);
-        if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için ACTIVE Trendyol, Hepsiburada veya N11 ya da aktif/doğrulanmış Pazarama bağlantısı gerekir.", 422);
-        if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
+        if (connection is null)
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için ACTIVE Trendyol, Hepsiburada veya N11 ya da aktif/doğrulanmış Pazarama bağlantısı gerekir.", 422);
+        }
+        if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection))
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
+        }
         // A send the owner starts on a product is manual on every marketplace (PanelPriceStockSendPolicy): the general
         // external-write gate decides, the automatic price/stock policies (PRICE_WRITE, STOCK_WRITE) do not, and the job
         // carries Manual so the worker asks none of them either. Pazarama builds its price and stock together.
-        if (PanelWritesBlocked(connection) is { } blocked) return blocked;
+        if (PanelWritesBlocked(connection) is { } blocked)
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return blocked;
+        }
+        await ShadowPanelSend(tenantId, connectionId, true, cancellationToken);
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId, HoldPrice = !price, HoldStock = !stock }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
@@ -495,6 +508,11 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (ChannelOfferPricePolicy.IsVatExcluded(vatInclusion) && vatRate > 100) return Invalid<ChannelOfferView>("vatRate", "KDV hariç fiyat için KDV oranı 0-100 arasında olmalıdır.");
         return null;
     }
+
+    // Write gates, plan item 6 phase F1: the gate decision of a product's "Platformlarda Güncelle" send (what this service checks
+    // before it builds the request), compared with WritePermission's PanelSendService stage (WriteGateShadow). Decides nothing.
+    private Task ShadowPanelSend(Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken) =>
+        WriteGateShadow.Current.CompareAsync(db, configuration, "InventoryService.EnqueueProductPriceInventorySyncAsync", tenantId, connectionId, allowed, cancellationToken, WriteGateStage.PanelSendService);
 
     // The general external-write gate of a send the owner starts, with a message naming the switch that blocks.
     private ServiceResult<Guid>? PanelWritesBlocked(PlatformConnection connection)
