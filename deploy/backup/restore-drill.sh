@@ -216,9 +216,8 @@ if [[ "$roles_mode" == true ]]; then
   # temporary directory (removed on exit).
   roles_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../scripts" && pwd -P)/install-app-db-roles.sh"
   [[ -f "$roles_script" ]] || { echo "prova: rol kurulumu betiği bulunamadı: $roles_script" >&2; exit 1; }
-  roles_log="$temporary_root/roles.log"
-  if ! sudo bash "$roles_script" --apply-isolated "$db_container" "$temporary_root" >"$roles_log" 2>&1; then
-    echo "prova: rol kurulumu düştü: $(tail -n 5 "$roles_log" | tr '\n' ' ' | cut -c1-400)" >&2
+  if ! roles_output="$(sudo bash "$roles_script" --apply-isolated "$db_container" "$temporary_root" 2>&1)"; then
+    echo "prova: rol kurulumu düştü: $(printf '%s\n' "$roles_output" | tail -n 5 | tr '\n' ' ' | cut -c1-400)" >&2
     exit 1
   fi
   migrate_connection_file="$temporary_root/migrate_db_connection.txt"

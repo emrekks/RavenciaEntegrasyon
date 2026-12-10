@@ -29,6 +29,7 @@ if [[ -z "$bin" ]]; then
   exit 0
 fi
 
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 work="$(mktemp -d)"
 clusters=()
 cleanup() {
@@ -37,7 +38,6 @@ cleanup() {
   rm -rf -- "$work"
 }
 trap cleanup EXIT
-native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
 super_password="drillsuper$RANDOM$RANDOM"
 export PGPASSWORD="$super_password"
@@ -52,8 +52,7 @@ start_cluster() { # a fresh cluster with the marketplacehub superuser and databa
   data="$work/cluster$count"
   "$bin/initdb" -D "$(native "$data")" -U marketplacehub --auth=scram-sha-256 --pwfile="$(native "$work/pg-password")" \
     --encoding=UTF8 --locale=C --no-sync >/dev/null
-  local attempt
-  for attempt in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     port=$((20000 + (RANDOM % 20000)))
     if "$bin/pg_ctl" -D "$(native "$data")" -l "$(native "$work/server$count.log")" -w -t 60 \
          -o "-p $port -c listen_addresses=127.0.0.1 -c fsync=off ${socket_option[*]}" start >/dev/null 2>&1; then
