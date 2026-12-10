@@ -94,6 +94,8 @@ export async function openScenario(browser, server, scenario, width, unhandled) 
     await installApiMock(page, { signedIn: scenario.signedIn !== false, unhandled, overrides: scenario.api, me: scenario.me })
     const errors = []
     page.on('pageerror', error => errors.push(String(error)))
+    // A scenario's `before` sets the page up ahead of the first request (a failing endpoint, a held answer).
+    if (scenario.before) await scenario.before(page)
     await page.goto(server.origin + scenario.path)
     await page.addStyleTag({ content: noMotion })
     await settle(page)

@@ -3,6 +3,7 @@
 // style is part of the snapshot. A screen gets its resting state at every width plus named states: hover, keyboard focus,
 // the other theme, an open picker, a window. Add the screens of the next CSS change here BEFORE changing the CSS.
 import { scenarios as captureScenarios } from './scenarios.mjs'
+import { monitoring } from './fixtures/monitoring.mjs'
 
 export const styleWidths = [1440, 1024, 390]
 
@@ -82,4 +83,71 @@ const settings = [
 const guarded = ['sign-in', 'dashboard', 'orders', 'returns', 'products', 'invoices', 'questions', 'integrations', 'jobs', 'promotions']
 const guard = captureScenarios.filter(scenario => guarded.includes(scenario.name)).map(({ widths, ...scenario }) => ({ ...scenario, name: `guard-${scenario.name}` }))
 
-export const styleScenarios = [...settings, ...guard]
+// İşlem Takibi (src/features/operations) and the small shared pieces that show up on it: every main tab, the windows its
+// links open, hover and focus, the other theme, and the empty, failing and long-list answers.
+const jobsPath = tab => (tab ? `/jobs?sekme=${tab}` : '/jobs')
+const fixture = matcher => monitoring.find(([name]) => name === matcher)[1]
+const emptyList = { items: [], nextCursor: null, hasMore: false, totalCount: 0, supportedFilters: null }
+const failing = pattern => page => page.route(pattern, route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası' }) }))
+const openNth = (selector, index, waitFor) => async page => {
+  await page.locator(selector).nth(index).click()
+  await page.locator(waitFor).first().waitFor()
+}
+const healthOpeners = '.rr-mx-open, a.rr-link, .rr-mx-foot-link, .psm-stop'
+const longActivity = { ...fixture('GET /product-activity'), items: Array.from({ length: 4 }, (_, round) => fixture('GET /product-activity').items.map(item => ({ ...item, id: `${item.id}-${round}` }))).flat() }
+longActivity.totalCount = longActivity.items.length
+
+const operations = [
+  ...['', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab || 'jobs'}`, path: jobsPath(tab) })),
+  { name: 'ops-loglar-sends', path: '/jobs?sekme=loglar&kayit=gonderimler' },
+  { name: 'ops-sorunlar-seen', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Görülenler/ }).click(); await page.waitForTimeout(300) } },
+  { name: 'ops-sorunlar-history', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Geçmiş/ }).click(); await page.waitForTimeout(300) } },
+  ...['jobs', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab}-light`, path: jobsPath(tab === 'jobs' ? '' : tab), act: light })),
+  // Windows the Jobs links open.
+  { name: 'ops-health-problems-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal') },
+  { name: 'ops-health-error-rate-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 12, '.md-modal') },
+  { name: 'ops-health-rate-limit-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 13, '.md-modal') },
+  { name: 'ops-health-lag-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 10, '.rr-modal') },
+  { name: 'ops-queue-failures-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 0, '.qf-modal') },
+  { name: 'ops-queue-failures-orders-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 1, '.qf-modal') },
+  { name: 'ops-comparison-result', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.waitForTimeout(600) } },
+  { name: 'ops-notifications-detail', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-btn', { hasText: 'Ayrıntı' }).first().click(); await page.locator('.ncl-detail').first().waitFor() } },
+  // Hover and focus.
+  { name: 'ops-loglar-hover-kind', path: jobsPath('loglar'), hover: '.pal-kind' },
+  { name: 'ops-loglar-hover-row', path: jobsPath('loglar'), hover: '.psl-row' },
+  { name: 'ops-loglar-hover-product', path: jobsPath('loglar'), hover: '.pal-product-link' },
+  { name: 'ops-notifications-hover-button', path: jobsPath('bildirimler'), hover: '.ncl-btn' },
+  { name: 'ops-notifications-hover-status', path: jobsPath('bildirimler'), hover: '.ncl-toolbar .jobs-reference-status-summary > span[role="button"]' },
+  { name: 'ops-queue-hover-fail', path: jobsPath('kuyruk-kota'), hover: '.qq-fail-link' },
+  { name: 'ops-comparison-hover-open', path: jobsPath('pazaryeri-karsilastirma'), hover: '.mpc-card-open' },
+  { name: 'ops-health-hover-open', path: jobsPath('api-saglik'), hover: '.rr-mx-open' },
+  { name: 'ops-notifications-focus', path: jobsPath('bildirimler'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 22; index += 1) await page.keyboard.press('Tab') } },
+  { name: 'ops-loglar-focus', path: jobsPath('loglar'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 20; index += 1) await page.keyboard.press('Tab') } },
+  // Empty, failing and long answers.
+  { name: 'ops-notifications-empty', path: jobsPath('bildirimler'), api: [['GET /notifications', emptyList], ['GET /notifications/summary', { total: 0, unread: 0, errors: 0 }]] },
+  { name: 'ops-notifications-error', path: jobsPath('bildirimler'), before: failing('**/api/v1/notifications?**') },
+  { name: 'ops-loglar-empty', path: jobsPath('loglar'), api: [['GET /product-activity', emptyList], ['GET /product-activity/counts', []]] },
+  { name: 'ops-loglar-error', path: jobsPath('loglar'), before: failing('**/api/v1/product-activity?**') },
+  { name: 'ops-loglar-long', path: jobsPath('loglar'), api: [['GET /product-activity', longActivity]] },
+  { name: 'ops-sorunlar-empty', path: jobsPath('sorunlar'), api: [['GET /operational-issues', { items: [], page: 1, pageSize: 50, totalCount: 0, counts: { open: 0, seen: 0, history: 0, connections: [] } }]] },
+  { name: 'ops-health-empty', path: jobsPath('api-saglik'), api: [['GET /api-health-signals', []]] },
+  { name: 'ops-comparison-empty', path: jobsPath('pazaryeri-karsilastirma'), api: [['GET /marketplace-comparisons', []]] },
+  { name: 'ops-comparison-error', path: jobsPath('pazaryeri-karsilastirma'), before: failing('**/api/v1/marketplace-comparisons?**') },
+]
+
+// Small shared pieces: the notification toast (Ayarlar › Bildirimler fires one of each tone), the bell's history, the session window.
+const toasts = ['Başarılı', 'Bekliyor', 'Başarısız'].map(name => ({
+  name: `toast-${name === 'Başarılı' ? 'success' : name === 'Bekliyor' ? 'pending' : 'error'}`, path: settingsPath('notify'),
+  act: async page => { await page.getByRole('button', { name, exact: true }).click(); await page.locator('.app-toast').first().waitFor() },
+}))
+const sessionExpired = [
+  { name: 'session-expired', path: jobsPath(''), act: expireSession },
+  { name: 'session-expired-light', path: jobsPath(''), act: async page => { await light(page); await expireSession(page) } },
+]
+async function expireSession(page) {
+  await page.route('**/api/**', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ title: 'Oturum yok' }) }))
+  await page.locator('.jobs-reference-refresh').first().click()
+  await page.locator('.rv-session-expired').waitFor()
+}
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...guard]
