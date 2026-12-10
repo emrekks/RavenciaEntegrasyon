@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Point-in-time restore drill (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9): restores the newest base backup
+# Point-in-time restore drill (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a): restores the newest base backup
 # older than <time> from the WAL archive volume into an isolated container without network, replays the archived WAL up
 # to <time>, promotes, and checks the restored data like restore-drill.sh does. Production is not touched; the archive is
 # mounted read-only and archiving is off in the drill.
 #
 #   sudo bash deploy/backup/restore-drill.sh --pitr '2026-11-20 14:37:00+03'
 #
-# Needs docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch applied and at least one `wal-archive.sh basebackup`.
+# Needs archive_mode=on (compose.yaml) and at least one `wal-archive.sh basebackup`; the monthly restore drill runs it too.
 # Prints the time recovery stopped at and how long it took (the recovery time to plan with).
 set -Eeuo pipefail
 
@@ -60,8 +60,10 @@ CONF
     chmod 0700 '$pgdata'"
 echo "PITR drill: base backup $base restored; replaying WAL to $target_utc."
 
+# hot_standby=off: with it on, recovery refuses to start with fewer connections than the backed-up server had (150: "recovery
+# aborted because of insufficient parameter settings"); the drill only needs the database after the promotion.
 sudo docker run -d --name "$container" --network none -v "$data_volume:/var/lib/postgresql" -v "$archive_volume:/wal-archive:ro" \
-  "$postgres_image" postgres -c archive_mode=off -c max_connections=20 >/dev/null
+  "$postgres_image" postgres -c archive_mode=off -c hot_standby=off -c max_connections=20 >/dev/null
 for _ in $(seq 1 1800); do
   if [[ "$(sudo docker exec "$container" psql -X -U marketplacehub -d marketplacehub -Atc 'select pg_is_in_recovery()' 2>/dev/null || true)" == f ]]; then break; fi
   if [[ "$(sudo docker inspect -f '{{.State.Running}}' "$container")" != true ]]; then

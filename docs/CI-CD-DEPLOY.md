@@ -459,7 +459,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
 | `ravencia-secrets-escrow.timer` | 08:40 UTC; yalnız `deploy/secrets/secrets_escrow.enabled` varsa kurulur | `deploy/backup/secrets-escrow.sh`: gizli dosyaların age ile şifreli emaneti, Drive kopyasına eklenir (RUNBOOK-GERI-ALMA.md bölüm 5) |
-| `ravencia-wal-basebackup.timer`, `ravencia-wal-ship.timer` | 02:30 UTC; 08:45 ve 20:45 UTC; yalnız WAL arşivi yaması uygulanınca | `deploy/backup/wal-archive.sh basebackup` / `ship` (RUNBOOK-GERI-ALMA.md bölüm 9a) |
+| `ravencia-wal-basebackup.timer`, `ravencia-wal-ship.timer` | 02:30 UTC; 08:45 ve 20:45 UTC; her deploy kurar (WAL arşivi compose'ta açık) | `deploy/backup/wal-archive.sh basebackup` / `ship` (RUNBOOK-GERI-ALMA.md bölüm 9a) |
 
 Yedek, tatbikat, healthwatch, bakım ve alarm birimleri 3 Kasım 2026'dan beri `ubuntu` değil **root** olarak
 çalışır (`sudo` kullanmazlar; `NoNewPrivileges`, `ProtectSystem=full`, `ProtectHome=read-only`, çekirdek
@@ -848,7 +848,7 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
-  (iki şerit), `backup-chain`, `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
+  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, sonda `gate`; bunlara iki bilgilendirici görsel iş (`ui-layout`,
   `ui-design`) ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
@@ -878,6 +878,11 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   İş `gate`'in `needs` listesindedir: kırmızıysa Validate ve Deploy durur. Backend karma işaretine bağlı değildir (`deploy/backup/` backend girdisi
   değildir), o klasördeki değişiklik de bu işi koşturur; `backend` işi bu testleri `Category!=BackupChain` ile dışarıda bırakır.
   (`.github/workflows/ci.yml` › `backup-chain`)
+- **PostgreSQL açılış kanıtı** (`postgres-boot` işi, zorunlu; 10 Aralık 2026): `tests/ops/postgres-boot.sh` Compose'un postgres servisini dosyadaki imaj
+  özeti, `command`, volume'ler ve arşiv volume'ünü devreden tek seferlik servisle (dosyadan okunur, kopya yok) önce önceki komut satırıyla yapılmış
+  bir veri dizininde, sonra yeni komut satırıyla aynı dizinde açar; her `-c ad=değer`'in uygulandığını, `pg_stat_statements`'ı, `pg_switch_wal()` ile
+  arşivlenen geçerli bir parçayı (`failed_count = 0`) ve `wal-archive.sh basebackup` + `restore-drill.sh --pitr` ile zamana dönük kurtarmayı
+  denetler. `gate`'in `needs` listesindedir: açılmayan bir postgres ayarı canlıya gitmez. (`.github/workflows/ci.yml` › `postgres-boot`)
 - **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında `CodeSizeRatchetTests` (`backend` işinde, PostgreSQL'siz) src/ altında
   250 karakterden uzun satırları, 400 satırı aşan yöntemleri ve 1500 satırı aşan dosyaları sayar; ön yüzde `frontend` işinin
   `npm run check:size` adımı aynı ölçüyü TS/TSX için uygular (satır 250, işlev 300, dosya 800). Mevcut borç `CodeSizeBaseline.txt` ve
