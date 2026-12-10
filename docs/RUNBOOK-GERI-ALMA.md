@@ -302,7 +302,8 @@ rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off
 Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
 Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
 WAL arşivi açıkken (`archive_mode=on`, bölüm 9a) aynı çalışma ayrıca `restore-drill.sh --pitr` ile 30 dk öncesine
-zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar.
+zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar. En eski taban yedek 30 dk'dan gençse
+(arşivin açıldığı gün) adım ATLANIR ve başarısız sayılmaz; arşiv açıkken hiç taban yedek yoksa başarısız olur (gerçek alarm).
 Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
 (`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
 
