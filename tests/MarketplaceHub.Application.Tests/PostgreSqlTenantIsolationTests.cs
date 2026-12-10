@@ -925,7 +925,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.Equal(409, clash.Error.Status);
         Assert.Contains($"{shared} iki varyantta kullanılıyor", clash.Error.Message);
         var entry = Assert.Single(clash.Error.FieldErrors!["variantCodeConflicts"]);
-        Assert.Equal($"sku\t{shared}\t\tSAME_SAVE\tvariant:{kept.Id:D},new:0", entry);
+        Assert.Equal($"sku\t{shared}\t\tSAME_SAVE\tnew:0,variant:{kept.Id:D}", entry);
         db.ChangeTracker.Clear();
         Assert.Equal(kept.Sku, (await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == kept.Id)).Sku);
         Assert.Equal(2, await db.ProductVariants.AsNoTracking().CountAsync(x => x.TenantId == tenant.Id));
