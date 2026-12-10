@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -14,7 +15,7 @@ public sealed class WebhookRouteLookup(AppDbContext db)
         (from connection in db.PlatformConnections.AsNoTracking()
          join subscription in db.WebhookSubscriptions.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { subscription.TenantId, subscription.ConnectionId }
          where (subscription.RoutePublicId == connectionPublicId || (subscription.RoutePublicId == null && connection.PublicId == connectionPublicId))
-             && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA")
+             && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify || connection.PlatformCode == PlatformCodes.Hepsiburada)
              && MarketplaceWebhookService.AnsweringConnectionStatuses.Contains(connection.Status)
              && subscription.Status == ActiveSubscription && subscription.RouteTokenHash == routeTokenHash
          select subscription.Id).AnyAsync(cancellationToken);

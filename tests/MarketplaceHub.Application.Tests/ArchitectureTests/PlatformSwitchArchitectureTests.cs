@@ -8,7 +8,8 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // unknown one, except the listed switches whose default is display text, fail-closed or a shared rule.
 public sealed partial class PlatformSwitchArchitectureTests(Xunit.Abstractions.ITestOutputHelper output)
 {
-    [GeneratedRegex("\"(TRENDYOL|HEPSIBURADA|N11|PAZARAMA|PTTAVM|SHOPIFY)\"", RegexOptions.CultureInvariant)]
+    // A platform code is a raw literal or its PlatformCodes constant: moving literals to constants must not hide a switch.
+    [GeneratedRegex("\"(TRENDYOL|HEPSIBURADA|N11|PAZARAMA|PTTAVM|SHOPIFY)\"|\\bPlatformCodes\\.(Trendyol|Hepsiburada|N11|Pazarama|PttAvm|Shopify)\\b", RegexOptions.CultureInvariant)]
     private static partial Regex PlatformLiteral();
 
     [GeneratedRegex(@"\bswitch\b", RegexOptions.CultureInvariant)]
@@ -100,6 +101,8 @@ public sealed partial class PlatformSwitchArchitectureTests(Xunit.Abstractions.I
     [InlineData("switch (platform) { case \"TRENDYOL\": a(); break; case \"N11\": b(); break; }", "none")]
     [InlineData("switch (platform) { case \"TRENDYOL\": a(); break; default: b(); break; }", "value")]
     [InlineData("switch (platform) { case \"TRENDYOL\": a(); break; default: throw new X(); }", "throws")]
+    [InlineData("var x = platform switch { PlatformCodes.Trendyol => 1, PlatformCodes.N11 => 2, _ => 0 };", "value")]
+    [InlineData("switch (platform) { case PlatformCodes.PttAvm: a(); break; default: throw new X(); }", "throws")]
     [InlineData("var x = kind switch { \"ORDERS\" => 1, _ => 0 };", null)]
     // A nested platform switch inside a non-platform one counts once, as itself.
     [InlineData("var x = kind switch { \"ORDERS\" => platform switch { \"N11\" => 1, _ => 0 }, _ => 2 };", "value")]
@@ -124,14 +127,13 @@ public sealed partial class PlatformSwitchArchitectureTests(Xunit.Abstractions.I
     private static readonly Dictionary<string, (int Count, string Why)> NonThrowing = new(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Application/ConnectionDataResetPolicy.cs"] = (1, Neutral),
-        ["src/MarketplaceHub.Application/FullStockReconcileContracts.cs"] = (5, Shared + " Batch size, gap, batches per hour, start time; PriceNote is display text."),
+        ["src/MarketplaceHub.Application/FullStockReconcileContracts.cs"] = (1, Display + " PriceNoteFor; batch size, gap, batches per hour and start time are read from PlatformProfile."),
         ["src/MarketplaceHub.Application/InvoiceIssuePolicy.cs"] = (1, "VatRatePaths: " + Neutral),
         ["src/MarketplaceHub.Application/InvoicingContracts.cs"] = (2, "ModeFor: " + Neutral + " The other is a message."),
         ["src/MarketplaceHub.Application/ListingVerificationPolicy.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Application/MarketplaceComparisonPolicy.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Application/MarketplaceContracts.cs"] = (1, "ForPlatform: " + Shared),
         ["src/MarketplaceHub.Application/MarketplaceProductContracts.cs"] = (1, "SupportedBy: " + Neutral),
-        ["src/MarketplaceHub.Application/MarketplaceDisplayNames.cs"] = (1, "The one table of display names: " + Neutral + " Each caller supplies its own fallback text."),
         ["src/MarketplaceHub.Application/MarketplaceInvoiceLinkPolicy.cs"] = (1, Display),
         ["src/MarketplaceHub.Application/OrderLineVariantMatching.cs"] = (1, "A statement with all six marketplaces and no default: an unknown code adds no extra key (fail-closed)."),
         ["src/MarketplaceHub.Application/ReactivationCatchUpContracts.cs"] = (3, Shared + " The third: " + Neutral),

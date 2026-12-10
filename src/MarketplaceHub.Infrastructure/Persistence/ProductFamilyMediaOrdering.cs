@@ -1,4 +1,4 @@
-namespace MarketplaceHub.Api.Catalog;
+namespace MarketplaceHub.Infrastructure.Persistence;
 
 public static class ProductFamilyMediaOrdering
 {

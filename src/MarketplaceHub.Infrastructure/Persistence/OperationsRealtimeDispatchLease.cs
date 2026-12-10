@@ -1,7 +1,7 @@
 using System.Data;
 using System.Data.Common;
 
-namespace MarketplaceHub.Api.Realtime;
+namespace MarketplaceHub.Infrastructure.Persistence;
 
 /// <summary>
 /// Ensures only one API instance dispatches the durable operations outbox at a time.

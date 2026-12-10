@@ -48,7 +48,8 @@ public static partial class MarketplaceEndpoints
             Results.Ok);
     }
 
-    private static async Task<IResult> DeepDeleteConnectionAsync(Guid id, DeleteConnectionCommand command, HttpContext http, IOperationalDataMaintenanceService service, AppDbContext db, TimeProvider timeProvider, ILoggerFactory loggers,
+    private static async Task<IResult> DeepDeleteConnectionAsync(Guid id, DeleteConnectionCommand command, HttpContext http, IOperationalDataMaintenanceService service,
+        ConnectionDeleteCleanup cleanup, TimeProvider timeProvider, ILoggerFactory loggers,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
@@ -60,8 +61,7 @@ public static partial class MarketplaceEndpoints
         {
             try
             {
-                db.ChangeTracker.Clear();
-                await ConnectionLeftovers.PurgeAsync(db, tenant.TenantId, id, timeProvider.GetUtcNow(), http.RequestAborted);
+                await cleanup.PurgeAsync(tenant.TenantId, id, http.RequestAborted);
             }
             catch (Exception exception) when (exception is DbUpdateException or Npgsql.NpgsqlException or InvalidOperationException)
             {

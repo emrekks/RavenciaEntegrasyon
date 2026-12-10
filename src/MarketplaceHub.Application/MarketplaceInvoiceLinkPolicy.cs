@@ -20,7 +20,9 @@ public static class MarketplaceInvoiceLinkPolicy
     public const string ProviderLinkInvalidCode = "INVOICE_PROVIDER_LINK_INVALID";
     public const int MaximumLinkLength = 2048;
 
-    private static readonly HashSet<string> PanelOnlyPlatforms = new(StringComparer.OrdinalIgnoreCase) { "N11", "PAZARAMA", "PTTAVM" };
+    // From the platform table (PlatformProfile.InvoiceLinkPanelOnly): n11, Pazarama and PTT AVM. Case-insensitive and
+    // untrimmed, as the set it replaced.
+    private static bool PanelOnly(string? platformCode) => PlatformProfile.TryOfIgnoreCase(platformCode) is { InvoiceLinkPanelOnly: true };
 
     // Anything but an explicit "Panel" keeps the provider link (the owner's default), so a typo cannot silently bring the
     // panel link back.
@@ -28,7 +30,7 @@ public static class MarketplaceInvoiceLinkPolicy
         string.Equals(setting?.Trim(), PanelSource, StringComparison.OrdinalIgnoreCase);
 
     public static bool UsesProviderLink(string? platformCode, string? setting) =>
-        !PanelConfigured(setting) && !string.IsNullOrWhiteSpace(platformCode) && !PanelOnlyPlatforms.Contains(platformCode);
+        !PanelConfigured(setting) && !string.IsNullOrWhiteSpace(platformCode) && !PanelOnly(platformCode);
 
     /// <summary>
     /// Why the provider URL cannot be delivered (code and the owner's Turkish reason), or null when it can. The URL is
@@ -48,7 +50,7 @@ public static class MarketplaceInvoiceLinkPolicy
                 $"E-Faturam'ın kalıcı belge linki güvenli bir https adresi değil; fatura linki {marketplace} pazaryerine gönderilmedi ve panel linkine geçilmedi. E-Faturam'dan kontrol edip Tekrar Gönder ile gönderebilirsiniz.");
         if (uri.AbsoluteUri.Length > MaximumLinkLength)
             return (ProviderLinkInvalidCode, $"E-Faturam'ın kalıcı belge linki {MaximumLinkLength} karakterden uzun; fatura linki {marketplace} pazaryerine gönderilmedi ve panel linkine geçilmedi.");
-        if (PanelOnlyPlatforms.Contains(platformCode ?? ""))
+        if (PanelOnly(platformCode))
             return (ProviderLinkInvalidCode, $"{marketplace} yalnız belge uzantısıyla (pdf vb.) biten fatura linki istiyor; uzantısız E-Faturam linki gönderilmedi.");
         return null;
     }
@@ -56,7 +58,7 @@ public static class MarketplaceInvoiceLinkPolicy
     private static string MarketplaceName(string? platformCode) => platformCode?.ToUpperInvariant() switch
     {
         // This text spells n11 the way the marketplace does; every other name is the shared one.
-        "N11" => "n11",
+        PlatformCodes.N11 => "n11",
         var code => MarketplaceDisplayNames.Of(code) ?? platformCode ?? "pazaryeri"
     };
 }
