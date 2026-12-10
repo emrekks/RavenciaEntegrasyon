@@ -200,7 +200,7 @@ _Son doğrulama: 9 Aralık 2026._
 > var; 3 webhook aboneliği `ACTIVE` duruyor. Bağlantılar yeniden aktifleşene kadar hiçbir akış çalışmaz.
 
 ### 2.1 Bağlantı kurma
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 10 Aralık 2026._
 
 **Yeni Bağlantı penceresi** (Entegrasyonlar › Ekle): platform kartı seçilir, alanlar platforma göre değişir
 (`IntegrationPages.tsx` › `IntegrationsPage`; sunucu doğrulaması `MarketplaceConnectionService.cs` › `CreateAsync`).
@@ -305,10 +305,14 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
   - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)
     `***` ile değişir; kullanıcıya dönen cevap metni eskisi gibi pazaryerinin yazdığıdır (`InlineRunSecrets.cs`, `InlineJobRunner.cs` › `RunAsync`). Aynı maskeleme Bağlantıyı Test Et ve İşleme Al'ın işleri için de geçerlidir (kayıtlı anahtarlarla).
-    Worker'ın kendi koştuğu işler (zamanlanmış yeniden testler, okumalar) bu maskelemeden geçmez: onların hata metni de adaptörün güvenli mesajıdır ve bir pazaryeri anahtarı alıntılarsa aynı risk orada da vardır (kapsam dışı, ayrı iş).
+    **Worker'ın kendi koştuğu işler de maskelenir** (zamanlanmış okumalar, otomatik yeniden testler, gönderimler): bir işin her tamamlanışı tek bir yoldan geçer (`JobLeaseService.cs` › `MaskedAsync`, `JobErrorMask.cs` › `MaskedAsync`)
+    ve hata metni, iş satırına, deneme kaydına ve onlardan türeyen uyarılara yazılmadan önce bağlantının kayıtlı anahtarlarından arındırılır. Kayıtlı kimlik yalnız hata metni ve bağlantı varsa okunur (sağlıklı bir kuyruk bu yüzden bedelsizdir);
+    çözülmüş anahtar önbelleğe alınmaz, yalnız o çağrı boyunca yaşar. Bağlantısı olmayan iş ya da kayıtlı kimliği hiç olmayan bağlantı için maskelenecek bir şey yoktur, metin olduğu gibi yazılır.
   - **Maskelenen biçimler:** her anahtar yazıldığı gibi, kayıt işleminin normalize ettiği haliyle (Rotate'in kendi işlevleri: `N11CredentialFormat.Normalize`, `PttAvmPasswordValue`, kırpma), `Uri.EscapeDataString`,
     Base64, JSON-kaçışlı biçimde ve adaptörlerin Basic başlığını kurduğu çiftte (Base64 "ilk:ikinci"; Hepsiburada için mağaza kimliğiyle de) maskelenir; çözme ya da desen eşleştirme yoktur (`InlineRunSecrets.cs`).
-    Kayıtlı kimlik çözülemezse işlem sır yazmadan sürer, formdaki değerler maskelenir ve bağlantı kimliği ile istisna TÜRÜ içeren tek bir WARNING satırı yazılır (mesaj yazılmaz). Koruyucu amacı tek sabittir:
+    **Kayıtlı kimlik okunamazsa** (sorgu düşer ya da şifresi çözülemez) anahtarlar bilinmez; bu yüzden hata metni maskelenerek değil, hiç yazılmadan saklanır: yerine sabit bir cümle konur
+    (`JobErrorMask.cs` › `Hidden`: "Hata metni gizlendi: kayıtlı kimlik okunamadığı için pazaryeri yanıtı saklanmadı."), hata kodu yerinde kalır ve bağlantı kimliği ile istisna TÜRÜ içeren,
+    bağlantı başına dakikada en çok bir WARNING satırı yazılır (mesaj yazılmaz). Koruyucu amacı tek sabittir:
     `BoundSecret.cs` › `CredentialPurpose`.
   - **Bağlantı satırı kilidi:** işin satırı bağlantı satırına yabancı anahtarla bağlıdır; kimlik işlemi bağlantının *anahtar* sütunlarını (kimlik, kiracı) güncellerse iş ekleyen ikinci bağlantı o işlemin
     bitmesini (komut zaman aşımı 120 sn'ye kadar) bekler. Kayıt ve test bugün yalnız sıradan sütunları (sürüm, durum, son test ve hata) günceller, bekleme olmaz (`ConnectionCredentialSavePostgreSqlTests` ›
@@ -371,6 +375,10 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
   aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
   ve aynısı api için; 7 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
+  **Çıkış koşulu:** gölge ölçüm kodudur, kalıcı değildir. Bir hafta (en az bir gece ve bir saatlik turu içeren) fark 0 görülürse sıradaki faz, gönderim yollarının kapılarını `WritePermission.cs` › `Evaluate`'e bağlamaktır
+  (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
+  bu yüzden sahibin onayıyla başlar; bugün bu eşiği zorlayan bir test ya da otomatik tarih yoktur (bilinen eksik). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
+  (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`).
@@ -547,7 +555,7 @@ Ortak kurallar:
 Sıfırlama yok. Kalan kontör okunamaz; yetersiz bakiye yalnız fatura oluştururken hata olarak görünür (`.claude/skills/marketplace-docs/efaturam.md` › "Remaining credit").
 
 ### 2.5 Pazaryerine yazma: kapılar
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 10 Aralık 2026._
 
 Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 
@@ -816,6 +824,57 @@ _Son doğrulama: 9 Aralık 2026._
 | Ürün ailesi | renk = ayrı içerik | her varyant ayrı ilan | model kodu = tek ürün | groupCode | model kodu = tek ürün | tek ürün, tüm varyantlar |
 | Satış durumu alanı | `onSale` | `isSalable` | `saleStatus` | `productStatus` (canlıda hiç gelmedi) | `Aktif` | `status` |
 | Elle yazma izni | Kargo/İade | Kargo/İade | Kargo/İade | Kargo/İade | Manuel Dış Yazmalar | Kargo/İade |
+
+### 2.10 Platform profili ve pazaryeri kodları
+_Son doğrulama: 10 Aralık 2026._
+
+Pazaryerleri arasında düz veri olarak değişen sayılar tek yerde durur (`PlatformProfile.cs` › `PlatformProfile`): Tam Stok ve Fiyat Uzlaştırmanın parti büyüklüğü, partiler arası en kısa bekleme, saatlik parti sınırı,
+günlük koşunun başlangıç saati (İstanbul yerel), okumanın varyant bazında stok verip vermediği (`ReadsStockPerVariant`: PttAVM'de hayır, bu yüzden yalnız bütün ürün gönderimi koşar ve saatlik tur yoktur),
+faturanın pazaryerine yalnız panelin bağlantısıyla gidip gitmediği (`InvoiceLinkPanelOnly`: n11, Pazarama ve PttAVM) ve ekranda görünen ad. Tablo kodda durur, veritabanında değil: bir platformun çalışma sayıları o platformun sürümüne aittir.
+Yalnız bir kararın okuduğu değerler buradadır; platforma göre değişen algoritmalar (besteciler, bağdaştırıcılar, geçmiş politikaları) kendi platformunda kalır. Karşılığı bilinmeyen kod `PlatformProfile.Of` ile gürültülü durur
+(başka platformun davranışını almaz); `TryOf` null döner. Değerleri `PlatformProfileTests` sabitler.
+
+Pazaryeri kodları (`"TRENDYOL"`, `"N11"` …) tek yerde yazılır: `PlatformProfile.cs` › `PlatformCodes` (kod sabitleri, ör. `PlatformCodes.Trendyol`). `TRENDYOL_EFATURAM` bir pazaryeri değil fatura sağlayıcısıdır, profili yoktur.
+
+- **Yeni pazaryeri eklenirken:** önce `PlatformCodes` ve `PlatformProfile.All` (yeni bir kayıt); sonra platformun kendi adaptör klasörü ve bileşenleri. Kodun öteki yerleri profilden okur (`FullStockReconcileContracts.cs`, `MarketplaceDisplayNames.cs`,
+  `MarketplaceInvoiceLinkPolicy.cs`, `FullStockReconcileRuns.cs` › `Platforms` listesi), yani yeni kaydın bu yerlere ayrıca yazılması gerekmez; `PlatformProfileTests` yeni satırın değerlerini de sabitlemelidir.
+- **Yeni kodda ham kod yasak:** adaptör klasörleri dışında `"TRENDYOL"` gibi ham bir kod yazılmaz; `PlatformCodes.<Ad>` ya da profil kullanılır. `PlatformCodeLiteralArchitectureTests` ham kodları dosya başına sayar ve sayının yalnız azalmasına izin verir;
+  tabanda olmayan yeni bir dosyada sıfırdan fazlası testi düşürür, bir dosya çevrilince tabanı düşürülür.
+- **Bilinen sınırlama / sonraki faz:** ham kodların büyük kısmı (en çok `MarketplaceConnectionService.cs`) tabanda durur; çevirmeler dosya dosya, tabanı düşürerek yapılır ve platforma göre dallanan koşullar uygun olduğunda profile taşınır.
+  Bu bir plandır, tarihli bir söz değil; her çeviri kendi küçük değişikliğidir ve davranışı değiştirmez.
+
+### 2.11 Teklif yazma modeli (gölge ve ayna)
+_Son doğrulama: 10 Aralık 2026._
+
+**Amaç.** Bir teklifin (kanal teklifi) fiyatının ve stokunun pazaryerine "gönderildi" bilgisi bugün birden çok kayıtta tutulur: teklif satırındaki `LastSent*` alanları, gönderim günlüğü satırları ve sonuçları.
+Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı sorusu bu kayıtların birlikte okunmasıyla cevaplanır. Teklif yazma modeli bu bilgiyi her teklif için tek satıra
+(`inventory.offer_write_states`; `OfferWriteModels.cs` › `OfferWriteState`) indirmeyi hedefler: stok ve fiyat için ayrı birer şerit, her şeritte istenen değer (D), en çok bir gönderimde-olan değer (F) ve onaylanmış değer (C).
+Şeridin durum kuralları saf işlevlerdir, veritabanına dokunmaz (`OfferWriteStateMachine.cs`).
+
+**Fazlar.**
+- **F0, gölge (kodda, açık):** fiyat/stok hattı kendi kaydını yazdıktan SONRA olanları modele katlar ve hattın "gönderilsin mi" kararını modelin cevabıyla karşılaştırır; farklar `integration.offer_write_shadow_diffs` tablosuna düşer.
+  Değişmez: pazaryerine giden yazmalar bayt bayt aynı kalır, hiçbir karar bu satırlardan okunmaz. Gölge çağıranın işlemine dokunmaz (kendi bağlantısı ve işlemi, kısa kilit ve ifade zaman aşımı), arka planda koşar, her hatayı yakalayıp sayar
+  (`OfferWriteShadow.cs` › `OfferWriteShadow`; sayaçlar beş dakikada bir bir satır: "Offer write shadow, …"). Anahtar `MarketplaceSync:OfferWriteModel:Shadow` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz).
+  Modeli olmayan etkin tekliflerin satırlarını worker her açılışta tamamlar (`OfferWriteStateSeeder.cs`; yarıda kalırsa bir sonraki açılış sürdürür). Ölçüm satırları 14 gün tutulur (`JobRetentionService.cs` › `OfferWriteShadowDiffRetention`).
+- **F1, ayna (kodda, KAPALI):** yoklanan cevabın kaydı sırasında modelin "onaylandı" değeri, `LastSent*` ile AYNI işlemde yazılır (`OfferWriteShadow.Mirror.cs`, `OfferWriteMirrorSave.cs` › `OfferWriteMirrorSave`);
+  yalnızca arka plan katlamasının sonradan yazması yerine. Hâlâ hiçbir karar modelden okunmaz. Ayna kendi SAVEPOINT'inde, kısa kilit ve toplam 2 sn bütçeyle çalışır; hata, alınamayan kilit ya da başka yazarın oynattığı satır durumunda
+  geri alınır, satırlar işaretsiz kalır ve arka plan katlaması eskisi gibi alır, hattın kendi kaydı etkilenmez. Aynanın kendi kaydıyla ayrıştığı şerit `MIRROR_DIVERGED` ölçüm satırıdır.
+  Her saat bir tarama, modelin onaylı değeriyle `LastSent*` arasında ayrışan şeritleri etkin tekliflerin tamamında sayar (`OfferWriteMirrorAudit.cs` › `OfferWriteMirrorAuditor`, worker'da, ilk koşu açılıştan 10 dk sonra; günlükte
+  "Offer write shadow mirror scan"; ayna açıkken ayrışan şerit varsa WARNING, kapalıyken yalnız bilgi satırı).
+- **F2 ve sonrası (plan, kodda YOK):** F2'de okuyucular (gönderim kararı) modele taşınır; ondan sonra eski kayıtların sadeleşmesi ayrı bir iştir. Bunlar gönderim davranışını değiştirir; ayrı işler olarak planlanır ve her biri sahibin onayıyla başlar.
+
+**Anahtar `MarketplaceSync:OfferWriteModel:Mirror`:** varsayılan KAPALI, canlıda kapalıdır (`appsettings.json` dosyalarında satırı yoktur). Kapalıyken yoklanan cevabın kaydı düz `SaveChangesAsync`'tir, tek bir ek ifade çalışmaz ve modeli yalnız
+F0'ın arka plan katlaması yazar; yani yol, ayna koduna hiç girilmemiş gibi, eski haliyle çalışır. Açıkken kayıt, açık bir işlem içinde yapılır (çağıranın işlemi yoksa burada açılır): ayna katlar, sonra tek commit olur.
+Anahtarı açmak bir yapılandırma adımıdır ve sahibe aittir; on saniyede bir okunur, yani yeniden başlatmadan etkisi görülür. Ayna anahtarı yalnız gölge açıkken işler (gölge kapalıysa ayna da çalışmaz).
+Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklenendir (modeli yalnız arka plan katlaması yazıyor ve `LastSent*`'ın öteki yazarları, ör. içe aktarma, panel fiyatı, B kararının başlangıç değeri ve adresi değişen teklifin sıfırlanması, modele sonraki katlamada ulaşır), yalnız ölçülür.
+
+**Çıkış koşulu (gölge ve ayna ne zaman silinir ya da mezun olur).** Bunlar ölçüm kodudur ve sonsuza dek kalmaz; ancak her geçiş sahibin kararıdır, çünkü ayna açılması ve F2 yazma davranışını değiştirir:
+1. **Aynayı açma (F0 → F1):** gölgenin `offer_write_shadow_diffs` tablosunda 7 gün boyunca açıklanamayan fark çıkmamış olması (ölçüm satırlarının 14 günlük tutulması bu yargı içindir). Karar: sahip.
+2. **F1 → F2 geçidi:** ayna açıkken saatlik taramanın iki sayısının (stok ve fiyat ayrışması) ardışık en az 7 gün 0 kalması ya da kalan her teklifin tek tek açıklanması, ve aynı aralıkta `MIRROR_DIVERGED` satırı çıkmaması.
+   Ölçüm canlıda salt okunur SQL'le yapılır (`/prod-sql`; tarama sorgusu `OfferWriteMirrorAudit.cs` › `Sql`). Karar: sahip; F2'yi başlatmak da onun onayıyla olur.
+3. **Silinme:** F2 canlıda doğrulanıp okuyucular modele geçtikten sonra gölge (`OfferWriteShadow`), ayna, `OfferWriteMirrorAuditor` ve ölçüm tablosu silinir; o zamana dek ayna kapalı ve gölge açık kalır.
+   Bugün bu eşikleri zorlayan bir test ya da otomatik tarih YOKTUR: koşul bu belgede durur ve kararı sahibi verir. Bu bilinen bir eksiktir.
+- **Bilinen sınırlama:** `OfferWriteShadow` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 
 ---
 
