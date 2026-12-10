@@ -93,6 +93,10 @@ public static class DependencyInjection
         services.AddScoped<IDashboardReadService, DashboardReadService>();
         // What the API's health checks, quarantine pages, settings and lookups read and write on the request's context (ARC-004).
         services.AddScoped<ApiHealthProbes>();
+        services.AddScoped<DashboardIntegrationMatrixReader>();
+        services.AddScoped<JobAcknowledgementService>();
+        services.AddScoped<OrderQuarantineService>();
+        services.AddScoped<ReturnQuarantineService>();
         services.AddScoped<IAttentionNoticeService, AttentionNoticeService>();
         services.AddScoped<IPanelNotificationService, PanelNotificationService>();
         // Sistem Ayarları › Google Drive Yedeği: the owner's OAuth client and Drive authorization (API), the copy (worker).
