@@ -32,9 +32,9 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
     public async Task A_query_that_lost_its_tenant_condition_is_counted_and_still_returns_what_it_returned()
     {
         var (first, second) = await TwoTenantsWithABrandEachAsync();
-        var shadow = fixture.Host!.Services.GetRequiredService<TenantFilterShadow>();
+        var shadow = TenantFilterShadowTestSupport.Shared;
         var before = shadow.UnfilteredQueries;
-        await using var scope = fixture.Host.Services.CreateAsyncScope();
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         // The filtered query sees one tenant; the one written without the condition sees both: the shadow counts it, changes nothing.

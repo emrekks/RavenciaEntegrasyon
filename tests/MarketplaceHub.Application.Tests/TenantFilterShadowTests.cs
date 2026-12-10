@@ -12,12 +12,28 @@ namespace MarketplaceHub.Application.Tests;
 // (a query is compiled, never run), so they pin what the analyzer reads and what the shadow counts.
 public sealed class TenantFilterShadowTests
 {
+    // One context options (so EF keeps one internal service provider for these tests) whose interceptor hands every compiled query to the
+    // shadow of the test that is running; each test has its own shadow and its own counters. Shapes differ from test to test, so EF compiles each here.
+    private sealed class Bridge : Microsoft.EntityFrameworkCore.Diagnostics.IQueryExpressionInterceptor
+    {
+        public TenantFilterShadow? Target { get; set; }
+
+        public System.Linq.Expressions.Expression QueryCompilationStarting(System.Linq.Expressions.Expression queryExpression, Microsoft.EntityFrameworkCore.Diagnostics.QueryExpressionEventData eventData)
+        {
+            Target?.QueryCompilationStarting(queryExpression, eventData);
+            return queryExpression;
+        }
+    }
+
+    private static readonly Bridge Forward = new();
+    private const string ModelOnly = "Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only";
+    private static readonly DbContextOptions<AppDbContext> Observed = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).AddInterceptors(Forward).Options;
+
     private static (AppDbContext Db, TenantFilterShadow Shadow) Context()
     {
         var shadow = new TenantFilterShadow();
-        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only").AddInterceptors(shadow).Options);
-        return (db, shadow);
+        Forward.Target = shadow;
+        return (new AppDbContext(Observed), shadow);
     }
 
     private static readonly Guid Tenant = Guid.NewGuid();
@@ -43,7 +59,7 @@ public sealed class TenantFilterShadowTests
         var (db, shadow) = Context();
         using (db) Compile(db.Products.Where(x => x.Title != ""));
         var entry = Assert.Single(shadow.Entries);
-        Assert.Equal(("Product", "TenantFilterShadowTests.Compile", "MarketplaceHub.Application.Tests", null, 1L), (entry.Entity, entry.Caller, entry.Origin, entry.AllTenantsReason, entry.Shapes));
+        Assert.Equal(("Product", "Bridge.QueryCompilationStarting", "MarketplaceHub.Application.Tests", null, 1L), (entry.Entity, entry.Caller, entry.Origin, entry.AllTenantsReason, entry.Shapes));
         Assert.Equal(1L, shadow.UnfilteredQueries);
     }
 
@@ -135,10 +151,28 @@ public sealed class TenantFilterShadowTests
         using (db)
         {
             var plain = db.Products.Where(x => x.TenantId == Tenant).ToQueryString();
-            using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only").Options);
+            using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).Options);
             Assert.Equal(other.Products.Where(x => x.TenantId == Tenant).ToQueryString(), plain);
         }
         Assert.Equal(0L, shadow.Failures);
+    }
+
+    private static class Probe
+    {
+        public static async Task<int> RunAsync()
+        {
+            await Task.Yield();
+            Func<int> lambda = () => 1;
+            return lambda();
+        }
+    }
+
+    [Fact]
+    public void The_calling_method_is_named_by_its_own_name_not_the_compilers()
+    {
+        var stateMachine = typeof(Probe).GetNestedTypes(System.Reflection.BindingFlags.NonPublic).Single(x => x.Name.StartsWith("<RunAsync>", StringComparison.Ordinal));
+        Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(stateMachine.GetMethod("MoveNext", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!));
+        Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(typeof(Probe).GetMethod(nameof(Probe.RunAsync))!));
     }
 
     [Fact]
