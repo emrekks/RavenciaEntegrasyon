@@ -38,7 +38,9 @@ for (const cssFile of args.css.split(',')) postcss.parse(readFileSync(cssFile, '
 
 // A declared property explains a differing one when it is the same, its shorthand, or its logical twin.
 const twins = { width: 'inline-size', height: 'block-size', 'min-width': 'min-inline-size', 'min-height': 'min-block-size', 'max-width': 'max-inline-size', 'max-height': 'max-block-size' }
-const explains = (declared, differing) => declared === differing || differing.startsWith(`${declared}-`) || twins[declared] === differing || (declared === 'gap' && /^(row|column)-gap$/.test(differing)) || (declared === 'font' && differing.startsWith('font-')) || (declared === 'background' && differing.startsWith('background-'))
+// Sides and logical directions are dropped from both names (border-color explains border-bottom-color, padding explains padding-inline-start).
+const plain = name => name.replace(/-(top|right|bottom|left|block|inline|start|end)(?=-|$)/g, '')
+const explains = (declared, differing) => plain(declared) === plain(differing) || plain(differing).startsWith(`${plain(declared)}-`) || declared === differing || differing.startsWith(`${declared}-`) || twins[declared] === differing || (declared === 'gap' && /^(row|column)-gap$/.test(differing)) || (declared === 'font' && differing.startsWith('font-')) || (declared === 'background' && differing.startsWith('background-'))
 const derived = new Set(['@box', '@scroll', 'perspective-origin', 'transform-origin'])
 
 const browser = await launchChromium()
