@@ -39,9 +39,19 @@ const exact = (value: string | null) => (value ? `${relativeAgeText(value) ?? ''
 export function authCell(auth: SignalAuth, now = Date.now()): SignalCell {
   if (auth.state === 'rejected') {
     const when = relativeAgeText(auth.lastRejectedAt, now)
-    return { text: when ? `${when.replace(' önce', '')} önce reddedildi` : 'Reddedildi', tone: 'bad', title: `Pazaryeri anahtarı reddetti (kod ${auth.lastRejectedCode ?? 'bilinmiyor'}); sonrasında başarılı istek yok. Son reddedilme: ${exact(auth.lastRejectedAt)}. Son başarılı istek: ${exact(auth.lastOkAt)}.` }
+    return {
+      text: when ? `${when.replace(' önce', '')} önce reddedildi` : 'Reddedildi',
+      tone: 'bad',
+      title: `Pazaryeri anahtarı reddetti (kod ${auth.lastRejectedCode ?? 'bilinmiyor'}); sonrasında başarılı istek yok. Son reddedilme: ${exact(auth.lastRejectedAt)}. Son başarılı istek: ${exact(auth.lastOkAt)}.`
+    }
   }
-  if (auth.state === 'valid') return { text: 'Geçerli', tone: 'ok', title: `Son başarılı istek: ${exact(auth.lastOkAt)}.${auth.lastRejectedAt ? ` Son 30 günde son reddedilme: ${exact(auth.lastRejectedAt)} (sonra düzeldi).` : ' Son 30 günde anahtar reddi yok.'} E-Faturam oturumu bu görünümde izlenmiyor.` }
+  if (
+    auth.state === 'valid'
+  ) return {
+    text: 'Geçerli',
+    tone: 'ok',
+    title: `Son başarılı istek: ${exact(auth.lastOkAt)}.${auth.lastRejectedAt ? ` Son 30 günde son reddedilme: ${exact(auth.lastRejectedAt)} (sonra düzeldi).` : ' Son 30 günde anahtar reddi yok.'} E-Faturam oturumu bu görünümde izlenmiyor.`
+  }
   return { text: 'Bilinmiyor', tone: 'off', title: 'Son 30 günde bu bağlantı için ne başarılı ne reddedilen bir istek kaydı var.' }
 }
 
@@ -60,13 +70,15 @@ export function failureRate(rate: SignalErrorRate): number | null {
 export function errorRateCell(rate: SignalErrorRate): SignalCell {
   const value = failureRate(rate)
   if (value === null) return { text: '—', tone: 'off', title: 'Son 24 saatte bu bağlantıda biten istek denemesi yok.' }
-  const split = `${rate.attempts.toLocaleString('tr-TR')} deneme: ${rate.remoteSide} pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ) · ${rate.ourSide} bizim taraf (ret) · ${rate.rateLimited} kota sınırı${rate.workflowWait ? ` · ${rate.workflowWait} iş akışı beklemesi/diğer (orana katılmaz)` : ''}.`
+  const split =
+    `${rate.attempts.toLocaleString('tr-TR')} deneme: ${rate.remoteSide} pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ) · ${rate.ourSide} bizim taraf (ret) · ${rate.rateLimited} kota sınırı${rate.workflowWait ? ` · ${rate.workflowWait} iş akışı beklemesi/diğer (orana katılmaz)` : ''}.`
   return { text: `%${(value * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`, tone: value === 0 ? 'ok' : value >= 0.25 ? 'bad' : 'warn', title: split }
 }
 
 export function rateLimitCell(limit: SignalRateLimit, now = Date.now()): SignalCell {
   const paused = limit.pausedUntil && new Date(limit.pausedUntil).getTime() > now
-  const detail = `Son 24 saatte ${limit.refused24h} deneme kota sınırına takılarak bitti · kota bekleyen iş: ${limit.waitingJobs} · son okumalarda bildirilen ret: ${limit.lastRunRefusals}${paused ? ` · kota duraklaması ${formatDateTime(limit.pausedUntil!)} saatine kadar` : ''}.`
+  const detail =
+    `Son 24 saatte ${limit.refused24h} deneme kota sınırına takılarak bitti · kota bekleyen iş: ${limit.waitingJobs} · son okumalarda bildirilen ret: ${limit.lastRunRefusals}${paused ? ` · kota duraklaması ${formatDateTime(limit.pausedUntil!)} saatine kadar` : ''}.`
   if (paused) return { text: 'Kota Bekliyor', tone: 'warn', title: detail }
   return { text: limit.refused24h.toLocaleString('tr-TR'), tone: limit.refused24h > 0 || limit.waitingJobs > 0 ? 'warn' : 'ok', title: detail }
 }
@@ -114,14 +126,21 @@ export function signalDetail(kind: SignalKind, row: ConnectionSignals, now = Dat
     const lag = row.lag
     if (!lag) return { title, facts: [['Durum', 'Okuma kaydı yok']] }
     return { title, lead: 'Uyarı beklenen sürenin 3 katından, arıza 10 katından sonra başlar.', facts: [
-      ['Akış', STREAM_NAMES[lag.stream] ?? lag.stream], ['Son başarılı okuma', `${durationText(lag.lagSeconds)} önce`], ['Zamanlama', everyText(lag.expectedSeconds)], ['Seviye', lag.level === 'ok' ? 'Güncel' : lag.level === 'warn' ? 'Uyarı' : 'Arıza']
+      ['Akış', STREAM_NAMES[lag.stream] ?? lag.stream],
+      ['Son başarılı okuma', `${durationText(lag.lagSeconds)} önce`],
+      ['Zamanlama', everyText(lag.expectedSeconds)],
+      ['Seviye', lag.level === 'ok' ? 'Güncel' : lag.level === 'warn' ? 'Uyarı' : 'Arıza']
     ] }
   }
   if (kind === 'errorRate') {
     const rate = row.errorRate
     const value = failureRate(rate)
     return { title, lead: 'Oran = (pazaryeri tarafı + bizim taraf + kota sınırı) ÷ toplam deneme; iş akışı beklemesi orana katılmaz.', facts: [
-      ['Toplam deneme', count(rate.attempts)], ['Pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ)', count(rate.remoteSide)], ['Bizim taraf (ret)', count(rate.ourSide)], ['Kota sınırı', count(rate.rateLimited)], ['İş akışı beklemesi / diğer', count(rate.workflowWait ?? 0)],
+      ['Toplam deneme', count(rate.attempts)],
+      ['Pazaryeri tarafı (sunucu hatası, zaman aşımı, ağ)', count(rate.remoteSide)],
+      ['Bizim taraf (ret)', count(rate.ourSide)],
+      ['Kota sınırı', count(rate.rateLimited)],
+      ['İş akışı beklemesi / diğer', count(rate.workflowWait ?? 0)],
       ['Hata oranı', value === null ? '—' : `%${(value * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`]
     ] }
   }
@@ -129,7 +148,10 @@ export function signalDetail(kind: SignalKind, row: ConnectionSignals, now = Dat
     const limit = row.rateLimit
     const paused = limit.pausedUntil && new Date(limit.pausedUntil).getTime() > now
     return { title, facts: [
-      ['Kotaya takılan deneme (24 sa)', count(limit.refused24h)], ['Kota bekleyen iş', count(limit.waitingJobs)], ['Son okumalarda bildirilen ret', count(limit.lastRunRefusals)], ['Kota duraklaması', paused ? `${formatDateTime(limit.pausedUntil!)} saatine kadar` : 'Yok']
+      ['Kotaya takılan deneme (24 sa)', count(limit.refused24h)],
+      ['Kota bekleyen iş', count(limit.waitingJobs)],
+      ['Son okumalarda bildirilen ret', count(limit.lastRunRefusals)],
+      ['Kota duraklaması', paused ? `${formatDateTime(limit.pausedUntil!)} saatine kadar` : 'Yok']
     ] }
   }
   if (kind === 'queue') {
@@ -139,6 +161,9 @@ export function signalDetail(kind: SignalKind, row: ConnectionSignals, now = Dat
   }
   const webhook = row.webhook
   return { title, lead: webhook.used ? undefined : 'Bu bağlantıda anlık bildirim yok; siparişler zamanlanmış okumayla gelir.', facts: webhook.used ? [
-    ['Bildirim durumu', webhook.healthy ? 'Sağlıklı' : 'Sağlıksız'], ['Son bildirim', exact(webhook.lastReceivedAt ?? null)], ['Son sipariş okuması', exact(webhook.lastOrderReadAt ?? null)], ['Yedek okuma', webhook.fallbackReadSeconds ? everyText(webhook.fallbackReadSeconds) : 'yok']
+    ['Bildirim durumu', webhook.healthy ? 'Sağlıklı' : 'Sağlıksız'],
+    ['Son bildirim', exact(webhook.lastReceivedAt ?? null)],
+    ['Son sipariş okuması', exact(webhook.lastOrderReadAt ?? null)],
+    ['Yedek okuma', webhook.fallbackReadSeconds ? everyText(webhook.fallbackReadSeconds) : 'yok']
   ] : [['Durum', 'Kullanılmıyor']] }
 }

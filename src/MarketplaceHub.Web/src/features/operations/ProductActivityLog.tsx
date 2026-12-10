@@ -81,16 +81,83 @@ const movementGroups: FilterMenuGroup[] = [{ options: activityMovements }]
 
 // The filter card of Ürün Hareketleri: the search, the range with the job list's presets (chosen days override it), the
 // days, Platform, Tür and Hareket Türü (with İlk Fiyatları Göster in its menu).
-function ActivityFilterCard({ filters, searchText, onSearch, platformGroups, kindCounts, onChange, onClear, onApply, clearCount }: { filters: ActivityFilters; searchText: string; onSearch: (value: string) => void; platformGroups: FilterMenuGroup[]; kindCounts: Record<string, number> | null; onChange: (patch: Partial<ActivityFilters>) => void; onClear: () => void; onApply: () => void; clearCount: number }) {
+function ActivityFilterCard({
+  filters,
+  searchText,
+  onSearch,
+  platformGroups,
+  kindCounts,
+  onChange,
+  onClear,
+  onApply,
+  clearCount
+}: {
+  filters: ActivityFilters;
+  searchText: string;
+  onSearch: (value: string) => void;
+  platformGroups: FilterMenuGroup[];
+  kindCounts: Record<string,
+  number> | null;
+  onChange: (patch: Partial<ActivityFilters>) => void;
+  onClear: () => void;
+  onApply: () => void;
+  clearCount: number
+}) {
   const days = Boolean(filters.from || filters.to)
   const kindGroups: FilterMenuGroup[] = [{ options: activityKinds.map(kind => ({ value: kind.key, label: kind.label, count: kindCounts ? kindCounts[kind.key] ?? 0 : null })) }]
   return <OpsFilterCard wide label="Ürün hareketi filtreleri" active={activityFilterCount({ ...filters, search: '' })} clearCount={clearCount} onClear={onClear} onApply={onApply}>
     <SearchField label="Ürün Ara" ariaLabel="Ürün hareketlerinde ara" placeholder="Barkod, stok kodu, model kodu veya ürün adı" value={searchText} onChange={value => onSearch(value.slice(0, 100))} onEnter={onApply} />
-    <ChoiceField name="Zaman Aralığı" value={days ? '' : filters.range} label={days ? 'Seçili Tarihler' : undefined} options={jobTimeRangeOptions(filters.range)} onChange={value => onChange({ range: value as ActivityFilters['range'], from: '', to: '' })} />
-    <DateRangePicker className="rr-fld rr-date" label="Hareket Tarihi" placeholder="Başlangıç – Bitiş" from={filters.from} to={filters.to} onChange={range => onChange({ from: range.from, to: range.to })} icon={<RrIcon name="cal" />} chevron={<RrIcon name="chev" />} />
+    <ChoiceField name="Zaman Aralığı"
+      value={
+      days ? '' : filters.range
+    }
+      label={
+      days ? 'Seçili Tarihler' : undefined
+    }
+      options={
+      jobTimeRangeOptions(filters.range)
+    }
+      onChange={
+      value => onChange({ range: value as ActivityFilters['range'], from: '', to: '' })
+    } />
+    <DateRangePicker className="rr-fld rr-date"
+      label="Hareket Tarihi"
+      placeholder="Başlangıç – Bitiş"
+      from={
+      filters.from
+    }
+      to={
+      filters.to
+    }
+      onChange={
+      range => onChange({ from: range.from, to: range.to })
+    }
+      icon={
+      <RrIcon name="cal" />
+    }
+      chevron={
+      <RrIcon name="chev" />
+    } />
     <PlatformFilter options={platformGroups[0]?.options ?? []} selected={filters.platforms} onChange={platforms => onChange({ platforms })} />
     <FilterMenu name="Tür" allLabel="Tüm Türler" unit="Tür" groups={kindGroups} selected={filters.kinds} onChange={kinds => onChange({ kinds })} />
-    <FilterMenu name="Hareket Türü" allLabel="Tüm Hareketler" unit="Hareket Türü" width={300} groups={movementGroups} selected={filters.movements} onChange={movements => onChange({ movements })} extra={{ label: 'İlk Fiyatları Göster', checked: filters.initialPrices, onChange: initialPrices => onChange({ initialPrices }) }} />
+    <FilterMenu name="Hareket Türü"
+      allLabel="Tüm Hareketler"
+      unit="Hareket Türü"
+      width={
+      300
+    }
+      groups={
+      movementGroups
+    }
+      selected={
+      filters.movements
+    }
+      onChange={
+      movements => onChange({ movements })
+    }
+      extra={
+      { label: 'İlk Fiyatları Göster', checked: filters.initialPrices, onChange: initialPrices => onChange({ initialPrices }) }
+    } />
   </OpsFilterCard>
 }
 
@@ -141,7 +208,14 @@ export function ProductActivityLog({ platformOptions, kept }: { platformOptions:
   const kindChipProps = (kind: string) => {
     const on = filters.kinds.includes(kind)
     const toggle = () => update({ kinds: toggleActivityKind(filters.kinds, kind) })
-    return { role: 'button', tabIndex: 0, 'aria-pressed': on, className: `pal-kind${on ? ' is-on' : ''}`, onClick: toggle, onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } } } as const
+    return {
+      role: 'button',
+      tabIndex: 0,
+      'aria-pressed': on,
+      className: `pal-kind${on ? ' is-on' : ''}`,
+      onClick: toggle,
+      onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } }
+    } as const
   }
   const now = Date.now()
 
@@ -158,7 +232,10 @@ export function ProductActivityLog({ platformOptions, kept }: { platformOptions:
         <button type="button" className="jobs-reference-refresh" title="Yenile" aria-label="Ürün hareketlerini yenile" onClick={() => { void list.refetch(); void counts.refetch() }}><UiIcon name="refresh" size={16} /></button>
       </div>
     </div>
-    {list.isLoading ? <Busy text="Ürün hareketleri yükleniyor…" /> : list.isError && !list.data ? <div role="alert" className="jobs-reference-state jobs-reference-state-error">Ürün hareketleri alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}</div> : <>
+    {
+      list.isLoading ? <Busy text="Ürün hareketleri yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
+        className="jobs-reference-state jobs-reference-state-error">Ürün hareketleri alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
+      </div> : <>
       <div className="psl-table-scroll"><table className="psl-table pal-table">
         <thead><tr><th scope="col">Zaman</th><th scope="col">Ürün</th><th scope="col">Değişiklik</th><th scope="col">Kaynak</th><th scope="col">Platform</th><th scope="col">Kullanıcı</th></tr></thead>
         <tbody>

@@ -52,7 +52,18 @@ export type VariantCodePlan = { codesByKey: Record<string, string>; skipped: num
 // it took. A number another row of the form holds, or the catalog holds (`isTaken`, the codes the server reported),
 // moves it on by one until a free one is found. Returns null when a row would need a number above `scannedUpTo`: the
 // caller asks the server about the next numbers and plans again.
-export function planVariantCodes<T extends { key: string; barcode: string; sku: string }>(rows: readonly T[], target: VariantCodeTarget, mode: 'all' | 'missing', modelCode: string, isTaken: (code: string) => boolean = () => false, scannedUpTo = Number.POSITIVE_INFINITY): VariantCodePlan | null {
+export function planVariantCodes<T extends {
+  key: string;
+  barcode: string;
+  sku: string
+}>(
+  rows: readonly T[],
+  target: VariantCodeTarget,
+  mode: 'all' | 'missing',
+  modelCode: string,
+  isTaken: (code: string) => boolean = () => false,
+  scannedUpTo = Number.POSITIVE_INFINITY
+): VariantCodePlan | null {
   if (!modelCode.trim() || rows.length > 1000) return { codesByKey: {}, skipped: 0, highest: 0 }
   const key = (code: string) => code.toLocaleUpperCase('tr-TR')
   const used = new Set(mode === 'all' ? [] : rows.map(row => key(row[target].trim())).filter(Boolean))

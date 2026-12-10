@@ -46,7 +46,37 @@ function Harness({ phone = true, count = 0, slotCounts = {}, children }: { phone
   return <BackTargetContext.Provider value={backHost}><DockContext.Provider value={dock.host}>
     <button type="button" id="back" onClick={() => navigate(-1)}>geri</button>
     {menu.open && <FullScreenMenu groups={groups} profile={profile} onLogout={() => undefined} onClose={menu.closeMenu} onNavigate={menu.leaveTo} pathname={location.pathname} />}
-    <BottomDock menuOpen={menu.open} menuCount={count} slotCounts={slotCounts} taskActive={dock.taskActive} hasInfo={dock.hasInfo} setActionsEl={dock.setActionsEl} setStripEl={dock.setStripEl} menuSlotRef={slotRef} onToggleMenu={menu.open ? menu.closeMenu : menu.openMenu} onNavigate={menu.leaveTo} /><button type="button" id="topback" onClick={goBack}>üst geri</button>
+    <BottomDock menuOpen={
+      menu.open
+    }
+      menuCount={
+      count
+    }
+      slotCounts={
+      slotCounts
+    }
+      taskActive={
+      dock.taskActive
+    }
+      hasInfo={
+      dock.hasInfo
+    }
+      setActionsEl={
+      dock.setActionsEl
+    }
+      setStripEl={
+      dock.setStripEl
+    }
+      menuSlotRef={
+      slotRef
+    }
+      onToggleMenu={
+      menu.open ? menu.closeMenu : menu.openMenu
+    }
+      onNavigate={
+      menu.leaveTo
+    } />
+    <button type="button" id="topback" onClick={goBack}>üst geri</button>
     {children}
   </DockContext.Provider></BackTargetContext.Provider>
 }
@@ -294,7 +324,13 @@ describe('no bell in the dock or the menu', () => {
 describe('page tabs stay in the page', () => {
   it('draws a page tab strip in the page on a phone as well, and the dock has no tab row', () => {
     const picked: string[] = []
-    const { host } = render(<MemoryRouter initialEntries={['/orders']}><Harness><Tabs ariaLabel="Sipariş durumları" value="ALL" onChange={value => picked.push(value)} items={[{ value: 'ALL', label: 'Tümü', count: 140 }, { value: 'NEW', label: 'Yeni', count: 8 }]} /></Harness></MemoryRouter>)
+    const {
+      host
+    } = render(<MemoryRouter initialEntries={
+      ['/orders']
+    }>
+      <Harness><Tabs ariaLabel="Sipariş durumları" value="ALL" onChange={value => picked.push(value)} items={[{ value: 'ALL', label: 'Tümü', count: 140 }, { value: 'NEW', label: 'Yeni', count: 8 }]} /></Harness>
+    </MemoryRouter>)
     expect(host.querySelector('.rv-dock-layer')?.getAttribute('data-rows')).toBe('1')
     expect(host.querySelector('.rv-dock-tab, .rv-dock-tabs')).toBeNull()
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('.rv-tabs [role="tab"]')]
@@ -303,7 +339,16 @@ describe('page tabs stay in the page', () => {
     expect(picked).toEqual(['NEW'])
   })
   it('keeps the dock one row beside a selection bar: the buttons in the dock, the status in the strip above', () => {
-    const { host } = render(<MemoryRouter initialEntries={['/orders']}><Harness><Tabs ariaLabel="Sipariş durumları" value="ALL" onChange={() => undefined} items={[{ value: 'ALL', label: 'Tümü' }]} /><StickyActionBar label="Toplu işlemler" lead={<span>2 sipariş seçildi</span>}><button type="button">Sil</button></StickyActionBar></Harness></MemoryRouter>)
+    const {
+      host
+    } = render(<MemoryRouter initialEntries={
+      ['/orders']
+    }>
+      <Harness>
+        <Tabs ariaLabel="Sipariş durumları" value="ALL" onChange={() => undefined} items={[{ value: 'ALL', label: 'Tümü' }]} />
+        <StickyActionBar label="Toplu işlemler" lead={<span>2 sipariş seçildi</span>}><button type="button">Sil</button></StickyActionBar>
+      </Harness>
+    </MemoryRouter>)
     expect(host.querySelector('.rv-tabs')).not.toBeNull()
     expect(host.querySelector('.rv-dock-layer')?.getAttribute('data-mode')).toBe('task')
     expect(host.querySelector('.rv-taskbar-actions')?.textContent).toBe('Sil')
@@ -314,7 +359,24 @@ describe('page tabs stay in the page', () => {
 
 describe('task mode', () => {
   it('swaps the dock for the page actions while a sticky bar is open and brings the dock back when it closes', () => {
-    const bar = (open: boolean) => <MemoryRouter initialEntries={['/products/new']}><Harness><StickyActionBar open={open} label="Ürün kaydetme" info={{ start: <button type="button" className="rv-dock-chip">8 Zorunlu Alan Eksik</button>, end: '1 Satış Satırı · 0 Kanal' }} lead={<span>durum</span>}><button type="button" data-dock-primary>Ürünü Oluştur</button></StickyActionBar></Harness></MemoryRouter>
+    const bar = (open: boolean) => <MemoryRouter initialEntries={
+      ['/products/new']
+    }>
+      <Harness>
+        <StickyActionBar open={
+          open
+        }
+          label="Ürün kaydetme"
+          info={
+          { start: <button type="button" className="rv-dock-chip">8 Zorunlu Alan Eksik</button>, end: '1 Satış Satırı · 0 Kanal' }
+        }
+          lead={
+          <span>durum</span>
+        }>
+          <button type="button" data-dock-primary>Ürünü Oluştur</button>
+        </StickyActionBar>
+      </Harness>
+    </MemoryRouter>
     const { host, rerender } = render(bar(true))
     const layer = host.querySelector('.rv-dock-layer')!
     expect(layer.getAttribute('data-mode')).toBe('task')
@@ -349,7 +411,11 @@ describe('task mode', () => {
       const calls: string[] = []
       const { host } = render(<MemoryRouter initialEntries={['/products/p1']}><Harness><StickyActionBar label="Ürün kaydetme">
         <button type="button" data-dock-primary onClick={() => calls.push('kaydet')}>Kaydet</button>
-        <div role="group" aria-label="Platform güncelleme"><button type="button" aria-label="Hızlı Güncelle" onClick={() => calls.push('hizli')}><span>Hızlı Güncelle</span></button><button type="button" aria-label="Platform güncelleme ayarları" onClick={() => calls.push('ayar')}><svg viewBox="0 0 4 4" /></button></div>
+        <div role="group"
+          aria-label="Platform güncelleme">
+          <button type="button" aria-label="Hızlı Güncelle" onClick={() => calls.push('hizli')}><span>Hızlı Güncelle</span></button>
+          <button type="button" aria-label="Platform güncelleme ayarları" onClick={() => calls.push('ayar')}><svg viewBox="0 0 4 4" /></button>
+        </div>
         <button type="button" data-dock-step="Yayınlama" aria-label="Yayınlamaya Devam Et" onClick={() => calls.push('ileri')}><span>Yayınla</span></button>
         <button type="button" className="rr-danger" aria-label="Platformda Sil" onClick={() => calls.push('sil')}>Sil</button>
       </StickyActionBar></Harness></MemoryRouter>)
@@ -435,7 +501,13 @@ describe('task mode', () => {
   })
 
   it('shows the warning strip only while there is a warning; the strip takes no height otherwise', () => {
-    const bar = (warning: boolean) => <MemoryRouter initialEntries={['/products/new']}><Harness><StickyActionBar label="Ürün kaydetme" info={{ start: warning ? <span className="rv-dock-chip is-warn">1 Zorunlu Alan Eksik</span> : undefined, end: 'özet' }}><button type="button" data-dock-primary>Kaydet</button></StickyActionBar></Harness></MemoryRouter>
+    const bar = (warning: boolean) => <MemoryRouter initialEntries={
+      ['/products/new']
+    }>
+      <Harness>
+        <StickyActionBar label="Ürün kaydetme" info={{ start: warning ? <span className="rv-dock-chip is-warn">1 Zorunlu Alan Eksik</span> : undefined, end: 'özet' }}><button type="button" data-dock-primary>Kaydet</button></StickyActionBar>
+      </Harness>
+    </MemoryRouter>
     const { host, rerender } = render(bar(true))
     expect(host.querySelector('.rv-dock-layer')?.getAttribute('data-rows')).toBe('2')
     rerender(bar(false))
@@ -443,7 +515,13 @@ describe('task mode', () => {
   })
 
   it('has no Geri in the task bar; the top bar has the way back, to the address of the list when the page was opened directly', () => {
-    const { host } = render(<MemoryRouter initialEntries={['/products/p1']}><Harness><Registers to="/products" /><StickyActionBar label="Ürün kaydetme"><button type="button" data-dock-primary>Kaydet</button></StickyActionBar></Harness></MemoryRouter>)
+    const {
+      host
+    } = render(<MemoryRouter initialEntries={
+      ['/products/p1']
+    }>
+      <Harness><Registers to="/products" /><StickyActionBar label="Ürün kaydetme"><button type="button" data-dock-primary>Kaydet</button></StickyActionBar></Harness>
+    </MemoryRouter>)
     expect(host.querySelector('.rv-taskbar-back, .rv-taskbar-menu')).toBeNull()
     click(host.querySelector('#topback'))
     expect(pathNow).toBe('/products')
@@ -482,7 +560,13 @@ describe('dock state on <html>', () => {
   const mode = () => document.documentElement.getAttribute('data-rv-dock-mode')
   const rows = () => document.documentElement.getAttribute('data-rv-dock-rows')
   it('marks task mode and the warning row while a sticky bar is open, drops both while the menu is open and when the bar closes or the dock goes', () => {
-    const bar = (open: boolean) => <MemoryRouter initialEntries={['/products/new']}><Harness><StickyActionBar open={open} label="Ürün kaydetme" info={{ start: <button type="button" className="rv-dock-chip">8 Zorunlu Alan Eksik</button> }}><button type="button" data-dock-primary>Ürünü Oluştur</button></StickyActionBar></Harness></MemoryRouter>
+    const bar = (open: boolean) => <MemoryRouter initialEntries={
+      ['/products/new']
+    }>
+      <Harness>
+        <StickyActionBar open={open} label="Ürün kaydetme" info={{ start: <button type="button" className="rv-dock-chip">8 Zorunlu Alan Eksik</button> }}><button type="button" data-dock-primary>Ürünü Oluştur</button></StickyActionBar>
+      </Harness>
+    </MemoryRouter>
     const { host, rerender, unmount } = render(bar(false))
     expect(mode()).toBeNull()
     expect(rows()).toBeNull()
@@ -506,7 +590,11 @@ describe('dock state on <html>', () => {
   })
 
   it('marks task mode without the warning row for a selection bar, and clears it with the selection', () => {
-    const bar = (open: boolean) => <MemoryRouter initialEntries={['/orders']}><Harness><StickyActionBar open={open} label="Toplu işlemler" lead={<span>2 sipariş seçildi</span>}><button type="button">Sil</button></StickyActionBar></Harness></MemoryRouter>
+    const bar = (open: boolean) => <MemoryRouter initialEntries={
+      ['/orders']
+    }>
+      <Harness><StickyActionBar open={open} label="Toplu işlemler" lead={<span>2 sipariş seçildi</span>}><button type="button">Sil</button></StickyActionBar></Harness>
+    </MemoryRouter>
     const { rerender } = render(bar(true))
     expect(mode()).toBe('task')
     expect(rows()).toBeNull()

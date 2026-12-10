@@ -2,16 +2,21 @@
    row carries the count of its unseen failures), a quiet "Görüldü" chip once marked (its "Geri Al"), the Hata count's
    "+N Görüldü" and the drawer's line. The global button rule's 44 px floor is reset. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-model-group-state.jobs-model-group-state { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 24px; min-height: 0; min-width: 24px; margin: 0; padding: 0 6px; color: var(--rv-color-muted); background: transparent; border: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; cursor: pointer; }
+.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 24px; min-height: 0;
+  min-width: 24px; margin: 0; padding: 0 6px; color: var(--rv-color-muted); background: transparent; border: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500;
+  font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):not(:has(> span)) { width: 24px; padding: 0; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip) > svg { width: 14px; height: 14px; }
 /* Marked (the chip) is the filled neutral one, not yet seen (the mark) the same shape without fill; hover and focus turn both to the theme accent. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-ack-chip { background: var(--rv-color-surface-raised); }
-.app-shell.stitch-shell main .jobs-reference-page :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); background: color-mix(in srgb, var(--rv-color-primary) 10%, transparent); border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); }
+.app-shell.stitch-shell main .jobs-reference-page :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); background: color-mix(in srgb, var(--rv-color-primary) 10%, transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
-.jobs-reference-drawer .jobs-ack-drawer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
-.jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; }
+.jobs-reference-drawer .jobs-ack-drawer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; font-size: 13px; }
+.jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
+  border-radius: 7px; font-size: 12px; }
 .jobs-reference-drawer .jobs-ack-drawer > button { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; }
 /* Phones: the 24 px Görüldü marks keep their look and get a 30 px tap area. */
 @media (max-width: 760px) {

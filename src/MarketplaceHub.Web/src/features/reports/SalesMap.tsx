@@ -232,7 +232,22 @@ export function SalesMap({ data }: { data: ReportSales }) {
               })}
             </g>
             <g className="reports-map-labels" aria-hidden="true">
-              {labels.map(label => <text key={label.key} x={label.x} y={label.y} className={`${label.dark ? 'is-on-dark' : ''}${focusZone !== null && label.zone !== focusZone ? ' is-dim' : ''}` || undefined} style={{ fontSize: labelSize, strokeWidth: 1.8 * unit }}>
+              {
+                labels.map(label => <text key={
+                  label.key
+                }
+                  x={
+                  label.x
+                }
+                  y={
+                  label.y
+                }
+                  className={
+                  `${label.dark ? 'is-on-dark' : ''}${focusZone !== null && label.zone !== focusZone ? ' is-dim' : ''}` || undefined
+                }
+                  style={
+                  { fontSize: labelSize, strokeWidth: 1.8 * unit }
+                }>
                 {label.name && <tspan x={label.x} y={label.y - labelSize * 0.9} className="is-name">{label.name}</tspan>}
                 <tspan x={label.x} y={label.y + labelSize * 0.35}>{label.count}</tspan>
               </text>)}
@@ -366,7 +381,12 @@ function SplitBar({ area, metric, width, platform }: { area: Area; metric: Metri
 
 // The areas ranked by the metric; each bar is split by platform.
 function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { areas: Area[]; scope: Scope; metric: Metric; max: number; selected: string | null; platform: string | null; onPick: (key: string) => void }) {
-  if (areas.length === 0) return <EmptyState icon="globe" title="Sipariş Yok">{platform ? `${platformName(platform)} için bu haritada sipariş yok.` : scope === 'turkey' ? 'Bu dönemde il bilgisi olan sipariş yok.' : 'Bu dönemde yurt dışına giden sipariş yok.'}</EmptyState>
+  if (
+    areas.length === 0
+  ) return <EmptyState icon="globe"
+    title="Sipariş Yok">
+    {platform ? `${platformName(platform)} için bu haritada sipariş yok.` : scope === 'turkey' ? 'Bu dönemde il bilgisi olan sipariş yok.' : 'Bu dönemde yurt dışına giden sipariş yok.'}
+  </EmptyState>
   return <ol className="reports-map-list">{areas.map((area, index) => {
     const delta = change(area.value, area.previous)
     return <li key={area.key}>

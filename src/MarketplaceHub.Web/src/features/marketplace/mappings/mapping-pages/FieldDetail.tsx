@@ -24,7 +24,19 @@ export function ProductBrandField({ remote, required, platformLabel, footerHint,
     <FieldHeading name={remote.name} required={required} platformLabel={platformLabel} />
     <div className="cm-form">
       <div className="cm-field"><small>{platformLabel} Alanı</small><span className="cm-readonly">{remote.name}</span></div>
-      <span className="cm-link" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.6 9.4 9.4 6.6" /><path d="M7.4 4.6 8.6 3.4a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2" /><path d="M8.6 11.4 7.4 12.6a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" /></svg></span>
+      <span className="cm-link"
+        aria-hidden="true">
+        <svg viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round">
+          <path d="M6.6 9.4 9.4 6.6" />
+          <path d="M7.4 4.6 8.6 3.4a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2" />
+          <path d="M8.6 11.4 7.4 12.6a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" />
+        </svg>
+      </span>
       <div className="cm-field"><small>Panel Özelliği</small><span className="cm-readonly">Marka (Ürün Bilgisi)</span></div>
     </div>
     <p className="cm-empty">Gönderimde her ürünün kendi markası yazılır; markası seçilmemiş üründe gönderim durur. Bu alan için eşleme gerekmez.</p>
@@ -53,7 +65,41 @@ export function FieldFooter({ hint, dirty = false, saving = false, onSave, onNex
   </div>
 }
 // One marketplace field: which panel attribute feeds it, then a table of the attribute's values.
-export function FieldDetail({ platformCode, platformLabel, connectionId, categoryScope, snapshotId, localAttributes, categoryOptionIds, remote, mapping, fieldDefault, role: fixedRole, required, footerHint, onNext, onNotice, highlightValueIds }: { platformCode: MappingPlatformCode; platformLabel: string; connectionId: string; categoryScope: string; snapshotId: string; localAttributes: LocalAttribute[]; categoryOptionIds: Set<string>; remote: ReferenceItem; mapping: CatalogMapping | null; fieldDefault?: AttributeDefault; role?: 'ATTRIBUTE' | 'OPTION'; required: boolean; footerHint: string; onNext?: () => void; onNotice: NoticeSetter; highlightValueIds?: readonly string[] }) {
+export function FieldDetail({
+  platformCode,
+  platformLabel,
+  connectionId,
+  categoryScope,
+  snapshotId,
+  localAttributes,
+  categoryOptionIds,
+  remote,
+  mapping,
+  fieldDefault,
+  role: fixedRole,
+  required,
+  footerHint,
+  onNext,
+  onNotice,
+  highlightValueIds
+}: {
+  platformCode: MappingPlatformCode;
+  platformLabel: string;
+  connectionId: string;
+  categoryScope: string;
+  snapshotId: string;
+  localAttributes: LocalAttribute[];
+  categoryOptionIds: Set<string>;
+  remote: ReferenceItem;
+  mapping: CatalogMapping | null;
+  fieldDefault?: AttributeDefault;
+  role?: 'ATTRIBUTE' | 'OPTION';
+  required: boolean;
+  footerHint: string;
+  onNext?: () => void;
+  onNotice: NoticeSetter;
+  highlightValueIds?: readonly string[]
+}) {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const selectable = localAttributes.filter(item => item.isActive !== false)
@@ -77,7 +123,12 @@ export function FieldDetail({ platformCode, platformLabel, connectionId, categor
         currentStep = step
         if (step === 'put-default') await hubApi(`/connections/${connectionId}/attribute-defaults/${encodeURIComponent(remote.externalId)}`, { method: 'PUT', body: JSON.stringify({ attributeName: remote.name, sourceField: source }) })
         else if (step === 'delete-default') await hubApi(`/connections/${connectionId}/attribute-defaults/${encodeURIComponent(remote.externalId)}`, { method: 'DELETE' })
-        else if (step === 'delete-mapping' && mapping) await hubApi<boolean>(`/mappings/attributes/${mapping.localId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(mapping.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${mapping.version}"` } })
+        else if (
+          step === 'delete-mapping' && mapping
+        ) await hubApi<boolean>(
+          `/mappings/attributes/${mapping.localId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(categoryScope)}&externalId=${encodeURIComponent(mapping.externalId)}`,
+          { method: 'DELETE', headers: { 'If-Match': `"v${mapping.version}"` } }
+        )
         else if (step === 'put-mapping') {
           const chosen = localAttributes.find(item => item.id === localId)
           const role = fixedRole ?? (categoryOptionIds.has(localId) || (chosen && isOptionAttribute(chosen)) ? 'OPTION' : 'ATTRIBUTE')
@@ -100,22 +151,112 @@ export function FieldDetail({ platformCode, platformLabel, connectionId, categor
     <FieldHeading name={remote.name} required={required} platformLabel={platformLabel} />
     <div className="cm-form">
       <div className="cm-field"><small>{platformLabel} Alanı</small><span className="cm-readonly" title={remote.name}>{remote.name}</span></div>
-      <span className="cm-link" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.6 9.4 9.4 6.6" /><path d="M7.4 4.6 8.6 3.4a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2" /><path d="M8.6 11.4 7.4 12.6a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" /></svg></span>
+      <span className="cm-link"
+        aria-hidden="true">
+        <svg viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round">
+          <path d="M6.6 9.4 9.4 6.6" />
+          <path d="M7.4 4.6 8.6 3.4a2.6 2.6 0 0 1 3.7 3.7l-1.2 1.2" />
+          <path d="M8.6 11.4 7.4 12.6a2.6 2.6 0 0 1-3.7-3.7l1.2-1.2" />
+        </svg>
+      </span>
       <div className="cm-field"><small>Panel Özelliği</small><div className="cm-select-row">
         <PanelSelect ariaLabel={`${remote.name} için panel özelliği`} value={selectedValue} disabled={busy} onChange={next => void choose(next)} width={280} options={[
           { value: '', label: 'Seçin…' },
-          ...(showsProductFields(platformCode) ? [{ value: '__group:product', label: <strong>Ürün Bilgileri</strong>, text: 'Ürün Bilgileri', disabled: true }, ...productFieldSources.map(item => ({ value: productFieldOptionValue(item.value), label: productFields ? item.label : `${item.label} (bu alan listeden seçilir)`, disabled: !productFields }))] : []),
+          ...(
+            showsProductFields(platformCode) ? [
+              { value: '__group:product', label: <strong>Ürün Bilgileri</strong>, text: 'Ürün Bilgileri', disabled: true },
+              ...productFieldSources.map(item => ({ value: productFieldOptionValue(item.value), label: productFields ? item.label : `${item.label} (bu alan listeden seçilir)`, disabled: !productFields }))
+            ] : [
+              ]
+          ),
           ...(panelOptions.length > 0 ? [{ value: '__group:options', label: <strong>Panel Seçenekleri</strong>, text: 'Panel Seçenekleri', disabled: true }, ...panelOptions.map(item => ({ value: item.id, label: item.name }))] : []),
           ...(panelAttributes.length > 0 ? [{ value: '__group:attributes', label: <strong>Panel Özellikleri</strong>, text: 'Panel Özellikleri', disabled: true }, ...panelAttributes.map(item => ({ value: item.id, label: item.name }))] : []),
         ]} />
       </div></div>
       <button type="button" className="secondary cm-quiet cm-unlink" disabled={(!mapping && !fieldSource) || busy} onClick={() => void choose('')}>Kaldır</button>
     </div>
-    {fieldSource ? <><p className="cm-empty">Gönderimde her varyantın kendi {productFieldLabel(fieldSource)} bilgisi yazılır; boş olan varyantta gönderim durur ve hangi ürün olduğu söylenir. Bu seçim {platformLabel} bağlantısının bütün kategorilerinde geçerlidir.</p><FieldFooter hint={footerHint} onNext={onNext} /></>
+    {
+      fieldSource ? <>
+        <p className="cm-empty">Gönderimde her varyantın kendi {
+            productFieldLabel(fieldSource)
+          } bilgisi yazılır; boş olan varyantta gönderim durur ve hangi ürün olduğu söylenir. Bu seçim {
+            platformLabel
+          } bağlantısının bütün kategorilerinde geçerlidir.</p>
+        <FieldFooter hint={footerHint} onNext={onNext} />
+      </>
       : !mapping || !selected ? <><p className="cm-empty">Bir panel özelliği seçtiğinizde değerleri burada eşlersiniz.</p><FieldFooter hint={footerHint} onNext={onNext} /></>
       : !values.length ? <><p className="cm-empty">“{selected.name}” özelliğinde henüz değer yok. Değerleri özellik kütüphanesinden ekleyin.</p><FieldFooter hint={footerHint} onNext={onNext} /></>
-      : customPanelColorValues || remote.allowsCustomValue === true ? <><div className="cm-legacy-card"><AttributeValueMappingEditor connectionId={connectionId} categoryScope={categoryScope} attribute={selected} externalAttributeId={remote.externalId} platformLabel={platformLabel} customPanelColorValues={customPanelColorValues} marketplaceAllowsFreeText={remote.allowsCustomValue === true} required={required} /></div><FieldFooter hint={footerHint} onNext={onNext} /></>
-      : <FieldValueTable key={`${categoryScope}/${remote.externalId}/${selected.id}`} platformCode={platformCode} platformLabel={platformLabel} connectionId={connectionId} categoryScope={categoryScope} attribute={selected} remote={remote} required={required} footerHint={footerHint} onNext={onNext} onNotice={onNotice} highlightValueIds={highlightValueIds} />}
+      : customPanelColorValues || remote.allowsCustomValue === true ? <>
+        <div className="cm-legacy-card">
+          <AttributeValueMappingEditor connectionId={
+            connectionId
+          }
+            categoryScope={
+            categoryScope
+          }
+            attribute={
+            selected
+          }
+            externalAttributeId={
+            remote.externalId
+          }
+            platformLabel={
+            platformLabel
+          }
+            customPanelColorValues={
+            customPanelColorValues
+          }
+            marketplaceAllowsFreeText={
+            remote.allowsCustomValue === true
+          }
+            required={
+            required
+          } />
+        </div>
+        <FieldFooter hint={footerHint} onNext={onNext} />
+      </>
+      : <FieldValueTable key={
+        `${categoryScope}/${remote.externalId}/${selected.id}`
+      }
+        platformCode={
+        platformCode
+      }
+        platformLabel={
+        platformLabel
+      }
+        connectionId={
+        connectionId
+      }
+        categoryScope={
+        categoryScope
+      }
+        attribute={
+        selected
+      }
+        remote={
+        remote
+      }
+        required={
+        required
+      }
+        footerHint={
+        footerHint
+      }
+        onNext={
+        onNext
+      }
+        onNotice={
+        onNotice
+      }
+        highlightValueIds={
+        highlightValueIds
+      } />
+      }
   </>
 }
 
@@ -127,9 +268,32 @@ function targetsByLocal(current: Record<string, string[]>) {
 }
 // One row of the value table. Memoised: a pick re-renders its own row, not the whole table (230 rows for Menşei).
 // `failed`: the last Kaydet sent this row's pair and the server refused it (WEB-SAYFALAR-6); marked until the row changes.
-const ValueRow = memo(function ValueRow({ localId, value, target, needed, failed = false, options, label, onPick }: { localId: string; value: string; target: string; needed: boolean; failed?: boolean; options: readonly PickerOption[]; label: string; onPick: (localId: string, externalId: string) => void }) {
+const ValueRow = memo(function ValueRow({
+  localId,
+  value,
+  target,
+  needed,
+  failed = false,
+  options,
+  label,
+  onPick
+}: {
+  localId: string;
+  value: string;
+  target: string;
+  needed: boolean;
+  failed?: boolean;
+  options: readonly PickerOption[];
+  label: string;
+  onPick: (localId: string, externalId: string) => void
+}) {
   return <div className={`cm-vrow${target ? '' : ' is-open'}${needed ? ' is-product-issue needs-mapping' : ''}${failed ? ' is-save-failed' : ''}`} role="row">
-    <span className="cm-pv" role="cell">{value}{needed && <span className="cm-product-tag" title="Bu ürünün yayını için bu değerin eşlemesi gerekiyor">Eşleşmesi gereken</span>}{failed && <span className="cm-failed-tag" title="Son Kaydet’te bu eşleme kaydedilemedi; seçim duruyor, Kaydet ile yeniden deneyebilirsiniz">Kaydedilemedi</span>}</span>
+    <span className="cm-pv"
+      role="cell">
+      {value}
+      {needed && <span className="cm-product-tag" title="Bu ürünün yayını için bu değerin eşlemesi gerekiyor">Eşleşmesi gereken</span>}
+      {failed && <span className="cm-failed-tag" title="Son Kaydet’te bu eşleme kaydedilemedi; seçim duruyor, Kaydet ile yeniden deneyebilirsiniz">Kaydedilemedi</span>}
+    </span>
     <span role="cell"><ValuePicker value={target} options={options} label={label} onChange={externalId => onPick(localId, externalId)} /></span>
     <span className="cm-vstate" role="cell"><MappingStateGlyph state={target ? 'done' : 'none'} /></span>
   </div>
@@ -156,7 +320,31 @@ function ValueTableSkeleton({ platformLabel, footerHint, onNext }: { platformLab
 // Panel values down the side, the marketplace value each one is sent as on the right.
 // `highlightValueIds`: the panel values a product's publish check found without a value mapping. They are marked, come
 // first, and the table opens on "Yalnızca Eksikler" (which keeps them in view even once chosen).
-function FieldValueTable({ platformCode, platformLabel, connectionId, categoryScope, attribute, remote, required, footerHint, onNext, onNotice, highlightValueIds = [] }: { platformCode: MappingPlatformCode; platformLabel: string; connectionId: string; categoryScope: string; attribute: LocalAttribute; remote: ReferenceItem; required: boolean; footerHint: string; onNext?: () => void; onNotice: NoticeSetter; highlightValueIds?: readonly string[] }) {
+function FieldValueTable({
+  platformCode,
+  platformLabel,
+  connectionId,
+  categoryScope,
+  attribute,
+  remote,
+  required,
+  footerHint,
+  onNext,
+  onNotice,
+  highlightValueIds = []
+}: {
+  platformCode: MappingPlatformCode;
+  platformLabel: string;
+  connectionId: string;
+  categoryScope: string;
+  attribute: LocalAttribute;
+  remote: ReferenceItem;
+  required: boolean;
+  footerHint: string;
+  onNext?: () => void;
+  onNotice: NoticeSetter;
+  highlightValueIds?: readonly string[]
+}) {
   const store = useContext(ValueDraftContext)
   const valueScope = `${categoryScope}/${remote.externalId}`
   const references = useQuery(valueListQuery<ReferenceData>(connectionId, categoryScope, remote.externalId))
@@ -241,7 +429,37 @@ function FieldValueTable({ platformCode, platformLabel, connectionId, categorySc
       return next
     })
   }, [allowReuse])
-  if (valuesUnavailable || references.isError) return <><div className="cm-legacy-card"><AttributeValueMappingEditor connectionId={connectionId} categoryScope={categoryScope} attribute={attribute} externalAttributeId={remote.externalId} platformLabel={platformLabel} autoSyncMissingValues={remote.allowsCustomValue !== true} allowReusablePanelValues={allowReuse} required={required} /></div><FieldFooter hint={footerHint} onNext={onNext} /></>
+  if (
+    valuesUnavailable || references.isError
+  ) return <>
+    <div className="cm-legacy-card">
+      <AttributeValueMappingEditor connectionId={
+        connectionId
+      }
+        categoryScope={
+        categoryScope
+      }
+        attribute={
+        attribute
+      }
+        externalAttributeId={
+        remote.externalId
+      }
+        platformLabel={
+        platformLabel
+      }
+        autoSyncMissingValues={
+        remote.allowsCustomValue !== true
+      }
+        allowReusablePanelValues={
+        allowReuse
+      }
+        required={
+        required
+      } />
+    </div>
+    <FieldFooter hint={footerHint} onNext={onNext} />
+  </>
   if (mappings.isError) return <ErrorBox error={mappings.error} onRetry={() => void mappings.refetch()} />
   if (references.isLoading || mappings.isLoading || !selections || !references.data || !mappings.data) return <ValueTableSkeleton platformLabel={platformLabel} footerHint={footerHint} onNext={onNext} />
   const targets = targetsByLocal(selections)
@@ -276,7 +494,34 @@ function FieldValueTable({ platformCode, platformLabel, connectionId, categorySc
     <div ref={tableRef} className="cm-vtable" role="table" aria-label={`${remote.name} değer eşlemeleri`}>
       <div className="cm-vrow is-head" role="row"><span role="columnheader">Panel Değeri</span><span role="columnheader">{platformLabel} Değeri</span><span aria-hidden="true" /></div>
       <div className="cm-vscroll">
-        {rows.length ? rows.map(item => <ValueRow key={item.id} localId={item.id} value={item.value} target={targets.get(item.id) ?? ''} needed={stillNeeded.has(item.id)} failed={failedRows.has(item.id)} options={options} label={`${item.value} için ${platformLabel} değeri`} onPick={setTarget} />)
+        {
+          rows.length ? rows.map(item => <ValueRow key={
+            item.id
+          }
+            localId={
+            item.id
+          }
+            value={
+            item.value
+          }
+            target={
+            targets.get(item.id) ?? ''
+          }
+            needed={
+            stillNeeded.has(item.id)
+          }
+            failed={
+            failedRows.has(item.id)
+          }
+            options={
+            options
+          }
+            label={
+            `${item.value} için ${platformLabel} değeri`
+          }
+            onPick={
+            setTarget
+          } />)
           : <EmptyState icon="tag" title={onlyMissing ? 'Eşlenmemiş Değer Yok' : 'Değer Bulunamadı'}>{onlyMissing ? 'Eşlenmemiş değer kalmadı.' : 'Aramaya uyan değer yok.'}</EmptyState>}
       </div>
     </div>

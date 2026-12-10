@@ -10,7 +10,12 @@ export function IntegrationFeedbackToast({ feedback, connectionId, onClose }: { 
     const scopedConnectionId = feedback.context?.connectionId ?? connectionId
     // A notice about the connection itself opens that connection, not the list of every integration.
     const inferred = inferNotificationTarget(feedback.message)
-    const connectionTarget = scopedConnectionId && (!inferred || inferred.href === '/integrations') ? { href: notificationLinks.connection(scopedConnectionId, isExternalWriteMessage(feedback.message) ? 'yaz' : undefined), label: 'Entegrasyona Git' } : undefined
+    const connectionTarget = scopedConnectionId && (
+      !inferred || inferred.href === '/integrations'
+    ) ? {
+      href: notificationLinks.connection(scopedConnectionId, isExternalWriteMessage(feedback.message) ? 'yaz' : undefined),
+      label: 'Entegrasyona Git'
+    } : undefined
     const target = feedback.target !== undefined ? feedback.target : feedback.context?.target !== undefined ? feedback.context.target : connectionTarget
     appendNotification({ ...feedback.context, connectionId: scopedConnectionId, title: feedback.title ?? feedback.context?.title, message: feedback.message, kind: feedback.kind, target, details: feedback.details ?? feedback.context?.details })
   }, [feedback, connectionId])

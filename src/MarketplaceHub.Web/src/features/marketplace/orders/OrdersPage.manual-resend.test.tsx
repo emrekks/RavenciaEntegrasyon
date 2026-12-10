@@ -7,7 +7,41 @@ import { queryKeys } from '../../../shared/api/query-keys'
 
 // Owner, 23 Nov 2026: an order added to Yeniden Gönderimler by hand reads "Elle Eklendi" and its state, and İşlemler offers
 // "Kargoya Verildi Olarak İşaretle" (or "İşareti Kaldır" once marked), panel only.
-const order = (id: string, orderNumber: string, manualResend: unknown) => ({ id, orderNumber, derivedStatus: 'DELIVERED', currency: 'TRY', grossAmount: 100, discountAmount: 0, netAmount: 100, orderedAt: '2026-11-09T10:00:00Z', lineCount: 1, packageCount: 1, version: 1, connectionId: 'c1', platformCode: 'HEPSIBURADA', platformDisplayName: 'Hepsiburada', customerName: 'Ayşe Yılmaz', customerTaxOrIdentityNumber: null, orderType: 'STANDARD', isMicroExport: false, shipmentAddress: null, shipmentDueAt: null, isDeadlineCritical: false, invoiceStatus: 'NONE', invoiceId: null, hasInvoiceDocumentLink: false, cargoProviderName: 'Aras Kargo', cargoTrackingNumber: 'TRK-1', primaryImageUrl: null, productQuantity: 1, lines: null,
+const order = (
+  id: string,
+  orderNumber: string,
+  manualResend: unknown
+) => (
+  {
+    id,
+    orderNumber,
+    derivedStatus: 'DELIVERED',
+    currency: 'TRY',
+    grossAmount: 100,
+    discountAmount: 0,
+    netAmount: 100,
+    orderedAt: '2026-11-09T10:00:00Z',
+    lineCount: 1,
+    packageCount: 1,
+    version: 1,
+    connectionId: 'c1',
+    platformCode: 'HEPSIBURADA',
+    platformDisplayName: 'Hepsiburada',
+    customerName: 'Ayşe Yılmaz',
+    customerTaxOrIdentityNumber: null,
+    orderType: 'STANDARD',
+    isMicroExport: false,
+    shipmentAddress: null,
+    shipmentDueAt: null,
+    isDeadlineCritical: false,
+    invoiceStatus: 'NONE',
+    invoiceId: null,
+    hasInvoiceDocumentLink: false,
+    cargoProviderName: 'Aras Kargo',
+    cargoTrackingNumber: 'TRK-1',
+    primaryImageUrl: null,
+    productQuantity: 1,
+    lines: null,
   packages: [{ id: `p-${id}`, orderId: id, orderNumber, externalPackageId: '3000000001', status: 'DELIVERED', rawStatus: 'Delivered', cargoTrackingNumber: 'TRK-1', cargoProviderName: 'Aras Kargo' }], manualResend })
 
 vi.mock('../../../shared/api', async importOriginal => {

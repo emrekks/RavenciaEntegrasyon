@@ -75,12 +75,22 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
 
   const suggestion = useMemo(() => {
-    const values = { cost: costValue, targetRate: targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate), commissionRate: rateOf(assumptions.commissionRate), cargo: numberOf(assumptions.cargo), serviceFee: numberOf(assumptions.serviceFee) }
+    const values = {
+      cost: costValue,
+      targetRate: targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate),
+      commissionRate: rateOf(assumptions.commissionRate),
+      cargo: numberOf(assumptions.cargo),
+      serviceFee: numberOf(assumptions.serviceFee)
+    }
     if (Object.values(values).some(value => value === null)) return null
     return suggestPrice({ cost: values.cost!, targetRate: values.targetRate!, basis, targetKind, commissionRate: values.commissionRate!, cargo: values.cargo!, serviceFee: values.serviceFee!, vatRate, vatIncluded: fields.vatIncluded })
   }, [costValue, targetRate, targetAmount, targetKind, assumptions, basis, vatRate, fields.vatIncluded])
 
-  const missing = cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : (targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate)) === null ? (targetKind === 'amount' ? 'Hedef kâr tutarını girin.' : 'Hedef kâr oranını girin.') : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
+  const missing = cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : (
+    targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate)
+  ) === null ? (
+    targetKind === 'amount' ? 'Hedef kâr tutarını girin.' : 'Hedef kâr oranını girin.'
+  ) : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
   const footer = <>
     <span className="rr-note" />
     <button type="button" className="rr-btn" onClick={onClose}>İptal</button>
@@ -98,9 +108,19 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
       {targetKind === 'rate'
         ? <label>Hedef Kâr Oranı (%)<input value={targetRate} onChange={event => setTargetRate(event.target.value)} type="text" inputMode="decimal" /></label>
         : <label>Hedef Kâr Tutarı (₺)<input value={targetAmount} onChange={event => setTargetAmount(event.target.value)} type="text" inputMode="decimal" /></label>}
-      <Field label="Komisyon Oranı (%)" hint={<AssumptionHint content={commissionHint} />}>{id => <input id={id} value={assumptions.commissionRate} onChange={event => updateAssumption('commissionRate', event.target.value)} type="text" inputMode="decimal" />}</Field>
+      <Field label="Komisyon Oranı (%)"
+        hint={
+        <AssumptionHint content={commissionHint} />
+      }>
+        {id => <input id={id} value={assumptions.commissionRate} onChange={event => updateAssumption('commissionRate', event.target.value)} type="text" inputMode="decimal" />}
+      </Field>
       <Field label="Kargo Ücreti (₺)" hint={<AssumptionHint content={cargoHint} />}>{id => <input id={id} value={assumptions.cargo} onChange={event => updateAssumption('cargo', event.target.value)} type="text" inputMode="decimal" />}</Field>
-      <Field label="Hizmet Bedeli (₺)" hint={<AssumptionHint content={serviceFeeHint} />}>{id => <input id={id} value={assumptions.serviceFee} onChange={event => updateAssumption('serviceFee', event.target.value)} type="text" inputMode="decimal" />}</Field>
+      <Field label="Hizmet Bedeli (₺)"
+        hint={
+        <AssumptionHint content={serviceFeeHint} />
+      }>
+        {id => <input id={id} value={assumptions.serviceFee} onChange={event => updateAssumption('serviceFee', event.target.value)} type="text" inputMode="decimal" />}
+      </Field>
     </div>
     {suggestion ? <div className={`price-suggestion-result${suggestion.profit < 0 ? ' is-loss' : ''}`} aria-live="polite">
       <div className="price-suggestion-price"><span>Önerilen Satış Fiyatı{fields.vatIncluded ? '' : ' (KDV Hariç)'}</span><strong data-testid="price-suggestion-price">{money(suggestion.price)}</strong>

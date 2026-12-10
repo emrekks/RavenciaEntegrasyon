@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { jobTimeRangeOptions, timeRangeStart, isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, jobCountsQueryString,jobDetailPollInterval, jobListHeadPollInterval, jobListMaximumAutoPages, jobListPollInterval, jobListQueryString, jobListServerPageSize, jobPageQueryString, jobPlatformsFromSearch, jobPlatformOptions, shouldLoadTowardsPage, withFreshFirstPage } from './job-list-query'
+import {
+  jobTimeRangeOptions,
+  timeRangeStart,
+  isJobIdSearch,
+  isJobInTimeRange,
+  jobLookupQueryString,
+  jobLookupTerm,
+  jobCountsQueryString,
+  jobDetailPollInterval,
+  jobListHeadPollInterval,
+  jobListMaximumAutoPages,
+  jobListPollInterval,
+  jobListQueryString,
+  jobListServerPageSize,
+  jobPageQueryString,
+  jobPlatformsFromSearch,
+  jobPlatformOptions,
+  shouldLoadTowardsPage,
+  withFreshFirstPage
+} from './job-list-query'
 
 describe('jobListQueryString', () => {
   const now = Date.parse('2026-10-14T12:00:00.000Z')

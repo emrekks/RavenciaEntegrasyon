@@ -5,25 +5,93 @@ import { ApiRequestError, hubApi, hubPoll } from '../../shared/api'
 import { formatIstanbul } from '../../shared/format-date'
 import { clearNotificationHistory } from '../../shared/notifications'
 import { ReauthInputs, reauthBody, reauthReady, useSecondFactorEnabled } from '../../shared/reauth'
-import { normalizePanelResetConfirmation, panelResetAlreadyRunning, panelResetAlreadyRunningMessage, panelResetConfirmationWord, panelResetConfirmed, panelResetFailed, panelResetRunning, panelResetStepLabel, panelResetStepStates, type PanelResetStepState } from './panel-factory-reset'
+import {
+  normalizePanelResetConfirmation,
+  panelResetAlreadyRunning,
+  panelResetAlreadyRunningMessage,
+  panelResetConfirmationWord,
+  panelResetConfirmed,
+  panelResetFailed,
+  panelResetRunning,
+  panelResetStepLabel,
+  panelResetStepStates,
+  type PanelResetStepState
+} from './panel-factory-reset'
 import { queryKeys } from '../../shared/api/query-keys'
 
 const resetNumber = (value: number) => value.toLocaleString('tr-TR')
 const queryKey = queryKeys.panelFactoryReset()
 
 function StepGlyph({ state }: { state: PanelResetStepState }) {
-  if (state === 'done') return <svg className="ss-st is-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>
-  if (state === 'running') return <svg className="ss-st ss-fr-spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" opacity=".3" /><path d="M8 1.8a6.2 6.2 0 0 1 6.2 6.2" /></svg>
-  if (state === 'failed') return <svg className="ss-st is-bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></svg>
+  if (
+    state === 'done'
+  ) return <svg className="ss-st is-done"
+    viewBox="0 0 16 16"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="7" fill="currentColor" />
+    <path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+  if (
+    state === 'running'
+  ) return <svg className="ss-st ss-fr-spin"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="6.2" opacity=".3" />
+    <path d="M8 1.8a6.2 6.2 0 0 1 6.2 6.2" />
+  </svg>
+  if (
+    state === 'failed'
+  ) return <svg className="ss-st is-bad"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="6.2" />
+    <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+  </svg>
   return <svg className="ss-st" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeDasharray="2.6 2.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /></svg>
 }
 
 function MatchGlyph() {
-  return <svg className="ss-st ss-fr-ok" viewBox="0 0 16 16" aria-label="Eşleşti" role="img"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>
+  return <svg className="ss-st ss-fr-ok"
+    viewBox="0 0 16 16"
+    aria-label="Eşleşti"
+    role="img">
+    <circle cx="8" cy="8" r="7" fill="currentColor" />
+    <path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
 }
 
 function AlertGlyph() {
-  return <svg className="ss-icon" width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 2.5 14 13H2z" /><path d="M8 6.5v3M8 11.5h.01" /></svg>
+  return <svg className="ss-icon"
+    width={
+    16
+  }
+    height={
+    16
+  }
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true">
+    <path d="M8 2.5 14 13H2z" />
+    <path d="M8 6.5v3M8 11.5h.01" />
+  </svg>
 }
 
 // Ayarlar › Veri › Paneli Tamamen Sıfırla: the danger zone at the bottom of the Veri card. Owner and administrators only
@@ -76,7 +144,10 @@ export function PanelFactoryResetSection({ ownerOnlyLocked = false }: { ownerOnl
     setSending(true)
     setError(null)
     try {
-      const next = await hubApi<ApiAnswer<'postSettingsFactoryReset'>>('/settings/factory-reset', { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ confirmation: normalizePanelResetConfirmation(confirmation), ...reauthBody(password, factor) }) })
+      const next = await hubApi<ApiAnswer<'postSettingsFactoryReset'>>(
+        '/settings/factory-reset',
+        { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ confirmation: normalizePanelResetConfirmation(confirmation), ...reauthBody(password, factor) }) }
+      )
       queryClient.setQueryData(queryKey, next)
       setSeenRunning(true)
       setConfirmation(''); setPassword(''); setFactor('')
@@ -113,19 +184,45 @@ export function PanelFactoryResetSection({ ownerOnlyLocked = false }: { ownerOnl
     <div className="ss-fr-kept" aria-label="Kalanlar"><span>Kalanlar</span>{(view.data?.kept ?? []).map(item => <span key={item} className="ss-tag">{item}</span>)}</div>
     <div className="ss-callout ss-fr-note">
       <AlertGlyph />
-      <p><b>Geri alınamaz.</b> Silinen kayıtlar geri getirilemez; pazaryerlerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez, diğer cihazlardaki oturumlar kapanır. Açık bağlantılar sıfırlamadan sonra pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker; hiç veri gelmesin istiyorsanız önce bağlantıları kapatın.</p>
+      <p>
+        <b>Geri alınamaz.</b> Silinen kayıtlar geri getirilemez; pazaryerlerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez, diğer cihazlardaki oturumlar kapanır. Açık bağlantılar sıfırlamadan sonra pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker; hiç veri gelmesin istiyorsanız önce bağlantıları kapatın.</p>
     </div>
     {showProgress && job && <div className={`ss-fr-progress${finished ? ' is-done' : ''}${failed ? ' is-failed' : ''}`} role="status" aria-live="polite">
       <div className="ss-fr-bar" aria-hidden="true"><i style={{ width: `${percent}%` }} /></div>
-      <div className="ss-fr-progress-head"><strong>{finished ? (job.full ? 'Tam Sıfırlama Tamamlandı' : 'Sıfırlama Tamamlandı') : failed ? (job.full ? 'Tam Sıfırlama Yarıda Kaldı' : 'Sıfırlama Yarıda Kaldı') : job.full ? 'Tam Sıfırlama İlerlemesi' : 'Sıfırlama İlerlemesi'}</strong><span>{finished ? (job.completedAt ? `${formatIstanbul(job.completedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} tarihinde tamamlandı` : '%100') : `%${percent}`}</span></div>
+      <div className="ss-fr-progress-head">
+        <strong>{finished ? (job.full ? 'Tam Sıfırlama Tamamlandı' : 'Sıfırlama Tamamlandı') : failed ? (job.full ? 'Tam Sıfırlama Yarıda Kaldı' : 'Sıfırlama Yarıda Kaldı') : job.full ? 'Tam Sıfırlama İlerlemesi' : 'Sıfırlama İlerlemesi'}</strong>
+        <span>{finished ? (job.completedAt ? `${formatIstanbul(job.completedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} tarihinde tamamlandı` : '%100') : `%${percent}`}</span>
+      </div>
       {finished && <button type="button" className="ss-fr-more ss-fr-steps-toggle" aria-expanded={showSteps} onClick={() => setShowSteps(value => !value)}>{showSteps ? 'Adımları Gizle' : 'Adımları Göster'}</button>}
       {(!finished || showSteps) && <ol className="ss-fr-steps">{steps.map((step, index) => <li key={step} className={`is-${states[index]}`}><StepGlyph state={states[index]} /><span>{panelResetStepLabel(step, states[index])}</span></li>)}</ol>}
       {failed && <p className="ss-fr-error">{job.error ?? 'Sıfırlama tamamlanamadı.'}</p>}
     </div>}
-    {!running && ownerOnlyLocked && <div className="ss-callout ss-fr-note" role="note"><AlertGlyph /><p>Paneli Tamamen Sıfırla Loglar'ı da sildiği için yalnız hesap sahibi başlatabilir. Loglar dışındaki veri türlerini yukarıdan seçerek sıfırlayabilirsiniz.</p></div>}
+    {
+      !running && ownerOnlyLocked && <div className="ss-callout ss-fr-note"
+        role="note">
+        <AlertGlyph />
+        <p>Paneli Tamamen Sıfırla Loglar'ı da sildiği için yalnız hesap sahibi başlatabilir. Loglar dışındaki veri türlerini yukarıdan seçerek sıfırlayabilirsiniz.</p>
+      </div>
+    }
     {!running && !ownerOnlyLocked && <div className="ss-fr-confirm">
       <label htmlFor="panel-factory-reset-confirm" className={confirmed ? 'is-match' : undefined}>{confirmed ? <MatchGlyph /> : null}<span>Onaylamak için <b>{word}</b> yazın ve parolanızı{mfa ? ' ile doğrulama kodunuzu' : ''} girin</span></label>
-      <input id="panel-factory-reset-confirm" className={`ss-in ss-fr-in${confirmed ? ' is-match' : ''}`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={sending || !view.data} autoComplete="off" spellCheck={false} />
+      <input id="panel-factory-reset-confirm"
+        className={
+        `ss-in ss-fr-in${confirmed ? ' is-match' : ''}`
+      }
+        value={
+        confirmation
+      }
+        onChange={
+        event => setConfirmation(event.target.value)
+      }
+        disabled={
+        sending || !view.data
+      }
+        autoComplete="off"
+        spellCheck={
+        false
+      } />
       <ReauthInputs bare idPrefix="panel-factory-reset" password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} disabled={sending || !view.data} inputClassName="ss-in ss-fr-in ss-fr-auth" />
       <button type="button" className="ss-btn is-danger is-solid ss-fr-go" disabled={!ready || sending || !view.data} onClick={() => void start()}>{sending ? 'Başlatılıyor…' : 'Paneli Sıfırla'}</button>
       {error && <p className="ss-fr-error" role="alert">{error}</p>}

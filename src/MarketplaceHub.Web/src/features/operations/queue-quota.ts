@@ -24,7 +24,11 @@ export const queueWindowOptions: Array<{ value: QueueWindow; label: string }> = 
 const platformOrders = (platform: string, status: boolean) =>
   `${platform} yeni sipariş okuması${status ? ' ve açık sipariş durum taraması' : ''}. Sipariş geçmişi taraması yalnız elle başlatılınca burada; zamanlanmış olanı Arka Plan’da çalışır.`
 const laneLabels: Record<string, { label: string; hint: string; detail?: string }> = {
-  USER: { label: 'Kullanıcı İşlemleri', hint: 'Paket, iade, etiket, fatura ve elle sipariş yenileme.', detail: 'Kullanıcının beklediği işlemler: paket ve iade işlemleri, etiket, elle sipariş yenileme, fatura kesme ve iletme. Toplu fatura işleri de burada, tekil isteklerin arkasında sıraya girer.' },
+  USER: {
+    label: 'Kullanıcı İşlemleri',
+    hint: 'Paket, iade, etiket, fatura ve elle sipariş yenileme.',
+    detail: 'Kullanıcının beklediği işlemler: paket ve iade işlemleri, etiket, elle sipariş yenileme, fatura kesme ve iletme. Toplu fatura işleri de burada, tekil isteklerin arkasında sıraya girer.'
+  },
   INITIAL: { label: 'İlk Çekim', hint: 'Yeni bağlanan mağazanın ilk veri çekimi.' },
   ORDER_STATUS: { label: 'Sipariş Durumu Taraması', hint: 'Trendyol ve Shopify açık sipariş durumları.' },
   RETURNS_READ: { label: 'İade Okuma', hint: 'Bütün pazaryerlerinin iadeleri ve iade durumları.', detail: 'Bütün pazaryerlerinin yeni iade okumaları ve açık iade durum kontrolleri.' },
@@ -33,15 +37,39 @@ const laneLabels: Record<string, { label: string; hint: string; detail?: string 
   HEPSIBURADA_ORDERS: { label: 'Hepsiburada Siparişleri', hint: 'Yeni siparişler; geçmiş taraması Arka Plan’da.', detail: platformOrders('Hepsiburada', false) },
   PAZARAMA_ORDERS: { label: 'Pazarama Siparişleri', hint: 'Yeni siparişler, durumlar; geçmiş Arka Plan’da.', detail: platformOrders('Pazarama', true) },
   PTTAVM_ORDERS: { label: 'PTT AVM Siparişleri', hint: 'Yeni siparişler, durumlar; geçmiş Arka Plan’da.', detail: platformOrders('PTT AVM', true) },
-  HOT: { label: 'Öncelikli İşler', hint: 'Trendyol, N11, Shopify siparişleri; webhook, yazmalar.', detail: 'Trendyol, N11 ve Shopify yeni sipariş okumaları, anlık bildirimler (webhook), pazaryerine yazmalar (paket işlemi, fiyat ve stok, ürün) ve elle başlatılan diğer okumalar.' },
-  BACKGROUND: { label: 'Arka Plan', hint: 'Geçmiş taramaları, uzlaştırma, soru, finans, listeler.', detail: 'Zamanlanmış diğer okumalar: sipariş geçmişi taramaları (Hepsiburada, Pazarama ve PTT AVM dahil), uzlaştırmalar, müşteri soruları, finans, kategori ve marka listeleri, fatura süre takibi.' },
+  HOT: {
+    label: 'Öncelikli İşler',
+    hint: 'Trendyol, N11, Shopify siparişleri; webhook, yazmalar.',
+    detail: 'Trendyol, N11 ve Shopify yeni sipariş okumaları, anlık bildirimler (webhook), pazaryerine yazmalar (paket işlemi, fiyat ve stok, ürün) ve elle başlatılan diğer okumalar.'
+  },
+  BACKGROUND: {
+    label: 'Arka Plan',
+    hint: 'Geçmiş taramaları, uzlaştırma, soru, finans, listeler.',
+    detail: 'Zamanlanmış diğer okumalar: sipariş geçmişi taramaları (Hepsiburada, Pazarama ve PTT AVM dahil), uzlaştırmalar, müşteri soruları, finans, kategori ve marka listeleri, fatura süre takibi.'
+  },
   // Queue phase 2: the dispatcher's lanes, one per kind of work (DispatcherLanes on the server). Their codes differ from the
   // earlier lanes' (job_attempts keeps both around a switch), and the Arka Plan code too.
-  KULLANICI: { label: 'Kullanıcı', hint: 'Panelden başlatılan tekil işler.', detail: 'Kullanıcının beklediği tekil işlemler: paket ve iade işlemleri, etiket, elle sipariş yenileme, fatura kesme ve iletme; iki slotu yalnız bunlarındır. Fiyat ve stok gönderimleri ile otomatik fatura durum kontrolleri Pazaryerine Yazma, sıfırlamalar ve toplu işler Toplu İşler şeridinde çalışır.' },
+  KULLANICI: {
+    label: 'Kullanıcı',
+    hint: 'Panelden başlatılan tekil işler.',
+    detail: 'Kullanıcının beklediği tekil işlemler: paket ve iade işlemleri, etiket, elle sipariş yenileme, fatura kesme ve iletme; iki slotu yalnız bunlarındır. Fiyat ve stok gönderimleri ile otomatik fatura durum kontrolleri Pazaryerine Yazma, sıfırlamalar ve toplu işler Toplu İşler şeridinde çalışır.'
+  },
   WEBHOOK: { label: 'Webhook', hint: 'Pazaryerlerinden gelen anlık bildirimler.', detail: 'Pazaryerlerinin gönderdiği anlık bildirimler (webhook): kısa işler, kendi ayrılmış slotunda bekletilmez.' },
-  YAZMA: { label: 'Pazaryerine Yazma', hint: 'Fiyat ve stok, ürün, paket ve fatura iletimi.', detail: 'Pazaryerine yazmalar: fiyat ve stok gönderimi (panelden toplu yayınlananlar dahil), ürün açma ve güncelleme, otomatik paket ve fatura işlemleri, fatura ve sipariş durumunun geri okunması. Panelden tek tek başlatılan paket ve fatura işlemleri Kullanıcı şeridinde.' },
-  TOPLU: { label: 'Toplu İşler', hint: 'Toplu fatura ve ürün işleri, dosya aktarımı, sıfırlama.', detail: 'Panelden toplu başlatılan işler (toplu fatura, toplu ürün güncelleme ve yayın), dosyadan içe aktarma, panel ve bağlantı sıfırlaması: payı kadar slotu önce alır, tekil kullanıcı işlerinin önüne geçmez.' },
-  ACIL: { label: 'Elle Başlatılan Okuma', hint: 'Elle başlatılan kısa okumalar.', detail: 'Panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi). Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.' },
+  YAZMA: {
+    label: 'Pazaryerine Yazma',
+    hint: 'Fiyat ve stok, ürün, paket ve fatura iletimi.',
+    detail: 'Pazaryerine yazmalar: fiyat ve stok gönderimi (panelden toplu yayınlananlar dahil), ürün açma ve güncelleme, otomatik paket ve fatura işlemleri, fatura ve sipariş durumunun geri okunması. Panelden tek tek başlatılan paket ve fatura işlemleri Kullanıcı şeridinde.'
+  },
+  TOPLU: {
+    label: 'Toplu İşler',
+    hint: 'Toplu fatura ve ürün işleri, dosya aktarımı, sıfırlama.',
+    detail: 'Panelden toplu başlatılan işler (toplu fatura, toplu ürün güncelleme ve yayın), dosyadan içe aktarma, panel ve bağlantı sıfırlaması: payı kadar slotu önce alır, tekil kullanıcı işlerinin önüne geçmez.'
+  },
+  ACIL: {
+    label: 'Elle Başlatılan Okuma',
+    hint: 'Elle başlatılan kısa okumalar.',
+    detail: 'Panelden elle başlatılan diğer kısa okumalar (sipariş geçmişi taraması, ürün veya iade yenileme gibi). Webhooklar ve pazaryerine yazmalar kendi şeritlerinde.'
+  },
   SIPARIS_OKUMA: { label: 'Sipariş Okuma', hint: 'Bütün pazaryerlerinin yeni sipariş ve geçmiş okumaları.', detail: 'Trendyol, Hepsiburada, N11, Pazarama, PTT AVM ve Shopify yeni sipariş okumaları ve sipariş geçmişi taramaları.' },
   DURUM_TARAMASI: { label: 'Durum Taraması', hint: 'Bütün pazaryerlerinin açık sipariş durumları.', detail: 'Açık siparişlerin durumlarının yeniden okunması, bütün pazaryerleri.' },
   IADE: { label: 'İade', hint: 'Bütün pazaryerlerinin iadeleri ve iade durumları.', detail: 'Bütün pazaryerlerinin yeni iade okumaları ve açık iade durum kontrolleri.' },

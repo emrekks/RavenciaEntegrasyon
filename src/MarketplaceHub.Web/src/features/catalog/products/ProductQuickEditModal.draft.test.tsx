@@ -13,7 +13,14 @@ import { hubApi } from '../../../shared/api'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import { applyQuickEditDraft, quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow } from './quick-edit-draft'
 
-const row = (key: string, color: string, size: string, values: Partial<QuickEditDraftRow> = {}): QuickEditDraftRow => ({ key, optionSignature: `Renk:${color}|Beden:${size}`, options: { Renk: color, Beden: size }, sku: `SKU-${key}`, barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: null, ...values })
+const row = (
+  key: string,
+  color: string,
+  size: string,
+  values: Partial<QuickEditDraftRow> = {}
+): QuickEditDraftRow => (
+  { key, optionSignature: `Renk:${color}|Beden:${size}`, options: { Renk: color, Beden: size }, sku: `SKU-${key}`, barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: null, ...values }
+)
 const rows = [row('b-s', 'Bej', 'S'), row('b-xl', 'Bej', 'XL'), row('s-s', 'Siyah', 'S', { costPrice: 40 })]
 const noBulk = { listPrice: '', salePrice: '', costPrice: '', stockAction: 'SET' as const, stockAmount: '' }
 const cells = (list = rows) => Object.fromEntries(list.map(item => [item.key, quickEditDraftValues(item)]))
@@ -114,7 +121,9 @@ describe('ProductQuickEditModal opened from the product editor', () => {
   it('applies the values to every row when no variant is ticked', async () => {
     const onApply = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>)
+    })
     expect(document.body.querySelector('.rr-note')?.textContent).toContain('Seçim yok: 3 varyantın tümüne')
     await pickValue('Maliyet')
     await type(field('Maliyet (₺)'), '55')
@@ -125,7 +134,9 @@ describe('ProductQuickEditModal opened from the product editor', () => {
   it('keeps the window open and applies nothing when a value breaks a rule', async () => {
     const onApply = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>)
+    })
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej rengindeki tüm varyantları seç"]')!)
     await pickValue('Satış Fiyatı')
     await type(field('Satış Fiyatı (₺)'), '500')
@@ -142,7 +153,13 @@ describe('the editor window with marketplace prices', () => {
   async function mount(extra: Partial<import('./ProductQuickEditModal').QuickEditDraft>) {
     root = createRoot(container)
     const onApplyChannelPrices = vi.fn()
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined, channelPrice: key => offers[key] ?? null, onApplyChannelPrices, ...extra }} /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={
+        new QueryClient()
+      }>
+        <MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined, channelPrice: key => offers[key] ?? null, onApplyChannelPrices, ...extra }} /></MemoryRouter>
+      </QueryClientProvider>)
+    })
     return onApplyChannelPrices
   }
   async function pickChannel(name: string) {

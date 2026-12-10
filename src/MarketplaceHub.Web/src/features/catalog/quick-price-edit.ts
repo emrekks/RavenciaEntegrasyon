@@ -17,7 +17,21 @@ export type QuickPriceTarget =
   | { kind: 'blocked'; reason: string }
 
 type QuickPriceVariant = {
-  platformStatuses?: ReadonlyArray<{ connectionId?: string | null; offerId?: string | null; offerVersion?: number | null; listPrice?: number | null; salePrice?: number | null; currency?: string | null; vatRate?: number | null; vatInclusion?: string | null; roundingMode?: string | null; safetyStock?: number | null; offerStatus?: string | null; followsPanelPrice?: boolean | null; platformCode?: string | null }> | null
+  platformStatuses?: ReadonlyArray<{
+    connectionId?: string | null;
+    offerId?: string | null;
+    offerVersion?: number | null;
+    listPrice?: number | null;
+    salePrice?: number | null;
+    currency?: string | null;
+    vatRate?: number | null;
+    vatInclusion?: string | null;
+    roundingMode?: string | null;
+    safetyStock?: number | null;
+    offerStatus?: string | null;
+    followsPanelPrice?: boolean | null;
+    platformCode?: string | null
+  }> | null
 }
 
 // Marketplaces that take a sale price only (Hepsiburada's inventory upload and PttAVM's price send carry no list
@@ -30,7 +44,14 @@ export function channelTakesListPrice(platformCode: string | null | undefined) {
 // The offer body a quick edit sends: the channel offer's own settings kept (its status too, so a passive offer is not
 // switched on), the variant's for a channel that gets its first offer. followsPanelPrice is the channel's "Özel Fiyat"
 // choice stored with the offer (unticked → true, ticked → false); left out, the stored choice is kept.
-export function quickPriceBody(target: Extract<QuickPriceTarget, { kind: 'update' | 'create' }>, variant: { id: string; currency: string | null; vatRate: number | null; vatInclusion: string | null; roundingMode: string | null; safetyStock: number | null }, prices: { listPrice: number; salePrice: number }, reason: string, followsPanelPrice?: boolean) {
+export function quickPriceBody(
+  target: Extract<QuickPriceTarget,
+  { kind: 'update' | 'create' }>,
+  variant: { id: string; currency: string | null; vatRate: number | null; vatInclusion: string | null; roundingMode: string | null; safetyStock: number | null },
+  prices: { listPrice: number; salePrice: number },
+  reason: string,
+  followsPanelPrice?: boolean
+) {
   const source = target.kind === 'update' ? target.offer : null
   return {
     connectionId: target.kind === 'create' ? target.connectionId : '', variantId: variant.id, listPrice: prices.listPrice, salePrice: prices.salePrice,
@@ -220,7 +241,17 @@ export function typedOfferPriceChoice(prices: { listPrice: number; salePrice: nu
 // True when the editor's write to an offer the variant already has would leave it as it is: the same prices, the same
 // policy fields and the same stored "Özel Fiyat" choice. Such an offer is not written at all; any other existing offer
 // is written by PATCH at the version the editor loaded, so a price set meanwhile elsewhere is refused, never overwritten.
-type EditorOfferState = { listPrice?: number | null; salePrice?: number | null; currency?: string | null; vatRate?: number | null; vatInclusion?: string | null; roundingMode?: string | null; safetyStock?: number | null; offerStatus?: string | null; followsPanelPrice?: boolean | null }
+type EditorOfferState = {
+  listPrice?: number | null;
+  salePrice?: number | null;
+  currency?: string | null;
+  vatRate?: number | null;
+  vatInclusion?: string | null;
+  roundingMode?: string | null;
+  safetyStock?: number | null;
+  offerStatus?: string | null;
+  followsPanelPrice?: boolean | null
+}
 type EditorOfferCommand = { listPrice: number; salePrice: number; currency: string; vatRate: number; vatInclusion: string; roundingMode: string; safetyStock: number; status: string; followsPanelPrice: boolean }
 // takesListPrice false (Hepsiburada, PttAVM: a sale price only): the list price is not the marketplace's, so a panel list
 // price apart from the stored one (list = sale there) never makes an untouched offer "changed" (review 23 Nov, iv).
@@ -298,8 +329,12 @@ export function quickInlinePrices(choice: string, variant: QuickPriceVariant & V
 
 // What the choice changes, said under the select so it is never a guess.
 export function quickPriceChoiceHelp(choice: string, channelName?: string | null, followerNames: ReadonlyArray<string> = []): string {
-  if (choice === PANEL_PRICE_CHOICE && followerNames.length) return `Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir. Özel Fiyat işaretli olmayan pazaryerleri (${followerNames.join(', ')}) ana fiyatla satılır: seçili varyantların oradaki fiyatı da aynı değere güncellenir. Özel Fiyat işaretli pazaryerlerinin fiyatı değişmez.`
-  if (choice === PANEL_PRICE_CHOICE) return "Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir; pazaryerlerindeki fiyatlar değişmez ve pazaryerine hiçbir şey gönderilmez. Ana fiyat, ürün bir kanalda ilk kez yayınlanırken (Platformlarda Yayınla) ve ürün düzenleyicide 'Ana fiyatla satılır' kanallar kaydedilirken kullanılır."
+  if (
+    choice === PANEL_PRICE_CHOICE && followerNames.length
+  ) return `Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir. Özel Fiyat işaretli olmayan pazaryerleri (${followerNames.join(', ')}) ana fiyatla satılır: seçili varyantların oradaki fiyatı da aynı değere güncellenir. Özel Fiyat işaretli pazaryerlerinin fiyatı değişmez.`
+  if (
+    choice === PANEL_PRICE_CHOICE
+  ) return "Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir; pazaryerlerindeki fiyatlar değişmez ve pazaryerine hiçbir şey gönderilmez. Ana fiyat, ürün bir kanalda ilk kez yayınlanırken (Platformlarda Yayınla) ve ürün düzenleyicide 'Ana fiyatla satılır' kanallar kaydedilirken kullanılır."
   if (choice) return `Yalnız ${channelName || 'seçilen kanalın'} fiyatı değişir; panel ana fiyatı ve diğer kanalların fiyatı değişmez. Bu kanalda fiyatı olmayan varyantın ilk fiyatı oluşturulur.`
   return 'Fiyatın nereye yazılacağını seçin: Panel Ana Fiyatı ya da tek bir pazaryeri kanalı.'
 }
@@ -347,10 +382,26 @@ export function bulkEditValues(input: { showListPrice: boolean; listPrice: strin
   let amount: number | null = null
   if (input.stockAmount.trim() !== '') {
     const count = parseTrCount(input.stockAmount)
-    if (!count.ok) return { ok: false, message: count.reason === 'tooLarge' ? 'Stok miktarı en çok 999.999 olabilir.' : count.reason === 'fraction' ? 'Stok miktarı tam sayı olmalıdır; kesirli bir değer (ör. 2,5) girilemez.' : count.reason === 'negative' ? 'Stok miktarı negatif olamaz.' : 'Stok miktarı okunamadı; 1.250 gibi bir tam sayı girin.' }
+    if (
+      !count.ok
+    ) return {
+      ok: false,
+      message: count.reason === 'tooLarge'
+        ? 'Stok miktarı en çok 999.999 olabilir.'
+        : count.reason === 'fraction'
+        ? 'Stok miktarı tam sayı olmalıdır; kesirli bir değer (ör. 2,5) girilemez.'
+        : count.reason === 'negative'
+        ? 'Stok miktarı negatif olamaz.'
+        : 'Stok miktarı okunamadı; 1.250 gibi bir tam sayı girin.'
+    }
     amount = count.value
   }
-  if ((list != null && (list < 0 || !hasAtMostTwoDecimals(list))) || (sale != null && (sale <= 0 || !hasAtMostTwoDecimals(sale))) || (list != null && sale != null && list < sale)) return { ok: false, message: 'Değerleri kontrol edin; satış fiyatı sıfırdan büyük olmalı, negatif fiyat veya hatalı fiyat sıralaması kullanılamaz, fiyat en fazla iki ondalık basamak içerebilir.' }
+  if (
+    (list != null && (list < 0 || !hasAtMostTwoDecimals(list))) || (sale != null && (sale <= 0 || !hasAtMostTwoDecimals(sale))) || (list != null && sale != null && list < sale)
+  ) return {
+    ok: false,
+    message: 'Değerleri kontrol edin; satış fiyatı sıfırdan büyük olmalı, negatif fiyat veya hatalı fiyat sıralaması kullanılamaz, fiyat en fazla iki ondalık basamak içerebilir.'
+  }
   return { ok: true, list, sale, amount }
 }
 

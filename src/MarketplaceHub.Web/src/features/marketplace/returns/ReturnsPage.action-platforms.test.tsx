@@ -93,7 +93,9 @@ describe('Aksiyon Bekleyen card platforms', () => {
   })
 
   it('opens on a tap of the "i" on a touch screen, closes on a tap elsewhere and on Esc', async () => {
-    window.matchMedia = (query: string) => ({ matches: query === '(hover: none)', media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }) as MediaQueryList
+    window.matchMedia = (query: string) => (
+      { matches: query === '(hover: none)', media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }
+    ) as MediaQueryList
     uninstall = installTouchTips()
     const { host, card } = await renderPage()
     const mark = card.querySelector('.rr-metric-info')!

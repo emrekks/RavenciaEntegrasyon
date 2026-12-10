@@ -16,9 +16,11 @@ main .rr.rr-dashboard > * { min-width: 0; }
 @media (max-width: 1024px) {
   :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; color: var(--rr-ink); text-decoration: none; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; outline: none; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; color: var(--rr-ink); text-decoration: none;
+  background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; outline: none; }
 /* The low stock card is a button (it opens its window here): it keeps the cards' look, not the global button's. */
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) button.rr-opcard { width: 100%; min-height: 0; height: auto; justify-content: normal; justify-items: stretch; font: inherit; text-align: left; text-transform: none; letter-spacing: inherit; box-shadow: none; cursor: pointer; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) button.rr-opcard { width: 100%; min-height: 0; height: auto; justify-content: normal; justify-items: stretch; font: inherit; text-align: left; text-transform: none; letter-spacing: inherit;
+  box-shadow: none; cursor: pointer; }
 /* A bad-toned card with something to warn about (Geciken Siparişler above 0; at 0 it has no tone): a faint red box and a
    dot beside the title that fades slowly in and out; the hover below still wins. */
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard.rr-bad { border-color: color-mix(in srgb, var(--rr-bad) 38%, var(--rr-surface)); background: color-mix(in srgb, var(--rr-bad) 5%, var(--rr-surface)); }
@@ -41,7 +43,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-sep { color: var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard.rr-warn strong { color: var(--rr-warn); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard.rr-bad strong { color: var(--rr-bad); }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd { position: absolute; z-index: 60; margin: 0; padding: 8px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; top: calc(100% + 6px); left: 0; width: max-content; min-width: 240px; max-width: calc(100vw - 32px); gap: 4px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd { position: absolute; z-index: 60; margin: 0; padding: 8px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; top: calc(100% + 6px); left: 0;
+  width: max-content; min-width: 240px; max-width: calc(100vw - 32px); gap: 4px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-r .rr-logo { width: 22px; height: 22px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-r b { font-weight: 600; white-space: nowrap; }
@@ -74,7 +77,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-chart .rr-hl { stroke: var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-chart .rr-hp { fill: var(--rr-surface); stroke: var(--rr-violet); stroke-width: 2; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-chart .rr-hp.rr-hp-prev { stroke: var(--rr-muted); stroke-dasharray: 2 2; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip { position: absolute; z-index: var(--rv-z-tooltip); top: 0; left: 0; width: 250px; padding: 7px 10px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); font-size: 12px; line-height: 1.35; pointer-events: none; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip { position: absolute; z-index: var(--rv-z-tooltip); top: 0; left: 0; width: 250px; padding: 7px 10px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong);
+  border-radius: 12px; box-shadow: var(--rv-shadow-md); font-size: 12px; line-height: 1.35; pointer-events: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip > b { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip table { width: 100%; border-collapse: collapse; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip th { color: var(--rr-muted); font-size: 11px; font-weight: 600; text-align: right; }
@@ -97,7 +101,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-clist .rr-logo { width: 22px; height: 22px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-clist b { font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-dfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; color: var(--rr-muted); border-top: 1px solid var(--rr-line); font-size: 13px; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-hpill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 7px; color: var(--rr-ink); border: 1px solid var(--rr-line-strong); border-radius: 999px; font-size: 12.5px; font-weight: 500; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-hpill { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 7px; color: var(--rr-ink); border: 1px solid var(--rr-line-strong); border-radius: 999px;
+  font-size: 12.5px; font-weight: 500; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-hpill .rr-st { width: 15px; height: 15px; }
 @media (max-width: 1024px) {
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-detail-grid { grid-template-columns: 1fr; }
@@ -124,7 +129,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm { gap: 4px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-avg { margin-top: 4px; color: var(--rr-muted); font-size: 12.5px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-avg b { color: var(--rr-ink); font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-range { position: relative; height: 6px; margin: 10px 0 2px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--rr-violet) 25%, transparent), color-mix(in srgb, var(--rr-violet) 75%, transparent)); }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-range { position: relative; height: 6px; margin: 10px 0 2px; border-radius: 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rr-violet) 25%, transparent), color-mix(in srgb, var(--rr-violet) 75%, transparent)); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-range i { position: absolute; top: 50%; width: 12px; height: 12px; border: 2px solid var(--rr-surface); border-radius: 50%; background: var(--rr-ink); transform: translate(-50%, -50%); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-ends { display: flex; justify-content: space-between; gap: 8px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm .rr-ends span { display: grid; }
@@ -165,7 +171,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx.rr-off i,
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-l.rr-off { background: none; border: 1px dashed var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-act .rr-btn.rr-link { font-size: 12.5px; font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; color: var(--rr-muted); border-top: 1px solid var(--rr-line); font-size: 12.5px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; color: var(--rr-muted); border-top: 1px solid var(--rr-line);
+  font-size: 12.5px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot b { color: var(--rr-ink); font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot-link:hover { color: var(--rr-ink); }
@@ -209,7 +216,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows.rr-crows-wait > * { visibility: hidden; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-kc-wait :is(.rr-trend, .rr-avg, .rr-krange) { visibility: hidden; }
 /* While a period loads its figure is a shimmering bar, not a dash. */
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc-skel { display: inline-block; width: 96px; height: 24px; vertical-align: middle; border-radius: 7px; background: linear-gradient(90deg, var(--rr-line) 0%, color-mix(in srgb, var(--rr-line) 40%, var(--rr-surface)) 50%, var(--rr-line) 100%); background-size: 200% 100%; animation: rr-kc-shimmer var(--rv-motion-shimmer) ease-in-out infinite; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc-skel { display: inline-block; width: 96px; height: 24px; vertical-align: middle; border-radius: 7px;
+  background: linear-gradient(90deg, var(--rr-line) 0%, color-mix(in srgb, var(--rr-line) 40%, var(--rr-surface)) 50%, var(--rr-line) 100%); background-size: 200% 100%; animation: rr-kc-shimmer var(--rv-motion-shimmer) ease-in-out infinite; }
 @keyframes rr-kc-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc-skel { animation: none; } }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx.rr-mx.rr-off { color: var(--rr-muted); }
@@ -217,7 +225,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows.rr-crows { gap: 6px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows > .rr-crow { position: relative; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows > .rr-crow + .rr-crow::before { content: ""; position: absolute; left: 10px; right: 10px; top: -4px; height: 1px; background: var(--rr-line); pointer-events: none; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:focus-visible > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:focus-visible > .rr-bd { display: grid; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:focus-visible > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:focus-visible > .rr-bd { display: grid;
+  }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-hpill .inv-glyph { width: 15px; height: 15px; flex: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ph .rr-date .date-range-picker-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ph .rr-date .date-range-picker-trigger { height: 36px; min-height: 36px; font-size: 13px; }
@@ -234,11 +243,13 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-tools .rr-date { width: 240px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-seg { display: inline-flex; gap: 2px; padding: 1px; background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-seg > button { height: 32px; min-height: 0; padding: 0 10px; color: var(--rr-muted); background: none; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 12.5px; font-weight: 500 !important; cursor: pointer; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-seg > button { height: 32px; min-height: 0; padding: 0 10px; color: var(--rr-muted); background: none; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 12.5px;
+  font-weight: 500 !important; cursor: pointer; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-seg > button:hover { color: var(--rr-ink); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-seg > button.rr-on { color: var(--rr-ink); background: var(--rr-raised); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--rr-line); border-bottom: 1px solid var(--rr-line); }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc { position: relative; display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 4px; align-items: start; min-width: 0; padding: 14px 16px; border-right: 1px solid var(--rr-line); outline: none; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc { position: relative; display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 4px; align-items: start; min-width: 0; padding: 14px 16px; border-right: 1px solid var(--rr-line);
+  outline: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc:last-child { border-right: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-pick { cursor: pointer; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-pick:hover { background: var(--rv-hover, var(--rr-hover)); }
@@ -251,7 +262,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc .rr-avg { margin-top: 2px; color: var(--rr-muted); font-size: 12.5px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc .rr-avg b { color: var(--rr-ink); font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-krange { display: grid; gap: 4px; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kbar { position: relative; display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--rr-violet) 25%, transparent), color-mix(in srgb, var(--rr-violet) 75%, transparent)); }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kbar { position: relative; display: block; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--rr-violet) 25%, transparent), color-mix(in srgb, var(--rr-violet) 75%, transparent)); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kbar i { position: absolute; top: 50%; width: 12px; height: 12px; border: 2px solid var(--rr-surface); border-radius: 50%; background: var(--rr-ink); transform: translate(-50%, -50%); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kends { display: flex; justify-content: space-between; gap: 8px; color: var(--rr-subtle); font-size: 11.5px; white-space: nowrap; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-body { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px; }
@@ -261,7 +273,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-chan > .rr-btn.rr-link { justify-self: start; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-chan-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; font-size: 13px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-chan-h b { font-weight: 600; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ftag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 4px; color: var(--rr-ink); background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 999px; font-size: 12px; font-weight: 500; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ftag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 4px; color: var(--rr-ink); background: var(--rr-raised); border: 1px solid var(--rr-line-strong);
+  border-radius: 999px; font-size: 12px; font-weight: 500; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ftag .rr-logo { width: 16px; height: 16px; border-radius: 4px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ftag button { display: grid; place-items: center; width: 16px; height: 16px; min-height: 0; padding: 0; color: var(--rr-muted); background: none; border: 0; border-radius: 50%; cursor: pointer; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ftag button:hover { color: var(--rr-ink); }
@@ -269,7 +282,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-stack { display: flex; height: 10px; overflow: hidden; border-radius: 7px; background: var(--rr-line); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-stack i { display: block; height: 100%; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows { display: grid; gap: 2px; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 0; padding: 8px 10px; color: var(--rr-ink); text-align: left; background: none; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 400 !important; cursor: pointer; justify-content: stretch; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 0; padding: 8px 10px; color: var(--rr-ink); text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 400 !important; cursor: pointer; justify-content: stretch; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crow:hover { background: var(--rv-hover, var(--rr-hover)); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crow.rr-on { background: var(--rr-raised); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crow.rr-dim { opacity: .5; }
@@ -329,7 +343,8 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kgrid { display: flex; gap: 8px; padding: 0 12px 12px; overflow-x: auto; border: 0; scrollbar-width: none; scroll-padding-inline: 12px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kgrid::-webkit-scrollbar { display: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc { flex: none; width: 150px; padding: 10px 12px; background: var(--rr-surface); border: 1px solid var(--rr-line) !important; border-radius: 12px; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-on { border-color: color-mix(in srgb, var(--pf-accent, var(--rr-primary)) var(--rv-select-line), transparent) !important; background: color-mix(in srgb, var(--pf-accent, var(--rr-primary)) var(--rv-select-fill), var(--rr-surface)); }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-on { border-color: color-mix(in srgb, var(--pf-accent, var(--rr-primary)) var(--rv-select-line), transparent) !important;
+  background: color-mix(in srgb, var(--pf-accent, var(--rr-primary)) var(--rv-select-fill), var(--rr-surface)); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc.rr-on::after { display: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc > strong { font-size: 18px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc { --rv-card-bg-size: 64px; }
@@ -484,7 +499,8 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
    (no translate) outranks motion.css's :where() rule, so the lift is timed here; the card under the pointer, or with
    its store breakdown open, sits above its neighbours so the breakdown is not drawn under the next row. */
 @media (hover: hover) {
-  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard { transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color var(--rv-motion-fast) var(--rv-ease-standard), border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard); }
+  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard { transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color var(--rv-motion-fast) var(--rv-ease-standard), border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard);
+    }
 }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard:is(:hover, :focus-within, .rr-bd-open) { z-index: 3; }
 /* The card section is its own layer above the sections after it, always (not only while a breakdown is open). While it plays its
@@ -541,7 +557,8 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
    12 Nov: "barların üstünde çıkmalı, barı genişletmemeli"); a right-column card opens it towards the left. Each platform is two lines (logo
    and name, then "16 paket · 24 adet") so it fits the half-width card. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard > .rr-tip.rr-bd { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: auto; width: max-content; min-width: 200px; max-width: calc(100vw - 32px); margin: 0; padding: 10px; gap: 12px; transform: none; translate: none; }
+  html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard > .rr-tip.rr-bd { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: auto; width: max-content; min-width: 200px;
+    max-width: calc(100vw - 32px); margin: 0; padding: 10px; gap: 12px; transform: none; translate: none; }
   html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard:nth-child(even) > .rr-tip.rr-bd { left: auto; right: 0; }
   html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard > .rr-tip.rr-bd .rr-bd-r { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
   html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard > .rr-tip.rr-bd .rr-bd-r > b { grid-column: 1 / -1; font-size: 12px; }

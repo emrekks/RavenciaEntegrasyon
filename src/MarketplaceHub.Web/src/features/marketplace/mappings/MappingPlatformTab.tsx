@@ -6,7 +6,23 @@ export function MappingPlatformTab({ code, label, available, selected, activeTit
   const logo = platformLogoSource(code)
   const isSelected = available && selected
   return (
-    <button type="button" role="tab" aria-selected={isSelected} aria-disabled={available ? undefined : true} className={`${isSelected ? 'active is-active' : ''}${available ? '' : ' is-unavailable'}`} title={available ? activeTitle : 'Bağlantı etkin değil'} onClick={available ? onSelect : undefined}>
+    <button type="button"
+      role="tab"
+      aria-selected={
+      isSelected
+    }
+      aria-disabled={
+      available ? undefined : true
+    }
+      className={
+      `${isSelected ? 'active is-active' : ''}${available ? '' : ' is-unavailable'}`
+    }
+      title={
+      available ? activeTitle : 'Bağlantı etkin değil'
+    }
+      onClick={
+      available ? onSelect : undefined
+    }>
       <span className="rv-tab-label">{logo && <img className="rv-view-tab-logo" src={logo} alt="" aria-hidden="true" />}{label}</span>
     </button>
   )

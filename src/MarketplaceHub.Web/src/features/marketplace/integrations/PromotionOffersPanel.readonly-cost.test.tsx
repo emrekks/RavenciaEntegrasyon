@@ -16,8 +16,33 @@ vi.mock('../../../shared/api', async importOriginal => {
     const summary = (kind: string) => ({ kind, fileName: 'f.xlsx', uploadedAt: '2026-11-01T00:00:00Z', periodText: null, rowCount: 1, matchedRowCount: 1 })
     const product = { modelCode: 'MZ1', productName: 'Tek Ürün', color: null, imageUrl: null, stock: 5, promotions: null }
     if (path.endsWith('/promotion-offers')) return [summary('PLUS'), summary('FLASH')]
-    if (path.endsWith('/promotion-offers/PLUS')) return { offer: summary('PLUS'), plus: [{ ...product, barcode: 'B1', sellerSku: null, size: 'Std', costPrice: apiState.readonly ? null : 160, now: price(359, 40), plus: price(400, 74.61), gain: apiState.readonly ? null : 34.61 }], advantage: null, flash: null }
-    if (path.endsWith('/promotion-offers/FLASH')) return { offer: summary('FLASH'), plus: null, advantage: null, flash: [{ ...product, barcodes: ['B1', 'B2'], costLow: apiState.readonly ? null : 150, costHigh: apiState.readonly ? null : 170, inTariff: true, campaign: false, now: price(359, 40), slots: [{ slot: '24 Saat', start: '2026-11-10T00:00:00Z', end: '2026-11-11T00:00:00Z', price: price(380, 60) }] }] }
+    if (
+      path.endsWith('/promotion-offers/PLUS')
+    ) return {
+      offer: summary('PLUS'),
+      plus: [{ ...product, barcode: 'B1', sellerSku: null, size: 'Std', costPrice: apiState.readonly ? null : 160, now: price(359, 40), plus: price(400, 74.61), gain: apiState.readonly ? null : 34.61 }],
+      advantage: null,
+      flash: null
+    }
+    if (
+      path.endsWith('/promotion-offers/FLASH')
+    ) return {
+      offer: summary('FLASH'),
+      plus: null,
+      advantage: null,
+      flash: [
+        {
+          ...product,
+          barcodes: ['B1', 'B2'],
+          costLow: apiState.readonly ? null : 150,
+          costHigh: apiState.readonly ? null : 170,
+          inTariff: true,
+          campaign: false,
+          now: price(359, 40),
+          slots: [{ slot: '24 Saat', start: '2026-11-10T00:00:00Z', end: '2026-11-11T00:00:00Z', price: price(380, 60) }]
+        }
+      ]
+    }
     throw new Error(`unexpected ${path}`)
   }
   return { ...original, hubApi: vi.fn(respond) }

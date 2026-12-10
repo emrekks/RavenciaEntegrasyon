@@ -19,7 +19,19 @@ const detail: OrderLabelDetail = {
   id: 'o-hb', customerName: 'Deniz Örnek', customerEmail: 'deniz@example.com',
   // What the detail's label address carries for Hepsiburada: no street, the mahalle as district.
   shipmentAddress: { fullName: 'Deniz Örnek', fullAddress: null, address1: null, address2: null, neighborhood: null, district: 'Çiçekli', city: 'Ankara', postalCode: '06000', countryCode: 'TR', isDeliveryPoint: false, deliveryPointType: null },
-  shipmentAddressJson: JSON.stringify({ name: 'Deniz Örnek', address: 'Lale Sok. No:5 D:2 Çiçekli Yenimahalle Ankara', district: 'Çiçekli', town: 'Yenimahalle', city: 'Ankara', postalCode: '06000', countryCode: 'TR', shippingAddressDetail: 'Lale Sok. No:5 D:2 Çiçekli Yenimahalle Ankara', shippingTown: 'Yenimahalle', shippingDistrict: 'Çiçekli', shippingCity: 'Ankara' })
+  shipmentAddressJson: JSON.stringify({
+    name: 'Deniz Örnek',
+    address: 'Lale Sok. No:5 D:2 Çiçekli Yenimahalle Ankara',
+    district: 'Çiçekli',
+    town: 'Yenimahalle',
+    city: 'Ankara',
+    postalCode: '06000',
+    countryCode: 'TR',
+    shippingAddressDetail: 'Lale Sok. No:5 D:2 Çiçekli Yenimahalle Ankara',
+    shippingTown: 'Yenimahalle',
+    shippingDistrict: 'Çiçekli',
+    shippingCity: 'Ankara'
+  })
 }
 
 describe('the sticker of a Hepsiburada package waiting for the courier', () => {

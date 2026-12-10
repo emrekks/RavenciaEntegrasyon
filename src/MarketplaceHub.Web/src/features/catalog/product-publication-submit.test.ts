@@ -283,12 +283,25 @@ describe('a publish to the chosen marketplaces only', () => {
 })
 
 describe('missing value mappings of several colours', () => {
-  const gap = (colour: string, card: string) => [`'Web Color: ${colour}' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.`, [card]] as const
+  const gap = (
+    colour: string,
+    card: string
+  ) => [
+    `'Web Color: ${colour}' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.`,
+    [card]
+  ] as const
 
   it('says the gap once with every value, not one refusal per colour, and as a warning', () => {
     const feedback = productSaveFeedback({
       created: false, productChanged: false, savedParts: [], versionRetried: false, saveWarnings: [], publishRequested: false, publications: [], publicationErrors: [],
-      updates: [{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, productInformationLabel: 'görseller', family: { cards: 10, queuedCards: 5, queuedVariants: 15, absent: [], failures: new Map([gap('İndigo', 'İndigo'), gap('Mürdüm', 'Kahverengi')]) } }]
+      updates: [
+        {
+          platformName: 'Trendyol',
+          queued: { productInformation: true, priceInventory: false },
+          productInformationLabel: 'görseller',
+          family: { cards: 10, queuedCards: 5, queuedVariants: 15, absent: [], failures: new Map([gap('İndigo', 'İndigo'), gap('Mürdüm', 'Kahverengi')]) }
+        }
+      ]
     })
     expect(feedback).toMatchObject({ title: 'Aktarım Kısmen Başladı', kind: 'warning', persistent: true })
     expect(feedback.lines).toEqual([

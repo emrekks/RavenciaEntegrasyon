@@ -7,8 +7,58 @@ import { keepPendingCreateMedia, pendingVariantMediaRefs, takePendingCreateMedia
 
 // A new product with three images whose second upload fails after the product POST.
 const fixture = vi.hoisted(() => {
-  const variant = { id: 'v9', version: 1, sku: 'NEW-1', barcode: '', modelCode: '', optionSignature: '-', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: ['/api/files/a1'], options: {}, attributes: [] }
-  const product = { id: 'p9', version: 2, title: 'Yeni Ürün', description: '', brandId: null, categoryId: null, status: 'DRAFT', updatedAt: '2026-11-05T10:00:00Z', variants: [variant], primaryImageUrl: '/api/files/a1', totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: '', activePlatforms: [], mediaUrls: ['/api/files/a1'], attributes: [], familyProductIds: ['p9'] }
+  const variant = {
+    id: 'v9',
+    version: 1,
+    sku: 'NEW-1',
+    barcode: '',
+    modelCode: '',
+    optionSignature: '-',
+    status: 'ACTIVE',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 0,
+    available: 0,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 100,
+    salePrice: 90,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: ['/api/files/a1'],
+    options: {},
+    attributes: []
+  }
+  const product = {
+    id: 'p9',
+    version: 2,
+    title: 'Yeni Ürün',
+    description: '',
+    brandId: null,
+    categoryId: null,
+    status: 'DRAFT',
+    updatedAt: '2026-11-05T10:00:00Z',
+    variants: [variant],
+    primaryImageUrl: '/api/files/a1',
+    totalStock: 0,
+    startingPrice: 90,
+    currency: 'TRY',
+    modelCode: '',
+    activePlatforms: [],
+    mediaUrls: ['/api/files/a1'],
+    attributes: [],
+    familyProductIds: ['p9']
+  }
   const calls: string[] = []
   return { product, calls, uploads: 0 }
 })

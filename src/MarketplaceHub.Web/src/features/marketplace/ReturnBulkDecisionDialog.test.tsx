@@ -25,7 +25,19 @@ import { bulkDecisionTitle, ReturnBulkDecisionDialog, type BulkDecisionItem } fr
 
 const line = (id: string, title: string, quantity: number) => ({ id, title, imageUrl: null, quantity, sku: `SKU-${id}`, barcode: null, color: null, size: null, modelCode: null, reason: null })
 const items: BulkDecisionItem[] = [
-  { id: 'a', connectionId: 'c1', version: 1, orderNumber: '#100', customerName: 'Ayşe', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: { label: 'Bedeni/Ebatı Küçük Geldi', note: ['Müşteri Notu', 'Dar kalıp'], sellerFault: false }, lines: [line('ol-a', 'Gömlek', 2)] },
+  {
+    id: 'a',
+    connectionId: 'c1',
+    version: 1,
+    orderNumber: '#100',
+    customerName: 'Ayşe',
+    orderedAt: null,
+    packageNumber: null,
+    platformCode: 'TRENDYOL',
+    platformName: 'Trendyol',
+    reason: { label: 'Bedeni/Ebatı Küçük Geldi', note: ['Müşteri Notu', 'Dar kalıp'], sellerFault: false },
+    lines: [line('ol-a', 'Gömlek', 2)]
+  },
   { id: 'b', connectionId: 'c1', version: 1, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
 ]
 
@@ -134,10 +146,49 @@ describe('bulk return approval dialog', () => {
 // refund for all; a claim that does not say waits for the seller's choice.
 describe('bulk Hepsiburada approval', () => {
   const hepsiburada: BulkDecisionItem[] = [
-    { id: 'h1', connectionId: 'c2', version: 1, orderNumber: '#300', customerName: 'Zeynep', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h1', 'Elbise', 1)], customerRequest: 'CHANGE' },
-    { id: 'h2', connectionId: 'c2', version: 1, orderNumber: '#400', customerName: 'Ali', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h2', 'Etek', 1)], customerRequest: null },
+    {
+      id: 'h1',
+      connectionId: 'c2',
+      version: 1,
+      orderNumber: '#300',
+      customerName: 'Zeynep',
+      orderedAt: null,
+      packageNumber: null,
+      platformCode: 'HEPSIBURADA',
+      platformName: 'Hepsiburada',
+      reason: null,
+      lines: [line('ol-h1', 'Elbise', 1)],
+      customerRequest: 'CHANGE'
+    },
+    {
+      id: 'h2',
+      connectionId: 'c2',
+      version: 1,
+      orderNumber: '#400',
+      customerName: 'Ali',
+      orderedAt: null,
+      packageNumber: null,
+      platformCode: 'HEPSIBURADA',
+      platformName: 'Hepsiburada',
+      reason: null,
+      lines: [line('ol-h2', 'Etek', 1)],
+      customerRequest: null
+    },
     // Owner, 1 Dec 2026: a refund request offers no exchange; it is approved as a refund.
-    { id: 'h3', connectionId: 'c2', version: 1, orderNumber: '#500', customerName: 'Can', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h3', 'Ceket', 1)], customerRequest: 'REFUND' }
+    {
+      id: 'h3',
+      connectionId: 'c2',
+      version: 1,
+      orderNumber: '#500',
+      customerName: 'Can',
+      orderedAt: null,
+      packageNumber: null,
+      platformCode: 'HEPSIBURADA',
+      platformName: 'Hepsiburada',
+      reason: null,
+      lines: [line('ol-h3', 'Ceket', 1)],
+      customerRequest: 'REFUND'
+    }
   ]
   const choice = (orderNumber: string) => document.querySelector<HTMLButtonElement>(`button[aria-label^="${orderNumber} için Para İadesi / Değişim"]`)!
 

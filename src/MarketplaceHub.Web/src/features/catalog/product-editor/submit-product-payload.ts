@@ -34,7 +34,15 @@ export function savedProductFields(form: Pick<EditorForm, 'title' | 'modelCode' 
 export type SavedProductFields = ReturnType<typeof savedProductFields>
 
 // The card's own attributes: every mapped one but the option axes and the variant attributes, the Web Color last.
-export function buildGlobalAttributes(input: { requirements: CategoryRequirement[]; webColorRequirement: CategoryRequirement | undefined; variantAttributeIds: string[]; attributeSelections: Record<string, string[]>; attributeTextValues: Record<string, string> }): ProductAttributePayload[] {
+export function buildGlobalAttributes(input: {
+  requirements: CategoryRequirement[];
+  webColorRequirement: CategoryRequirement | undefined;
+  variantAttributeIds: string[];
+  attributeSelections: Record<string,
+  string[]>;
+  attributeTextValues: Record<string,
+  string>
+}): ProductAttributePayload[] {
   const { requirements, webColorRequirement, variantAttributeIds, attributeSelections, attributeTextValues } = input
   const regular = requirements
     .filter(item => !isOptionRequirement(item) && item.attributeId !== webColorRequirement?.attributeId && !variantAttributeIds.includes(item.attributeId))
@@ -78,7 +86,23 @@ const measurement = (context: VariantPayloadContext, value: string) => context.c
 // A variant the save creates (a new card's every row, an edit's new rows).
 export function buildVariantPayload(row: VariantDraft, index: number, context: VariantPayloadContext) {
   const { form } = context
-  return { sku: row.sku, barcode: row.barcode || null, modelCode: form.modelCode.trim() || null, sortOrder: index, weight: measurement(context, form.weight), width: measurement(context, form.width), height: measurement(context, form.height), length: measurement(context, form.length), desi: savedDesi(context) || null, costPrice: row.costPrice, defaultListPrice: row.listPrice, defaultSalePrice: row.salePrice, options: row.options, attributes: variantAttributes(row, context), onHand: editorOpeningStock(row.stock) }
+  return {
+    sku: row.sku,
+    barcode: row.barcode || null,
+    modelCode: form.modelCode.trim() || null,
+    sortOrder: index,
+    weight: measurement(context, form.weight),
+    width: measurement(context, form.width),
+    height: measurement(context, form.height),
+    length: measurement(context, form.length),
+    desi: savedDesi(context) || null,
+    costPrice: row.costPrice,
+    defaultListPrice: row.listPrice,
+    defaultSalePrice: row.salePrice,
+    options: row.options,
+    attributes: variantAttributes(row, context),
+    onHand: editorOpeningStock(row.stock)
+  }
 }
 
 export type ProductPayloadInput = {
@@ -94,7 +118,22 @@ export type ProductPayloadInput = {
 
 export function buildCreatePayload(input: ProductPayloadInput) {
   const { form, saved, webColor } = input
-  return { title: saved.title, status: saved.status, description: sanitizeRichText(form.description), brandId: form.brandId || null, categoryId: form.categoryId || null, defaultListPrice: input.fallbackListPrice, defaultSalePrice: input.fallbackSalePrice, warrantyMonths: editorWarrantyMonths(form.warrantyMonths), deliveryDays: productDeliveryDays(form.deliveryDays), vatRate: saved.vatRate, vatInclusion: saved.vatInclusion, trendyolWebColorValueId: !webColor.autoEnabled && webColor.manualValueId ? webColor.manualValueId : null, attributes: input.globalAttributes, variants: input.rows.map((row, index) => buildVariantPayload(row, index, input.variant)) }
+  return {
+    title: saved.title,
+    status: saved.status,
+    description: sanitizeRichText(form.description),
+    brandId: form.brandId || null,
+    categoryId: form.categoryId || null,
+    defaultListPrice: input.fallbackListPrice,
+    defaultSalePrice: input.fallbackSalePrice,
+    warrantyMonths: editorWarrantyMonths(form.warrantyMonths),
+    deliveryDays: productDeliveryDays(form.deliveryDays),
+    vatRate: saved.vatRate,
+    vatInclusion: saved.vatInclusion,
+    trendyolWebColorValueId: !webColor.autoEnabled && webColor.manualValueId ? webColor.manualValueId : null,
+    attributes: input.globalAttributes,
+    variants: input.rows.map((row, index) => buildVariantPayload(row, index, input.variant))
+  }
 }
 export type ProductCreatePayload = ReturnType<typeof buildCreatePayload>
 

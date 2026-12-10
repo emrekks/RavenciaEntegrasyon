@@ -63,7 +63,10 @@ async function show(jobType: string, onOpenJob?: (id: string) => void) {
 
 describe('JobChanges', () => {
   it('lists what a send carried, old → new, with each answer and the counts it knows', async () => {
-    answers.map.set('/jobs/job-1/changes/summary', { mode: 'SEND_LOG', outcome: null, counts: { ...counts, sent: 3, applied: 1, unchanged: 0, pending: 0, rejected: 1, uncertain: 1 }, spawnedJobs: [], sourceTrigger: 'ORDER', sourceOrderNumber: '10045' })
+    answers.map.set(
+      '/jobs/job-1/changes/summary',
+      { mode: 'SEND_LOG', outcome: null, counts: { ...counts, sent: 3, applied: 1, unchanged: 0, pending: 0, rejected: 1, uncertain: 1 }, spawnedJobs: [], sourceTrigger: 'ORDER', sourceOrderNumber: '10045' }
+    )
     answers.map.set('/jobs/job-1/changes', { items: [
       line({ result: 'APPLIED' }),
       line({ result: 'REJECTED', errorMessage: 'Fiyat aralık dışında', barcode: '8690002' }),
@@ -100,7 +103,17 @@ describe('JobChanges', () => {
 
   it('opens a send job a scan queued', async () => {
     const opened: string[] = []
-    answers.map.set('/jobs/job-1/changes/summary', { mode: 'SEND_LOG', outcome: null, counts: { ...counts, sent: 1, applied: 1 }, spawnedJobs: [{ id: 'send-9', jobType: 'PRICE_INVENTORY_SYNC', status: 'SUCCEEDED', createdAt: '2026-11-18T09:00:00Z', completedAt: null, lastErrorCode: null }], sourceTrigger: 'RECONCILE', sourceOrderNumber: null })
+    answers.map.set(
+      '/jobs/job-1/changes/summary',
+      {
+        mode: 'SEND_LOG',
+        outcome: null,
+        counts: { ...counts, sent: 1, applied: 1 },
+        spawnedJobs: [{ id: 'send-9', jobType: 'PRICE_INVENTORY_SYNC', status: 'SUCCEEDED', createdAt: '2026-11-18T09:00:00Z', completedAt: null, lastErrorCode: null }],
+        sourceTrigger: 'RECONCILE',
+        sourceOrderNumber: null
+      }
+    )
     answers.map.set('/jobs/job-1/changes', { items: [line({ source: 'RECONCILE', jobId: 'send-9' })], nextCursor: null, hasMore: false })
 
     const text = await show('STOCK_RECONCILIATION', id => opened.push(id))

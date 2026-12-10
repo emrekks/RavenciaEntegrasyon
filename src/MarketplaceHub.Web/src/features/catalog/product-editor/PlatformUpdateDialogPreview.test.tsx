@@ -37,7 +37,44 @@ describe('PlatformUpdateDialog summary', () => {
     document.body.append(host)
     root = createRoot(host)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    await act(async () => root?.render(<QueryClientProvider client={client}><PlatformUpdateDialog targets={[target('ty', 'TRENDYOL'), target('hb', 'HEPSIBURADA'), target('pz', 'PAZARAMA')]} selectedIds={['ty', 'hb']} onSelectedIdsChange={vi.fn()} fields={['TITLE']} onFieldsChange={vi.fn()} openGroups={['product', 'shipping', 'sales']} onOpenGroupsChange={vi.fn()} submitting={false} onClose={vi.fn()} onSend={vi.fn()} previewCards={cards} previewUnsaved /></QueryClientProvider>))
+    await act(async () => root?.render(<QueryClientProvider client={
+      client
+    }>
+      <PlatformUpdateDialog targets={
+        [target('ty', 'TRENDYOL'), target('hb', 'HEPSIBURADA'), target('pz', 'PAZARAMA')]
+      }
+        selectedIds={
+        ['ty', 'hb']
+      }
+        onSelectedIdsChange={
+        vi.fn()
+      }
+        fields={
+        ['TITLE']
+      }
+        onFieldsChange={
+        vi.fn()
+      }
+        openGroups={
+        ['product', 'shipping', 'sales']
+      }
+        onOpenGroupsChange={
+        vi.fn()
+      }
+        submitting={
+        false
+      }
+        onClose={
+        vi.fn()
+      }
+        onSend={
+        vi.fn()
+      }
+        previewCards={
+        cards
+      }
+        previewUnsaved />
+    </QueryClientProvider>))
     // The summary is a lazily loaded chunk: on a busy machine its import outlasts a fixed number of ticks (the cause of the
     // flaky failure). Wait for the request itself, then for the note, instead of counting ticks.
     await vi.waitFor(() => expect(hubApi).toHaveBeenCalledTimes(1), { timeout: 4000, interval: 10 })

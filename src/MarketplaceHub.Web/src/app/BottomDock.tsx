@@ -17,7 +17,13 @@ export const isMenuState = (state: unknown) => Boolean(state && typeof state ===
 
 // The sum of the pending counts the menu's own badges show (nothing is read again for it).
 // `except` leaves out the pages that have a target of their own in the dock (their count is drawn on that target).
-export const menuPendingTotal = (groups: MenuGroup[], except: string[] = []) => groups.reduce((sum, group) => sum + group.entries.reduce((inner, entry) => inner + (typeof entry.count === 'number' && entry.count > 0 && !except.includes(entry.to) ? entry.count : 0), 0), 0)
+export const menuPendingTotal = (
+  groups: MenuGroup[],
+  except: string[] = []
+) => groups.reduce(
+  (sum, group) => sum + group.entries.reduce((inner, entry) => inner + (typeof entry.count === 'number' && entry.count > 0 && !except.includes(entry.to) ? entry.count : 0), 0),
+  0
+)
 export const badgeText = (count: number) => count > 99 ? '99+' : String(count)
 
 export function useDockHostState(phone: boolean) {
@@ -130,7 +136,10 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
     const extra = Math.min(reach, 0.6)
     const easing = getComputedStyle(document.documentElement).getPropertyValue('--rv-ease-sheet').trim() || 'ease'
     glide.getAnimations().forEach(animation => animation.cancel())
-    glide.animate([{ left: left(start), width: width(span) }, { left: left((start + found) / 2 - extra / 2), width: width(1 + extra), offset: 0.5 }, { left: left(found), width: width(1) }], { duration: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rv-dock-glide-motion')) || 420, easing })
+    glide.animate(
+      [{ left: left(start), width: width(span) }, { left: left((start + found) / 2 - extra / 2), width: width(1 + extra), offset: 0.5 }, { left: left(found), width: width(1) }],
+      { duration: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rv-dock-glide-motion')) || 420, easing }
+    )
   }, [found])
   const menuAria = menuOpen ? 'Menüyü Kapat' : menuCount > 0 ? 'Menü, ' + menuCount + ' bekleyen işlem' : 'Menü'
   return <div className="rv-dock-layer" data-mode={task ? 'task' : 'dock'} data-rows={rows} data-layer={layerOpen ? 'open' : undefined} inert={layerOpen || undefined}>
@@ -231,7 +240,15 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
   // them, role and e-mail. A plain block: no link, no arrow, not in the tab order; a screen reader reads it as text.
   const profileCard = <div className="rv-fullmenu-profile">
     <UserAvatar className="rv-fullmenu-avatar" name={profile.name} imageUrl={profile.imageUrl} />
-    <span className="rv-fullmenu-profile-copy"><strong>{profile.name}</strong>{profile.role || profile.email ? <small>{profile.role ? <span className="rv-fullmenu-role">{profile.role}</span> : null}{profile.email ? <span className="rv-fullmenu-email">{profile.role ? ' · ' : ''}{profile.email}</span> : null}</small> : null}</span>
+    <span className="rv-fullmenu-profile-copy">
+      <strong>{profile.name}</strong>
+      {
+        profile.role || profile.email ? <small>
+          {profile.role ? <span className="rv-fullmenu-role">{profile.role}</span> : null}
+          {profile.email ? <span className="rv-fullmenu-email">{profile.role ? ' · ' : ''}{profile.email}</span> : null}
+        </small> : null
+      }
+    </span>
   </div>
   return <div ref={rootRef} className={'rv-fullmenu' + (closing ? ' is-closing' : '')} role="dialog" aria-modal="true" aria-label="Menü" tabIndex={-1} inert={closing || undefined}>
     <header className="rv-fullmenu-head"><h2>Menü</h2></header>
@@ -270,7 +287,10 @@ export function useNotificationHistory() {
   const navigate = useNavigate()
   const location = useLocation()
   const open = Boolean(location.state && typeof location.state === 'object' && (location.state as Record<string, unknown>)[notificationHistoryKey])
-  const openSheet = useCallback(() => { if (!open) navigate(`${location.pathname}${location.search}`, { state: { ...(location.state as object | null), [notificationHistoryKey]: true } }) }, [navigate, open, location.pathname, location.search, location.state])
+  const openSheet = useCallback(
+    () => { if (!open) navigate(`${location.pathname}${location.search}`, { state: { ...(location.state as object | null), [notificationHistoryKey]: true } }) },
+    [navigate, open, location.pathname, location.search, location.state]
+  )
   const closeSheet = useCallback(() => { if (open) navigate(-1) }, [navigate, open])
   const leaveTo = useCallback((href: string) => navigate(href, { replace: true }), [navigate])
   return { open, openSheet, closeSheet, leaveTo }

@@ -38,8 +38,46 @@ export function ShopifyInvoiceStatusDialog({ orderNumber, invoiceStatus, manualI
       onFeedback(errorMessage, 'error')
     }
   })
-  return <RrModal crumb="Shopify" title="Fatura Durumunu Değiştir" desc={orderNumber} hint={shopifyInvoiceStatusHint} size="sm" locked={update.isPending} onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose} disabled={update.isPending}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button></>}>
-    <label className="rr-fld" htmlFor="shopify-invoice-status"><small>Yeni Fatura Durumu</small><PanelSelect id="shopify-invoice-status" ariaLabel="Yeni fatura durumu" value={status} onChange={setStatus} disabled={update.isPending} options={[{ value: 'PENDING', label: 'Fatura Bekliyor' }, { value: 'UPLOADED', label: 'Faturası Yüklendi' }] as const satisfies ReadonlyArray<{ value: ManualInvoiceStatus; label: string }>} /></label>
+  return <RrModal crumb="Shopify"
+    title="Fatura Durumunu Değiştir"
+    desc={
+    orderNumber
+  }
+    hint={
+    shopifyInvoiceStatusHint
+  }
+    size="sm"
+    locked={
+    update.isPending
+  }
+    onClose={
+    onClose
+  }
+    foot={
+    <>
+      <span className="rr-note" />
+      <button type="button" className="rr-btn" onClick={onClose} disabled={update.isPending}>Vazgeç</button>
+      <button type="button" className="rr-btn rr-primary" onClick={() => update.mutate()} disabled={update.isPending}>{update.isPending ? 'Kaydediliyor…' : 'Durumu Kaydet'}</button>
+    </>
+  }>
+    <label className="rr-fld"
+      htmlFor="shopify-invoice-status">
+      <small>Yeni Fatura Durumu</small>
+      <PanelSelect id="shopify-invoice-status"
+        ariaLabel="Yeni fatura durumu"
+        value={
+        status
+      }
+        onChange={
+        setStatus
+      }
+        disabled={
+        update.isPending
+      }
+        options={
+        [{ value: 'PENDING', label: 'Fatura Bekliyor' }, { value: 'UPLOADED', label: 'Faturası Yüklendi' }] as const satisfies ReadonlyArray<{ value: ManualInvoiceStatus; label: string }>
+      } />
+    </label>
     {handSet && <div className="rr-callout" role="note"><RrIcon name="info" /><span>Mevcut durum: <b>{handSet === 'UPLOADED' ? 'Faturası Yüklendi' : 'Fatura Bekliyor'}</b> · {handSetInvoiceStatusNote}</span></div>}
     {status === 'UPLOADED' && <div className="rr-callout" role="status"><RrIcon name="info" /><span>{shopifyUploadedNote}</span></div>}
     {message && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{message}</span></div>}

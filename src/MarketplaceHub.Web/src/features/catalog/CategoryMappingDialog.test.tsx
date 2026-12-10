@@ -8,7 +8,12 @@ const state = vi.hoisted(() => ({ mapping: null as null | Record<string, unknown
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const respond = async (path: string) => {
-    if (path.startsWith('/reference-data/categories')) return { snapshotId: 's2', items: [{ externalId: '385', name: 'Bluz', path: 'Giyim & Aksesuar / Kadın / Giyim / Bluz', isLeaf: true, isActive: true }, { externalId: '900', name: 'Gömlek', path: 'Giyim / Gömlek', isLeaf: true, isActive: true }] }
+    if (
+      path.startsWith('/reference-data/categories')
+    ) return {
+      snapshotId: 's2',
+      items: [{ externalId: '385', name: 'Bluz', path: 'Giyim & Aksesuar / Kadın / Giyim / Bluz', isLeaf: true, isActive: true }, { externalId: '900', name: 'Gömlek', path: 'Giyim / Gömlek', isLeaf: true, isActive: true }]
+    }
     if (path.startsWith('/mappings/categories/')) return state.mapping
     return null
   }

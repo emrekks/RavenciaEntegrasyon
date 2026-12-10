@@ -62,13 +62,35 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
       </div>
       {expanded && <div className="ncl-detail">
         <dl>
-          {facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ?<button type="button" className="ncl-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
+          {
+            facts.map(fact => <div key={
+              fact.label
+            }>
+              <dt>{fact.label}</dt>
+              <dd>{fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ?<button type="button" className="ncl-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd>
+            </div>)
+          }
           {card?.details?.map((detail, index) => <div key={`${detail.label}:${index}`}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>)}
           <div><dt>İlk Görülme</dt><dd>{formatDateTime(row.createdAt)}</dd></div>
           {row.updatedAt !== row.createdAt && <div><dt>Son Güncelleme</dt><dd>{formatDateTime(row.updatedAt)}</dd></div>}
           {row.readAt && <div><dt>Okundu</dt><dd>{formatDateTime(row.readAt)}</dd></div>}
         </dl>
-        {itemList.total > 1 && <ul className="ncl-items">{itemList.shown.map((item, index) => <li key={`${item.id ?? item.label}:${index}`}>{item.href ? <button type="button" className="ncl-link" onClick={() => onOpen(item.href!)}>{item.label}</button> : item.label}{item.note && <em className={`is-${item.result}`}> · {item.note}</em>}</li>)}{itemList.more > 0 && <li className="ncl-more-items">+{itemList.more} daha</li>}</ul>}
+        {
+          itemList.total > 1 && <ul className="ncl-items">
+            {
+              itemList.shown.map((
+                item,
+                index
+              ) => <li key={
+                `${item.id ?? item.label}:${index}`
+              }>
+                {item.href ? <button type="button" className="ncl-link" onClick={() => onOpen(item.href!)}>{item.label}</button> : item.label}
+                {item.note && <em className={`is-${item.result}`}> · {item.note}</em>}
+              </li>)
+            }
+            {itemList.more > 0 && <li className="ncl-more-items">+{itemList.more} daha</li>}
+          </ul>
+        }
       </div>}
       <div className="ncl-actions">
         {row.href && <button type="button" className="ncl-btn" onClick={() => onOpen(row.href!)}><span>{row.actionLabel ?? 'Sayfaya Git'}</span><UiIcon name="arrowRight" size={14} /></button>}
@@ -139,7 +161,24 @@ export function NotificationCenter() {
       <FilterMenu name="Tür" allLabel="Tüm Türler" unit="Tür" groups={categoryGroups} selected={filters.categories} onChange={categories => update({ categories })} />
       <FilterMenu name="Önem" allLabel="Tümü" unit="Önem" groups={severityGroups} selected={filters.severities} onChange={severities => update({ severities })} />
       <ChoiceField name="Durum" allValue="" value={filters.state} options={stateOptions} onChange={value => update({ state: value as CenterFilters['state'] })} />
-      <DateRangePicker className="rr-fld rr-date" label="Tarih" placeholder="Başlangıç – Bitiş" from={filters.from} to={filters.to} onChange={range => update({ from: range.from, to: range.to })} icon={<RrIcon name="cal" />} chevron={<RrIcon name="chev" />} />
+      <DateRangePicker className="rr-fld rr-date"
+        label="Tarih"
+        placeholder="Başlangıç – Bitiş"
+        from={
+        filters.from
+      }
+        to={
+        filters.to
+      }
+        onChange={
+        range => update({ from: range.from, to: range.to })
+      }
+        icon={
+        <RrIcon name="cal" />
+      }
+        chevron={
+        <RrIcon name="chev" />
+      } />
     </OpsFilterCard>
     <div className="jobs-reference-toolbar ncl-toolbar">
       <div className="jobs-reference-status-summary" aria-label="Bildirim özeti">
@@ -160,15 +199,25 @@ export function NotificationCenter() {
         <button type="button" className="jobs-reference-refresh" title="Yenile" aria-label="Bildirimleri yenile" onClick={() => void refresh()}><UiIcon name="refresh" size={16} /></button>
       </div>
     </div>
-    {list.isLoading ? <Busy text="Bildirimler yükleniyor…" /> : list.isError && !list.data ? <div role="alert" className="jobs-reference-state jobs-reference-state-error">Bildirimler alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}</div> : <>
+    {
+      list.isLoading ? <Busy text="Bildirimler yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
+        className="jobs-reference-state jobs-reference-state-error">Bildirimler alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
+      </div> : <>
       {rows.length === 0
         ? <div className="ncl-empty">{filterCount > 0
           ? <EmptyState title="Bildirim Bulunamadı">Seçili filtrelerle eşleşen bildirim yok.</EmptyState>
           : <EmptyState title="Henüz Bildirim Yok" icon="bell">Zilde gösterilen her bildirim burada 7 gün saklanır; zilden temizlenen bildirimler de burada kalır.</EmptyState>}</div>
-        : <div className="ncl-list">{rows.map(row => <CenterRow key={row.id} row={row} expanded={expandedId === row.id} onToggle={() => setExpandedId(current => current === row.id ? null : row.id)} onOpen={open(row)} onRead={() => void markRead(row)} />)}</div>}
+        : <div className="ncl-list">
+          {rows.map(row => <CenterRow key={row.id} row={row} expanded={expandedId === row.id} onToggle={() => setExpandedId(current => current === row.id ? null : row.id)} onOpen={open(row)} onRead={() => void markRead(row)} />)}
+        </div>
+        }
       {rows.length > 0 && <div className="jobs-reference-pagination">
         <strong>{list.hasNextPage ? `${rows.length.toLocaleString('tr-TR')} bildirim yüklendi, daha eskileri var` : `Toplam ${rows.length.toLocaleString('tr-TR')} bildirim`}</strong>
-        {list.hasNextPage && <div className="jobs-reference-pagination-actions"><Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button></div>}
+        {
+          list.hasNextPage && <div className="jobs-reference-pagination-actions">
+            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
+          </div>
+        }
       </div>}
     </>}
   </div>

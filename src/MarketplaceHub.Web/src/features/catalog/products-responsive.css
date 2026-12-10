@@ -69,7 +69,8 @@
   .app-shell.stitch-shell main .product-add-page .product-basics-grid .product-identifiers-grid > label:not(.desi-input-field) { order: 2; }
   .app-shell.stitch-shell main .product-add-page .desi-input-field { position: relative; }
   .app-shell.stitch-shell main .product-add-page .desi-inline-control { display: block; }
-  .app-shell.stitch-shell main .product-add-page .desi-inline-control > button { position: absolute; top: 0; right: 0; min-width: 0; height: auto; min-height: 0; padding: 0; color: var(--rv-color-primary); background: none; border: 0; box-shadow: none; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+  .app-shell.stitch-shell main .product-add-page .desi-inline-control > button { position: absolute; top: 0; right: 0; min-width: 0; height: auto; min-height: 0; padding: 0; color: var(--rv-color-primary); background: none; border: 0;
+    box-shadow: none; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
   .app-shell.stitch-shell main .product-add-page .desi-inline-control > button:hover { text-decoration: underline; background: none; }
 
   .app-shell.stitch-shell main .product-add-page .product-submit-actions { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
@@ -91,7 +92,8 @@
   /* The four tabs share the spare width equally on top of their own labels, so every label has the same room either side
      ("Stok / Maliyet" too; owner, 10 Nov). */
   .app-shell.stitch-shell main .product-add-page .variant-mobile-groups { display: flex; gap: 4px; margin: 0 0 10px; padding: 3px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-  .app-shell.stitch-shell main .product-add-page .variant-mobile-groups > button { flex: 1 1 auto; min-width: max-content; height: 36px; min-height: 36px; padding: 0 4px; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .variant-mobile-groups > button { flex: 1 1 auto; min-width: max-content; height: 36px; min-height: 36px; padding: 0 4px; color: var(--rv-color-muted); background: none; border: 0;
+    border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; white-space: nowrap; }
   .app-shell.stitch-shell main .product-add-page .variant-mobile-groups > button.is-on { color: var(--rv-color-ink); background: var(--rv-color-surface); box-shadow: inset 0 0 0 1px var(--rv-color-border-strong); }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor { overflow-x: visible; }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor :is(.variant-table-head, .variant-table-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
@@ -102,7 +104,8 @@
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-codes :is(.variant-table-head, .variant-table-row) > :is(:nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-stock :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(8), :nth-child(9)),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-price :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(7), :nth-child(9)),
-  .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-actions :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { display: none !important; }
+  .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-actions :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { display: none !important;
+    }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-codes :is(.variant-table-head, .variant-table-row) > :nth-child(3),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-stock :is(.variant-table-head, .variant-table-row) > :nth-child(5),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-price :is(.variant-table-head, .variant-table-row) > :nth-child(6) { grid-column: 1; }
@@ -113,7 +116,8 @@
   .app-shell.stitch-shell main .product-add-page .variant-table-row { min-height: 0; align-items: center; row-gap: 6px; padding-block: 10px; border-bottom: 1px solid var(--rv-color-border); }
   .app-shell.stitch-shell main .product-add-page .variant-table-head { min-height: 40px; font-size: 12px; text-transform: none; letter-spacing: 0; }
   .app-shell.stitch-shell main .product-add-page .variant-table-head > * { text-transform: none; letter-spacing: 0; }
-  .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > input:nth-child(2) { height: 28px; min-height: 28px; padding: 0 2px; color: var(--rv-color-ink); background: none; border-color: transparent; box-shadow: none; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
+  .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > input:nth-child(2) { height: 28px; min-height: 28px; padding: 0 2px; color: var(--rv-color-ink); background: none; border-color: transparent;
+    box-shadow: none; font-size: 14px; font-weight: 600; text-overflow: ellipsis; }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > input:nth-child(2):focus { padding: 0 8px; background: var(--rv-color-surface); border-color: var(--rv-color-primary); }
   .app-shell.stitch-shell main .product-add-page .variant-table-row > input { height: 36px; min-height: 36px; font-size: 13px; }
 }
@@ -148,7 +152,8 @@
 /* Marketplace price cards: a switch in the card head turns this marketplace's own price on and off (the publish
    button that sat there did nothing on this page). */
 .app-shell.stitch-shell main .marketplace-pricing-bar-heading > .marketplace-pricing-switch { display: inline-flex; flex: none; margin-left: auto; cursor: pointer; }
-.app-shell.stitch-shell main .marketplace-pricing-switch > input { appearance: none; position: relative; box-sizing: border-box; width: 38px; min-width: 38px; height: 22px; min-height: 0; margin: 0; padding: 0; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border-strong); border-radius: 999px; cursor: pointer; transition: background-color .15s; }
+.app-shell.stitch-shell main .marketplace-pricing-switch > input { appearance: none; position: relative; box-sizing: border-box; width: 38px; min-width: 38px; height: 22px; min-height: 0; margin: 0; padding: 0;
+  background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border-strong); border-radius: 999px; cursor: pointer; transition: background-color .15s; }
 .app-shell.stitch-shell main .marketplace-pricing-switch > input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--rv-color-subtle); border-radius: 50%; transition: transform .15s, background-color .15s; }
 .app-shell.stitch-shell main .marketplace-pricing-switch > input:checked { background: var(--rv-color-primary); border-color: var(--rv-color-primary); }
 .app-shell.stitch-shell main .marketplace-pricing-switch > input:checked::before { background: #fff; transform: translateX(16px); }
@@ -190,12 +195,14 @@
 /* Phones: the variant stock table opened from a product card is a full-width popover over the card: colour names on the
    left, one even column per size, rows divided by thin lines and a shadow to lift it off the buttons under it. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip:not(.rr-vtip-empty) { right: 12px; left: 12px; max-height: min(75dvh, 520px); padding: 6px 12px 8px; border-radius: 12px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); }
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip:not(.rr-vtip-empty) { right: 12px; left: 12px; max-height: min(75dvh, 520px); padding: 6px 12px 8px; border-radius: 12px;
+    box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip:has(> .rr-vt-model) { padding-top: 0; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab { width: 100% !important; table-layout: auto; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab :is(th, td) { padding: 7px 4px !important; font-size: 13px; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab thead th { padding-block: 4px 7px !important; color: var(--rv-color-subtle); font-size: 12px; font-weight: 600; }
-  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab :is(thead th:first-child, tbody th) { width: auto !important; padding-left: 0 !important; overflow: visible !important; text-overflow: clip; white-space: nowrap; text-align: left !important; }
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab :is(thead th:first-child, tbody th) { width: auto !important; padding-left: 0 !important; overflow: visible !important; text-overflow: clip; white-space: nowrap;
+    text-align: left !important; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab tbody th { max-width: none; color: var(--rv-color-ink); font-weight: 500; }
 }
 
@@ -233,7 +240,8 @@
      its line and the buttons share the full row under it equally, on one line; with İşareti Kaldır as a third the
      two long labels shorten to Beden Tablosu and Temizle (the full names stay in aria-label and title). */
   .app-shell.stitch-shell main .product-add-page .editor-section-title > .product-media-header-actions:has(> :nth-child(2)) { grid-column: 1 / -1; grid-row: 3; margin-top: 4px; margin-left: 0; flex-wrap: nowrap; gap: 6px; }
-  .app-shell.stitch-shell main .product-add-page .editor-section-title > .product-media-header-actions:has(> :nth-child(2)) > button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 4px; font-size: 12.5px; text-align: center; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .editor-section-title > .product-media-header-actions:has(> :nth-child(2)) > button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 4px; font-size: 12.5px; text-align: center;
+    white-space: nowrap; }
   .app-shell.stitch-shell main .product-add-page .editor-section-title > .product-media-header-actions:has(> :nth-child(3)) .media-action-full { display: none; }
   .app-shell.stitch-shell main .product-add-page .editor-section-title > .product-media-header-actions:has(> :nth-child(3)) .media-action-short { display: inline; }
   .app-shell.stitch-shell main .product-add-page :is(.product-media-clear-all-button, .product-media-size-chart-button) { height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px; }
@@ -243,7 +251,8 @@
 
 /* The keyboard way to the picture zoom (MediaZoomButton): a small corner button, shown on hover and on keyboard focus;
    a touch screen taps the picture itself. */
-.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-zoom-btn { position: absolute; top: 4px; left: 4px; z-index: 2; display: grid; width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0; place-items: center; color: #fff; background: rgb(9 20 39 / 86%); border: 0; border-radius: var(--rv-radius-sm); box-shadow: none; opacity: 0; }
+.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-zoom-btn { position: absolute; top: 4px; left: 4px; z-index: 2; display: grid; width: 20px; min-width: 20px; height: 20px; min-height: 20px; padding: 0;
+  place-items: center; color: #fff; background: rgb(9 20 39 / 86%); border: 0; border-radius: var(--rv-radius-sm); box-shadow: none; opacity: 0; }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card:hover .image-zoom-btn, .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-zoom-btn:focus-visible { opacity: 1; }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-zoom-btn .ui-icon { width: 12px; height: 12px; }
 @media (max-width: 760px) {
@@ -258,7 +267,8 @@
 @container media-tile (min-width: 0) {
   .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > * { --media-tile-button: clamp(18px, 25cqi, 24px); }
 }
-.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn) { top: 5px; width: var(--media-tile-button); min-width: 0; height: var(--media-tile-button); min-height: 0; padding: 0; border-radius: 7px; background: rgb(9 20 39 / 72%); box-shadow: none; transition: opacity .15s ease, background-color .15s ease; }
+.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn) { top: 5px; width: var(--media-tile-button); min-width: 0; height: var(--media-tile-button); min-height: 0;
+  padding: 0; border-radius: 7px; background: rgb(9 20 39 / 72%); box-shadow: none; transition: opacity .15s ease, background-color .15s ease; }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card .image-remove-btn { right: 5px; }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn) { opacity: 1; }
 @media (hover: hover) {
@@ -267,7 +277,8 @@
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card .image-zoom-btn { left: 5px; }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn)::after { content: ""; position: absolute; inset: min(-7px, calc((var(--media-tile-button) - 32px) / 2)); }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn) .ui-icon { width: calc(var(--media-tile-button) * .65); height: calc(var(--media-tile-button) * .65); }
-.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card:is(:hover, :focus-within) :is(.image-remove-btn, .image-zoom-btn), .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn):focus-visible { opacity: 1; }
+.app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card:is(:hover, :focus-within) :is(.image-remove-btn, .image-zoom-btn), .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card :is(.image-remove-btn, .image-zoom-btn):focus-visible { opacity: 1;
+  }
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card .image-zoom-btn:hover { background: var(--rv-color-primary); }
 /* Clicking the picture does nothing (only the zoom button zooms): no zoom cursor or hover frame on it. */
 .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card .media-tile-image { cursor: inherit; }
@@ -286,7 +297,8 @@
    end of the page joins the last card (no gap, the card's bottom corners square, the bar's top rule the divider).
    Inside: the status and its counts on one line, then Kaydet, the quick-update pair and Yayınla in one 36px row. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important; gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
+  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important; gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
   .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky[data-docked="true"] { box-shadow: none; }
   .app-shell.stitch-shell main .content > form.product-add-workspace > .product-layout-grid:has(~ .rv-action-bar[data-docked="true"]:not(.is-leaving)) .product-main-stack > .product-step-card:last-child { border-bottom-color: transparent !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
   .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }

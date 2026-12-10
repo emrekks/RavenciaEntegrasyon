@@ -31,7 +31,12 @@ function readCount(text: string, loaded?: Loaded): Read {
   if (loaded) return { ok: true, value: loaded.value }
   if (text.trim() === '') return { ok: true, value: null }
   const count = parseTrCount(text)
-  if (!count.ok) return { ok: false, message: count.reason === 'tooLarge' ? trCountTooLarge : count.reason === 'fraction' ? 'Stok tam sayı olmalıdır.' : count.reason === 'negative' ? 'Stok negatif olamaz.' : 'Stok okunamadı; 1.250 gibi bir tam sayı girin.' }
+  if (
+    !count.ok
+  ) return {
+    ok: false,
+    message: count.reason === 'tooLarge' ? trCountTooLarge : count.reason === 'fraction' ? 'Stok tam sayı olmalıdır.' : count.reason === 'negative' ? 'Stok negatif olamaz.' : 'Stok okunamadı; 1.250 gibi bir tam sayı girin.'
+  }
   return { ok: true, value: count.value }
 }
 
@@ -39,7 +44,20 @@ function readCount(text: string, loaded?: Loaded): Read {
 // Maliyet replace; Stok is set, added or subtracted). A price is above 0 and the list price is not below the sale
 // price; a list price left empty takes the sale price. A cost left empty stays unknown (null), never 0. The first
 // problem stops it all (nothing is applied), named with the variant. Only the rows that changed are returned.
-export function applyQuickEditDraft(rows: readonly QuickEditDraftRow[], values: Readonly<Record<string, QuickEditDraftValues>>, selected: ReadonlySet<string>, bulk: QuickEditDraftBulk, labelOf: (row: QuickEditDraftRow) => string = row => row.sku || row.key): { ok: true; changes: QuickEditDraftChange[] } | { ok: false; message: string } {
+export function applyQuickEditDraft(
+  rows: readonly QuickEditDraftRow[],
+  values: Readonly<Record<string,
+  QuickEditDraftValues>>,
+  selected: ReadonlySet<string>,
+  bulk: QuickEditDraftBulk,
+  labelOf: (row: QuickEditDraftRow) => string = row => row.sku || row.key
+): {
+  ok: true;
+  changes: QuickEditDraftChange[]
+} | {
+  ok: false;
+  message: string
+} {
   const bulkList = readPrice(bulk.listPrice, 'Liste fiyatı', false); if (!bulkList.ok) return bulkList
   const bulkSale = readPrice(bulk.salePrice, 'Satış fiyatı', false); if (!bulkSale.ok) return bulkSale
   const bulkCost = readPrice(bulk.costPrice, 'Maliyet', true); if (!bulkCost.ok) return bulkCost

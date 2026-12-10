@@ -15,5 +15,6 @@ export function MetricStoreTip({ rows, cargo = [] }: { rows: TipRow[]; cargo?: T
   // Below the stores, after a line, the cargo companies in words (owner, 5 Nov 2026: "logo olarak değil yazıyla").
   return <div className="rr-metric-tip" role="tooltip">{rows.map(row => <div className="rr-metric-tip-r" key={row.key}><RrLogo code={row.code} /><span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}
     {cargo.length > 0 && <div className="rr-metric-tip-sep" aria-hidden="true" />}
-    {cargo.map(row => <div className="rr-metric-tip-r rr-metric-tip-cargo" key={`cargo:${row.cargo}`}><span>{row.cargo ? cargoLabel(row.cargo) : 'Kargo Belirlenmedi'}</span><b className="rr-num">{row.orders.toLocaleString('tr-TR')} paket</b></div>)}</div>
+    {cargo.map(row => <div className="rr-metric-tip-r rr-metric-tip-cargo" key={`cargo:${row.cargo}`}><span>{row.cargo ? cargoLabel(row.cargo) : 'Kargo Belirlenmedi'}</span><b className="rr-num">{row.orders.toLocaleString('tr-TR')} paket</b></div>)}
+    </div>
 }

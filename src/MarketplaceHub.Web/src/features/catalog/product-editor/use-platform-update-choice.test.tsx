@@ -105,7 +105,16 @@ describe('usePlatformUpdateChoice (9.1.16)', () => {
   })
 
   it('saves over the version read', async () => {
-    hubApi.mockImplementation(async (_path, init) => init?.method === 'PUT' ? { settings: JSON.parse(String(init.body)) as PlatformUpdateChoiceRecord, version: 5 } : { settings: platformUpdateChoiceRecord({ fields: ['PRICE'], openGroups: [] }, null), version: 4 })
+    hubApi.mockImplementation(async (
+      _path,
+      init
+    ) => init?.method === 'PUT' ? {
+      settings: JSON.parse(String(init.body)) as PlatformUpdateChoiceRecord,
+      version: 5
+    } : {
+      settings: platformUpdateChoiceRecord({ fields: ['PRICE'], openGroups: [] }, null),
+      version: 4
+    })
     await mount()
     const next = platformUpdateChoiceRecord({ fields: ['STOCK'], openGroups: ['sales'] }, ['hb'])
     await act(async () => { await current?.save(next) })

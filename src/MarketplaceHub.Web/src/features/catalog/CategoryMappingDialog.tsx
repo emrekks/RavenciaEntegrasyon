@@ -34,8 +34,16 @@ export function CategoryMappingDialog({ connectionId, platformName, categoryId, 
   onSaved: (message: string) => void
 }) {
   const client = useQueryClient()
-  const references = useQuery({ queryKey: queryKeys.referenceCategories(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getReferenceDataCategories'>>(`/reference-data/categories?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false })
-  const existing = useQuery({ queryKey: queryKeys.categoryMapping(categoryId, connectionId), queryFn: ({ signal }) => hubApi<CategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false })
+  const references = useQuery({
+    queryKey: queryKeys.referenceCategories(connectionId),
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'getReferenceDataCategories'>>(`/reference-data/categories?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
+    retry: false
+  })
+  const existing = useQuery({
+    queryKey: queryKeys.categoryMapping(categoryId, connectionId),
+    queryFn: ({ signal }) => hubApi<CategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`, { signal }),
+    retry: false
+  })
   const [externalId, setExternalId] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -60,7 +68,10 @@ export function CategoryMappingDialog({ connectionId, platformName, categoryId, 
     try {
       // The version is read right before the save, so a mapping changed meanwhile is updated from its current version.
       const current = await hubApi<CategoryMapping | null>(`/mappings/categories/${categoryId}?connectionId=${encodeURIComponent(connectionId)}`)
-      await hubApi(`/mappings/categories/${categoryId}`, { method: 'PUT', headers: current ? { 'If-Match': `"v${current.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId: references.data.snapshotId, externalId, status: 'VERIFIED' }) })
+      await hubApi(
+        `/mappings/categories/${categoryId}`,
+        { method: 'PUT', headers: current ? { 'If-Match': `"v${current.version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId: references.data.snapshotId, externalId, status: 'VERIFIED' }) }
+      )
       await Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.categoryMapping(categoryId, connectionId) }),
         client.invalidateQueries({ queryKey: queryKeys.categoryMappings(connectionId) }),

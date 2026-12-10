@@ -132,8 +132,33 @@ export function BrandReferencePicker({ connectionId, snapshot, value, selectedNa
   return <div className="platform-category-picker-wrap" ref={rootRef}>
     <button type="button" className="panel-category-picker-trigger" aria-expanded={open} onClick={() => setOpen(current => !current)} disabled={disabled}><span>{value ? selectedName ?? value : placeholder}</span><UiIcon name="chevronDown" /></button>
     {open && <div className="panel-category-picker platform-category-picker brand-reference-picker" role="dialog" aria-label="Platform markası seçimi">
-      <div><input ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} placeholder="Marka adı veya marka no ara..." /><button type="button" aria-label="Platform marka menüsünü kapat" onClick={() => setOpen(false)}><UiIcon name="close" /></button></div>
-      <div role="listbox" aria-busy={search.searching}>{options.length ? options.map(item => <button type="button" role="option" aria-selected={item.externalId === value} key={item.externalId} onClick={() => choose(item)}><span>{item.name}</span><small>Marka no: {item.externalId}</small></button>) : <span>{emptyText(search.searching, search.isError, text)}</span>}</div>
+      <div>
+        <input ref={focusOnMount} aria-label="Platform markalarında ara" value={text} onChange={event => setText(event.target.value)} onKeyDown={keyDown} placeholder="Marka adı veya marka no ara..." />
+        <button type="button" aria-label="Platform marka menüsünü kapat" onClick={() => setOpen(false)}><UiIcon name="close" /></button>
+      </div>
+      <div role="listbox"
+        aria-busy={
+        search.searching
+      }>
+        {
+          options.length ? options.map(item => <button type="button"
+            role="option"
+            aria-selected={
+            item.externalId === value
+          }
+            key={
+            item.externalId
+          }
+            onClick={
+            () => choose(item)
+          }>
+            <span>{item.name}</span>
+            <small>Marka no: {item.externalId}</small>
+          </button>) : <span>
+            {emptyText(search.searching, search.isError, text)}
+          </span>
+        }
+      </div>
     </div>}
   </div>
 }
@@ -154,8 +179,64 @@ export function BrandReferenceSelect({ label, platformLabel, connectionId, snaps
   const listId = `brand-reference-select-${connectionId}`
   return <label ref={rootRef} className={`searchable-select${open ? ' open' : ''}${disabled ? ' disabled' : ''}`}><span>{label}</span>
     <button type="button" className="searchable-select-trigger" aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={toggle}><span>{value ? selectedName ?? value : placeholder}</span><UiIcon name="chevronDown" /></button>
-    {open && <div id={listId} className="searchable-select-menu" role="listbox" aria-busy={search.searching}><div className="searchable-select-search"><UiIcon name="search" /><input ref={focusOnMount} role="combobox" aria-label={`${label || `${platformLabel} markası`} ara`} aria-controls={listId} aria-expanded={open} aria-autocomplete="list" value={text} placeholder={placeholder} onKeyDown={keyDown} onChange={event => setText(event.target.value)} /></div>
-      <div className="searchable-select-options">{options.length ? options.map(item => <button type="button" role="option" aria-selected={item.externalId === value} key={item.externalId} onMouseDown={event => { event.preventDefault(); choose(item) }}><span>{item.name}</span><small>{platformLabel} marka no: {item.externalId}</small></button>) : <span className="searchable-select-empty">{emptyText(search.searching, search.isError, text)}</span>}</div>
+    {
+      open && <div id={
+        listId
+      }
+        className="searchable-select-menu"
+        role="listbox"
+        aria-busy={
+        search.searching
+      }>
+        <div className="searchable-select-search">
+          <UiIcon name="search" />
+          <input ref={
+            focusOnMount
+          }
+            role="combobox"
+            aria-label={
+            `${label || `${platformLabel} markası`} ara`
+          }
+            aria-controls={
+            listId
+          }
+            aria-expanded={
+            open
+          }
+            aria-autocomplete="list"
+            value={
+            text
+          }
+            placeholder={
+            placeholder
+          }
+            onKeyDown={
+            keyDown
+          }
+            onChange={
+            event => setText(event.target.value)
+          } />
+        </div>
+      <div className="searchable-select-options">
+        {
+          options.length ? options.map(item => <button type="button"
+            role="option"
+            aria-selected={
+            item.externalId === value
+          }
+            key={
+            item.externalId
+          }
+            onMouseDown={
+            event => { event.preventDefault(); choose(item) }
+          }>
+            <span>{item.name}</span>
+            <small>{platformLabel} marka no: {item.externalId}</small>
+          </button>) : <span className="searchable-select-empty">
+            {emptyText(search.searching, search.isError, text)}
+          </span>
+        }
+      </div>
     </div>}
   </label>
 }

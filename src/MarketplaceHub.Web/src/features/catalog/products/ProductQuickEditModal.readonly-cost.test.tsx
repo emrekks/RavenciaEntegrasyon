@@ -32,7 +32,13 @@ async function valueOptions(role: string) {
   const client = new QueryClient()
   client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows: [row('b-s', 'S'), row('b-xl', 'XL')], onApply: () => undefined }} /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => {
+    root.render(<QueryClientProvider client={
+      client
+    }>
+      <MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows: [row('b-s', 'S'), row('b-xl', 'XL')], onApply: () => undefined }} /></MemoryRouter>
+    </QueryClientProvider>)
+  })
   await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
   return Array.from(document.body.querySelectorAll('[role="option"]')).map(item => item.textContent)
 }

@@ -1,5 +1,17 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { code128Modules, shippingLabelCaptionStyle, shippingLabelFields, shippingLabelFieldsPerRow, shippingLabelFitsText, shippingLabelShowsBarcodeText, shippingLabelTextSize, type ShippingLabelBlock, type ShippingLabelField, type ShippingLabelFormat, type ShippingLabelSettings } from './shipping-label'
+import {
+  code128Modules,
+  shippingLabelCaptionStyle,
+  shippingLabelFields,
+  shippingLabelFieldsPerRow,
+  shippingLabelFitsText,
+  shippingLabelShowsBarcodeText,
+  shippingLabelTextSize,
+  type ShippingLabelBlock,
+  type ShippingLabelField,
+  type ShippingLabelFormat,
+  type ShippingLabelSettings
+} from './shipping-label'
 import { shippingLabelBlockParts, shippingLabelQuietZoneModules, shippingLabelSizeMm } from './shipping-label-layout'
 import './shipping-label.css'
 
@@ -94,7 +106,10 @@ export function ShippingLabelBlockBody({ block, values, barcodes, showCustomerPh
       if (!own.length && part.field === 'senderAddress') return { field: true, node: null }
       return { field: true, node: <span key={index} className="lbl-value lbl-lines">{own.length ? own.map((line, lineIndex) => <span key={lineIndex}>{cased(line)}</span>) : '—'}</span> }
     }
-    return { field: true, node: <span key={index} className="lbl-field">{captionStyle !== 'none' && <span className="lbl-caption">{cased(fieldLabels.get(part.field) ?? part.field)}</span>}<span className="lbl-value">{cased(values[part.field] || '—')}</span></span> }
+    return {
+      field: true,
+      node: <span key={index} className="lbl-field">{captionStyle !== 'none' && <span className="lbl-caption">{cased(fieldLabels.get(part.field) ?? part.field)}</span>}<span className="lbl-value">{cased(values[part.field] || '—')}</span></span>
+    }
   })
   const children: ReactNode[] = []
   if (perRow === 1) children.push(...drawn.map(item => item.node))
@@ -138,7 +153,22 @@ export function labelBlockContentHeight(body: HTMLElement) {
   return last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(body).paddingBottom || '0')
 }
 
-export function ShippingLabelSurface({ settings, format, values, barcodes, onOverflow, className = '' }: { settings: ShippingLabelSettings; format: ShippingLabelFormat; values: ShippingLabelValues; barcodes?: Partial<Record<ShippingLabelBarcodeField, string>>; onOverflow?: (blockIds: string[]) => void; className?: string }) {
+export function ShippingLabelSurface({
+  settings,
+  format,
+  values,
+  barcodes,
+  onOverflow,
+  className = ''
+}: {
+  settings: ShippingLabelSettings;
+  format: ShippingLabelFormat;
+  values: ShippingLabelValues;
+  barcodes?: Partial<Record<ShippingLabelBarcodeField,
+  string>>;
+  onOverflow?: (blockIds: string[]) => void;
+  className?: string
+}) {
   const size = shippingLabelSizeMm(format, settings)
   const ref = useRef<HTMLElement>(null)
   const overflowKey = useRef('')
@@ -151,7 +181,19 @@ export function ShippingLabelSurface({ settings, format, values, barcodes, onOve
     onOverflow(ids)
   })
   return <article ref={ref} className={`shipping-label-print-surface lbl-sheet shipping-label-${format} a4-count-${settings.a4LabelsPerPage} ${className}`.trim()} style={{ width: `${size.width}mm`, height: `${size.height}mm` }}>
-    {settings.layout[format].map(block => <div key={block.id} className="lbl-block" style={shippingLabelBlockStyle(block)}><ShippingLabelBlockBody block={block} values={values} barcodes={barcodes} showCustomerPhone={settings.showCustomerPhone} /></div>)}
+    {
+      settings.layout[
+        format
+      ].map(block => <div key={
+        block.id
+      }
+        className="lbl-block"
+        style={
+        shippingLabelBlockStyle(block)
+      }>
+        <ShippingLabelBlockBody block={block} values={values} barcodes={barcodes} showCustomerPhone={settings.showCustomerPhone} />
+      </div>)
+    }
   </article>
 }
 
@@ -179,5 +221,10 @@ export function ShippingLabelFit({ widthMm, heightMm, maxHeight, children }: { w
   // into one more line on screen and run past its frame. A transform scales the finished layout, so the preview breaks
   // lines exactly where the print does. The outer box takes the scaled size so the page lays out around it. The sizes
   // go in as custom properties, so the print rules in shipping-label.css undo them without !important.
-  return <div ref={ref} className="lbl-fit"><div className="lbl-fit-inner" style={{ '--lbl-fit-width': `${widthMm * mmToPx}px`, '--lbl-fit-height': `${heightMm * mmToPx}px`, '--lbl-fit-scale': scale } as CSSProperties}><div className="lbl-fit-scaled">{children}</div></div></div>
+  return <div ref={
+    ref
+  }
+    className="lbl-fit">
+    <div className="lbl-fit-inner" style={{ '--lbl-fit-width': `${widthMm * mmToPx}px`, '--lbl-fit-height': `${heightMm * mmToPx}px`, '--lbl-fit-scale': scale } as CSSProperties}><div className="lbl-fit-scaled">{children}</div></div>
+  </div>
 }

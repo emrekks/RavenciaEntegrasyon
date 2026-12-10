@@ -14,12 +14,33 @@ export type SettingsIconName = 'shield' | 'truck' | 'device' | 'phone' | 'db' | 
 export type SettingsGlyphState = 'done' | 'pending' | 'none' | 'bad'
 
 export const settingsSectionGroups: Array<{ label: string; icon: SettingsIconName; items: Array<{ key: SettingsSectionKey; label: string; short?: string; icon: SettingsIconName }> }> = [
-  { label: 'Güvenlik ve Oturumlar', icon: 'shield', items: [{ key: 'auth', label: 'Authenticator', icon: 'shield' }, { key: 'sessions', label: 'Oturumlar', icon: 'device' }, { key: 'alerts', label: 'Alarm Bildirimleri', short: 'Alarmlar', icon: 'bell' }] },
+  {
+    label: 'Güvenlik ve Oturumlar',
+    icon: 'shield',
+    items: [{ key: 'auth', label: 'Authenticator', icon: 'shield' }, { key: 'sessions', label: 'Oturumlar', icon: 'device' }, { key: 'alerts', label: 'Alarm Bildirimleri', short: 'Alarmlar', icon: 'bell' }]
+  },
   { label: 'Kullanıcılar', icon: 'user', items: [{ key: 'users', label: 'Kullanıcılar', icon: 'user' }] },
   { label: 'Veri', icon: 'db', items: [{ key: 'database', label: 'Veritabanı Temizliği', short: 'Temizlik', icon: 'db' }, { key: 'offsite', label: 'Google Drive Yedeği', short: 'Drive Yedeği', icon: 'cloud' }] },
   { label: 'Yapay Zekâ', icon: 'sparkle', items: [{ key: 'ai', label: 'Yapay Zekâ', icon: 'sparkle' }] },
-  { label: 'Kargo Ayarları', icon: 'truck', items: [{ key: 'sender', label: 'Gönderici ve Yazdırma', short: 'Gönderici', icon: 'user' }, { key: 'dims', label: 'Etiket Ölçüleri', short: 'Ölçüler', icon: 'ruler' }, { key: 'designer', label: 'Etiket Tasarımı', short: 'Tasarım', icon: 'layout' }] },
-  { label: 'Görünüm', icon: 'palette', items: [{ key: 'read', label: 'Okunabilirlik ve Tema', short: 'Tema', icon: 'type' }, { key: 'palette', label: 'Renk Paleti', short: 'Renkler', icon: 'palette' }, { key: 'themes', label: 'Kayıtlı Temalar', short: 'Temalar', icon: 'save' }, { key: 'notify', label: 'Bildirimler', icon: 'bell' }] }
+  {
+    label: 'Kargo Ayarları',
+    icon: 'truck',
+    items: [
+      { key: 'sender', label: 'Gönderici ve Yazdırma', short: 'Gönderici', icon: 'user' },
+      { key: 'dims', label: 'Etiket Ölçüleri', short: 'Ölçüler', icon: 'ruler' },
+      { key: 'designer', label: 'Etiket Tasarımı', short: 'Tasarım', icon: 'layout' }
+    ]
+  },
+  {
+    label: 'Görünüm',
+    icon: 'palette',
+    items: [
+      { key: 'read', label: 'Okunabilirlik ve Tema', short: 'Tema', icon: 'type' },
+      { key: 'palette', label: 'Renk Paleti', short: 'Renkler', icon: 'palette' },
+      { key: 'themes', label: 'Kayıtlı Temalar', short: 'Temalar', icon: 'save' },
+      { key: 'notify', label: 'Bildirimler', icon: 'bell' }
+    ]
+  }
 ]
 export const settingsSections = settingsSectionGroups.flatMap(group => group.items.map(item => ({ ...item, group: group.label })))
 
@@ -37,7 +58,12 @@ const settingsIconPaths: Record<SettingsIconName, ReactNode> = {
   ruler: <><rect x="1.8" y="5" width="12.4" height="6" rx="1" /><path d="M4.5 5v2.2M7 5v3M9.5 5v2.2M12 5v3" /></>,
   layout: <><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M2.5 6.5h11M7 6.5v7" /></>,
   type: <path d="M3 4.5V3h10v1.5M8 3v10M6 13h4" />,
-  palette: <><path d="M8 2a6 6 0 1 0 0 12c.9 0 1.3-.6 1.3-1.2 0-.8-.6-1-.6-1.7 0-.6.5-1.1 1.1-1.1h1.4A2.8 2.8 0 0 0 14 7.2C14 4.3 11.3 2 8 2z" /><circle cx="5" cy="7.2" r=".7" /><circle cx="7.4" cy="4.8" r=".7" /><circle cx="10.4" cy="5.4" r=".7" /></>,
+  palette: <>
+    <path d="M8 2a6 6 0 1 0 0 12c.9 0 1.3-.6 1.3-1.2 0-.8-.6-1-.6-1.7 0-.6.5-1.1 1.1-1.1h1.4A2.8 2.8 0 0 0 14 7.2C14 4.3 11.3 2 8 2z" />
+    <circle cx="5" cy="7.2" r=".7" />
+    <circle cx="7.4" cy="4.8" r=".7" />
+    <circle cx="10.4" cy="5.4" r=".7" />
+  </>,
   save: <><path d="M3 2.5h8l2.5 2.5v8.5H3z" /><path d="M5.5 2.5v3h4v-3M5.5 13.5V9.5h5v4" /></>,
   bell: <><path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3z" /><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0" /></>,
   lock: <><rect x="3" y="7" width="10" height="7" rx="1.6" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></>,
@@ -64,13 +90,64 @@ const sharedSettingsGlyphs: Partial<Record<SettingsIconName, UiIconName>> = {
 
 export function SettingsIcon({ name, size = 16 }: { name: SettingsIconName; size?: number }) {
   const shared = sharedSettingsGlyphs[name]
-  return <svg className="ss-icon" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shared ? uiGlyph16(shared) : settingsIconPaths[name]}</svg>
+  return <svg className="ss-icon"
+    width={
+    size
+  }
+    height={
+    size
+  }
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true">
+    {shared ? uiGlyph16(shared) : settingsIconPaths[name]}
+  </svg>
 }
 
 export function SettingsGlyph({ state }: { state: SettingsGlyphState }) {
-  if (state === 'done') return <svg className="ss-st is-done" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" /></svg>
-  if (state === 'pending') return <svg className="ss-st" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" opacity=".35" /><path d="M8 1.8a6.2 6.2 0 0 1 5.9 4.3" /><path d="M8 5.6v2.6l1.8 1.1" /></svg>
-  if (state === 'bad') return <svg className="ss-st is-bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" /></svg>
+  if (
+    state === 'done'
+  ) return <svg className="ss-st is-done"
+    viewBox="0 0 16 16"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="7" fill="currentColor" />
+    <path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+  if (
+    state === 'pending'
+  ) return <svg className="ss-st"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="6.2" opacity=".35" />
+    <path d="M8 1.8a6.2 6.2 0 0 1 5.9 4.3" />
+    <path d="M8 5.6v2.6l1.8 1.1" />
+  </svg>
+  if (
+    state === 'bad'
+  ) return <svg className="ss-st is-bad"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={
+    1.6
+  }
+    strokeLinecap="round"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="6.2" />
+    <path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4" />
+  </svg>
   return <svg className="ss-st" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeDasharray="2.6 2.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /></svg>
 }
 
@@ -82,11 +159,36 @@ export function SettingsPaneHead({ section, description, actions }: { section: S
 export function SettingsBar({ title, copy, hint, dirty = false, children }: { title: string; copy?: ReactNode; hint?: ReactNode; dirty?: boolean; children: ReactNode }) {
   // An unsaved section holds the menu, the links and a closing tab back with a question (UX-010; a tab of this page is the same path and is not asked about).
   useUnsavedChangesGuard(dirty)
-  return <><UnsavedChangesGuard when={dirty} title="Kaydedilmemiş Ayarlar" message={`${title} bölümünde kaydedilmemiş değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur.`} /><StickyActionBar label={title} className="ss-bar" info={copy ? { end: <span className={dirty ? 'is-dirty' : undefined}>{copy}</span> } : undefined} lead={<div className="ss-bar-copy"><strong>{title}{hint ? <TitleHint label={title}>{hint}</TitleHint> : null}</strong>{copy ? <span className={dirty ? 'is-dirty' : undefined} title={typeof copy === 'string' ? copy : undefined}>{copy}</span> : null}</div>}><div className="ss-bar-actions">{children}</div></StickyActionBar></>
+  return <>
+    <UnsavedChangesGuard when={dirty} title="Kaydedilmemiş Ayarlar" message={`${title} bölümünde kaydedilmemiş değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur.`} />
+    <StickyActionBar label={
+      title
+    }
+      className="ss-bar"
+      info={
+      copy ? { end: <span className={dirty ? 'is-dirty' : undefined}>{copy}</span> } : undefined
+    }
+      lead={
+      <div className="ss-bar-copy">
+        <strong>{title}{hint ? <TitleHint label={title}>{hint}</TitleHint> : null}</strong>
+        {copy ? <span className={dirty ? 'is-dirty' : undefined} title={typeof copy === 'string' ? copy : undefined}>{copy}</span> : null}
+      </div>
+    }>
+      <div className="ss-bar-actions">{children}</div>
+    </StickyActionBar>
+  </>
 }
 
 export function SettingsSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <div className="ss-swfld"><b>{label}</b><label className={`ss-swl${checked ? ' is-on' : ''}`}><input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><span>{checked ? 'Açık' : 'Kapalı'}</span></label></div>
+  return <div className="ss-swfld">
+    <b>{label}</b>
+    <label className={
+      `ss-swl${checked ? ' is-on' : ''}`
+    }>
+      <input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} />
+      <span>{checked ? 'Açık' : 'Kapalı'}</span>
+    </label>
+  </div>
 }
 
 // What the server said, in words for the person: a wrong password, a wrong or expired code, too many tries.
@@ -106,6 +208,11 @@ export function mfaErrorMessage(reason: unknown, fallback: string) {
 export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { password: string; onPassword: (value: string) => void; factor: string; onFactor: (value: string) => void; mfa: boolean }) {
   return <div className={mfa ? 'ss-pair' : 'ss-stack'}>
     <label className="ss-fld"><small>Parolanız</small><input className="ss-in" type="password" autoComplete="current-password" required value={password} onChange={event => onPassword(event.target.value)} placeholder="••••••••" /></label>
-    {mfa && <label className="ss-fld"><small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small><input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" /></label>}
+    {
+      mfa && <label className="ss-fld">
+        <small>Doğrulama Kodu<FieldHelp label="Doğrulama Kodu">Authenticator uygulamanızdaki 6 haneli kod; telefonunuz yanınızda değilse bir kurtarma kodu.</FieldHelp></small>
+        <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" />
+      </label>
+    }
   </div>
 }
