@@ -16,13 +16,22 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
 {
     private static OfferWriteShadow NewMirror() => new(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
 
-    // The pipeline's save of a polled answer, as it does it: the send log row settled and the offer's LastSent* written in
-    // one transaction, then the mirror, then the commit (or not).
+    // The pipeline's save of a polled answer, through the production entry (OfferWriteMirrorSave, what PriceStockService's
+    // SaveResultsAsync calls): the send log row settled and the offer's LastSent* written, then the save with the mirror. The
+    // production code opens its transaction and commits; callerTransaction: the caller already holds one (nested), and commits
+    // it or not. Returns the send log rows the mirror folded.
     private async Task<int> SaveResultAsync(Seeded seed, Guid job, Guid rowId, string result, OfferWriteShadow shadow, decimal? sentQuantity = null, decimal? sentSale = null,
-        string? errorCode = null, IReadOnlyDictionary<Guid, OfferLaneVerdict>? verdicts = null, bool commit = true, bool transaction = true)
+        string? errorCode = null, IReadOnlyDictionary<Guid, OfferLaneVerdict>? verdicts = null, bool commit = true, bool callerTransaction = false, CancellationToken cancellationToken = default, Func<AppDbContext, Task>? afterSave = null)
     {
         await using var db = fixture.CreateContext();
-        await using var scope = transaction ? await db.Database.BeginTransactionAsync() : null;
+        var folded = await SaveResultOnAsync(db, seed, job, rowId, result, shadow, sentQuantity, sentSale, errorCode, verdicts, commit, callerTransaction, cancellationToken, afterSave);
+        return folded;
+    }
+
+    private async Task<int> SaveResultOnAsync(AppDbContext db, Seeded seed, Guid job, Guid rowId, string result, OfferWriteShadow shadow, decimal? sentQuantity = null, decimal? sentSale = null,
+        string? errorCode = null, IReadOnlyDictionary<Guid, OfferLaneVerdict>? verdicts = null, bool commit = true, bool callerTransaction = false, CancellationToken cancellationToken = default, Func<AppDbContext, Task>? afterSave = null)
+    {
+        await using var scope = callerTransaction ? await db.Database.BeginTransactionAsync() : null;
         var offer = await db.ChannelOffers.SingleAsync(x => x.Id == seed.OfferId);
         var row = await db.PriceStockSendLogs.SingleAsync(x => x.Id == rowId);
         row.Result = result;
@@ -31,10 +40,11 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         if (sentQuantity is { } quantity) (offer.LastSentCode, offer.LastSentQuantity, offer.LastSentAt) = (Barcode, quantity, fixture.Now);
         if (sentSale is { } sale) (offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt) = (Barcode, sale, 150m, fixture.Now);
         offer.BumpVersion();
-        await db.SaveChangesAsync();
-        var folded = await shadow.MirrorJobAsync(db, seed.TenantId, seed.ConnectionId, job, verdicts, CancellationToken.None);
+        var before = shadow.Mirrored;
+        await OfferWriteMirrorSave.SaveAsync(db, shadow, seed.TenantId, seed.ConnectionId, job, verdicts, cancellationToken);
+        if (afterSave is not null) await afterSave(db);
         if (scope is not null && commit) await scope.CommitAsync();
-        return folded;
+        return (int)(shadow.Mirrored - before);
     }
 
     // Stock 6 desired (version 2) and its send submitted by `job`, both folded by the background shadow.
@@ -86,7 +96,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var row = await SubmittedAsync(seed, job, 6m);
         var before = await StateAsync(seed);
 
-        Assert.Equal(1, await SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, NewMirror(), sentQuantity: 6m, commit: false));
+        Assert.Equal(1, await SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, NewMirror(), sentQuantity: 6m, commit: false, callerTransaction: true));
 
         var after = await StateAsync(seed);
         Assert.Equal((before.Version, before.StockInFlightJobId, before.StockConfirmed), (after.Version, after.StockInFlightJobId, after.StockConfirmed));
