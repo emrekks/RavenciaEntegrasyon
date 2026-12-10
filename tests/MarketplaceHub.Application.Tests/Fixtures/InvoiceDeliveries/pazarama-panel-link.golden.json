@@ -1,0 +1,576 @@
+{
+  "Runs": [
+    {
+      "Step": "1. deliver",
+      "Result": {
+        "Kind": "Succeeded",
+        "ErrorCode": null,
+        "ErrorSummary": null,
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": true,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "invoices.QueryDelivery key=delivery-precheck:invoice-z1:package-z1 op=Automatic {\"ExternalReference\":\"PKG-z1\",\"OrderNumber\":\"z1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+        "invoices.Deliver key=delivery:invoice-z1:package-z1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-z1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-z1\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"z1\\\",\\\"pazaramaOrderId\\\":\\\"pz-order-1\\\"}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
+        "invoices.QueryDelivery key=delivery-confirm:id1 op=Manual {\"ExternalReference\":\"PKG-z1\",\"OrderNumber\":\"z1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000001\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+      ],
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
+        "no-transaction: ",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+      ],
+      "ClockReads": 11
+    },
+    {
+      "Step": "2. deliver-without-the-order-guid",
+      "Result": {
+        "Kind": "Succeeded",
+        "ErrorCode": null,
+        "ErrorSummary": null,
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": true,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "invoices.QueryDelivery key=delivery-precheck:invoice-z2:package-z2 op=Automatic {\"ExternalReference\":\"PKG-z2\",\"OrderNumber\":\"z2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+        "invoices.Deliver key=delivery:invoice-z2:package-z2 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-z2\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-z2\\\",\\\"invoiceLink\\\":\\\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000002\\\",\\\"micro\\\":false,\\\"orderNumber\\\":\\\"z2\\\",\\\"pazaramaOrderId\\\":null}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
+        "invoices.QueryDelivery key=delivery-confirm:id2 op=Manual {\"ExternalReference\":\"PKG-z2\",\"OrderNumber\":\"z2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"DAP2030000000002\",\"InvoiceLink\":\"https://panel.example.test/api/v1/public/invoice-documents/<token>/content\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+      ],
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Added InvoiceDocument x1",
+        "no-transaction: ",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+      ],
+      "ClockReads": 11
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "FileAsset",
+      "Rows": [
+        {
+          "ArchivedAt": null,
+          "Classification": "INVOICE_DOCUMENT",
+          "CreatedAt": "T+00:00:00",
+          "Id": "asset-z1",
+          "MimeType": "application/pdf",
+          "OriginalNameSafe": null,
+          "RelativePath": "golden/z1.pdf",
+          "Sha256": "<sha256>",
+          "SizeBytes": 10,
+          "Status": "ACTIVE",
+          "TenantId": "tenant"
+        },
+        {
+          "ArchivedAt": null,
+          "Classification": "INVOICE_DOCUMENT",
+          "CreatedAt": "T+00:00:00",
+          "Id": "asset-z2",
+          "MimeType": "application/pdf",
+          "OriginalNameSafe": null,
+          "RelativePath": "golden/z2.pdf",
+          "Sha256": "<sha256>",
+          "SizeBytes": 10,
+          "Status": "ACTIVE",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "Invoice",
+      "Rows": [
+        {
+          "CreatedAt": "T-03:00:00",
+          "Currency": "TRY",
+          "DeliveryRetryAttempts": 0,
+          "DeliveryRetryNextAt": null,
+          "DiscountTotal": 0.0000,
+          "DueAt": null,
+          "EttnUuid": null,
+          "ExternalReference": "remote-z1",
+          "Id": "invoice-z1",
+          "IdempotencyKey": "golden:z1",
+          "IncludeInternetSalesInfo": false,
+          "InvoiceNumber": "DAP2030000000001",
+          "InvoicePolicyId": "policy",
+          "InvoiceType": "EARSIVFATURA",
+          "IssuedAt": "T-02:00:00",
+          "LastErrorCode": null,
+          "LegalEntityProfileId": "profile",
+          "NoInvoiceDueAcknowledgedAt": null,
+          "Note": "golden",
+          "OrderFiscalGuarded": true,
+          "OrderId": "order-z1",
+          "OriginalInvoiceId": null,
+          "PackageId": null,
+          "PayableTotal": 120.0000,
+          "ProviderConnectionId": "provider-connection",
+          "SequencePurpose": "SALE",
+          "Status": "MarketplacePending",
+          "TaxExclusiveTotal": 100.0000,
+          "TaxTotal": 20.0000,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:10",
+          "Version": 3
+        },
+        {
+          "CreatedAt": "T-03:00:00",
+          "Currency": "TRY",
+          "DeliveryRetryAttempts": 0,
+          "DeliveryRetryNextAt": null,
+          "DiscountTotal": 0.0000,
+          "DueAt": null,
+          "EttnUuid": null,
+          "ExternalReference": "remote-z2",
+          "Id": "invoice-z2",
+          "IdempotencyKey": "golden:z2",
+          "IncludeInternetSalesInfo": false,
+          "InvoiceNumber": "DAP2030000000002",
+          "InvoicePolicyId": "policy",
+          "InvoiceType": "EARSIVFATURA",
+          "IssuedAt": "T-02:00:00",
+          "LastErrorCode": null,
+          "LegalEntityProfileId": "profile",
+          "NoInvoiceDueAcknowledgedAt": null,
+          "Note": "golden",
+          "OrderFiscalGuarded": true,
+          "OrderId": "order-z2",
+          "OriginalInvoiceId": null,
+          "PackageId": null,
+          "PayableTotal": 120.0000,
+          "ProviderConnectionId": "provider-connection",
+          "SequencePurpose": "SALE",
+          "Status": "MarketplacePending",
+          "TaxExclusiveTotal": 100.0000,
+          "TaxTotal": 20.0000,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:21",
+          "Version": 3
+        }
+      ]
+    },
+    {
+      "Table": "InvoiceDocument",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "DocumentType": "PDF",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-z1",
+          "Id": "pdf-z1",
+          "InvoiceId": "invoice-z1",
+          "PermanentUrl": "https://efaturam.example.test/documents/z1/invoice",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "DocumentType": "PDF",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-z2",
+          "Id": "pdf-z2",
+          "InvoiceId": "invoice-z2",
+          "PermanentUrl": "https://efaturam.example.test/documents/z2/invoice",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        },
+        {
+          "CreatedAt": "T+00:00:01",
+          "DocumentType": "MARKETPLACE_DELIVERY",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-z1",
+          "Id": "id3",
+          "InvoiceId": "invoice-z1",
+          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        },
+        {
+          "CreatedAt": "T+00:00:12",
+          "DocumentType": "MARKETPLACE_DELIVERY",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-z2",
+          "Id": "id4",
+          "InvoiceId": "invoice-z2",
+          "PermanentUrl": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "InvoicePolicy",
+      "Rows": [
+        {
+          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
+          "AutoSubmit": false,
+          "CreatedAt": "T+00:00:00",
+          "DueRule": "IMMEDIATE",
+          "Id": "policy",
+          "PackageScope": "SHIPMENT_PACKAGE",
+          "ProviderConnectionId": "provider-connection",
+          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
+          "TenantId": "tenant",
+          "TriggerState": "MANUAL_CONFIRMED",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "LegalEntityProfile",
+      "Rows": [
+        {
+          "AddressSnapshotJson": {},
+          "ContactSnapshotJson": {},
+          "CreatedAt": "T+00:00:00",
+          "Id": "profile",
+          "MaskedTaxId": "E-Faturam",
+          "ProtectedTaxId": "protected",
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Title": "profile",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "MarketplaceDelivery",
+      "Rows": [
+        {
+          "AttemptNumber": 1,
+          "CompletedAt": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:04",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
+          "ExternalReference": null,
+          "Id": "id5",
+          "IdempotencyKey": "delivery-event:id1:1",
+          "InvoiceId": "invoice-z1",
+          "PackageId": "package-z1",
+          "RequestHash": "<hash>",
+          "Status": "STARTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 1,
+          "CompletedAt": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:15",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+          "ExternalReference": null,
+          "Id": "id6",
+          "IdempotencyKey": "delivery-event:id2:1",
+          "InvoiceId": "invoice-z2",
+          "PackageId": "package-z2",
+          "RequestHash": "<hash>",
+          "Status": "STARTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 2,
+          "CompletedAt": "T+00:00:06",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:06",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
+          "ExternalReference": "PKG-z1",
+          "Id": "id7",
+          "IdempotencyKey": "delivery-event:id1:2",
+          "InvoiceId": "invoice-z1",
+          "PackageId": "package-z1",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 2,
+          "CompletedAt": "T+00:00:17",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:17",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+          "ExternalReference": "PKG-z2",
+          "Id": "id8",
+          "IdempotencyKey": "delivery-event:id2:2",
+          "InvoiceId": "invoice-z2",
+          "PackageId": "package-z2",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 3,
+          "CompletedAt": "T+00:00:09",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:09",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
+          "ExternalReference": "PKG-z1",
+          "Id": "id9",
+          "IdempotencyKey": "delivery-event:id1:3",
+          "InvoiceId": "invoice-z1",
+          "PackageId": "package-z1",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 3,
+          "CompletedAt": "T+00:00:20",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:20",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+          "ExternalReference": "PKG-z2",
+          "Id": "id10",
+          "IdempotencyKey": "delivery-event:id2:3",
+          "InvoiceId": "invoice-z2",
+          "PackageId": "package-z2",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "MarketplaceDeliveryState",
+      "Rows": [
+        {
+          "AttemptNumber": 3,
+          "CompletedAt": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:04",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z1:package-z1",
+          "ExternalReference": "PKG-z1",
+          "Id": "id1",
+          "InvoiceId": "invoice-z1",
+          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+          "PackageId": "package-z1",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:09",
+          "Version": 4
+        },
+        {
+          "AttemptNumber": 3,
+          "CompletedAt": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:15",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-z2:package-z2",
+          "ExternalReference": "PKG-z2",
+          "Id": "id2",
+          "InvoiceId": "invoice-z2",
+          "InvoiceLink": "https://panel.example.test/api/v1/public/invoice-documents/<token>/content",
+          "PackageId": "package-z2",
+          "RequestHash": "<hash>",
+          "Status": "SUBMITTED",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:20",
+          "Version": 4
+        }
+      ]
+    },
+    {
+      "Table": "Order",
+      "Rows": [
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "—",
+          "CustomerSearchStamp": "id11",
+          "CustomerSnapshotJson": "not json",
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "z2",
+          "GrossAmount": 100.0000,
+          "Id": "order-z2",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T-3.00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "z2",
+          "OrderedAt": "T-3.00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "—",
+          "CustomerSearchStamp": "id12",
+          "CustomerSnapshotJson": {
+            "pazaramaOrderId": "pz-order-1"
+          },
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "z1",
+          "GrossAmount": 100.0000,
+          "Id": "order-z1",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T-3.00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "z1",
+          "OrderedAt": "T-3.00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PlatformConnection",
+      "Rows": [
+        {
+          "ApiVersion": "1.0.0",
+          "DisabledAt": null,
+          "DisplayName": "E-Faturam",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "efaturam-golden",
+          "Id": "provider-connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "TRENDYOL_EFATURAM",
+          "PublicId": "provider-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "PAZARAMA",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-golden",
+          "Id": "connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "PAZARAMA",
+          "PublicId": "connection-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "ShipmentPackage",
+      "Rows": [
+        {
+          "CargoBarcode": null,
+          "CargoProviderExternalId": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "CreatedBy": null,
+          "DiscountAmount": 0.0000,
+          "ExternalPackageId": "PKG-z1",
+          "GrossAmount": 100.0000,
+          "Id": "package-z1",
+          "ManualInvoiceStatus": null,
+          "MarketplaceInvoiceNumber": null,
+          "MarketplaceInvoiceObservedAt": null,
+          "MarketplaceInvoiceRawStatus": null,
+          "MarketplaceInvoiceSourceUpdatedAt": null,
+          "MarketplaceInvoiceStatus": "Unknown",
+          "MarketplaceInvoiceUrl": null,
+          "NetAmount": 100.0000,
+          "OrderId": "order-z1",
+          "OriginExternalPackageId": null,
+          "RawStatus": "Delivered",
+          "RemoteVersion": null,
+          "Status": "Delivered",
+          "StatusOccurredAt": "T-1.00:00:00",
+          "TenantId": "tenant",
+          "UnreadableLineCount": 0,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CargoBarcode": null,
+          "CargoProviderExternalId": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "CreatedBy": null,
+          "DiscountAmount": 0.0000,
+          "ExternalPackageId": "PKG-z2",
+          "GrossAmount": 100.0000,
+          "Id": "package-z2",
+          "ManualInvoiceStatus": null,
+          "MarketplaceInvoiceNumber": null,
+          "MarketplaceInvoiceObservedAt": null,
+          "MarketplaceInvoiceRawStatus": null,
+          "MarketplaceInvoiceSourceUpdatedAt": null,
+          "MarketplaceInvoiceStatus": "Unknown",
+          "MarketplaceInvoiceUrl": null,
+          "NetAmount": 100.0000,
+          "OrderId": "order-z2",
+          "OriginExternalPackageId": null,
+          "RawStatus": "Delivered",
+          "RemoteVersion": null,
+          "Status": "Delivered",
+          "StatusOccurredAt": "T-1.00:00:00",
+          "TenantId": "tenant",
+          "UnreadableLineCount": 0,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "connections PlatformConnection created x2",
+        "invoices Invoice created x10",
+        "orders Order created x2",
+        "orders ShipmentPackage created x2"
+      ]
+    }
+  ]
+}
