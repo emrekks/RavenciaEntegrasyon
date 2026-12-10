@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // go over a small pool of their own: the jobs can no longer starve them, and the main pool needs one connection per slot.
 // The lock and the lease rules are unchanged: the lock stays on the job's own connection, every write here still checks the
 // lease token (JobLeaseService). Worker:Resilience:LeaseControlPool=false sends them through the main pool as before.
-public sealed class LeaseControlDatabase(DbContextOptions<AppDbContext> options, TokenHasher hasher, TimeProvider timeProvider)
+public sealed class LeaseControlDatabase(DbContextOptions<AppDbContext> options, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask)
 {
     // Twenty slots renew every 30 s and each write takes milliseconds; five also cover the burst of releases at a shutdown.
     internal const int MaxPoolSize = 5;
@@ -20,7 +20,7 @@ public sealed class LeaseControlDatabase(DbContextOptions<AppDbContext> options,
     public LeaseControl Open()
     {
         var db = new AppDbContext(options, timeProvider);
-        return new LeaseControl(db, new JobLeaseService(db, hasher, timeProvider));
+        return new LeaseControl(db, new JobLeaseService(db, hasher, timeProvider, errorMask));
     }
 
     // Its own pool: Npgsql pools by connection string, and the size and application name (which also names these sessions in

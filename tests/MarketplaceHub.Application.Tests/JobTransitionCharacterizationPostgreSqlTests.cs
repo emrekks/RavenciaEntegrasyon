@@ -111,7 +111,7 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
                 Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(tenant.Id, job.Id, CancellationToken.None)).Succeeded);
             await using (var db = fixture.CreateContext())
             {
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 var lease = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
                 Assert.NotNull(lease);
                 var duplicate = JobExecutionResult.Retry(Infrastructure.Jobs.JobConflictPolicy.DuplicateInsert, "aynı kayıt");

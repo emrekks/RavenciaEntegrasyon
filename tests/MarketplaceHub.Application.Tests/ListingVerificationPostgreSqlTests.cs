@@ -532,7 +532,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         // Both due now: the verification runs, the approval check waits for the products lane.
         var due = DateTimeOffset.UtcNow.AddMinutes(-1);
         await check.IntegrationJobs.Where(x => x.Id == verify.Id || x.Id == approvalId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, due));
-        var leases = new JobLeaseService(check, fixture.TokenHasher, fixture.TimeProvider);
+        var leases = JobLeases.For(check, fixture.TokenHasher, fixture.TimeProvider);
         Assert.Equal(verify.Id, (await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: verify.Id))?.Id);
         Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: approvalId));
     }
