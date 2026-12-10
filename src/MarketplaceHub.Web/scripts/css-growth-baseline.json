@@ -9,7 +9,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 109
+    "unlayered": 110
   },
   "src/app/session-expired.css": {
     "important": 0,
@@ -39,7 +39,7 @@
     "important": 1,
     "rootBumps": 6,
     "classRepeats": 22,
-    "unlayered": 354
+    "unlayered": 360
   },
   "src/features/catalog/product-editor/product-editor-hydration.css": {
     "important": 0,
@@ -66,15 +66,15 @@
     "unlayered": 4
   },
   "src/features/catalog/products-responsive.css": {
-    "important": 26,
+    "important": 17,
     "rootBumps": 0,
-    "classRepeats": 18,
+    "classRepeats": 6,
     "unlayered": 156
   },
   "src/features/catalog/products-sade.css": {
-    "important": 50,
-    "rootBumps": 16,
-    "classRepeats": 362,
+    "important": 29,
+    "rootBumps": 10,
+    "classRepeats": 52,
     "unlayered": 322
   },
   "src/features/catalog/products/bulk-field-dialog.css": {
@@ -110,7 +110,7 @@
   "src/features/catalog/products/quick-edit-matrix.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 113,
+    "classRepeats": 1,
     "unlayered": 108
   },
   "src/features/catalog/products/stock-resend.css": {
@@ -204,13 +204,13 @@
     "unlayered": 347
   },
   "src/features/marketplace/integration-settings-sade.css": {
-    "important": 15,
+    "important": 3,
     "rootBumps": 0,
-    "classRepeats": 53,
-    "unlayered": 327
+    "classRepeats": 18,
+    "unlayered": 328
   },
   "src/features/marketplace/integrations-sade.css": {
-    "important": 3,
+    "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 95
@@ -294,10 +294,10 @@
     "unlayered": 9
   },
   "src/features/marketplace/orders-sade.css": {
-    "important": 17,
-    "rootBumps": 8,
-    "classRepeats": 271,
-    "unlayered": 230
+    "important": 12,
+    "rootBumps": 0,
+    "classRepeats": 28,
+    "unlayered": 231
   },
   "src/features/marketplace/orders/manual-resends.css": {
     "important": 0,
@@ -307,8 +307,8 @@
   },
   "src/features/marketplace/orders/order-metrics.css": {
     "important": 0,
-    "rootBumps": 23,
-    "classRepeats": 81,
+    "rootBumps": 17,
+    "classRepeats": 19,
     "unlayered": 74
   },
   "src/features/marketplace/orders/order-row-marks.css": {
@@ -453,7 +453,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 958
+    "unlayered": 965
   },
   "src/features/settings/settings-sade.css": {
     "important": 2,
