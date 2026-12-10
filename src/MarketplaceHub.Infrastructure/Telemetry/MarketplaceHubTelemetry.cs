@@ -26,6 +26,12 @@ public static class MarketplaceHubTelemetry
     // KUYRUK-10: sync policies a scheduler pass skipped because scheduling them threw (the others were still scheduled).
     public static readonly Counter<long> ScheduledPolicyFailures = Meter.CreateCounter<long>(
         "marketplacehub.scheduler.policy_failures", unit: "{policy}", description: "Sync policies skipped by a scheduler pass because scheduling them failed.");
+    // Scheduler leadership (big job 4, F1): the worker holding the PostgreSQL advisory lock runs the scheduler and the upkeep loops.
+    public static readonly Counter<long> SchedulerLeadershipChanges = Meter.CreateCounter<long>(
+        "marketplacehub.scheduler.leadership.changes", unit: "{change}", description: "Scheduler leadership taken or lost by this worker, by event (acquired, lost).");
+    // How long no worker led the scheduler, as this worker saw it when it took the lock over (an upper bound within its own polling step).
+    public static readonly Histogram<double> SchedulerLeaderlessGap = Meter.CreateHistogram<double>(
+        "marketplacehub.scheduler.leaderless", unit: "s", description: "How long the scheduler had no leader before this worker took the lock.");
     // KUYRUK-5: the worker's periodic maintenance loops (retention, sweep, webhook upkeep, ...), by loop and outcome.
     public static readonly Histogram<double> MaintenancePassDuration = Meter.CreateHistogram<double>(
         "marketplacehub.maintenance.pass.duration", unit: "s", description: "How long a worker maintenance pass ran, by loop and outcome.");
