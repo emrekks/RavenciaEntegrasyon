@@ -29,7 +29,62 @@ import type { VariantCodeMenusResult } from './use-variant-code-menus'
 import type { EditorDataResult } from './use-editor-data'
 
 export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult) {
-  const { editProductId, duplicateProductId, copyRemovedMedia, setForm, setAttributeSelections, setAttributeTextValues, setVariantAttributeIds, setVariantRows, setChannelPricing, setSeededProductId, initializedEditProductKey, initializedEditOptionsKey, initializedEditWebColorKey, setMediaFiles, setPendingFamilyMediaRemovals, setFamilyMediaOrder, setFamilyMediaOrderDirty, setSizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, setSizeChartPicking, setRemovedVariantIds, setRemovedVariantRows, setReplacedPlaceholderIds, requestBaseline, adjustBaseline, setWebColorAutoEnabled, setManualWebColorValueId, webColorSeed, webColorBaselineRequest, requestWebColorBaseline, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, channelPricingBase, setFieldErrors, initialEditMediaUrl, initialEditModelCode, initialEditDesi, initialEditVariantMediaRefs, mediaAutoSaveInFlight, editorDirty, editorDirtyRef, restoreAfterSnapshot, productToEdit, seedProduct, requirements, allRequirements, webColorRequirement, optionRequirements } = c
+  const {
+    editProductId,
+    duplicateProductId,
+    copyRemovedMedia,
+    setForm,
+    setAttributeSelections,
+    setAttributeTextValues,
+    setVariantAttributeIds,
+    setVariantRows,
+    setChannelPricing,
+    setSeededProductId,
+    initializedEditProductKey,
+    initializedEditOptionsKey,
+    initializedEditWebColorKey,
+    setMediaFiles,
+    setPendingFamilyMediaRemovals,
+    setFamilyMediaOrder,
+    setFamilyMediaOrderDirty,
+    setSizeChartUrl,
+    initialSizeChartUrl,
+    sizeChartBeforeFamilyRemoval,
+    setSizeChartPicking,
+    setRemovedVariantIds,
+    setRemovedVariantRows,
+    setReplacedPlaceholderIds,
+    requestBaseline,
+    adjustBaseline,
+    setWebColorAutoEnabled,
+    setManualWebColorValueId,
+    webColorSeed,
+    webColorBaselineRequest,
+    requestWebColorBaseline,
+    setStaleProductVersion,
+    allowReseedUntil,
+    editorSaveInFlight,
+    seededProduct,
+    mediaFilesKeptOnReseed,
+    channelPricingKeptOnReseed,
+    initialCustomChannelIds,
+    channelPricingBase,
+    setFieldErrors,
+    initialEditMediaUrl,
+    initialEditModelCode,
+    initialEditDesi,
+    initialEditVariantMediaRefs,
+    mediaAutoSaveInFlight,
+    editorDirty,
+    editorDirtyRef,
+    restoreAfterSnapshot,
+    productToEdit,
+    seedProduct,
+    requirements,
+    allRequirements,
+    webColorRequirement,
+    optionRequirements
+  } = c
   const seedForm = useEffectEvent(() => {
     const product = seedProduct
     if (!product) return
@@ -62,7 +117,31 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     const openedDesi = editorOpenedDesi(product.variants)
     initialEditDesi.current = openedDesi ?? 0
     resetSeededFields()
-    setForm({ title: product.title, description: product.description ?? '', brandId: product.brandId ?? '', categoryId: product.categoryId ?? '', baseSku: mode === 'copy' ? '' : primary?.sku ?? '', barcode: mode === 'copy' ? '' : primary?.barcode ?? '', modelCode: initialModelCode, weight: trNumberInput(primary?.weight), width: trNumberInput(primary?.width), length: trNumberInput(primary?.length), height: trNumberInput(primary?.height), desi: openedDesi == null ? '' : trNumberInput(openedDesi), warrantyMonths: editorWarrantyText(product.warrantyMonths), deliveryDays: String(product.deliveryDays ?? 1), listPrice: priceFieldText(initialListPrice), salePrice: priceFieldText(initialSalePrice), costPrice: priceFieldText(primary?.costPrice), currency: primary?.currency ?? 'TRY', ...editorVat(product, primary), initialStock: trNumberInput(primary?.onHand ?? 0), safetyStock: trNumberInput(primary?.safetyStock ?? 0), mediaUrls: savedMediaUrls.join('\n'), status: editorStatusFor(product.status) })
+    setForm({
+      title: product.title,
+      description: product.description ?? '',
+      brandId: product.brandId ?? '',
+      categoryId: product.categoryId ?? '',
+      baseSku: mode === 'copy' ? '' : primary?.sku ?? '',
+      barcode: mode === 'copy' ? '' : primary?.barcode ?? '',
+      modelCode: initialModelCode,
+      weight: trNumberInput(primary?.weight),
+      width: trNumberInput(primary?.width),
+      length: trNumberInput(primary?.length),
+      height: trNumberInput(primary?.height),
+      desi: openedDesi == null ? '' : trNumberInput(openedDesi),
+      warrantyMonths: editorWarrantyText(product.warrantyMonths),
+      deliveryDays: String(product.deliveryDays ?? 1),
+      listPrice: priceFieldText(initialListPrice),
+      salePrice: priceFieldText(initialSalePrice),
+      costPrice: priceFieldText(primary?.costPrice),
+      currency: primary?.currency ?? 'TRY',
+      ...editorVat(product, primary),
+      initialStock: trNumberInput(primary?.onHand ?? 0),
+      safetyStock: trNumberInput(primary?.safetyStock ?? 0),
+      mediaUrls: savedMediaUrls.join('\n'),
+      status: editorStatusFor(product.status)
+    })
     // An existing product opens with each marketplace's stored choice (else what its offer prices say): a marketplace
     // with its own price has its switch on and shows that price; a card with variants is on as soon as one variant's
     // offer there keeps its own price, and shows the first such variant's price.
@@ -78,7 +157,11 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     }
     if (!editProductId && duplicateProductId) { const copied = copiedChannelPricing(primary?.platformStatuses ?? [], initialListPrice, initialSalePrice); seedChannelFields(copied); setChannelPricing(copied) }
     // Each box's loaded text (seeded-fields.ts): an untouched box reads as the value it was filled with.
-    seedField('listPrice', priceFieldText(initialListPrice)); seedField('salePrice', priceFieldText(initialSalePrice)); seedField('costPrice', priceFieldText(primary?.costPrice)); seedField('initialStock', trNumberInput(primary?.onHand ?? 0)); seedField('safetyStock', trNumberInput(primary?.safetyStock ?? 0))
+    seedField('listPrice', priceFieldText(initialListPrice));
+    seedField('salePrice', priceFieldText(initialSalePrice));
+    seedField('costPrice', priceFieldText(primary?.costPrice));
+    seedField('initialStock', trNumberInput(primary?.onHand ?? 0));
+    seedField('safetyStock', trNumberInput(primary?.safetyStock ?? 0))
     initialEditMediaUrl.current = savedMediaUrls.join('\n')
     // A copy starts without a size chart; an edit opens with the one the card has.
     const seededSizeChartUrl = editProductId ? familySizeChartUrl(product.familyGalleries, product.sizeChartUrl ?? null) : null
@@ -102,10 +185,31 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
       const options = Object.fromEntries(variantOptionEntries(variant).map(option => [option.name, option.value]))
       const persistedAttributes = variant.attributes ?? []
       const attributeValueIds = Object.fromEntries(persistedAttributes.flatMap(attribute => attribute.valueId ? [[attribute.attributeId, attribute.valueId] as const] : []))
-      return { key: variant.id, optionSignature: optionSignatureFromOptions(options) || (variant.optionSignature && variant.optionSignature !== '-' ? variant.optionSignature : 'Tek Ürün'), options, attributeValueIds, persistedAttributes, sku: mode === 'copy' ? '' : variant.sku, barcode: mode === 'copy' ? '' : variant.barcode ?? '', stock: variant.onHand, ...(editProductId ? { loadedStock: variant.onHand, loadedVersion: variant.version } : {}), salePrice: panelPrices(variant, product).salePrice ?? 0, listPrice: panelPrices(variant, product).listPrice ?? 0, costPrice: variant.costPrice ?? null, ...(editProductId ? { loadedCostPrice: variant.costPrice ?? null } : {}), mediaRefs: mediaRefsByVariantId.get(variant.id) ?? [], ...(editProductId ? { platformStatuses: variant.platformStatuses ?? [] } : {}) }
+      return {
+        key: variant.id,
+        optionSignature: optionSignatureFromOptions(options) || (variant.optionSignature && variant.optionSignature !== '-' ? variant.optionSignature : 'Tek Ürün'),
+        options,
+        attributeValueIds,
+        persistedAttributes,
+        sku: mode === 'copy' ? '' : variant.sku,
+        barcode: mode === 'copy' ? '' : variant.barcode ?? '',
+        stock: variant.onHand,
+        ...(editProductId ? { loadedStock: variant.onHand, loadedVersion: variant.version } : {}),
+        salePrice: panelPrices(variant, product).salePrice ?? 0,
+        listPrice: panelPrices(variant, product).listPrice ?? 0,
+        costPrice: variant.costPrice ?? null,
+        ...(editProductId ? { loadedCostPrice: variant.costPrice ?? null } : {}),
+        mediaRefs: mediaRefsByVariantId.get(variant.id) ?? [],
+        ...(editProductId ? { platformStatuses: variant.platformStatuses ?? [] } : {})
+      }
     }))
     const selected: Record<string, string[]> = {}; const typed: Record<string, string> = {}
-    for (const attribute of product.attributes ?? []) { if (attribute.valueId) selected[attribute.attributeId] = [...(selected[attribute.attributeId] ?? []), attribute.valueId]; else { const text = savedAttributeText(attribute); if (text != null) typed[attribute.attributeId] = text } }
+    for (
+      const attribute of product.attributes ?? []
+    ) {
+      if (attribute.valueId) selected[attribute.attributeId] = [...(selected[attribute.attributeId] ?? []), attribute.valueId];
+      else { const text = savedAttributeText(attribute); if (text != null) typed[attribute.attributeId] = text }
+    }
     setAttributeSelections(selected); setAttributeTextValues(typed); setVariantAttributeIds([])
     setRemovedVariantIds([]); setRemovedVariantRows([]); setReplacedPlaceholderIds([])
     setFieldErrors({})

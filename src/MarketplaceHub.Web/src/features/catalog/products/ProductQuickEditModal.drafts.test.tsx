@@ -19,8 +19,36 @@ import { testProduct, testVariant, testVariantPlatformStatus } from '../../../te
 const product: Product = testProduct({
   id: 'p1', title: 'Gömlek', updatedAt: '2026-11-01T00:00:00Z', modelCode: 'M1', activePlatforms: [], totalStock: 6,
   variants: [
-    testVariant({ id: 'v1', sku: 'SKU-1', modelCode: 'M1', optionSignature: 'Renk:Bej|Beden:S', onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', platformStatuses: [], defaultListPrice: 500, defaultSalePrice: 450, version: 1, options: { Renk: 'Bej', Beden: 'S' } }),
-    testVariant({ id: 'v2', sku: 'SKU-2', modelCode: 'M1', optionSignature: 'Renk:Bej|Beden:XL', onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', platformStatuses: [], defaultListPrice: 500, defaultSalePrice: 450, version: 1, options: { Renk: 'Bej', Beden: 'XL' } })
+    testVariant({
+      id: 'v1',
+      sku: 'SKU-1',
+      modelCode: 'M1',
+      optionSignature: 'Renk:Bej|Beden:S',
+      onHand: 3,
+      available: 3,
+      inventoryVersion: 1,
+      currency: 'TRY',
+      platformStatuses: [],
+      defaultListPrice: 500,
+      defaultSalePrice: 450,
+      version: 1,
+      options: { Renk: 'Bej', Beden: 'S' }
+    }),
+    testVariant({
+      id: 'v2',
+      sku: 'SKU-2',
+      modelCode: 'M1',
+      optionSignature: 'Renk:Bej|Beden:XL',
+      onHand: 3,
+      available: 3,
+      inventoryVersion: 1,
+      currency: 'TRY',
+      platformStatuses: [],
+      defaultListPrice: 500,
+      defaultSalePrice: 450,
+      version: 1,
+      options: { Renk: 'Bej', Beden: 'XL' }
+    })
   ]
 })
 
@@ -33,7 +61,11 @@ async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal mode={mode} products={products} connections={connections as never} onChanged={async () => undefined} onClose={() => { closed += 1 }} /></MemoryRouter></QueryClientProvider>)
+    root.render(<QueryClientProvider client={
+      client
+    }>
+      <MemoryRouter><ProductQuickEditModal mode={mode} products={products} connections={connections as never} onChanged={async () => undefined} onClose={() => { closed += 1 }} /></MemoryRouter>
+    </QueryClientProvider>)
   })
 }
 
@@ -186,7 +218,15 @@ describe('ProductQuickEditModal drafts', () => {
   })
 
   it('the Özel Fiyat switch is a draft too: saved only with Kaydet, and named in the confirmation', async () => {
-    const withOffers: Product = { ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion: 1, listPrice: 500, salePrice: 450, currency: 'TRY', followsPanelPrice: false })] })) }
+    const withOffers: Product = {
+      ...product,
+      variants: product.variants.map(item => (
+        {
+          ...item,
+          platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion: 1, listPrice: 500, salePrice: 450, currency: 'TRY', followsPanelPrice: false })]
+        }
+      ))
+    }
     await render('price', [{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }], [withOffers])
     await pickValue('Trendyol', 'Satış')
     const toggle = document.body.querySelector<HTMLInputElement>('input.rr-qt-switch')!
@@ -270,13 +310,27 @@ describe('ProductQuickEditModal drafts', () => {
 // Review of 24 Nov 2026 (b16618668), two HIGH price faults in Toplu Düzenle.
 describe('ProductQuickEditModal price conflicts and per-offer following', () => {
   const trendyol = [{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }]
-  const ownOffer = (offerVersion: number, salePrice: number): Product => ({ ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion, listPrice: 500, salePrice, currency: 'TRY', followsPanelPrice: false })] })) })
+  const ownOffer = (
+    offerVersion: number,
+    salePrice: number
+  ): Product => (
+    {
+      ...product,
+      variants: product.variants.map(item => (
+        { ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `o-${item.id}`, offerVersion, listPrice: 500, salePrice, currency: 'TRY', followsPanelPrice: false })] }
+      ))
+    }
+  )
   const calls: Array<{ path: string; method?: string; ifMatch?: string; body: Record<string, unknown> }> = []
   // The list as read again after a refusal: the same window, new products.
   async function redraw(products: Product[]) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => {
-      root.render(<QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal mode="price" products={products} connections={trendyol as never} onChanged={async () => undefined} onClose={() => { closed += 1 }} /></MemoryRouter></QueryClientProvider>)
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter><ProductQuickEditModal mode="price" products={products} connections={trendyol as never} onChanged={async () => undefined} onClose={() => { closed += 1 }} /></MemoryRouter>
+      </QueryClientProvider>)
     })
   }
   beforeEach(async () => {
@@ -342,7 +396,12 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
     expect(calls.map(call => [call.path, call.method, call.body.followsPanelPrice])).toEqual([['/channel-offers/panel-price-follow', 'PUT', true]])
     // Read again: both follow now, but another user turned SKU-1's Özel Fiyat on (550).
     const after = ownOffer(2, 450)
-    await redraw([{ ...after, variants: after.variants.map(item => ({ ...item, platformStatuses: item.platformStatuses!.map(status => item.id === 'v1' ? { ...status, salePrice: 550, listPrice: 600, followsPanelPrice: false } : { ...status, followsPanelPrice: true }) })) }])
+    await redraw([
+      {
+        ...after,
+        variants: after.variants.map(item => ({ ...item, platformStatuses: item.platformStatuses!.map(status => item.id === 'v1' ? { ...status, salePrice: 550, listPrice: 600, followsPanelPrice: false } : { ...status, followsPanelPrice: true }) }))
+      }
+    ])
     await pickValue('Panel', 'Satış')
     await type(document.body.querySelector<HTMLInputElement>('input[aria-label="SKU-1 Panel Fiyatı satış fiyatı"]')!, '480')
     await click(barButton('Kaydet'))
@@ -352,7 +411,27 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
 
   // BUG 2: one Trendyol variant keeps Özel Fiyat, the other follows the panel; the follower's panel price change reaches its offer.
   it('writes a panel price to the following offer of a marketplace where another variant keeps its own price', async () => {
-    const mixed: Product = { ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', offerId: `x-${item.id}`, offerVersion: 3, listPrice: item.id === 'v1' ? 600 : 500, salePrice: item.id === 'v1' ? 550 : 450, currency: 'TRY', followsPanelPrice: item.id === 'v1' ? false : null })] })) }
+    const mixed: Product = {
+      ...product,
+      variants: product.variants.map(item => (
+        {
+          ...item,
+          platformStatuses: [
+            testVariantPlatformStatus({
+              platform: 'Trendyol',
+              platformCode: 'TRENDYOL',
+              connectionId: 'c1',
+              offerId: `x-${item.id}`,
+              offerVersion: 3,
+              listPrice: item.id === 'v1' ? 600 : 500,
+              salePrice: item.id === 'v1' ? 550 : 450,
+              currency: 'TRY',
+              followsPanelPrice: item.id === 'v1' ? false : null
+            })
+          ]
+        }
+      ))
+    }
     await render('price', trendyol, [mixed])
     await pickValue('Panel', 'Satış')
     await type(document.body.querySelector<HTMLInputElement>('input[aria-label="SKU-2 Panel Fiyatı satış fiyatı"]')!, '480')

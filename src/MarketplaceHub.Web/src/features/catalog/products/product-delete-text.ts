@@ -14,7 +14,14 @@ export function productDeleteJobNote(pendingJobCount: number | undefined): strin
 // products were deleted by mistake): the first ones by name and model code, the rest as "ve N ürün daha". A record
 // the page cannot name is still counted.
 export type ProductDeleteItem = { id: string; title: string; modelCode: string | null }
-export function productDeleteListing(productIds: readonly string[], lookup: (id: string) => { title?: string | null; modelCode?: string | null; variants?: ReadonlyArray<{ modelCode?: string | null }> } | undefined, limit = 10): { shown: ProductDeleteItem[]; moreCount: number } {
+export function productDeleteListing(
+  productIds: readonly string[],
+  lookup: (id: string) => { title?: string | null; modelCode?: string | null; variants?: ReadonlyArray<{ modelCode?: string | null }> } | undefined,
+  limit = 10
+): {
+  shown: ProductDeleteItem[];
+  moreCount: number
+} {
   const shown = productIds.slice(0, limit).map(id => {
     const product = lookup(id)
     const modelCode = product?.modelCode?.trim() || product?.variants?.find(variant => variant.modelCode?.trim())?.modelCode?.trim() || null

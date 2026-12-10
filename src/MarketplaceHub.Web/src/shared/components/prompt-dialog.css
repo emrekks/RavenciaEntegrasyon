@@ -1,5 +1,6 @@
 /* usePromptDialog (Bağlantı Ekle and the like): the window is drawn outside `main`, so the page's control rule does not reach its
    field; it gets the same 36 px control, 7 px corners and border here instead of the browser's square default. */
 @layer features {
-  .rv-prompt-form .rv-field input { box-sizing: border-box; width: 100%; min-height: var(--rv-control-height-md); padding: 0 var(--rv-space-3); color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-md); }
+  .rv-prompt-form .rv-field input { box-sizing: border-box; width: 100%; min-height: var(--rv-control-height-md); padding: 0 var(--rv-space-3); color: var(--rv-color-ink); background: var(--rv-color-surface);
+    border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-md); }
 }

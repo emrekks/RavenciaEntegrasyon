@@ -64,7 +64,8 @@ export type DirtyFields = {
   sizeChartUrl: string | null
 }
 
-const sortedPricing = (pricing: Record<string, ChannelPricingDraft | StagedOfferPrices>) => Object.entries(pricing).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([key, value]) => [key, String(value.listPrice), String(value.salePrice)])
+const sortedPricing = (pricing: Record<string,
+ChannelPricingDraft | StagedOfferPrices>) => Object.entries(pricing).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([key, value]) => [key, String(value.listPrice), String(value.salePrice)])
 
 // The index of a row's pictures in its compared tuple (rowMediaRefs below).
 const ROW_MEDIA_INDEX = 10

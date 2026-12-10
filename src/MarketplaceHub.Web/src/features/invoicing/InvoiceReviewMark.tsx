@@ -33,7 +33,10 @@ export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { 
   const [note, setNote] = useState('')
   const invalidate = useInvalidateWorkspace()
   const mark = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarks'>>('/invoice-workspace/review-marks', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-mark') }, body: JSON.stringify({ items: rows.map(row => ({ packageId: row.packageId, reviewKey: row.reviewKey ?? null })), note: note.trim() || null }) }),
+    mutationFn: () => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarks'>>(
+      '/invoice-workspace/review-marks',
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-mark') }, body: JSON.stringify({ items: rows.map(row => ({ packageId: row.packageId, reviewKey: row.reviewKey ?? null })), note: note.trim() || null }) }
+    ),
     onSuccess: async result => {
       onFeedback(...reviewMarkFeedback(result))
       await invalidate()
@@ -44,7 +47,12 @@ export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { 
   const single = rows.length === 1 ? rows[0] : null
   return <Modal open title="Çözüldü Olarak İşaretle" className="invoice-confirm-modal invoice-review-mark-modal" onClose={onClose}
     description={single ? `${single.orderNumber} siparişi (${reviewReasonLabel(single.reviewReason, single.invoiceErrorCode)}) çözüldü olarak işaretlensin mi?` : `${rows.length} satır çözüldü olarak işaretlensin mi?`}
-    footer={<><button type="button" className="secondary" onClick={onClose} disabled={mark.isPending}>Vazgeç</button><button type="button" className="primary" onClick={() => mark.mutate()} disabled={mark.isPending}>{mark.isPending ? 'İşaretleniyor…' : 'Çözüldü Olarak İşaretle'}</button></>}>
+    footer={
+      <>
+        <button type="button" className="secondary" onClick={onClose} disabled={mark.isPending}>Vazgeç</button>
+        <button type="button" className="primary" onClick={() => mark.mutate()} disabled={mark.isPending}>{mark.isPending ? 'İşaretleniyor…' : 'Çözüldü Olarak İşaretle'}</button>
+      </>
+    }>
     <p className="invoice-confirm-note is-primary"><UiIcon name="alert" />{reviewMarkConfirmationText}</p>
     <label className="invoice-review-mark-field"><span>Not (İsteğe Bağlı)</span><textarea maxLength={280} rows={3} value={note} onChange={event => setNote(event.target.value)} placeholder="Örn. İade faturasını E-Faturam portalında kestim." /></label>
   </Modal>
@@ -53,7 +61,10 @@ export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { 
 export function useClearReviewMarks(onFeedback: Feedback) {
   const invalidate = useInvalidateWorkspace()
   return useMutation({
-    mutationFn: (packageIds: string[]) => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarksClear'>>('/invoice-workspace/review-marks/clear', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-clear') }, body: JSON.stringify({ packageIds }) }),
+    mutationFn: (packageIds: string[]) => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarksClear'>>(
+      '/invoice-workspace/review-marks/clear',
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-clear') }, body: JSON.stringify({ packageIds }) }
+    ),
     onSuccess: async result => { onFeedback(`${result.cleared} satırın işareti kaldırıldı; satır yeniden İncelenecekler'de.`, 'info'); await invalidate() },
     onError: error => onFeedback(error instanceof Error ? error.message : 'İşaret kaldırılamadı.', 'error')
   })

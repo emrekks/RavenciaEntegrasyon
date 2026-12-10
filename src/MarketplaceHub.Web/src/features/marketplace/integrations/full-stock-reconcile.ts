@@ -16,7 +16,9 @@ export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
 export const fullStockTitleFor = (_frequency?: string | null) => fullStockRunTitle
 
 /** The window's info hint (the hint beside its title). */
-export const fullStockHint = (platformCode: string) => `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
+export const fullStockHint =
+  (platformCode: string) =>
+  `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
 export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -113,13 +115,28 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (!item.automaticWritesOpen) return { ...base, label: 'Kapalı', closed: true, detail: 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' }
   const run = item.run
   if (run?.status === 'RUNNING') return { ...base, label: phaseText(run) || `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Kontrol sürüyor.' }
-  if (run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0) return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
+  if (
+    run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0
+  ) return {
+    ...base,
+    label: 'Eksik Bitti',
+    glyph: 'partial',
+    issue: true,
+    detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.`
+  }
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Devam Et ya da Çalışmayı Bitir ile karar verin.', detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
   // An hourly cycle a breaker stopped (K7) sent nothing: the cap waits for the owner, any other stop says why.
   if (run?.nightly?.breaker)
-    return { ...base, label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu', glyph: 'partial', issue: true, ownerWaits: run.nightly.awaitingApproval === true, detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ') }
+    return {
+      ...base,
+      label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu',
+      glyph: 'partial',
+      issue: true,
+      ownerWaits: run.nightly.awaitingApproval === true,
+      detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ')
+    }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
   // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
@@ -129,8 +146,26 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   const ptt = item.platformCode === 'PTTAVM'
   const held = run?.trigger === 'SCHEDULED' ? run.priceHeld ?? 0 : 0
   if (held > 0 && run?.priceHeldReason === 'PRICE_GUARD')
-    return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', issue: true, ownerWaits: true, lastSuccessAt, detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
-  if (held > 0 && run?.priceHeldReason === 'FIRST_PRICE') return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Başlat ile elle çalıştırırsanız fiyatlar da gider.', detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
+    return {
+      ...base,
+      label: 'Fiyat Onayı Bekliyor',
+      glyph: 'partial',
+      issue: true,
+      ownerWaits: true,
+      lastSuccessAt,
+      detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.'
+    }
+  if (
+    held > 0 && run?.priceHeldReason === 'FIRST_PRICE'
+  ) return {
+    ...base,
+    label: 'Fiyat Onayı Bekliyor',
+    glyph: 'partial',
+    issue: true,
+    ownerWaits: true,
+    ownerAction: 'Başlat ile elle çalıştırırsanız fiyatlar da gider.',
+    detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.`
+  }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.
   const nightlyLine = run?.nightly?.phase === 'DONE' ? run.nightly.line ?? null : null

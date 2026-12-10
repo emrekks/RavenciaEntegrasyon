@@ -4,7 +4,15 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, render, waitFor, settleWhileBusy } from '../../test/render'
 
-const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; headers: Record<string, string>; body?: string }>, release: null as null | (() => void), platformCode: 'TRENDYOL', allowedActions: [] as string[], refuse: null as null | { status: number; message: string } }))
+const api = vi.hoisted(() => (
+  {
+    calls: [] as Array<{ path: string; method: string; headers: Record<string, string>; body?: string }>,
+    release: null as null | (() => void),
+    platformCode: 'TRENDYOL',
+    allowedActions: [] as string[],
+    refuse: null as null | { status: number; message: string }
+  }
+))
 
 vi.mock('../../shared/api', async importOriginal => { const original = await importOriginal<typeof import('../../shared/api')>(); return {
   ...original,
@@ -13,7 +21,19 @@ vi.mock('../../shared/api', async importOriginal => { const original = await imp
     api.calls.push({ path, method, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: typeof init?.body === 'string' ? init.body : undefined })
     if (path === '/shipments/p1' && method === 'GET') return {
       platformCode: api.platformCode, allowedActions: api.allowedActions, supportedLabelFormats: ['A4'], isStageConnection: false, documents: [],
-      package: { id: 'p1', orderId: 'o1', orderNumber: '1001', externalPackageId: 'PK-1', status: 'PROCESSING', rawStatus: 'Picking', cargoTrackingNumber: 'TR123', cargoProviderName: 'Yurtiçi', statusOccurredAt: '2026-10-19T06:00:00Z', version: 7, isResend: false },
+      package: {
+        id: 'p1',
+        orderId: 'o1',
+        orderNumber: '1001',
+        externalPackageId: 'PK-1',
+        status: 'PROCESSING',
+        rawStatus: 'Picking',
+        cargoTrackingNumber: 'TR123',
+        cargoProviderName: 'Yurtiçi',
+        statusOccurredAt: '2026-10-19T06:00:00Z',
+        version: 7,
+        isResend: false
+      },
     }
     if (method === 'POST' && api.refuse) throw new original.ApiRequestError(api.refuse.message, api.refuse.status)
     if (method === 'POST') { await new Promise<void>(resolve => { api.release = resolve }); return { jobId: 'j1' } }

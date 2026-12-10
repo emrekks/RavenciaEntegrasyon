@@ -4,9 +4,11 @@
 .qi-page .qi-glyph { display: block; flex: none; width: 15px; height: 15px; color: var(--rv-color-muted); }
 .qi-page .qi-glyph.is-done { color: var(--rv-color-ink); }
 .qi-page .qi-glyph.is-bad { color: var(--rv-color-danger); }
-.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-grid; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border-radius: 7px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-grid; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft);
+  border-radius: 7px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .qi-page .qi-count.is-warn { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); }
-.app-shell.stitch-shell main .qi-page .qi-link { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 28px; padding: 0 8px; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .qi-page .qi-link { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 28px; padding: 0 8px; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px;
+  box-shadow: none; font-size: 13px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .qi-page .qi-link:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 
 /* Head */
@@ -19,8 +21,10 @@
 .app-shell.stitch-shell main .qi-page .qi-acts > button { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; font-size: 14px; text-transform: none; }
 
 /* Sources card: one column per store */
-.app-shell.stitch-shell main .qi-page .qi-sync { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; margin: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
-.app-shell.stitch-shell main .qi-page .qi-sync .rv-questions-sync-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 12px; min-height: 0; margin: 0; padding: 14px 16px; background: none; border: 0; border-left: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
+.app-shell.stitch-shell main .qi-page .qi-sync { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; margin: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
+.app-shell.stitch-shell main .qi-page .qi-sync .rv-questions-sync-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 12px; min-height: 0; margin: 0; padding: 14px 16px; background: none; border: 0;
+  border-left: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
 .app-shell.stitch-shell main .qi-page .qi-sync .rv-questions-sync-item:first-child { border-left: 0; }
 .app-shell.stitch-shell main .qi-page .qi-sync .rv-question-platform-logo { box-sizing: border-box; width: 30px; height: 30px; object-fit: contain; border-radius: 7px; }
 .qi-page .qi-sync .rv-questions-sync-item > div { display: grid; gap: 3px; min-width: 0; }
@@ -32,7 +36,8 @@
 .qi-page .qi-sync-empty { padding: 14px 16px; color: var(--rv-color-muted); font-size: 13px; }
 
 /* Inbox frame */
-.app-shell.stitch-shell main .qi-page .qi-inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr); height: max(560px, calc(100dvh - 300px)); overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.app-shell.stitch-shell main .qi-page .qi-inbox { display: grid; grid-template-columns: 380px minmax(0, 1fr); height: max(560px, calc(100dvh - 300px)); overflow: hidden; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .qi-page .qi-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--rv-color-border); }
 .qi-page .qi-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
@@ -42,26 +47,32 @@
 .qi-page .qi-tools { position: relative; display: grid; gap: 8px; padding: 12px; border-bottom: 1px solid var(--rv-color-border); }
 /* The search is one field: the input inside never draws its own hover or focus frame; the label frame answers both. */
 .qi-page .qi-status { position: relative; }
-.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn) { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn) { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn):hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
-.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn).is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn).is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .qi-page .qi-status-btn { width: 100%; }
 .qi-page .qi-status-btn b { flex: 1; overflow: hidden; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .qi-page .qi-status-btn > .ui-icon { color: var(--rv-color-muted); transition: transform .15s; }
 .qi-page .qi-status-btn.is-on > .ui-icon { transform: rotate(180deg); }
-.qi-page :is(.qi-status-menu, .qi-popover) { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); }
+.qi-page :is(.qi-status-menu, .qi-popover) { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
+  box-shadow: var(--rv-shadow-md); }
 .qi-page .qi-status-menu { right: 0; left: 0; display: grid; gap: 2px; padding: 6px; }
-.app-shell.stitch-shell main .qi-page .qi-status-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; min-height: 34px; padding: 0 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 400 !important; text-align: left; text-transform: none; }
+.app-shell.stitch-shell main .qi-page .qi-status-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; min-height: 34px; padding: 0 10px; color: var(--rv-color-ink); background: none;
+  border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 400 !important; text-align: left; text-transform: none; }
 .qi-page .qi-status-menu > button > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
 .app-shell.stitch-shell main .qi-page .qi-status-menu > button:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .qi-page .qi-status-menu > button.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .qi-page .qi-popover { right: 0; display: grid; gap: 14px; width: 320px; padding: 16px; }
 .app-shell.stitch-shell main .qi-page .qi-popover label { display: grid; gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; text-transform: none; }
-.app-shell.stitch-shell main .qi-page .qi-popover select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; }
+.app-shell.stitch-shell main .qi-page .qi-popover select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; }
 .qi-page .qi-popover footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .qi-page .qi-popover footer > .rv-button { height: 36px; min-height: 36px; }
 .qi-page .qi-list { flex: 1; min-height: 0; overflow-y: auto; }
-.app-shell.stitch-shell main .qi-page .qi-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; height: auto; min-height: 0; margin: 0; padding: 12px 14px 12px 12px; color: var(--rv-color-ink); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-left: 2px solid transparent; border-radius: 0; box-shadow: none; font-weight: 400 !important; text-transform: none; cursor: pointer; }
+.app-shell.stitch-shell main .qi-page .qi-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; height: auto; min-height: 0; margin: 0; padding: 12px 14px 12px 12px; color: var(--rv-color-ink);
+  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-left: 2px solid transparent; border-radius: 0; box-shadow: none; font-weight: 400 !important; text-transform: none; cursor: pointer; }
 .app-shell.stitch-shell main .qi-page .qi-item:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .app-shell.stitch-shell main .qi-page .qi-item.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-left-color: var(--rv-color-primary); }
 .qi-page .qi-item-logo { grid-row: span 3; }
@@ -84,10 +95,12 @@
 /* Right: selected question */
 .qi-page .qi-detail { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .qi-page .qi-detail-head { display: grid; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main .qi-page .qi-back { display: none; justify-self: start; align-items: center; gap: 6px; height: 30px; min-height: 30px; padding: 0 8px 0 4px; color: var(--rv-color-muted); background: none; border: 0; box-shadow: none; font-size: 13px; }
+.app-shell.stitch-shell main .qi-page .qi-back { display: none; justify-self: start; align-items: center; gap: 6px; height: 30px; min-height: 30px; padding: 0 8px 0 4px; color: var(--rv-color-muted); background: none; border: 0;
+  box-shadow: none; font-size: 13px; }
 .qi-page .qi-dcard { overflow: hidden; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .qi-page .qi-product { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; }
-.app-shell.stitch-shell main .qi-page .qi-product > img, .qi-page .qi-product > .rv-question-product-placeholder { box-sizing: border-box; display: grid; width: 40px; height: 60px; place-items: center; object-fit: cover; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+.app-shell.stitch-shell main .qi-page .qi-product > img, .qi-page .qi-product > .rv-question-product-placeholder { box-sizing: border-box; display: grid; width: 40px; height: 60px; place-items: center; object-fit: cover;
+  color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 .qi-page .qi-product > div:nth-child(2) { display: grid; gap: 2px; min-width: 0; }
 .qi-page .qi-product strong { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .qi-page .qi-product strong a { color: var(--rv-color-ink); text-decoration: none; }
@@ -107,7 +120,8 @@
 .qi-page .qi-tag .qi-glyph { width: 13px; height: 13px; }
 .app-shell.stitch-shell main .qi-page .qi-detail-body { display: grid; flex: 1; align-content: start; gap: 12px; min-height: 0; margin: 0; padding: 20px; overflow-y: auto; background: none; border: 0; }
 .app-shell.stitch-shell main .qi-page .qi-detail-body .rv-question-conversation { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
-.app-shell.stitch-shell main .qi-page .qi-detail-body .rv-question-thread-message { display: grid; gap: 6px; max-width: 86%; margin: 0; padding: 12px 14px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
+.app-shell.stitch-shell main .qi-page .qi-detail-body .rv-question-thread-message { display: grid; gap: 6px; max-width: 86%; margin: 0; padding: 12px 14px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; box-shadow: none; }
 .app-shell.stitch-shell main .qi-page .qi-detail-body .rv-question-thread-message.is-seller { justify-self: end; background: var(--rv-color-primary-soft); border-color: color-mix(in srgb, var(--rv-color-primary) 40%, transparent); }
 .qi-page .qi-detail-body .rv-question-thread-message header { display: flex; align-items: baseline; gap: 10px; }
 .qi-page .qi-detail-body .rv-question-thread-message header strong { font-size: 13px; font-weight: 600; }
@@ -128,9 +142,11 @@
 .qi-page .qi-templates-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--rv-color-subtle); font-size: 12px; }
 .qi-page .qi-templates-row > span { margin-right: 4px; }
 .qi-page .qi-templates-row .rv-question-bubbles { display: flex; flex-wrap: wrap; gap: 6px; }
-.app-shell.stitch-shell main .qi-page .rv-question-bubbles > button { height: 28px; min-height: 28px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .qi-page .rv-question-bubbles > button { height: 28px; min-height: 28px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .qi-page .rv-question-bubbles > button:hover { background: var(--rv-color-primary-soft); border-color: color-mix(in srgb, var(--rv-color-primary) 55%, transparent); }
-.app-shell.stitch-shell main .qi-page .qi-composer textarea { box-sizing: border-box; width: 100%; min-height: 86px; padding: 10px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; }
+.app-shell.stitch-shell main .qi-page .qi-composer textarea { box-sizing: border-box; width: 100%; min-height: 86px; padding: 10px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; }
 .app-shell.stitch-shell main .qi-page .qi-composer textarea:focus { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); outline: none; }
 .qi-page .qi-composer-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .qi-page .qi-composer-foot .rv-answer-bar-meta { color: var(--rv-color-subtle); font-size: 12px; }
@@ -144,19 +160,22 @@
 /* Quick replies popup */
 /* The answer about to be sent, shown once more under the platform's warning. */
 .qi-confirm-modal { width: min(480px, calc(100vw - 32px)); }
-.qi-confirm-text { margin: 0; max-height: 220px; overflow: auto; padding: 12px 14px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qi-confirm-text { margin: 0; max-height: 220px; overflow: auto; padding: 12px 14px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 13.5px;
+  line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-templates { display: grid; align-items: start; gap: 16px; margin: 0; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor { display: grid; gap: 12px; margin: 0; padding: 16px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
 .rr-layer.rr-layer .qi-templates-modal :is(.rv-question-template-editor, .rv-question-template-list) h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor label { display: grid; gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
-.rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor :is(input, textarea) { box-sizing: border-box; width: 100%; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font: inherit; font-size: 14px; }
+.rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor :is(input, textarea) { box-sizing: border-box; width: 100%; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font: inherit; font-size: 14px; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor input { height: 36px; min-height: 36px; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor textarea { min-height: 96px; padding: 10px 12px; line-height: 1.5; resize: vertical; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-editor small { justify-self: end; color: var(--rv-color-subtle); font-size: 12px; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-list { overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-list > header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--rv-color-surface-raised); border-bottom: 1px solid var(--rv-color-border); }
-.rr-layer.rr-layer .qi-templates-modal .rv-question-template-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; margin: 0; padding: 14px 16px; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
+.rr-layer.rr-layer .qi-templates-modal .rv-question-template-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; margin: 0; padding: 14px 16px; background: none; border: 0;
+  border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-list > header + .rv-question-template-card { border-top: 0; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-card > div:first-child { display: grid; gap: 4px; min-width: 0; }
 .rr-layer.rr-layer .qi-templates-modal .rv-question-template-card strong { font-size: 14px; font-weight: 600; }
@@ -210,23 +229,28 @@
   .app-shell.stitch-shell main .qi-page { box-sizing: border-box; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - var(--rv-topbar-height, 70px)); min-height: 620px; padding-bottom: 24px; }
   .app-shell.stitch-shell main .qi-page .qi-inbox { height: auto; min-height: 0; }
 }
-.app-shell.stitch-shell main .qi-page .qi-tabs { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: auto; max-width: none; margin: 0; padding: 10px; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
+.app-shell.stitch-shell main .qi-page .qi-tabs { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: auto; max-width: none; margin: 0; padding: 10px; background: none; border: 0;
+  border-bottom: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
 .app-shell.stitch-shell main .qi-page .qi-tabs > * { width: 100%; }
 
 /* Type tabs span the list column; last sync line aligned with the text above. */
-.app-shell.stitch-shell main .qi-page .qi-left > .qi-tabs { box-sizing: border-box; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 10px !important; background: none !important; border: 0 !important; border-bottom: 1px solid var(--rv-color-border) !important; border-radius: 0 !important; box-shadow: none !important; }
+.app-shell.stitch-shell main .qi-page .qi-left > .qi-tabs { box-sizing: border-box; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 10px !important; background: none !important; border: 0 !important;
+  border-bottom: 1px solid var(--rv-color-border) !important; border-radius: 0 !important; box-shadow: none !important; }
 .app-shell.stitch-shell main .qi-page .qi-left > .qi-tabs > button { min-width: 0; }
-.app-shell.stitch-shell main .qi-page .qi-left > .qi-tabs > button.is-active { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rv-color-primary) 55%, transparent); }
+.app-shell.stitch-shell main .qi-page .qi-left > .qi-tabs > button.is-active { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rv-color-primary) 55%, transparent); }
 .app-shell.stitch-shell main .qi-page .qi-sync small.qi-sync-time { display: block; min-width: 0; padding-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Counts keep a visible chip on hovered buttons (the hover tone equals the old chip tone) and centre their digits. */
-.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1; background: var(--rv-color-border-strong); color: var(--rv-color-ink); }
+.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1; background: var(--rv-color-border-strong);
+  color: var(--rv-color-ink); }
 .qi-page .qi-count.is-warn { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 16%, var(--rv-color-surface)); }
 /* Sources card keeps one height whichever tab is open. */
 .app-shell.stitch-shell main .qi-page .qi-sync .rv-questions-sync-item { min-height: 76px; align-content: center; }
 
 /* Count boxes match the view tab counts exactly. */
-.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; padding: 0 6px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft, #22222a); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 11.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.qi-page .qi-count, .rr-layer.rr-layer .qi-templates-modal .qi-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; padding: 0 6px; color: var(--rv-color-ink);
+  background: var(--rv-color-surface-soft, #22222a); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 11.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
 .qi-page .qi-count.is-warn { color: var(--rv-color-warning); background: var(--rv-color-surface-soft, #22222a); }
 
 /* Phones (mobil-tum-sayfalar.html): the marketplace import status takes two compact columns instead of four tall rows. */
@@ -265,7 +289,9 @@
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync { overflow: visible; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item { position: relative; cursor: pointer; outline: none; }
-  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item > div > small:not(.qi-sync-time) { position: absolute; top: calc(100% - 4px); left: 8px; z-index: var(--rv-z-tooltip); display: none; width: max-content; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; padding: 6px 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: 0 8px 20px rgb(0 0 0 / 18%); }
+  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item > div > small:not(.qi-sync-time) { position: absolute; top: calc(100% - 4px); left: 8px; z-index: var(--rv-z-tooltip); display: none; width: max-content;
+    max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; padding: 6px 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px;
+    box-shadow: 0 8px 20px rgb(0 0 0 / 18%); }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item:is(:hover, :focus, :focus-within) > div > small:not(.qi-sync-time) { display: flex; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item:nth-child(even) > div > small:not(.qi-sync-time) { left: auto; right: 8px; }
 }
@@ -293,7 +319,8 @@
    growing with the text. */
 @media (min-width: 761px) {
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync { display: flex; flex-wrap: wrap; gap: 8px; overflow: visible; background: none; border: 0; border-radius: 0; }
-  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item { position: relative; display: flex !important; align-items: center; gap: 8px; min-height: 0; height: 36px; padding: 0 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border) !important; border-radius: 7px; outline: none; }
+  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item { position: relative; display: flex !important; align-items: center; gap: 8px; min-height: 0; height: 36px; padding: 0 12px; background: var(--rv-color-surface);
+    border: 1px solid var(--rv-color-border) !important; border-radius: 7px; outline: none; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item:focus-visible { border-color: var(--rv-color-primary) !important; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item > img { width: 20px; height: 20px; border-radius: 5px; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -303,7 +330,9 @@
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .qi-sync-state.is-done > span,
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .qi-sync-unit,
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .qi-sync-time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item[data-detail]:is(:hover, :focus-visible)::after { content: attr(data-detail); position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--rv-z-tooltip); padding: 6px 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: 0 8px 20px rgb(0 0 0 / 18%); font-size: 12px; white-space: nowrap; pointer-events: none; }
+  .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item[data-detail]:is(:hover, :focus-visible)::after { content: attr(data-detail); position: absolute; top: calc(100% + 6px); left: 0; z-index: var(--rv-z-tooltip);
+    padding: 6px 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: 0 8px 20px rgb(0 0 0 / 18%); font-size: 12px; white-space: nowrap;
+    pointer-events: none; }
   .app-shell.stitch-shell main .qi-page .qi-sync.qi-sync .rv-questions-sync-item.is-placeholder { width: 150px; }
   .qi-page .qi-detail-head { padding: 12px 16px; }
   .qi-page .qi-facts > div { min-height: 48px; padding: 6px 12px; }
@@ -319,7 +348,8 @@
 
 /* The product thumbnail is a button that opens the large picture; the header is kept compact around it. */
 .app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom { display: block; width: 40px; height: 56px; padding: 0; overflow: hidden; background: none; border: 0; border-radius: 7px; cursor: zoom-in; }
-.app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom > img { box-sizing: border-box; display: block; width: 100%; height: 100%; object-fit: cover; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+.app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom > img { box-sizing: border-box; display: block; width: 100%; height: 100%; object-fit: cover; background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border); border-radius: 7px; }
 .app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
 /* A transfer under way turns; it stands still for reduced motion. */
@@ -385,10 +415,14 @@
    a grab handle, a dimmed and blurred page behind, Temizle / Filtrele 36px side by side fixed at the bottom; a press on the page or Escape closes it. */
 .app-shell.stitch-shell main .qi-page .qf-card .qf-scrim { display: none; }
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .qi-page .qf-card .qf-scrim { position: fixed; inset: 0; z-index: 900; display: block; background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur)); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); cursor: pointer; }
-  html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields.qf-fields { position: fixed; inset: auto 0 0; z-index: 901; box-sizing: border-box; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; max-height: calc(100dvh - 56px - var(--m-safe-top, 0px)); overflow-y: auto; padding: 48px 16px 0; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-bottom: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -20px 50px rgb(0 0 0 / 45%); }
+  .app-shell.stitch-shell main .qi-page .qf-card .qf-scrim { position: fixed; inset: 0; z-index: 900; display: block; background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur));
+    backdrop-filter: blur(var(--rv-motion-backdrop-blur)); cursor: pointer; }
+  html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields.qf-fields { position: fixed; inset: auto 0 0; z-index: 901; box-sizing: border-box; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px;
+    max-height: calc(100dvh - 56px - var(--m-safe-top, 0px)); overflow-y: auto; padding: 48px 16px 0; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-bottom: 0; border-radius: 14px 14px 0 0;
+    box-shadow: 0 -20px 50px rgb(0 0 0 / 45%); }
   html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields::before { content: "Filtrele"; position: absolute; top: 16px; left: 16px; color: var(--rv-color-ink); font-size: 16px; font-weight: 600; }
   html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields::after { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--rv-color-border-strong); }
-  html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields > .qf-actions { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -16px; padding: 12px 16px calc(12px + var(--m-safe-bottom, 0px)); background: var(--rv-color-surface); border-top: 1px solid var(--rv-color-border); }
+  html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields > .qf-actions { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -16px;
+    padding: 12px 16px calc(12px + var(--m-safe-bottom, 0px)); background: var(--rv-color-surface); border-top: 1px solid var(--rv-color-border); }
   html body .app-shell.stitch-shell main .qi-page .qf-card.is-open .qf-fields > .qf-actions > button { min-width: 0; height: 36px; min-height: 0; }
 }

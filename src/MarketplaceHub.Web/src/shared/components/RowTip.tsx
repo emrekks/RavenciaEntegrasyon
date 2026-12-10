@@ -9,5 +9,34 @@ import './row-tip.css'
 // A mark (an icon) is named by its tip; a tag or a status ring keeps its own text as its name (`named`) and the card
 // only describes it.
 export function RowTip({ tip, className, named = false, label, role, children }: { tip: string; className: string; named?: boolean; label?: string; role?: string; children: ReactNode }) {
-  return <HelpMark as="span" role={role} idPrefix="rr-row-tip" ariaLabel={label ?? (named ? undefined : tip)} className={className} tipClassName="rr-omark-tip" iconSize={14} tipWidth={260} edge={12} prefer="below" inset={0} mark={children}>{tip}</HelpMark>
+  return <HelpMark as="span"
+    role={
+    role
+  }
+    idPrefix="rr-row-tip"
+    ariaLabel={
+    label ?? (named ? undefined : tip)
+  }
+    className={
+    className
+  }
+    tipClassName="rr-omark-tip"
+    iconSize={
+    14
+  }
+    tipWidth={
+    260
+  }
+    edge={
+    12
+  }
+    prefer="below"
+    inset={
+    0
+  }
+    mark={
+    children
+  }>
+    {tip}
+  </HelpMark>
 }

@@ -57,14 +57,43 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
   const toggle = (id: string) => setPicked(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
   return <>
     <div className="md-filters">
-      <label className="rr-fld rr-search"><small>Ara</small><input className="rr-in" aria-label="Gönderilemeyen tekliflerde ara" placeholder="Barkod, stok kodu veya ürün adı" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} /></label>
+      <label className="rr-fld rr-search">
+        <small>Ara</small>
+        <input className="rr-in" aria-label="Gönderilemeyen tekliflerde ara" placeholder="Barkod, stok kodu veya ürün adı" value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} />
+      </label>
       <label className="rr-fld"><small>Sebep</small><PanelSelect ariaLabel="Sebep" value={reason} onChange={value => { setReason(value); setPage(1) }} width={320}
-        options={[{ value: '', label: `Tüm Sebepler${data ? ` (${data.totalCount.toLocaleString('tr-TR')})` : ''}` }, ...(data?.reasons ?? []).map(item => ({ value: item.code, label: `${reasonText(item.code)} (${item.count.toLocaleString('tr-TR')})` }))]} /></label>
-      {canMark && <button type="button" className="rr-btn md-bulk" disabled={pickedShown.length === 0 || mark.isPending} onClick={() => mark.mutate(pickedShown)}>Seçilenleri Sorun Yok İşaretle{pickedShown.length ? ` (${pickedShown.length.toLocaleString('tr-TR')})` : ''}</button>}
+        options={
+          [{ value: '', label: `Tüm Sebepler${data ? ` (${data.totalCount.toLocaleString('tr-TR')})` : ''}` }, ...(data?.reasons ?? []).map(item => ({ value: item.code, label: `${reasonText(item.code)} (${item.count.toLocaleString('tr-TR')})` }))]
+        } />
+        </label>
+      {
+        canMark && <button type="button"
+          className="rr-btn md-bulk"
+          disabled={
+          pickedShown.length === 0 || mark.isPending
+        }
+          onClick={
+          () => mark.mutate(pickedShown)
+        }>Seçilenleri Sorun Yok İşaretle{pickedShown.length ? ` (${pickedShown.length.toLocaleString('tr-TR')})` : ''}
+        </button>
+      }
     </div>
     {mark.isError && <p className="rr-lead md-error" role="alert">{mark.error instanceof Error ? mark.error.message : 'İşaretlenemedi.'}</p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl"><thead><tr>{canMark && <th scope="col" className="md-pick"><input type="checkbox" className="rr-cb" aria-label="Bu sayfadaki teklifleri seç" checked={allPicked} onChange={() => setPicked(allPicked ? [] : shown)} /></th>}<th scope="col">Barkod / Stok Kodu</th><th scope="col">Ürün</th><th scope="col">Sebep</th><th scope="col">Panel Fiyatı (Liste / Satış)</th><th scope="col">Teklif Fiyatı (Liste / Satış)</th><th scope="col" /></tr></thead><tbody>
+      <div className="md-wrap">
+        <table className="md-tbl">
+          <thead>
+            <tr>
+              {canMark && <th scope="col" className="md-pick"><input type="checkbox" className="rr-cb" aria-label="Bu sayfadaki teklifleri seç" checked={allPicked} onChange={() => setPicked(allPicked ? [] : shown)} /></th>}
+              <th scope="col">Barkod / Stok Kodu</th>
+              <th scope="col">Ürün</th>
+              <th scope="col">Sebep</th>
+              <th scope="col">Panel Fiyatı (Liste / Satış)</th>
+              <th scope="col">Teklif Fiyatı (Liste / Satış)</th>
+              <th scope="col" />
+            </tr>
+          </thead>
+          <tbody>
         {data.items.map(item => <tr key={`${item.variantId}-${item.offerId ?? ''}`}>
           {canMark && <td className="md-pick"><input type="checkbox" className="rr-cb" aria-label={`${item.sku ?? item.barcode ?? 'Teklif'} seç`} checked={picked.includes(item.variantId)} onChange={() => toggle(item.variantId)} /></td>}
           <td><Identity barcode={item.barcode} sku={item.sku} /></td>
@@ -82,7 +111,18 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
 
 // The offers the automatic send cannot take, with their prices and the bulk "Sorun Yok" (the Sorunlar window's link to them).
 export function PriceStockProblemDialog({ connectionId, displayName, invalidOffers, onClose }: { connectionId: string; displayName: string; invalidOffers: number; onClose: () => void }) {
-  return <RrModal crumb="API Sağlık" title={`Gönderilemeyen Teklifler · ${displayName} (${invalidOffers.toLocaleString('tr-TR')})`} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
+  return <RrModal crumb="API Sağlık"
+    title={
+    `Gönderilemeyen Teklifler · ${displayName} (${invalidOffers.toLocaleString('tr-TR')})`
+  }
+    size="xl"
+    modalClass="md-modal"
+    onClose={
+    onClose
+  }
+    foot={
+    <button type="button" className="rr-btn" onClick={onClose}>Kapat</button>
+  }>
     <InvalidOffersTab connectionId={connectionId} />
   </RrModal>
 }
@@ -105,7 +145,9 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
       <div><dt>Bizim taraf</dt><dd className="rr-num">{count(totals?.ourSide)}</dd></div>
       <div><dt>Kota sınırı</dt><dd className="rr-num">{count(totals?.rateLimited)}</dd></div>
     </dl>
-    <p className="rr-lead md-lead">Oran = (pazaryeri tarafı + bizim taraf + kota sınırı) ÷ toplam deneme; iş akışı beklemesi orana katılmaz{totals?.workflowWait ? ` (${count(totals.workflowWait)} deneme)` : ''}. Pazaryeri tarafı: sunucu hatası, zaman aşımı, ağ. Bizim taraf: pazaryerinin reddettiği istekler.</p>
+    <p className="rr-lead md-lead">Oran = (pazaryeri tarafı + bizim taraf + kota sınırı) ÷ toplam deneme; iş akışı beklemesi orana katılmaz{
+        totals?.workflowWait ? ` (${count(totals.workflowWait)} deneme)` : ''
+      }. Pazaryeri tarafı: sunucu hatası, zaman aşımı, ağ. Bizim taraf: pazaryerinin reddettiği istekler.</p>
     <div className="md-filters"><label className="rr-fld"><small>Taraf</small><PanelSelect ariaLabel="Taraf" value={side} onChange={value => { setSide(value); setPage(1) }} width={260}
       options={[{ value: '', label: 'Tüm Başarısız Denemeler' }, ...(data?.classes ?? ['marketplace', 'ours', 'rateLimited', 'workflowOther']).map(value => ({ value, label: sideText(value) }))]} /></label></div>
     <Body query={query} empty={!data?.items.length}>{data && <>

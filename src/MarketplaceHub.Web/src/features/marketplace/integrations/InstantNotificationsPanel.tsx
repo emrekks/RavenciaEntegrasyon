@@ -45,7 +45,10 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
   // Hepsiburada had the new one is made the active one again, so Hepsiburada need not set it up again.
   const restore = useMutation({
     // It names the definition the window showed: the server answers 409 when it would now restore another one.
-    mutationFn: () => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ restorePrevious: true, restorePreparedAt: status.data?.previousPreparedAt ?? null }) }),
+    mutationFn: () => hubApi<InstantNotificationStatus>(
+      `/connections/${connectionId}/instant-notifications`,
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ restorePrevious: true, restorePreparedAt: status.data?.previousPreparedAt ?? null }) }
+    ),
     onSuccess: next => {
       client.setQueryData(instantNotificationsQueryKey(connectionId), { ...next, setup: null })
       setConfirm(null)
@@ -86,7 +89,19 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         {hepsiburada && data.previousPreparedAt && <button type="button" className="secondary" disabled={!connectionActive || busy} onClick={() => setConfirm('restore')}>Önceki Tanımı Geri Yükle</button>}
         {registered
           ? <button type="button" className="secondary" disabled={busy} onClick={() => setConfirm('off')}>Webhook’u Kapat</button>
-          : <button type="button" disabled={!connectionActive || busy || !data.endpoint} title={!connectionActive ? 'Bağlantı aktif olmalı.' : !data.endpoint ? 'Panelin dışarıdan erişilen HTTPS adresi tanımlı değil.' : undefined} onClick={() => setConfirm('on')}>{hepsiburada ? 'Webhook Bilgilerini Hazırla' : 'Webhook’u Aç'}</button>}
+          : <button type="button"
+            disabled={
+            !connectionActive || busy || !data.endpoint
+          }
+            title={
+            !connectionActive ? 'Bağlantı aktif olmalı.' : !data.endpoint ? 'Panelin dışarıdan erişilen HTTPS adresi tanımlı değil.' : undefined
+          }
+            onClick={
+            () => setConfirm('on')
+          }>
+            {hepsiburada ? 'Webhook Bilgilerini Hazırla' : 'Webhook’u Aç'}
+          </button>
+          }
       </div>}
       </div>
       {registered && <dl className="instant-notifications-facts">
@@ -109,7 +124,23 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <button type="button" className="secondary" onClick={() => { void navigator.clipboard?.writeText(webhookSetupText(setup)).then(() => setFeedback({ kind: 'success', message: 'Metin kopyalandı.' })) }}>Metni Kopyala</button>
       </div>}
     </>}
-    {confirm === 'on' && data && hepsiburada && <RrModal title="Webhook Bilgilerini Hazırla" desc="Panel kendi tarafında bir adres ve giriş bilgisi üretecek; Hepsiburada’ya istek gönderilmez." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Hazırlanıyor…' : 'Hazırla'}</button></>}>
+    {
+      confirm === 'on' && data && hepsiburada && <RrModal title="Webhook Bilgilerini Hazırla"
+        desc="Panel kendi tarafında bir adres ve giriş bilgisi üretecek; Hepsiburada’ya istek gönderilmez."
+        size="sm"
+        locked={
+        change.isPending
+      }
+        onClose={
+        () => setConfirm(null)
+      }
+        foot={
+        <>
+          <span className="rr-note" />
+          <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+          <button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Hazırlanıyor…' : 'Hazırla'}</button>
+        </>
+      }>
       <ul className="instant-notifications-terms">
         <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve Basic Auth kullanıcı adı/şifresi panel tarafından üretilir)</small></li>
         <li><strong>Olaylar:</strong> yeni sipariş ve paket, iptal, paket bozma, kargoya verildi, teslim edildi, teslim edilemedi, adres değişikliği ve iade talepleri</li>
@@ -117,18 +148,53 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
       </ul>
     </RrModal>}
-    {confirm === 'on' && data && shopify && <RrModal title="Webhook’u Aç" desc="Shopify’a sipariş bildirimi abonelikleri kaydedilecek." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button></>}>
+    {
+      confirm === 'on' && data && shopify && <RrModal title="Webhook’u Aç"
+        desc="Shopify’a sipariş bildirimi abonelikleri kaydedilecek."
+        size="sm"
+        locked={
+        change.isPending
+      }
+        onClose={
+        () => setConfirm(null)
+      }
+        foot={
+        <>
+          <span className="rr-note" />
+          <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+          <button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button>
+        </>
+      }>
       <ul className="instant-notifications-terms">
         <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı panel tarafından üretilir)</small></li>
         <li><strong>Olaylar:</strong> sipariş oluşturuldu, güncellendi, iptal edildi, gönderildi, kısmen gönderildi ve para iadesi</li>
         <li>Bildirim yalnız hangi siparişin değiştiğini söyler; panel o siparişi mevcut Shopify bağlantısıyla yeniden okur.</li>
         <li>Shopify başarısız gönderimlerden sonra bir aboneliği kaldırırsa panel bir saat içinde yeniden oluşturur.</li>
       </ul>
-      <label className="instant-notifications-secret"><FieldLabel text="Uygulama Gizli Anahtarı (İsteğe Bağlı)" helpId="shopify-webhook-secret-help" help="Girilirse panel Shopify bildirimlerinin imzasını da doğrular; önerilir. Boşsa bildirimler yalnız gizli adres ve mağaza adıyla kabul edilir. Uygulamanın API kimlik bilgilerindeki “API secret key” gerekir (API key veya Admin API token değil); yanlışsa bildirimler reddedilir. Şifreli saklanır." />
+      <label className="instant-notifications-secret">
+        <FieldLabel text="Uygulama Gizli Anahtarı (İsteğe Bağlı)"
+          helpId="shopify-webhook-secret-help"
+          help="Girilirse panel Shopify bildirimlerinin imzasını da doğrular; önerilir. Boşsa bildirimler yalnız gizli adres ve mağaza adıyla kabul edilir. Uygulamanın API kimlik bilgilerindeki “API secret key” gerekir (API key veya Admin API token değil); yanlışsa bildirimler reddedilir. Şifreli saklanır." />
         <input type="password" autoComplete="off" value={clientSecret} onChange={event => setClientSecret(event.target.value)} placeholder="API secret key" aria-describedby="shopify-webhook-secret-help" />
       </label>
     </RrModal>}
-    {confirm === 'on' && data && !hepsiburada && !shopify && <RrModal title="Webhook’u Aç" desc="Trendyol’a bir bildirim adresi kaydedilecek." size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button></>}>
+    {
+      confirm === 'on' && data && !hepsiburada && !shopify && <RrModal title="Webhook’u Aç"
+        desc="Trendyol’a bir bildirim adresi kaydedilecek."
+        size="sm"
+        locked={
+        change.isPending
+      }
+        onClose={
+        () => setConfirm(null)
+      }
+        foot={
+        <>
+          <span className="rr-note" />
+          <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+          <button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button>
+        </>
+      }>
       <ul className="instant-notifications-terms">
         <li><strong>Adres:</strong> {data.endpoint} <small>(gizli bağlantı anahtarı ve kullanıcı adı/şifre panel tarafından üretilir)</small></li>
         <li><strong>Olaylar:</strong> tüm sipariş durumları (oluşturuldu, hazırlanıyor, faturalandı, kargoda, teslim edildi, teslim edilemedi, iptal, iade ve diğerleri)</li>
@@ -136,13 +202,46 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <li>Trendyol bildirimleri durdurursa (örneğin sunucu kapalıyken) panel bir saat içinde yeniden açar; aradaki değişiklikler düzenli kontrolle alınır.</li>
       </ul>
     </RrModal>}
-    {confirm === 'off' && <RrModal title="Webhook’u Kapat" desc={hepsiburada ? "Paneldeki adres ve giriş bilgileri geçersiz olacak; Hepsiburada’dan tanımı kaldırmasını da isteyin." : `${marketplaceName}’daki bildirim kaydı silinecek.`} size="sm" locked={change.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(false)}>{change.isPending ? 'Kapatılıyor…' : 'Bildirimleri Kapat'}</button></>}>
+    {
+      confirm === 'off' && <RrModal title="Webhook’u Kapat"
+        desc={
+        hepsiburada ? "Paneldeki adres ve giriş bilgileri geçersiz olacak; Hepsiburada’dan tanımı kaldırmasını da isteyin." : `${marketplaceName}’daki bildirim kaydı silinecek.`
+      }
+        size="sm"
+        locked={
+        change.isPending
+      }
+        onClose={
+        () => setConfirm(null)
+      }
+        foot={
+        <>
+          <span className="rr-note" />
+          <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+          <button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(false)}>{change.isPending ? 'Kapatılıyor…' : 'Bildirimleri Kapat'}</button>
+        </>
+      }>
       {hepsiburada && data?.lastReceivedAt && <p>Bu tanıma Hepsiburada’dan bildirim geliyor (son: {time(data.lastReceivedAt)}); kapatılınca Hepsiburada’nın istekleri 404 ile reddedilir.</p>}
       <p>Siparişler ve durum değişiklikleri düzenli kontrolle (2 dakikada bir) gelmeye devam eder.</p>
     </RrModal>}
     {confirm === 'restore' && data?.previousPreparedAt && <RrModal title="Önceki Tanımı Geri Yükle" desc={data.previousLastReceivedAt
       ? `Son bildirimi ${time(data.previousLastReceivedAt)} tarihinde alan tanım (${time(data.previousPreparedAt)} tarihinde hazırlanan adres ve şifre) geri yüklenecek.`
-      : `${time(data.previousPreparedAt)} tarihinde hazırlanan, hiç bildirim almamış tanımın adresi ve şifresi yeniden geçerli olur.`} size="sm" locked={restore.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={restore.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? 'Geri Yükleniyor…' : 'Geri Yükle'}</button></>}>
+      : `${time(data.previousPreparedAt)} tarihinde hazırlanan, hiç bildirim almamış tanımın adresi ve şifresi yeniden geçerli olur.`
+      }
+      size="sm"
+      locked={
+      restore.isPending
+      }
+      onClose={
+      () => setConfirm(null)
+      }
+      foot={
+      <>
+        <span className="rr-note" />
+        <button type="button" className="rr-btn" disabled={restore.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+        <button type="button" className="rr-btn pri" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? 'Geri Yükleniyor…' : 'Geri Yükle'}</button>
+      </>
+      }>
       <ul className="instant-notifications-terms">
         {data.previousLastRefusedAt && <li><strong>Bu Adrese İstek Geliyor</strong> (son: {time(data.previousLastRefusedAt)}); isteği gönderenin kim olduğu doğrulanamaz. Geri yüklenince bu adrese gelen istekler kabul edilir.</li>}
         {data.previousClosedByHandAt && <li><strong>Bu tanımı {time(data.previousClosedByHandAt)} tarihinde siz kapattınız.</strong></li>}
@@ -151,7 +250,25 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <li>İlk bildirim gelene kadar siparişler düzenli kontrolle gelmeye devam eder.</li>
       </ul>
     </RrModal>}
-    {confirm === 'adopt' && data?.adoptableFrom && <RrModal title="Test Mağazasının Tanımını Kullan" desc={`${data.adoptableFrom.connectionName} (${data.adoptableFrom.environment}) bağlantısında ${time(data.adoptableFrom.preparedAt)} tarihinde hazırlanan adres, kullanıcı adı ve şifre bu bağlantıya taşınır.`} size="sm" locked={adopt.isPending} onClose={() => setConfirm(null)} foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={adopt.isPending} onClick={() => setConfirm(null)}>Vazgeç</button><button type="button" className="rr-btn pri" disabled={adopt.isPending} onClick={() => adopt.mutate()}>{adopt.isPending ? 'Taşınıyor…' : 'Taşı'}</button></>}>
+    {
+      confirm === 'adopt' && data?.adoptableFrom && <RrModal title="Test Mağazasının Tanımını Kullan"
+        desc={
+        `${data.adoptableFrom.connectionName} (${data.adoptableFrom.environment}) bağlantısında ${time(data.adoptableFrom.preparedAt)} tarihinde hazırlanan adres, kullanıcı adı ve şifre bu bağlantıya taşınır.`
+      }
+        size="sm"
+        locked={
+        adopt.isPending
+      }
+        onClose={
+        () => setConfirm(null)
+      }
+        foot={
+        <>
+          <span className="rr-note" />
+          <button type="button" className="rr-btn" disabled={adopt.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
+          <button type="button" className="rr-btn pri" disabled={adopt.isPending} onClick={() => adopt.mutate()}>{adopt.isPending ? 'Taşınıyor…' : 'Taşı'}</button>
+        </>
+      }>
       <ul className="instant-notifications-terms">
         <li>Hepsiburada’ya bu bilgileri ilettiyseniz, Hepsiburada’dan gelen bildirimler artık bu bağlantıya işlenir; yeniden tanımlama gerekmez.</li>
         {registered && <li>Şu anki tanım {time(data.registeredAt)} tarihinde hazırlandı ve hiç bildirim almadı; kapanır, “Önceki Tanımı Geri Yükle” ile geri alınabilir.</li>}

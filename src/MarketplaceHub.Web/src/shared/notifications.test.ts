@@ -5,7 +5,15 @@ import { scopedStorageKey } from './storage-scope'
 describe('saved notification targets', () => {
   it('sends a connection notice saved with the old Returns link to Integrations, and keeps chosen links', () => {
     localStorage.setItem(scopedStorageKey('ravencia.notification-history'), JSON.stringify([
-      { id: 'a', message: 'SIT HEPSİBURADA bağlantısında seçilen veriler sıfırlandı: sipariş verileri, iade verileri, fatura verileri, ürün verileri. Otomatik eşitleme açıksa kayıtlar yeniden çekilebilir.', kind: 'success', createdAt: '2026-10-22T00:04:00Z', read: false, href: '/returns', actionLabel: 'İadelere Git' },
+      {
+        id: 'a',
+        message: 'SIT HEPSİBURADA bağlantısında seçilen veriler sıfırlandı: sipariş verileri, iade verileri, fatura verileri, ürün verileri. Otomatik eşitleme açıksa kayıtlar yeniden çekilebilir.',
+        kind: 'success',
+        createdAt: '2026-10-22T00:04:00Z',
+        read: false,
+        href: '/returns',
+        actionLabel: 'İadelere Git'
+      },
       { id: 'b', message: '3 iade kabulü pazar yerine gönderildi.', kind: 'success', createdAt: '2026-10-22T00:05:00Z', read: false, href: '/returns?status=APPROVED', actionLabel: 'Onaylanan İadelere Git' }
     ]))
     const [reset, decision] = readNotificationHistory()
@@ -68,7 +76,15 @@ describe('structured notifications', () => {
   afterEach(() => localStorage.clear())
 
   it('keeps the title, marketplace, store and subject, and leads to the subject', () => {
-    appendNotification({ title: 'Yayın Durumu Sorgulanamadı', message: 'Pazarama yayın durumu sorgulanamadı: Ürün bulunamadı.', kind: 'error', platformCode: 'pazarama', storeName: 'Ravencia', code: 'NOT_FOUND', subject: { kind: 'product', id: 'p1', label: 'Saten Elbise (MZ054)', href: '/products/p1' } })
+    appendNotification({
+      title: 'Yayın Durumu Sorgulanamadı',
+      message: 'Pazarama yayın durumu sorgulanamadı: Ürün bulunamadı.',
+      kind: 'error',
+      platformCode: 'pazarama',
+      storeName: 'Ravencia',
+      code: 'NOT_FOUND',
+      subject: { kind: 'product', id: 'p1', label: 'Saten Elbise (MZ054)', href: '/products/p1' }
+    })
     const [saved] = readNotificationHistory()
     expect(saved).toMatchObject({ title: 'Yayın Durumu Sorgulanamadı', platformCode: 'PAZARAMA', storeName: 'Ravencia', code: 'NOT_FOUND', href: '/products/p1', actionLabel: 'Ürüne Git', subject: { kind: 'product', label: 'Saten Elbise (MZ054)' } })
   })
@@ -80,7 +96,14 @@ describe('structured notifications', () => {
 
   it('collapses a burst of the same failure into one notice with a count and the records it touched', () => {
     for (const id of ['p1', 'p2', 'p3', 'p1']) {
-      appendNotification({ title: 'Yayın Durumu Sorgulanamadı', message: `Pazarama yayın durumu sorgulanamadı (${id}).`, kind: 'error', groupKey: 'publication-refresh-failed:c1:NOT_FOUND', groupMessage: '{count} ürün için Pazarama yayın durumu sorgulanamadı.', subject: { kind: 'product', id, label: id, href: `/products/${id}` } })
+      appendNotification({
+        title: 'Yayın Durumu Sorgulanamadı',
+        message: `Pazarama yayın durumu sorgulanamadı (${id}).`,
+        kind: 'error',
+        groupKey: 'publication-refresh-failed:c1:NOT_FOUND',
+        groupMessage: '{count} ürün için Pazarama yayın durumu sorgulanamadı.',
+        subject: { kind: 'product', id, label: id, href: `/products/${id}` }
+      })
     }
     const history = readNotificationHistory()
     expect(history).toHaveLength(1)

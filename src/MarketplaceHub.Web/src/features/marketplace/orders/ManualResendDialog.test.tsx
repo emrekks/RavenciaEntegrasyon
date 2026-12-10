@@ -19,7 +19,13 @@ vi.mock('../../../shared/api', async importOriginal => {
     }
     if (path === '/manual-resends') return { items: records }
     if (path.startsWith('/manual-resends/') && init?.method === 'DELETE') return undefined
-    if (path.startsWith('/connections')) return { items: [{ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'e1', platformCode: 'TRENDYOL_EFATURAM', displayName: 'E-Faturam', status: 'ACTIVE' }], nextCursor: null, hasMore: false }
+    if (
+      path.startsWith('/connections')
+    ) return {
+      items: [{ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'e1', platformCode: 'TRENDYOL_EFATURAM', displayName: 'E-Faturam', status: 'ACTIVE' }],
+      nextCursor: null,
+      hasMore: false
+    }
     return null
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer), loadAllPages: vi.fn(async (path: string) => answer(path)) }

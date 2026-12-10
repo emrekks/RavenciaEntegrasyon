@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { statusExtras } from './PriceStockMonitorPanel'
-import { automaticWritesBaselineMessage, automaticWritesBaselineWarning, orderSourceHint, orderSourceState, priceStockMetricTone, priceStockMonitorSummary, priceStockNeedsAttention, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor } from './integration-helpers'
+import {
+  automaticWritesBaselineMessage,
+  automaticWritesBaselineWarning,
+  orderSourceHint,
+  orderSourceState,
+  priceStockMetricTone,
+  priceStockMonitorSummary,
+  priceStockNeedsAttention,
+  priceStockWriteState,
+  relativeAgeText,
+  type PriceStockConnectionMonitor
+} from './integration-helpers'
 
 function connection(overrides: Partial<PriceStockConnectionMonitor> = {}): PriceStockConnectionMonitor {
   return {

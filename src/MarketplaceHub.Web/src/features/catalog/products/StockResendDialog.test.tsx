@@ -18,8 +18,51 @@ const preview: StockResendPreview = {
       { variantId: 'v3', sku: 'MZ040RCY-BS', modelCode: 'MZ040RCY', available: 2, quantity: null, lastSentQuantity: null, lastSentAt: null, state: 'NOT_LINKED', reason: 'Bağlı değil', ...noPrice }
     ] },
     { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', eligible: true, skipReason: null, priceNote: 'PttAVM stoğu fiyatsız almaz: stokla birlikte normal gönderimin göndereceği geçerli fiyat gider.', sendCount: 1, variants: [
-      { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, salePrice: 500, listPrice: 500, lastSentSalePrice: 480, lastSentListPrice: 480, cardStatus: null }
-    ], rideAlong: [{ productId: 'pd', title: 'Kazak D', brandName: 'Başka Marka', otherBrand: true, cardStatus: null, variants: [{ variantId: 'vd', sku: 'MZ040RCY-DS', modelCode: 'MZ040RCY', available: 6, quantity: 6, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, salePrice: 450, listPrice: 450, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null }] }] },
+      {
+        variantId: 'v1',
+        sku: 'MZ040RCY-AS',
+        modelCode: 'MZ040RCY',
+        available: 0,
+        quantity: 0,
+        lastSentQuantity: null,
+        lastSentAt: null,
+        state: 'SEND',
+        reason: null,
+        salePrice: 500,
+        listPrice: 500,
+        lastSentSalePrice: 480,
+        lastSentListPrice: 480,
+        cardStatus: null
+      }
+    ],
+    rideAlong: [
+      {
+        productId: 'pd',
+        title: 'Kazak D',
+        brandName: 'Başka Marka',
+        otherBrand: true,
+        cardStatus: null,
+        variants: [
+          {
+            variantId: 'vd',
+            sku: 'MZ040RCY-DS',
+            modelCode: 'MZ040RCY',
+            available: 6,
+            quantity: 6,
+            lastSentQuantity: null,
+            lastSentAt: null,
+            state: 'SEND',
+            reason: null,
+            salePrice: 450,
+            listPrice: 450,
+            lastSentSalePrice: null,
+            lastSentListPrice: null,
+            cardStatus: null
+          }
+        ]
+      }
+    ]
+    },
     { connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, variants: [], rideAlong: null }
   ]
 }
@@ -31,7 +74,14 @@ vi.mock('../../../shared/api', async importOriginal => {
   const answer = async (path: string, init?: RequestInit) => {
     apiState.calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key'), body: init?.body ? JSON.parse(String(init.body)) : null })
     if (path === '/products/stock-resend/preview') return preview
-    if (path === '/products/stock-resend') return { modelCount: 1, replayed: false, skipped: [{ connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', reason: 'Otomatik fiyat-stok yazması kapalı; atlandı.' }], jobs: [{ connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', jobId: 'job-ty', lineCount: 2 }] }
+    if (
+      path === '/products/stock-resend'
+    ) return {
+      modelCount: 1,
+      replayed: false,
+      skipped: [{ connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', reason: 'Otomatik fiyat-stok yazması kapalı; atlandı.' }],
+      jobs: [{ connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', jobId: 'job-ty', lineCount: 2 }]
+    }
     if (path === '/jobs/job-ty') return { job: { status: apiState.jobStatus, lastErrorCode: null, lastErrorSummary: null } }
     if (path === '/jobs/job-ty/changes/summary') return { counts: { applied: apiState.jobStatus === 'SUCCEEDED' ? 2 : null, unchanged: 0, rejected: 0, uncertain: 0 } }
     throw new Error(`Test API fixture does not handle ${path}`)
@@ -90,7 +140,9 @@ describe('StockResendDialog', () => {
   it('shows the per-marketplace preview before anything is sent, then sends once with one key and reports the result', async () => {
     const onDone = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><StockResendDialog productIds={['p1', 'p2']} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><StockResendDialog productIds={['p1', 'p2']} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>)
+    })
     await settle()
 
     expect(apiState.calls.map(call => call.path)).toEqual(['/products/stock-resend/preview'])

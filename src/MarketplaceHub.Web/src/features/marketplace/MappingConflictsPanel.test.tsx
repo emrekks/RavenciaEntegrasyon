@@ -126,7 +126,12 @@ describe('Kategoriler Arasında Farklı Değer', () => {
     await act(async () => { confirmButton().click() })
     await settle()
     expect(state.calls).toEqual([
-      { method: 'PUT', path: '/mappings/attribute-values/v-relaxed', ifMatch: undefined, body: { connectionId: 'pazarama', snapshotId: 'snap-pantolon', scopeExternalId: 'pantolon/kalip', externalId: 'relaxed', status: 'VERIFIED', updateTemplate: true } },
+      {
+        method: 'PUT',
+        path: '/mappings/attribute-values/v-relaxed',
+        ifMatch: undefined,
+        body: { connectionId: 'pazarama', snapshotId: 'snap-pantolon', scopeExternalId: 'pantolon/kalip', externalId: 'relaxed', status: 'VERIFIED', updateTemplate: true }
+      },
       { method: 'DELETE', path: '/mappings/attribute-values/v-relaxed?connectionId=pazarama&scopeExternalId=pantolon%2Fkalip&externalId=rahat', ifMatch: '"v3"', body: undefined }
     ])
     expect(notices.at(-1)).toBe('“Relaxed” için 1 kategoride Relaxed kullanılıyor (Pantolon). Yeni kategoriler “Relaxed” alır.')

@@ -24,10 +24,12 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-sizes { display: grid; grid-template-columns: repeat(auto-fill, var(--cr-cell, 120px)); justify-content: start; gap: 6px 16px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-gap { display: block; height: 36px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 76px; align-items: center; gap: 6px; padding: 0; border-radius: 9px; transition: background-color .12s; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-bc { grid-column: 1 / -1; min-width: 0; margin-top: -4px; padding: 0 2px; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10px; line-height: 12px; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-bc { grid-column: 1 / -1; min-width: 0; margin-top: -4px; padding: 0 2px; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10px; line-height: 12px;
+  white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-bc-none { font-family: inherit; font-style: italic; opacity: .8; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair.rr-on { background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent); }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-size { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; white-space: nowrap; color: var(--rr-muted); font-size: 12px; font-weight: 600; cursor: pointer; text-align: right; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-size { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; white-space: nowrap; color: var(--rr-muted); font-size: 12px; font-weight: 600;
+  cursor: pointer; text-align: right; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair.rr-on .rr-cr-size { color: var(--rr-ink); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair:focus-within .rr-cr-size { color: var(--rr-primary); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-round { border-radius: 50%; }
@@ -113,8 +115,10 @@
   /* Cell: label and box share one grid cell; the label is the prefix inside the box. */
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 36px auto; gap: 0; padding: 0; background: none; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > :not(.rr-cr-bc) { grid-area: 1 / 1; }
-  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > .rr-cr-bc { grid-area: 2 / 1; margin: 0; padding: 2px 2px 0; overflow: hidden; font-size: 10.5px; line-height: 13px; text-align: left; text-overflow: ellipsis; }
-  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-size { z-index: 1; align-self: stretch; justify-self: start; justify-content: center; width: 38px; min-height: 0; padding: 0; color: var(--rr-muted); font-size: 11.5px; font-weight: 500; line-height: 1; border-right: 1px solid var(--rr-line); border-radius: 7px 0 0 7px; }
+  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair > .rr-cr-bc { grid-area: 2 / 1; margin: 0; padding: 2px 2px 0; overflow: hidden; font-size: 10.5px; line-height: 13px; text-align: left;
+    text-overflow: ellipsis; }
+  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-size { z-index: 1; align-self: stretch; justify-self: start; justify-content: center; width: 38px; min-height: 0; padding: 0; color: var(--rr-muted);
+    font-size: 11.5px; font-weight: 500; line-height: 1; border-right: 1px solid var(--rr-line); border-radius: 7px 0 0 7px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair.rr-on .rr-cr-size { color: var(--rr-primary); background: var(--rr-primary-soft); border-right-color: var(--rr-primary); }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair.rr-on .rr-mx-in { border-color: var(--rr-primary); }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-box { width: 100%; }
@@ -128,12 +132,14 @@
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow .rr-cr-sizes { display: flex; flex: none; gap: 6px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow .rr-cr-hpair { display: flex; flex: none; padding: 0; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow .rr-cr-hpair > span[aria-hidden] { display: none; }
-  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px; color: var(--rr-ink);
+    background: var(--rr-surface); border: 1px solid var(--rr-line-strong, var(--rr-line)); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow .rr-cr-hcolor { flex: none; padding: 0; min-height: 0; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-hrow :is(.rr-cr-hcolor, .rr-cr-hpair) label:has(input:checked) { color: var(--rr-primary); background: var(--rr-primary-soft); border-color: var(--rr-primary); font-weight: 600; }
   /* Step 2: stacked, full width, the scope text over the button. */
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-applyrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-applyrow .rr-fld, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f120, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f140, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f200 { width: 100%; }
+  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-applyrow .rr-fld, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f120, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f140, :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-f200 { width: 100%;
+    }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-applyrow .rr-in { height: 36px; font-size: 16px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-scope { order: -1; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-apply { width: 100%; height: 36px; }

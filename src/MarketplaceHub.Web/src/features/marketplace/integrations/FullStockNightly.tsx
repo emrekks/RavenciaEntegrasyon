@@ -23,7 +23,13 @@ export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: N
   return <>
     {nightly.fallbackReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{`Okuma kullanılamadı, tam gönderildi: ${nightly.fallbackReason}`}</p>}
     <dl className="fsr-summary" aria-label="Okuma ve kanıt">{nightlyFigures(run, nightly).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
-    {nightly.outcomes.length > 0 && <section className="fsr-excluded" aria-label="Kanıt sonuçları"><h3>Kanıt Sonuçları</h3><ul>{nightly.outcomes.map(item => <li key={item.code}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.label}</span></li>)}</ul></section>}
+    {
+      nightly.outcomes.length > 0 && <section className="fsr-excluded"
+        aria-label="Kanıt sonuçları">
+        <h3>Kanıt Sonuçları</h3>
+        <ul>{nightly.outcomes.map(item => <li key={item.code}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.label}</span></li>)}</ul>
+      </section>
+    }
     {nightly.phase === 'DONE' && open + notProven > 0 && <RunLines runId={run.id} />}
   </>
 }
@@ -44,7 +50,20 @@ export function GateNote({ gate, platformCode }: { gate: FullStockGate; platform
 
 // A3: going to DIFF before the shadow nights meet the gate asks once more; the owner may still go on.
 export function GateWarning({ gate, busy, onCancel, onConfirm }: { gate: FullStockGate; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
-  return <RrModal crumb={fullStockRunTitle} title="Geçiş Ölçütü Karşılanmadı" size="sm" onClose={onCancel} foot={<><button type="button" className="rr-btn" onClick={onCancel}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onConfirm}>Yine de Yalnız Farkı Gönder</button></>}><GateNote gate={gate} />{gate.reasons.length > 0 && <ul className="fsr-reasons">{gate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}</RrModal>
+  return <RrModal crumb={
+    fullStockRunTitle
+  }
+    title="Geçiş Ölçütü Karşılanmadı"
+    size="sm"
+    onClose={
+    onCancel
+  }
+    foot={
+    <><button type="button" className="rr-btn" onClick={onCancel}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onConfirm}>Yine de Yalnız Farkı Gönder</button></>
+  }>
+    <GateNote gate={gate} />
+    {gate.reasons.length > 0 && <ul className="fsr-reasons">{gate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+  </RrModal>
 }
 
 // The offers the night left open: those that really did not close (the problem record "Gece Kontrolünde Kapanmayan Fark"
@@ -66,5 +85,8 @@ function RunLines({ runId }: { runId: string }) {
 
 function LineList({ lines }: { lines: ApiAnswer<'getConnectionsFullStockReconcileRunsByRunIdLines'> }) {
   const rest = lines.length - shownLines
-  return <><ul>{lines.slice(0, shownLines).map(line => <li key={line.variantId}><b>{line.sku ?? '—'}</b><span>{line.outcomeLabel ?? ''}{line.note ? ` · ${line.note}` : ''}</span></li>)}</ul>{rest > 0 && <p className="fsr-muted">{`ve ${rest.toLocaleString('tr-TR')} teklif daha.`}</p>}</>
+  return <>
+    <ul>{lines.slice(0, shownLines).map(line => <li key={line.variantId}><b>{line.sku ?? '—'}</b><span>{line.outcomeLabel ?? ''}{line.note ? ` · ${line.note}` : ''}</span></li>)}</ul>
+    {rest > 0 && <p className="fsr-muted">{`ve ${rest.toLocaleString('tr-TR')} teklif daha.`}</p>}
+  </>
 }

@@ -29,7 +29,23 @@ export type CatalogMapping = ApiAnswer<'putMappingsAttributeValuesByLocalId'>
 
 type SearchOption = { value: string; label: string; description?: string }
 // triggerClassName lets a caller give the trigger another control's look (the brand page dresses it as the platform picker).
-export function SearchableSelect({ label, value, options, placeholder, disabled = false, triggerClassName = '', onChange }: { label: string; value: string; options: SearchOption[]; placeholder: string; disabled?: boolean; triggerClassName?: string; onChange: (value: string) => void }) {
+export function SearchableSelect({
+  label,
+  value,
+  options,
+  placeholder,
+  disabled = false,
+  triggerClassName = '',
+  onChange
+}: {
+  label: string;
+  value: string;
+  options: SearchOption[];
+  placeholder: string;
+  disabled?: boolean;
+  triggerClassName?: string;
+  onChange: (value: string) => void
+}) {
   const selected = options.find(option => option.value === value)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -45,10 +61,97 @@ export function SearchableSelect({ label, value, options, placeholder, disabled 
     if (event.key === 'Enter' && open && filtered.length) { event.preventDefault(); choose(filtered[0]) }
   }
   const listId = `search-select-${label.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9]+/g, '-')}`
-  return <label ref={rootRef} className={`searchable-select${open ? ' open' : ''}${disabled ? ' disabled' : ''}`}><span>{label}</span><button type="button" className={triggerClassName ? `searchable-select-trigger ${triggerClassName}` : 'searchable-select-trigger'} aria-expanded={open} aria-haspopup="listbox" disabled={disabled} onClick={toggleMenu}><span>{selected?.label ?? placeholder}</span><UiIcon name="chevronDown" /></button>{open && <div id={listId} className="searchable-select-menu" role="listbox"><div className="searchable-select-search"><UiIcon name="search" /><input ref={focusOnMount} role="combobox" aria-label={`${label} ara`} aria-controls={listId} aria-expanded={open} aria-autocomplete="list" value={query} placeholder={placeholder} onKeyDown={keyDown} onChange={event => { setQuery(event.target.value); if (value) onChange('') }} onBlur={() => window.setTimeout(() => setOpen(false), 120)} /></div><div className="searchable-select-options">{filtered.length ? filtered.map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} onMouseDown={event => { event.preventDefault(); choose(option) }}><span>{option.label}</span>{option.description && <small>{option.description}</small>}</button>) : <span className="searchable-select-empty">Eşleşen kayıt bulunamadı.</span>}</div></div>}</label>
+  return <label ref={
+    rootRef
+  }
+    className={
+    `searchable-select${open ? ' open' : ''}${disabled ? ' disabled' : ''}`
+  }>
+    <span>{label}</span>
+    <button type="button"
+      className={
+      triggerClassName ? `searchable-select-trigger ${triggerClassName}` : 'searchable-select-trigger'
+    }
+      aria-expanded={
+      open
+    }
+      aria-haspopup="listbox"
+      disabled={
+      disabled
+    }
+      onClick={
+      toggleMenu
+    }>
+      <span>{selected?.label ?? placeholder}</span>
+      <UiIcon name="chevronDown" />
+    </button>
+    {
+      open && <div id={
+        listId
+      }
+        className="searchable-select-menu"
+        role="listbox">
+        <div className="searchable-select-search">
+          <UiIcon name="search" />
+          <input ref={
+            focusOnMount
+          }
+            role="combobox"
+            aria-label={
+            `${label} ara`
+          }
+            aria-controls={
+            listId
+          }
+            aria-expanded={
+            open
+          }
+            aria-autocomplete="list"
+            value={
+            query
+          }
+            placeholder={
+            placeholder
+          }
+            onKeyDown={
+            keyDown
+          }
+            onChange={
+            event => { setQuery(event.target.value); if (value) onChange('') }
+          }
+            onBlur={
+            () => window.setTimeout(() => setOpen(false), 120)
+          } />
+        </div>
+        <div className="searchable-select-options">
+          {
+            filtered.length ? filtered.map(option => <button type="button"
+              role="option"
+              aria-selected={
+              option.value === value
+            }
+              key={
+              option.value
+            }
+              onMouseDown={
+              event => { event.preventDefault(); choose(option) }
+            }>
+              <span>{option.label}</span>
+              {option.description && <small>{option.description}</small>}
+            </button>) : <span className="searchable-select-empty">Eşleşen kayıt bulunamadı.</span>
+          }
+        </div>
+      </div>
+    }
+  </label>
 }
 export function MappingViewTabs({ active }: { active: 'category' | 'brand' }) {
-  return <div className="mapping-view-tabs rv-tabs rv-view-tabs" aria-label="Eşleştirme türü" role="tablist"><Link role="tab" aria-selected={active === 'category'} className={active === 'category' ? 'active is-active' : ''} to="/mappings/categories"><span className="rv-tab-label">{viewTabLabel('category', 'Kategori Eşleme')}</span></Link><Link role="tab" aria-selected={active === 'brand'} className={active === 'brand' ? 'active is-active' : ''} to="/mappings/categories?view=brands"><span className="rv-tab-label">{viewTabLabel('brand', 'Marka Eşleme')}</span></Link></div>
+  return <div className="mapping-view-tabs rv-tabs rv-view-tabs"
+    aria-label="Eşleştirme türü"
+    role="tablist">
+    <Link role="tab" aria-selected={active === 'category'} className={active === 'category' ? 'active is-active' : ''} to="/mappings/categories"><span className="rv-tab-label">{viewTabLabel('category', 'Kategori Eşleme')}</span></Link>
+    <Link role="tab" aria-selected={active === 'brand'} className={active === 'brand' ? 'active is-active' : ''} to="/mappings/categories?view=brands"><span className="rv-tab-label">{viewTabLabel('brand', 'Marka Eşleme')}</span></Link>
+  </div>
 }
 export function wait(milliseconds: number) { return new Promise(resolve => window.setTimeout(resolve, milliseconds)) }
 

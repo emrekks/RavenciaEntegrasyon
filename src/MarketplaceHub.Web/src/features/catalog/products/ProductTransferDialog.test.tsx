@@ -13,32 +13,180 @@ vi.mock('../../../shared/api', async importOriginal => {
     apiState.calls.push({ path, method, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: init?.body })
     if (path === '/products/transfer/summary') return { variantCount: 3718, missingCostCount: 3666, missingDesiCount: 3646 }
     const blank = { oldStock: null, newStock: null, stockChange: null, prices: [] }
-    const base = { fileName: 'urunler.xlsx', availableFields: ['TITLE', 'BARCODE', 'MODEL_CODE', 'PANEL_PRICES', 'VAT', 'COST', 'DESI', 'STOCK', 'PRICES'], stores: [{ connectionId: 'c1', name: 'Trendyol' }], totalRows: 5, unchanged: 1, skipped: 1, unmatched: 1, ambiguous: 0, errors: 0, rowsTruncated: false }
+    const base = {
+      fileName: 'urunler.xlsx',
+      availableFields: ['TITLE', 'BARCODE', 'MODEL_CODE', 'PANEL_PRICES', 'VAT', 'COST', 'DESI', 'STOCK', 'PRICES'],
+      stores: [{ connectionId: 'c1', name: 'Trendyol' }],
+      totalRows: 5,
+      unchanged: 1,
+      skipped: 1,
+      unmatched: 1,
+      ambiguous: 0,
+      errors: 0,
+      rowsTruncated: false
+    }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'TITLE,BARCODE,MODEL_CODE,COST,DESI') return {
-      ...base, fields: ['TITLE', 'BARCODE', 'MODEL_CODE', 'COST', 'DESI'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 0, priceUpdates: 0, titleUpdates: 1, barcodeUpdates: 0, modelCodeUpdates: 0, modelCodeClears: 0,
-      rows: [{ rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: null, costChange: null, oldDesi: 1, newDesi: null, desiChange: null, ...blank, newTitle: 'Yeni Gömlek', titleChange: 'SET', oldBarcode: '869', newBarcode: '869', barcodeChange: null, outcome: 'UPDATE', message: null }],
+      ...base,
+      fields: ['TITLE', 'BARCODE', 'MODEL_CODE', 'COST', 'DESI'],
+      updates: 1,
+      costUpdates: 0,
+      costClears: 0,
+      desiUpdates: 0,
+      desiClears: 0,
+      stockUpdates: 0,
+      priceUpdates: 0,
+      titleUpdates: 1,
+      barcodeUpdates: 0,
+      modelCodeUpdates: 0,
+      modelCodeClears: 0,
+      rows: [
+        {
+          rowNumber: 2,
+          sku: 'ABC-01',
+          barcode: '869',
+          variantId: 'v1',
+          productTitle: 'Gömlek',
+          variantLabel: 'Beden: M',
+          oldCost: null,
+          newCost: null,
+          costChange: null,
+          oldDesi: 1,
+          newDesi: null,
+          desiChange: null,
+          ...blank,
+          newTitle: 'Yeni Gömlek',
+          titleChange: 'SET',
+          oldBarcode: '869',
+          newBarcode: '869',
+          barcodeChange: null,
+          outcome: 'UPDATE',
+          message: null
+        }
+      ],
       changes: [], productChanges: [{ productId: 'p1', version: 3, title: 'Yeni Gömlek', vatRate: null }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'STOCK,PRICES') return {
       ...base, fields: ['STOCK', 'PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 1, priceUpdates: 1,
-      rows: [{ rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: null, costChange: null, oldDesi: 1, newDesi: null, desiChange: null, oldStock: 3, newStock: 8, stockChange: 'SET', prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 450, oldListPrice: 500, newListPrice: 500 }], outcome: 'UPDATE', message: null }],
+      rows: [
+        {
+          rowNumber: 2,
+          sku: 'ABC-01',
+          barcode: '869',
+          variantId: 'v1',
+          productTitle: 'Gömlek',
+          variantLabel: 'Beden: M',
+          oldCost: null,
+          newCost: null,
+          costChange: null,
+          oldDesi: 1,
+          newDesi: null,
+          desiChange: null,
+          oldStock: 3,
+          newStock: 8,
+          stockChange: 'SET',
+          prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 450, oldListPrice: 500, newListPrice: 500 }],
+          outcome: 'UPDATE',
+          message: null
+        }
+      ],
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, stock: { expectedOnHand: 3, onHand: 8 }, prices: [{ offerId: 'o1', version: 5, salePrice: 450, listPrice: 500 }] }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'PRICES') return {
       ...base, fields: ['PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 0, priceUpdates: 1, priceGuardTripped: true, priceGuardChanges: 1, priceGuardLargestShare: 0.5,
-      rows: [{ rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: null, costChange: null, oldDesi: 1, newDesi: null, desiChange: null, oldStock: null, newStock: null, stockChange: null, prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 600, oldListPrice: 500, newListPrice: 600 }], outcome: 'UPDATE', message: null }],
+      rows: [
+        {
+          rowNumber: 2,
+          sku: 'ABC-01',
+          barcode: '869',
+          variantId: 'v1',
+          productTitle: 'Gömlek',
+          variantLabel: 'Beden: M',
+          oldCost: null,
+          newCost: null,
+          costChange: null,
+          oldDesi: 1,
+          newDesi: null,
+          desiChange: null,
+          oldStock: null,
+          newStock: null,
+          stockChange: null,
+          prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 600, oldListPrice: 500, newListPrice: 600 }],
+          outcome: 'UPDATE',
+          message: null
+        }
+      ],
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, prices: [{ offerId: 'o1', version: 5, salePrice: 600, listPrice: 600 }] }]
     }
     if (path === '/products/transfer/import') return {
       ...base, fields: ['COST', 'DESI'], updates: 2, costUpdates: 1, costClears: 1, desiUpdates: 1, desiClears: 0, stockUpdates: 0, priceUpdates: 0,
       rows: [
-        { rowNumber: 6, sku: 'YOK-1', barcode: null, variantId: null, productTitle: null, variantLabel: null, oldCost: null, newCost: 10, costChange: null, oldDesi: null, newDesi: null, desiChange: null, ...blank, outcome: 'UNMATCHED', message: 'Stok kodu katalogda yok.' },
-        { rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: 123.45, costChange: 'SET', oldDesi: 1, newDesi: 2.5, desiChange: 'SET', ...blank, outcome: 'UPDATE', message: null },
-        { rowNumber: 3, sku: 'ABC-02', barcode: null, variantId: 'v2', productTitle: 'Gömlek', variantLabel: 'Beden: L', oldCost: 5, newCost: null, costChange: 'CLEAR', oldDesi: 2, newDesi: null, desiChange: null, ...blank, outcome: 'UPDATE', message: null }
+        {
+          rowNumber: 6,
+          sku: 'YOK-1',
+          barcode: null,
+          variantId: null,
+          productTitle: null,
+          variantLabel: null,
+          oldCost: null,
+          newCost: 10,
+          costChange: null,
+          oldDesi: null,
+          newDesi: null,
+          desiChange: null,
+          ...blank,
+          outcome: 'UNMATCHED',
+          message: 'Stok kodu katalogda yok.'
+        },
+        {
+          rowNumber: 2,
+          sku: 'ABC-01',
+          barcode: '869',
+          variantId: 'v1',
+          productTitle: 'Gömlek',
+          variantLabel: 'Beden: M',
+          oldCost: null,
+          newCost: 123.45,
+          costChange: 'SET',
+          oldDesi: 1,
+          newDesi: 2.5,
+          desiChange: 'SET',
+          ...blank,
+          outcome: 'UPDATE',
+          message: null
+        },
+        {
+          rowNumber: 3,
+          sku: 'ABC-02',
+          barcode: null,
+          variantId: 'v2',
+          productTitle: 'Gömlek',
+          variantLabel: 'Beden: L',
+          oldCost: 5,
+          newCost: null,
+          costChange: 'CLEAR',
+          oldDesi: 2,
+          newDesi: null,
+          desiChange: null,
+          ...blank,
+          outcome: 'UPDATE',
+          message: null
+        }
       ],
       changes: [{ variantId: 'v1', version: 2, setCost: true, cost: 123.45, setDesi: true, desi: 2.5 }, { variantId: 'v2', version: 4, setCost: true, cost: null, setDesi: false, desi: null }]
     }
-    if (path === '/products/transfer/apply' && JSON.parse(init?.body as string).productChanges) return { variants: 0, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, desiCleared: 0, stocksUpdated: 0, pricesUpdated: 0, products: 1, titlesUpdated: 1 }
+    if (
+      path === '/products/transfer/apply' && JSON.parse(init?.body as string).productChanges
+    ) return {
+      variants: 0,
+      costsUpdated: 0,
+      costsCleared: 0,
+      desiUpdated: 0,
+      desiCleared: 0,
+      stocksUpdated: 0,
+      pricesUpdated: 0,
+      products: 1,
+      titlesUpdated: 1
+    }
     if (path === '/products/transfer/apply') return JSON.parse(init?.body as string).changes.length === 1
       ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, desiCleared: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
       : { variants: 2, costsUpdated: 1, costsCleared: 1, desiUpdated: 1, desiCleared: 0, stocksUpdated: 0, pricesUpdated: 0, products: 1 }

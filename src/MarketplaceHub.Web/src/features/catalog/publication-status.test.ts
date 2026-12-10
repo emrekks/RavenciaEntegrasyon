@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { isApprovalWaitJob, isPttAvmFamilyRetryable, isPublicationLive, isPublicationSelectionDisabled, isPublicationStatusJobRunning, isPublicationStatusPending, publicationStatusLabel, publicationStatusNote, isSkippedByPublish, publicationStatusTone, shouldCheckPublicationAttributes } from './publication-status'
+import {
+  isApprovalWaitJob,
+  isPttAvmFamilyRetryable,
+  isPublicationLive,
+  isPublicationSelectionDisabled,
+  isPublicationStatusJobRunning,
+  isPublicationStatusPending,
+  publicationStatusLabel,
+  publicationStatusNote,
+  isSkippedByPublish,
+  publicationStatusTone,
+  shouldCheckPublicationAttributes
+} from './publication-status'
 
 describe('product publication status', () => {
   it('describes the marketplace result rather than the connection state', () => {

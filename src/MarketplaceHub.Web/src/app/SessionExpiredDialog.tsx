@@ -74,13 +74,23 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
   }
 
   return <RrModal title="Oturum Doldu" crumb="Güvenli Erişim" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
-    foot={<><span className="rr-note" /><button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void signOut()}>{leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button><button type="submit" form="session-expired-form" className="rr-btn rr-primary" disabled={busy || leaving}>{busy ? 'Doğrulanıyor…' : step === 'password' ? 'Giriş Yap' : 'Doğrula'}</button></>}>
+    foot={
+      <>
+        <span className="rr-note" />
+        <button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void signOut()}>{leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button>
+        <button type="submit" form="session-expired-form" className="rr-btn rr-primary" disabled={busy || leaving}>{busy ? 'Doğrulanıyor…' : step === 'password' ? 'Giriş Yap' : 'Doğrula'}</button>
+      </>
+    }>
     <form id="session-expired-form" className="rv-session-expired-form" onSubmit={event => void submit(event)}>
       <p id="session-expired-text">Oturum doldu, yeniden giriş yapın. Açık sayfanız ve kaydedilmemiş bilgileriniz bu pencerenin arkasında duruyor; giriş yapınca kaldığınız yerden devam edersiniz.</p>
       <label className="rr-fld"><small>E-Posta</small><input className="rr-in" type="email" name="email" value={me.email} readOnly autoComplete="username" /></label>
       {step === 'password'
         ? <label className="rr-fld"><small>Parola</small><input key="password" className="rr-in" type="password" name="password" required autoComplete="current-password" ref={focusOnMount} /></label>
-        : <label className="rr-fld"><small>6 Haneli Doğrulama Kodu</small><input key="code" className="rr-in" name="code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="one-time-code" ref={focusOnMount} /></label>}
+        : <label className="rr-fld">
+          <small>6 Haneli Doğrulama Kodu</small>
+          <input key="code" className="rr-in" name="code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="one-time-code" ref={focusOnMount} />
+        </label>
+        }
       {error && <em className="rr-err" role="alert">{error}</em>}
     </form>
   </RrModal>

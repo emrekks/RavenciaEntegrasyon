@@ -120,7 +120,34 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
     action.onRun()
   }
   return <span ref={wrapper} className={`publish-issue-badge is-${tone}${steps ? ' is-steps' : ''}`}>
-    <button ref={trigger} type="button" className={steps ? 'publish-issue-trigger publish-steps-trigger' : `publish-platform-status status-${tone} publish-issue-trigger`} aria-label={steps ? label : undefined} aria-haspopup={shortcut ? 'dialog' : 'true'} aria-expanded={shortcut ? undefined : open} aria-controls={id} onMouseEnter={place} onFocus={place} onClick={() => { if (shortcut) { returnTo.current = null; shortcut() } else setOpen(value => !value) }}>
+    <button ref={
+      trigger
+    }
+      type="button"
+      className={
+      steps ? 'publish-issue-trigger publish-steps-trigger' : `publish-platform-status status-${tone} publish-issue-trigger`
+    }
+      aria-label={
+      steps ? label : undefined
+    }
+      aria-haspopup={
+      shortcut ? 'dialog' : 'true'
+    }
+      aria-expanded={
+      shortcut ? undefined : open
+    }
+      aria-controls={
+      id
+    }
+      onMouseEnter={
+      place
+    }
+      onFocus={
+      place
+    }
+      onClick={
+      () => { if (shortcut) { returnTo.current = null; shortcut() } else setOpen(value => !value) }
+    }>
       {steps ? triggerContent : <>
         <i aria-hidden="true" /><span className="publish-issue-label">{label}</span>
         {requiredCount ? <span className="publish-issue-count" aria-label={`${requiredCount} zorunlu eksik`}>{requiredCount}</span> : null}
@@ -133,7 +160,40 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
       {chips.required.length > 0 && <section className="publish-issue-required"><strong>{heading}</strong>{list(chips.required)}{moreText && <p className="publish-issue-more">{moreText}</p>}</section>}
       {chips.optional.length > 0 && <section className="publish-issue-optional"><strong>{optionalHeading}</strong>{list(chips.optional)}</section>}
       {empty && emptyText && <p className="publish-issue-empty" role="status"><UiIcon name="check" size={14} />{emptyText}</p>}
-      {actions.length > 0 && <div className="publish-issue-actions">{actions.map(action => <button key={action.key} type="button" className={`publish-issue-action${action.busy ? ' is-busy' : ''}${action.tone ? ` is-${action.tone}` : ''}`} data-chip-key={`action:${action.key}`} title={action.title} aria-label={action.ariaLabel} aria-busy={action.busy || undefined} disabled={action.disabled} onClick={() => runAction(action)}>{action.icon}{action.label}</button>)}</div>}
+      {
+        actions.length > 0 && <div className="publish-issue-actions">
+          {
+            actions.map(action => <button key={
+              action.key
+            }
+              type="button"
+              className={
+              `publish-issue-action${action.busy ? ' is-busy' : ''}${action.tone ? ` is-${action.tone}` : ''}`
+            }
+              data-chip-key={
+              `action:${action.key}`
+            }
+              title={
+              action.title
+            }
+              aria-label={
+              action.ariaLabel
+            }
+              aria-busy={
+              action.busy || undefined
+            }
+              disabled={
+              action.disabled
+            }
+              onClick={
+              () => runAction(action)
+            }>
+              {action.icon}
+              {action.label}
+            </button>)
+          }
+        </div>
+      }
     </div>
   </span>
 }

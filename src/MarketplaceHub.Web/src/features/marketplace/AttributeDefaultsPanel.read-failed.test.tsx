@@ -16,7 +16,20 @@ afterEach(() => { cleanup(); state.fail = true })
 
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><AttributeDefaultsPanel connectionId="c1" categoryScope="900" platformLabel="Trendyol" expanded remoteAttributes={[{ externalId: '7', name: 'Menşei', isActive: true, isRequired: true, allowsCustomValue: false }] as never} onNotice={() => undefined} /></QueryClientProvider>)
+  render(<QueryClientProvider client={
+    client
+  }>
+    <AttributeDefaultsPanel connectionId="c1"
+      categoryScope="900"
+      platformLabel="Trendyol"
+      expanded
+      remoteAttributes={
+      [{ externalId: '7', name: 'Menşei', isActive: true, isRequired: true, allowsCustomValue: false }] as never
+    }
+      onNotice={
+      () => undefined
+    } />
+  </QueryClientProvider>)
 }
 
 const text = () => document.body.textContent ?? ''

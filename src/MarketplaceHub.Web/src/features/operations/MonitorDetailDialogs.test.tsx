@@ -37,7 +37,32 @@ async function mount(node: React.ReactNode, role?: string) {
 
 describe('PriceStockProblemDialog', () => {
   it('puts the offer count in the title and lists the invalid offers with the human reason', async () => {
-    hubPoll.mockResolvedValue({ items: [{ variantId: 'v1', productId: 'p1', sku: 'SKU-1', barcode: '869001', productTitle: 'Gömlek', variantLabel: 'Bej · L', reasonCode: 'CHANNEL_OFFER_INVALID', reasonSummary: 'raw text', panelListPrice: 100, panelSalePrice: 90, offerListPrice: 80, offerSalePrice: 85, currency: 'TRY', lastSeenAt: '2026-11-19T00:00:00Z' }], page: 1, pageSize: 50, totalCount: 50, filteredCount: 50, reasons: [{ code: 'CHANNEL_OFFER_INVALID', count: 50 }], reasonCodes: ['CHANNEL_OFFER_INVALID'] })
+    hubPoll.mockResolvedValue({
+      items: [
+        {
+          variantId: 'v1',
+          productId: 'p1',
+          sku: 'SKU-1',
+          barcode: '869001',
+          productTitle: 'Gömlek',
+          variantLabel: 'Bej · L',
+          reasonCode: 'CHANNEL_OFFER_INVALID',
+          reasonSummary: 'raw text',
+          panelListPrice: 100,
+          panelSalePrice: 90,
+          offerListPrice: 80,
+          offerSalePrice: 85,
+          currency: 'TRY',
+          lastSeenAt: '2026-11-19T00:00:00Z'
+        }
+      ],
+      page: 1,
+      pageSize: 50,
+      totalCount: 50,
+      filteredCount: 50,
+      reasons: [{ code: 'CHANNEL_OFFER_INVALID', count: 50 }],
+      reasonCodes: ['CHANNEL_OFFER_INVALID']
+    })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Trendyol" invalidOffers={50} onClose={() => undefined} />)
     expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gönderilemeyen Teklifler · Trendyol (50)')
     expect(hubPoll.mock.calls[0][0]).toContain('/price-stock-monitor/c1/invalid-offers?page=1&pageSize=50')
@@ -48,7 +73,24 @@ describe('PriceStockProblemDialog', () => {
   })
 
   it('marks one row or the picked rows "Sorun Yok"', async () => {
-    const offer = (id: string) => ({ variantId: id, productId: 'p1', sku: `SKU-${id}`, barcode: null, productTitle: 'Gömlek', variantLabel: null, reasonCode: 'CHANNEL_OFFER_INVALID', reasonSummary: 'raw', panelListPrice: null, panelSalePrice: null, offerListPrice: 0, offerSalePrice: 0, currency: 'TRY', lastSeenAt: '2026-11-19T00:00:00Z' })
+    const offer = (id: string) => (
+      {
+        variantId: id,
+        productId: 'p1',
+        sku: `SKU-${id}`,
+        barcode: null,
+        productTitle: 'Gömlek',
+        variantLabel: null,
+        reasonCode: 'CHANNEL_OFFER_INVALID',
+        reasonSummary: 'raw',
+        panelListPrice: null,
+        panelSalePrice: null,
+        offerListPrice: 0,
+        offerSalePrice: 0,
+        currency: 'TRY',
+        lastSeenAt: '2026-11-19T00:00:00Z'
+      }
+    )
     hubPoll.mockResolvedValue({ items: [offer('v1'), offer('v2'), offer('v3')], page: 1, pageSize: 50, totalCount: 3, filteredCount: 3, reasons: [{ code: 'CHANNEL_OFFER_INVALID', count: 3 }], reasonCodes: ['CHANNEL_OFFER_INVALID'] })
     hubApi.mockResolvedValue({ marked: 1, alreadyClosed: 0 })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Trendyol" invalidOffers={3} onClose={() => undefined} />, 'OWNER')
@@ -68,7 +110,32 @@ describe('PriceStockProblemDialog', () => {
   })
 
   it('shows no "Sorun Yok" control to a role the server refuses', async () => {
-    hubPoll.mockResolvedValue({ items: [{ variantId: 'v1', productId: 'p1', sku: 'S', barcode: null, productTitle: 'G', variantLabel: null, reasonCode: 'CHANNEL_OFFER_INVALID', reasonSummary: 'r', panelListPrice: null, panelSalePrice: null, offerListPrice: 0, offerSalePrice: 0, currency: 'TRY', lastSeenAt: '2026-11-19T00:00:00Z' }], page: 1, pageSize: 50, totalCount: 1, filteredCount: 1, reasons: [], reasonCodes: [] })
+    hubPoll.mockResolvedValue({
+      items: [
+        {
+          variantId: 'v1',
+          productId: 'p1',
+          sku: 'S',
+          barcode: null,
+          productTitle: 'G',
+          variantLabel: null,
+          reasonCode: 'CHANNEL_OFFER_INVALID',
+          reasonSummary: 'r',
+          panelListPrice: null,
+          panelSalePrice: null,
+          offerListPrice: 0,
+          offerSalePrice: 0,
+          currency: 'TRY',
+          lastSeenAt: '2026-11-19T00:00:00Z'
+        }
+      ],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      filteredCount: 1,
+      reasons: [],
+      reasonCodes: []
+    })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Trendyol" invalidOffers={1} onClose={() => undefined} />, 'OPERATIONS')
     expect(document.body.querySelector('.md-tbl input')).toBeNull()
     expect(document.body.textContent).not.toContain('Seçilenleri Sorun Yok')
@@ -78,7 +145,14 @@ describe('PriceStockProblemDialog', () => {
 
 describe('ApiHealthAttemptsDialog', () => {
   it('shows the four numbers and starts on the rate-limited class for Hız Sınırı', async () => {
-    hubPoll.mockResolvedValue({ totals: { attempts: 40, failed: 6, remoteSide: 3, ourSide: 1, rateLimited: 2, workflowWait: 0 }, items: [{ jobId: 'j2', jobType: 'PRICE_UPDATE', attemptedAt: '2026-11-19T00:00:00Z', class: 'rateLimited', errorCode: '429', errorSummary: 'too many' }], page: 1, pageSize: 50, totalCount: 2, classes: ['marketplace', 'ours', 'rateLimited', 'workflowOther'] })
+    hubPoll.mockResolvedValue({
+      totals: { attempts: 40, failed: 6, remoteSide: 3, ourSide: 1, rateLimited: 2, workflowWait: 0 },
+      items: [{ jobId: 'j2', jobType: 'PRICE_UPDATE', attemptedAt: '2026-11-19T00:00:00Z', class: 'rateLimited', errorCode: '429', errorSummary: 'too many' }],
+      page: 1,
+      pageSize: 50,
+      totalCount: 2,
+      classes: ['marketplace', 'ours', 'rateLimited', 'workflowOther']
+    })
     await mount(<ApiHealthAttemptsDialog connectionId="c9" displayName="Pazarama" kind="rateLimit" onClose={() => undefined} />)
     expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Hız Sınırı · Pazarama (son 24 saat)')
     expect(hubPoll.mock.calls[0][0]).toContain('class=rateLimited')
@@ -97,7 +171,14 @@ describe('ApiHealthAttemptsDialog', () => {
 
 describe('opening a job from a detail window', () => {
   it('hands the job to the page and keeps the window open underneath', async () => {
-    hubPoll.mockResolvedValue({ totals: { attempts: 1, failed: 1, remoteSide: 1, ourSide: 0, rateLimited: 0, workflowWait: 0 }, items: [{ jobId: 'j7', jobType: 'PRICE_UPDATE', attemptedAt: '2026-11-19T00:00:00Z', class: 'marketplace', errorCode: 'E', errorSummary: 'boom' }], page: 1, pageSize: 50, totalCount: 1, classes: [] })
+    hubPoll.mockResolvedValue({
+      totals: { attempts: 1, failed: 1, remoteSide: 1, ourSide: 0, rateLimited: 0, workflowWait: 0 },
+      items: [{ jobId: 'j7', jobType: 'PRICE_UPDATE', attemptedAt: '2026-11-19T00:00:00Z', class: 'marketplace', errorCode: 'E', errorSummary: 'boom' }],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      classes: []
+    })
     const opened: string[] = []; let closed = 0
     await mount(<ApiHealthAttemptsDialog connectionId="c1" displayName="N11" kind="errorRate" onClose={() => { closed += 1 }} onOpenJob={id => opened.push(id)} />)
     const button = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.md-tbl button')).find(item => item.textContent === 'İşi Aç')!
@@ -109,7 +190,22 @@ describe('opening a job from a detail window', () => {
 
 describe('a list that shrinks under the person', () => {
   it('goes back to the last real page instead of staying on an empty page with no pager', async () => {
-    const row = { variantId: 'v1', productId: 'p1', sku: 'S', barcode: null, productTitle: 'G', variantLabel: null, reasonCode: 'CHANNEL_OFFER_INVALID', reasonSummary: 'r', panelListPrice: null, panelSalePrice: null, offerListPrice: 0, offerSalePrice: 0, currency: 'TRY', lastSeenAt: '2026-11-19T00:00:00Z' }
+    const row = {
+      variantId: 'v1',
+      productId: 'p1',
+      sku: 'S',
+      barcode: null,
+      productTitle: 'G',
+      variantLabel: null,
+      reasonCode: 'CHANNEL_OFFER_INVALID',
+      reasonSummary: 'r',
+      panelListPrice: null,
+      panelSalePrice: null,
+      offerListPrice: 0,
+      offerSalePrice: 0,
+      currency: 'TRY',
+      lastSeenAt: '2026-11-19T00:00:00Z'
+    }
     const answer = (page: number, items: unknown[], count: number) => ({ items, page, pageSize: 50, totalCount: count, filteredCount: count, reasons: [], reasonCodes: [] })
     hubPoll.mockImplementation(async (path: string) => String(path).includes('page=2') ? answer(2, [], 30) : answer(1, [row], String(path).includes('page=1') && hubPoll.mock.calls.length < 3 ? 120 : 30))
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="N11" invalidOffers={120} onClose={() => undefined} />)

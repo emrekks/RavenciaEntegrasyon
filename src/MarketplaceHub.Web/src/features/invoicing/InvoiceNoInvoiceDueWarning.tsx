@@ -57,8 +57,16 @@ export function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onI
   const skipFirst = !single && warning.others > 0
   const stacked = !single && warning.returnedIds.length > 0 && skipFirst
   return <Modal open title={warning.title} className={`invoice-confirm-modal invoice-no-due-modal${stacked ? ' rv-modal-stacked' : ''}`} onClose={onCancel} footer={single
-    ? <>{warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}<button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button></>
-    : <><button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>{warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}{skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}</>}>
+    ? <>
+      {warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}
+      <button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button>
+    </>
+    : <>
+      <button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>
+      {warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}
+      {skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}
+    </>
+    }>
     <p className="invoice-no-due-state"><UiIcon name="alert" />{warning.state}</p>
     <div className="invoice-no-due-lines">{warning.lines.map(line => <p key={line}>{line}</p>)}{warning.question && <p className="invoice-no-due-question">{warning.question}</p>}</div>
     {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber} · {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}

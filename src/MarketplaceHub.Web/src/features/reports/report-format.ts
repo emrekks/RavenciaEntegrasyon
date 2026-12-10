@@ -97,7 +97,17 @@ export type ReportCosts = {
   financeOrders: number; settledOrders: number; coverage: number | null; realCostTotal: number | null
   // missingOrders: orders whose commission is unknown (no rate on the order nor of its store), left out of the estimate.
   commission: { real: number; realOrders: number; estimatedForSettled: number; estimatedForUnsettled: number; combined: number; missingOrders?: number } | null
-  cargo: { real: number; billedOrders: number; unbilledOrders: number; averagePerOrder: number | null; sampleOrders: number; estimated: number | null; combined: number; platformOrders?: number; platformEstimated?: number; desiSources?: ReportDesiSources | null
+  cargo: {
+    real: number;
+    billedOrders: number;
+    unbilledOrders: number;
+    averagePerOrder: number | null;
+    sampleOrders: number;
+    estimated: number | null;
+    combined: number;
+    platformOrders?: number;
+    platformEstimated?: number;
+    desiSources?: ReportDesiSources | null
     // unbilledReturns: returned orders whose return cargo is estimated; unestimatedOrders: orders whose cargo could not be
     // estimated (store without a tariff), so estimated and combined are short of them.
     unbilledReturns?: number; unestimatedOrders?: number

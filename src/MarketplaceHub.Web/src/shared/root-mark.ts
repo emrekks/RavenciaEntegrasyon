@@ -62,7 +62,12 @@ export function useTextEntryFocusMark(name: string) {
       const now = typing()
       if (now && !release) {
         release = holdRootMark(name)
-        if (typeof MutationObserver === 'function') { observer = new MutationObserver(() => { if (!typing()) update() }); observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'contenteditable'] }) }
+        if (
+          typeof MutationObserver === 'function'
+        ) {
+          observer = new MutationObserver(() => { if (!typing()) update() });
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'contenteditable'] })
+        }
       } else if (!now && release) {
         observer?.disconnect(); observer = null
         release(); release = null

@@ -50,7 +50,12 @@ const icons: Record<ViewTabIconName, ReactNode> = {
   more: <><circle cx="3.8" cy="8" r="1" fill="currentColor" /><circle cx="8" cy="8" r="1" fill="currentColor" /><circle cx="12.2" cy="8" r="1" fill="currentColor" /></>,
   brand: <>{line('M8 2.2 9.7 5.7l3.8.5-2.8 2.7.7 3.8L8 10.9l-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z')}</>,
   // An attribute: three named values on sliders (Özellik tabs).
-  attribute: <>{line('M2.5 4h11M2.5 8h11M2.5 12h11')}<circle cx="5.5" cy="4" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} /><circle cx="10.5" cy="8" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} /><circle cx="7" cy="12" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} /></>,
+  attribute: <>
+    {line('M2.5 4h11M2.5 8h11M2.5 12h11')}
+    <circle cx="5.5" cy="4" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} />
+    <circle cx="10.5" cy="8" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} />
+    <circle cx="7" cy="12" r="1.3" fill="var(--rv-color-surface)" stroke="currentColor" strokeWidth={1.4} />
+  </>,
 }
 
 // A tab that means what a glyph of the panel's main icon set means draws that glyph (the sidebar's, the buttons').
@@ -184,7 +189,26 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   // A menu opened from the keyboard takes focus on its first entry; a click leaves focus where it is.
   useEffect(() => { if (open && position && document.activeElement === trigger.current && trigger.current?.matches(':focus-visible')) menu.current?.querySelector<HTMLElement>('[role=menuitemradio]')?.focus() }, [open, position])
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
-  const tab = (item: ViewTabItem) => <button key={item.value} type="button" role="tab" tabIndex={item.value === value ? 0 : -1} aria-selected={item.value === value} className={item.value === value ? 'is-active' : ''} onClick={() => onChange(item.value)}><span className="rv-tab-label">{item.label}</span>{item.count !== undefined ? <span className={`rv-tab-count${item.countTone === 'warn' ? ' is-warn' : ''}`}>{item.count}</span> : null}</button>
+  const tab = (item: ViewTabItem) => <button key={
+    item.value
+  }
+    type="button"
+    role="tab"
+    tabIndex={
+    item.value === value ? 0 : -1
+  }
+    aria-selected={
+    item.value === value
+  }
+    className={
+    item.value === value ? 'is-active' : ''
+  }
+    onClick={
+    () => onChange(item.value)
+  }>
+    <span className="rv-tab-label">{item.label}</span>
+    {item.count !== undefined ? <span className={`rv-tab-count${item.countTone === 'warn' ? ' is-warn' : ''}`}>{item.count}</span> : null}
+  </button>
   // Arrow keys, Home and End move focus along the row (the Diğer button is its last stop); Enter / Space activate as on any button.
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.target instanceof HTMLElement && event.target.closest('.rv-view-tabs-menu')) return
@@ -209,14 +233,74 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   }
   // The tabs inside take focus (roving tabindex); the tablist only listens for their arrow keys.
   // eslint-disable-next-line jsx-a11y/interactive-supports-focus
-  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', !phone && look >= 1 ? 'is-compact' : '', !phone && look >= 2 ? 'is-no-icons' : '', !phone && look >= 3 ? 'is-short-labels' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
+  return <div ref={
+    row
+  }
+    onKeyDown={
+    onKeyDown
+  }
+    className={
+    ['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', !phone && look >= 1 ? 'is-compact' : '', !phone && look >= 2 ? 'is-no-icons' : '', !phone && look >= 3 ? 'is-short-labels' : '', className].filter(Boolean).join(' ')
+  }
+    role="tablist"
+    aria-label={
+    ariaLabel
+  }>
     {main.map(tab)}
-    {(extra.length > 0 || (measuring && !phone)) && <button ref={trigger} type="button" role="tab" aria-selected={Boolean(selectedExtra)} aria-haspopup="menu" aria-expanded={open} tabIndex={selectedExtra ? 0 : -1} className={`rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`} onClick={() => setOpen(current => !current)}>
-      {selectedExtra ? <><span className="rv-tab-label">{selectedExtra.label}</span>{selectedExtra.count !== undefined && <span className="rv-tab-count">{selectedExtra.count}</span>}</> : <span className="rv-tab-label"><ViewTabIcon name="more" />Diğer{extra.some(item => item.countTone === 'warn') && <i className="rv-view-tabs-dot" role="img" aria-label="Dikkat gerektiren sekme var" />}</span>}
+    {
+      (
+        extra.length > 0 || (measuring && !phone)
+      ) && <button ref={
+        trigger
+      }
+        type="button"
+        role="tab"
+        aria-selected={
+        Boolean(selectedExtra)
+      }
+        aria-haspopup="menu"
+        aria-expanded={
+        open
+      }
+        tabIndex={
+        selectedExtra ? 0 : -1
+      }
+        className={
+        `rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`
+      }
+        onClick={
+        () => setOpen(current => !current)
+      }>
+      {
+        selectedExtra ? <>
+          <span className="rv-tab-label">{selectedExtra.label}</span>
+          {selectedExtra.count !== undefined && <span className="rv-tab-count">{selectedExtra.count}</span>}
+        </> : <span className="rv-tab-label">
+          <ViewTabIcon name="more" />Diğer{extra.some(item => item.countTone === 'warn') && <i className="rv-view-tabs-dot" role="img" aria-label="Dikkat gerektiren sekme var" />}
+        </span>
+      }
       <svg className="rv-view-tabs-chevron" viewBox="0 0 16 16" aria-hidden="true">{line('m4.5 6.5 3.5 3.5 3.5-3.5')}</svg>
     </button>}
     {open && position && createPortal(<div ref={menu} className="rv-view-tabs-menu" role="menu" tabIndex={-1} onKeyDown={onMenuKeyDown} aria-label={`${ariaLabel}: diğer`} style={{ top: position.top, right: position.right }}>
-      {extra.map(item => <button key={item.value} type="button" role="menuitemradio" aria-checked={item.value === value} className={item.value === value ? 'is-active' : ''} onClick={() => { onChange(item.value); setOpen(false) }}><span className="rv-tab-label">{item.label}</span>{item.count !== undefined && <span className="rv-tab-count">{item.count}</span>}</button>)}
+      {
+        extra.map(item => <button key={
+          item.value
+        }
+          type="button"
+          role="menuitemradio"
+          aria-checked={
+          item.value === value
+        }
+          className={
+          item.value === value ? 'is-active' : ''
+        }
+          onClick={
+          () => { onChange(item.value); setOpen(false) }
+        }>
+          <span className="rv-tab-label">{item.label}</span>
+          {item.count !== undefined && <span className="rv-tab-count">{item.count}</span>}
+        </button>)
+      }
     </div>, document.body)}
   </div>
 }

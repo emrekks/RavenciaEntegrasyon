@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, resentPendingParams, storeCounts, storeUnits } from './daily-cards'
 import { tabDateFilters } from './order-date-filters'
 
-const row = (cancelledOrders: number, partialOrders: number, unknownTimeOrders = 0, wholeUnits?: number, partialUnits?: number) => ({ connectionId: 'c', cancelledOrders, partialOrders, cancelledUnits: 0, unknownTimeOrders, unknownTimeUnits: 0, wholeUnits, partialUnits })
+const row = (
+  cancelledOrders: number,
+  partialOrders: number,
+  unknownTimeOrders = 0,
+  wholeUnits?: number,
+  partialUnits?: number
+) => (
+  { connectionId: 'c', cancelledOrders, partialOrders, cancelledUnits: 0, unknownTimeOrders, unknownTimeUnits: 0, wholeUnits, partialUnits }
+)
 
 describe('daily order cards', () => {
   it('knows which card list is open, and closes it back to Tümü', () => {

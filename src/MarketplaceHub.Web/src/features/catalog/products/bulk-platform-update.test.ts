@@ -93,7 +93,10 @@ describe('bulkPlatformUpdateRequests', () => {
 
 describe('productRequiredGaps', () => {
   const variant = (overrides: Partial<Variant> = {}) => ({ sku: 'RYP-1', barcode: '869000', modelCode: 'RYP', desi: 2, listPrice: 500, salePrice: 400, ...overrides }) as Variant
-  const product = (overrides: Partial<Product> = {}) => ({ title: 'Bluz', brandId: 'b', categoryId: 'c', modelCode: 'RYP', variants: [variant()], defaultListPrice: 500, defaultSalePrice: 400, warrantyMonths: 0, deliveryDays: 2, ...overrides }) as Product
+  const product = (overrides: Partial<Product> = {
+    }) => (
+    { title: 'Bluz', brandId: 'b', categoryId: 'c', modelCode: 'RYP', variants: [variant()], defaultListPrice: 500, defaultSalePrice: 400, warrantyMonths: 0, deliveryDays: 2, ...overrides }
+  ) as Product
 
   it('reads the editor required fields from a saved product', () => {
     expect(productRequiredGaps(product())).toEqual([])

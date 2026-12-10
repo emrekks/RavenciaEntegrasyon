@@ -21,7 +21,8 @@
 .rr-layer.rr-layer .rr-mresend-msg { margin: 0; color: var(--rr-ok, var(--rr-ink)); font-size: 13px; line-height: 18px; }
 .rr-layer.rr-layer .rr-mresend-msg.is-error { color: var(--rr-bad); }
 
-.rr-layer.rr-layer .rr-mresend-legacy { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rr-surface-2, var(--rr-surface)); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer.rr-layer .rr-mresend-legacy { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rr-surface-2, var(--rr-surface)); border: 1px solid var(--rr-line-strong);
+  border-radius: 12px; }
 .rr-layer.rr-layer .rr-mresend-legacy > span { display: grid; gap: 2px; min-width: 0; }
 .rr-layer.rr-layer .rr-mresend-legacy b { color: var(--rr-ink); font-size: 14px; font-weight: 600; }
 .rr-layer.rr-layer .rr-mresend-legacy small { color: var(--rr-muted); font-size: 12px; line-height: 16px; }

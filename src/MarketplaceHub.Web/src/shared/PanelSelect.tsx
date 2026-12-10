@@ -86,7 +86,26 @@ export function PanelSelectList<T extends string>({ title, ariaLabel, options, v
       // A group heading (value "__group:…") is not an option: no circle, not clickable, skipped by the arrow keys.
       if (option.value.startsWith('__group:')) return <div key={option.value} role="presentation" className="rr-opt-group">{option.label}</div>
       const on = option.value === value
-      return <button key={option.value} type="button" role="option" aria-selected={on} disabled={option.disabled} className={`rr-opt${on ? ' rr-on' : ''}`} onClick={() => onPick(option.value)}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{option.label}</span></button>
+      return <button key={
+        option.value
+      }
+        type="button"
+        role="option"
+        aria-selected={
+        on
+      }
+        disabled={
+        option.disabled
+      }
+        className={
+        `rr-opt${on ? ' rr-on' : ''}`
+      }
+        onClick={
+        () => onPick(option.value)
+      }>
+        <span className="rr-radio" aria-hidden="true" />
+        <span className="rr-grow">{option.label}</span>
+      </button>
     })}
   </div>
 }

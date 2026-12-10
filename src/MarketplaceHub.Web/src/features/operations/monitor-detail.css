@@ -2,7 +2,8 @@
 :is(.rr-layer.rr-layer, .pb-page) .md-modal { width: min(1080px, calc(100vw - 32px)); }
 :is(.rr-layer.rr-layer, .pb-page) .md-lead { margin: 0 0 12px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-:is(.rr-layer.rr-layer, .pb-page) .md-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 0; height: 36px; padding: 0 12px; color: var(--rr-muted); background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; }
+:is(.rr-layer.rr-layer, .pb-page) .md-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 0; height: 36px; padding: 0 12px; color: var(--rr-muted); background: var(--rr-surface); border: 1px solid var(--rr-line);
+  border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; }
 :is(.rr-layer.rr-layer, .pb-page) .md-tabs button.md-on { color: var(--rv-color-ink); background: var(--rv-color-primary-soft); border-color: var(--rv-color-primary); font-weight: 600; }
 :is(.rr-layer.rr-layer, .pb-page) .md-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-filters .rr-search { flex: 1 1 260px; max-width: 420px; }
@@ -61,7 +62,8 @@
   :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-prod) > td.md-act { order: 99; }
   /* labelled values */
   :is(.rr-layer.rr-layer, .pb-page) .md-tbl td.md-num { grid-column: auto; }
-  :is(.rr-layer.rr-layer, .pb-page) .md-tbl td.md-num::before, :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-prod) > td.md-nowrap::before, :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-num) > td[title]:nth-child(3)::before { display: block; margin-bottom: 1px; color: var(--rr-muted); font-size: 12px; font-weight: 500; }
+  :is(.rr-layer.rr-layer, .pb-page) .md-tbl td.md-num::before, :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-prod) > td.md-nowrap::before, :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-num) > td[title]:nth-child(3)::before { display: block;
+    margin-bottom: 1px; color: var(--rr-muted); font-size: 12px; font-weight: 500; }
   :is(.rr-layer.rr-layer, .pb-page) .md-tbl td.md-num:nth-child(4)::before { content: "Panel Fiyatı"; }
   :is(.rr-layer.rr-layer, .pb-page) .md-tbl td.md-num:nth-child(5)::before { content: "Teklif Fiyatı"; }
   :is(.rr-layer.rr-layer, .pb-page) .md-tbl tr:has(.md-prod) > td.md-nowrap::before { content: "Tarihten Beri"; }
@@ -84,7 +86,8 @@
 }
 /* "Görüldü" in the Sorun window (owner, 3 Dec 2026): the eye button of İşlem Takibi (JobAckControl) beside the row's
    actions, the seen rows faded under a "Görülenler" line. The global button rule's 44 px floor is reset. */
-:is(.rr-layer.rr-layer .md-modal, .pb-page) :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; width: 24px; height: 24px; min-height: 0; margin: 0 8px 0 0; padding: 0; color: var(--rr-muted); background: transparent; border: 1px solid var(--rr-line); border-radius: 7px; box-shadow: none; vertical-align: middle; cursor: pointer; }
+:is(.rr-layer.rr-layer .md-modal, .pb-page) :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; width: 24px; height: 24px; min-height: 0; margin: 0 8px 0 0;
+  padding: 0; color: var(--rr-muted); background: transparent; border: 1px solid var(--rr-line); border-radius: 7px; box-shadow: none; vertical-align: middle; cursor: pointer; }
 :is(.rr-layer.rr-layer .md-modal, .pb-page) .jobs-ack-chip { background: var(--rv-color-surface-raised); }
 :is(.rr-layer.rr-layer .md-modal, .pb-page) :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); border-color: var(--rv-color-primary); }
 :is(.rr-layer.rr-layer .md-modal, .pb-page) :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }

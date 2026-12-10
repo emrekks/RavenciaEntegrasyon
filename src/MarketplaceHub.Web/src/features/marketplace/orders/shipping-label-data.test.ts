@@ -49,7 +49,13 @@ describe('the label address from a Hepsiburada snapshot', () => {
   })
 
   it('takes the snapshot through the detail and builds the address when the detail has none', () => {
-    const detail: OrderLabelDetail = { id: 'o1', customerName: 'Deniz Örnek', customerEmail: null, shipmentAddress: null, shipmentAddressJson: JSON.stringify({ shippingAddressDetail: 'Gül Cad. 7/3, Merkez / Kadıköy / İstanbul', shippingDistrict: 'Merkez', shippingTown: 'Kadıköy', shippingCity: 'İstanbul', recipientName: 'Deniz Örnek' }) }
+    const detail: OrderLabelDetail = {
+      id: 'o1',
+      customerName: 'Deniz Örnek',
+      customerEmail: null,
+      shipmentAddress: null,
+      shipmentAddressJson: JSON.stringify({ shippingAddressDetail: 'Gül Cad. 7/3, Merkez / Kadıköy / İstanbul', shippingDistrict: 'Merkez', shippingTown: 'Kadıköy', shippingCity: 'İstanbul', recipientName: 'Deniz Örnek' })
+    }
     const address = labelPersonalData({ customerName: 'Liste Adı', shipmentAddress: null }, detail).shipmentAddress
     expect(shippingLabelAddressLines(address)).toEqual(['Gül Cad. 7/3', 'Merkez', 'Kadıköy / İstanbul'])
   })

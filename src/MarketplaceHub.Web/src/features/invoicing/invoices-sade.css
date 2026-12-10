@@ -14,12 +14,14 @@
 .app-shell.stitch-shell main .reference-invoices-page .invoices-reference-heading h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35; }
 
 /* Metric cards */
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article { display: grid; gap: 2px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article { display: grid; gap: 2px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px;
+  box-shadow: none; }
 /* The cards open their tab: pointer, a soft hover, a focus ring and a highlighted edge on the open tab's card. */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article[role="button"] { cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article[role="button"]:hover { background: var(--rv-color-surface-raised, var(--rv-color-surface)); }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article[role="button"]:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article.is-active { border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics article.is-active { border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics small { color: var(--rv-color-muted); font-size: 13px; font-weight: 400; letter-spacing: 0; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics strong { color: var(--rv-color-ink); font-size: 24px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics span { color: var(--rv-color-subtle); font-size: 12px; }
@@ -28,10 +30,13 @@
 
 /* Filter card: segmented tabs over the labelled filter row */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-filter-shell { gap: 14px; padding: 14px 16px 16px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs { display: inline-flex; width: fit-content; max-width: 100%; gap: 3px; padding: 3px; overflow-x: auto; background: var(--rv-color-bg); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; scrollbar-width: none; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button { flex: none; height: 30px; min-height: 30px; padding: 0 12px; color: var(--rv-color-muted); background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs { display: inline-flex; width: fit-content; max-width: 100%; gap: 3px; padding: 3px; overflow-x: auto; background: var(--rv-color-bg);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 12px; scrollbar-width: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button { flex: none; height: 30px; min-height: 30px; padding: 0 12px; color: var(--rv-color-muted); background: none; border: 1px solid transparent;
+  border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button:hover { color: var(--rv-color-ink); background: none; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button.is-active { color: var(--inv-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button.is-active { color: var(--inv-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-tabs > button.is-active::after { display: none; }
 /* Five filters in one row only on wide screens; up to 1024 px the shared two-column filter grid applies (the fixed
    minimum widths here pushed the row past the page between 900 and 1100 px). */
@@ -63,7 +68,8 @@
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-amount small { white-space: nowrap; }
 
 /* Status tags: outlined, with the state glyph */
-.app-shell.stitch-shell main .reference-invoices-page :is(.badge, .rv-badge) { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; padding: 0 8px 0 5px; color: var(--rv-color-ink); white-space: nowrap; background: none; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; line-height: 1; }
+.app-shell.stitch-shell main .reference-invoices-page :is(.badge, .rv-badge) { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; padding: 0 8px 0 5px; color: var(--rv-color-ink); white-space: nowrap;
+  background: none; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; line-height: 1; }
 .app-shell.stitch-shell main .reference-invoices-page .rv-badge-danger { color: var(--rv-color-danger); border-color: color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); }
 .app-shell.stitch-shell main .reference-invoices-page :is(.badge, .rv-badge) > i { display: none; }
 .inv-glyph { display: block; flex: none; width: 15px; height: 15px; }
@@ -75,13 +81,16 @@
 .inv-glyph:is(.is-cancelled, .is-idle) { color: var(--rv-color-subtle); }
 
 /* Column filters: radio list */
-.app-shell.stitch-shell main .reference-invoices-page .order-column-filter-popover { min-width: 230px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); }
+.app-shell.stitch-shell main .reference-invoices-page .order-column-filter-popover { min-width: 230px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
+  box-shadow: var(--rv-shadow-md); }
 .reference-invoices-page .invoice-filter-choices-label { padding: 6px 8px 8px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .order-column-filter.has-filter .order-column-filter-trigger { color: var(--inv-violet); background: var(--rv-color-primary-soft); }
 
 /* Row actions menu (rendered on the body) */
-body .invoice-reference-actions-popover { min-width: 300px; padding: 6px !important; background: var(--rv-color-surface) !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 12px !important; box-shadow: var(--rv-shadow-md) !important; }
-body .invoice-reference-actions-popover > button { display: flex; align-items: center; width: 100%; min-height: 36px; height: auto; padding: 6px 10px; color: var(--rv-color-ink); text-align: left; background: none; border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 400 !important; }
+body .invoice-reference-actions-popover { min-width: 300px; padding: 6px !important; background: var(--rv-color-surface) !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 12px !important;
+  box-shadow: var(--rv-shadow-md) !important; }
+body .invoice-reference-actions-popover > button { display: flex; align-items: center; width: 100%; min-height: 36px; height: auto; padding: 6px 10px; color: var(--rv-color-ink); text-align: left; background: none; border: 0; border-radius: 7px;
+  box-shadow: none; font-size: 13px; font-weight: 400 !important; }
 body .invoice-reference-actions-popover > button:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 
@@ -91,7 +100,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-bulk-toolbar > span { flex: 1; font-weight: 500; }
 
 /* Provider notice as a warning callout */
-.app-shell.stitch-shell main .reference-invoices-page .invoice-provider-notice { padding: 10px 12px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-warning) 8%, var(--rv-color-surface)); border: 1px solid color-mix(in srgb, var(--rv-color-warning) 40%, var(--rv-color-border-strong)); border-radius: 7px; font-size: 13px; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-provider-notice { padding: 10px 12px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-warning) 8%, var(--rv-color-surface));
+  border: 1px solid color-mix(in srgb, var(--rv-color-warning) 40%, var(--rv-color-border-strong)); border-radius: 7px; font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-provider-notice strong { color: var(--rv-color-ink); }
 
 /* Popups: Sade frame, head, body and footer */
@@ -109,7 +119,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
    Yine de Kes as a red outline and Vazgeç the default action. */
 .invoice-no-due-modal { border-top: 3px solid var(--rv-color-danger); }
 .invoice-no-due-modal > header h2 { color: var(--rv-color-danger); }
-.invoice-no-due-state { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 10%, var(--rv-color-surface)); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); border-radius: 7px; font-size: 13px; font-weight: 600; }
+.invoice-no-due-state { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 10%, var(--rv-color-surface));
+  border: 1px solid color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); border-radius: 7px; font-size: 13px; font-weight: 600; }
 .invoice-no-due-state .ui-icon { flex: none; }
 .invoice-no-due-lines { display: grid; gap: 6px; }
 .invoice-no-due-lines > p { margin: 0; color: var(--rv-color-muted); line-height: 1.45; }
@@ -120,7 +131,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .invoice-confirm-order span { display: grid; min-width: 0; }
 .invoice-confirm-order strong { font-weight: 600; }
 .invoice-confirm-order small { color: var(--rv-color-muted); font-size: 12px; }
-.invoice-confirm-note { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
+.invoice-confirm-note { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 7px; font-size: 13px; line-height: 1.5; }
 .invoice-confirm-note .ui-icon { flex: none; margin-top: 2px; }
 .invoice-confirm-note.is-warn { background: color-mix(in srgb, var(--rv-color-warning) 8%, var(--rv-color-surface)); border-color: color-mix(in srgb, var(--rv-color-warning) 40%, var(--rv-color-border-strong)); }
 .invoice-confirm-note.is-warn .ui-icon { color: var(--rv-color-warning); }
@@ -149,7 +161,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-order .order-reference-platform { height: 22px; min-height: 0; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-actions { align-content: center; row-gap: 6px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-action-footer { min-height: 0; padding: 0; border: 0; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-details-trigger { height: auto; min-height: 0; padding: 0; color: var(--inv-violet); background: none; border: 0; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-details-trigger { height: auto; min-height: 0; padding: 0; color: var(--inv-violet); background: none; border: 0; box-shadow: none; font-size: 13px;
+  font-weight: 500 !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-details-trigger:hover { text-decoration: underline; background: none; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-order .invoice-order-number { justify-self: start; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > * { justify-self: stretch; }
@@ -159,9 +172,11 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 /* The head box is the row boxes' size (16 px) on their vertical line, 8 px before the title. */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .invoice-reference-select-all { width: 16px; height: 16px; flex: 0 0 16px; margin-right: 8px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-platform-heading > strong { flex: none; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-actions-trigger { height: 36px; min-height: 36px; padding: 0 10px 0 12px; gap: 6px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-actions-trigger { height: 36px; min-height: 36px; padding: 0 10px 0 12px; gap: 6px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-actions-trigger:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; color: var(--rv-color-subtle); background: none; border: 0; border-radius: 7px; box-shadow: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; color: var(--rv-color-subtle); background: none; border: 0;
+  border-radius: 7px; box-shadow: none; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 
 /* Pager: numbers with arrows on the right, go-to-page field after a divider; every pager control is a 36px control. */
@@ -177,8 +192,10 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .reference-invoices-page .invoice-detail-title-logo { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-header p:not(.eyebrow) { margin-top: 2px; color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-body { display: grid; grid-auto-rows: max-content; gap: 16px; padding: 20px 24px; background: none; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; background: none; border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary > div { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; margin: 0; padding: 12px 14px; background: none; border: 0; border-left: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; background: none; border: 1px solid var(--rv-color-border);
+  border-radius: 12px; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary > div { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; margin: 0; padding: 12px 14px; background: none; border: 0;
+  border-left: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary strong { font-size: 14px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary :is(small:not(:first-child), code) { padding: 0; color: var(--rv-color-muted); background: none; font-family: inherit; font-size: 12px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary .cargo-provider-icon { width: 112px; height: 28px; object-fit: contain; object-position: left center; }
@@ -188,14 +205,16 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-section-heading > span,
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-muted { color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts { display: grid; grid-template-columns: 1fr; gap: 0; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; margin: 0; padding: 8px 12px; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; font-size: 13px; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; margin: 0; padding: 8px 12px; background: none; border: 0;
+  border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts > div:first-child { border-top: 0; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts > div > small:first-child { flex: 0 0 168px; color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts > div > small:not(:first-child) { color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary-facts strong { font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-document-link { display: inline-flex; align-items: center; gap: 6px; color: var(--inv-violet); font-size: 13px; font-weight: 500; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-lines { display: grid; gap: 0; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; margin: 0; padding: 10px 12px; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; margin: 0; padding: 10px 12px; background: none; border: 0;
+  border-top: 1px solid var(--rv-color-border); border-radius: 0; box-shadow: none; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line:first-child { border-top: 0; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line > :first-child { grid-row: 1 / span 2; width: 44px; height: 44px; overflow: hidden; border-radius: 7px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line > :first-child img { width: 100%; height: 100%; object-fit: cover; }
@@ -204,13 +223,15 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line > div > small { grid-column: 2; color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-line > div > small:last-child { grid-column: 3; grid-row: 1 / span 2; align-self: center; white-space: nowrap; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 0; background: none; border: 0; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses > article { display: grid; gap: 2px; align-content: start; margin: 0; padding: 12px 14px; background: none; border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; font-size: 13px; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses > article { display: grid; gap: 2px; align-content: start; margin: 0; padding: 12px 14px; background: none; border: 1px solid var(--rv-color-border);
+  border-radius: 12px; box-shadow: none; font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses span { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-addresses span strong { color: var(--rv-color-muted); font-weight: 400; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 24px 16px; }
 .reference-invoices-page .invoice-detail-footer-gap { flex: 1; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer :is(button, .button-link) { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer :is(button, .button-link) { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; box-shadow: none;
+  font-size: 13px; font-weight: 500 !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer button.secondary { color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer .invoice-detail-platform-refresh { color: var(--rv-color-muted); background: none; border-color: transparent; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-footer .invoice-detail-platform-refresh:hover:not(:disabled) { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
@@ -239,8 +260,10 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 
 /* Columns after the order column are centred, headings and values alike */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > :not(.invoice-reference-platform-heading) { justify-content: var(--ir-hc, safe center) !important; text-align: center; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) { justify-items: center !important; place-items: center !important; place-content: center !important; text-align: center !important; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) > * { justify-self: center !important; margin-left: auto !important; margin-right: auto !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) { justify-items: center !important; place-items: center !important;
+  place-content: center !important; text-align: center !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) > * { justify-self: center !important; margin-left: auto !important;
+  margin-right: auto !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row .cargo-provider-display { display: flex; justify-content: center; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-products .cargo-provider-icon { object-position: center; }
 /* Detail head: logo tile, order number with copy, one meta line; status strip one row of four */
@@ -259,18 +282,21 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-summary > div:first-child { border-left: 0; }
 
 /* Failure callout, link row and previous references as in the proposal */
-.reference-invoices-page .invoice-detail-callout { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
+.reference-invoices-page .invoice-detail-callout { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 7px; font-size: 13px; line-height: 1.5; }
 .reference-invoices-page .invoice-detail-callout .ui-icon { flex: none; margin-top: 2px; }
 .reference-invoices-page .invoice-detail-callout strong { color: var(--rv-color-ink); font-weight: 600; }
 .reference-invoices-page .invoice-detail-callout.is-danger { background: color-mix(in srgb, var(--rv-color-danger) 8%, var(--rv-color-surface)); border-color: color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); }
 .reference-invoices-page .invoice-detail-callout.is-danger .ui-icon { color: var(--rv-color-danger); }
 .reference-invoices-page .invoice-detail-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-links .invoice-document-link,
-.app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history .invoice-document-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: var(--inv-violet); background: none; border: 0; font-size: 13px; font-weight: 500; text-decoration: none; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history .invoice-document-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: var(--inv-violet); background: none; border: 0;
+  font-size: 13px; font-weight: 500; text-decoration: none; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-document-link:hover { text-decoration: underline; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history summary { color: var(--rv-color-muted); font-size: 13px; cursor: pointer; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history[open] summary { margin-bottom: 8px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history > .invoice-detail-document-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0; padding: 9px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-top-width: 0; font-size: 13px; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history > .invoice-detail-document-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0;
+  padding: 9px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-top-width: 0; font-size: 13px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history > summary + .invoice-detail-document-actions { border-top-width: 1px; border-radius: 12px 12px 0 0; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history > .invoice-detail-document-actions:last-child { border-radius: 0 0 12px 12px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-platform-reference-history > summary + .invoice-detail-document-actions:last-child { border-radius: 12px; }
@@ -278,7 +304,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 /* Column dividers mark each column; every filter icon sits at the same gap from its column's right edge */
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :not(:last-child) { border-right: 1px solid var(--rv-color-border) !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > * { position: relative; height: 100%; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger { position: absolute; top: 50%; right: 8px; width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; transform: translateY(-50%); }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger { position: absolute; top: 50%; right: 8px; width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0;
+  transform: translateY(-50%); }
 /* The column's platform funnel borrows the returns page's rr-layer (z-index 1000); closed, it must not sit over the
    filter bar's platform menu above it, so it rises only while its own popover is open. */
 .app-shell.stitch-shell main .reference-invoices-page .rr-layer.invoice-platform-pop:not(:has([aria-expanded="true"])) { z-index: auto; }
@@ -372,14 +399,16 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
    "Genişlet biraz") is the widest after the order cell: its explanation and chip take 3-4 lines, not nine, and the Sipariş Durumu and
    Fatura Durumu labels read whole; Kargo keeps room for a tracking number. */
 @media (min-width: 1025px) {
-.app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(112px, 1.2fr) minmax(136px, 1.4fr) minmax(128px, 1.28fr) minmax(162px, 1.62fr) minmax(104px, 1.04fr) minmax(124px, 1.24fr); }
+.app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(112px, 1.2fr) minmax(136px, 1.4fr) minmax(128px, 1.28fr) minmax(162px, 1.62fr) minmax(104px, 1.04fr) minmax(124px, 1.24fr);
+  }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > * { padding-inline: var(--ir-pl, 10px) var(--ir-pr, 10px); }
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :first-child { --ir-pl: 10px; --ir-ji: start; --ir-jc: start; --ir-ta: left; }
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :last-child { --ir-pr: 10px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > .order-column-filter:not(:first-child) { --ir-pl: 34px; }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head :is(.order-column-filter, .invoice-reference-platform-heading) { gap: 0; }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head .order-column-filter-trigger { position: static; transform: none; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > div { padding-inline: var(--ir-pl, 10px) var(--ir-pr, 10px); justify-items: var(--ir-ji, center); justify-content: var(--ir-jc, center); text-align: var(--ir-ta, center); }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > div { padding-inline: var(--ir-pl, 10px) var(--ir-pr, 10px); justify-items: var(--ir-ji, center); justify-content: var(--ir-jc, center);
+  text-align: var(--ir-ta, center); }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > input.invoice-reference-select { left: 10px; }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > :not(input) { margin-left: 28px; }
 }

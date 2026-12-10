@@ -98,7 +98,12 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
       : <button ref={buttonRef as RefObject<HTMLButtonElement>} type="button" className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} aria-expanded={open} {...handlers}>
         {mark ?? <UiIcon name="infoCircle" size={iconSize} />}
       </button>}
-    {createPortal(<span ref={tipRef} id={tipId} role="tooltip" className={`${tipClassName}${place?.above ? ' is-above' : ''}`} hidden={!open || !place} style={place ? { left: place.left, top: place.top } : undefined}>{children}</span>, document.body)}
+    {
+      createPortal(
+        <span ref={tipRef} id={tipId} role="tooltip" className={`${tipClassName}${place?.above ? ' is-above' : ''}`} hidden={!open || !place} style={place ? { left: place.left, top: place.top } : undefined}>{children}</span>,
+        document.body
+      )
+    }
   </>
 }
 

@@ -2,7 +2,14 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { cleanOptionValue, isColorOptionName, isVariantOptionName, isWebColorOptionName, normalizeVariantOptionName, variantOptionEntries, type Attribute, type MarketplaceConnection, type Product, type Variant } from '../shared'
-import { classifyPublicationAttributeIssues, type PublicationAttributeIssue, type PublicationAttributeIssues, type PublicationAttributeSelection, type PublicationMappingReference, type PublicationValueReferenceSet } from '../publication-attribute-readiness'
+import {
+  classifyPublicationAttributeIssues,
+  type PublicationAttributeIssue,
+  type PublicationAttributeIssues,
+  type PublicationAttributeSelection,
+  type PublicationMappingReference,
+  type PublicationValueReferenceSet
+} from '../publication-attribute-readiness'
 import { publicationReadinessFailureDetail, readPublicationReadinessSource } from '../publication-readiness-error'
 import { matchingVariantOptionValues, normalizeVariantOptionValue, parseVariantOptionSignature } from '../variant-option-matching'
 import { queryKeys } from '../../../shared/api/query-keys'
@@ -168,11 +175,28 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       ? ['Kategori özellikleri kontrol ediliyor.']
       : requirements.isError
         ? ['Kategori özellikleri alınamadı.']
-        : allRequirements.filter(requirement => !isOptionRequirement(requirement) && requirement.isRequired && !mappedRequirements.some(item => item.attributeId === requirement.attributeId)).map(requirement => `${requirement.attribute.name} kategori özelliği eşleştirilmemiş.`).concat(mappedRequirements.filter(requirement => !isOptionRequirement(requirement) && requirement.isRequired && requirement.attributeId !== webColorRequirement?.attributeId).flatMap(requirement => {
+        : allRequirements.filter(requirement =>
+          !isOptionRequirement(requirement)
+          && requirement.isRequired
+          && !mappedRequirements.some(item =>
+          item.attributeId === requirement.attributeId)).map(requirement =>
+          `${requirement.attribute.name} kategori özelliği eşleştirilmemiş.`).concat(mappedRequirements.filter(requirement =>
+          !isOptionRequirement(requirement)
+          && requirement.isRequired
+          && requirement.attributeId !== webColorRequirement?.attributeId).flatMap(requirement =>
+          {
           if (variantAttributeIds.includes(requirement.attributeId)) return variantRows.length && variantRows.every(row => rowHasRequirementValue(row, requirement)) ? [] : [`${requirement.attribute.name} tüm varyantlarda seçilmelidir.`]
           return (attributeSelections[requirement.attributeId]?.length ?? 0) || Boolean((attributeTextValues[requirement.attributeId] ?? '').trim()) ? [] : [`${requirement.attribute.name} zorunludur.`]
         }))
-  const optionValidationIssues = !draft.categoryId || !requirements.isSuccess ? [] : allRequirements.filter(requirement => isOptionRequirement(requirement) && !isWebColorOptionName(requirement.attribute.name) && !mappedRequirements.some(item => item.attributeId === requirement.attributeId)).map(requirement => `${requirement.attribute.name} seçenek eşleştirmesi eksik.`).concat(optionRequirements.flatMap(requirement => {
+  const optionValidationIssues = !draft.categoryId || !requirements.isSuccess ? [
+    ]
+      : allRequirements.filter(requirement =>
+      isOptionRequirement(requirement)
+      && !isWebColorOptionName(requirement.attribute.name)
+      && !mappedRequirements.some(item =>
+      item.attributeId === requirement.attributeId)).map(requirement =>
+      `${requirement.attribute.name} seçenek eşleştirmesi eksik.`).concat(optionRequirements.flatMap(requirement =>
+      {
     const selected = attributeSelections[requirement.attributeId]?.length ?? 0
     const represented = variantRows.some(row => rowHasRequirementValue(row, requirement))
     if (!selected && !represented) return [`${requirement.attribute.name} için seçenek değeri seçilmemiş.`]
@@ -196,11 +220,46 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
     !hasBarcodeData && 'barkod'
   ].filter((part): part is string => Boolean(part))
   return [
-    { title: 'Temel Ürün Verileri', detail: hasBasicProductData ? 'İsim, açıklama, marka, model ve barkod bilgileri eksiksiz.' : `Eksik alanlar: ${basicProductMissingParts.join(', ')}.`, ok: hasBasicProductData, shopifyOk: Boolean(draft.title.trim() && draft.description.trim()), shopifyDetail: 'Shopify ürünü için ad ve açıklama gereklidir.' },
-    { title: 'Görsel Kalitesi', detail: hasProductMedia ? `${mediaCount} adet ürün görseli eklendi.${mediaCount > 8 ? ' Trendyol için sıralamadaki ilk 8 görsel kullanılır.' : ''}` : 'En az bir yüksek çözünürlüklü görsel ekleyin.', ok: hasProductMedia, shopifyOk: hasProductMedia, shopifyDetail: 'Shopify yayını için en az bir geçerli HTTPS görseli gerekir.' },
-    { title: 'Varyant Bilgileri', detail: hasVariantData ? 'Varyant yapısı yayınlanmaya hazır.' : 'Seçilen seçenekler için varyant satırlarını oluşturun.', ok: hasVariantData, shopifyOk: hasVariantData, shopifyDetail: 'Shopify yayını için en az bir stok kodlu varyant oluşturun.' },
-    { title: 'Kategori ve Seçenekler', detail: catalogValidationDetail, ok: catalogValidationIssues.length === 0, shopifyOk: Boolean(draft.categoryId), shopifyDetail: 'Shopify yayını için ürün kategorisi seçilmeli ve Eşleştirmeler › Kategori Eşleme › Shopify sekmesinde bir ürün türüyle eşlenmelidir.' },
-    ...(draft.variantsWithoutMedia ? [{ title: 'Varyant Görselleri', detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesine görsel seçilmedi. Varyant tablosundan veya “Seçeneklere görsel ata” ile görsel atayın.`, ok: false, shopifyOk: true, shopifyDetail: 'Shopify yayını varyant görseli olmadan da yapılır.' }] : []),
+    {
+      title: 'Temel Ürün Verileri',
+      detail: hasBasicProductData ? 'İsim, açıklama, marka, model ve barkod bilgileri eksiksiz.' : `Eksik alanlar: ${basicProductMissingParts.join(', ')}.`,
+      ok: hasBasicProductData,
+      shopifyOk: Boolean(draft.title.trim() && draft.description.trim()),
+      shopifyDetail: 'Shopify ürünü için ad ve açıklama gereklidir.'
+    },
+    {
+      title: 'Görsel Kalitesi',
+      detail: hasProductMedia ? `${mediaCount} adet ürün görseli eklendi.${mediaCount > 8 ? ' Trendyol için sıralamadaki ilk 8 görsel kullanılır.' : ''}` : 'En az bir yüksek çözünürlüklü görsel ekleyin.',
+      ok: hasProductMedia,
+      shopifyOk: hasProductMedia,
+      shopifyDetail: 'Shopify yayını için en az bir geçerli HTTPS görseli gerekir.'
+    },
+    {
+      title: 'Varyant Bilgileri',
+      detail: hasVariantData ? 'Varyant yapısı yayınlanmaya hazır.' : 'Seçilen seçenekler için varyant satırlarını oluşturun.',
+      ok: hasVariantData,
+      shopifyOk: hasVariantData,
+      shopifyDetail: 'Shopify yayını için en az bir stok kodlu varyant oluşturun.'
+    },
+    {
+      title: 'Kategori ve Seçenekler',
+      detail: catalogValidationDetail,
+      ok: catalogValidationIssues.length === 0,
+      shopifyOk: Boolean(draft.categoryId),
+      shopifyDetail: 'Shopify yayını için ürün kategorisi seçilmeli ve Eşleştirmeler › Kategori Eşleme › Shopify sekmesinde bir ürün türüyle eşlenmelidir.'
+    },
+    ...(
+      draft.variantsWithoutMedia ? [
+        {
+          title: 'Varyant Görselleri',
+          detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesine görsel seçilmedi. Varyant tablosundan veya “Seçeneklere görsel ata” ile görsel atayın.`,
+          ok: false,
+          shopifyOk: true,
+          shopifyDetail: 'Shopify yayını varyant görseli olmadan da yapılır.'
+        }
+      ] : [
+        ]
+    ),
     { title: 'Web Color', detail: webColorValidationIssues.length ? webColorValidationIssues.join(' ') : 'Web Color yayınlamaya hazır.', ok: webColorValidationIssues.length === 0, platforms: ['TRENDYOL'] }
   ]
 }
@@ -241,7 +300,12 @@ export function publicationReadinessDraftFromProduct(product: Product, allRequir
   const primary = product.variants[0]
   const { webColorRequirement, optionRequirements } = publicationRequirementSets(allRequirements)
   const selected: Record<string, string[]> = {}; const typed: Record<string, string> = {}
-  for (const attribute of product.attributes ?? []) { if (attribute.valueId) selected[attribute.attributeId] = [...(selected[attribute.attributeId] ?? []), attribute.valueId]; else { const text = savedAttributeText(attribute); if (text != null) typed[attribute.attributeId] = text } }
+  for (
+    const attribute of product.attributes ?? []
+  ) {
+    if (attribute.valueId) selected[attribute.attributeId] = [...(selected[attribute.attributeId] ?? []), attribute.valueId];
+    else { const text = savedAttributeText(attribute); if (text != null) typed[attribute.attributeId] = text }
+  }
   let variantRows: ReadinessRow[] = product.variants.map(variant => {
     const options = Object.fromEntries(variantOptionEntries(variant).map(option => [option.name, option.value]))
     const attributeValueIds = Object.fromEntries((variant.attributes ?? []).flatMap(attribute => attribute.valueId ? [[attribute.attributeId, attribute.valueId] as const] : []))
@@ -312,17 +376,34 @@ export function attributeValueBatchPath(path: string, connectionId: string, cate
 // The card's mapping check: category mapping, the marketplace's required attributes and the value mappings of what the
 // product uses. `cardName` names the marketplace in the messages.
 // `categoryName` names the panel category in the "not mapped" gap.
-export async function loadPublicationAttributeIssues(client: QueryClient, connection: ReadinessConnection, cardName: string, categoryId: string, selectedAttributes: PublicationAttributeSelection[], categoryName = ''): Promise<PublicationAttributeIssues> {
+export async function loadPublicationAttributeIssues(
+  client: QueryClient,
+  connection: ReadinessConnection,
+  cardName: string,
+  categoryId: string,
+  selectedAttributes: PublicationAttributeSelection[],
+  categoryName = ''
+): Promise<PublicationAttributeIssues> {
   const connectionId = encodeURIComponent(connection.id)
   const cached = <T,>(source: string, parts: string[], load: () => Promise<T>) => client.fetchQuery({ queryKey: publicationReadinessSourceKey(connection.id, source, ...parts), queryFn: load, staleTime: 15_000, retry: false })
-  const categoryMapping = await readPublicationReadinessSource('Kategori eşlemesi', () => cached('category-mapping', [categoryId], () => hubApi<ApiAnswer<'getMappingsCategoriesByLocalId'>>(`/mappings/categories/${categoryId}?connectionId=${connectionId}`)))
+  const categoryMapping = await readPublicationReadinessSource(
+    'Kategori eşlemesi',
+    () => cached('category-mapping', [categoryId], () => hubApi<ApiAnswer<'getMappingsCategoriesByLocalId'>>(`/mappings/categories/${categoryId}?connectionId=${connectionId}`))
+  )
   if (!categoryMapping || categoryMapping.status !== 'VERIFIED') {
-    return { requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${categoryName ? `${categoryName} kategorisinin` : 'Ürün kategorisinin'} ${cardName} karşılığı seçilmemiş; kategoriyi eşleyin.` }], optionalWarnings: [], categoryMapping: 'missing' }
+    return {
+      requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${categoryName ? `${categoryName} kategorisinin` : 'Ürün kategorisinin'} ${cardName} karşılığı seçilmemiş; kategoriyi eşleyin.` }],
+      optionalWarnings: [],
+      categoryMapping: 'missing'
+    }
   }
 
   // Only the mapped category's row of the list (with the list's snapshot id): the whole tree is 1.3 MB on Trendyol.
   const categoryScope = categoryMapping.externalId
-  const categoryReferences = await readPublicationReadinessSource(`${cardName} kategori listesi`, () => cached('reference-category', [categoryScope], () => hubApi<ApiAnswer<'getReferenceDataCategories'>>(`/reference-data/categories?connectionId=${connectionId}&externalId=${encodeURIComponent(categoryScope)}`)))
+  const categoryReferences = await readPublicationReadinessSource(
+    `${cardName} kategori listesi`,
+    () => cached('reference-category', [categoryScope], () => hubApi<ApiAnswer<'getReferenceDataCategories'>>(`/reference-data/categories?connectionId=${connectionId}&externalId=${encodeURIComponent(categoryScope)}`))
+  )
   const mappedCategory = categoryReferences.items.find(item => item.externalId === categoryScope && item.isActive && item.isLeaf)
   if (categoryMapping.snapshotId !== categoryReferences.snapshotId || !mappedCategory) {
     return { requiredIssues: [{ attribute: 'Kategori eşlemesi', detail: `${cardName} kategori eşlemesi güncel değil; kategori eşlemesini yenileyin.` }], optionalWarnings: [], categoryMapping: 'stale' }
@@ -331,8 +412,14 @@ export async function loadPublicationAttributeIssues(client: QueryClient, connec
   if (['PTTAVM', 'SHOPIFY'].includes(connection.platformCode.trim().toUpperCase())) return { requiredIssues: [], optionalWarnings: [], categoryScope }
 
   const [attributeReferences, attributeMappings, attributeDefaults] = await Promise.all([
-    readPublicationReadinessSource(`${cardName} kategori özellik listesi`, () => cached('reference-attributes', [categoryScope], () => hubApi<ApiAnswer<'getReferenceDataCategoriesByExternalIdAttributes'>>(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes?connectionId=${connectionId}`))),
-    readPublicationReadinessSource('Yerel kategori özellik eşlemeleri', () => cached('attribute-mappings', [categoryScope], () => hubApi<ApiAnswer<'getMappingsAttributes'>>(`/mappings/attributes?connectionId=${connectionId}&scopeExternalId=${encodeURIComponent(categoryScope)}`))),
+    readPublicationReadinessSource(
+      `${cardName} kategori özellik listesi`,
+      () => cached('reference-attributes', [categoryScope], () => hubApi<ApiAnswer<'getReferenceDataCategoriesByExternalIdAttributes'>>(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes?connectionId=${connectionId}`))
+    ),
+    readPublicationReadinessSource(
+      'Yerel kategori özellik eşlemeleri',
+      () => cached('attribute-mappings', [categoryScope], () => hubApi<ApiAnswer<'getMappingsAttributes'>>(`/mappings/attributes?connectionId=${connectionId}&scopeExternalId=${encodeURIComponent(categoryScope)}`))
+    ),
     // Connection defaults (e.g. Menşei = TR) cover required attributes the product leaves empty.
     cached('attribute-defaults', [], () => hubApi<ApiAnswer<'getConnectionsByConnectionIdAttributeDefaults'>>(`/connections/${connectionId}/attribute-defaults`)).catch((): ApiAnswer<'getConnectionsByConnectionIdAttributeDefaults'> => [])
   ])
@@ -342,8 +429,33 @@ export async function loadPublicationAttributeIssues(client: QueryClient, connec
   // Every field's value mappings and value list in one read each (by field id) instead of two reads per field. A field
   // whose value list was never fetched is missing from the answer and reads as an empty list.
   const [valueMappingsByField, valueListsByField] = selectedExternalIds.length ? await Promise.all([
-    readPublicationReadinessSource('Yerel özellik değer eşlemeleri', () => cached('attribute-value-mappings', [categoryScope, ...selectedExternalIds], () => hubApi<Record<string, PublicationMappingReference[]>>(attributeValueBatchPath('/mappings/attribute-values/batch', connectionId, categoryScope, selectedExternalIds, true)))),
-    readPublicationReadinessSource(`${cardName} özellik değer listeleri`, () => cached('reference-attribute-values', [categoryScope, ...selectedExternalIds], () => hubApi<Record<string, { snapshotId: string; items: Array<{ externalId: string; isActive: boolean }> }>>(attributeValueBatchPath(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attribute-values`, connectionId, categoryScope, selectedExternalIds, false))))
+    readPublicationReadinessSource(
+      'Yerel özellik değer eşlemeleri',
+      () => cached(
+        'attribute-value-mappings',
+        [categoryScope, ...selectedExternalIds],
+        () => hubApi<Record<string,
+        PublicationMappingReference[]>>(attributeValueBatchPath('/mappings/attribute-values/batch', connectionId, categoryScope, selectedExternalIds, true))
+      )
+    ),
+    readPublicationReadinessSource(
+      `${cardName} özellik değer listeleri`,
+      () => cached(
+        'reference-attribute-values',
+        [categoryScope, ...selectedExternalIds],
+        () => hubApi<Record<string,
+        {
+          snapshotId: string;
+          items: Array<{ externalId: string; isActive: boolean }>
+        }>>(attributeValueBatchPath(
+          `/reference-data/categories/${encodeURIComponent(categoryScope)}/attribute-values`,
+          connectionId,
+          categoryScope,
+          selectedExternalIds,
+          false
+        ))
+      )
+    )
   ]) : [{}, {}]
   const valueReferencesByAttribute: Record<string, PublicationValueReferenceSet> = Object.fromEntries(selectedExternalIds.map(externalAttributeId => {
     const references = valueListsByField[externalAttributeId] ?? { snapshotId: '', items: [] }
@@ -402,7 +514,16 @@ export function shopifyCapabilityIssues(platformCode: string, capabilities: Conn
 
 // What keeps a card from publishing, in the card's order: the product checks, the connection's own gaps (the editor's
 // Shopify permission checks), the mapping check's required gaps, or that the check itself failed.
-export function publicationBlockingIssues(missingChecks: Array<{ title: string; detail: string }>, connectionIssues: Array<{ attribute: string; detail: string }>, requiredMappingIssues: PublicationAttributeIssue[], mappingError: unknown, cardName: string): Array<{ attribute: string; detail: string }> {
+export function publicationBlockingIssues(
+  missingChecks: Array<{ title: string; detail: string }>,
+  connectionIssues: Array<{ attribute: string; detail: string }>,
+  requiredMappingIssues: PublicationAttributeIssue[],
+  mappingError: unknown,
+  cardName: string
+): Array<{
+  attribute: string;
+  detail: string
+}> {
   return [
     ...missingChecks.map(check => ({ attribute: check.title, detail: check.detail })),
     ...connectionIssues,

@@ -27,7 +27,13 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/mappings/categories/tunik')) return categoryMapping
     if (path.startsWith('/mappings/categories')) return [categoryMapping]
     if (path.startsWith('/catalog/categories/tunik/attribute-requirements')) return [{ categoryId: 'tunik', attributeId: 'beden', role: 'OPTION', isRequired: true, attribute: beden }]
-    if (path.startsWith('/reference-data/categories/605/attributes/338/values')) return { snapshotId: 'beden-values', resourceType: 'ATTRIBUTE_VALUES', items: ['XL', 'L', '36/38', '36', '36 - 38', 'S', 'M', 'ILIK'].map(name => ({ externalId: `t-${name}`, name, isActive: true })) }
+    if (
+      path.startsWith('/reference-data/categories/605/attributes/338/values')
+    ) return {
+      snapshotId: 'beden-values',
+      resourceType: 'ATTRIBUTE_VALUES',
+      items: ['XL', 'L', '36/38', '36', '36 - 38', 'S', 'M', 'ILIK'].map(name => ({ externalId: `t-${name}`, name, isActive: true }))
+    }
     if (path.startsWith('/reference-data/categories/605/attributes')) return { snapshotId: 'attrs', resourceType: 'CATEGORY_ATTRIBUTES', items: [{ externalId: '338', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }] }
     if (path.startsWith('/reference-data/categories')) return { snapshotId: 'cats', items: [{ externalId: '605', name: 'Tunik', path: 'Giyim / Üst Giyim / Bluz & Tunik / Tunik', isActive: true, isLeaf: true }] }
     if (path.startsWith('/mappings/attribute-values')) return state.valueMappings.map(item => ({ ...item }))
@@ -59,7 +65,11 @@ describe('Tüm Değerleri Eşle on Trendyol', () => {
     state.valueMappings = [{ id: 'm-v-XL', localId: 'v-XL', externalId: 't-XL', version: 1, snapshotId: 'beden-values', status: 'VERIFIED', scopeExternalId: '605/338', connectionId: 'ty' }]
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
-    render(<QueryClientProvider client={client}><ProductCategoryFieldsDialog platformCode="TRENDYOL" connectionId="ty" localCategoryId="tunik" focus={{ items: [], initialExternalAttributeId: '338' }} onClose={() => undefined} /></QueryClientProvider>)
+    render(<QueryClientProvider client={
+      client
+    }>
+      <ProductCategoryFieldsDialog platformCode="TRENDYOL" connectionId="ty" localCategoryId="tunik" focus={{ items: [], initialExternalAttributeId: '338' }} onClose={() => undefined} />
+    </QueryClientProvider>)
     await waitFor(() => document.querySelector('.cm-vtable'))
     await settle()
     await act(async () => { button('Tüm Değerleri Eşle')!.click() })

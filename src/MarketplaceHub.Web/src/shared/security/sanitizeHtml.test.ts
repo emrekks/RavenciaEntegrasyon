@@ -22,7 +22,18 @@ describe('sanitizeRichText', () => {
 
   it('drops every other style property and any unsafe value', () => {
     expect(sanitizeRichText('<p style="position:fixed; top:0; text-align:right">x</p>')).toBe('<p style="text-align: right">x</p>')
-    for (const style of ['color: red; background: url(https://evil.example.test/x.png)', 'color: expression(alert(1))', 'color: re\\64', 'color: red /* x */', 'font-size: 12px; behavior: url(x.htc)', 'color: javascript:alert(1)', 'text-align: inherit', 'font-size: calc(1px + 2px)']) {
+    for (
+      const style of [
+        'color: red; background: url(https://evil.example.test/x.png)',
+        'color: expression(alert(1))',
+        'color: re\\64',
+        'color: red /* x */',
+        'font-size: 12px; behavior: url(x.htc)',
+        'color: javascript:alert(1)',
+        'text-align: inherit',
+        'font-size: calc(1px + 2px)'
+      ]
+    ) {
       const result = sanitizeRichText(`<span style="${style}">x</span>`)
       expect(result, style).not.toMatch(/url|expression|behavior|javascript|\\|calc|inherit|\/\*/i)
     }

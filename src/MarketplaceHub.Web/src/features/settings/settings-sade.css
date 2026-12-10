@@ -19,16 +19,20 @@
 .ss-page .ss-crumb { display: block; color: var(--rv-color-subtle); font-weight: 500; }
 .ss-page .ss-page-head h1 { font-weight: 600; }
 .ss-page .ss-page-head p { color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; }
-.ss-page .ss-gtabs { position: sticky; top: var(--rv-topbar-height, 70px); z-index: var(--rv-z-sticky); display: flex; gap: 4px; margin-top: 14px; padding: 0; overflow-x: auto; background: var(--rv-color-bg); border-bottom: 1px solid var(--rv-color-border); scrollbar-width: none; }
-.app-shell.stitch-shell main .ss-page .ss-gtabs > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 44px; min-height: 44px; margin-bottom: -1px; padding: 0 14px; color: var(--rv-color-muted); white-space: nowrap; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 500 !important; }
+.ss-page .ss-gtabs { position: sticky; top: var(--rv-topbar-height, 70px); z-index: var(--rv-z-sticky); display: flex; gap: 4px; margin-top: 14px; padding: 0; overflow-x: auto; background: var(--rv-color-bg);
+  border-bottom: 1px solid var(--rv-color-border); scrollbar-width: none; }
+.app-shell.stitch-shell main .ss-page .ss-gtabs > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 44px; min-height: 44px; margin-bottom: -1px; padding: 0 14px; color: var(--rv-color-muted); white-space: nowrap;
+  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 500 !important; }
 .app-shell.stitch-shell main .ss-page .ss-gtabs > button:hover { color: var(--rv-color-ink); background: none; }
 .app-shell.stitch-shell main .ss-page .ss-gtabs > button.is-on { color: var(--rv-color-ink); border-bottom-color: var(--rv-color-primary); }
 .ss-page .ss-card { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .ss-page .ss-stabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 0 0; }
 .ss-page .ss-seg { display: inline-flex; gap: 2px; max-width: 100%; padding: 1px; overflow-x: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; scrollbar-width: none; }
-.app-shell.stitch-shell main .ss-page .ss-seg > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 32px; min-height: 32px; padding: 0 12px; color: var(--rv-color-muted); white-space: nowrap; background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; }
+.app-shell.stitch-shell main .ss-page .ss-seg > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 32px; min-height: 32px; padding: 0 12px; color: var(--rv-color-muted); white-space: nowrap; background: none;
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; }
 .app-shell.stitch-shell main .ss-page .ss-seg > button:hover { color: var(--rv-color-ink); background: none; }
-.app-shell.stitch-shell main .ss-page .ss-seg > button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .ss-page .ss-seg > button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .ss-page .ss-seg .ss-count { min-width: 18px; height: 16px; font-size: 10px; }
 .ss-page .ss-seg .ss-st { width: 14px; height: 14px; }
 .ss-page .ss-seg > button.is-on .ss-st:not(.is-done) { color: var(--ss-violet); }
@@ -50,9 +54,11 @@
 .ss-page .ss-st.is-bad { color: var(--rv-color-danger); }
 
 /* Counts and tags */
-.ss-page .ss-count { display: inline-grid; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-ink); background: var(--rv-color-border-strong); border-radius: 7px; font-size: 11px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.ss-page .ss-count { display: inline-grid; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rv-color-ink); background: var(--rv-color-border-strong); border-radius: 7px; font-size: 11px; font-weight: 500;
+  line-height: 1; font-variant-numeric: tabular-nums; }
 .ss-page .ss-count.is-warn { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 16%, var(--rv-color-border-strong)); }
-.ss-page .ss-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.ss-page .ss-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12px; font-weight: 500;
+  white-space: nowrap; }
 .ss-page .ss-tag:has(.ss-st) { padding-left: 5px; }
 .ss-page .ss-tag .ss-st { width: 13px; height: 13px; }
 .ss-page .ss-tag.is-ink { color: var(--rv-color-ink); }
@@ -66,7 +72,9 @@
 .ss-page .ss-stack { display: grid; gap: 16px; align-content: start; }
 
 /* Buttons */
-.app-shell.stitch-shell main .ss-page .ss-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); white-space: nowrap; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; letter-spacing: 0; line-height: 1; text-transform: none; transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); white-space: nowrap;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; letter-spacing: 0; line-height: 1; text-transform: none;
+  transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-btn:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .ss-page .ss-btn.is-primary { color: #fff; background: var(--rv-color-primary); border-color: var(--rv-color-primary); padding-inline: 14px; font-weight: 600; }
 .app-shell.stitch-shell main .ss-page .ss-btn.is-primary:hover:not(:disabled) { background: var(--rv-color-primary-hover); border-color: var(--rv-color-primary-hover); }
@@ -86,7 +94,8 @@
 /* Fields */
 .ss-page .ss-fld { display: grid; gap: 6px; min-width: 0; align-content: start; margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 400; }
 .ss-page .ss-fld > small, .rr-layer.ss-page .ss-fld > small, .ss-page .ss-fld > .ss-fld-cap { color: var(--rv-color-subtle); font-size: 12px; font-weight: 500; }
-.app-shell.stitch-shell main .ss-page .ss-in { box-sizing: border-box; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; outline: none; font: inherit; font-size: 14px; }
+.app-shell.stitch-shell main .ss-page .ss-in { box-sizing: border-box; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; outline: none; font: inherit; font-size: 14px; }
 .app-shell.stitch-shell main .ss-page .ss-in.is-sm { height: 36px; min-height: 36px; }
 .app-shell.stitch-shell main .ss-page select.ss-in { padding-right: 34px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23a3a3b0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6 3.5 3.5L11.5 6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; cursor: pointer; text-overflow: ellipsis; }
 .app-shell.stitch-shell main .ss-page textarea.ss-in { height: auto; min-height: 76px; padding: 8px 12px; line-height: 1.5; resize: vertical; }
@@ -101,20 +110,23 @@
 .ss-page .ss-swl { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; user-select: none; }
 .ss-page .ss-swl > span { min-width: 38px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .ss-page .ss-swl.is-on > span { color: var(--rv-color-ink); }
-.app-shell.stitch-shell main .ss-page .ss-sw { position: relative; flex: none; width: 34px; min-width: 34px; height: 20px; min-height: 20px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border-strong); border-radius: 99px; box-shadow: none; cursor: pointer; transition: background .15s, border-color .15s; }
+.app-shell.stitch-shell main .ss-page .ss-sw { position: relative; flex: none; width: 34px; min-width: 34px; height: 20px; min-height: 20px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none;
+  background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border-strong); border-radius: 99px; box-shadow: none; cursor: pointer; transition: background .15s, border-color .15s; }
 .app-shell.stitch-shell main .ss-page .ss-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; background: var(--rv-color-subtle); border-radius: 50%; transition: transform .15s, background .15s; }
 .app-shell.stitch-shell main .ss-page .ss-sw:checked { background: var(--rv-color-primary-soft); border-color: var(--ss-violet-line); }
 .app-shell.stitch-shell main .ss-page .ss-sw:checked::after { background: var(--ss-violet); transform: translateX(14px); }
 .app-shell.stitch-shell main .ss-page .ss-sw:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; box-shadow: var(--ss-focus); }
 
 /* Checkbox */
-.app-shell.stitch-shell main .ss-page .ss-cb { position: relative; flex: none; width: 16px; min-width: 16px; height: 16px; min-height: 16px; margin: 2px 0 0; padding: 0; appearance: none; -webkit-appearance: none; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 4px; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .ss-page .ss-cb { position: relative; flex: none; width: 16px; min-width: 16px; height: 16px; min-height: 16px; margin: 2px 0 0; padding: 0; appearance: none; -webkit-appearance: none;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 4px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .ss-page .ss-cb:checked { background: var(--rv-color-primary-soft); border-color: var(--ss-violet-line); }
 .app-shell.stitch-shell main .ss-page .ss-cb:checked::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--ss-violet); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
 .app-shell.stitch-shell main .ss-page .ss-cb:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; box-shadow: var(--ss-focus); }
 
 /* Callouts */
-.ss-page .ss-callout { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.5; }
+.ss-page .ss-callout { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px;
+  font-size: 13px; line-height: 1.5; }
 .ss-page .ss-callout > .ss-icon { margin-top: 2px; }
 .ss-page .ss-callout b, .rr-layer.ss-page .ss-callout b { color: var(--rv-color-ink); font-weight: 600; }
 .ss-page .ss-callout.is-danger { background: color-mix(in srgb, var(--rv-color-danger) 8%, var(--rv-color-surface)); border-color: color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); }
@@ -153,7 +165,8 @@
 
 /* Sessions */
 .ss-page .ss-sess { display: grid; }
-.ss-page .ss-sess-sub { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 20px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border-top: 1px solid var(--rv-color-border); border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; }
+.ss-page .ss-sess-sub { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 20px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border-top: 1px solid var(--rv-color-border);
+  border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; }
 .ss-page .ss-sess > .ss-sess-sub:first-child { border-top: 0; }
 .ss-page .ss-ses { display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 186px; align-items: center; gap: 4px 14px; min-height: 58px; padding: 10px 20px; border-top: 1px solid var(--rv-color-border); }
 .ss-page .ss-sess-sub + .ss-ses { border-top: 0; }
@@ -180,7 +193,8 @@
 .ss-page .ss-dr-ico { color: var(--ss-violet); background: var(--rv-color-primary-soft); border-color: var(--ss-violet-line); }
 .ss-page .ss-dr-sel.is-on { color: var(--rv-color-ink); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .ss-page .ss-dr-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.ss-page .ss-dr-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 10px 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; cursor: pointer; transition: background-color .12s, border-color .12s; }
+.ss-page .ss-dr-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 10px 12px; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; cursor: pointer; transition: background-color .12s, border-color .12s; }
 .ss-page .ss-dr-opt:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .ss-page .ss-dr-opt:has(input:focus-visible) { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .ss-page .ss-dr-opt .ss-cb { margin: 0; }
@@ -201,7 +215,8 @@
 .ss-page .ss-dr-total { color: var(--rv-color-muted); font-size: 13px; }
 .ss-page .ss-dr-total b { color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ss-page .ss-dr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.ss-page .ss-dr-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; color: var(--rv-color-ink); background: var(--rv-color-primary-soft); border: 1px solid var(--ss-violet-line); border-radius: 99px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.ss-page .ss-dr-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; color: var(--rv-color-ink); background: var(--rv-color-primary-soft); border: 1px solid var(--ss-violet-line); border-radius: 99px;
+  font-size: 12px; font-weight: 500; white-space: nowrap; }
 .ss-page .ss-dr-chip b { color: var(--rv-color-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .ss-page .ss-in.ss-dr-in { width: 200px; }
 .app-shell.stitch-shell main .ss-page .ss-in.ss-dr-in.is-match { border-color: var(--rv-color-accent); }
@@ -220,17 +235,20 @@
 }
 
 /* Paneli Tamamen Sıfırla: the danger zone at the bottom of the Veri card. */
-.ss-page .ss-fr { margin-top: 4px; padding: 14px 16px 16px; border: 1px solid var(--rv-color-border-strong); border-left: 3px solid var(--rv-color-danger); border-radius: 12px; background: var(--rv-color-surface); scroll-margin-bottom: calc(var(--rv-action-bar-height, 57px) + 24px); }
+.ss-page .ss-fr { margin-top: 4px; padding: 14px 16px 16px; border: 1px solid var(--rv-color-border-strong); border-left: 3px solid var(--rv-color-danger); border-radius: 12px; background: var(--rv-color-surface);
+  scroll-margin-bottom: calc(var(--rv-action-bar-height, 57px) + 24px); }
 .ss-page .ss-fr-ico { color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 10%, var(--rv-color-surface)); border-color: color-mix(in srgb, var(--rv-color-danger) 35%, var(--rv-color-border-strong)); }
 .ss-page .ss-fr-total { box-sizing: border-box; height: 28px; color: var(--rv-color-ink); font-variant-numeric: tabular-nums; }
 .ss-page .ss-fr-body { display: grid; justify-items: start; gap: 8px; }
 .ss-page .ss-fr-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
-.ss-page .ss-fr-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; padding: 6px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.4; }
+.ss-page .ss-fr-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; padding: 6px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; line-height: 1.4; }
 .ss-page .ss-fr-list li span { min-width: 0; }
 .ss-page .ss-fr-list li b { flex: none; color: var(--rv-color-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .ss-page .ss-fr-list.is-empty li { color: var(--rv-color-muted); }
 .ss-page .ss-fr-none { margin: 0; color: var(--rv-color-muted); font-size: 13px; }
-.app-shell.stitch-shell main .ss-page .ss-fr-more { min-height: 0; height: 28px; padding: 0 10px; color: var(--rv-color-muted); background: transparent; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12px; font-weight: 500; cursor: pointer; }
+.app-shell.stitch-shell main .ss-page .ss-fr-more { min-height: 0; height: 28px; padding: 0 10px; color: var(--rv-color-muted); background: transparent; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12px;
+  font-weight: 500; cursor: pointer; }
 .app-shell.stitch-shell main .ss-page .ss-fr-more:hover { color: var(--rv-color-ink); }
 .ss-page .ss-fr-kept { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ss-page .ss-fr-kept > span:first-child { margin-right: 2px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
@@ -280,10 +298,12 @@
 .ss-page .ss-dz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .ss-page .ss-dz-template { width: 190px; }
 .ss-page .ss-seg2 { display: inline-flex; gap: 2px; padding: 1px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
-.app-shell.stitch-shell main .ss-page .ss-seg2 button { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 10px; color: var(--rv-color-muted); white-space: nowrap; background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-seg2 button { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 10px; color: var(--rv-color-muted); white-space: nowrap; background: none;
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button small { color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button:hover { color: var(--rv-color-ink); background: none; }
-.app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on small { color: var(--ss-violet); opacity: .8; }
 .ss-page .ss-dz-work { display: grid; grid-template-columns: 300px minmax(0, 1fr) 264px; min-height: 560px; }
 .ss-page :is(.ss-dz-lib, .ss-dz-insp) { display: flex; flex-direction: column; min-width: 0; background: var(--rv-color-surface); }
@@ -293,7 +313,8 @@
 .ss-page .ss-dz-head b { font-size: 13px; font-weight: 600; }
 .ss-page .ss-dz-head small { color: var(--rv-color-subtle); font-size: 12px; }
 .ss-page .ss-lib-list { display: grid; }
-.app-shell.stitch-shell main .ss-page .ss-lib-it { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 8px 14px; color: var(--rv-color-ink); text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; cursor: grab; font-weight: 400 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-lib-it { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 8px 14px; color: var(--rv-color-ink);
+  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; cursor: grab; font-weight: 400 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-lib-it:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .ss-page .ss-lib-it b { display: block; font-size: 13px; font-weight: 500; }
 .ss-page .ss-lib-it small { display: block; color: var(--rv-color-subtle); font-size: 12px; line-height: 1.35; }
@@ -307,19 +328,23 @@
 .app-shell.stitch-shell main .ss-page .ss-dz-canvas .shipping-designer-paper { width: min(100%, 560px); margin: 0; border: 0; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / 18%), 0 4px 12px rgb(0 0 0 / 14%); }
 .app-shell.stitch-shell main .ss-page .ss-dz-canvas .shipping-designer-paper.is-sticker { width: min(100%, 420px); }
 .ss-page .ss-itabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main .ss-page .ss-itabs button { display: inline-flex; align-items: center; justify-content: center; height: 30px; min-height: 30px; padding: 0 6px; color: var(--rv-color-muted); background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-itabs button { display: inline-flex; align-items: center; justify-content: center; height: 30px; min-height: 30px; padding: 0 6px; color: var(--rv-color-muted); background: none;
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-itabs button:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); }
-.app-shell.stitch-shell main .ss-page .ss-itabs button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
+.app-shell.stitch-shell main .ss-page .ss-itabs button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+  border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .ss-page .ss-ibody { display: grid; gap: 14px; align-content: start; padding: 14px 16px 16px; }
 .ss-page .ss-ibody-title { font-size: 14px; font-weight: 600; }
 .ss-page .ss-empty { padding: 28px 16px; color: var(--rv-color-muted); text-align: center; font-size: 13px; }
 .ss-page .ss-seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; height: 36px; padding: 1px; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
 .ss-page .ss-seg3.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.app-shell.stitch-shell main .ss-page .ss-seg3 button { height: 32px; min-height: 32px; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-seg3 button { height: 32px; min-height: 32px; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px;
+  font-weight: 500 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg3 button:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .app-shell.stitch-shell main .ss-page .ss-seg3 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .ss-page .ss-fchips { display: flex; flex-wrap: wrap; gap: 6px; }
-.app-shell.stitch-shell main .ss-page .ss-fchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-height: 28px; padding: 0 6px 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12px; font-weight: 400 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-fchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-height: 28px; padding: 0 6px 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12px; font-weight: 400 !important; text-transform: none; }
 .ss-page .ss-fchip svg { width: 13px; height: 13px; color: var(--rv-color-subtle); }
 .ss-page .ss-fchip:hover svg { color: var(--rv-color-ink); }
 .ss-page .ss-rng { display: grid; gap: 6px; }
@@ -333,14 +358,17 @@
 /* Appearance */
 .ss-page .ss-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ss-page .ss-picker { position: relative; min-width: 0; }
-.app-shell.stitch-shell main .ss-page .ss-pick-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 0 10px; color: var(--rv-color-ink); text-align: left; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 400 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-pick-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 0 10px; color: var(--rv-color-ink); text-align: left;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 400 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-pick-btn.is-on { border-color: var(--ss-violet-line); }
 .ss-page .ss-pick-btn > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-page .ss-pick-btn small { color: var(--rv-color-muted); font-size: 12px; }
 .ss-page .ss-pick-btn > .ss-icon { color: var(--rv-color-muted); transition: transform .15s; }
 .ss-page .ss-pick-btn.is-on > .ss-icon { transform: rotate(180deg); }
-.ss-page .ss-pick-menu { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); left: 0; right: auto; width: max-content; min-width: 100%; max-width: min(520px, calc(100vw - 32px)); display: grid; gap: 2px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: 0 8px 20px rgb(0 0 0 / 16%); }
-.app-shell.stitch-shell main .ss-page .ss-pick-opt { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 7px 10px; color: var(--rv-color-ink); text-align: left; background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
+.ss-page .ss-pick-menu { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); left: 0; right: auto; width: max-content; min-width: 100%; max-width: min(520px, calc(100vw - 32px)); display: grid; gap: 2px; padding: 6px;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: 0 8px 20px rgb(0 0 0 / 16%); }
+.app-shell.stitch-shell main .ss-page .ss-pick-opt { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 7px 10px; color: var(--rv-color-ink);
+  text-align: left; background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-pick-opt:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .ss-page .ss-pick-opt.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .ss-page .ss-pick-opt b { display: block; font-size: 13px; font-weight: 500; }
@@ -353,7 +381,8 @@
 .ss-page .ss-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
 .ss-page .ss-th { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px 8px 8px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
 .ss-page .ss-th.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
-.app-shell.stitch-shell main .ss-page .ss-th-pick { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: auto; min-height: 0; padding: 0; color: var(--rv-color-ink); text-align: left; background: none; border: 0; box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
+.app-shell.stitch-shell main .ss-page .ss-th-pick { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: auto; min-height: 0; padding: 0; color: var(--rv-color-ink); text-align: left; background: none; border: 0;
+  box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
 .ss-page .ss-th-pick > span:last-child, .ss-page .ss-th > span:last-child { min-width: 0; }
 .ss-page .ss-th b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .ss-page .ss-th small { display: block; color: var(--rv-color-muted); font-size: 12px; }
@@ -389,7 +418,8 @@
 .ss-page .ss-pv-line span:last-child { color: var(--p-muted); font-variant-numeric: tabular-nums; }
 
 /* Popups */
-.app-shell.stitch-shell main .ss-page .ss-modal { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / 22%); }
+.app-shell.stitch-shell main .ss-page .ss-modal { display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - 48px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / 22%); }
 .app-shell.stitch-shell main .ss-page .ss-modal.is-sm { width: min(460px, 100%); }
 .app-shell.stitch-shell main .ss-page .ss-modal.is-md { width: min(640px, 100%); }
 .app-shell.stitch-shell main .ss-page .ss-modal.is-lg { width: min(880px, 100%); }
@@ -398,7 +428,8 @@
 .app-shell.stitch-shell main .ss-page .ss-modal > header p { margin-top: 2px; color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .ss-page .ss-modal > header > button { margin: -4px -6px 0 auto; }
 .app-shell.stitch-shell main .ss-page .ss-modal .rv-modal-body { display: grid; gap: 16px; align-content: start; min-height: 0; padding: 20px 24px; overflow-y: auto; }
-.app-shell.stitch-shell main .ss-page .ss-modal > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 24px 16px; background: var(--rv-color-surface-raised); border-top: 1px solid var(--rv-color-border); border-radius: 0 0 14px 14px; }
+.app-shell.stitch-shell main .ss-page .ss-modal > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 24px 16px; background: var(--rv-color-surface-raised);
+  border-top: 1px solid var(--rv-color-border); border-radius: 0 0 14px 14px; }
 .ss-page .ss-modal-note { flex: 1 1 200px; color: var(--rv-color-muted); font-size: 13px; }
 .ss-page .ss-sum { display: grid; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .ss-page .ss-sum > div { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--rv-color-border); font-size: 13px; }
@@ -422,12 +453,15 @@
 .ss-page .ss-qr-copy { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .ss-page .ss-qr-copy > p { font-size: 14px; }
 .ss-page .ss-man summary { color: var(--rv-color-muted); font-size: 13px; cursor: pointer; }
-.ss-page .ss-man code { display: block; margin-top: 8px; padding: 8px 10px; overflow-wrap: anywhere; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.ss-page .ss-man code { display: block; margin-top: 8px; padding: 8px 10px; overflow-wrap: anywhere; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px;
+  font: 12px/1.5 ui-monospace, Consolas, monospace; }
 .ss-page .ss-otp { display: grid; grid-template-columns: repeat(6, 40px); gap: 6px; }
-.app-shell.stitch-shell main .ss-page .ss-otp input { box-sizing: border-box; width: 40px; height: 44px; min-height: 44px; padding: 0; color: var(--rv-color-ink); text-align: center; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; outline: none; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .ss-page .ss-otp input { box-sizing: border-box; width: 40px; height: 44px; min-height: 44px; padding: 0; color: var(--rv-color-ink); text-align: center; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; outline: none; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .ss-page .ss-otp input:focus { border-color: var(--rv-color-primary); box-shadow: var(--ss-focus); }
 .ss-page .ss-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 12px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.ss-page .ss-codes code { padding: 6px 10px; color: var(--rv-color-ink); text-align: center; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: 500 13px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.ss-page .ss-codes code { padding: 6px 10px; color: var(--rv-color-ink); text-align: center; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: 500 13px/1.4 ui-monospace, Consolas, monospace;
+  letter-spacing: .06em; }
 
 /* The designer drops its library below the paper when the pane is narrow, keeping room for the paper. */
 @container ss-pane (max-width: 1000px) {
@@ -545,7 +579,8 @@
 }
 /* label designer: the paper is the printed label (ShippingLabelSurface's lbl-sheet) at real size, scaled to the stage;
    a block adds only its outline, so its text wraps exactly as it prints */
-.app-shell.stitch-shell main .ss-page .ss-dz-canvas .shipping-designer-paper.lbl-sheet { max-width: none; background-color: #fff; background-image: linear-gradient(rgb(181 193 213 / 34%) 1px, transparent 1px), linear-gradient(90deg, rgb(181 193 213 / 34%) 1px, transparent 1px); background-size: 2.5% 2.5%; }
+.app-shell.stitch-shell main .ss-page .ss-dz-canvas .shipping-designer-paper.lbl-sheet { max-width: none; background-color: #fff;
+  background-image: linear-gradient(rgb(181 193 213 / 34%) 1px, transparent 1px), linear-gradient(90deg, rgb(181 193 213 / 34%) 1px, transparent 1px); background-size: 2.5% 2.5%; }
 .app-shell.stitch-shell main .ss-page .shipping-designer-paper.lbl-sheet .shipping-designer-block { padding: 0; background: rgb(255 255 255 / 88%); border: 0; box-shadow: inset 0 0 0 1px #9eabc1; }
 .app-shell.stitch-shell main .ss-page .shipping-designer-paper.lbl-sheet .shipping-designer-block.is-selected { box-shadow: inset 0 0 0 1px var(--rv-color-primary); }
 .app-shell.stitch-shell main .ss-page .shipping-designer-paper.lbl-sheet .shipping-designer-block.is-warning { box-shadow: inset 0 0 0 2px var(--rv-color-danger); }
@@ -607,7 +642,8 @@
 /* Ayarlar › Veri › Pazaryerleri: one row per marketplace connection (logo, name, count) with the progress of its reset. */
 .ss-page .ss-dr-opt.is-mk { grid-template-columns: 16px 32px minmax(0, 1fr) auto; }
 .ss-page .ss-dr-opt.is-mk .platform-square-mark { width: 32px; height: 32px; border-radius: 7px; overflow: hidden; }
-.ss-page .ss-dr-prog { position: relative; display: block; overflow: hidden; margin-top: 4px; padding: 3px 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-radius: 7px; font-size: 12px; font-style: normal; line-height: 1.4; }
+.ss-page .ss-dr-prog { position: relative; display: block; overflow: hidden; margin-top: 4px; padding: 3px 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-radius: 7px; font-size: 12px; font-style: normal;
+  line-height: 1.4; }
 .ss-page .ss-dr-prog > i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--rv-color-primary) 28%, transparent); transition: width .4s ease; }
 .ss-page .ss-dr-prog > em { position: relative; font-style: normal; }
 .ss-page .ss-dr-prog.is-done { color: var(--rv-color-accent); }
@@ -632,7 +668,8 @@
 .ss-page .ss-users-name b { min-width: 0; max-width: 320px; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .ss-page .ss-users-name small { display: block; max-width: 360px; margin-top: 2px; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; }
 .ss-page .ss-users-actions { display: grid; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .ss-page .ss-users-action { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 0; width: 100%; padding: 10px 14px; color: var(--rv-color-ink); text-align: left; background: var(--rv-color-surface); border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; cursor: pointer; font: inherit; }
+.app-shell.stitch-shell main .ss-page .ss-users-action { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 12px; min-height: 0; width: 100%; padding: 10px 14px; color: var(--rv-color-ink);
+  text-align: left; background: var(--rv-color-surface); border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; cursor: pointer; font: inherit; }
 .app-shell.stitch-shell main .ss-page .ss-users-action:first-child { border-top: 0; }
 .app-shell.stitch-shell main .ss-page .ss-users-action:hover { background: var(--rv-color-surface-raised); }
 .app-shell.stitch-shell main .ss-page .ss-users-action b { display: block; font-size: 14px; font-weight: 600; }
@@ -714,7 +751,8 @@
    12 px from the title to the content, no extra band under the content. The Authenticator row is one compact card: tile,
    name with its status tag and a one-line note on the left, the action centred on the right. */
 .ss-page .ss-card .ss-body:has(> .ss-auth) { padding-bottom: 0; }
-.ss-page .ss-auth.ss-auth { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: none; align-items: center; gap: 16px; padding: 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.ss-page .ss-auth.ss-auth { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: none; align-items: center; gap: 16px; padding: 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; }
 .ss-page .ss-auth.ss-auth > .ss-tile { grid-row: auto; align-self: center; }
 .ss-page .ss-auth-main { display: grid; gap: 2px; min-width: 0; }
 .ss-page .ss-auth-copy { margin: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.4; }

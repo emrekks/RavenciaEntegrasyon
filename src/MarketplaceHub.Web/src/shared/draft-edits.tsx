@@ -86,15 +86,37 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
     ? <DockActions label="Kaydedilmemiş değişiklikler" info={tone ? { start: text } : { end: text }}>{actions}</DockActions>
     : foot
     ? <><FootText first={text} second={second} /><span className="rv-draftbar-actions">{actions}</span></>
-    : <div className={`rv-draftbar${tone}`} role="region" aria-label="Kaydedilmemiş değişiklikler"><span className="rv-draftbar-text">{second ? <>{text}<small>{second}</small></> : text}</span><span className="rv-draftbar-actions">{actions}</span></div>
+    : <div className={
+      `rv-draftbar${tone}`
+    }
+      role="region"
+      aria-label="Kaydedilmemiş değişiklikler">
+      <span className="rv-draftbar-text">{second ? <>{text}<small>{second}</small></> : text}</span>
+      <span className="rv-draftbar-actions">{actions}</span>
+    </div>
   if (leaving && count) {
-    return wrap(<><b>Kaydedilmemiş değişiklikler var.</b> Kapatırsanız {count} değişiklik silinir.</>, <><button type="button" className="rr-btn" onClick={onStay}>Düzenlemeye Dön</button><button type="button" className="rr-btn rr-danger" onClick={onLeave}>Değişiklikleri Sil ve Kapat</button></>, ' rv-draftbar-leave')
+    return wrap(
+      <><b>Kaydedilmemiş değişiklikler var.</b> Kapatırsanız {count} değişiklik silinir.</>,
+      <><button type="button" className="rr-btn" onClick={onStay}>Düzenlemeye Dön</button><button type="button" className="rr-btn rr-danger" onClick={onLeave}>Değişiklikleri Sil ve Kapat</button></>,
+      ' rv-draftbar-leave'
+    )
   }
   if (confirming && count) {
-    return wrap(summary, <><button type="button" className="rr-btn" onClick={() => setConfirming(false)} disabled={busy}>Geri Dön</button><button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy} onClick={() => { setConfirming(false); onSave() }}>Onayla ve Kaydet</button></>, ' rv-draftbar-confirm', notice)
+    return wrap(
+      summary,
+      <>
+        <button type="button" className="rr-btn" onClick={() => setConfirming(false)} disabled={busy}>Geri Dön</button>
+        <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy} onClick={() => { setConfirming(false); onSave() }}>Onayla ve Kaydet</button>
+      </>,
+      ' rv-draftbar-confirm',
+      notice
+    )
   }
   return wrap(
     <>{lead ? <span className="rv-draftbar-lead">{lead} · </span> : null}{count ? <><b>{count} Değişiklik</b> · {invalid || 'Kaydedilmedi'}</> : <>Değişiklik Yok</>}</>,
-    <><button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button><button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></>
+    <>
+      <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
+      <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined} onClick={() => setConfirming(true)}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+    </>
   )
 }
