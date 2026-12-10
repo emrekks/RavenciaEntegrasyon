@@ -138,9 +138,9 @@
     "unlayered": 28
   },
   "src/features/dashboard/dashboard-sade.css": {
-    "important": 12,
-    "rootBumps": 11,
-    "classRepeats": 433,
+    "important": 3,
+    "rootBumps": 0,
+    "classRepeats": 17,
     "unlayered": 385
   },
   "src/features/invoicing/invoice-detail-ui.css": {
@@ -199,8 +199,8 @@
   },
   "src/features/marketplace/commission-tariffs.css": {
     "important": 0,
-    "rootBumps": 25,
-    "classRepeats": 27,
+    "rootBumps": 5,
+    "classRepeats": 0,
     "unlayered": 347
   },
   "src/features/marketplace/integration-settings-sade.css": {
@@ -452,7 +452,7 @@
   "src/features/reports/reports.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 92,
+    "classRepeats": 17,
     "unlayered": 958
   },
   "src/features/settings/settings-sade.css": {

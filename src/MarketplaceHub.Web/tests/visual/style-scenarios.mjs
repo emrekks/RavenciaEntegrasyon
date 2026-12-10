@@ -173,4 +173,65 @@ async function expireSession(page) {
   await page.locator('.rv-session-expired').waitFor()
 }
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...guard]
+// A state that a width does not have (a table that is cards on a phone has no sort header) is taken as it stands: the step is
+// tried for 4 s, and both snapshots of a comparison see the same page.
+const soft = scenario => ({
+  ...scenario,
+  ...(scenario.hover ? { hoverOptional: true } : {}),
+  ...(scenario.act ? { act: async page => { page.setDefaultTimeout(4000); try { await scenario.act(page) } catch { /* the state is not there at this width */ } finally { page.setDefaultTimeout(30000) } } } : {}),
+})
+
+// Raporlar (features/reports/reports.css): every view in both themes, the period and tip states.
+const reportViews = ['', 'profit', 'payouts', 'orders', 'products', 'stock', 'ops', 'customers', 'geo']
+const reportsPath = view => (view ? `/reports?view=${view}` : '/reports')
+const reports = [
+  ...reportViews.flatMap(view => [
+    { name: `rep-${view || 'overview'}`, path: reportsPath(view) },
+    { name: `rep-${view || 'overview'}-light`, path: reportsPath(view), act: light },
+  ]),
+  { name: 'rep-overview-hover-tip', path: reportsPath(''), hover: '.reports-tip-trigger' },
+  { name: 'rep-overview-tip-focus', path: reportsPath(''), act: async page => { await page.locator('.reports-tip-trigger').first().focus() } },
+  { name: 'rep-overview-more', path: reportsPath(''), act: async page => { await page.locator('.reports-more').first().click(); await page.waitForTimeout(500) } },
+  { name: 'rep-overview-week', path: reportsPath(''), act: async page => { await page.getByRole('button', { name: 'Bu Hafta' }).click(); await page.waitForTimeout(500) } },
+  { name: 'rep-profit-hover-delta', path: reportsPath('profit'), hover: '.reports-kpi-delta-toggle' },
+  { name: 'rep-profit-delta-open', path: reportsPath('profit'), act: async page => { await page.locator('.reports-kpi-delta-toggle').first().click(); await page.waitForTimeout(300) } },
+  { name: 'rep-geo-world', path: reportsPath('geo'), act: async page => { await page.getByRole('button', { name: /Dünya/ }).click(); await page.waitForTimeout(600) } },
+  { name: 'rep-geo-regions', path: reportsPath('geo'), act: async page => { await page.getByRole('button', { name: 'Bölgeler' }).click(); await page.waitForTimeout(400) } },
+]
+
+// Komisyon (features/marketplace/commission-tariffs.css, /promotions).
+const commission = [
+  { name: 'com-default', path: '/promotions' },
+  { name: 'com-light', path: '/promotions', act: light },
+  { name: 'com-plus', path: '/promotions?tab=plus' },
+  { name: 'com-plus-light', path: '/promotions?tab=plus', act: light },
+  { name: 'com-bulk', path: '/promotions', act: async page => { await page.locator('.commission-bulk-trigger').click(); await page.locator('.commission-bulk-popover').waitFor() } },
+  { name: 'com-hover-sort', path: '/promotions', hover: '.commission-sort' },
+  { name: 'com-hover-period', path: '/promotions', hover: '.commission-period-main' },
+  { name: 'com-hover-badge', path: '/promotions', hover: '.unit-profit-badge' },
+  { name: 'com-model-toggle', path: '/promotions', act: async page => { await page.locator('.commission-model-toggle').first().click(); await page.waitForTimeout(300) } },
+  { name: 'com-badge-open', path: '/promotions', act: async page => { await page.locator('.unit-profit-badge').first().click(); await page.waitForTimeout(400); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) } },
+  { name: 'com-filters-focus', path: '/promotions', act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 14; index += 1) await page.keyboard.press('Tab'); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) } },
+  { name: 'com-flash-tab', path: '/promotions', act: async page => { await page.getByRole('tab', { name: /Flash/ }).click(); await page.waitForTimeout(500) } },
+  { name: 'com-advantage-tab', path: '/promotions', act: async page => { await page.getByRole('tab', { name: /Avantajlı/ }).click(); await page.waitForTimeout(500) } },
+]
+
+// Genel Bakış (features/dashboard/dashboard-sade.css): the Başlıkta Rakam cards, periods, store rows, tips.
+const dashboard = [
+  { name: 'dash-default', path: '/dashboard' },
+  { name: 'dash-light', path: '/dashboard', act: light },
+  { name: 'dash-card-2', path: '/dashboard', act: async page => { await page.getByRole('tab').nth(1).click(); await page.waitForTimeout(400) } },
+  { name: 'dash-card-3', path: '/dashboard', act: async page => { await page.getByRole('tab').nth(2).click(); await page.waitForTimeout(400) } },
+  { name: 'dash-card-2-light', path: '/dashboard', act: async page => { await light(page); await page.getByRole('tab').nth(1).click(); await page.waitForTimeout(400) } },
+  { name: 'dash-week', path: '/dashboard', act: async page => { await page.getByRole('button', { name: 'Bu Hafta' }).click(); await page.waitForTimeout(500) } },
+  { name: 'dash-month', path: '/dashboard', act: async page => { await page.getByRole('button', { name: 'Bu Ay' }).click(); await page.waitForTimeout(500) } },
+  { name: 'dash-custom', path: '/dashboard', act: async page => { await page.getByRole('button', { name: 'Özel' }).click(); await page.waitForTimeout(500) } },
+  { name: 'dash-row-open', path: '/dashboard', act: async page => { await page.locator('.rr-crow').first().click(); await page.waitForTimeout(400) } },
+  { name: 'dash-tip-open', path: '/dashboard', act: async page => { await page.locator('.rr-op-q').first().click(); await page.waitForTimeout(400) } },
+  { name: 'dash-hover-card', path: '/dashboard', hover: '[role="tab"]:not([aria-selected="true"])' },
+  { name: 'dash-hover-row', path: '/dashboard', hover: '.rr-crow' },
+  { name: 'dash-hover-period', path: '/dashboard', hover: '.rr-seg > button:not(.rr-on)' },
+  { name: 'dash-focus', path: '/dashboard', act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 12; index += 1) await page.keyboard.press('Tab'); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) } },
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard].map(soft), ...guard]
