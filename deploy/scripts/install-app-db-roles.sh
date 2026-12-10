@@ -12,11 +12,19 @@ set -Eeuo pipefail
 #     its own temp tables, advisory locks and LISTEN/NOTIFY are open to every role.
 # "marketplacehub" stays the superuser for the backup job, healthwatch and the read-only role script.
 #
-# NOT run by any deploy. The owner runs it once on the host, then switches the secrets as docs/RUNBOOK-GERI-ALMA.md
+# NOT run by any deploy against the live database (only --apply-isolated, by restore-drill.sh, on its own disposable one).
+# The owner runs it once on the host, then switches the secrets as docs/RUNBOOK-GERI-ALMA.md
 # "Uygulama veritabanı rolleri" describes (rollback there too). Once migrate_db_connection.txt exists the deploy scripts
 # give it to the migrate service (lib.sh resolve_migrate_connection); before that migrate uses app_db_connection.txt.
 #   --print-sql  print the SQL --apply runs (passwords as psql variables), touch nothing
 #   --check      show the roles, who owns the objects and which user each session uses (read only; the default)
+#   --apply-isolated CONTAINER SECRETS_ROOT
+#                the same as --apply, but for the disposable database of deploy/backup/restore-drill.sh (the deploy's
+#                migration rehearsal and the monthly drill), which restores the dump, sets the roles up as on live and
+#                migrates as the owner role. The target is explicit and checked: CONTAINER must be a drill container
+#                (marketplacehub_rehearsal_* / marketplacehub_restore_*, never the live marketplacehub-postgres-1) and
+#                SECRETS_ROOT must not be the live deploy/secrets; RAVENCIA_POSTGRES_CONTAINER and RAVENCIA_SECRETS_ROOT
+#                are ignored. It can therefore never reach the live cluster or overwrite live secret files.
 #   --apply      create or refresh both roles, move ownership, grant, and write
 #                deploy/secrets/migrate_db_connection.txt (owner) and deploy/secrets/app_db_connection.app-role.txt
 #                (app), root:1654 0640, each from the current app_db_connection.txt with its own user and password.
@@ -31,6 +39,8 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 secrets_root="${RAVENCIA_SECRETS_ROOT:-$repository_root/deploy/secrets}"
 container="${RAVENCIA_POSTGRES_CONTAINER:-marketplacehub-postgres-1}"
+isolated_run=false
+isolated_pattern='^marketplacehub_(rehearsal|restore)_[0-9]{8}t[0-9]{6}z_db$'
 owner_role=marketplacehub_owner
 app_role=marketplacehub_app
 
@@ -122,7 +132,22 @@ SQL
 case "$mode" in
   --print-sql) apply_sql; exit 0 ;;
   --check|--apply) ;;
-  *) echo "Usage: $0 [--check | --print-sql | --apply]" >&2; exit 2 ;;
+  --apply-isolated)
+    [[ $# -eq 3 ]] || { echo "Usage: $0 --apply-isolated DRILL_DB_CONTAINER SECRETS_ROOT" >&2; exit 2; }
+    # Both targets come from the arguments only: the live defaults above are overwritten, and anything that is not a
+    # drill container or that points at the live secrets is refused before docker is called.
+    container="$2"
+    secrets_root="$3"
+    [[ "$container" =~ $isolated_pattern ]] \
+      || { echo "--apply-isolated only takes a restore-drill database container (marketplacehub_rehearsal_*_db or marketplacehub_restore_*_db), not '$container'." >&2; exit 2; }
+    [[ -d "$secrets_root" ]] || { echo "--apply-isolated needs its own existing secrets directory." >&2; exit 2; }
+    secrets_root="$(cd -- "$secrets_root" && pwd -P)"
+    live_secrets="$(cd -- "$repository_root/deploy/secrets" 2>/dev/null && pwd -P || true)"
+    [[ "$secrets_root" != "$live_secrets" ]] || { echo "--apply-isolated never writes into the live deploy/secrets." >&2; exit 2; }
+    mode=--apply
+    isolated_run=true
+    ;;
+  *) echo "Usage: $0 [--check | --print-sql | --apply | --apply-isolated DRILL_DB_CONTAINER SECRETS_ROOT]" >&2; exit 2 ;;
 esac
 
 if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
@@ -198,7 +223,9 @@ write_secret() {
 write_secret "$owner_file" "$(with_user "$owner_role" "$owner_password")"
 write_secret "$app_file" "$(with_user "$app_role" "$app_password")"
 echo "Roles $owner_role and $app_role are ready; wrote ${owner_file#"$repository_root"/} and ${app_file#"$repository_root"/}."
-if [[ "$connection_user" == "$app_role" ]]; then
+if [[ "$isolated_run" == true ]]; then
+  echo "Isolated drill database: the drill logs in with the two files it just got."
+elif [[ "$connection_user" == "$app_role" ]]; then
   echo "API and Worker already log in as $app_role; ownership and grants are refreshed, passwords unchanged."
 else
   echo "Nothing uses them yet: follow docs/RUNBOOK-GERI-ALMA.md \"Uygulama veritabanı rolleri\" to switch."
