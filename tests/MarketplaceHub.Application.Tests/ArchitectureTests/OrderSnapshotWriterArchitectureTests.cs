@@ -16,7 +16,7 @@ public sealed partial class OrderSnapshotWriterArchitectureTests
     private static readonly string[] Allowed =
     [
         "src/MarketplaceHub.Infrastructure/Adapters/Hepsiburada/HepsiburadaJsonMapper.Returns.cs",
-        "src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs",
+        "src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs",
         Ingestion,
         Seam,
     ];
