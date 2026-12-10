@@ -67,8 +67,7 @@ internal static class InvoiceAdjustmentTracking
             {
                 if (InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.AdjustmentRequired) && invoice.Status != InvoiceStatus.AdjustmentRequired)
                 {
-                    invoice.Status = InvoiceStatus.AdjustmentRequired;
-                    invoice.LastErrorCode = AdjustmentRequiredCode;
+                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.AdjustmentRequired, AdjustmentRequiredCode);
                     invoice.UpdatedAt = now;
                     invoice.BumpVersion();
                     var reason = cancelled ? "iptal edildi" : cancelledUnits > 0 ? "tüm ürünleri iptal ya da iade edildi" : "tüm ürünlerinin iadesi kabul edildi";

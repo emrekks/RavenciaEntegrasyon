@@ -134,15 +134,14 @@ internal static class InvoiceDeliveryRetryReader
     // Records an automatic attempt: the count goes up and the next one is scheduled, or none after the last.
     public static void RecordAutomaticAttempt(Invoice invoice, DateTimeOffset now)
     {
-        invoice.DeliveryRetryAttempts++;
-        invoice.DeliveryRetryNextAt = InvoiceDeliveryAutoRetryPolicy.DelayAfter(invoice.DeliveryRetryAttempts) is { } delay ? now + delay : null;
+        InvoiceStatusTransition.CountDeliveryAttempt(invoice);
+        InvoiceStatusTransition.SetDeliveryRetryNextAt(invoice, InvoiceDeliveryAutoRetryPolicy.DelayAfter(invoice.DeliveryRetryAttempts) is { } delay ? now + delay : null);
     }
 
     // A manual retry starts the count again; the automatic attempts follow it after the first wait.
     public static void RecordManualAttempt(Invoice invoice, DateTimeOffset now)
     {
-        invoice.DeliveryRetryAttempts = 0;
-        invoice.DeliveryRetryNextAt = now + InvoiceDeliveryAutoRetryPolicy.DelayAfter(1)!.Value;
+        InvoiceStatusTransition.SetDeliveryRetry(invoice, 0, now + InvoiceDeliveryAutoRetryPolicy.DelayAfter(1)!.Value);
     }
 
     internal static string ReadRetryKey(string payloadJson)
