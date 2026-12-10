@@ -164,7 +164,7 @@ public sealed class IntegrationJobMetadataCharacterizationPostgreSqlTests(Postgr
             await using var db = fixture.CreateContext();
             db.Tenants.Add(tenant);
             await db.SaveChangesAsync();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var test = leases.AddLeased(Request(tenant.Id, "TRENDYOL_CONNECTION_TEST", "user"), TimeSpan.FromMinutes(2));
             var refresh = leases.AddLeased(Request(tenant.Id, "TRENDYOL_ORDER_SYNC", "user"), TimeSpan.FromMinutes(2));
             await db.SaveChangesAsync();
