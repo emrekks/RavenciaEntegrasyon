@@ -258,7 +258,7 @@ başlatır (`IntegrationPages.tsx` › `ReferenceConnectionCard`). Plan (`Market
 Plana ek olarak etkinleştirmede yalnız okuma yapan iki iş daha kuyruğa girer: müşteri soruları ve finans okuması (ikisi de
 Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`MarketplaceConnectionService.cs` › `ActivationReads`).
 
-İlk okuma derinliği: Hepsiburada **1 ay**, diğerleri **3 ay** (`SynchronizationPolicies.cs` › `PlatformHistoryLimits`); Hepsiburada iadeleri
+İlk okuma derinliği: Hepsiburada **1 ay**, diğerleri **3 ay** (`ScheduleCadencePolicies.cs` › `PlatformHistoryLimits`); Hepsiburada iadeleri
 30 gün (`SynchronizationPolicies.cs` › `HepsiburadaReturnHistoryPolicy`); Shopify iadeleri 180 gün (`.claude/skills/marketplace-docs/shopify.md` › "Windows and paging").
 
 **Bağlantı testi ne okur** (hiçbir şey yazmaz):
@@ -271,7 +271,7 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
 - Shopify: mağaza, izinler (`read_products`, `read_inventory`, `read_orders`, `read_locations`; yazma için
   `write_products`, `write_inventory`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
   (`IntegrationPages.tsx` › `connectionTestHelp`).
-- Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`SynchronizationPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
+- Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`TrendyolAndConnectionPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
 
 **Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi bir iş olarak
 (`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) açar ve işi baştan kendisine kiralı yazar (`JobLeaseService.cs` › `AddLeased`), o anda
@@ -398,19 +398,19 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 
 - **Kontrol Sıklığı** 30 sn – 3 gün arasına sıkıştırılır (`ScheduledJobProducer.cs` › `EnqueueDueAsync`). Kullanıcının seçebileceği alt/üst sınırlar pazaryeri ve akışa
   göre değişir (ör. Trendyol Siparişler 60 sn–1 sa; açık kayıt taramaları en geç 6 saat; günlük uzlaştırma 6 sa–3 gün)
-  (`SynchronizationPolicies.cs` › `SyncCadencePolicy`).
+  (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`).
 - **Tekrar Payı**: okuma penceresinin geriye taşması; kaçan kayıt güvenliğidir.
 - **Jitter** panelde görünmez; kaydederken panel değeri olduğu gibi geri yollar (`IntegrationPages.tsx` › `saveSyncPolicy`;
   değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.cs` › `StableJitterSeconds`).
 - Kullanıcı Kontrol Sıklığını değiştirip kaydederse akış "kullanıcı tanımlı" olur ve uygulama varsayılanları ona bir daha
   dokunmaz; yalnız aç/kapa yapmak bunu değiştirmez (`ScheduledJobProducer.cs` › `MarksUserDefined`, `ShouldUpgradeToDefault`).
 - **Aralığı 1 gün ya da daha uzun akışlar yalnız 14:00–17:00 İstanbul arasında** çalışır; bir gün kaçarsa sonraki fırsatta
-  (`SynchronizationPolicies.cs` › `DailyScheduleWindowPolicy`). İstisnalar: Yayın Kontrolü (gece çalışır) 03:00–06:00 İstanbul
+  (`ScheduleCadencePolicies.cs` › `DailyScheduleWindowPolicy`). İstisnalar: Yayın Kontrolü (gece çalışır) 03:00–06:00 İstanbul
   (`ListingVerificationPolicy.cs` › `WindowStart`); Kategori ve Marka Listeleri her bağlantı için kimliğinden türeyen sabit
   bir anda 06:00–10:00 İstanbul arasında okunur (`SchedulerTimingPolicies.cs` › `ReferenceReadSchedulePolicy`).
 - Sipariş akışı kod varsayılanı 180 sn'dir, altı pazaryerinde 120 sn'ye indirilir (`ScheduledJobProducer.cs` › `DefaultPolicies`;
   `ScheduledOrderPollingCadencePolicy.cs` › `UnnotifiedOrderIntervalSeconds`). İade akışının kod varsayılanı da 180 sn'dir, ama iade okuması hiçbir
-  zaman 10 dakikadan sık yapılmaz; canlı değer 10 dk (`ScheduledJobProducer.cs` › `DefaultPolicies`; `SynchronizationPolicies.cs` › `ReturnCadencePolicy`).
+  zaman 10 dakikadan sık yapılmaz; canlı değer 10 dk (`ScheduledJobProducer.cs` › `DefaultPolicies`; `ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`).
 
 **Canlı varsayılanlar** (canlı: `integration.connection_sync_policies`, 12 Kas 2026; hiçbiri kullanıcı ayarı değil).
 "—" = o pazaryerinde akış yok.
@@ -428,7 +428,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Güncel / Geniş İade Kontrolü (son 24 saat / son 90 gün) | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraf Çekimi | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
-| Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs` › `SyncCadencePolicy`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
+| Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
 | Bekleyen Stok ve Fiyat Gönderimi | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Bekleyen Stok ve Fiyat Gönderimi) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Bekleyen Stok ve Fiyat Gönderimi satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.cs` › `StockRetryEnabled`) |||||
 | Yayın Kontrolü (gece çalışır) | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
@@ -438,11 +438,11 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 Tekrar Payı canlıda: Siparişler 10 dk, Sipariş Geçmişi Taraması 10 dk, İade Çekimi 15 dk, diğerleri 0. İzin
 akışları zamanlama değil **izin anahtarıdır** (aralık 0); değiştirmek sahip/yönetici yetkisi ister.
 
-**Seyrekleşme** (sessizken aralığın büyümesi, `SynchronizationPolicies.cs` › `SyncCadencePolicy`):
+**Seyrekleşme** (sessizken aralığın büyümesi, `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`):
 
 - **Webhook** (Trendyol, Hepsiburada, Shopify sipariş akışları): anlık bildirimler sağlıklıyken sipariş okuması 8 dk'lık
   güvenlik ağına, kurtarma ve açık sipariş taraması 1 saate uzar (Hepsiburada'nın açık sipariş taraması uzamaz). 6 saat
-  sessizlik ya da 24 saatte 2 boşluk webhook'u sağlıksız sayar ve normal sıklığa dönülür (`SynchronizationPolicies.cs` › `WebhookPollingPolicy`).
+  sessizlik ya da 24 saatte 2 boşluk webhook'u sağlıksız sayar ve normal sıklığa dönülür (`TrendyolAndConnectionPolicies.cs` › `WebhookPollingPolicy`).
 - **Sessiz** (Müşteri Soruları): uzun süre yeni soru gelmezse seyrekleşir.
 - **İadeler**: açık iade yoksa 20 dk (1 gün sessiz), 30 dk (1 hafta sessiz); Hepsiburada webhook'u iadeleri de getirdiği
   için onda 30/60 dk.
@@ -494,7 +494,7 @@ Ortak kurallar:
 - Saat: İstanbul yerel saatini ofsetsiz yazar; sorgular da İstanbul saatiyle (`.claude/skills/marketplace-docs/hepsiburada.md` › "Time").
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/
   teslim edilemeyen listeleri en çok 5 dk'da bir. İptal listesi: son gün 15 dk'da bir, 30 gün günde bir
-  (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging"; `SynchronizationPolicies.cs` › `HepsiburadaCancellationPolicy`, `HepsiburadaPackagePolicy`).
+  (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging"; `ScheduleCadencePolicies.cs` › `HepsiburadaCancellationPolicy`, `HepsiburadaPackagePolicy`).
 - Fatura durumu: sipariş detayında `hasInvoice`, yoksa eksik-fatura listesi.
 - İade: durum başına `claims`, limit ≤100; ilk 30 gün, artımlı ≥2 gün geri, her saatin ilk turu tam (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging").
 - Finans: muhasebe kayıtları, 60 günlük okuma.
@@ -545,7 +545,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 2. **Dış Yazma Ana Anahtarı** (bağlantı başına). Kapatılınca bağlı otomatik akışlar da kapanır ve bekleyen fiyat-stok
    işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`).
 3. İşin türüne göre izin: otomatik fiyat/stok için **Fiyat Gönderimleri ve Stok Gönderimleri** birlikte
-   (`SynchronizationPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
+   (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
 4. Canlı bağlantı **Bağlı ve Aktif** olmalı; **Bağlı, Aktifleştirilmedi** bağlantı pazaryerine yazmaz
    (`ExternalWriteGate.cs` › `AllowsProductionWrite`).
@@ -555,7 +555,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - (canlı, 2 Ara 2026) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri açık; ana anahtar açık.
 - Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
-  `SynchronizationPolicies.cs` › `AutomaticPriceStockWriteGate`).
+  `PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`).
 - **Teklifsiz bağlı beden — panel fiyatı** (sahip kuralı, 18 Kas 2026: "teklif kaydı yoksa panel fiyatı ve stoğuyla
   gönder; Özel Fiyat açıksa kendi fiyatıyla"). Bir bağlantıda otomatik fiyat/stok yazması açılırken, pazaryeri ilanına bağlı
   ama orada teklifi olmayan aktif bedenlere **panel fiyatıyla teklif açılır** (`FollowsPanelPrice = true`, KDV modelden,
@@ -590,7 +590,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (`PRICE_INVENTORY_NOT_SENT`) açılır ve kesilen kısım otomatik gönderimde bir saat sonra yeniden gider (sahibin kendi gönderimi hemen);
   kayıt, sonraki bir yanıt o kodun stoğunu geçirince kapanır: fiyat reddedilip yalnız stok yazıldığında (`SHOPIFY_STOCK_ONLY_APPLIED`)
   ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır
-  (`PriceStockService.cs` › `ResolveNotSentIssuesAsync`; `SynchronizationPolicies.cs` › `AutomaticResendAfter`).
+  (`PriceStockService.cs` › `ResolveNotSentIssuesAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
   Gönderilmiş işaretleri kayıtlı teklif fiyatından hesaplanır: yalnız panel fiyatı değişince
   kendiliğinden gönderim olmaz, fiyat bir sonraki stok ya da fiyat gönderimiyle gider. Gönderim günlüğünde önceki
   değerler: aynı kod için onaylanan → yoksa günlükteki son kabul edilen → bilinmiyorsa boş (yanlış göstermek boş
@@ -625,10 +625,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   fiyatını izler; panel fiyatı ilk kez kaydedildiğinde de çekilir, böylece ekranda görünen = gönderilecek olan. Deploy, açılış, stok değişimi ve taramalar hiçbir teklif fiyatını değiştirmez. Entegrasyonlar'daki satır
   "panel fiyatından farklı N teklif" sayısını gösterir (`GET /connections/{id}/panel-price-offers`).
 - **Elle gönderim kapalı değildir**: Yayınla, **Hızlı Güncelle**, **Platformlarda Güncelle** ve toplu **Platformlara
-  Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `SynchronizationPolicies.cs` › `PanelPriceStockSendPolicy`).
+  Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`SynchronizationPolicies.cs` › `OrderFreshnessGatePolicy`). Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
+  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
@@ -724,11 +724,11 @@ _Son doğrulama: 9 Aralık 2026._
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
   saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `Worker.cs` › `RunWebhookUpkeepAsync`;
-  `MarketplaceContracts.cs` › `WebhookNotice`).
+  `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
   elle yapıldığı için panelden kaldırılamaz, notu aynı şekilde söyler (`OperationalDataMaintenanceService.cs` ›
-  `CloseMarketplaceWebhookAsync`; `MarketplaceContracts.cs` › `WebhookNotice`).
+  `CloseMarketplaceWebhookAsync`; `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
 
 ### 2.7 Verileri Sıfırla, Tam Sıfırlama ve Bağlantıyı Sil
 _Son doğrulama: 9 Aralık 2026._
@@ -769,7 +769,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
 _Son doğrulama: 9 Aralık 2026._
 
 - Trendyol siparişleri her vitrin (`storeFrontCode`) için ayrı okunur. Kodun listesi: TR, DE, SA, AE, GR, SK, RO, CZ, BG, KW
-  ve AZ (`SynchronizationPolicies.cs` › `TrendyolStorefrontPolicy`; AZ belgedeki mikro ihracat ülke kodlarından alınıp 12 Kas'ta eklendi); belge
+  ve AZ (`TrendyolAndConnectionPolicies.cs` › `TrendyolStorefrontPolicy`; AZ belgedeki mikro ihracat ülke kodlarından alınıp 12 Kas'ta eklendi); belge
   ayrıca QA, OM, BH'yi sayar, bunlar sipariş gelince okunur.
 - Okuma sıklığı: TR ve son 1 günde siparişi olan vitrinler her turda; son 90 günde siparişi olanlar 30 dk'da bir; diğerleri
   6 sa (listedekiler) ya da 24 sa (liste dışı); 400/404 alan liste dışı vitrin 30 gün bekletilir.
@@ -1312,7 +1312,7 @@ yok · Çakışma.
 - Trendyol'da Mevcut Ürünleri Güncelle modunda hiçbir kutu işaretli değilse **Çekimi Başlat** pasif olur.
 - Bir bağlantıda aynı anda tek ürün çekimi çalışır (`PRODUCT_SYNC_ALREADY_RUNNING`).
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
-  bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`SynchronizationPolicies.cs` › `ProductImportMergePolicy`).
+  bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve
 eşler; Shopify dışındaki her pazaryerinde):
@@ -1446,7 +1446,7 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Toplu: Ürünler › **Platformlara Güncelle**: kaydetmez, teklif yazmaz; yalnız mağazada yayında/eşleşmiş ürünleri gönderir;
   taslak ve zorunlu eksikli ürünler tutulur.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar
-  (`SynchronizationPolicies.cs` › `PanelPriceStockSendPolicy`; `InventoryService.cs` › `PanelPriceStockSendPolicy`).
+  (`PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`; `InventoryService.cs` › `PanelPriceStockSendPolicy`).
 
 | Platform | Gönderilebilen | Not |
 |---|---|---|
@@ -1457,7 +1457,7 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |
 | PttAVM | Ad, Açıklama, Görseller, Garanti, Desi, Teslimat, KDV; Fiyat + Stok | özellik gitmez; **Manuel Dış Yazmalar** izni gerekir |
 
-(`platform-update-fields.ts` › `profiles`; `MarketplaceContracts.cs` › `SupportedBy`)
+(`platform-update-fields.ts` › `profiles`; `MarketplaceProductContracts.cs` › `SupportedBy`)
 
 ### 3.14 Ürün Hareketleri (ürün etkinlik logu)
 
@@ -1657,7 +1657,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Listeye girmeyenler**: pazaryerinin iptal ettiği talepler, etkin olmayan bağlantıların talepleri, Hepsiburada'nın iade
   geçmişi penceresinden eski Hepsiburada talepleri (`OrderQueueQueries.cs` › `OrderQueueQueries.ListedReturns`).
 - **İade Senkronizasyonu** düğmesi Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify bağlantılarını kapsar
-  (`return-sync.ts` › `activeReturnSyncConnections`). Zamanlanmış iade okuması canlıda 10 dakikada birdir (`SynchronizationPolicies.cs` › `ReturnCadencePolicy`); ayrıca kısa/günlük
+  (`return-sync.ts` › `activeReturnSyncConnections`). Zamanlanmış iade okuması canlıda 10 dakikada birdir (`ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`); ayrıca kısa/günlük
   uzlaştırmalar var (2.3).
 
 **Karar: onay ve ret**
@@ -1879,7 +1879,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Rezervasyon yok** (sahip kararı, 30 Eki). Eski rezervasyonlar serbest bırakılıp eksik adet olarak yazıldı. (canlı:
   `stock_reservations` 0 satır.)
 
-**Sipariş düşümü** (`SynchronizationPolicies.cs` › `OrderInventoryStockPolicy`):
+**Sipariş düşümü** (`InventoryImportPolicies.cs` › `OrderInventoryStockPolicy`):
 
 - Sipariş **okunduğu anda** adet eldeki stoktan düşülür. Bağlantı izin vermedikçe stok sıfırın altına inmez.
 - Stoğun karşılayamadığı adet **eksik adet** (`ORDER_STOCK_SHORTFALL`) olarak kaydedilir; yalnız bilgi amaçlıdır ve
@@ -1922,7 +1922,7 @@ _Son doğrulama: 9 Aralık 2026._
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama
   onayına düşer, reddedilebilir.
-- Eşitleme 2 dakikada bir; uzun süre yeni soru gelmeyen bağlantıda seyrekleşir (her yarım saatte aralık ikiye katlanır, en çok 10 dakika; `SynchronizationPolicies.cs` › `QuestionCadencePolicy`). İş, İşlem Takibi'nde **Sorular**
+- Eşitleme 2 dakikada bir; uzun süre yeni soru gelmeyen bağlantıda seyrekleşir (her yarım saatte aralık ikiye katlanır, en çok 10 dakika; `ScheduleCadencePolicies.cs` › `QuestionCadencePolicy`). İş, İşlem Takibi'nde **Sorular**
   sekmesinde görünür (`job-categories.ts` › `jobCategoryOf`).
 
 ---
@@ -2561,7 +2561,7 @@ _Son doğrulama: 9 Aralık 2026._
   plan önce, sonra ilk gelen); Pazarama okuma, Hepsiburada listeleme ve Trendyol finans kovalarında arka plan işleri en çok
   %80 kullanır. Ayrıntı, eşikler ve geri dönüş: `docs/RUNBOOK-KUYRUK-DAGITICI.md` 6. bölüm (`QuotaAwareWork.cs`).
 - Pazaryeri kota gerekçeleri politikada yazılı (ör. Trendyol sipariş servisleri dakikada 30; ön plan payı 12, arka plan 18)
-  (`SynchronizationPolicies.cs` › `SyncCadencePolicy`). Pazaryeri limitleri: `/marketplace-docs`.
+  (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Pazaryeri limitleri: `/marketplace-docs`.
 - Panel: İşlem Takibi › **API Sağlık** tablosu (Anahtar / Yetki, Geride Kalma, Hata Oranı (24 sa), Hız Sınırı (429), Kuyruk
   Yaşı, Webhook) (`ApiHealthSignalsPanel.tsx` › `COLUMNS`).
 
