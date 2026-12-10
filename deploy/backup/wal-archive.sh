@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Interim point-in-time recovery (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9) until the owner picks an
+# Interim point-in-time recovery (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a) until the owner picks an
 # off-site object store for WAL-G. Works only while compose.yaml has archive_mode=on (it is part of the postgres command):
 # PostgreSQL then copies every finished WAL segment, gzip-compressed, into the volume marketplacehub_pg_wal_archive
 # (wal/), at the latest every archive_timeout (5 minutes).

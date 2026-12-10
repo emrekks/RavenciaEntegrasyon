@@ -66,7 +66,7 @@ services:
       POSTGRES_USER: marketplacehub
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets: [postgres_password]
-    # WAL archive (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9): its own volume, so pg_basebackup and the
+    # WAL archive (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a): its own volume, so pg_basebackup and the
     # data directory never contain it; deploy/backup/wal-archive.sh keeps base backups there too.
     volumes: [pg_data:/var/lib/postgresql, pg_wal_archive:/var/lib/postgresql/wal-archive]
     depends_on:

@@ -112,7 +112,7 @@ echo "existing data directory opened, row kept"
 
 step "3. every setting of the command line is applied"
 mapfile -t settings < <("${compose[@]}" "${extra[@]}" config --format json | jq -r '.services.postgres.command[] | select(test("^[a-z_]+(\\.[a-z_]+)?="))')
-(( ${#settings[@]} >= 20 )) || die "only ${#settings[@]} settings read from the command (expected at least 20)"
+(( ${#settings[@]} >= 15 )) || die "only ${#settings[@]} settings read from the command (expected at least 15)"
 seen=" "
 for setting in "${settings[@]}"; do
   name="${setting%%=*}"

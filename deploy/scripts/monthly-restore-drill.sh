@@ -88,5 +88,6 @@ fi
 drill_line="$(grep -m 1 '^Restore drill passed:' "$drill_log" || true)"
 offsite_line="$(grep -m 1 '^Off-site record check passed:' "$offsite_log" || true)"
 pitr_line="$(grep -m 1 '^PITR drill passed:' "$pitr_log" || true)"
-"$script_dir/send-alert.sh" "Monthly restore drill passed. ${drill_line:-Restore drill passed.} ${offsite_line%% NOT tested*}${pitr_line:+ $pitr_line.} Not part of this scheduled check: the download from Drive and its decryption (the owner's offsite-drill.sh restore)." \
+report="Monthly restore drill passed. ${drill_line:-Restore drill passed.} ${offsite_line%% NOT tested*}${pitr_line:+ $pitr_line.}"
+"$script_dir/send-alert.sh" "$report Not part of this scheduled check: the download from Drive and its decryption (the owner's offsite-drill.sh restore)." \
   || echo "Restore drill report could not be sent." >&2

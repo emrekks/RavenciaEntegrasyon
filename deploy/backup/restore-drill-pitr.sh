@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Point-in-time restore drill (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9): restores the newest base backup
+# Point-in-time restore drill (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a): restores the newest base backup
 # older than <time> from the WAL archive volume into an isolated container without network, replays the archived WAL up
 # to <time>, promotes, and checks the restored data like restore-drill.sh does. Production is not touched; the archive is
 # mounted read-only and archiving is off in the drill.
