@@ -38,12 +38,10 @@ internal sealed partial class ReturnReadService
         }
         if (wide)
         {
-            wideCursor.LastSuccessAt = now;
+            SyncCursorWrites.MarkSuccess(wideCursor, now);
             wideCursor.BumpVersion();
         }
-        cursor.OpaqueCursor = null;
-        cursor.LastModifiedWatermark = now;
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.Complete(cursor, now, timeProvider.GetUtcNow());
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;

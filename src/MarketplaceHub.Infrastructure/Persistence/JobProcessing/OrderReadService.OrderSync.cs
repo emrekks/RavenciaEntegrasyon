@@ -209,7 +209,7 @@ internal sealed partial class OrderReadService
         void NoteStorefront(string code, TrendyolStorefrontActivity seen)
         {
             storefrontActivity[code] = seen;
-            storefrontCursor.OpaqueCursor = JsonSerializer.Serialize(storefrontActivity);
+            SyncCursorWrites.SetCursor(storefrontCursor, JsonSerializer.Serialize(storefrontActivity));
             storefrontCursor.BumpVersion();
         }
         var state = ReadOrderSyncState(cursor, now, overlap, allowBaseline, forceBaseline: allowBaseline && (full || !hasSnapshots),
@@ -233,7 +233,7 @@ internal sealed partial class OrderReadService
                 // Stream cursors can expire. Restart once from the durable watermark; preserve all other
                 // validation failures for audit/retry.
                 state = state with { NextCursor = null };
-                cursor.OpaqueCursor = null;
+                SyncCursorWrites.SetCursor(cursor, null);
                 resetExpiredCursor = true;
                 continue;
             }
@@ -257,7 +257,7 @@ internal sealed partial class OrderReadService
                 if (state.StoreFrontIndex + 1 < storefronts.Count)
                 {
                     state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null };
-                    cursor.OpaqueCursor = SerializeOrderSyncState(state);
+                    SyncCursorWrites.SetCursor(cursor, SerializeOrderSyncState(state));
                     cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     continue;
@@ -265,7 +265,7 @@ internal sealed partial class OrderReadService
                 if (state.Mode == OrderSyncMode.Baseline && HasEarlierOrderWindow(state))
                 {
                     state = state with { WindowIndex = state.WindowIndex + 1, StoreFrontIndex = 0, NextCursor = null };
-                    cursor.OpaqueCursor = SerializeOrderSyncState(state);
+                    SyncCursorWrites.SetCursor(cursor, SerializeOrderSyncState(state));
                     cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     // Recovery is a low-priority backfill. Persist the next
@@ -274,8 +274,8 @@ internal sealed partial class OrderReadService
                     if (cursorResourceType == "ORDERS_RECOVERY") throw new JobProcessingException(JobExecutionResult.Continue("Sipariş geçmişinin sonraki penceresi birkaç saniye içinde okunacak."));
                     continue;
                 }
-                cursor.OpaqueCursor = null;
-                cursor.LastModifiedWatermark = state.AnchorEnd;
+                SyncCursorWrites.SetCursor(cursor, null);
+                SyncCursorWrites.SetWatermark(cursor, state.AnchorEnd);
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 completed = true;
@@ -308,7 +308,7 @@ internal sealed partial class OrderReadService
                 state = state with { WindowIndex = state.WindowIndex + 1, StoreFrontIndex = 0, NextCursor = null };
                 if (cursorResourceType == "ORDERS_RECOVERY")
                 {
-                    cursor.OpaqueCursor = SerializeOrderSyncState(state);
+                    SyncCursorWrites.SetCursor(cursor, SerializeOrderSyncState(state));
                     cursor.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
                     throw new JobProcessingException(JobExecutionResult.Continue("Sipariş geçmişinin sonraki penceresi birkaç saniye içinde okunacak."));
@@ -316,14 +316,14 @@ internal sealed partial class OrderReadService
             }
             else
             {
-                cursor.OpaqueCursor = null;
-                cursor.LastModifiedWatermark = state.AnchorEnd;
+                SyncCursorWrites.SetCursor(cursor, null);
+                SyncCursorWrites.SetWatermark(cursor, state.AnchorEnd);
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 completed = true;
                 break;
             }
-            cursor.OpaqueCursor = SerializeOrderSyncState(state);
+            SyncCursorWrites.SetCursor(cursor, SerializeOrderSyncState(state));
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         } while (!cancellationToken.IsCancellationRequested);
@@ -476,8 +476,8 @@ internal sealed partial class OrderReadService
             if (dropped.Count > 0 || db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(cancellationToken);
             return;
         }
-        cursor.OpaqueCursor = serialized;
-        cursor.LastSuccessAt = now;
+        SyncCursorWrites.SetCursor(cursor, serialized);
+        SyncCursorWrites.MarkSuccess(cursor, now);
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -497,7 +497,7 @@ internal sealed partial class OrderReadService
         var serialized = RejectedOrderRereadPolicy.Serialize(entries);
         if (serialized != cursor.OpaqueCursor)
         {
-            cursor.OpaqueCursor = serialized;
+            SyncCursorWrites.SetCursor(cursor, serialized);
             cursor.BumpVersion();
         }
         await db.SaveChangesAsync(cancellationToken);
@@ -512,7 +512,7 @@ internal sealed partial class OrderReadService
         if (!WebhookPollingPolicy.CountsAsGap(registeredAt, now)) return;
         var health = await Cursor(tenantId, connectionId, WebhookPollingPolicy.HealthCursorResource, cancellationToken);
         var gaps = ScheduledJobProducer.WebhookGaps(health.OpaqueCursor).Where(gap => now - gap <= WebhookPollingPolicy.GapWindow).Append(now).ToArray();
-        health.OpaqueCursor = ScheduledJobProducer.WebhookGapsCursor(gaps);
+        SyncCursorWrites.SetCursor(health, ScheduledJobProducer.WebhookGapsCursor(gaps));
         health.LastErrorAt = now;
         health.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);

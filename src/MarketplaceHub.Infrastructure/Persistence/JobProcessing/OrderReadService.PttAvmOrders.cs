@@ -27,7 +27,7 @@ internal sealed partial class OrderReadService
         var startDay = PttAvmOrderHistoryPolicy.StartDay(baseline, cursor.LastModifiedWatermark ?? (allowBaseline ? null : now.AddDays(-1)), now);
         await ReadPttAvmOrderWindows(tenantId, connectionId, correlationId, "pttavm-order-sync", startDay, now, cancellationToken);
         // The watermark is the moment of this finished run; the next run starts a few days before it.
-        cursor.LastModifiedWatermark = now;
+        SyncCursorWrites.SetWatermark(cursor, now);
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;

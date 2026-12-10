@@ -65,13 +65,13 @@ internal sealed partial class OrderReadService
         else
         {
             await ResolveIssue(tenantId, $"hepsiburada-cancelled:{connectionId}", cancellationToken);
-            cursor.LastSuccessAt = now;
+            SyncCursorWrites.MarkSuccess(cursor, now);
             cursor.BumpVersion();
             if (window.Wide)
             {
                 // Only a whole month read closes the stop: a last-day read after a stopped month leaves the month unread.
                 await ResolveIssue(tenantId, incompleteKey, cancellationToken);
-                wideCursor.LastSuccessAt = now;
+                SyncCursorWrites.MarkSuccess(wideCursor, now);
                 wideCursor.BumpVersion();
                 SetWideMark(wideCursor, null);
             }
@@ -98,7 +98,7 @@ internal sealed partial class OrderReadService
     private static void SetWideMark(MarketplaceHub.Domain.SyncCursor wideCursor, string? mark)
     {
         if (wideCursor.OpaqueCursor == mark) return;
-        wideCursor.OpaqueCursor = mark;
+        SyncCursorWrites.SetCursor(wideCursor, mark);
         wideCursor.BumpVersion();
     }
 
