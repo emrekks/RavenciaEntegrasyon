@@ -97,6 +97,15 @@ süren bir deploy yarıda kesilebilir.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
+  Prova canlıdaki rol düzenini taklit eder (`deploy/secrets` içinde `migrate_db_connection.txt` varsa ya da
+  `app_db_connection.txt` `marketplacehub_app` ise): geri yüklemeden sonra izole kümede
+  `install-app-db-roles.sh --apply-isolated <prova konteyneri> <geçici dizin>` (canlı kümeye ya da canlı
+  `deploy/secrets`'e bağlanmayı reddeder; parolalar rastgele ve geçici dizinde, iş bitince silinir) sahiplik, yetki ve
+  varsayılan yetkileri kurar, migration `marketplacehub_owner` ile koşar, aylık tatbikatta API/Worker sağlığı
+  `marketplacehub_app` ile denenir. Sıra: roller (`restore-roles.sql`) → `pg_restore` → rol kurulumu → migration (owner) → sağlık (app).
+  Owner'ın yetkisiyle düşecek bir migration provada "prova: göç owner rolüyle düştü: <PostgreSQL hatası>" ile durur. Roller
+  henüz kurulmamış sunucuda (sahip geçişi yapmadıysa) eski yol aynen sürer: her şey süper kullanıcıyla, son satırda
+  `roles=superuser`. Geçen satırda `roles=owner+app` görünür (`Migration rehearsal passed: … roles=owner+app …`).
   Başarısız olursa ya da süre (`RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS`, varsayılan 1200 sn) dolarsa
   deploy üretime dokunmadan durur. Bedeli tam bir `pg_restore` + migration süresidir (veritabanı boyutuna
   göre birkaç dakika); bu yüzden varsayılan `auto` yalnız migration klasörü çalışan sürümden beri
@@ -461,7 +470,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | Birim | Ne zaman | Ne yapar |
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:59 UTC (11:59 ve 23:59 TR), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
-| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, migration/API/Worker sağlığını doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
+| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
 | `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |

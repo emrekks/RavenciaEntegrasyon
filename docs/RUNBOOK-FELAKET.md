@@ -232,7 +232,9 @@ sudo docker run --rm --network marketplacehub_backend -v "$HOME/ravencia-restore
   "$pg_image" pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
 ```
 
-Geri yüklenen roller NOLOGIN ve parolasızdır; yetkileri dökümden gelir ama girişleri gelmez. API ve Worker'ı başlatmadan önce
+Geri yüklenen roller NOLOGIN ve parolasızdır; yetkileri dökümden gelir ama girişleri gelmez. Deploy'un migration provası ve aylık
+tatbikat aynı sırayı izole kümede kendiliğinden yapar (roller → `pg_restore` → `install-app-db-roles.sh --apply-isolated` →
+migration owner rolüyle → API/Worker app rolüyle); gerçek geri yüklemede bu adımı elle siz çalıştırırsınız. API ve Worker'ı başlatmadan önce
 üç rolün girişini ve parolalarını yeniden kurun: `bash deploy/scripts/install-app-db-roles.sh --apply` (owner ve app rolleri;
 `deploy/secrets` içindeki dosyalar korunur) ve `bash deploy/scripts/install-readonly-db-role.sh` (salt okunur `ravencia_ro`;
 sonra `bash deploy/scripts/install-readonly-access.sh` ile `ravencia-ro` komutu). Yoksa `/prod-sql` ve `ravencia-ro` çalışmaz.
