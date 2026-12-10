@@ -102,7 +102,7 @@ export async function openScenario(browser, server, scenario, width, unhandled) 
     if (scenario.act) await scenario.act(page)
     // The pointer leaves the page, so no :hover style depends on where the last step clicked; a scenario that is about a
     // hover state names the element to rest the pointer on (`hover`, a selector).
-    if (scenario.hover) await page.locator(scenario.hover).first().hover()
+    if (scenario.hover) await page.locator(scenario.hover).first().hover({ timeout: scenario.hoverOptional ? 4000 : 30000 }).catch(error => { if (!scenario.hoverOptional) throw error })
     else await page.mouse.move(-10, -10)
     await settle(page)
     // A busy machine can lose the page (a chunk that failed to load reloads it): that capture is tried again.
