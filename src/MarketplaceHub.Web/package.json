@@ -26,6 +26,8 @@
     "test:contracts": "node tests/visual/css-contracts.mjs",
     "check:layout-allow": "node scripts/check-layout-allow.mjs",
     "test:visual": "node tests/visual/run.mjs",
+    "test:styles": "node tests/visual/style-snapshot.mjs",
+    "compare:styles": "node tests/visual/style-compare.mjs",
     "test:label-print": "vite build --logLevel warn && node tests/visual/label-print.mjs",
     "check:cascade": "node tests/visual/cascade-check.mjs",
     "test:design": "node tests/visual/design-sweep.mjs",

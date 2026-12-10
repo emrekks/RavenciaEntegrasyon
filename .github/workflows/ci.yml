@@ -567,7 +567,7 @@ jobs:
             sleep 2
           done
           docker exec chain-pg pg_isready -U marketplacehub -d postgres
-          for tool in pg_dump pg_restore; do
+          for tool in pg_dump pg_restore psql; do
             # The caller's directory is passed on only when it lies inside the mounted work directory (backup.sh runs
             # pg_restore --list from the set directory); anywhere else (the test runner's own cwd) the container's / is used.
             # The real docker by absolute path: the test puts its own stub "docker" (for offsite-drill.sh) first on PATH, and

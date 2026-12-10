@@ -143,18 +143,21 @@ export function splitTopLevel(text, separators) {
 }
 
 // The rightmost compound of a selector as alternatives (one per branch of an :is()/:where()/:matches() in it), each
-// with its classes and element type (null = any element). :not()/:has()/:nth-*() do not narrow it. Pseudo-elements
+// with its classes, its element type (null = any element) and `within`, the classes of the compounds the branch itself
+// names before its last one (`.rr-pages button` inside an :is(): classes [], within [rr-pages]). :not()/:has()/:nth-*() do not narrow it. Pseudo-elements
 // keep their own namespace so ::before rules only compete with ::before rules.
 export function subject(selector) {
-  const last = splitTopLevel(selector, [' ', '>', '+', '~']).at(-1) ?? selector
+  const compounds = splitTopLevel(selector, [' ', '>', '+', '~'])
+  const last = compounds.at(-1) ?? selector
+  const within = compounds.slice(0, -1).flatMap(compound => [...compound.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(match => match[1]))
   const groups = [...last.matchAll(/:(?:is|where|matches)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g)].map(match => splitTopLevel(match[1], [',']).flatMap(argument => subject(argument).alternatives))
   const outer = last.replace(/\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '')
   const classes = [...outer.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map(match => match[1])
   const type = /^[a-zA-Z][\w-]*/.exec(outer)?.[0]?.toLowerCase() ?? null
   const pseudo = /::?(before|after|placeholder|marker|selection|backdrop|-webkit-[\w-]+|file-selector-button)/.exec(outer)?.[1] ?? ''
-  let alternatives = [{ classes, type }]
+  let alternatives = [{ classes, type, within }]
   for (const group of groups) {
-    alternatives = alternatives.flatMap(base => group.map(branch => ({ classes: [...base.classes, ...branch.classes], type: base.type ?? branch.type })))
+    alternatives = alternatives.flatMap(base => group.map(branch => ({ classes: [...base.classes, ...branch.classes], type: base.type ?? branch.type, within: [...base.within, ...branch.within] })))
   }
   return { alternatives, pseudo, classes: [...new Set(alternatives.flatMap(alternative => alternative.classes))], unclassed: alternatives.some(alternative => !alternative.classes.length) }
 }

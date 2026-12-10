@@ -93,9 +93,11 @@ assert_eq "" "$(cat "$work/psql.log" 2>/dev/null || true)" "nothing reaches psql
 
 # The restore drill and migration rehearsal restore a dump that grants to both roles: the roles exist there first.
 drill="$(cat "$repository_root/deploy/backup/restore-drill.sh")"
-roles_at="$(grep -n 'CREATE ROLE marketplacehub_app NOLOGIN' <<<"$drill" | head -n 1 | cut -d: -f1)"
+roles_at="$(grep -n 'restore-roles.sql' <<<"$drill" | head -n 1 | cut -d: -f1)"
 restore_at="$(grep -n 'pg_restore --exit-on-error --no-owner' <<<"$drill" | head -n 1 | cut -d: -f1)"
-assert_contains "$drill" "CREATE ROLE marketplacehub_owner NOLOGIN" "the drill database has the owner role"
+roles_sql="$(cat "$repository_root/deploy/backup/restore-roles.sql")"
+assert_contains "$roles_sql" "'marketplacehub_owner'" "the drill database has the owner role (restore-roles.sql)"
+assert_contains "$roles_sql" "'marketplacehub_app'" "the drill database has the app role (restore-roles.sql)"
 if [[ -n "$roles_at" && -n "$restore_at" ]] && (( roles_at < restore_at )); then
   pass "the drill creates the roles before pg_restore"
 else
