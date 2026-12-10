@@ -392,7 +392,7 @@
   "src/features/operations/marketplace-comparison-result.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 7,
+    "classRepeats": 3,
     "unlayered": 157
   },
   "src/features/operations/marketplace-comparison.css": {
