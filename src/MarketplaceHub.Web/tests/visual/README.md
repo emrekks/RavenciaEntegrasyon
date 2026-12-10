@@ -1,6 +1,6 @@
 # Visual and cascade checks
 
-Two tools for changing the panel's CSS without being able to sign in to the live panel and look:
+Three tools for changing the panel's CSS without being able to sign in to the live panel and look:
 
 - **Visual capture** (`npm run test:visual`) renders the built panel in headless Chromium with a mocked API and a
   signed-in owner, and records the full computed style and box of every element (and of `::before`/`::after`) plus a
@@ -11,6 +11,10 @@ Two tools for changing the panel's CSS without being able to sign in to the live
   compares a git revision with the working tree and reports every declaration that appeared or disappeared and every
   pair of competing declarations whose winner changed. It covers what the capture cannot reach: hover and focus
   states, closed windows, screens without fixtures.
+- **Style snapshot** (`npm run test:styles`, `npm run compare:styles`) is the same capture reduced to what a CSS refactor must keep:
+  a sorted flat file per screen state and width (`element path TAB property TAB value`, every computed property of every
+  element, `::before`/`::after` where they draw, the class attribute and the box), named hover, focus, theme, picker and
+  window states, at 1440, 1024 and 390 px. The comparison lists element, property and both values. See "Style snapshot" below.
 
 A refactor (moving rules between files or layers, merging duplicate selectors, dropping `!important`) ships only
 when both are empty. A fix ships when both show only the intended elements.
@@ -38,6 +42,31 @@ Lower level: `node tests/visual/capture.mjs --dist <built folder> --out <folder>
 - On a busy machine a tall full-page screenshot can catch a re-render (identical styles, different pixels). Capture
   that one again (`--only <scenario> --widths <width>`) before reading anything into it; a capture whose signed-in
   shell did not render is retried automatically.
+
+## Style snapshot
+
+```bash
+npx vite build --logLevel warn
+node tests/visual/style-snapshot.mjs --out <scratch>/before [--only settings,orders] [--widths 1440,1024,820,390] [--workers 4]
+# ...change the CSS of ONE screen, build again...
+node tests/visual/style-snapshot.mjs --out <scratch>/after [--dist <folder>]
+node tests/visual/style-compare.mjs <scratch>/before <scratch>/after [--only settings] [--full]   # "0 differences", else exit code 1
+node tests/visual/style-snapshot.mjs --stability --only settings --out <scratch>/stab   # the same build twice: must be 0 differences
+node tests/visual/style-snapshot.mjs --list
+```
+
+- A screen's CSS is changed only while its snapshot before and after is identical: every `!important`, repeated class or
+  moved rule is tried, the difference read, and the change that makes one is taken back. Pass `--dist` to snapshot a build in
+  another folder (`vite build --outDir <folder> --emptyOutDir`), so a trial never disturbs the `dist` a running capture serves.
+- `style-scenarios.mjs` lists the states (`act` opens or clicks, `hover` names the element the pointer rests on) and the
+  `guard-*` scenarios, the other screens, which must not move when a selector reaches beyond its own screen. Add the states
+  of the next screen BEFORE changing its CSS; a class the CSS names and no snapshot shows (compare the CSS's classes with the
+  `@class` lines) is a state the check cannot see.
+- When a change makes a difference, `node tests/visual/style-culprits.mjs --before <snapshots> --after <snapshots> --dist <before build> --css <the file's text before the change>[,<another>]` names the rules of the stylesheet that match the differing elements and declare the differing properties: those keep their old selector or `!important`, the rest of the change stays (a tried change is repeated until the snapshots agree).
+- A scenario may name a `hover` selector, a `before(page)` set-up (a failing endpoint) and `api` overrides (empty, long and failing answers).
+- Same sources of stability as the capture (frozen clock, no motion, SMIL animations stopped at their first frame, API
+  mocked, other hosts refused); `--stability` proves it for the scenarios you name. Compare only snapshots made with the same
+  Chromium build. Output is gzip text (about 1 MiB a snapshot).
 
 ## Smoke check and screenshots
 
@@ -195,6 +224,8 @@ npm run check:design-allow                                           # the backl
   (`scripts/design-sweep-allow-baseline.json`) may only shrink. Fix the CSS, then write the list again.
 
 ## Cascade check
+
+`cascade-allow.json` holds the few pairs the static model reports as a changed winner although no element carries both sides' classes; each entry names the pair (`--print-keys` writes the keys), the reason and the style-snapshot evidence, and is consulted only when that pair shows up in the compared change.
 
 ```bash
 npm run check:cascade                       # HEAD vs working tree

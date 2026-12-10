@@ -5,8 +5,8 @@
 @media (max-width: 760px) { .api-health, .api-health-rr { gap: 14px; } }
 /* Four summary figures on one line (Genel Bakış's grid holds three), two by two on tablets and phones; the selector
    outranks the overview's 900–1024 px three-column rule (tablet-ops), which left the fourth card alone on a row. */
-html body main .rr.rr-dashboard.api-health-rr .rr-opgrid.rr-opgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1024px) { html body main .rr.rr-dashboard.api-health-rr .rr-opgrid.rr-opgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+html body main .rr.rr-dashboard.api-health-rr .rr-opgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1024px) { html body main .rr.rr-dashboard.api-health-rr .rr-opgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* The two tables of this page fit their panel at 1280 px and wider without scrolling: tighter cell padding and a shorter
    store line. On a phone the three-column cards give each value a few more pixels so none is cut ("Desteklenmiyor"). */
@@ -22,12 +22,12 @@ html body main .rr.rr-dashboard .rr-mxt.rr-mxt-x .rr-mx-nm small { max-width: 13
 /* Phones: each connection is a two-column card (a label over its value, labels on one line, the empty cells left out);
    its content starts at the same left edge as the panel's heading and notice text. */
 @media (max-width: 760px) {
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 16px; }
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt tbody tr > td { min-width: 0; }
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt tbody tr > td[data-l="Webhook"] { grid-area: auto; }
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt tbody tr > td:empty { display: none; }
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l]::before { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html body main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > :is(.rr-mx, .psm-chip) { max-width: 100%; white-space: nowrap; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 12px 16px; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt tbody tr > td { min-width: 0; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt tbody tr > td[data-l="Webhook"] { grid-area: auto; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt tbody tr > td:empty { display: none; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l]::before { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > :is(.rr-mx, .psm-chip) { max-width: 100%; white-space: nowrap; }
 }
 
 /* Phones: the panel's head is two lines (owner, 18 Nov 2026): the title with the attention pill (short wording) beside it, the note under
@@ -47,7 +47,7 @@ html body main .rr.rr-dashboard .rr-mxt.rr-mxt-x .rr-mx-nm small { max-width: 13
 }
 /* A warning or fault signal is a button: it looks like the plain chip and opens its detail. */
 /* The global button rule (a primary-coloured box) reaches it; the chip stays transparent and borderless. */
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) button.rr-mx.rr-mx-open, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) button.rr-mx.rr-mx-open:hover:not(:disabled) { min-height: 0; padding: 0; background: none; border: 0; border-radius: 0;
+:is(main .rr.rr-dashboard, .rr-layer) button.rr-mx.rr-mx-open, :is(main .rr.rr-dashboard, .rr-layer) button.rr-mx.rr-mx-open:hover:not(:disabled) { min-height: 0; padding: 0; background: none; border: 0; border-radius: 0;
   box-shadow: none; cursor: pointer; font: inherit; }
 button.rr-mx.rr-mx-open:hover { filter: brightness(1.08); }
 
@@ -59,15 +59,15 @@ button.rr-mx.rr-mx-open:hover { filter: brightness(1.08); }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-panel-h { padding: 14px 16px 12px; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-panel-h h2 { flex: 1 1 0; font-size: 16px; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-panel-h .psm-stop:not(:disabled) { margin-top: 8px; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > :is(.rr-mx, .psm-chip) { box-sizing: border-box; height: 22px; min-height: 0; line-height: 22px; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .psm-chip { line-height: 1; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .rr-mx.rr-na { padding-left: 0; color: var(--rr-subtle); }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .rr-mx.rr-off i { flex: none; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .psm-chip { gap: 4px; padding: 0 6px; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > :is(.rr-mx, .psm-chip) { box-sizing: border-box; height: 22px; min-height: 0; line-height: 22px; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > .psm-chip { line-height: 1; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > .rr-mx.rr-na { padding-left: 0; color: var(--rr-subtle); }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > .rr-mx.rr-off i { flex: none; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt td[data-l] > .psm-chip { gap: 4px; padding: 0 6px; }
 }
 @media (max-width: 359px) {
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-hpill .rr-lbl-wait { display: none; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt tbody tr > td[data-l="Otomatik Yazma"] { grid-column: 1 / -1; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt tbody tr > td[data-l="Otomatik Yazma"] { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mx-foot .rr-legend { flex-wrap: wrap; gap: 6px 14px; }
@@ -81,4 +81,4 @@ button.rr-mx.rr-mx-open:hover { filter: brightness(1.08); }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-op-t strong { font-size: 19px; }
 }
 /* Badges in the detail windows' tables stay at the badge size. */
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .rv-badge { font-size: 12.5px; }
+:is(.rr-layer, .pb-page) .pb-tbl .rv-badge { font-size: 12.5px; }

@@ -9,7 +9,7 @@
 }
 .ss-page h1, .ss-page h2, .ss-page h3, .ss-page p { margin: 0; }
 /* Labels are written in title case by hand; the global heading and control rules must not re-case them ("ve" stays small). */
-.app-shell.stitch-shell main .ss-page * { text-transform: none !important; }
+.app-shell.stitch-shell main .ss-page * { text-transform: none; }
 
 /* The page fills the work area under the top bar: page head, group tabs stuck under the top bar, the group's section
    segment (only when it has more than one section), then the section with its sticky apply bar. */
@@ -22,14 +22,14 @@
 .ss-page .ss-gtabs { position: sticky; top: var(--rv-topbar-height, 70px); z-index: var(--rv-z-sticky); display: flex; gap: 4px; margin-top: 14px; padding: 0; overflow-x: auto; background: var(--rv-color-bg);
   border-bottom: 1px solid var(--rv-color-border); scrollbar-width: none; }
 .app-shell.stitch-shell main .ss-page .ss-gtabs > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 44px; min-height: 44px; margin-bottom: -1px; padding: 0 14px; color: var(--rv-color-muted); white-space: nowrap;
-  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 500 !important; }
+  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 500; }
 .app-shell.stitch-shell main .ss-page .ss-gtabs > button:hover { color: var(--rv-color-ink); background: none; }
 .app-shell.stitch-shell main .ss-page .ss-gtabs > button.is-on { color: var(--rv-color-ink); border-bottom-color: var(--rv-color-primary); }
 .ss-page .ss-card { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .ss-page .ss-stabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 0 0; }
 .ss-page .ss-seg { display: inline-flex; gap: 2px; max-width: 100%; padding: 1px; overflow-x: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; scrollbar-width: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg > button { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 32px; min-height: 32px; padding: 0 12px; color: var(--rv-color-muted); white-space: nowrap; background: none;
-  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; }
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500; }
 .app-shell.stitch-shell main .ss-page .ss-seg > button:hover { color: var(--rv-color-ink); background: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg > button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
   border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
@@ -73,7 +73,7 @@
 
 /* Buttons */
 .app-shell.stitch-shell main .ss-page .ss-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); white-space: nowrap;
-  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; letter-spacing: 0; line-height: 1; text-transform: none;
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1; text-transform: none;
   transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-btn:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .ss-page .ss-btn.is-primary { color: #fff; background: var(--rv-color-primary); border-color: var(--rv-color-primary); padding-inline: 14px; font-weight: 600; }
@@ -299,7 +299,7 @@
 .app-shell.stitch-shell main .ss-page .ss-dz-template { width: 190px; }
 .ss-page .ss-seg2 { display: inline-flex; gap: 2px; padding: 1px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 10px; color: var(--rv-color-muted); white-space: nowrap; background: none;
-  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500 !important; text-transform: none; }
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px; font-weight: 500; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button small { color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button:hover { color: var(--rv-color-ink); background: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
@@ -314,7 +314,7 @@
 .ss-page .ss-dz-head small { color: var(--rv-color-subtle); font-size: 12px; }
 .ss-page .ss-lib-list { display: grid; }
 .app-shell.stitch-shell main .ss-page .ss-lib-it { display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 8px 14px; color: var(--rv-color-ink);
-  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; cursor: grab; font-weight: 400 !important; text-transform: none; }
+  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; cursor: grab; font-weight: 400; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-lib-it:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .ss-page .ss-lib-it b { display: block; font-size: 13px; font-weight: 500; }
 .ss-page .ss-lib-it small { display: block; color: var(--rv-color-subtle); font-size: 12px; line-height: 1.35; }
@@ -329,7 +329,7 @@
 .app-shell.stitch-shell main .ss-page .ss-dz-canvas .shipping-designer-paper.is-sticker { width: min(100%, 420px); }
 .ss-page .ss-itabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .ss-page .ss-itabs button { display: inline-flex; align-items: center; justify-content: center; height: 30px; min-height: 30px; padding: 0 6px; color: var(--rv-color-muted); background: none;
-  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500 !important; text-transform: none; }
+  border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-itabs button:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .app-shell.stitch-shell main .ss-page .ss-itabs button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
   border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
@@ -339,12 +339,12 @@
 .ss-page .ss-seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; height: 36px; padding: 1px; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
 .ss-page .ss-seg3.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .app-shell.stitch-shell main .ss-page .ss-seg3 button { height: 32px; min-height: 32px; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12.5px;
-  font-weight: 500 !important; text-transform: none; }
+  font-weight: 500; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg3 button:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .app-shell.stitch-shell main .ss-page .ss-seg3 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .ss-page .ss-fchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .app-shell.stitch-shell main .ss-page .ss-fchip { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-height: 28px; padding: 0 6px 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised);
-  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12px; font-weight: 400 !important; text-transform: none; }
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 12px; font-weight: 400; text-transform: none; }
 .ss-page .ss-fchip svg { width: 13px; height: 13px; color: var(--rv-color-subtle); }
 .ss-page .ss-fchip:hover svg { color: var(--rv-color-ink); }
 .ss-page .ss-rng { display: grid; gap: 6px; }
@@ -359,7 +359,7 @@
 .ss-page .ss-app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ss-page .ss-picker { position: relative; min-width: 0; }
 .app-shell.stitch-shell main .ss-page .ss-pick-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 0 10px; color: var(--rv-color-ink); text-align: left;
-  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 400 !important; text-transform: none; }
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 14px; font-weight: 400; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-pick-btn.is-on { border-color: var(--ss-violet-line); }
 .ss-page .ss-pick-btn > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-page .ss-pick-btn small { color: var(--rv-color-muted); font-size: 12px; }
@@ -368,7 +368,7 @@
 .ss-page .ss-pick-menu { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); left: 0; right: auto; width: max-content; min-width: 100%; max-width: min(520px, calc(100vw - 32px)); display: grid; gap: 2px; padding: 6px;
   background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: 0 8px 20px rgb(0 0 0 / 16%); }
 .app-shell.stitch-shell main .ss-page .ss-pick-opt { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 0; padding: 7px 10px; color: var(--rv-color-ink);
-  text-align: left; background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
+  text-align: left; background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; font-weight: 400; text-transform: none; }
 .app-shell.stitch-shell main .ss-page .ss-pick-opt:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .ss-page .ss-pick-opt.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .ss-page .ss-pick-opt b { display: block; font-size: 13px; font-weight: 500; }
@@ -382,7 +382,7 @@
 .ss-page .ss-th { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px 8px 8px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
 .ss-page .ss-th.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .ss-page .ss-th-pick { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: auto; min-height: 0; padding: 0; color: var(--rv-color-ink); text-align: left; background: none; border: 0;
-  box-shadow: none; cursor: pointer; font-weight: 400 !important; text-transform: none; }
+  box-shadow: none; cursor: pointer; font-weight: 400; text-transform: none; }
 .ss-page .ss-th-pick > span:last-child, .ss-page .ss-th > span:last-child { min-width: 0; }
 .ss-page .ss-th b { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .ss-page .ss-th small { display: block; color: var(--rv-color-muted); font-size: 12px; }
@@ -517,7 +517,7 @@
    and the pane gets inner padding. */
 .ss-page .ss-card { flex: 0 1 auto; margin-top: 0; overflow: clip; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .ss-page .ss-stabs { display: block; padding: 16px 20px 0; }
-.ss-page .ss-stabs > .ss-seg.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { width: 100% !important; padding: 0 8px !important; }
+.ss-page .ss-stabs > .ss-seg.rv-tabs.rv-view-tabs.rv-view-tabs { width: 100%; padding: 0 8px; }
 .ss-page .ss-card > .ss-pane { padding: 0 20px 20px; }
 
 /* The paper tabs fill the first row; the template controls wrap below them, aligned left. */
@@ -526,7 +526,7 @@
 /* Group tabs scroll with the page, they are not sticky. */
 .ss-page .ss-gtabs.rv-view-tabs { position: static; top: auto; z-index: auto; }
 /* Inspector tabs (Genel / Yazı / Barkod) sit inside the panel with the same 12px gap on every side. */
-.ss-page .ss-dz-insp > .ss-itabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { width: auto !important; margin: 12px; }
+.ss-page .ss-dz-insp > .ss-itabs.rv-tabs.rv-view-tabs.rv-view-tabs { width: auto !important; margin: 12px; }
 /* Custom block fields: title and content are the same size. */
 .ss-page .ss-lib-custom { align-items: start; }
 .ss-page .ss-lib-custom :is(input, textarea).ss-in { box-sizing: border-box; height: 36px; min-height: 36px; padding: 8px 12px; font-size: 14px; line-height: 18px; resize: vertical; }
@@ -612,21 +612,21 @@
 .ss-page .ss-secret-state { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--rv-color-success, var(--rv-color-ink)); font-size: 12.5px; font-weight: 500; }
 .ss-page .ss-secret-state .ss-st { width: 14px; height: 14px; }
 /* Değiştir is a quiet purple text link inside the field, not a framed button. */
-.app-shell.stitch-shell main .ss-page .ss-secret .ss-btn.is-xs { flex: none; height: 34px; min-height: 0; padding: 0 10px; color: var(--rv-color-primary); background: transparent; border: 0; box-shadow: none; font-weight: 600; }
+.app-shell.stitch-shell main .ss-page .ss-secret .ss-btn.is-xs { flex: none; height: 34px; min-height: 0; padding: 0 10px; color: var(--rv-color-primary); background: transparent; border: 0; box-shadow: none; }
 .app-shell.stitch-shell main .ss-page .ss-secret .ss-btn.is-xs:hover { color: var(--rv-color-primary-strong, var(--rv-color-primary)); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .ss-page .ss-secret-edit > .ss-in { flex: 1 1 auto; }
 
 /* Phones: the section tabs share the row by their own width (a long name such as Authenticator no longer squeezes into
    an equal third and runs into the frame), with an even 3px inset and 3px between them. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg { display: flex !important; gap: 3px !important; padding: 3px !important; }
-  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg > button { flex: 1 0 auto; padding: 0 12px !important; }
+  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg { display: flex; gap: 3px !important; padding: 3px; }
+  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg > button { flex: 1 0 auto; padding: 0 12px; }
 }
 
 /* A field label with a help mark: the mark sits 5 px after the text, centred on it, and the label keeps the 15 px line of
    the labels beside it ("Uygulama Şifresi" ran into its mark and stood 3 px above "Gönderen Gmail Adresi"; owner, 10 Nov). */
 .ss-page .ss-fld > small:has(> .field-help) { display: flex; align-items: center; gap: 5px; height: 15px; line-height: 15px; }
-:root .ss-page .ss-fld > small > button.field-help.field-help.field-help.field-help { align-self: center; }
+:root .ss-page .ss-fld > small > button.field-help.field-help.field-help { align-self: center; }
 
 /* Phones, Ayarlar panes: one 12 px rhythm (owner, 10 Nov: "gapleri ayarla"). Under the tabs the title, then the
    Authenticator row (its tile and name centred on each other; the grid kept an empty second row for a missing note, so

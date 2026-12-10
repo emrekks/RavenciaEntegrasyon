@@ -1,0 +1,176 @@
+// The screens and states of the computed-style snapshot (style-snapshot.mjs). A scenario is { name, path, act?, hover?, me? }
+// like scenarios.mjs (the same mocked API, the same frozen clock); `hover` is a selector the pointer rests on, so a :hover
+// style is part of the snapshot. A screen gets its resting state at every width plus named states: hover, keyboard focus,
+// the other theme, an open picker, a window. Add the screens of the next CSS change here BEFORE changing the CSS.
+import { scenarios as captureScenarios } from './scenarios.mjs'
+import { monitoring } from './fixtures/monitoring.mjs'
+
+export const styleWidths = [1440, 1024, 390]
+
+const light = async page => {
+  await page.locator('.rv-topbar-theme').click()
+  await page.locator('html[data-theme="light"]').waitFor()
+}
+// Keyboard focus: Tab from the page's first control `count` times (a :focus-visible style needs a keyboard).
+const tabTo = count => async page => {
+  await page.locator('.ss-page').first().waitFor()
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  for (let index = 0; index < count; index += 1) await page.keyboard.press('Tab')
+}
+
+// Ayarlar (settings-sade.css, the .ss-* classes): the group tabs and one pane per section.
+const settingsTabs = ['', 'sessions', 'alerts', 'users', 'database', 'offsite', 'ai', 'sender', 'dims', 'designer', 'read', 'palette', 'themes', 'notify']
+const settingsPath = tab => (tab ? `/settings?tab=${tab}` : '/settings')
+const settingsName = tab => `settings-${tab || 'auth'}`
+
+const settings = [
+  ...settingsTabs.map(tab => ({ name: settingsName(tab), path: settingsPath(tab) })),
+  ...['', 'users', 'database', 'alerts', 'designer', 'themes'].map(tab => ({ name: `${settingsName(tab)}-light`, path: settingsPath(tab), act: light })),
+  // Hover: a section button, a group tab, a list row.
+  { name: 'settings-sessions-hover-button', path: settingsPath('sessions'), hover: '.ss-pane .ss-btn' },
+  { name: 'settings-alerts-hover-primary', path: settingsPath('alerts'), hover: '.ss-btn.is-primary' },
+  { name: 'settings-auth-hover-group-tab', path: settingsPath(''), hover: '.ss-gtabs > button:not(.is-on)' },
+  { name: 'settings-sessions-hover-section-tab', path: settingsPath('sessions'), hover: '.ss-seg > button:not(.is-on)' },
+  { name: 'settings-designer-hover-library', path: settingsPath('designer'), hover: '.ss-lib-it' },
+  { name: 'settings-themes-hover-pick', path: settingsPath('themes'), hover: '.ss-th-pick' },
+  // Keyboard focus on the first controls.
+  { name: 'settings-alerts-focus-1', path: settingsPath('alerts'), act: tabTo(1) },
+  { name: 'settings-alerts-focus-8', path: settingsPath('alerts'), act: tabTo(8) },
+  { name: 'settings-users-focus-5', path: settingsPath('users'), act: tabTo(5) },
+  { name: 'settings-palette-focus-6', path: settingsPath('palette'), act: tabTo(6) },
+  // Open states: a section's picker, a field's help, a window.
+  {
+    name: 'settings-ai-picker', path: settingsPath('ai'),
+    act: async page => { await page.locator('.ss-pane .pm-trigger').first().click(); await page.getByRole('listbox').first().waitFor() },
+  },
+  {
+    name: 'settings-alerts-field-help', path: settingsPath('alerts'),
+    act: async page => { await page.getByRole('button', { name: 'Uygulama Şifresi: açıklama' }).click(); await page.locator('.field-help[aria-expanded="true"]').waitFor() },
+  },
+  {
+    name: 'settings-users-add-window', path: settingsPath('users'),
+    act: async page => { await page.getByRole('button', { name: 'Kullanıcı Ekle' }).click(); await page.getByRole('dialog').waitFor() },
+  },
+  {
+    name: 'settings-users-manage-window', path: settingsPath('users'),
+    act: async page => { await page.getByRole('button', { name: 'Yönet' }).first().click(); await page.getByRole('dialog').waitFor() },
+  },
+  {
+    name: 'settings-sessions-end-window', path: settingsPath('sessions'),
+    act: async page => { await page.getByRole('button', { name: 'Oturumu Sonlandır' }).first().click(); await page.getByRole('dialog').waitFor() },
+  },
+  // The label designer's inspector (Genel / Yazı / Barkod) appears once a block on the paper is selected.
+  ...[['block', 0], ['block-text', 1], ['block-barcode', 2]].map(([name, tab]) => ({
+    name: `settings-designer-${name}`, path: settingsPath('designer'),
+    act: async page => {
+      await page.locator('.ss-dz-canvas .shipping-designer-block').first().click()
+      await page.locator('.ss-itabs').waitFor()
+      if (tab) await page.locator('.ss-itabs button').nth(tab).click()
+    },
+  })),
+  {
+    name: 'settings-read-picker', path: settingsPath('read'),
+    act: async page => { await page.locator('.ss-pick-btn').first().click(); await page.locator('.ss-pick-menu').waitFor() },
+  },
+  {
+    name: 'settings-database-selected', path: settingsPath('database'),
+    act: async page => { await page.getByRole('button', { name: 'Tümünü Seç' }).first().click(); await page.locator('.ss-cb:checked').first().waitFor() },
+  },
+]
+
+// The other screens of the panel, as the guard of a change whose selectors might reach beyond their screen: the same scenarios
+// as capture.mjs (at the widths above), named guard-<name>.
+const guarded = ['sign-in', 'dashboard', 'orders', 'returns', 'products', 'invoices', 'questions', 'integrations', 'jobs', 'promotions']
+const guard = captureScenarios.filter(scenario => guarded.includes(scenario.name)).map(({ widths, ...scenario }) => ({ ...scenario, name: `guard-${scenario.name}` }))
+
+// İşlem Takibi (src/features/operations) and the small shared pieces that show up on it: every main tab, the windows its
+// links open, hover and focus, the other theme, and the empty, failing and long-list answers.
+const jobsPath = tab => (tab ? `/jobs?sekme=${tab}` : '/jobs')
+const fixture = matcher => monitoring.find(([name]) => name === matcher)[1]
+const emptyList = { items: [], nextCursor: null, hasMore: false, totalCount: 0, supportedFilters: null }
+const failing = pattern => page => page.route(pattern, route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası' }) }))
+const openNth = (selector, index, waitFor) => async page => {
+  await page.locator(selector).nth(index).click()
+  await page.locator(waitFor).first().waitFor()
+}
+// Tab moves the page; the top bar hides and shows with the scroll direction, so the page is put back at its top before it is read.
+const settleScroll = async page => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) }
+const healthOpeners = '.rr-mx-open, a.rr-link, .rr-mx-foot-link, .psm-stop'
+const monitorWithOffers = { ...fixture('GET /price-stock-monitor'), connections: fixture('GET /price-stock-monitor').connections.map(row => (row.platformCode === 'HEPSIBURADA' ? { ...row, invalidOffers: 3 } : row)) }
+const invalidOffer = (index, reasonCode, reasonSummary) => ({ offerId: `o-${index}`, variantId: `v-${index}`, productId: `p-${index}`, sku: `SKU-${index}`, barcode: `869000000${index}`, productTitle: index === 2 ? 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise Çok Uzun Bir Ürün Adı' : `Ürün ${index}`, variantLabel: 'Bej / 38', reasonCode, reasonSummary, panelListPrice: 1299, panelSalePrice: 999, offerListPrice: 899, offerSalePrice: null, currency: 'TRY', lastSeenAt: '2026-10-20T06:10:00Z' })
+const invalidOffersApi = [
+  ['GET /price-stock-monitor', monitorWithOffers],
+  ['^/price-stock-monitor/[^/]+/invalid-offers$', { items: [invalidOffer(1, 'CHANNEL_OFFER_INVALID', 'Fiyat girilmemiş'), invalidOffer(2, 'HEPSIBURADA_LISTING_LINK_REQUIRED', 'Bağlantı gerekli'), invalidOffer(3, 'CHANNEL_OFFER_INVALID', 'Liste fiyatı düşük')], page: 1, pageSize: 50, totalCount: 3, filteredCount: 3, reasons: [{ reasonCode: 'CHANNEL_OFFER_INVALID', count: 2 }, { reasonCode: 'HEPSIBURADA_LISTING_LINK_REQUIRED', count: 1 }], reasonCodes: ['CHANNEL_OFFER_INVALID', 'HEPSIBURADA_LISTING_LINK_REQUIRED'] }],
+]
+const attempt = (index, kind, errorCode, errorSummary) => ({ jobId: `job-0${index}`, jobType: kind, attemptedAt: `2026-10-20T0${index}:10:00Z`, class: index % 2 ? 'marketplace' : 'rateLimited', errorCode, errorSummary })
+const attemptsApi = [['^/api-health-signals/[^/]+/attempts$', {
+  totals: { attempts: 248, failed: 12, remoteSide: 5, ourSide: 2, rateLimited: 5, workflowWait: 0 },
+  items: [attempt(1, 'PRICE_INVENTORY_SYNC', 'RATE_LIMITED', 'Hız sınırına takıldı'), attempt(2, 'ORDER_SYNC', null, null), attempt(3, 'PRICE_INVENTORY_SYNC', 'HTTP_503', 'Pazaryeri geçici olarak hizmet vermiyor, bu çok uzun bir hata özetidir ve satıra sığmayabilir')],
+  page: 1, pageSize: 50, totalCount: 3, classes: ['marketplace', 'ours', 'rateLimited', 'workflowOther'],
+}]]
+const longActivity = { ...fixture('GET /product-activity'), items: Array.from({ length: 4 }, (_, round) => fixture('GET /product-activity').items.map(item => ({ ...item, id: `${item.id}-${round}` }))).flat() }
+longActivity.totalCount = longActivity.items.length
+
+const operations = [
+  ...['', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab || 'jobs'}`, path: jobsPath(tab) })),
+  { name: 'ops-loglar-sends', path: '/jobs?sekme=loglar&kayit=gonderimler' },
+  { name: 'ops-sorunlar-seen', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Görülenler/ }).click(); await page.waitForTimeout(300) } },
+  { name: 'ops-sorunlar-history', path: jobsPath('sorunlar'), act: async page => { await page.getByRole('tab', { name: /^Geçmiş/ }).click(); await page.waitForTimeout(300) } },
+  ...['jobs', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab}-light`, path: jobsPath(tab === 'jobs' ? '' : tab), act: light })),
+  // Windows the Jobs links open.
+  { name: 'ops-health-problems-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal') },
+  { name: 'ops-health-error-rate-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 12, '.md-modal') },
+  { name: 'ops-health-rate-limit-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 13, '.md-modal') },
+  { name: 'ops-health-lag-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 10, '.rr-modal') },
+  { name: 'ops-queue-failures-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 0, '.qf-modal') },
+  { name: 'ops-queue-failures-orders-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 1, '.qf-modal') },
+  { name: 'ops-comparison-result', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.waitForTimeout(600) } },
+  { name: 'ops-notifications-detail', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-btn', { hasText: 'Ayrıntı' }).first().click(); await page.locator('.ncl-detail').first().waitFor() } },
+  { name: 'ops-comparison-result-open-all', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.locator('.mpc-open-all').click(); await page.waitForTimeout(600) } },
+  { name: 'ops-comparison-history-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-history').click(); await page.locator('.mpc-history').first().waitFor() } },
+  { name: 'ops-comparison-start-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.getByRole('button', { name: /Karşılaştırma Başlat/ }).first().click(); await page.locator('.mpc-start').waitFor() } },
+  { name: 'ops-health-offers-window', path: jobsPath('api-saglik'), api: invalidOffersApi, act: async page => {
+    await page.locator('.rr-mx-open').nth(1).click(); await page.locator('.md-modal').waitFor()
+    await page.getByRole('button', { name: /Gönderilemeyen Teklifler/ }).click(); await page.locator('.md-tbl .md-pick').first().waitFor()
+  } },
+  { name: 'ops-notifications-filter-on', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-toolbar .jobs-reference-status-summary > span[role="button"]').first().click(); await page.waitForTimeout(300) } },
+  // Hover and focus.
+  { name: 'ops-loglar-hover-kind', path: jobsPath('loglar'), hover: '.pal-kind' },
+  { name: 'ops-loglar-hover-row', path: jobsPath('loglar'), hover: '.psl-row' },
+  { name: 'ops-loglar-hover-product', path: jobsPath('loglar'), hover: '.pal-product-link' },
+  { name: 'ops-notifications-hover-button', path: jobsPath('bildirimler'), hover: '.ncl-btn' },
+  { name: 'ops-notifications-hover-status', path: jobsPath('bildirimler'), hover: '.ncl-toolbar .jobs-reference-status-summary > span[role="button"]' },
+  { name: 'ops-queue-hover-fail', path: jobsPath('kuyruk-kota'), hover: '.qq-fail-link' },
+  { name: 'ops-comparison-hover-open', path: jobsPath('pazaryeri-karsilastirma'), hover: '.mpc-card-open' },
+  { name: 'ops-health-problems-hover-tab', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal'), hover: '.md-tabs button:not(.md-on)' },
+  { name: 'ops-health-hover-open', path: jobsPath('api-saglik'), hover: '.rr-mx-open' },
+  { name: 'ops-notifications-focus', path: jobsPath('bildirimler'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 22; index += 1) await page.keyboard.press('Tab'); await settleScroll(page) } },
+  { name: 'ops-loglar-focus', path: jobsPath('loglar'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 20; index += 1) await page.keyboard.press('Tab'); await settleScroll(page) } },
+  // Empty, failing and long answers.
+  { name: 'ops-notifications-empty', path: jobsPath('bildirimler'), api: [['GET /notifications', emptyList], ['GET /notifications/summary', { total: 0, unread: 0, errors: 0 }]] },
+  { name: 'ops-notifications-error', path: jobsPath('bildirimler'), before: failing('**/api/v1/notifications?**') },
+  { name: 'ops-loglar-empty', path: jobsPath('loglar'), api: [['GET /product-activity', emptyList], ['GET /product-activity/counts', []]] },
+  { name: 'ops-loglar-error', path: jobsPath('loglar'), before: failing('**/api/v1/product-activity?**') },
+  { name: 'ops-loglar-long', path: jobsPath('loglar'), api: [['GET /product-activity', longActivity]] },
+  { name: 'ops-sorunlar-empty', path: jobsPath('sorunlar'), api: [['GET /operational-issues', { items: [], page: 1, pageSize: 50, totalCount: 0, counts: { open: 0, seen: 0, history: 0, connections: [] } }]] },
+  { name: 'ops-health-empty', path: jobsPath('api-saglik'), api: [['GET /api-health-signals', []]] },
+  { name: 'ops-comparison-empty', path: jobsPath('pazaryeri-karsilastirma'), api: [['GET /marketplace-comparisons', []]] },
+  { name: 'ops-comparison-error', path: jobsPath('pazaryeri-karsilastirma'), before: failing('**/api/v1/marketplace-comparisons?**') },
+]
+
+// Small shared pieces: the notification toast (Ayarlar › Bildirimler fires one of each tone), the bell's history, the session window.
+const toasts = ['Başarılı', 'Bekliyor', 'Başarısız'].map(name => ({
+  name: `toast-${name === 'Başarılı' ? 'success' : name === 'Bekliyor' ? 'pending' : 'error'}`, path: settingsPath('notify'),
+  act: async page => { await page.getByRole('button', { name, exact: true }).click(); await page.locator('.app-toast').first().waitFor() },
+}))
+const sessionExpired = [
+  { name: 'session-expired', path: jobsPath(''), act: expireSession },
+  { name: 'session-expired-light', path: jobsPath(''), act: async page => { await light(page); await expireSession(page) } },
+]
+async function expireSession(page) {
+  await page.route('**/api/**', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ title: 'Oturum yok' }) }))
+  await page.locator('.jobs-reference-refresh').first().click()
+  await page.locator('.rv-session-expired').waitFor()
+}
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...guard]

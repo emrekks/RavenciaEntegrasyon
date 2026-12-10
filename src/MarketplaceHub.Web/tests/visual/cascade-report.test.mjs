@@ -47,6 +47,17 @@ describe('cascade report', () => {
     expect(report.added.restyles[0].beaten.value).toBe('red')
   })
 
+  it('does not pair a rule with an :is() alternative that names only an element inside a class that never shares markup with it', () => {
+    const tsx = { 'Settings.tsx': 'export const S = () => <div className="page"><div className="settings-tabs"><button>x</button></div></div>', 'Pop.tsx': 'export const P = () => <ul className="pop-list"><button>y</button></ul>' }
+    const other = ':is(.pop-list button, .pop-list a) { font-weight: 700 !important; }'
+    const before = source({ sheets: { 'a.css': '.page .settings-tabs > button { font-weight: 500 !important; }', 'b.css': other }, tsx })
+    const after = source({ sheets: { 'a.css': '.page .settings-tabs > button { font-weight: 500; }', 'b.css': other }, tsx })
+    expect(analyse(before, after).problems).toEqual([])
+    // …but an alternative whose class does share markup with the rule still pairs.
+    const shared = { ...tsx, 'Pop.tsx': 'export const P = () => <div className="page settings-tabs"><ul className="pop-list"><button>y</button></ul></div>' }
+    expect(analyse(source({ sheets: { 'a.css': '.page .settings-tabs > button { font-weight: 500 !important; }', 'b.css': other }, tsx: shared }), source({ sheets: { 'a.css': '.page .settings-tabs > button { font-weight: 500; }', 'b.css': other }, tsx: shared })).problems.length).toBeGreaterThan(0)
+  })
+
   it('treats a rule moved to a renamed selector with the same declarations as harmless', () => {
     const before = source({ sheets: { 'a.css': '.line > small { color: red; font-size: 11px; }' }, tsx: { 'View.tsx': 'export const View = () => <div className="line"><small>x</small></div>' } })
     const after = source({ sheets: { 'a.css': '.line-note { color: red; font-size: 11px; }' }, tsx: { 'View.tsx': 'export const View = () => <div className="line"><div className="line-note">x</div></div>' } })
