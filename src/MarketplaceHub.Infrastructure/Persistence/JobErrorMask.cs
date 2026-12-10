@@ -10,8 +10,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //
 // The saved credential is read only when there is an error text and a connection: a run that ended without a summary, or a job without a
 // connection, reads none, so a healthy queue costs nothing. Nothing is cached: a decrypted key lives only as long as the one call. When the
-// keys cannot be read at all (the database refuses the lookup) the text is not written as it came: it is replaced by a fixed sentence, the
-// error code stays, and one warning per connection and minute says so (never the exception's message).
+// keys cannot be read (the lookup fails, or the saved credential exists but cannot be decrypted) they are unknown, so the text is not written
+// as it came: it is replaced by a fixed sentence, the error code stays, and one warning per connection and minute says so (never the
+// exception's message). A connection with no saved credential at all has nothing to mask and its text is written as it is.
 public sealed class JobErrorMask(IDataProtectionProvider protection, ILogger<JobErrorMask> logger)
 {
     internal const string Hidden = "Hata metni gizlendi: kayıtlı kimlik okunamadığı için pazaryeri yanıtı saklanmadı.";
@@ -22,6 +23,7 @@ public sealed class JobErrorMask(IDataProtectionProvider protection, ILogger<Job
         try
         {
             var secrets = await InlineRunSecrets.ForRunAsync(db, protection, logger, tenantId, id, null, cancellationToken);
+            // A saved credential that exists but could not be read gives the fixed sentence here too (its keys are unknown).
             return InlineRunSecrets.Masked(summary, secrets);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

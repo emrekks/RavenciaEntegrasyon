@@ -106,7 +106,7 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
             LastErrorClass = working ? null : "Authentication",
             Version = 1
         };
-        var credential = new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connection.Id, CredentialType = "BASIC", ProtectedPayload = "protected", MaskedHint = "***", CreatedAt = now.AddDays(-5) };
+        var credential = new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connection.Id, CredentialType = "BASIC", ProtectedPayload = BoundSecret.ProtectForConnection(fixture.Host!.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>().CreateProtector(BoundSecret.CredentialPurpose), fixture.TenantId, connection.Id, """{"ApiKey":"eski-kullanici-1","ApiSecret":"eski-sifre-1"}"""), MaskedHint = "***", CreatedAt = now.AddDays(-5) };
         await using var db = NewContext();
         db.PlatformConnections.Add(connection);
         db.PlatformCredentials.Add(credential);

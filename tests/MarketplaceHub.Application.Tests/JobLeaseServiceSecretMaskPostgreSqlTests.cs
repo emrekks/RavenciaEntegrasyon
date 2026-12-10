@@ -87,7 +87,7 @@ public sealed class JobLeaseServiceSecretMaskPostgreSqlTests(PostgreSqlTenantIso
 
     private sealed record Seed(Tenant Tenant, PlatformConnection Connection, IntegrationJob Job);
 
-    private async Task<Seed> SeedAsync(IDataProtectionProvider protection, bool withConnection = true)
+    private async Task<Seed> SeedAsync(IDataProtectionProvider protection, bool withConnection = true, bool withCredential = true)
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"jls-{Guid.NewGuid():N}", DisplayName = "jls", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -116,16 +116,17 @@ public sealed class JobLeaseServiceSecretMaskPostgreSqlTests(PostgreSqlTenantIso
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
         db.IntegrationJobs.Add(job);
-        db.PlatformCredentials.Add(new PlatformCredential
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenant.Id,
-            ConnectionId = connection.Id,
-            CredentialType = "API_KEY_SECRET",
-            MaskedHint = "***",
-            CreatedAt = now,
-            ProtectedPayload = BoundSecret.ProtectForConnection(protection.CreateProtector(BoundSecret.CredentialPurpose), tenant.Id, connection.Id, JsonSerializer.Serialize(new { ApiKey = Key, ApiSecret = Secret }))
-        });
+        if (withCredential)
+            db.PlatformCredentials.Add(new PlatformCredential
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = connection.Id,
+                CredentialType = "API_KEY_SECRET",
+                MaskedHint = "***",
+                CreatedAt = now,
+                ProtectedPayload = BoundSecret.ProtectForConnection(protection.CreateProtector(BoundSecret.CredentialPurpose), tenant.Id, connection.Id, JsonSerializer.Serialize(new { ApiKey = Key, ApiSecret = Secret }))
+            });
         await db.SaveChangesAsync();
         return new Seed(tenant, connection, job);
     }
@@ -271,9 +272,9 @@ public sealed class JobLeaseServiceSecretMaskPostgreSqlTests(PostgreSqlTenantIso
         finally { await CleanupAsync(seed.Tenant.Id); }
     }
 
-    // A saved credential that cannot be read does not stop the job, and says so once per connection and minute, without its text.
+    // A saved credential that exists but cannot be read: its keys are unknown, so the text is not written as it came (the code stays and the job completes); one warning per connection and minute, without its text.
     [PostgreSqlFact]
-    public async Task An_unreadable_saved_credential_warns_once_per_minute_without_a_key_and_the_job_still_completes()
+    public async Task An_unreadable_saved_credential_hides_the_error_text_and_warns_once_per_minute_and_the_job_still_completes()
     {
         var protection = new EphemeralDataProtectionProvider();
         var seed = await SeedAsync(protection);
@@ -298,7 +299,30 @@ public sealed class JobLeaseServiceSecretMaskPostgreSqlTests(PostgreSqlTenantIso
             await using var verify = fixture.CreateContext();
             var job = await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.Job.Id);
             Assert.Equal(JobStatus.Blocked, job.Status);
-            Assert.Equal("Reddedildi", job.LastErrorSummary);
+            Assert.Equal(("INVALID_CREDENTIALS", JobErrorMask.Hidden), (job.LastErrorCode, job.LastErrorSummary));
+            Assert.Equal(JobErrorMask.Hidden, (await verify.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == seed.Job.Id)).ErrorSummary);
+        }
+        finally { await CleanupAsync(seed.Tenant.Id); }
+    }
+
+    // A connection that has no saved credential (a draft) has nothing to mask: the text is written as it is.
+    [PostgreSqlFact]
+    public async Task A_connection_without_a_saved_credential_keeps_its_error_text_as_it_is()
+    {
+        var protection = new EphemeralDataProtectionProvider();
+        var seed = await SeedAsync(protection, withCredential: false);
+        try
+        {
+            var logger = new ListLogger<JobErrorMask>();
+            await using var db = fixture.CreateContext();
+            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider, new JobErrorMask(protection, logger));
+            var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: seed.Job.Id) ?? throw new InvalidOperationException("The job was not leased.");
+
+            Assert.True(await leases.CompleteAsync(leased.Id, leased.LeaseToken, JobExecutionResult.Blocked("INVALID_CREDENTIALS", "Kimlik yok: reddedildi"), CancellationToken.None));
+
+            Assert.Empty(logger.Lines);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal("Kimlik yok: reddedildi", (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.Job.Id)).LastErrorSummary);
         }
         finally { await CleanupAsync(seed.Tenant.Id); }
     }

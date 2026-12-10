@@ -66,7 +66,7 @@ public sealed class InlineRunSecretsPostgreSqlTests(PostgreSqlTenantIsolationFix
             var secret = "gizli+sifre/9ZQ‍'x";
             var normalisedSecret = "gizli+sifre/9ZQ'x";
             await using var db = fixture.CreateContext();
-            var forms = await InlineRunSecrets.ForRunAsync(db, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>(), tenant.Id, connection.Id, new CredentialCommand(typedKey, secret), CancellationToken.None);
+            var forms = (await InlineRunSecrets.ForRunAsync(db, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>(), tenant.Id, connection.Id, new CredentialCommand(typedKey, secret), CancellationToken.None)).Forms;
 
             string[] expected =
             [
@@ -117,6 +117,52 @@ public sealed class InlineRunSecretsPostgreSqlTests(PostgreSqlTenantIsolationFix
         finally { await CleanupAsync(tenant.Id); }
     }
 
+    private sealed class RefusingProcessor(string summary) : IMarketplaceJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null) =>
+            Task.FromResult(JobExecutionResult.Blocked("INVALID_CREDENTIALS", summary));
+    }
+
+    // The keys of a credential that cannot be read are unknown, so the queue's copy of a refusal is the fixed sentence (the code stays), even
+    // when the form's own values are masked; the caller is still answered with the text as it came.
+    [PostgreSqlFact]
+    public async Task An_unreadable_saved_credential_hides_the_error_text_in_the_queue_but_not_in_the_answer()
+    {
+        var (tenant, connection) = await SeedAsync("not-a-protected-payload-8XK");
+        try
+        {
+            const string refusal = "401: kimlik reddedildi (form-anahtar-3QX)";
+            await using var db = fixture.CreateContext();
+            var runner = new ConnectionTestInlineRunner(db, JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider), new RefusingProcessor(refusal), null!, fixture.TimeProvider, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>());
+
+            var result = await runner.RunAsync(tenant.Id, connection.Id, MarketplaceJobTypes.N11ConnectionTest, true, "unreadable-refusal", new CredentialCommand("form-anahtar-3QX", "form-sifre-3QX"), CancellationToken.None);
+
+            Assert.Equal(refusal, result.ErrorSummary);
+            await using var verify = fixture.CreateContext();
+            var job = await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == connection.Id);
+            Assert.Equal(("INVALID_CREDENTIALS", JobErrorMask.Hidden), (job.LastErrorCode, job.LastErrorSummary));
+            Assert.Equal(JobErrorMask.Hidden, (await verify.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == job.Id)).ErrorSummary);
+        }
+        finally { await CleanupAsync(tenant.Id); }
+    }
+
+    // A connection with no saved credential has nothing to mask: that is not "unreadable", and the form's keys are still masked.
+    [PostgreSqlFact]
+    public async Task A_connection_without_a_saved_credential_is_not_unreadable()
+    {
+        var (tenant, connection) = await SeedAsync(null);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var secrets = await InlineRunSecrets.ForRunAsync(db, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>(), tenant.Id, connection.Id, new CredentialCommand("form-anahtar-3QX", "form-sifre-3QX"), CancellationToken.None);
+
+            Assert.False(secrets.SavedUnreadable);
+            Assert.Equal("401 *** reddedildi", InlineRunSecrets.Masked("401 form-anahtar-3QX reddedildi", secrets));
+            Assert.Equal("401 reddedildi", InlineRunSecrets.Masked("401 reddedildi", await InlineRunSecrets.ForRunAsync(db, new EphemeralDataProtectionProvider(), new ListLogger<ConnectionTestInlineRunner>(), tenant.Id, connection.Id, null, CancellationToken.None)));
+        }
+        finally { await CleanupAsync(tenant.Id); }
+    }
+
     // A credential that is saved and readable gives its values and raises no warning.
     [PostgreSqlFact]
     public async Task A_readable_saved_credential_is_masked_and_raises_no_warning()
@@ -127,7 +173,7 @@ public sealed class InlineRunSecretsPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             var logger = new ListLogger<ConnectionTestInlineRunner>();
             await using var db = fixture.CreateContext();
-            var forms = await InlineRunSecrets.ForRunAsync(db, protection, logger, seeded.Tenant.Id, seeded.Connection.Id, null, CancellationToken.None);
+            var forms = (await InlineRunSecrets.ForRunAsync(db, protection, logger, seeded.Tenant.Id, seeded.Connection.Id, null, CancellationToken.None)).Forms;
 
             Assert.Contains("kayitli-anahtar-5ZK", forms);
             Assert.Contains(Convert.ToBase64String(Encoding.UTF8.GetBytes("kayitli-anahtar-5ZK:kayitli-sifre-5ZK")), forms);
