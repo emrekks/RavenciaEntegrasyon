@@ -22,7 +22,17 @@ const colors = ['Bej', 'Bordo', 'Gri', 'Lacivert', 'Mürdüm', 'Siyah', 'Tarçı
 const sizes = ['L', 'XL', '2XL']
 const product = testProduct({
   id: 'p1', title: 'Gömlek', modelCode: 'M1', totalStock: 72, activePlatforms: [],
-  variants: colors.flatMap(color => sizes.map(size => testVariant({ id: `${color}-${size}`, sku: `SKU-${color}-${size}`, modelCode: 'M1', optionSignature: `Renk: ${color} | Beden: ${size} | Boy: Regular | Cinsiyet: Kadın`, onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', options: { Renk: color, Beden: size } })))
+  variants: colors.flatMap(color => sizes.map(size => testVariant({
+    id: `${color}-${size}`,
+    sku: `SKU-${color}-${size}`,
+    modelCode: 'M1',
+    optionSignature: `Renk: ${color} | Beden: ${size} | Boy: Regular | Cinsiyet: Kadın`,
+    onHand: 3,
+    available: 3,
+    inventoryVersion: 1,
+    currency: 'TRY',
+    options: { Renk: color, Beden: size }
+  })))
 })
 
 let container: HTMLDivElement

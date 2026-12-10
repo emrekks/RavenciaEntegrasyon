@@ -13,6 +13,9 @@ export async function saveExternalWriteGroup(connectionId: string, policies: Ext
     // go one after another there (never in parallel), each with its own version.
     if (!(reason instanceof ApiRequestError) || (reason.status !== 404 && reason.status !== 405) || reason.code) throw reason
     for (const policy of policies)
-      await hubApi<unknown>(`/connections/${connectionId}/sync-policies/${policy.resourceType}`, { method: 'PUT', headers: { 'If-Match': `"v${policy.version}"` }, body: JSON.stringify({ intervalSeconds: policy.intervalSeconds, overlapSeconds: policy.overlapSeconds, jitterSeconds: policy.jitterSeconds, enabled }) })
+      await hubApi<unknown>(
+        `/connections/${connectionId}/sync-policies/${policy.resourceType}`,
+        { method: 'PUT', headers: { 'If-Match': `"v${policy.version}"` }, body: JSON.stringify({ intervalSeconds: policy.intervalSeconds, overlapSeconds: policy.overlapSeconds, jitterSeconds: policy.jitterSeconds, enabled }) }
+      )
   }
 }

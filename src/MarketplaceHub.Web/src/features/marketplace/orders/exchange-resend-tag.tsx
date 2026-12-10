@@ -4,7 +4,16 @@ import '../returns/return-request-tag.css'
 
 // shippedSource: MARKETPLACE (Trendyol gave the tracking link, or Hepsiburada's exchange line was shipped) or MANUAL (the
 // owner's "Kargoya Verildi" mark, 23 Nov 2026).
-export type OrderExchangeResend = { packageId?: string | null; cargoProviderName?: string | null; cargoTrackingNumber?: string | null; cargoTrackingLink?: string | null; shipped: boolean; claimId?: string | null; claimVersion?: number; shippedSource?: string | null }
+export type OrderExchangeResend = {
+  packageId?: string | null;
+  cargoProviderName?: string | null;
+  cargoTrackingNumber?: string | null;
+  cargoTrackingLink?: string | null;
+  shipped: boolean;
+  claimId?: string | null;
+  claimVersion?: number;
+  shippedSource?: string | null
+}
 
 const manual = (resend: OrderExchangeResend) => resend.shipped && resend.shippedSource === 'MANUAL'
 

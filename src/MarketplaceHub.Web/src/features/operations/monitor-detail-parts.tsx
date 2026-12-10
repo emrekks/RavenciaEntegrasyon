@@ -24,7 +24,16 @@ export const money = (value: number | null | undefined, currency?: string | null
 export function CopyCode({ value, label }: { value: string | null | undefined; label: string }) {
   const [copied, setCopied] = useState(false)
   if (!value) return <span className="md-code md-none">—</span>
-  return <button type="button" className="md-code" title={`${label} kopyala: ${value}`} onClick={() => { void copyText(value).then(done => { if (done) { setCopied(true); window.setTimeout(() => setCopied(false), 1200) } }) }}>{copied ? 'Kopyalandı' : value}</button>
+  return <button type="button"
+    className="md-code"
+    title={
+    `${label} kopyala: ${value}`
+  }
+    onClick={
+    () => { void copyText(value).then(done => { if (done) { setCopied(true); window.setTimeout(() => setCopied(false), 1200) } }) }
+  }>
+    {copied ? 'Kopyalandı' : value}
+  </button>
 }
 
 // A failed attempt's error: a known code reads as its existing Turkish sentence, otherwise the stored sentence stays
@@ -55,7 +64,10 @@ export function useClampPage(data: { items: unknown[]; pageSize: number } | unde
 
 export function PagedFoot({ page, pageSize, total, onPage, shown }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; shown: number }) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  return <div className="md-foot"><span className="rr-lead">{total.toLocaleString('tr-TR')} kayıttan {shown ? `${((page - 1) * pageSize + 1).toLocaleString('tr-TR')}–${((page - 1) * pageSize + shown).toLocaleString('tr-TR')}` : '0'} gösteriliyor</span>{pages > 1 ? <Pager page={page} totalPages={pages} onPageChange={onPage} /> : null}</div>
+  return <div className="md-foot">
+    <span className="rr-lead">{total.toLocaleString('tr-TR')} kayıttan {shown ? `${((page - 1) * pageSize + 1).toLocaleString('tr-TR')}–${((page - 1) * pageSize + shown).toLocaleString('tr-TR')}` : '0'} gösteriliyor</span>
+    {pages > 1 ? <Pager page={page} totalPages={pages} onPageChange={onPage} /> : null}
+  </div>
 }
 
 export function Body({ query, empty, children }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty: boolean; children: ReactNode }) {

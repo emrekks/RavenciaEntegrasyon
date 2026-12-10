@@ -45,7 +45,22 @@ export function WorkspaceInvitationsPrompt({ invitations, onClose, onSignOut }: 
     ? <><span className="rr-note" /><button type="button" className="rr-btn" onClick={close}>Burada Kal</button><button type="button" className="rr-btn rr-primary" onClick={onSignOut}>Oturumu Kapat ve Geç</button></>
     : <><span className="rr-note" /><button type="button" className="rr-btn" disabled={busy !== null} onClick={close}>Sonra Karar Ver</button></>
 
-  return <RrModal title={accepted ? 'Davet Kabul Edildi' : 'Çalışma Alanı Daveti'} desc={accepted ? undefined : 'Sizi bir çalışma alanına davet ettiler. Kabul edene kadar o çalışma alanının hiçbir bilgisini göremezsiniz.'} size="md" locked={busy !== null} onClose={close} foot={foot}>
+  return <RrModal title={
+    accepted ? 'Davet Kabul Edildi' : 'Çalışma Alanı Daveti'
+  }
+    desc={
+    accepted ? undefined : 'Sizi bir çalışma alanına davet ettiler. Kabul edene kadar o çalışma alanının hiçbir bilgisini göremezsiniz.'
+  }
+    size="md"
+    locked={
+    busy !== null
+  }
+    onClose={
+    close
+  }
+    foot={
+    foot
+  }>
     {accepted
       ? <div className="rr-callout" role="status"><RrIcon name="check" /><span><b>{accepted.workspaceName}</b> çalışma alanına katıldınız. Geçmek için oturumu kapatıp yeniden girin ve girişte bu çalışma alanını seçin.</span></div>
       : invitations.map(invitation => <section className="rr-dsec" key={invitation.id} aria-label={`${invitation.workspaceName} daveti`}>

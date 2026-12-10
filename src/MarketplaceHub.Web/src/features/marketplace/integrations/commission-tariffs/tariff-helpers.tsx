@@ -44,7 +44,9 @@ export function ProductImage({ url, title, initial, modelCode, color, size }: { 
 
 // A file's span from its first period's start to its last one's end; the stored end is exclusive (the minute after the
 // file's last one), so the label shows the file's own last minute.
-export const periodLabel = (periods: CommissionTariff[]) => `${formatIstanbul(periods[0].periodStart, { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' })} – ${formatIstanbul(lastMinute(periods[periods.length - 1].periodEnd), { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+export const periodLabel =
+  (periods: CommissionTariff[]) =>
+  `${formatIstanbul(periods[0].periodStart, { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' })} – ${formatIstanbul(lastMinute(periods[periods.length - 1].periodEnd), { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
 
 export const tiers = [1, 2, 3, 4]
 

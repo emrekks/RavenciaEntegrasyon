@@ -135,13 +135,19 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       try {
         let accepted: { jobId?: string | null } | null | undefined
         if (request.kind === 'product') {
-          const answer = await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(`/products/${request.productId}/update-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) })
+          const answer = await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(
+            `/products/${request.productId}/update-jobs`,
+            { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) }
+          )
           if (answer?.skippedVariants?.length) {
             const platformName = platformOf(request.connectionId)
             skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...answer.skippedVariants])
           }
           accepted = answer
-        } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) })
+        } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(
+          `/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`,
+          { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) }
+        )
         const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {
@@ -204,11 +210,21 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     onClose={close}
     onSend={fields => void send(fields)}>
     <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
-      <header className="platform-update-section-head"><div><h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3><small>{checking ? `${format(records.filter(record => record.read).length)} / ${format(records.length)} ürün kontrol edildi` : `${format(sendable.length)} hazır${heldBack.length ? ` · ${format(heldBack.length)} gönderilmez` : ''}`}</small></div></header>
+      <header className="platform-update-section-head">
+        <div>
+          <h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3>
+          <small>{checking ? `${format(records.filter(record => record.read).length)} / ${format(records.length)} ürün kontrol edildi` : `${format(sendable.length)} hazır${heldBack.length ? ` · ${format(heldBack.length)} gönderilmez` : ''}`}</small>
+        </div>
+      </header>
       <ul aria-label="Güncellenecek ürünler">
         {records.slice(0, shownProducts).map(record => {
           const state = stateOf(record)
-          return <li key={record.id}><span><strong title={record.title}>{record.title}</strong>{record.modelCode && <small>{record.modelCode}</small>}</span><span className={`publish-platform-status status-${state.tone}`}><i aria-hidden="true" />{state.text}</span></li>
+          return <li key={
+            record.id
+          }>
+            <span><strong title={record.title}>{record.title}</strong>{record.modelCode && <small>{record.modelCode}</small>}</span>
+            <span className={`publish-platform-status status-${state.tone}`}><i aria-hidden="true" />{state.text}</span>
+          </li>
         })}
       </ul>
       {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} ürün daha</small>}

@@ -3,7 +3,25 @@ import { isTouchOnly } from '../../../shared/touch-tips'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
-import { noValue, desiSourcesNote, downloadCsv, formatCount, formatNumber, formatPercent, formatTl, formatTlWhole, platformName, sortRows, toCsv, profitCost, type Change, type CsvColumn, type ReportCosts, type ReportGroup, type ReportSales } from '../report-format'
+import {
+  noValue,
+  desiSourcesNote,
+  downloadCsv,
+  formatCount,
+  formatNumber,
+  formatPercent,
+  formatTl,
+  formatTlWhole,
+  platformName,
+  sortRows,
+  toCsv,
+  profitCost,
+  type Change,
+  type CsvColumn,
+  type ReportCosts,
+  type ReportGroup,
+  type ReportSales
+} from '../report-format'
 import { CountUp, useReveal, type Part } from '../report-visuals'
 
 // Whether an active connection (of the chosen platforms) feeds the report's figures: without one every main value is a dash
@@ -73,15 +91,40 @@ export function DataTable<T>({ title, description, rows, columns, rowKey, unknow
   return <Panel title={title} description={description} actions={<>{tools}<button type="button" className="secondary reports-csv" onClick={exportCsv} disabled={!rows.length}><UiIcon name="download" size={16} />CSV</button></>}>
     {toolbar}
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <div className="reports-table-wrap"><table className="reports-table">
-      <thead><tr>{expand && <th scope="col" aria-label="Ayrıntı" className="reports-expand-col" />}{columns.map(item => <th scope="col" key={item.key} className={item.numeric ? 'is-num' : undefined} aria-sort={sort.key === item.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
-        <button type="button" onClick={() => setSort(current => ({ key: item.key, direction: current.key === item.key && current.direction === 'desc' ? 'asc' : 'desc' }))}>{item.header}{sort.key === item.key && <span aria-hidden="true">{sort.direction === 'desc' ? '↓' : '↑'}</span>}</button>
+      <thead>
+        <tr>
+          {expand && <th scope="col" aria-label="Ayrıntı" className="reports-expand-col" />}
+          {columns.map(item => <th scope="col" key={item.key} className={item.numeric ? 'is-num' : undefined} aria-sort={sort.key === item.key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+        <button type="button"
+          onClick={
+          () => setSort(current => ({ key: item.key, direction: current.key === item.key && current.direction === 'desc' ? 'asc' : 'desc' }))
+        }>
+          {item.header}
+          {sort.key === item.key && <span aria-hidden="true">{sort.direction === 'desc' ? '↓' : '↑'}</span>}
+        </button>
       </th>)}</tr></thead>
       <tbody>{sorted.map(row => {
         const key = rowKey(row)
         const expanded = open === key
         return <Fragment key={key}>
           <tr className={isUnknown(row) ? 'is-unknown' : undefined}>
-            {expand && <td className="reports-expand-col"><button type="button" className="reports-expand" aria-expanded={expanded} aria-label={expanded ? 'Ayrıntıyı kapat' : 'Ayrıntıyı aç'} onClick={() => setOpen(expanded ? null : key)}><UiIcon name={expanded ? 'chevronDown' : 'chevronRight'} size={16} /></button></td>}
+            {
+              expand && <td className="reports-expand-col">
+                <button type="button"
+                  className="reports-expand"
+                  aria-expanded={
+                  expanded
+                }
+                  aria-label={
+                  expanded ? 'Ayrıntıyı kapat' : 'Ayrıntıyı aç'
+                }
+                  onClick={
+                  () => setOpen(expanded ? null : key)
+                }>
+                  <UiIcon name={expanded ? 'chevronDown' : 'chevronRight'} size={16} />
+                </button>
+              </td>
+            }
             {columns.map(item => <td key={item.key} className={item.numeric ? 'is-num' : undefined}>{item.render ? item.render(row) : item.value(row) ?? '—'}</td>)}
           </tr>
           {expand && expanded && <tr className="reports-expanded"><td colSpan={columns.length + 1}>{expand(row)}</td></tr>}
@@ -305,18 +348,87 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
         <CardBackgroundIcon name={kpiIcon(item)} tone={item.tone === 'good' ? 'ok' : item.tone} />
         <button type="button" className="reports-tip-trigger reports-kpi-label" aria-describedby={item.tip ? id : undefined}
           onMouseEnter={marks && item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined}
-          onClick={event => { if (!touch() || !item.tip) return; const cell = event.currentTarget.parentElement; if (!cell || !(event.target instanceof Element) || !event.target.closest('.reports-qmark')) return; if (open?.key === item.key) hide(); else show(item.key, cell) }}
+          onClick={
+            event => {
+              if (!touch() || !item.tip) return;
+              const cell = event.currentTarget.parentElement;
+              if (!cell || !(event.target instanceof Element) || !event.target.closest('.reports-qmark')) return;
+              if (open?.key === item.key) hide();
+              else show(item.key, cell)
+            }
+          }
           // With a "?" mark the tip belongs to the label: it closes as the pointer leaves it, not only the card.
           onMouseLeave={marks && !item.split?.length ? hide : undefined}
-          onFocus={item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined} onBlur={() => { if (!touch()) hide() }}><span className="reports-kpi-text">{item.label}</span>{marks && item.tip && <TipMark />}</button>
+          onFocus={
+            item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined
+          }
+            onBlur={
+            () => { if (!touch()) hide() }
+          }>
+            <span className="reports-kpi-text">{item.label}</span>
+            {marks && item.tip && <TipMark />}
+          </button>
         <strong>{hasSource === false ? noValue : item.text ?? (item.value === null ? noValue : <Figure value={item.value} format={format} shown={shown} />)}</strong>
         {/* The previous period's figure opens under the change chip on a tap, instead of always taking a line. */}
-        {compares && <span className="reports-kpi-change">{item.delta !== undefined && (previousNote(item) ? <button type="button" className="reports-kpi-delta-toggle" aria-expanded={peek === item.key} onClick={() => setPeek(peek === item.key ? null : item.key)}><Delta delta={item.delta} invert={item.invert} /></button> : <Delta delta={item.delta} invert={item.invert} />)}</span>}
-        {item.note !== undefined && (!previousNote(item) || peek === item.key) && <span className="reports-kpi-note">{wholeLiras(item.note).split(' · ').flatMap((part, index) => index === 0 ? [<span key={part} className="reports-kpi-part">{part}</span>] : [<i key={`sep-${index}`} className="reports-kpi-sep">{' · '}</i>, <span key={`${index}-${part}`} className="reports-kpi-part">{part}</span>])}</span>}
+        {
+          compares && <span className="reports-kpi-change">
+            {
+              item.delta !== undefined && (
+                previousNote(item) ? <button type="button"
+                  className="reports-kpi-delta-toggle"
+                  aria-expanded={
+                  peek === item.key
+                }
+                  onClick={
+                  () => setPeek(peek === item.key ? null : item.key)
+                }>
+                  <Delta delta={item.delta} invert={item.invert} />
+                </button> : <Delta delta={
+                  item.delta
+                }
+                  invert={
+                  item.invert
+                } />
+              )
+            }
+          </span>
+        }
+        {
+          item.note !== undefined && (
+            !previousNote(item) || peek === item.key
+          ) && <span className="reports-kpi-note">
+            {
+              wholeLiras(item.note).split(' · ').flatMap((
+                part,
+                index
+              ) => index === 0 ? [
+                <span key={part} className="reports-kpi-part">{part}</span>
+              ] : [
+                <i key={`sep-${index}`} className="reports-kpi-sep">{' · '}</i>,
+                <span key={`${index}-${part}`} className="reports-kpi-part">{part}</span>
+              ])
+            }
+          </span>
+        }
         {item.tip && <span id={id} className="reports-sr">{item.tip.replaceAll('\n', ' ')}</span>}
       </div>
     })}</div>
-    {open && current && <div key={current.key} ref={floating} className="reports-hover-tip is-floating" aria-hidden="true" style={{ top: open.top, left: open.left, width: open.width }}>{current.tip && <TipText title={current.label} text={current.tip} />}{current.split && current.split.length > 0 && <dl className="reports-tip-split">{current.split.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}</div>}
+    {
+      open && current && <div key={
+        current.key
+      }
+        ref={
+        floating
+      }
+        className="reports-hover-tip is-floating"
+        aria-hidden="true"
+        style={
+        { top: open.top, left: open.left, width: open.width }
+      }>
+        {current.tip && <TipText title={current.label} text={current.tip} />}
+        {current.split && current.split.length > 0 && <dl className="reports-tip-split">{current.split.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+      </div>
+    }
   </div>
 }
 
@@ -380,7 +492,8 @@ export const unlinkedMeaning: Record<string, string> = {
   EARLY_PAYMENT: 'Hakedişi erken almak için ödenen kesinti; bir siparişe bağlı değildir.',
   OTHER_DEDUCTION: 'Trendyol\'un türünü belirtmeden kestiği kesinti faturaları; bir siparişe bağlı değildir.'
 }
-export const unlinkedLabels: Record<string, string> = { SERVICE_FEE: 'Hizmet Bedeli', STOPPAGE: 'Stopaj', ADVERTISING: 'Reklam', CARGO: 'Kargo', COMMISSION: 'Komisyon', PENALTY: 'Ceza', EARLY_PAYMENT: 'Erken Ödeme Kesintisi', OTHER_DEDUCTION: 'Diğer Kesinti', PAYMENT_FEE: 'Ödeme Komisyonu' }
+export const unlinkedLabels: Record<string,
+string> = { SERVICE_FEE: 'Hizmet Bedeli', STOPPAGE: 'Stopaj', ADVERTISING: 'Reklam', CARGO: 'Kargo', COMMISSION: 'Komisyon', PENALTY: 'Ceza', EARLY_PAYMENT: 'Erken Ödeme Kesintisi', OTHER_DEDUCTION: 'Diğer Kesinti', PAYMENT_FEE: 'Ödeme Komisyonu' }
 const unlinkedTip = 'Trendyol\'un bir siparişe bağlamadan kestiği reklam, ceza, erken ödeme ve kesinti faturaları. Net Kâr\'dan düşülür.'
 // The unlinked deductions' line in the profit account, under the pointer.
 // The name of that line on Kâr Köprüsü and in Kâr Hesabı (owner, 7 Nov 2026: plain words, no "siparişe bağlı olmayan").
@@ -627,7 +740,10 @@ function groupTotal(rows: ReportGroup[], returnRate: number | null): ReportGroup
 
 export function TotalRow({ rows, returnRate, columns, expand }: { rows: ReportGroup[]; returnRate: number | null; columns: Column<ReportGroup>[]; expand?: boolean }) {
   const total = groupTotal(rows, returnRate)
-  return <tr className="reports-total-row">{expand && <td className="reports-expand-col" />}{columns.map(item => <td key={item.key} className={item.numeric ? 'is-num' : undefined}>{item.key === 'label' ? <strong>Toplam</strong> : item.render ? item.render(total) : item.value(total) ?? '—'}</td>)}</tr>
+  return <tr className="reports-total-row">
+    {expand && <td className="reports-expand-col" />}
+    {columns.map(item => <td key={item.key} className={item.numeric ? 'is-num' : undefined}>{item.key === 'label' ? <strong>Toplam</strong> : item.render ? item.render(total) : item.value(total) ?? '—'}</td>)}
+  </tr>
 }
 
 export const weekdays = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']

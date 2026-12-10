@@ -4,7 +4,21 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { hubApi, loadAllPages } from '../../../shared/api'
 import { fixableValueMappings, type PublicationAttributeIssues, type PublicationValueMappingFix } from '../publication-attribute-readiness'
 import { isPublicationLive, isPublicationStatusPending } from '../publication-status'
-import { connectionCapabilitiesQueryKey, loadConnectionCapabilities, loadPublicationAttributeIssues, missingPublicationChecks, publicationAttributeSelectionsFor, publicationBlockingIssues, publicationProductChecks, publicationReadinessDraftFromProduct, publicationReadinessQueryKey, shopifyCapabilityIssues, sortRequirements, type CategoryRequirement, type ConnectionCapability } from '../product-editor/publication-readiness'
+import {
+  connectionCapabilitiesQueryKey,
+  loadConnectionCapabilities,
+  loadPublicationAttributeIssues,
+  missingPublicationChecks,
+  publicationAttributeSelectionsFor,
+  publicationBlockingIssues,
+  publicationProductChecks,
+  publicationReadinessDraftFromProduct,
+  publicationReadinessQueryKey,
+  shopifyCapabilityIssues,
+  sortRequirements,
+  type CategoryRequirement,
+  type ConnectionCapability
+} from '../product-editor/publication-readiness'
 import type { Category, MarketplaceConnection, Product } from '../shared'
 import { bulkPublishChunks } from './bulk-publish-run'
 import { bulkPublishStatusBucket, productConnectionStatus } from './bulk-publish-status'
@@ -64,7 +78,12 @@ export async function checkProductReadiness(client: QueryClient, productId: stri
   try {
     product = await client.query({ queryKey: queryKeys.product(productId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsById'>>(`/products/${productId}`, { signal }), staleTime: 15_000, retry: false })
   } catch {
-    for (const connection of connections) results.set(connection.id, { productId, title: listRecord?.title ?? 'Ürün kartı', skipped: false, issues: [{ attribute: 'Ürün kaydı', detail: 'Ürün okunamadı; listeyi yenileyip yeniden deneyin.' }], fixes: [] })
+    for (
+      const connection of connections
+    ) results.set(
+      connection.id,
+      { productId, title: listRecord?.title ?? 'Ürün kartı', skipped: false, issues: [{ attribute: 'Ürün kaydı', detail: 'Ürün okunamadı; listeyi yenileyip yeniden deneyin.' }], fixes: [] }
+    )
     return results
   }
   const categoryId = product.categoryId ?? ''
@@ -75,7 +94,12 @@ export async function checkProductReadiness(client: QueryClient, productId: stri
   let requirementsFailed = false
   if (categoryId) {
     try {
-      requirements = sortRequirements(await client.query({ queryKey: queryKeys.categoryRequirements(categoryId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getCatalogCategoriesByIdAttributeRequirements'>>(`/catalog/categories/${categoryId}/attribute-requirements`, { signal }), staleTime: 15_000, retry: false }))
+      requirements = sortRequirements(await client.query({
+        queryKey: queryKeys.categoryRequirements(categoryId),
+        queryFn: ({ signal }) => hubApi<ApiAnswer<'getCatalogCategoriesByIdAttributeRequirements'>>(`/catalog/categories/${categoryId}/attribute-requirements`, { signal }),
+        staleTime: 15_000,
+        retry: false
+      }))
     } catch { requirementsFailed = true }
   }
   const draft = publicationReadinessDraftFromProduct(product, requirements)
@@ -103,7 +127,12 @@ export async function checkProductReadiness(client: QueryClient, productId: stri
     // As the editor's card: every store needs its category mapping (Shopify its product type), nothing is checked without a category.
     if (categoryId) {
       try {
-        mapping = await client.query({ queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes), queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName), staleTime: 15_000, retry: false })
+        mapping = await client.query({
+          queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes),
+          queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName),
+          staleTime: 15_000,
+          retry: false
+        })
       } catch (reason) { mappingError = reason }
     }
     results.set(connection.id, {

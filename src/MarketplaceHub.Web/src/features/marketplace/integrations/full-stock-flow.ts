@@ -27,7 +27,10 @@ export function useFullStockFlow(connectionId: string, active: boolean): FullSto
     mutationFn: ({ item, enabled }: { item: FullStockOverview; enabled: boolean }) => {
       const schedule = item.schedule
       const frequency = enabled ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF'
-      return hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour: schedule.hour, minute: schedule.minute ?? 0, dayOfWeek: schedule.dayOfWeek }) })
+      return hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(
+        `/connections/${connectionId}/full-stock-reconcile/schedule`,
+        { method: 'PUT', body: JSON.stringify({ frequency, hour: schedule.hour, minute: schedule.minute ?? 0, dayOfWeek: schedule.dayOfWeek }) }
+      )
     },
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.fullStockReconcile(connectionId) })
   })

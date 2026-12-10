@@ -8,9 +8,75 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // variant. Generating Beden S and M replaces that row (it does not stay at the bottom of the table) and the next save
 // asks the server to remove the saved placeholder.
 const fixture = vi.hoisted(() => {
-  const placeholder = { id: 'v1', productId: 'p1', version: 1, sku: 'MZ070', barcode: '', modelCode: 'MZ070', optionSignature: '-', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 100, defaultListPrice: 100, defaultSalePrice: 100, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: {}, attributes: [], platformStatuses: [] }
-  const product = { id: 'p1', version: 1, title: 'Taslak Elbise', description: '', brandId: null, categoryId: 'c1', status: 'DRAFT', updatedAt: '2026-11-06T10:00:00Z', variants: [placeholder], primaryImageUrl: null, totalStock: 0, startingPrice: 100, currency: 'TRY', modelCode: 'MZ070', activePlatforms: [], mediaUrls: [], attributes: [], familyProductIds: ['p1'], defaultListPrice: 100, defaultSalePrice: 100, vatRate: 20, vatInclusion: 'INCLUDED', deliveryDays: 2 }
-  const beden = { attributeId: 'a-beden', isRequired: false, allowsCustomValue: false, displayOrder: 1, role: 'OPTION', attribute: { id: 'a-beden', version: 1, code: 'option-beden', name: 'Beden', dataType: 'SINGLE_SELECT', values: [{ id: 'b-s', value: 'S' }, { id: 'b-m', value: 'M' }], roles: ['OPTION'] } }
+  const placeholder = {
+    id: 'v1',
+    productId: 'p1',
+    version: 1,
+    sku: 'MZ070',
+    barcode: '',
+    modelCode: 'MZ070',
+    optionSignature: '-',
+    status: 'ACTIVE',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 0,
+    available: 0,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 100,
+    salePrice: 100,
+    defaultListPrice: 100,
+    defaultSalePrice: 100,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: [],
+    options: {},
+    attributes: [],
+    platformStatuses: []
+  }
+  const product = {
+    id: 'p1',
+    version: 1,
+    title: 'Taslak Elbise',
+    description: '',
+    brandId: null,
+    categoryId: 'c1',
+    status: 'DRAFT',
+    updatedAt: '2026-11-06T10:00:00Z',
+    variants: [placeholder],
+    primaryImageUrl: null,
+    totalStock: 0,
+    startingPrice: 100,
+    currency: 'TRY',
+    modelCode: 'MZ070',
+    activePlatforms: [],
+    mediaUrls: [],
+    attributes: [],
+    familyProductIds: ['p1'],
+    defaultListPrice: 100,
+    defaultSalePrice: 100,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    deliveryDays: 2
+  }
+  const beden = {
+    attributeId: 'a-beden',
+    isRequired: false,
+    allowsCustomValue: false,
+    displayOrder: 1,
+    role: 'OPTION',
+    attribute: { id: 'a-beden', version: 1, code: 'option-beden', name: 'Beden', dataType: 'SINGLE_SELECT', values: [{ id: 'b-s', value: 'S' }, { id: 'b-m', value: 'M' }], roles: ['OPTION'] }
+  }
   const calls: Array<{ path: string; method: string; body: unknown }> = []
   const state = { keepPlaceholder: false }
   return { product, placeholder, beden, calls, state }
@@ -100,7 +166,12 @@ async function saveDraft() {
   await act(async () => { draft!.click() })
   await waitFor(() => fixture.calls.some(call => call.method === 'PATCH' && call.path === '/products/p1'))
   await settleWhileBusy(busyClient, 20, 20)
-  return fixture.calls.find(call => call.method === 'PATCH' && call.path === '/products/p1')!.body as { placeholderVariantIdsToDelete: string[]; variantIdsToDelete: string[]; variantsToCreate: Array<{ options: Record<string, string> }>; variantUpdates: Array<{ id: string }> }
+  return fixture.calls.find(call => call.method === 'PATCH' && call.path === '/products/p1')!.body as {
+    placeholderVariantIdsToDelete: string[];
+    variantIdsToDelete: string[];
+    variantsToCreate: Array<{ options: Record<string, string> }>;
+    variantUpdates: Array<{ id: string }>
+  }
 }
 
 describe('generating variants on a draft that holds the Tek Ürün placeholder', () => {

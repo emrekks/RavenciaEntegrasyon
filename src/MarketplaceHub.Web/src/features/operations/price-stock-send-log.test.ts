@@ -48,7 +48,18 @@ describe('price/stock send log results and triggers', () => {
   })
 
   it('labels every trigger the server sends', () => {
-    expect(triggerCodes.map(sendLogTriggerLabel)).toEqual(['Sipariş', 'Manuel Stok', 'Fiyat Değişikliği', 'Pazaryeri Stok Çekimi', 'Stok Değişikliği', 'Bekleyen Gönderim', 'Panelden Gönderim', 'Otomatik', 'Yeniden Gönderim', 'Stok ve Fiyat Kontrolü'])
+    expect(triggerCodes.map(sendLogTriggerLabel)).toEqual([
+      'Sipariş',
+      'Manuel Stok',
+      'Fiyat Değişikliği',
+      'Pazaryeri Stok Çekimi',
+      'Stok Değişikliği',
+      'Bekleyen Gönderim',
+      'Panelden Gönderim',
+      'Otomatik',
+      'Yeniden Gönderim',
+      'Stok ve Fiyat Kontrolü'
+    ])
   })
 
   it('groups every result and every trigger exactly once', () => {

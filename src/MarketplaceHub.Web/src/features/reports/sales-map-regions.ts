@@ -14,7 +14,11 @@ export const turkeyZones: MapZone[] = [
 
 // ISO 3166-1 alpha-2 codes; a country in none of them falls under "Diğer".
 export const worldZones: MapZone[] = [
-  { key: 'europe', label: 'Avrupa', members: ['BG', 'RO', 'GR', 'DE', 'NL', 'BE', 'FR', 'AT', 'CH', 'GB', 'HU', 'CZ', 'SK', 'PL', 'HR', 'SI', 'CY', 'IT', 'ES', 'SE', 'DK', 'NO', 'RS', 'BA', 'MK', 'AL', 'XK', 'UA', 'MD', 'IE', 'PT', 'FI', 'LT', 'LV', 'EE', 'LU', 'ME'] },
+  {
+    key: 'europe',
+    label: 'Avrupa',
+    members: ['BG', 'RO', 'GR', 'DE', 'NL', 'BE', 'FR', 'AT', 'CH', 'GB', 'HU', 'CZ', 'SK', 'PL', 'HR', 'SI', 'CY', 'IT', 'ES', 'SE', 'DK', 'NO', 'RS', 'BA', 'MK', 'AL', 'XK', 'UA', 'MD', 'IE', 'PT', 'FI', 'LT', 'LV', 'EE', 'LU', 'ME']
+  },
   { key: 'gulf', label: 'Orta Doğu ve Körfez', members: ['SA', 'AE', 'QA', 'KW', 'BH', 'OM', 'IQ', 'JO', 'LB', 'IL', 'SY', 'YE', 'IR'] },
   { key: 'caucasus', label: 'Kafkasya ve Orta Asya', members: ['AZ', 'GE', 'AM', 'KZ', 'UZ', 'TM', 'KG', 'TJ'] },
   { key: 'africa', label: 'Afrika', members: ['LY', 'EG', 'TN', 'DZ', 'MA'] },

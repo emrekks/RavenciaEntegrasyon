@@ -63,13 +63,64 @@ const triggerGroups: FilterMenuGroup[] = sendLogTriggerGroups.map(group => ({ la
 // The filter card of the log: the search, the range with the job list's presets (chosen days override it), the days,
 // Platform, Sonuç (its group headings pick a whole group, each value shows its count) and Tetikleyen. The log keeps its
 // own range and filters; the job list's stay as they were.
-function SendLogFilterCard({ filters, searchText, onSearch, platformGroups, resultCounts, onChange, onClear, onApply, clearCount }: { filters: SendLogFilters; searchText: string; onSearch: (value: string) => void; platformGroups: FilterMenuGroup[]; resultCounts: ReadonlyArray<{ result: string; count: number }> | undefined; onChange: (patch: Partial<SendLogFilters>) => void; onClear: () => void; onApply: () => void; clearCount: number }) {
+function SendLogFilterCard({
+  filters,
+  searchText,
+  onSearch,
+  platformGroups,
+  resultCounts,
+  onChange,
+  onClear,
+  onApply,
+  clearCount
+}: {
+  filters: SendLogFilters;
+  searchText: string;
+  onSearch: (value: string) => void;
+  platformGroups: FilterMenuGroup[];
+  resultCounts: ReadonlyArray<{ result: string; count: number }> | undefined;
+  onChange: (patch: Partial<SendLogFilters>) => void;
+  onClear: () => void;
+  onApply: () => void;
+  clearCount: number
+}) {
   const days = Boolean(filters.from || filters.to)
-  const resultGroups: FilterMenuGroup[] = sendLogResultGroups.map(group => ({ label: group.label, options: group.values.map(value => ({ value, label: sendLogResultLabel(value), count: resultCounts ? resultCounts.filter(row => row.result === value).reduce((total, row) => total + row.count, 0) : null })) }))
+  const resultGroups: FilterMenuGroup[] = sendLogResultGroups.map(group => (
+    { label: group.label, options: group.values.map(value => ({ value, label: sendLogResultLabel(value), count: resultCounts ? resultCounts.filter(row => row.result === value).reduce((total, row) => total + row.count, 0) : null })) }
+  ))
   return <OpsFilterCard wide label="Gönderim kaydı filtreleri" active={sendLogFilterCount({ ...filters, search: '' })} clearCount={clearCount} onClear={onClear} onApply={onApply}>
     <SearchField label="Ürün Ara" ariaLabel="Gönderim kayıtlarında ara" placeholder="Barkod, stok kodu, model kodu veya ürün adı" value={searchText} onChange={value => onSearch(value.slice(0, 100))} onEnter={onApply} />
-    <ChoiceField name="Zaman Aralığı" value={days ? '' : filters.range} label={days ? 'Seçili Tarihler' : undefined} options={jobTimeRangeOptions(filters.range)} onChange={value => onChange({ range: value as SendLogFilters['range'], from: '', to: '' })} />
-    <DateRangePicker className="rr-fld rr-date" label="Gönderim Tarihi" placeholder="Başlangıç – Bitiş" from={filters.from} to={filters.to} onChange={range => onChange({ from: range.from, to: range.to })} icon={<RrIcon name="cal" />} chevron={<RrIcon name="chev" />} />
+    <ChoiceField name="Zaman Aralığı"
+      value={
+      days ? '' : filters.range
+    }
+      label={
+      days ? 'Seçili Tarihler' : undefined
+    }
+      options={
+      jobTimeRangeOptions(filters.range)
+    }
+      onChange={
+      value => onChange({ range: value as SendLogFilters['range'], from: '', to: '' })
+    } />
+    <DateRangePicker className="rr-fld rr-date"
+      label="Gönderim Tarihi"
+      placeholder="Başlangıç – Bitiş"
+      from={
+      filters.from
+    }
+      to={
+      filters.to
+    }
+      onChange={
+      range => onChange({ from: range.from, to: range.to })
+    }
+      icon={
+      <RrIcon name="cal" />
+    }
+      chevron={
+      <RrIcon name="chev" />
+    } />
     <PlatformFilter options={platformGroups[0]?.options ?? []} selected={filters.platforms} onChange={platforms => onChange({ platforms })} />
     <FilterMenu name="Sonuç" allLabel="Tüm Sonuçlar" unit="Sonuç" width={280} groups={resultGroups} selected={filters.results} onChange={results => onChange({ results })} />
     <FilterMenu name="Tetikleyen" allLabel="Tümü" unit="Tetikleyen" width={280} groups={triggerGroups} selected={filters.triggers} onChange={triggers => onChange({ triggers })} />
@@ -129,7 +180,14 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
   const summaryProps = (values: string[], glyph: string) => {
     const on = sendLogSummaryOn(filters.results, values)
     const toggle = () => update({ results: toggleSendLogSummary(filters.results, values) })
-    return { role: 'button', tabIndex: 0, 'aria-pressed': on, className: `${glyph}${on ? ' is-on' : ''}`, onClick: toggle, onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } } } as const
+    return {
+      role: 'button',
+      tabIndex: 0,
+      'aria-pressed': on,
+      className: `${glyph}${on ? ' is-on' : ''}`,
+      onClick: toggle,
+      onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle() } }
+    } as const
   }
 
   return <div className="psl">
@@ -145,9 +203,36 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
         <button type="button" className="jobs-reference-refresh" title="Yenile" aria-label="Gönderim kayıtlarını yenile" onClick={() => { void list.refetch(); void counts.refetch() }}><UiIcon name="refresh" size={16} /></button>
       </div>
     </div>
-    {list.isLoading ? <Busy text="Gönderim kayıtları yükleniyor…" /> : list.isError && !list.data ? <div role="alert" className="jobs-reference-state jobs-reference-state-error">Gönderim kayıtları alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}</div> : <>
+    {
+      list.isLoading ? <Busy text="Gönderim kayıtları yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
+        className="jobs-reference-state jobs-reference-state-error">Gönderim kayıtları alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
+      </div> : <>
       <div className="psl-table-scroll"><table className="psl-table">
-        <thead><tr><th scope="col" aria-sort={oldestFirst ? 'ascending' : 'descending'}><button type="button" className="psl-sort is-on" onClick={() => setOldestFirst(current => !current)} title={oldestFirst ? 'Yeniden eskiye sırala' : 'Eskiden yeniye sırala'}>Zaman<span aria-hidden="true">{oldestFirst ? '↑' : '↓'}</span></button></th><th scope="col">Platform</th><th scope="col">Ürün</th><th scope="col">Stok</th><th scope="col">Fiyat</th><th scope="col">Tetikleyen</th><th scope="col">Sonuç</th><th scope="col"><span className="sr-only">İş</span></th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col"
+              aria-sort={
+              oldestFirst ? 'ascending' : 'descending'
+            }>
+              <button type="button"
+                className="psl-sort is-on"
+                onClick={
+                () => setOldestFirst(current => !current)
+              }
+                title={
+                oldestFirst ? 'Yeniden eskiye sırala' : 'Eskiden yeniye sırala'
+              }>Zaman<span aria-hidden="true">{oldestFirst ? '↑' : '↓'}</span>
+              </button>
+            </th>
+            <th scope="col">Platform</th>
+            <th scope="col">Ürün</th>
+            <th scope="col">Stok</th>
+            <th scope="col">Fiyat</th>
+            <th scope="col">Tetikleyen</th>
+            <th scope="col">Sonuç</th>
+            <th scope="col"><span className="sr-only">İş</span></th>
+          </tr>
+        </thead>
         <tbody>
           {rows.map(entry => {
             const sale = priceChange(entry.previousSalePrice, entry.newSalePrice, entry.currency)
@@ -166,12 +251,20 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
           })}
           {rows.length === 0 && <tr><td className="psl-empty" colSpan={8}>{filtered
             ? <EmptyState title="Kayıt Bulunamadı">Seçili filtrelerle eşleşen gönderim kaydı bulunamadı.</EmptyState>
-            : <EmptyState title="Henüz Gönderim Yok">Pazaryerine fiyat veya stok gönderildiğinde her satır burada görünür; panelden yapılan ve otomatik gönderimler burada listelenir. Otomatik yazmanın her bağlantıda açık olup olmadığını API Sağlık gösterir.</EmptyState>}</td></tr>}
+            : <EmptyState title="Henüz Gönderim Yok">Pazaryerine fiyat veya stok gönderildiğinde her satır burada görünür; panelden yapılan ve otomatik gönderimler burada listelenir. Otomatik yazmanın her bağlantıda açık olup olmadığını API Sağlık gösterir.</EmptyState>
+            }
+            </td>
+            </tr>
+            }
         </tbody>
       </table></div>
       {rows.length > 0 && <div className="jobs-reference-pagination">
         <strong>{list.hasNextPage ? `${rows.length.toLocaleString('tr-TR')} kayıt yüklendi, daha eskileri var` : `Toplam ${rows.length.toLocaleString('tr-TR')} kayıt`}</strong>
-        {list.hasNextPage && <div className="jobs-reference-pagination-actions"><Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button></div>}
+        {
+          list.hasNextPage && <div className="jobs-reference-pagination-actions">
+            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
+          </div>
+        }
       </div>}
     </>}
   </div>

@@ -22,13 +22,15 @@
 .ncl-unread { flex: none; width: 8px; height: 8px; background: var(--rv-color-primary); border-radius: 50%; }
 .ncl-message { margin: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .ncl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--rv-color-muted); }
-.ncl-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.ncl-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; color: var(--rv-color-ink); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 11.5px;
+  font-weight: 500; white-space: nowrap; }
 .ncl-tag.is-muted { color: var(--rv-color-muted); }
 .app-shell .ncl .ncl-meta .platform-square-mark { width: 20px; height: 20px; }
 .ncl-source { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .ncl-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding-top: 2px; min-width: 0; }
 .ncl-actions > .ncl-btn { flex: 0 0 auto; }
-.app-shell .ncl .ncl-btn { display: inline-flex; width: auto; height: 30px; min-height: 0; align-items: center; gap: 6px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.app-shell .ncl .ncl-btn { display: inline-flex; width: auto; height: 30px; min-height: 0; align-items: center; gap: 6px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .app-shell .ncl .ncl-btn:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .ncl-btn[aria-expanded='true'] svg { transform: rotate(180deg); }
 .ncl-time { display: grid; justify-items: end; align-content: start; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }

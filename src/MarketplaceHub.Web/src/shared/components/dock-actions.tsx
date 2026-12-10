@@ -38,7 +38,12 @@ type Unit = { node: HTMLElement; buttons: HTMLElement[] }
 const moreWidth = 48
 
 const isPrimary = (element: Element) => element.matches('[data-dock-primary], .rr-primary, .is-primary')
-const labelOf = (element: HTMLElement) => (element.getAttribute('data-dock-label') || element.getAttribute('aria-label') || element.querySelector('.submit-label-long')?.textContent || element.textContent || element.getAttribute('title') || '').replace(/\s+/g, ' ').trim()
+const labelOf = (element: HTMLElement) => (
+  element.getAttribute('data-dock-label') || element.getAttribute('aria-label') || element.querySelector('.submit-label-long')?.textContent || element.textContent || element.getAttribute('title') || ''
+).replace(
+  /\s+/g,
+  ' '
+).trim()
 
 function actionButtons(group: HTMLElement) {
   return [...group.querySelectorAll<HTMLElement>('button, a[href]')].filter(element => {

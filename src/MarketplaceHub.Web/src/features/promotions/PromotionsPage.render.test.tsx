@@ -10,7 +10,10 @@ let busyClient: QueryClient | null = null
 vi.mock('../../shared/api', async importOriginal => ({ ...await importOriginal<object>(), loadAllPages: async () => ({ items: [{ id: 's1', platformCode: 'TRENDYOL', displayName: 'Ravencia', status: 'ACTIVE', environment: 'PRODUCTION' }] }) }))
 vi.mock('../marketplace/integrations/CommissionTariffsPanel', () => ({ commissionTariffPlatforms: new Set(['TRENDYOL']), tariffRowsQuery: () => ({}), CommissionTariffsPanel: () => <p>tarife</p> }))
 vi.mock('../marketplace/integrations/commission-tariff-rows', () => ({ prefetchLastTariff: () => undefined }))
-vi.mock('../marketplace/integrations/PromotionOffersPanel', () => ({ promotionTitles: { PLUS: 'Plus Komisyon Tarifesi', ADVANTAGE: 'Avantajlı Ürün Etiketi', FLASH: 'Flash Ürünler' }, PromotionOffersPanel: ({ kind }: { kind: string }) => <p>{kind}</p> }))
+vi.mock(
+  '../marketplace/integrations/PromotionOffersPanel',
+  () => ({ promotionTitles: { PLUS: 'Plus Komisyon Tarifesi', ADVANTAGE: 'Avantajlı Ürün Etiketi', FLASH: 'Flash Ürünler' }, PromotionOffersPanel: ({ kind }: { kind: string }) => <p>{kind}</p> })
+)
 
 const { PromotionsPage } = await import('./PromotionsPage')
 

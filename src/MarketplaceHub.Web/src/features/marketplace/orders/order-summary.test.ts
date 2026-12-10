@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { orderCountText, orderTabCount, summaryCards, summaryMetric, withSummaryCards, type OrderSummary } from './order-summary'
 
-const summary = (patch: Partial<OrderSummary>): OrderSummary => ({ all: 10, new: 4, processing: 2, shipped: 1, delivered: 1, resent: 0, onHold: 0, cancelled: 0, returned: 0, returnInTransit: 0, partiallyCancelled: 0, manualReview: 0, pending: 6, unverified: 0, paymentPending: 0, ...patch })
+const summary = (patch: Partial<OrderSummary>): OrderSummary => (
+  { all: 10, new: 4, processing: 2, shipped: 1, delivered: 1, resent: 0, onHold: 0, cancelled: 0, returned: 0, returnInTransit: 0, partiallyCancelled: 0, manualReview: 0, pending: 6, unverified: 0, paymentPending: 0, ...patch }
+)
 
 describe('order tab counters', () => {
   it('counts the Geciken tab from the filtered summary only', () => {

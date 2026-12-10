@@ -28,7 +28,18 @@ beforeEach(() => {
     showPopover(this: HTMLElement) { shown.add(this) },
     hidePopover(this: HTMLElement) { shown.delete(this) }
   })
-  window.matchMedia = (query: string) => ({ matches: query === '(hover: none)' ? touch : false, media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }) as MediaQueryList
+  window.matchMedia = (query: string) => (
+    {
+      matches: query === '(hover: none)' ? touch : false,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false
+    }
+  ) as MediaQueryList
 })
 
 afterEach(() => {

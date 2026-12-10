@@ -23,7 +23,14 @@ export type Connection = ApiAnswer<'getConnections'>['items'][number]
 export type InvoiceNoticeKind = 'success' | 'error' | 'info' | 'warning' | 'pending'
 // The order an invoice notice is about, with its marketplace and store; a failure keeps the server's code.
 export function invoiceOrderContext(item: Pick<InvoiceWorkspace, 'orderNumber' | 'platformCode' | 'marketplaceConnectionId'>, title: string, operation: string, reason?: unknown): NotificationContext {
-  return { title, operation, platformCode: item.platformCode, connectionId: item.marketplaceConnectionId ?? undefined, code: reason === undefined ? undefined : notificationError(reason, '').code, subject: { kind: 'order', id: item.orderNumber, label: `#${item.orderNumber}`, href: notificationLinks.order(item.orderNumber) } }
+  return {
+    title,
+    operation,
+    platformCode: item.platformCode,
+    connectionId: item.marketplaceConnectionId ?? undefined,
+    code: reason === undefined ? undefined : notificationError(reason, '').code,
+    subject: { kind: 'order', id: item.orderNumber, label: `#${item.orderNumber}`, href: notificationLinks.order(item.orderNumber) }
+  }
 }
 export const invoiceCreationDisabledHelp = 'Fatura oluşturmak için Entegrasyonlar > bu bağlantı ayarlarından “Fatura oluşturma” seçeneğini açın.'
 
@@ -89,7 +96,26 @@ export function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind
 }
 export function invoiceDeliveryLabel(status: string | null | undefined) {
   if (!status) return 'Platforma aktarım başlatılmadı'
-  return ({ STARTED: 'Aktarım başlatıldı', SUBMITTED: 'Platforma gönderildi', CONFIRMATION_RETRYABLE: 'Platform doğrulaması bekleniyor', CONFIRMED: 'Platformda doğrulandı', RETRYABLE_FAILURE: 'Yeniden denenecek', FAILED: 'Platform aktarımı başarısız', UNKNOWN: 'Aktarım sonucu bekleniyor', REVOKED: 'Platformdaki fatura kaldırıldı', REVIEW_REQUIRED: 'Platformdaki fatura kontrol edilmeli', REVOCATION_REQUIRED: 'İptal edilen faturanın bağlantısı pazaryerinden kaldırılmalı', REVOCATION_STARTED: 'İptal edilen faturanın bağlantısı kaldırılıyor', REVOCATION_UNKNOWN: 'Bağlantı kaldırma sonucu bekleniyor', LINK_REMOVED: 'İptal edilen faturanın bağlantısı kaldırıldı' } as Record<string, string>)[status] ?? statusLabel(status)
+  return (
+    {
+      STARTED: 'Aktarım başlatıldı',
+      SUBMITTED: 'Platforma gönderildi',
+      CONFIRMATION_RETRYABLE: 'Platform doğrulaması bekleniyor',
+      CONFIRMED: 'Platformda doğrulandı',
+      RETRYABLE_FAILURE: 'Yeniden denenecek',
+      FAILED: 'Platform aktarımı başarısız',
+      UNKNOWN: 'Aktarım sonucu bekleniyor',
+      REVOKED: 'Platformdaki fatura kaldırıldı',
+      REVIEW_REQUIRED: 'Platformdaki fatura kontrol edilmeli',
+      REVOCATION_REQUIRED: 'İptal edilen faturanın bağlantısı pazaryerinden kaldırılmalı',
+      REVOCATION_STARTED: 'İptal edilen faturanın bağlantısı kaldırılıyor',
+      REVOCATION_UNKNOWN: 'Bağlantı kaldırma sonucu bekleniyor',
+      LINK_REMOVED: 'İptal edilen faturanın bağlantısı kaldırıldı'
+    } as Record<string,
+    string>
+  )[
+    status
+  ] ?? statusLabel(status)
 }
 export function invoiceDeliveryTone(status: string | null | undefined): 'good' | 'warn' | 'neutral' {
   if (status === 'CONFIRMED') return 'good'
@@ -119,7 +145,11 @@ export function addressLines(value: string | null | undefined) {
         // The same street text often arrives twice, once as a line and once inside the full address; show it once.
         const normalized = normalizeAddressText(value)
         const streetLabel = ['Adres', 'Adres satırı', 'Cadde / sokak'].includes(label)
-        if (values.some(line => line.value === value || (streetLabel && ['Adres', 'Adres satırı', 'Cadde / sokak'].includes(line.label) && (normalizeAddressText(line.value).includes(normalized) || normalized.includes(normalizeAddressText(line.value)))))) return
+        if (
+          values.some(line => line.value === value || (
+            streetLabel && ['Adres', 'Adres satırı', 'Cadde / sokak'].includes(line.label) && (normalizeAddressText(line.value).includes(normalized) || normalized.includes(normalizeAddressText(line.value)))
+          ))
+        ) return
         values.push({ label, value })
       })
       Object.values(record).forEach(child => { if (typeof child === 'object') visit(child) })

@@ -90,7 +90,10 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
       }
     }
     // On a phone the keyboard covers the lower half: the box in focus is brought to the middle of the visible area.
-    const reveal = (event: FocusEvent) => { const target = event.target; if (target instanceof HTMLInputElement && target.dataset.mr !== undefined && window.matchMedia?.('(max-width: 760px)').matches) window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250) }
+    const reveal = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.dataset.mr !== undefined && window.matchMedia?.('(max-width: 760px)').matches) window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250)
+    }
     element.addEventListener('keydown', move)
     element.addEventListener('focusin', reveal)
     return () => { element.removeEventListener('keydown', move); element.removeEventListener('focusin', reveal) }
@@ -106,11 +109,23 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
           the colour column and every size column line up with the ticks below. */}
       {band != null && <div className="rr-cr-row rr-cr-band" aria-live="polite"><span aria-hidden="true" /><b>{band}</b></div>}
       <div className="rr-cr-row rr-cr-hrow">
-        <div className="rr-cr-color rr-cr-hcolor"><Tick id={allId} checked={all.checked} mixed={all.indeterminate} round label="Tüm varyantları seç" disabled={!allIds.length} onChange={checked => onSelect(allIds, checked)} /><label htmlFor={allId}>Tümünü Seç</label></div>
+        <div className="rr-cr-color rr-cr-hcolor">
+          <Tick id={allId} checked={all.checked} mixed={all.indeterminate} round label="Tüm varyantları seç" disabled={!allIds.length} onChange={checked => onSelect(allIds, checked)} />
+          <label htmlFor={allId}>Tümünü Seç</label>
+        </div>
         <div className="rr-cr-sizes">{sizes.map(size => {
           const ids = idsIn((_, candidate) => candidate === size)
           const head = state(ids)
-          return <div className="rr-cr-pair rr-cr-hpair" key={size}><label className="rr-cr-size"><Tick checked={head.checked} mixed={head.indeterminate} round tick label={`${size} bedenindeki tüm varyantları seç`} disabled={!ids.length} onChange={checked => onSelect(ids, checked)} /><span>{size}</span></label><span aria-hidden="true" /></div>
+          return <div className="rr-cr-pair rr-cr-hpair"
+            key={
+            size
+          }>
+            <label className="rr-cr-size">
+              <Tick checked={head.checked} mixed={head.indeterminate} round tick label={`${size} bedenindeki tüm varyantları seç`} disabled={!ids.length} onChange={checked => onSelect(ids, checked)} />
+              <span>{size}</span>
+            </label>
+            <span aria-hidden="true" />
+          </div>
         })}</div>
       </div>
       <div className="rr-cr-body" key={bandKey}>
@@ -118,11 +133,20 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barco
         const rowIds = idsIn(color => color === row.key)
         const rowState = state(rowIds)
         return <div className="rr-cr-row" key={row.key} role="group" aria-label={row.label}>
-          <label className="rr-cr-color"><Tick checked={rowState.checked} mixed={rowState.indeterminate} round label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => onSelect(rowIds, checked)} /><b title={row.label}>{row.label}</b></label>
+          <label className="rr-cr-color">
+            <Tick checked={rowState.checked} mixed={rowState.indeterminate} round label={`${row.label} rengindeki tüm varyantları seç`} onChange={checked => onSelect(rowIds, checked)} />
+            <b title={row.label}>{row.label}</b>
+          </label>
           <div className="rr-cr-sizes">{sizes.map((size, colIndex) => { const here = cells.get(matrixCellKey(row.key, size)) ?? []; return here.length ? here.map(item => {
             const on = selected.has(idOf(item))
             return <div className={`rr-cr-pair${on ? ' rr-on' : ''}`} key={idOf(item)}>
-              <label className="rr-cr-size" title={`${labelOf(item)} varyantını seç`}><input type="checkbox" className="rr-cb rr-cr-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => onSelect([idOf(item)], event.currentTarget.checked)} /><span>{size}</span></label>
+              <label className="rr-cr-size"
+                title={
+                `${labelOf(item)} varyantını seç`
+              }>
+                <input type="checkbox" className="rr-cb rr-cr-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => onSelect([idOf(item)], event.currentTarget.checked)} />
+                <span>{size}</span>
+              </label>
               {renderCell(item, { row: rowIndex, col: colIndex })}
               {barcodeOf && <BarcodeLine value={barcodeOf(item)} />}
             </div>
@@ -138,8 +162,50 @@ function BarcodeLine({ value }: { value: string | null | undefined }) {
   return value ? <small className="rr-cr-bc" title={`Barkod: ${value}`}>{value}</small> : <small className="rr-cr-bc rr-cr-bc-none">Barkod Yok</small>
 }
 
-function Tick({ id, checked, mixed = false, round = false, tick = false, label, disabled = false, onChange }: { id?: string; checked: boolean; mixed?: boolean; round?: boolean; tick?: boolean; label: string; disabled?: boolean; onChange: (checked: boolean) => void }) {
+function Tick({
+  id,
+  checked,
+  mixed = false,
+  round = false,
+  tick = false,
+  label,
+  disabled = false,
+  onChange
+}: {
+  id?: string;
+  checked: boolean;
+  mixed?: boolean;
+  round?: boolean;
+  tick?: boolean;
+  label: string;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void
+}) {
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { if (ref.current) ref.current.indeterminate = mixed }, [mixed])
-  return <input ref={ref} id={id} type="checkbox" className={`rr-cb${round ? ' rr-cr-round' : ''}${tick ? ' rr-cr-tick' : ''}`} checked={checked} data-mixed={mixed ? '' : undefined} disabled={disabled} aria-label={label} onChange={event => onChange(event.currentTarget.checked)} />
+  return <input ref={
+    ref
+  }
+    id={
+    id
+  }
+    type="checkbox"
+    className={
+    `rr-cb${round ? ' rr-cr-round' : ''}${tick ? ' rr-cr-tick' : ''}`
+  }
+    checked={
+    checked
+  }
+    data-mixed={
+    mixed ? '' : undefined
+  }
+    disabled={
+    disabled
+  }
+    aria-label={
+    label
+  }
+    onChange={
+    event => onChange(event.currentTarget.checked)
+  } />
 }

@@ -24,7 +24,12 @@ function Window({ onPick }: { onPick: (value: string) => void }) {
 describe('RrAnchor bottom sheet on phones', () => {
   beforeEach(() => {
     shown = []
-    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ matches: query.includes('max-width: 760px'), media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }))
+    vi.spyOn(
+      window,
+      'matchMedia'
+    ).mockImplementation(query => (
+      { matches: query.includes('max-width: 760px'), media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }
+    ))
     Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, writable: true, value: function (this: HTMLElement) { shown.push(this) } })
   })
   afterEach(() => {
@@ -78,7 +83,9 @@ describe('RrAnchor bottom sheet on phones', () => {
   })
 
   it('on a desktop the popover stays where the stylesheet puts it', () => {
-    vi.mocked(window.matchMedia).mockImplementation(query => ({ matches: false, media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }))
+    vi.mocked(window.matchMedia).mockImplementation(query => (
+      { matches: false, media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }
+    ))
     render(<Window onPick={() => undefined} />)
     click(q('.sheet-trigger'))
     expect(q('.sheet')!.hasAttribute('popover')).toBe(false)

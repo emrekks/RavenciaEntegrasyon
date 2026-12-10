@@ -29,7 +29,26 @@ export type Variant = Product['variants'][number]
 // offSaleStockZeroVariantCount: the closed ones whose only named reason is a stock of 0 (sale-state.ts).
 // A panel row type, not an answer alias: the bulk dialogs also build these rows themselves (a queued send), and the
 // contract's statuses fit into it.
-export type ProductPlatformStatus = { platform: string; platformCode?: string; status: string; matchedVariantCount?: number; variantCount?: number; isChecking?: boolean; missingVariantCount?: number; onSaleVariantCount?: number; offSaleVariantCount?: number; offSaleStockZeroVariantCount?: number; offSaleReasonCounts?: Record<string, number> | null; rejectionReason?: string | null; rejectedVariantCount?: number; pendingVariantCount?: number; resubmittedVariantCount?: number; updatingVariantCount?: number; reviewVariantCount?: number }
+export type ProductPlatformStatus = {
+  platform: string;
+  platformCode?: string;
+  status: string;
+  matchedVariantCount?: number;
+  variantCount?: number;
+  isChecking?: boolean;
+  missingVariantCount?: number;
+  onSaleVariantCount?: number;
+  offSaleVariantCount?: number;
+  offSaleStockZeroVariantCount?: number;
+  offSaleReasonCounts?: Record<string,
+  number> | null;
+  rejectionReason?: string | null;
+  rejectedVariantCount?: number;
+  pendingVariantCount?: number;
+  resubmittedVariantCount?: number;
+  updatingVariantCount?: number;
+  reviewVariantCount?: number
+}
 // A panel row type, not an answer alias: the editor also builds these rows itself (a new card's pricing per store), and
 // the contract's variant statuses fit into it.
 export type VariantPlatformStatus = {
@@ -161,4 +180,37 @@ export function isVariantOptionName(name: string) {
   return ['RENK', 'COLOR', 'COLOUR', 'WEBCOLOR', 'WEBCOLOUR', 'WEBRENK', 'BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(normalized)
 }
 export const Tag = ({ children }: { children: ReactNode }) => <span className="tag">{children}</span>
-export function Page({ title, eyebrow, meta, action, className, children }: { title: string; eyebrow: string; meta?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) { const productBack = className?.includes('product-add-page'); const shellBack = useBackTarget(productBack ? { to: '/products', label: 'Ürünler' } : null); return <section className={`content stitch-page ${className ?? ''}`}><div className={`page-heading rv-page-head${productBack ? ' product-page-heading' : ''}`}><div className={productBack ? `product-page-heading-copy${shellBack ? ' is-solo' : ''}` : undefined}>{productBack && !shellBack && <Link className="product-heading-back" to="/products" aria-label="Ürünler listesine dön"><UiIcon name="arrowLeft" /><span>Ürünler</span></Link>}<div className={productBack ? 'product-page-heading-title' : undefined}><p className="eyebrow">{eyebrow}</p><h1 title={title}>{title}</h1>{meta}</div></div>{action}</div>{children}</section> }
+export function Page({
+  title,
+  eyebrow,
+  meta,
+  action,
+  className,
+  children
+}: {
+  title: string;
+  eyebrow: string;
+  meta?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode
+}) {
+  const productBack = className?.includes('product-add-page');
+  const shellBack = useBackTarget(productBack ? { to: '/products', label: 'Ürünler' } : null);
+  return <section className={
+    `content stitch-page ${className ?? ''}`
+  }>
+    <div className={
+      `page-heading rv-page-head${productBack ? ' product-page-heading' : ''}`
+    }>
+      <div className={
+        productBack ? `product-page-heading-copy${shellBack ? ' is-solo' : ''}` : undefined
+      }>
+        {productBack && !shellBack && <Link className="product-heading-back" to="/products" aria-label="Ürünler listesine dön"><UiIcon name="arrowLeft" /><span>Ürünler</span></Link>}
+        <div className={productBack ? 'product-page-heading-title' : undefined}><p className="eyebrow">{eyebrow}</p><h1 title={title}>{title}</h1>{meta}</div>
+      </div>
+      {action}
+    </div>
+    {children}
+  </section>
+}

@@ -25,7 +25,13 @@ export function ProductImagePreviewModal({ preview, onClose }: { preview: Produc
 
 function safeJson(value: string) { try { return JSON.parse(value || '{}') as Record<string, unknown> } catch { return {} } }
 
-function addressText(value: string, platformCode = 'TRENDYOL') { const source = safeJson(value); return addressDataText([source.shipmentAddress, source.invoiceAddress, source.address].find(item => item && typeof item === 'object') as Record<string, unknown> | undefined ?? source, platformCode) }
+function addressText(
+  value: string,
+  platformCode = 'TRENDYOL'
+) {
+  const source = safeJson(value);
+  return addressDataText([source.shipmentAddress, source.invoiceAddress, source.address].find(item => item && typeof item === 'object') as Record<string, unknown> | undefined ?? source, platformCode)
+}
 
 // Fatura Yükle takes a PDF only (the manual document endpoint refuses anything else), so the hint names PDF only.
 export const invoiceInfoUploadHint = 'Faturayı başka bir yerde kestiyseniz Fatura İşlemleri › Fatura Yükle ile siparişe ekleyin. Yalnız PDF kabul edilir.'
@@ -34,10 +40,44 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
   const detail = useQuery({ queryKey: orderDetailQueryKey(item.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${item.id}`, { signal }) })
   const order = detail.data
   const missing = (value: string | null | undefined) => value ? value : 'Bilgi gelmedi'
-  return <RrModal crumb={displayOrderNumber(item.orderNumber)} title="Fatura ve Adres Bilgileri" hint={item.derivedStatus?.trim().toUpperCase() === 'CANCELLED' ? undefined : invoiceInfoUploadHint} size="md" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button></>}>
+  return <RrModal crumb={
+    displayOrderNumber(item.orderNumber)
+  }
+    title="Fatura ve Adres Bilgileri"
+    hint={
+    item.derivedStatus?.trim().toUpperCase() === 'CANCELLED' ? undefined : invoiceInfoUploadHint
+  }
+    size="md"
+    onClose={
+    onClose
+  }
+    foot={
+    <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button></>
+  }>
     {detail.isLoading ? <RrLoading text="Fatura ve adres bilgileri yükleniyor…" /> : detail.isError || !order ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : <>
-      <div className="rr-two-cards"><section className="rr-dsec"><header><div className="rr-h3">Teslimat Adresi</div></header><dl className="rr-kv"><dt>Ad Soyad</dt><dd>{order.customerName}</dd><dt>Adres</dt><dd>{addressText(order.shipmentAddressJson, order.platformCode)}</dd></dl></section><section className="rr-dsec"><header><div className="rr-h3">Fatura Adresi</div></header><dl className="rr-kv"><dt>Ad Soyad</dt><dd>{order.customerName}</dd><dt>Adres</dt><dd>{addressText(order.invoiceAddressJson, order.platformCode)}</dd><dt>E-Fatura Mükellefi</dt><dd>{order.isEInvoiceAvailable === null ? 'Bilgi gelmedi' : order.isEInvoiceAvailable ? 'Evet' : 'Hayır'}</dd></dl></section></div>
-      <dl className="rr-kv"><dt>E-posta Adresi</dt><dd className={order.customerEmail ? undefined : 'rr-empty'}>{missing(order.customerEmail)}</dd><dt>Telefon Numarası</dt><dd className={order.customerPhone ? 'rr-num' : 'rr-empty'}>{missing(order.customerPhone)}</dd></dl>
+      <div className="rr-two-cards">
+        <section className="rr-dsec">
+          <header><div className="rr-h3">Teslimat Adresi</div></header>
+          <dl className="rr-kv"><dt>Ad Soyad</dt><dd>{order.customerName}</dd><dt>Adres</dt><dd>{addressText(order.shipmentAddressJson, order.platformCode)}</dd></dl>
+        </section>
+        <section className="rr-dsec">
+          <header><div className="rr-h3">Fatura Adresi</div></header>
+          <dl className="rr-kv">
+            <dt>Ad Soyad</dt>
+            <dd>{order.customerName}</dd>
+            <dt>Adres</dt>
+            <dd>{addressText(order.invoiceAddressJson, order.platformCode)}</dd>
+            <dt>E-Fatura Mükellefi</dt>
+            <dd>{order.isEInvoiceAvailable === null ? 'Bilgi gelmedi' : order.isEInvoiceAvailable ? 'Evet' : 'Hayır'}</dd>
+          </dl>
+        </section>
+      </div>
+      <dl className="rr-kv">
+        <dt>E-posta Adresi</dt>
+        <dd className={order.customerEmail ? undefined : 'rr-empty'}>{missing(order.customerEmail)}</dd>
+        <dt>Telefon Numarası</dt>
+        <dd className={order.customerPhone ? 'rr-num' : 'rr-empty'}>{missing(order.customerPhone)}</dd>
+      </dl>
     </>}
   </RrModal>
 }
@@ -52,21 +92,105 @@ export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { it
   const closeFoot = <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>
   if (detail.isLoading) return <RrModal title="Fatura Önizlemesi" size="xl" onClose={onClose}><RrLoading text="Sipariş, paket ve fatura verileri okunuyor…" /></RrModal>
   if (detail.isError || !order) return <RrModal title="Fatura Önizlemesi" size="xl" onClose={onClose} foot={closeFoot}><RrError error={detail.error} onRetry={() => void detail.refetch()} /></RrModal>
-  if (!packageId || !provider) return <RrModal title="Fatura Önizlemesi Açılamadı" desc={displayOrderNumber(order.orderNumber)} size="xl" onClose={onClose} foot={closeFoot}><p className="rr-callout rr-warn" role="status">{!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : `Sipariş ortamında (${marketplace?.environment ?? 'bilinmiyor'}) etkin ve credential’ı olan E-Faturam bağlantısı bulunamadı.`}</p></RrModal>
+  if (
+    !packageId || !provider
+  ) return <RrModal title="Fatura Önizlemesi Açılamadı"
+    desc={
+    displayOrderNumber(order.orderNumber)
+  }
+    size="xl"
+    onClose={
+    onClose
+  }
+    foot={
+    closeFoot
+  }>
+    <p className="rr-callout rr-warn"
+      role="status">
+      {!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : `Sipariş ortamında (${marketplace?.environment ?? 'bilinmiyor'}) etkin ve credential’ı olan E-Faturam bağlantısı bulunamadı.`}
+    </p>
+  </RrModal>
   const target: InvoicePreviewTarget = { orderId: order.id, packageId, providerConnectionId: provider.id }
-  return <InvoiceWorkspacePreviewModal targets={[target]} onClose={onClose} onNotice={(text, kind, context) => onFeedback(text, kind, context)} onComplete={() => { void Promise.all([client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })]) }} />
+  return <InvoiceWorkspacePreviewModal targets={
+    [target]
+  }
+    onClose={
+    onClose
+  }
+    onNotice={
+    (text, kind, context) => onFeedback(text, kind, context)
+  }
+    onComplete={
+    () => { void Promise.all([client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })]) }
+  } />
 }
 export function InvoiceViewerModal({ item, onClose }: { item: Order; onClose: () => void }) {
   const invoiceId = item.invoiceId
   const detail = useQuery({ queryKey: queryKeys.invoiceViewer(invoiceId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getInvoicesById'>>(`/invoices/${invoiceId}`, { signal }), enabled: !!invoiceId })
   const invoice = detail.data
   const money = (value: number) => formatMoney(value, invoice?.currency ?? item.currency)
-  return <RrModal crumb="Fatura" title={displayOrderNumber(item.orderNumber)} desc={`${invoice?.invoiceNumber ?? 'Numara bekleniyor'}${invoice ? ` · ${titleTr(statusLabel(invoice.invoiceType))}` : ''}`} size="md" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!invoice} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button></>}>
+  return <RrModal crumb="Fatura"
+    title={
+    displayOrderNumber(item.orderNumber)
+  }
+    desc={
+    `${invoice?.invoiceNumber ?? 'Numara bekleniyor'}${invoice ? ` · ${titleTr(statusLabel(invoice.invoiceType))}` : ''}`
+  }
+    size="md"
+    onClose={
+    onClose
+  }
+    foot={
+    <>
+      <span className="rr-note" />
+      <button type="button" className="rr-btn" onClick={onClose}>Kapat</button>
+      <button type="button" className="rr-btn rr-primary" disabled={!invoice} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button>
+    </>
+  }>
     {detail.isLoading ? <RrLoading text="Fatura yükleniyor…" /> : detail.isError || !invoice ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : <>
-      <div className="rr-facts"><div><small>Durum</small><RrBadge label={titleTr(statusLabel(invoice.status))} /></div><div><small>Fatura Tipi</small><b>{titleTr(statusLabel(invoice.invoiceType))}</b></div><div><small>Ödenecek</small><b className="rr-num">{money(invoice.payableTotal)}</b></div><div><small>Vergi</small><b className="rr-num">{money(invoice.taxTotal)}</b></div></div>
-      <table className="rr-ltbl"><thead><tr><th scope="col">Ürün</th><th scope="col">Miktar</th><th scope="col">KDV</th><th scope="col">Toplam</th></tr></thead><tbody>{invoice.lines.map(line => <tr key={line.id}><td><b>{line.description}</b><small>{line.sku ?? 'Stok kodu yok'}</small></td><td className="rr-num">{line.quantity} {line.unit}</td><td className="rr-num">%{line.vatRate}</td><td className="rr-num"><b>{money(line.lineTotal)}</b></td></tr>)}</tbody></table>
+      <div className="rr-facts">
+        <div><small>Durum</small><RrBadge label={titleTr(statusLabel(invoice.status))} /></div>
+        <div><small>Fatura Tipi</small><b>{titleTr(statusLabel(invoice.invoiceType))}</b></div>
+        <div><small>Ödenecek</small><b className="rr-num">{money(invoice.payableTotal)}</b></div>
+        <div><small>Vergi</small><b className="rr-num">{money(invoice.taxTotal)}</b></div>
+      </div>
+      <table className="rr-ltbl">
+        <thead><tr><th scope="col">Ürün</th><th scope="col">Miktar</th><th scope="col">KDV</th><th scope="col">Toplam</th></tr></thead>
+        <tbody>
+          {
+            invoice.lines.map(line => <tr key={
+              line.id
+            }>
+              <td><b>{line.description}</b><small>{line.sku ?? 'Stok kodu yok'}</small></td>
+              <td className="rr-num">{line.quantity} {line.unit}</td>
+              <td className="rr-num">%{line.vatRate}</td>
+              <td className="rr-num"><b>{money(line.lineTotal)}</b></td>
+            </tr>)
+          }
+        </tbody>
+      </table>
       <div className="rr-h3">Belgeler</div>
-      {invoice.documents.length ? <div style={{ display: 'grid', gap: 6, justifyItems: 'start' }}>{invoice.documents.map(document => <a key={document.id} className="rr-btn rr-link" href={`/api/v1/invoices/${invoice.id}/documents/${document.id}/content`} target="_blank" rel="noreferrer"><RrIcon name="doc" />{document.documentType === 'PDF' ? 'PDF Faturayı Aç' : 'Fatura Belgesini Aç'}<RrIcon name="open" /></a>)}</div> : <p className="rr-lead">Sağlayıcı belgesi henüz arşivlenmedi.</p>}
+      {
+        invoice.documents.length ? <div style={
+          { display: 'grid', gap: 6, justifyItems: 'start' }
+        }>
+          {
+            invoice.documents.map(document => <a key={
+              document.id
+            }
+              className="rr-btn rr-link"
+              href={
+              `/api/v1/invoices/${invoice.id}/documents/${document.id}/content`
+            }
+              target="_blank"
+              rel="noreferrer">
+              <RrIcon name="doc" />
+              {document.documentType === 'PDF' ? 'PDF Faturayı Aç' : 'Fatura Belgesini Aç'}
+              <RrIcon name="open" />
+            </a>)
+          }
+        </div> : <p className="rr-lead">Sağlayıcı belgesi henüz arşivlenmedi.</p>
+      }
     </>}
   </RrModal>
 }
@@ -102,7 +226,12 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
       const notice = 'Manuel belge siparişe kaydedildi. Pazaryerine henüz gönderilmedi; isterseniz aşağıdaki ayrı düğmeden iletebilirsiniz.'
       setMessage(notice)
       onFeedback('Manuel fatura belgesi kaydedildi; pazaryerine gönderim başlatılmadı.', 'success')
-      await Promise.all([client.invalidateQueries({ queryKey: queryKeys.orders() }), client.invalidateQueries({ queryKey: queryKeys.invoiceViewer() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() })])
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.orders() }),
+        client.invalidateQueries({ queryKey: queryKeys.invoiceViewer() }),
+        client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }),
+        client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() })
+      ])
     },
     onError: error => { const errorMessage = error instanceof Error ? error.message : 'Manuel fatura belgesi kaydedilemedi.'; setMessage(errorMessage); onFeedback(errorMessage, 'error') }
   })
@@ -111,7 +240,10 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
       if (!savedDocumentId) throw new Error('Önce manuel fatura belgesini kaydedin.')
       if (!issuedAt) throw new Error('Platforma iletim için fatura tarihi gereklidir.')
       if (item.platformCode === 'SHOPIFY' && !invoiceNumber.trim()) throw new Error('Shopify siparişine iletim için fatura numarası gereklidir.')
-      return hubApi<ApiAnswer<'postInvoiceWorkspaceManualDocumentsByIdDeliveryJobs'>>(`/invoice-workspace/manual-documents/${savedDocumentId}/delivery-jobs`, { method: 'POST', headers: { 'Idempotency-Key': `manual-order-invoice-delivery:${savedDocumentId}:${newIdempotencyKey()}` } })
+      return hubApi<ApiAnswer<'postInvoiceWorkspaceManualDocumentsByIdDeliveryJobs'>>(
+        `/invoice-workspace/manual-documents/${savedDocumentId}/delivery-jobs`,
+        { method: 'POST', headers: { 'Idempotency-Key': `manual-order-invoice-delivery:${savedDocumentId}:${newIdempotencyKey()}` } }
+      )
     },
     onSuccess: async result => {
       // 200: every package had already confirmed the document, nothing was queued (the answer says so).
@@ -130,11 +262,72 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
   const busy = saveDocument.isPending || deliverDocument.isPending
   const canSend = useCanSendInvoices()
   const failed = deliverDocument.isError || saveDocument.isError
-  return <RrModal title="Siparişe Manuel Fatura Belgesi Ekle" desc={displayOrderNumber(item.orderNumber)} hint="Kaydetmek mali fatura oluşturmaz ve platforma gönderim başlatmaz." size="md" locked={busy} onClose={onClose} foot={<><span className="rr-note">{!canSend ? invoiceSendDeniedReason : null}</span><button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button><button type="button" className="rr-btn" disabled={!hasOneSource || saveDocument.isPending || detail.isLoading} onClick={() => saveDocument.mutate()}>{saveDocument.isPending ? 'Kaydediliyor…' : 'Belgeyi Kaydet'}</button><button type="button" className="rr-btn rr-primary" disabled={!canSend || !savedDocumentId || !issuedAt || (item.platformCode === 'SHOPIFY' && !invoiceNumber.trim()) || deliverDocument.isPending} onClick={() => deliverDocument.mutate()} title={!canSend ? invoiceSendDeniedReason : !savedDocumentId ? 'Önce belgeyi kaydedin.' : !issuedAt ? 'Fatura tarihi gereklidir.' : undefined}>{deliverDocument.isPending ? 'Kuyruğa Alınıyor…' : 'Platforma İlet'}</button></>}>
+  return <RrModal title="Siparişe Manuel Fatura Belgesi Ekle"
+    desc={
+    displayOrderNumber(item.orderNumber)
+  }
+    hint="Kaydetmek mali fatura oluşturmaz ve platforma gönderim başlatmaz."
+    size="md"
+    locked={
+    busy
+  }
+    onClose={
+    onClose
+  }
+    foot={
+    <>
+      <span className="rr-note">{!canSend ? invoiceSendDeniedReason : null}</span>
+      <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button>
+      <button type="button" className="rr-btn" disabled={!hasOneSource || saveDocument.isPending || detail.isLoading} onClick={() => saveDocument.mutate()}>{saveDocument.isPending ? 'Kaydediliyor…' : 'Belgeyi Kaydet'}</button>
+      <button type="button"
+        className="rr-btn rr-primary"
+        disabled={
+        !canSend || !savedDocumentId || !issuedAt || (item.platformCode === 'SHOPIFY' && !invoiceNumber.trim()) || deliverDocument.isPending
+      }
+        onClick={
+        () => deliverDocument.mutate()
+      }
+        title={
+        !canSend ? invoiceSendDeniedReason : !savedDocumentId ? 'Önce belgeyi kaydedin.' : !issuedAt ? 'Fatura tarihi gereklidir.' : undefined
+      }>
+        {deliverDocument.isPending ? 'Kuyruğa Alınıyor…' : 'Platforma İlet'}
+      </button>
+    </>
+  }>
     {detail.isError ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : detail.isLoading ? <RrLoading text="Sipariş ve paket bilgileri yükleniyor…" /> : <>
-      <div className="rr-dgrid"><label className="rr-fld"><small>Fatura Numarası</small><input className="rr-in" value={invoiceNumber} onChange={event => { setInvoiceNumber(event.target.value); changed() }} disabled={busy} maxLength={64} placeholder="RVC2026000000412" /></label><label className="rr-fld"><small>Fatura Tarihi</small><input className="rr-in" type="datetime-local" value={issuedAt} onChange={event => { setIssuedAt(event.target.value); changed() }} disabled={busy} /></label><label className="rr-fld rr-full"><small>Mevcut HTTPS Fatura Bağlantısı</small><input className="rr-in" type="url" value={invoiceUrl} onChange={event => { setInvoiceUrl(event.target.value); if (event.target.value) setFile(null); changed() }} disabled={busy} placeholder="https://…" /></label></div>
+      <div className="rr-dgrid">
+        <label className="rr-fld">
+          <small>Fatura Numarası</small>
+          <input className="rr-in" value={invoiceNumber} onChange={event => { setInvoiceNumber(event.target.value); changed() }} disabled={busy} maxLength={64} placeholder="RVC2026000000412" />
+        </label>
+        <label className="rr-fld"><small>Fatura Tarihi</small><input className="rr-in" type="datetime-local" value={issuedAt} onChange={event => { setIssuedAt(event.target.value); changed() }} disabled={busy} /></label>
+        <label className="rr-fld rr-full">
+          <small>Mevcut HTTPS Fatura Bağlantısı</small>
+          <input className="rr-in" type="url" value={invoiceUrl} onChange={event => { setInvoiceUrl(event.target.value); if (event.target.value) setFile(null); changed() }} disabled={busy} placeholder="https://…" />
+        </label>
+      </div>
       <div className="rr-divider"><span>veya PDF dosyası</span></div>
-      <label className={`rr-drop${dragging ? ' rr-on' : ''}`} onDragEnter={event => { event.preventDefault(); setDragging(true) }} onDragOver={event => event.preventDefault()} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }}><input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={event => choose(event.target.files?.[0])} /><RrIcon name="upload" /><b>{file ? file.name : 'PDF Dosyasını Seçin'}</b><small>{file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'PDF · en fazla 10 MB'}</small><span className="rr-btn" style={{ marginTop: 6 }}>Dosya Seç</span></label>
+      <label className={
+        `rr-drop${dragging ? ' rr-on' : ''}`
+      }
+        onDragEnter={
+        event => { event.preventDefault(); setDragging(true) }
+      }
+        onDragOver={
+        event => event.preventDefault()
+      }
+        onDragLeave={
+        () => setDragging(false)
+      }
+        onDrop={
+        event => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }
+      }>
+        <input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={event => choose(event.target.files?.[0])} />
+        <RrIcon name="upload" />
+        <b>{file ? file.name : 'PDF Dosyasını Seçin'}</b>
+        <small>{file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'PDF · en fazla 10 MB'}</small>
+        <span className="rr-btn" style={{ marginTop: 6 }}>Dosya Seç</span>
+      </label>
     </>}
     {message && <div className={`rr-callout${failed ? ' rr-danger' : ''}`} role={failed ? 'alert' : 'status'}><RrIcon name={failed ? 'alert' : 'info'} /><span>{message}</span></div>}
   </RrModal>

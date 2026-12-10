@@ -109,18 +109,56 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
 
   return <section className="reports-panel reports-order-profit" aria-labelledby="order-profit-title">
     <header className="reports-order-profit-head">
-      <h2 id="order-profit-title">Sipariş Kârlılık Analizi<TitleHint label="Sipariş Kârlılık Analizi">Her sipariş için ürün maliyeti, komisyon, kargo, hizmet bedeli, stopaj ve net KDV düştükten sonra kalan kâr. Henüz kesinleşmeyen kalemler tahminidir. Reklam, ceza gibi siparişe bağlı olmayan kesintiler bir siparişe dağıtılamadığı için burada yoktur; Siparişlerin Kârı bu yüzden Kârlılık'taki Net Kâr'dan farklıdır (o, bu kesintileri de düşer).</TitleHint></h2>
+      <h2 id="order-profit-title">Sipariş Kârlılık Analizi<TitleHint label="Sipariş Kârlılık Analizi">Her sipariş için ürün maliyeti, komisyon, kargo, hizmet bedeli, stopaj ve net KDV düştükten sonra kalan kâr. Henüz kesinleşmeyen kalemler tahminidir. Reklam, ceza gibi siparişe bağlı olmayan kesintiler bir siparişe dağıtılamadığı için burada yoktur; Siparişlerin Kârı bu yüzden Kârlılık'taki Net Kâr'dan farklıdır (o, bu kesintileri de düşer).</TitleHint>
+      </h2>
       <label className="rv-search-field reports-order-search"><UiIcon name="search" size={16} />
         <input type="search" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setApplied(search); setPage(0) } }} placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" />
       </label>
     </header>
-    <div className="reports-order-sortbar"><label><span>Sıralama</span><select value={sort} onChange={event => { setSort(event.target.value as Sort); setDescending(true); setPage(0) }} aria-label="Sıralama ölçütü"><option value="date">Sipariş Tarihi</option><option value="amount">Sipariş Tutarı</option><option value="profit">Kâr Tutarı</option><option value="profitOnCost">Kâr Oranı</option><option value="margin">Kâr Marjı</option></select></label><button type="button" className="secondary" onClick={() => { setDescending(value => !value); setPage(0) }} aria-label={descending ? 'Azalan sıralama, artana çevir' : 'Artan sıralama, azalana çevir'}>{descending ? '↓ Azalan' : '↑ Artan'}</button></div>
+    <div className="reports-order-sortbar">
+      <label>
+        <span>Sıralama</span>
+        <select value={
+          sort
+        }
+          onChange={
+          event => { setSort(event.target.value as Sort); setDescending(true); setPage(0) }
+        }
+          aria-label="Sıralama ölçütü">
+          <option value="date">Sipariş Tarihi</option>
+          <option value="amount">Sipariş Tutarı</option>
+          <option value="profit">Kâr Tutarı</option>
+          <option value="profitOnCost">Kâr Oranı</option>
+          <option value="margin">Kâr Marjı</option>
+        </select>
+      </label>
+      <button type="button"
+        className="secondary"
+        onClick={
+        () => { setDescending(value => !value); setPage(0) }
+      }
+        aria-label={
+        descending ? 'Azalan sıralama, artana çevir' : 'Artan sıralama, azalana çevir'
+      }>
+        {descending ? '↓ Azalan' : '↑ Artan'}
+      </button>
+    </div>
     {data && <div className="reports-order-summary"><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
     {result.isLoading && <Busy />}
     {result.isError && <ErrorBox error={result.error} onRetry={() => void result.refetch()} />}
     {data && data.items.length === 0 && <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>}
     {data && data.items.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-order-table">
-      <thead><tr><th scope="col">Sipariş Numarası</th>{header('date', 'Sipariş Tarihi')}{header('amount', 'Sipariş Tutarı')}{header('profit', 'Kâr Tutarı')}{header('profitOnCost', 'Kâr Oranı')}{header('margin', 'Kâr Marjı')}<th scope="col"><span className="reports-sr">Ayrıntı</span></th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col">Sipariş Numarası</th>
+          {header('date', 'Sipariş Tarihi')}
+          {header('amount', 'Sipariş Tutarı')}
+          {header('profit', 'Kâr Tutarı')}
+          {header('profitOnCost', 'Kâr Oranı')}
+          {header('margin', 'Kâr Marjı')}
+          <th scope="col"><span className="reports-sr">Ayrıntı</span></th>
+        </tr>
+      </thead>
       <tbody>{data.items.map(item => <tr key={item.orderId}>
         <th scope="row"><span className="reports-order-number"><PlatformSquareMark code={item.platformCode} name={platformName(item.platformCode)} />{item.orderNumber}<CopyNumber value={item.orderNumber} />
           {item.microExport && <em className="reports-order-badge is-micro" title={item.storeFront ?? undefined}>Mikro</em>}

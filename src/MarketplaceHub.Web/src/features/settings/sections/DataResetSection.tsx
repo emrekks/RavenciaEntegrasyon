@@ -13,7 +13,9 @@ import { SettingsIcon, SettingsPaneHead } from '../settings-ui'
 export function resetGroupsOf(view: { groups: ReadonlyArray<{ key: string; label: string; description: string; section: string; ownerOnly?: boolean }> } | undefined): DataResetGroup[] {
   if (!view) return []
   const sections = Array.from(new Set(view.groups.map(group => group.section)))
-  return sections.map(section => ({ label: section, description: '', options: view.groups.filter(group => group.section === section).map(group => ({ scope: group.key, label: group.label, description: group.description, unit: 'kayıt', ownerOnly: group.ownerOnly === true })) }))
+  return sections.map(section => (
+    { label: section, description: '', options: view.groups.filter(group => group.section === section).map(group => ({ scope: group.key, label: group.label, description: group.description, unit: 'kayıt', ownerOnly: group.ownerOnly === true })) }
+  ))
 }
 const resetNumber = (value: number) => value.toLocaleString('tr-TR')
 // The panel's own menu icons (Siparişler, Ürünler, Entegrasyonlar, İşlem Takibi), not drawings of their own.
@@ -23,7 +25,55 @@ const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'o
 // a whole-row tile (checkbox beside the title, count as a tag); the notes sit in one callout and the sticky bar shows
 // what goes as chips, the total, the typed confirmation and the reset button.
 export type ResetMarketplace = { id: string; platformCode: string; displayName: string; passive: boolean; count: number | undefined }
-export function SettingsDataReset({ forbidden, ownerOnlyLocked = false, groups, counts, countsFailed, picked, onToggle, marketplaces, reservedMarketplaces, marketplacesPending, marketplacePicked, onToggleMarketplaces, progress, confirmation, onConfirmation, password, onPassword, factor, onFactor, mfa, busy, onConfirm }: { forbidden: boolean; ownerOnlyLocked?: boolean; groups: DataResetGroup[]; counts?: Record<string, number>; countsFailed: boolean; picked: string[]; onToggle: (scopes: string[], checked: boolean) => void; marketplaces: ResetMarketplace[]; reservedMarketplaces: number; marketplacesPending: boolean; marketplacePicked: string[]; onToggleMarketplaces: (ids: string[], checked: boolean) => void; progress: Record<string, BulkResetProgress>; confirmation: string; onConfirmation: (value: string) => void; password: string; onPassword: (value: string) => void; factor: string; onFactor: (value: string) => void; mfa: boolean; busy: boolean; onConfirm: () => void }) {
+export function SettingsDataReset({
+  forbidden,
+  ownerOnlyLocked = false,
+  groups,
+  counts,
+  countsFailed,
+  picked,
+  onToggle,
+  marketplaces,
+  reservedMarketplaces,
+  marketplacesPending,
+  marketplacePicked,
+  onToggleMarketplaces,
+  progress,
+  confirmation,
+  onConfirmation,
+  password,
+  onPassword,
+  factor,
+  onFactor,
+  mfa,
+  busy,
+  onConfirm
+}: {
+  forbidden: boolean;
+  ownerOnlyLocked?: boolean;
+  groups: DataResetGroup[];
+  counts?: Record<string,
+  number>;
+  countsFailed: boolean;
+  picked: string[];
+  onToggle: (scopes: string[], checked: boolean) => void;
+  marketplaces: ResetMarketplace[];
+  reservedMarketplaces: number;
+  marketplacesPending: boolean;
+  marketplacePicked: string[];
+  onToggleMarketplaces: (ids: string[], checked: boolean) => void;
+  progress: Record<string,
+  BulkResetProgress>;
+  confirmation: string;
+  onConfirmation: (value: string) => void;
+  password: string;
+  onPassword: (value: string) => void;
+  factor: string;
+  onFactor: (value: string) => void;
+  mfa: boolean;
+  busy: boolean;
+  onConfirm: () => void
+}) {
   const options = groups.flatMap(group => group.options)
   const going = options.filter(option => picked.includes(option.scope))
   const goingMarketplaces = marketplaces.filter(entry => marketplacePicked.includes(entry.id))
@@ -92,7 +142,16 @@ export function SettingsDataReset({ forbidden, ownerOnlyLocked = false, groups, 
           <span className="ss-tile is-sm ss-dr-ico"><SettingsIcon name="truck" /></span>
           <div><h3>Pazaryerleri</h3><p>Tam Sıfırlama: bağlantının tüm kayıtları silinir, bağlantı ayarları korunur.</p></div>
           <span className={`ss-tag ss-dr-sel${goingMarketplaces.length ? ' is-on' : ''}`}>{goingMarketplaces.length}/{marketplaces.length} Seçili</span>
-          <button type="button" className="ss-btn is-xs" disabled={busy} onClick={() => onToggleMarketplaces(marketplaces.map(entry => entry.id), goingMarketplaces.length !== marketplaces.length)}>{goingMarketplaces.length === marketplaces.length ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>
+          <button type="button"
+            className="ss-btn is-xs"
+            disabled={
+            busy
+          }
+            onClick={
+            () => onToggleMarketplaces(marketplaces.map(entry => entry.id), goingMarketplaces.length !== marketplaces.length)
+          }>
+            {goingMarketplaces.length === marketplaces.length ? 'Seçimi Kaldır' : 'Tümünü Seç'}
+          </button>
         </header>
         <div className="ss-dr-list">{marketplaces.map(entry => {
           const on = marketplacePicked.includes(entry.id)
@@ -109,22 +168,73 @@ export function SettingsDataReset({ forbidden, ownerOnlyLocked = false, groups, 
       </section>}
       <div className="ss-callout ss-dr-note">
         <p className="is-warn"><SettingsIcon name="alert" /><span><b>Geri alınamaz.</b> Yetkili işlemi: bağlı alt kayıtlar güvenli sırayla temizlenir.</span></p>
-        <p><SettingsIcon name="info" /><span>Denetim kaydı (kim, ne zaman, ne yaptı) hiçbir sıfırlamada silinmez; her sıfırlama oraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır. <b>Loglar</b>'ı{ownerOnlyLocked ? ' ve bu yüzden bütün türleri birlikte' : ''} yalnız hesap sahibi silebilir.</span></p>
-        <p><SettingsIcon name="info" /><span>Yukarıdaki veri türleri bütün pazaryerleri için birlikte silinir. Yalnız bir pazaryerinin kayıtları için <b>Pazaryerleri</b> bölümünü ya da <b>Entegrasyonlar</b> sayfasında bağlantının <b>Verileri Sıfırla</b> menüsünü kullanın.</span></p>
-        {fullReset && <p className="is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla demektir.</b> Bu oturum dışındaki bütün oturumlar kapanır, panelde saklanan bütün dosyalar silinir. Onay için <b>{resetConfirmWord}</b> yazın.</span></p>}
+        <p>
+          <SettingsIcon name="info" />
+          <span>Denetim kaydı (kim, ne zaman, ne yaptı) hiçbir sıfırlamada silinmez; her sıfırlama oraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır. <b>Loglar</b>'ı{
+              ownerOnlyLocked ? ' ve bu yüzden bütün türleri birlikte' : ''
+            } yalnız hesap sahibi silebilir.</span>
+        </p>
+        <p>
+          <SettingsIcon name="info" />
+          <span>Yukarıdaki veri türleri bütün pazaryerleri için birlikte silinir. Yalnız bir pazaryerinin kayıtları için <b>Pazaryerleri</b> bölümünü ya da <b>Entegrasyonlar</b> sayfasında bağlantının <b>Verileri Sıfırla</b> menüsünü kullanın.</span>
+        </p>
+        {
+          fullReset && <p className="is-warn"
+            role="alert">
+            <SettingsIcon name="alert" />
+            <span><b>Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla demektir.</b> Bu oturum dışındaki bütün oturumlar kapanır, panelde saklanan bütün dosyalar silinir. Onay için <b>{resetConfirmWord}</b> yazın.</span>
+          </p>
+        }
       </div>
       <PanelFactoryResetSection ownerOnlyLocked={ownerOnlyLocked} />
     </div>
     <StickyActionBar label="Silinecekler" className="ss-bar ss-dr-bar" dock={false}>
       <div className="ss-dr-sum" role="status">
         <div className="ss-dr-sum-head"><strong>Silinecekler</strong><span className="ss-dr-total">Toplam <b>{goingCount && !known ? '…' : `${resetNumber(total)} kayıt`}</b></span></div>
-        {goingCount > 0 && <div className="ss-dr-chips">{goingMarketplaces.map(entry => <span key={entry.id} className="ss-dr-chip">{entry.displayName} (Tam)<b>{entry.count !== undefined ? resetNumber(entry.count) : '…'}</b></span>)}{going.map(option => <span key={option.scope} className="ss-dr-chip">{option.label}{counts?.[option.scope] !== undefined ? <b>{resetNumber(counts[option.scope])}</b> : null}</span>)}</div>}
+        {
+          goingCount > 0 && <div className="ss-dr-chips">
+            {goingMarketplaces.map(entry => <span key={entry.id} className="ss-dr-chip">{entry.displayName} (Tam)<b>{entry.count !== undefined ? resetNumber(entry.count) : '…'}</b></span>)}
+            {going.map(option => <span key={option.scope} className="ss-dr-chip">{option.label}{counts?.[option.scope] !== undefined ? <b>{resetNumber(counts[option.scope])}</b> : null}</span>)}
+          </div>
+        }
       </div>
       <div className="ss-bar-actions">
         <label className="ss-dr-ask" htmlFor="settings-reset-confirm">Onaylamak için <b>{resetConfirmWord}</b> yazın{confirmed && <UiIcon name="check" size={14} />}</label>
-        <input id="settings-reset-confirm" className={`ss-in ss-dr-in${confirmed ? ' is-match' : ''}`} value={confirmation} onChange={event => onConfirmation(event.target.value)} disabled={busy} autoComplete="off" placeholder={`${resetConfirmWord} yazın`} aria-label={`Onaylamak için ${resetConfirmWord} yazın`} title={`Onaylamak için ${resetConfirmWord} yazın`} />
+        <input id="settings-reset-confirm"
+          className={
+          `ss-in ss-dr-in${confirmed ? ' is-match' : ''}`
+        }
+          value={
+          confirmation
+        }
+          onChange={
+          event => onConfirmation(event.target.value)
+        }
+          disabled={
+          busy
+        }
+          autoComplete="off"
+          placeholder={
+          `${resetConfirmWord} yazın`
+        }
+          aria-label={
+          `Onaylamak için ${resetConfirmWord} yazın`
+        }
+          title={
+          `Onaylamak için ${resetConfirmWord} yazın`
+        } />
         <ReauthInputs bare idPrefix="settings-reset" password={password} onPassword={onPassword} factor={factor} onFactor={onFactor} mfa={mfa} disabled={busy} inputClassName="ss-in ss-dr-in ss-dr-auth" />
-        <button type="button" className="ss-btn is-danger ss-dr-go" disabled={!goingCount || !confirmed || !authenticated || busy} onClick={onConfirm}><SettingsIcon name="trash" />{busy ? 'Sıfırlanıyor…' : goingMarketplaces.length ? `${goingCount} Kalemi Sıfırla` : going.length ? `${going.length} Veri Türünü Sıfırla` : 'Seçilen Verileri Sıfırla'}</button>
+        <button type="button"
+          className="ss-btn is-danger ss-dr-go"
+          disabled={
+          !goingCount || !confirmed || !authenticated || busy
+        }
+          onClick={
+          onConfirm
+        }>
+          <SettingsIcon name="trash" />
+          {busy ? 'Sıfırlanıyor…' : goingMarketplaces.length ? `${goingCount} Kalemi Sıfırla` : going.length ? `${going.length} Veri Türünü Sıfırla` : 'Seçilen Verileri Sıfırla'}
+        </button>
       </div>
     </StickyActionBar>
   </>

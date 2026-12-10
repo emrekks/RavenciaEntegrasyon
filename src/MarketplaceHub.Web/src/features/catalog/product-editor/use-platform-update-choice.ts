@@ -22,7 +22,13 @@ export function readChoiceEnvelope(raw: ChoiceAnswer): PlatformUpdateChoiceEnvel
   const record = value && isStringList(value.fields) && isStringList(value.openGroups)
     && (value.knownFields === undefined || isStringList(value.knownFields)) && (value.knownGroups === undefined || isStringList(value.knownGroups))
     && (value.connectionIds === null || isStringList(value.connectionIds))
-    ? { fields: value.fields, openGroups: value.openGroups, connectionIds: value.connectionIds, ...(value.knownFields === undefined ? {} : { knownFields: value.knownFields }), ...(value.knownGroups === undefined ? {} : { knownGroups: value.knownGroups }) }
+    ? {
+      fields: value.fields,
+      openGroups: value.openGroups,
+      connectionIds: value.connectionIds,
+      ...(value.knownFields === undefined ? {} : { knownFields: value.knownFields }),
+      ...(value.knownGroups === undefined ? {} : { knownGroups: value.knownGroups })
+    }
     : null
   return { version: raw.version, settings: record }
 }

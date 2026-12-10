@@ -17,7 +17,8 @@ export function WritePermissionCard({ connectionId }: { connectionId: string }) 
   })
   const lines = Array.isArray(diagnosis.data?.lines) ? diagnosis.data.lines : null
   return <div className="cs-card" aria-label="Yazma Durumu">
-    <p className="cs-label">Yazma Durumu<TitleHint label="Yazma Durumu">Her satır, o yazmanın şu an pazaryerine gidip gitmeyeceğini ve tutuyorsa hangi anahtarların tuttuğunu gösterir. Gönderim anına bağlı kontroller (sipariş okuması gibi) “Gönderim Anında Kontrol Edilir” olarak görünür.</TitleHint></p>
+    <p className="cs-label">Yazma Durumu<TitleHint label="Yazma Durumu">Her satır, o yazmanın şu an pazaryerine gidip gitmeyeceğini ve tutuyorsa hangi anahtarların tuttuğunu gösterir. Gönderim anına bağlı kontroller (sipariş okuması gibi) “Gönderim Anında Kontrol Edilir” olarak görünür.</TitleHint>
+    </p>
     {diagnosis.isLoading ? <Busy text="Yazma durumu okunuyor…" /> : diagnosis.isError ? <ErrorBox error={diagnosis.error} onRetry={() => void diagnosis.refetch()} /> : lines ? <>
       {lines.map(line => {
         const detail = writePermissionDetail(line)

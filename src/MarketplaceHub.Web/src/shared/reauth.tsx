@@ -39,8 +39,53 @@ export function ReauthInputs({ idPrefix, password, onPassword, factor, onFactor,
   bare?: boolean
 }) {
   if (bare) return <>
-    <input id={`${idPrefix}-password`} className={inputClassName} type="password" autoComplete="current-password" required value={password} disabled={disabled} onChange={event => onPassword(event.target.value)} placeholder="Parolanız" aria-label="Parolanız" title="Parolanız" />
-    {mfa && <input id={`${idPrefix}-code`} className={inputClassName} inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} disabled={disabled} onChange={event => onFactor(event.target.value)} placeholder="Doğrulama Kodu" aria-label="Doğrulama Kodu (6 haneli kod ya da kurtarma kodu)" title="Doğrulama Kodu (6 haneli kod ya da kurtarma kodu)" />}
+    <input id={
+      `${idPrefix}-password`
+    }
+      className={
+      inputClassName
+    }
+      type="password"
+      autoComplete="current-password"
+      required
+      value={
+      password
+    }
+      disabled={
+      disabled
+    }
+      onChange={
+      event => onPassword(event.target.value)
+    }
+      placeholder="Parolanız"
+      aria-label="Parolanız"
+      title="Parolanız" />
+    {
+      mfa && <input id={
+        `${idPrefix}-code`
+      }
+        className={
+        inputClassName
+      }
+        inputMode="text"
+        autoComplete="one-time-code"
+        required
+        value={
+        factor
+      }
+        maxLength={
+        20
+      }
+        disabled={
+        disabled
+      }
+        onChange={
+        event => onFactor(event.target.value)
+      }
+        placeholder="Doğrulama Kodu"
+        aria-label="Doğrulama Kodu (6 haneli kod ya da kurtarma kodu)"
+        title="Doğrulama Kodu (6 haneli kod ya da kurtarma kodu)" />
+    }
   </>
   return <>
     <label className={fieldClassName} htmlFor={`${idPrefix}-password`}>
@@ -49,7 +94,28 @@ export function ReauthInputs({ idPrefix, password, onPassword, factor, onFactor,
     </label>
     {mfa && <label className={fieldClassName} htmlFor={`${idPrefix}-code`}>
       <span className={captionClassName}>Doğrulama Kodu</span>
-      <input id={`${idPrefix}-code`} className={inputClassName} inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} disabled={disabled} onChange={event => onFactor(event.target.value)} placeholder="123456 ya da kurtarma kodu" />
+      <input id={
+        `${idPrefix}-code`
+      }
+        className={
+        inputClassName
+      }
+        inputMode="text"
+        autoComplete="one-time-code"
+        required
+        value={
+        factor
+      }
+        maxLength={
+        20
+      }
+        disabled={
+        disabled
+      }
+        onChange={
+        event => onFactor(event.target.value)
+      }
+        placeholder="123456 ya da kurtarma kodu" />
     </label>}
   </>
 }

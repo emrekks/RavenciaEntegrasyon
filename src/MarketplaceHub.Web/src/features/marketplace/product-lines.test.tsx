@@ -16,7 +16,20 @@ function Harness({ total }: { total: number }) {
 }
 
 async function show(total: number, phone: boolean) {
-  window.matchMedia = ((query: string) => ({ matches: phone && query === '(max-width: 760px)', media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
+  window.matchMedia = (
+    (query: string) => (
+      {
+        matches: phone && query === '(max-width: 760px)',
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        onchange: null,
+        dispatchEvent: () => false
+      }
+    )
+  ) as unknown as typeof window.matchMedia
   root = createRoot(container)
   await act(async () => { root.render(<Harness total={total} />) })
 }

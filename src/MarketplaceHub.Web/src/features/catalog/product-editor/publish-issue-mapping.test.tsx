@@ -7,10 +7,66 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // A saved record on Hepsiburada whose category is mapped: Kumaş Tipi and Kesim Kalıbı are required and not mapped, the
 // product's Boy has no mapped field, and its Kalınlık value "Orta" has no value mapping (İnce has one).
 const fixture = vi.hoisted(() => {
-  const variant = { id: 'v1', version: 1, sku: 'RYP010-S', barcode: 'RYP0100001', modelCode: 'RYP010', optionSignature: '-', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 3, available: 3, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: {}, attributes: [] }
-  const product = { id: 'p1', version: 1, title: 'Yonca Desen Elbise', description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T10:00:00Z', variants: [variant], primaryImageUrl: null, totalStock: 3, startingPrice: 90, currency: 'TRY', modelCode: 'RYP010', activePlatforms: [], mediaUrls: [], attributes: [{ attributeId: 'boy', valueId: 'midi' }, { attributeId: 'kal', valueId: 'orta' }], familyProductIds: ['p1'] }
+  const variant = {
+    id: 'v1',
+    version: 1,
+    sku: 'RYP010-S',
+    barcode: 'RYP0100001',
+    modelCode: 'RYP010',
+    optionSignature: '-',
+    status: 'ACTIVE',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 3,
+    available: 3,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 100,
+    salePrice: 90,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: [],
+    options: {},
+    attributes: []
+  }
+  const product = {
+    id: 'p1',
+    version: 1,
+    title: 'Yonca Desen Elbise',
+    description: '',
+    brandId: 'b1',
+    categoryId: 'c1',
+    status: 'ACTIVE',
+    updatedAt: '2026-11-01T10:00:00Z',
+    variants: [variant],
+    primaryImageUrl: null,
+    totalStock: 3,
+    startingPrice: 90,
+    currency: 'TRY',
+    modelCode: 'RYP010',
+    activePlatforms: [],
+    mediaUrls: [],
+    attributes: [{ attributeId: 'boy', valueId: 'midi' }, { attributeId: 'kal', valueId: 'orta' }],
+    familyProductIds: ['p1']
+  }
   const connection = { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', externalStoreId: 'hb-1', status: 'ACTIVE', externalWritesEnabled: true }
-  const attribute = (id: string, name: string, values: Array<[string, string]>) => ({ id, code: id, name, dataType: 'SELECT', isActive: true, version: 1, values: values.map(([valueId, value], index) => ({ id: valueId, value, sortOrder: index, isActive: true })) })
+  const attribute = (
+    id: string,
+    name: string,
+    values: Array<[string, string]>
+  ) => (
+    { id, code: id, name, dataType: 'SELECT', isActive: true, version: 1, values: values.map(([valueId, value], index) => ({ id: valueId, value, sortOrder: index, isActive: true })) }
+  )
   const attributes = [attribute('boy', 'Boy', [['midi', 'Midi']]), attribute('kal', 'Kalınlık', [['orta', 'Orta'], ['ince', 'İnce']]), attribute('kumas', 'Kumaş', [['pamuk', 'Pamuk']]), attribute('renk', 'Renk', [['kirmizi', 'Kırmızı']])]
   const requirements = [
     { attributeId: 'boy', isRequired: false, allowsCustomValue: false, displayOrder: 1, role: 'ATTRIBUTE', attribute: attributes[0] },
@@ -44,18 +100,46 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/mappings/categories?')) return [fixture.categoryMapping]
     if (path.startsWith('/mappings/categories/c1')) return fixture.categoryMapping
     if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', resourceType: 'CATEGORIES', fetchedAt: '2026-11-01T10:00:00Z', items: [{ ...fixture.remote('hb-cat', 'Elbise', false), path: 'Giyim > Elbise' }] }
-    if (path.startsWith('/reference-data/categories/hb-cat/attribute-values?')) return path.includes('k4') ? { k4: { snapshotId: 'v1', resourceType: 'ATTRIBUTE_VALUES', fetchedAt: '2026-11-01T10:00:00Z', items: [fixture.remote('x-orta', 'Orta', false), fixture.remote('x-ince', 'İnce', false)] } } : {}
+    if (
+      path.startsWith('/reference-data/categories/hb-cat/attribute-values?')
+    ) return path.includes('k4') ? {
+      k4: { snapshotId: 'v1', resourceType: 'ATTRIBUTE_VALUES', fetchedAt: '2026-11-01T10:00:00Z', items: [fixture.remote('x-orta', 'Orta', false), fixture.remote('x-ince', 'İnce', false)] }
+    } : {
+      }
     if (path.startsWith('/mappings/attribute-values/batch?')) {
       const ids = new URL(path, 'http://x').searchParams.get('attributeIds')?.split(',') ?? []
       return Object.fromEntries(ids.map(id => [id, id === 'k4' ? [{ id: 'vm-ince', connectionId: 'hb', snapshotId: 'v1', localId: 'ince', scopeExternalId: 'hb-cat/k4', externalId: 'x-ince', status: 'VERIFIED', verifiedAt: null, version: 1 }] : []]))
     }
-    if (path.startsWith('/reference-data/categories/hb-cat/attributes/k4/values')) return { snapshotId: 'v1', resourceType: 'ATTRIBUTE_VALUES', fetchedAt: '2026-11-01T10:00:00Z', items: [fixture.remote('x-orta', 'Orta', false), fixture.remote('x-ince', 'İnce', false)] }
+    if (
+      path.startsWith('/reference-data/categories/hb-cat/attributes/k4/values')
+    ) return {
+      snapshotId: 'v1',
+      resourceType: 'ATTRIBUTE_VALUES',
+      fetchedAt: '2026-11-01T10:00:00Z',
+      items: [fixture.remote('x-orta', 'Orta', false), fixture.remote('x-ince', 'İnce', false)]
+    }
     if (path.startsWith('/reference-data/categories/hb-cat/attributes?')) {
       state.readinessReads++
-      return { snapshotId: 'a1', resourceType: 'CATEGORY_ATTRIBUTES', fetchedAt: '2026-11-01T10:00:00Z', items: [fixture.remote('k1', 'Kumaş Tipi', true), fixture.remote('k2', 'Kesim Kalıbı', true), fixture.remote('k3', 'Boy', false), fixture.remote('k4', 'Kalınlık', false), ...(fixture.connection.platformCode === 'TRENDYOL' && !state.hideWebColor ? [fixture.remote('k5', 'Web Color', false)] : [])] }
+      return {
+        snapshotId: 'a1',
+        resourceType: 'CATEGORY_ATTRIBUTES',
+        fetchedAt: '2026-11-01T10:00:00Z',
+        items: [
+          fixture.remote('k1', 'Kumaş Tipi', true),
+          fixture.remote('k2', 'Kesim Kalıbı', true),
+          fixture.remote('k3', 'Boy', false),
+          fixture.remote('k4', 'Kalınlık', false),
+          ...(fixture.connection.platformCode === 'TRENDYOL' && !state.hideWebColor ? [fixture.remote('k5', 'Web Color', false)] : [])
+        ]
+      }
     }
     if (path.startsWith('/mappings/attributes?')) return state.attributeMappings
-    if (path.startsWith('/mappings/attribute-values?')) return path.includes(encodeURIComponent('hb-cat/k4')) ? [{ id: 'vm-ince', connectionId: 'hb', snapshotId: 'v1', localId: 'ince', scopeExternalId: 'hb-cat/k4', externalId: 'x-ince', status: 'VERIFIED', verifiedAt: null, version: 1 }] : []
+    if (
+      path.startsWith('/mappings/attribute-values?')
+    ) return path.includes(encodeURIComponent('hb-cat/k4')) ? [
+      { id: 'vm-ince', connectionId: 'hb', snapshotId: 'v1', localId: 'ince', scopeExternalId: 'hb-cat/k4', externalId: 'x-ince', status: 'VERIFIED', verifiedAt: null, version: 1 }
+    ] : [
+      ]
     if (path.includes('/attribute-defaults')) return []
     if (path.startsWith('/mappings/conflicts')) return {}
     if (path.startsWith('/mappings/attribute-name-hints')) return {}

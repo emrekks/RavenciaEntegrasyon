@@ -56,7 +56,13 @@ describe('familyUpdatePlan', () => {
     expect(plan.absent).toEqual([])
     expect(familyUpdateReach(plan)).toBe('3 rengin tamamı (9 varyant) güncellenir.')
     // Only Trendyol keeps a refused product to update; elsewhere a refused send is not on the store.
-    const elsewhere = familyUpdatePlan({ openedProductId: 'live', familyProductIds: ['rejected'], variants: variants.filter(variant => variant.productId !== 'waiting').map(variant => ({ ...variant, platformStatuses: variant.platformStatuses.map(status => ({ ...status, platformCode: 'N11' })) })), connectionId: TRENDYOL, platformCode: 'N11' })
+    const elsewhere = familyUpdatePlan({
+      openedProductId: 'live',
+      familyProductIds: ['rejected'],
+      variants: variants.filter(variant => variant.productId !== 'waiting').map(variant => ({ ...variant, platformStatuses: variant.platformStatuses.map(status => ({ ...status, platformCode: 'N11' })) })),
+      connectionId: TRENDYOL,
+      platformCode: 'N11'
+    })
     expect(elsewhere.absent.map(item => item.productId)).toEqual(['rejected'])
   })
 
@@ -98,7 +104,21 @@ describe('familyUpdatePlan', () => {
 })
 
 describe('the update result of a model family', () => {
-  const save = (updates: Parameters<typeof productSaveFeedback>[0]['updates']) => productSaveFeedback({ created: false, productChanged: false, savedParts: [], versionRetried: false, saveWarnings: [], publishRequested: false, publications: [], publicationErrors: [], updates })
+  const save = (updates: Parameters<typeof productSaveFeedback>[
+    0
+  ][
+    'updates'
+  ]) => productSaveFeedback({
+    created: false,
+    productChanged: false,
+    savedParts: [],
+    versionRetried: false,
+    saveWarnings: [],
+    publishRequested: false,
+    publications: [],
+    publicationErrors: [],
+    updates
+  })
 
   it('counts every colour and variant that went', () => {
     const feedback = save([{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, family: { cards: 7, queuedCards: 7, queuedVariants: 21, absent: [], failures: new Map() } }])
@@ -107,7 +127,9 @@ describe('the update result of a model family', () => {
   })
 
   it('names the colours not on the marketplace and the refused ones, and stays on screen', () => {
-    const feedback = save([{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, family: { cards: 7, queuedCards: 4, queuedVariants: 12, absent: ['Bej', 'Siyah'], failures: new Map([['Ürün güncellenemedi.', ['Vizon']]]) } }])
+    const feedback = save([
+      { platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, family: { cards: 7, queuedCards: 4, queuedVariants: 12, absent: ['Bej', 'Siyah'], failures: new Map([['Ürün güncellenemedi.', ['Vizon']]]) } }
+    ])
     expect(feedback).toMatchObject({ title: 'Aktarım Kısmen Başladı', kind: 'warning', persistent: true })
     expect(feedback.lines).toEqual([
       'Trendyol: ürün bilgisi (7 renkten 4 renk, 12 varyant) gönderiliyor.',

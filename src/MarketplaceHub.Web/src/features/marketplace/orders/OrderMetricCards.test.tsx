@@ -6,7 +6,29 @@ afterEach(cleanup)
 
 const metric = (value: number | undefined, loading = false) => ({ value, loading })
 const newRows = [{ key: 'ty', code: 'TRENDYOL', name: 'Trendyol', units: 36 }, { key: 'pz', code: 'PAZARAMA', name: 'Pazarama', units: 1 }]
-const props = (extra: Partial<Parameters<typeof OrderMetricCards>[0]> = {}) => ({ newOrders: metric(12), newUnits: 37, newRows, processing: metric(1234), processingUnits: 2, processingRows: [{ key: 'pz', code: 'PAZARAMA', name: 'Pazarama', units: 2 }], late: metric(2), microExport: metric(186), microCountries: { SA: 55, BG: 40, RO: 33, AZ: 24, GR: 22, AE: 12 }, cancelled: metric(68), cancelledUnits: 75, partiallyCancelled: metric(1), partialUnits: 2, resent: metric(3), onOpenDay: () => undefined, ...extra })
+const props = (extra: Partial<Parameters<typeof OrderMetricCards>[
+  0
+]> = {
+  }) => (
+  {
+    newOrders: metric(12),
+    newUnits: 37,
+    newRows,
+    processing: metric(1234),
+    processingUnits: 2,
+    processingRows: [{ key: 'pz', code: 'PAZARAMA', name: 'Pazarama', units: 2 }],
+    late: metric(2),
+    microExport: metric(186),
+    microCountries: { SA: 55, BG: 40, RO: 33, AZ: 24, GR: 22, AE: 12 },
+    cancelled: metric(68),
+    cancelledUnits: 75,
+    partiallyCancelled: metric(1),
+    partialUnits: 2,
+    resent: metric(3),
+    onOpenDay: () => undefined,
+    ...extra
+  }
+)
 const card = (host: HTMLElement, title: string) => Array.from(host.querySelectorAll('article')).find(item => item.querySelector('small')?.textContent === title)!
 const open = (host: HTMLElement, title: string) => card(host, title).querySelector<HTMLButtonElement>('.rr-metric-open')!.click()
 
@@ -44,7 +66,23 @@ describe('order summary cards', () => {
   })
 
   it('waits for the summary, shows a missing or empty count as a dash and never shows unknown units as 0', () => {
-    const { host } = render(<OrderMetricCards {...props({ newOrders: metric(undefined, true), newUnits: undefined, newRows: undefined, processing: metric(undefined, true), late: metric(undefined), microExport: metric(undefined, true), microCountries: undefined, cancelled: metric(undefined, true), cancelledUnits: undefined, partiallyCancelled: metric(undefined, true), resent: metric(undefined, true) })} />)
+    const {
+      host
+    } = render(<OrderMetricCards {
+      ...props({
+        newOrders: metric(undefined, true),
+        newUnits: undefined,
+        newRows: undefined,
+        processing: metric(undefined, true),
+        late: metric(undefined),
+        microExport: metric(undefined, true),
+        microCountries: undefined,
+        cancelled: metric(undefined, true),
+        cancelledUnits: undefined,
+        partiallyCancelled: metric(undefined, true),
+        resent: metric(undefined, true)
+      })
+    } />)
 
     const values = Array.from(host.querySelectorAll('article strong')).map(value => value.textContent)
     expect(values).toEqual(['…', '…', '—', '…', '…', '…'])
