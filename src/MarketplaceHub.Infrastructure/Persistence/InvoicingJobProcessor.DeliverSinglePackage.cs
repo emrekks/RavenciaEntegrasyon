@@ -244,8 +244,7 @@ public sealed partial class InvoicingJobProcessor
             // A previous 201 only proves that Trendyol accepted the link
             // submission. Keep it pending until order stream/webhook data
             // reports invoiceStatus=Invoiced or Rejected.
-            invoice.Status = InvoiceStatus.MarketplacePending;
-            invoice.LastErrorCode = null;
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplacePending, null);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -260,7 +259,7 @@ public sealed partial class InvoicingJobProcessor
                 if (!InvoiceDeliveryGuardPolicy.BackgroundMayMove(invoice.Status, InvoiceStatus.MarketplacePending))
                     throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
                         $"Fatura {invoice.Status} durumunda; pazaryeri teyidi bu durumdan yeniden başlatılmadı."));
-                invoice.Status = InvoiceStatus.MarketplacePending;
+                InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.MarketplacePending);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -330,13 +329,12 @@ public sealed partial class InvoicingJobProcessor
             }
             else
             {
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = "REMOTE_INVOICE_NUMBER_MISMATCH";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "REMOTE_INVOICE_NUMBER_MISMATCH");
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 AppendDeliveryHistory(state, "UNKNOWN", state.ExternalReference, invoice.LastErrorCode, timeProvider.GetUtcNow());
                 await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode, "Shopify'da bu mali faturayla eşleşen iki metafield doğrulanamadı. Belirsiz yazma otomatik tekrarlanmadı."));
+                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!, "Shopify'da bu mali faturayla eşleşen iki metafield doğrulanamadı. Belirsiz yazma otomatik tekrarlanmadı."));
             }
         }
         return null;
@@ -431,8 +429,7 @@ public sealed partial class InvoicingJobProcessor
                 {
                     const string errorCode = "HEPSIBURADA_INVOICE_DELIVERY_REPEATED_500";
                     AppendDeliveryHistory(state, "FAILED", state.ExternalReference, errorCode, timeProvider.GetUtcNow());
-                    invoice.Status = InvoiceStatus.ManualReview;
-                    invoice.LastErrorCode = errorCode;
+                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, errorCode);
                     invoice.UpdatedAt = timeProvider.GetUtcNow();
                     invoice.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
@@ -441,8 +438,7 @@ public sealed partial class InvoicingJobProcessor
                         "Hepsiburada faturayı üç veya daha fazla kez HTTP 500 ile reddetti. Siparişte fatura görünmediği doğrudan doğrulandı; yeni otomatik gönderim durduruldu."));
                 }
                 AppendDeliveryHistory(state, "RETRYABLE_FAILURE", state.ExternalReference, "REMOTE_NOT_INVOICED", timeProvider.GetUtcNow());
-                invoice.Status = InvoiceStatus.MarketplacePending;
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplacePending, null);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -451,14 +447,13 @@ public sealed partial class InvoicingJobProcessor
                 throw new JobProcessingException(JobExecutionResult.ManualReview("ONE_TIME_INVOICE_DELIVERY_ALREADY_ATTEMPTED", "Tek seferlik gönderim belirsiz sonuçlandı; uzlaştırma yeni dış gönderim izni olmadan ikinci kez çalıştırılmadı."));
             case InvoiceDeliveryRecoveryAction.StopRejected:
                 AppendDeliveryHistory(state, "FAILED", state.ExternalReference, "REMOTE_INVOICE_REJECTED", timeProvider.GetUtcNow());
-                invoice.Status = InvoiceStatus.MarketplaceFailed;
-                invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED");
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 throw new JobProcessingException(JobExecutionResult.Blocked("REMOTE_INVOICE_REJECTED", "Pazaryeri bu fatura bağlantısını reddetti; yeniden gönderim yapılmadı."));
             case InvoiceDeliveryRecoveryAction.ManualReview:
-                invoice.LastErrorCode = "REMOTE_INVOICE_NUMBER_MISMATCH";
+                InvoiceStatusTransition.SetErrorCode(invoice, "REMOTE_INVOICE_NUMBER_MISMATCH");
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -479,12 +474,11 @@ public sealed partial class InvoicingJobProcessor
         // seller's own upload, and no marketplace read can tell that the order already holds one.
         if (MarketplaceInvoiceStatePolicy.IsManuallyUploaded(package.ManualInvoiceStatus))
         {
-            invoice.Status = InvoiceStatus.ManualReview;
-            invoice.LastErrorCode = "PLATFORM_INVOICE_ALREADY_PRESENT";
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT");
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode,
+            throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!,
                 "Sipariş fatura yüklendi olarak işaretlenmiş. Üzerine yazılmadı ve yeni belge gönderilmedi."));
         }
     }
@@ -510,15 +504,13 @@ public sealed partial class InvoicingJobProcessor
             // an invoice is unknown, so no link is sent and the invoice waits for the owner with the reason.
             if (beforeDelivery.Error!.Code == HepsiburadaInvoiceInfoPolicy.LineInvoiceInfoMissingCode)
             {
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = HepsiburadaInvoiceInfoPolicy.LineInvoiceInfoMissingCode;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, HepsiburadaInvoiceInfoPolicy.LineInvoiceInfoMissingCode);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 throw new JobProcessingException(JobExecutionResult.ManualReview(HepsiburadaInvoiceInfoPolicy.LineInvoiceInfoMissingCode, HepsiburadaInvoiceInfoPolicy.Message));
             }
-            invoice.Status = InvoiceStatus.MarketplacePending;
-            invoice.LastErrorCode = "MARKETPLACE_INVOICE_PRECHECK_FAILED";
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplacePending, "MARKETPLACE_INVOICE_PRECHECK_FAILED");
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -548,12 +540,11 @@ public sealed partial class InvoicingJobProcessor
             // while nothing local (an observed invoice or a hand-set "uploaded") says the order already holds one.
             if (MarketplaceInvoiceStatePolicy.UnverifiedReadShowsInvoice(package.MarketplaceInvoiceStatus, package.ManualInvoiceStatus) && !reopened)
             {
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = "PLATFORM_INVOICE_ALREADY_PRESENT";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT");
                 invoice.UpdatedAt = observedAt;
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode,
+                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!,
                     "Siparişte pazaryeri faturası var veya fatura yüklendi olarak işaretlenmiş. Üzerine yazılmadı ve yeni belge gönderilmedi."));
             }
         }
@@ -620,19 +611,17 @@ public sealed partial class InvoicingJobProcessor
                 // the new link in place in the seller panel; nothing is sent.
                 if (reopened && presentButDifferent && !MarketplaceInvoiceReopenPolicy.ApiReplacesLink(platformCode))
                 {
-                    invoice.Status = InvoiceStatus.ManualReview;
-                    invoice.LastErrorCode = MarketplaceInvoiceReopenPolicy.PttAvmManualReplacementCode;
+                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, MarketplaceInvoiceReopenPolicy.PttAvmManualReplacementCode);
                     invoice.UpdatedAt = observedAt;
                     invoice.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
-                    throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode, MarketplaceInvoiceReopenPolicy.PttAvmManualReplacementMessage));
+                    throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!, MarketplaceInvoiceReopenPolicy.PttAvmManualReplacementMessage));
                 }
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = presentButDifferent ? "PLATFORM_INVOICE_ALREADY_PRESENT" : "PLATFORM_INVOICE_STATUS_NOT_CLEAR";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, presentButDifferent ? "PLATFORM_INVOICE_ALREADY_PRESENT" : "PLATFORM_INVOICE_STATUS_NOT_CLEAR");
                 invoice.UpdatedAt = observedAt;
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode,
+                throw new JobProcessingException(JobExecutionResult.ManualReview(invoice.LastErrorCode!,
                     presentButDifferent
                         ? "Pazaryerinde mevcut fatura veya farklı bir belge bulundu. Üzerine yazılmadı ve yeni belge gönderilmedi."
                         : "Pazaryeri açık bir 'fatura yok' cevabı vermedi. Güvenli iletim için işlem durduruldu."));
@@ -655,8 +644,7 @@ public sealed partial class InvoicingJobProcessor
         // shows why and the owner's Tekrar Gönder (or the Panel setting) sends it again.
         if (providerLinkChosen && MarketplaceInvoiceLinkPolicy.ProviderLinkRejection(platformCode, permanentUrl) is { } rejection)
         {
-            if (InvoiceDeliveryGuardPolicy.BackgroundMayMove(invoice.Status, InvoiceStatus.MarketplaceFailed)) invoice.Status = InvoiceStatus.MarketplaceFailed;
-            invoice.LastErrorCode = rejection.Code;
+            if (InvoiceDeliveryGuardPolicy.BackgroundMayMove(invoice.Status, InvoiceStatus.MarketplaceFailed)) InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, rejection.Code);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -743,8 +731,7 @@ public sealed partial class InvoicingJobProcessor
             {
                 // Another invoice number or package is on record for this delivery. Nothing is sent; the invoice shows
                 // the stop (it no longer waits silently) and only the owner's "Tekrar Dene" sends it under the new identity.
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = InvoiceMarketplaceRetryPolicy.DeliveryIdentityChanged;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.DeliveryIdentityChanged);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -777,8 +764,7 @@ public sealed partial class InvoicingJobProcessor
                 && providerEnvironment == "STAGE" && marketplaceEnvironment == "PRODUCTION"
                 && OneTimeInvoiceDeliveryPolicy.IsAuthorizedStageDocument(order?.OrderNumber, invoice.Id)))
         {
-            invoice.Status = InvoiceStatus.ManualReview;
-            invoice.LastErrorCode = InvoiceDeliveryEnvironmentPolicy.MismatchErrorCode;
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceDeliveryEnvironmentPolicy.MismatchErrorCode);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -946,8 +932,7 @@ public sealed partial class InvoicingJobProcessor
             if (disposition == InvoiceDeliveryFailureDisposition.Unknown)
             {
                 AppendDeliveryHistory(state, "UNKNOWN", result.Value?.ExternalReference, result.Error.Code, timeProvider.GetUtcNow());
-                invoice.Status = InvoiceStatus.MarketplacePending;
-                invoice.LastErrorCode = result.Error.Code;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplacePending, result.Error.Code);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(CancellationToken.None);
@@ -973,8 +958,7 @@ public sealed partial class InvoicingJobProcessor
             if (oneTimeAuthorization is not null && disposition == InvoiceDeliveryFailureDisposition.Retry)
             {
                 AppendDeliveryHistory(state, "FAILED", result.Value?.ExternalReference, result.Error.Code, timeProvider.GetUtcNow());
-                invoice.Status = InvoiceStatus.MarketplaceFailed;
-                invoice.LastErrorCode = result.Error.Code;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, result.Error.Code);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(CancellationToken.None);
@@ -983,8 +967,7 @@ public sealed partial class InvoicingJobProcessor
 
             var status = disposition == InvoiceDeliveryFailureDisposition.Retry ? "RETRYABLE_FAILURE" : "FAILED";
             AppendDeliveryHistory(state, status, result.Value?.ExternalReference, result.Error.Code, timeProvider.GetUtcNow());
-            invoice.Status = disposition == InvoiceDeliveryFailureDisposition.Retry ? InvoiceStatus.MarketplacePending : InvoiceStatus.MarketplaceFailed;
-            invoice.LastErrorCode = result.Error.Code;
+            InvoiceStatusTransition.Move(invoice, disposition == InvoiceDeliveryFailureDisposition.Retry ? InvoiceStatus.MarketplacePending : InvoiceStatus.MarketplaceFailed, result.Error.Code);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -1001,8 +984,7 @@ public sealed partial class InvoicingJobProcessor
         var package = run.Package;
         var state = run.State!;
         AppendDeliveryHistory(state, "SUBMITTED", result.Value?.ExternalReference, null, timeProvider.GetUtcNow());
-        invoice.Status = InvoiceStatus.MarketplacePending;
-        invoice.LastErrorCode = null;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplacePending, null);
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
