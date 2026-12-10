@@ -13,7 +13,14 @@ const view: WritePermissionView = {
   note: 'Satırlar bağlantı düzeyindeki kapıları gösterir.',
   lines: [
     { key: 'price-stock-change', label: 'Fiyat ve Stok · Anlık Gönderim', state: 'CHECKED_AT_SEND', reasons: [], sendTimeChecks: [{ code: 'ORDER_READ_FRESHNESS', message: 'Sipariş okuması beklenir.' }], delaySeconds: 60 },
-    { key: 'price-stock-hourly', label: 'Fiyat ve Stok · Saatlik Kontrol', state: 'CLOSED', reasons: [{ code: 'HOURLY_CYCLE_SHADOW', message: 'Saatlik tur Gölge yönteminde.' }, { code: 'GLOBAL_WRITES_OFF', message: 'Sunucu anahtarı kapalı.' }], sendTimeChecks: [{ code: 'RUN_IN_PROGRESS', message: 'Tur sürüyor.' }], delaySeconds: 0 },
+    {
+      key: 'price-stock-hourly',
+      label: 'Fiyat ve Stok · Saatlik Kontrol',
+      state: 'CLOSED',
+      reasons: [{ code: 'HOURLY_CYCLE_SHADOW', message: 'Saatlik tur Gölge yönteminde.' }, { code: 'GLOBAL_WRITES_OFF', message: 'Sunucu anahtarı kapalı.' }],
+      sendTimeChecks: [{ code: 'RUN_IN_PROGRESS', message: 'Tur sürüyor.' }],
+      delaySeconds: 0
+    },
     { key: 'publication', label: 'Ürün Yayını', state: 'OPEN', reasons: [], sendTimeChecks: [], delaySeconds: 0 }
   ]
 }

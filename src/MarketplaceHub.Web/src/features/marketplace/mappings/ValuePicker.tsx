@@ -77,10 +77,54 @@ export function ValuePicker({ value, options, label, onChange }: { value: string
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>
-      <input ref={focusOnMount} className="vp-search" type="search" value={query} placeholder={`${options.length.toLocaleString('tr-TR')} değer içinde ara`} aria-label={`${label}: ara`} onChange={event => { setQuery(event.target.value); setActive(0) }} onKeyDown={keyDown} />
+      <input ref={
+        focusOnMount
+      }
+        className="vp-search"
+        type="search"
+        value={
+        query
+      }
+        placeholder={
+        `${options.length.toLocaleString('tr-TR')} değer içinde ara`
+      }
+        aria-label={
+        `${label}: ara`
+      }
+        onChange={
+        event => { setQuery(event.target.value); setActive(0) }
+      }
+        onKeyDown={
+        keyDown
+      } />
       <div className="vp-list" role="listbox" aria-label={label}>
         {value && <button type="button" className="vp-clear" onClick={() => choose('')}>Seçimi Kaldır</button>}
-        {shown.length ? shown.map((option, index) => <button type="button" role="option" key={option.value} aria-selected={option.value === value} data-active={index === active} className={index === active ? 'is-active' : undefined} onMouseEnter={() => setActive(index)} onClick={() => choose(option.value)}>{option.label}</button>)
+        {
+          shown.length ? shown.map((
+            option,
+            index
+          ) => <button type="button"
+            role="option"
+            key={
+            option.value
+          }
+            aria-selected={
+            option.value === value
+          }
+            data-active={
+            index === active
+          }
+            className={
+            index === active ? 'is-active' : undefined
+          }
+            onMouseEnter={
+            () => setActive(index)
+          }
+            onClick={
+            () => choose(option.value)
+          }>
+            {option.label}
+          </button>)
           : <p className="vp-none">Aramaya uyan değer yok.</p>}
         {matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} değer daha var; daha fazla harf yazın.</p>}
       </div>

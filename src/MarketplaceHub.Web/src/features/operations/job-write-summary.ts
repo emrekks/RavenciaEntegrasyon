@@ -9,7 +9,18 @@ export type JobWriteRequest = { key: string; id: string }
 // Other write jobs (price/stock, package actions, labels, return decisions, invoices) also carry a note about what the job
 // sends, why it was sent (a price/stock trigger) and each item's stored answer.
 export type JobSentItem = { reference: string; detail: string | null; status: string; reason: string | null; at?: string | null }
-export type JobWriteSummary = { productTitle: string | null; modelCodes: string[]; mode: string | null; phase: string | null; parts: JobWritePart[]; requests: JobWriteRequest[]; note?: string | null; trigger?: string | null; items?: JobSentItem[] | null; barcodeModels?: Array<{ barcode: string; modelCode?: string | null; productTitle?: string | null; optionSignature?: string | null }> | null }
+export type JobWriteSummary = {
+  productTitle: string | null;
+  modelCodes: string[];
+  mode: string | null;
+  phase: string | null;
+  parts: JobWritePart[];
+  requests: JobWriteRequest[];
+  note?: string | null;
+  trigger?: string | null;
+  items?: JobSentItem[] | null;
+  barcodeModels?: Array<{ barcode: string; modelCode?: string | null; productTitle?: string | null; optionSignature?: string | null }> | null
+}
 
 // Jobs about one product card: their detail shows the product and its variants, not the read counters of a store import.
 const productLevelJobs = new Set(['PRODUCT_CREATE', 'PRODUCT_UPDATE', 'PRODUCT_ARCHIVE', 'PRODUCT_APPROVAL_RECONCILE'])

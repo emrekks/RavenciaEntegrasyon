@@ -20,8 +20,33 @@ import type { Product, VariantPlatformStatus } from '../shared'
 import type { VariantDraft } from './editor-types'
 import { resetSeededFields, seedChannelFields, seedField } from './seeded-fields'
 
-const status = (connectionId: string, extra: Partial<VariantPlatformStatus> = {}) => ({ connectionId, platformCode: 'TRENDYOL', offerId: `o-${connectionId}`, offerVersion: 3, listPrice: 100, salePrice: 90, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, followsPanelPrice: true, offerStatus: 'ACTIVE', ...extra }) as VariantPlatformStatus
-const row = (key: string, extra: Partial<VariantDraft> = {}): VariantDraft => ({ key, optionSignature: key, options: {}, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra })
+const status = (
+  connectionId: string,
+  extra: Partial<VariantPlatformStatus> = {}
+) => (
+  {
+    connectionId,
+    platformCode: 'TRENDYOL',
+    offerId: `o-${connectionId}`,
+    offerVersion: 3,
+    listPrice: 100,
+    salePrice: 90,
+    currency: 'TRY',
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: 'HALF_EVEN',
+    safetyStock: 0,
+    followsPanelPrice: true,
+    offerStatus: 'ACTIVE',
+    ...extra
+  }
+) as VariantPlatformStatus
+const row = (
+  key: string,
+  extra: Partial<VariantDraft> = {}
+): VariantDraft => (
+  { key, optionSignature: key, options: {}, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock: 0, salePrice: 90, listPrice: 100, costPrice: null, mediaRefs: [], ...extra }
+)
 const product = (ids: string[]) => ({ id: 'p1', variants: ids.map(id => ({ id, sku: `SKU-${id}` })) }) as unknown as Product
 const connections = [{ id: 'ty', platformCode: 'TRENDYOL' }, { id: 'n11', platformCode: 'N11' }]
 const input = (extra: Partial<OfferWritesInput>): OfferWritesInput => ({
@@ -38,10 +63,17 @@ describe('runOfferWrites', () => {
   })
   it('writes a changed offer at the version the form loaded (PATCH + If-Match)', async () => {
     await runOfferWrites(input({ rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty')] })] }))
-    expect(api.calls).toEqual([{ method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ connectionId: 'ty', variantId: 'v1', listPrice: 100, salePrice: 80, followsPanelPrice: true, vatRate: 20, status: 'ACTIVE' }) }])
+    expect(api.calls).toEqual([
+      { method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ connectionId: 'ty', variantId: 'v1', listPrice: 100, salePrice: 80, followsPanelPrice: true, vatRate: 20, status: 'ACTIVE' }) }
+    ])
   })
   it('writes the prices staged from Toplu Düzenle as one PATCH per variant, each at its loaded version and as its own Özel Fiyat', async () => {
-    await runOfferWrites(input({ product: product(['v1', 'v2']), rows: [row('v1', { platformStatuses: [status('ty')] }), row('v2', { platformStatuses: [status('ty', { offerId: 'o-v2', offerVersion: 5 })] })], channelPricing: { ty: { listPrice: '0', salePrice: '0' } }, variantChannelPricing: { 'v1:ty': { listPrice: 180, salePrice: 140 }, 'v2:ty': { listPrice: 200, salePrice: 160 } } }))
+    await runOfferWrites(input({
+      product: product(['v1', 'v2']),
+      rows: [row('v1', { platformStatuses: [status('ty')] }), row('v2', { platformStatuses: [status('ty', { offerId: 'o-v2', offerVersion: 5 })] })],
+      channelPricing: { ty: { listPrice: '0', salePrice: '0' } },
+      variantChannelPricing: { 'v1:ty': { listPrice: 180, salePrice: 140 }, 'v2:ty': { listPrice: 200, salePrice: 160 } }
+    }))
     expect(api.calls).toEqual([
       { method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ variantId: 'v1', listPrice: 180, salePrice: 140, followsPanelPrice: false }) },
       { method: 'PATCH', path: '/channel-offers/o-v2', ifMatch: '"v5"', body: expect.objectContaining({ variantId: 'v2', listPrice: 200, salePrice: 160, followsPanelPrice: false }) }
@@ -99,7 +131,12 @@ describe('runOfferWrites', () => {
   it('writes nothing for an untouched Hepsiburada offer whose stored list price is its sale price', async () => {
     const hb = [{ id: 'hb', platformCode: 'HEPSIBURADA' }]
     await runOfferWrites(input({ connections: hb, connectionIds: ['hb'], rows: [row('v1', { platformStatuses: [status('hb', { platformCode: 'HEPSIBURADA', listPrice: 90, salePrice: 90 })] })] }))
-    await runOfferWrites(input({ connections: hb, connectionIds: ['hb'], platformUpdate: { connectionIds: ['hb'], fields: ['PRICE'] }, rows: [row('v1', { platformStatuses: [status('hb', { platformCode: 'HEPSIBURADA', listPrice: 90, salePrice: 90 })] })] }))
+    await runOfferWrites(input({
+      connections: hb,
+      connectionIds: ['hb'],
+      platformUpdate: { connectionIds: ['hb'], fields: ['PRICE'] },
+      rows: [row('v1', { platformStatuses: [status('hb', { platformCode: 'HEPSIBURADA', listPrice: 90, salePrice: 90 })] })]
+    }))
     expect(api.calls).toEqual([])
     // A sale price change still goes.
     await runOfferWrites(input({ connections: hb, connectionIds: ['hb'], rows: [row('v1', { salePrice: 85, platformStatuses: [status('hb', { platformCode: 'HEPSIBURADA', listPrice: 90, salePrice: 90 })] })] }))
@@ -164,11 +201,21 @@ describe('runOfferWrites', () => {
     const names: Record<string, string> = { ty: 'Trendyol', n11: 'N11', pz: 'Pazarama' }
     api.refuse = 412
     api.refusePath = '/channel-offers/o-n11'
-    const result = await runOfferWrites(input({ connections: three, connectionIds: ['ty', 'n11', 'pz'], connectionPlatformName: id => names[id], rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty'), status('n11', { platformCode: 'N11' }), status('pz', { platformCode: 'PAZARAMA' })] })] }))
+    const result = await runOfferWrites(input({
+      connections: three,
+      connectionIds: ['ty', 'n11', 'pz'],
+      connectionPlatformName: id => names[id],
+      rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty'), status('n11', { platformCode: 'N11' }), status('pz', { platformCode: 'PAZARAMA' })] })]
+    }))
     expect(api.calls.map(call => [call.method, call.path, call.ifMatch, call.body?.salePrice])).toEqual([['PATCH', '/channel-offers/o-ty', '"v3"', 80], ['PATCH', '/channel-offers/o-n11', '"v3"', 80], ['PATCH', '/channel-offers/o-pz', '"v3"', 80]])
     expect(result.failures.map(failure => failure.connectionId)).toEqual(['n11'])
     expect(connectionsWithWrittenOffers(['ty', 'n11', 'pz'], result.failures)).toEqual(['ty', 'pz'])
-    expect(offerWriteFailureWarnings(result.failures, id => names[id])).toEqual(['N11: fiyat yazılamadığı için bu platforma gönderilmedi. SKU-v1: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin.'])
+    expect(offerWriteFailureWarnings(
+      result.failures,
+      id => names[id]
+    )).toEqual([
+      'N11: fiyat yazılamadığı için bu platforma gönderilmedi. SKU-v1: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin.'
+    ])
   })
 })
 

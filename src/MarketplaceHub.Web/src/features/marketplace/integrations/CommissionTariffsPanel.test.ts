@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { amountRange, bandLimitHint, bandLimitText, bestTiers, commissionTariffPlatforms, defaultPeriod, exportMessage, groupRangeText, periodDays, periodTabLabel, tariffGroups, weekAverage, weekTabLabel, type CommissionTariff, selectionBody, selectionState, type TariffPick, filterQuery, nextSort, ownPriceValue, noFilter, groupByModel, noBulk, ownChoice, pickedTier, priceRange, rateDisagrees, rateText, mostProfit, type CommissionTariffRow, type TariffBulk } from './CommissionTariffsPanel'
+import {
+  amountRange,
+  bandLimitHint,
+  bandLimitText,
+  bestTiers,
+  commissionTariffPlatforms,
+  defaultPeriod,
+  exportMessage,
+  groupRangeText,
+  periodDays,
+  periodTabLabel,
+  tariffGroups,
+  weekAverage,
+  weekTabLabel,
+  type CommissionTariff,
+  selectionBody,
+  selectionState,
+  type TariffPick,
+  filterQuery,
+  nextSort,
+  ownPriceValue,
+  noFilter,
+  groupByModel,
+  noBulk,
+  ownChoice,
+  pickedTier,
+  priceRange,
+  rateDisagrees,
+  rateText,
+  mostProfit,
+  type CommissionTariffRow,
+  type TariffBulk
+} from './CommissionTariffsPanel'
 
 describe('commission tariff models', () => {
   const row = (id: string, modelCode: string | null) => ({ id, barcode: `B${id}`, modelCode }) as CommissionTariffRow
@@ -71,7 +103,17 @@ describe('commission tariff picks', () => {
     // 470,63 is band 2: %20,6 of it is 96,95; with the cargo, fee and VAT rate a band of the row was priced at, a cost of
     // 160 leaves 104,39 (the server's UnitProfit gives the same).
     const priced = [{ tier: 1, price: 519.75, rate: 21.5, commission: 111.75, remaining: 136.26, costs: { cost: 160, cargo: 98.34, serviceFee: 13.19, stoppage: 4.28, netVat: -6.52, vatRate: 10 } }]
-    expect(ownChoice({ bands, costPrice: 160, choices: priced }, 470.63)).toEqual({ tier: 2, price: 470.63, rate: 20.6, commission: 96.95, remaining: 104.39, costs: { cost: 160, cargo: 98.34, serviceFee: 13.19, stoppage: 4.28, netVat: -6.52, vatRate: 10 } })
+    expect(ownChoice(
+      { bands, costPrice: 160, choices: priced },
+      470.63
+    )).toEqual({
+      tier: 2,
+      price: 470.63,
+      rate: 20.6,
+      commission: 96.95,
+      remaining: 104.39,
+      costs: { cost: 160, cargo: 98.34, serviceFee: 13.19, stoppage: 4.28, netVat: -6.52, vatRate: 10 }
+    })
     // Melontik's 470,64 at %21,5: 101,19 of commission and a net VAT of −7,22 leave 100,86.
     expect(ownChoice({ bands, costPrice: 160, choices: priced }, 470.64)).toMatchObject({ commission: 101.19, remaining: 100.86, costs: { netVat: -7.22 } })
     expect(ownChoice({ bands, costPrice: null, choices: priced }, 400)?.remaining).toBeNull()

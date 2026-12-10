@@ -8,7 +8,47 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // editor's required fields are marked and stop a save of a card on sale, and a new card with one empty is kept as a draft.
 const fixture = vi.hoisted(() => {
   const state = { calls: [] as Array<{ method: string; path: string; body: unknown }>, brandId: 'b1' as string | null, gate: null as Promise<void> | null, warrantyMonths: 0 as number | null, status: 'ACTIVE' }
-  const variant = (id: string, sku: string, colour: string) => ({ id, productId: 'p1', version: 1, sku, barcode: `${sku}-B`, modelCode: 'M-1', optionSignature: `Renk: ${colour}`, status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, defaultListPrice: 100, defaultSalePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: { Renk: colour }, attributes: [] })
+  const variant = (
+    id: string,
+    sku: string,
+    colour: string
+  ) => (
+    {
+      id,
+      productId: 'p1',
+      version: 1,
+      sku,
+      barcode: `${sku}-B`,
+      modelCode: 'M-1',
+      optionSignature: `Renk: ${colour}`,
+      status: 'ACTIVE',
+      weight: null,
+      width: null,
+      height: null,
+      length: null,
+      desi: 1,
+      costPrice: null,
+      onHand: 0,
+      available: 0,
+      inventoryVersion: 1,
+      offerId: null,
+      listPrice: 100,
+      salePrice: 90,
+      defaultListPrice: 100,
+      defaultSalePrice: 90,
+      currency: 'TRY',
+      offerStatus: null,
+      priceVersion: null,
+      offerVersion: null,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: null,
+      safetyStock: 0,
+      mediaUrls: [],
+      options: { Renk: colour },
+      attributes: []
+    }
+  )
   const product = () => ({
     id: 'p1', version: 3, title: 'Ürün', description: 'Açıklama', brandId: state.brandId, categoryId: 'c1', status: state.status, updatedAt: '2026-11-10T15:00:00Z',
     variants: [variant('v1', 'SKU-1', 'Bej'), variant('v2', 'SKU-2', 'Mor')], primaryImageUrl: null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],

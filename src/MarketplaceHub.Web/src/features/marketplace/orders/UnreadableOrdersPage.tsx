@@ -70,10 +70,24 @@ export function UnreadableOrdersPage() {
           <td data-l="Mağaza"><span className="rr-unreadable-store"><RrLogo code={item.platformCode} /><span>{item.storeName ?? item.platformCode}</span></span></td>
           <td data-l="Sipariş No"><b className="rr-num">{item.externalOrderId}</b><small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small></td>
           <td data-l="Durum"><RrBadge label={item.statusLabel} tone={tone(item.status)} />{item.seenAt && item.status !== 'RESOLVED' && <small className="rr-unreadable-seen">Görüldü</small>}</td>
-          <td data-l="Görülme"><small className="rr-unreadable-time"><span>İlk:</span> <b className="rr-num">{formatDateTime(item.firstSeenAt)}</b></small><small className="rr-unreadable-time"><span>Son:</span> <b className="rr-num">{formatDateTime(item.lastSeenAt)}</b></small></td>
+          <td data-l="Görülme">
+            <small className="rr-unreadable-time"><span>İlk:</span> <b className="rr-num">{formatDateTime(item.firstSeenAt)}</b></small>
+            <small className="rr-unreadable-time"><span>Son:</span> <b className="rr-num">{formatDateTime(item.lastSeenAt)}</b></small>
+          </td>
           <td data-l="Deneme" className="rr-num">{item.attemptCount}</td>
           <td data-l="İşlemler">{canAct && item.status !== 'RESOLVED' && <span className="rr-unreadable-actions">
-            <button type="button" className="rr-btn" disabled={reread.isPending || item.status === 'REREAD_REQUESTED'} aria-busy={reread.isPending && reread.variables?.id === item.id} onClick={() => reread.mutate(item)}><RrIcon name="refresh" />Yeniden Oku</button>
+            <button type="button"
+              className="rr-btn"
+              disabled={
+              reread.isPending || item.status === 'REREAD_REQUESTED'
+            }
+              aria-busy={
+              reread.isPending && reread.variables?.id === item.id
+            }
+              onClick={
+              () => reread.mutate(item)
+            }>
+              <RrIcon name="refresh" />Yeniden Oku</button>
             {!item.seenAt && <button type="button" className="rr-btn" disabled={seen.isPending} onClick={() => seen.mutate([item.id])}><RrIcon name="check" />Görüldü</button>}
           </span>}</td>
         </tr>)}</tbody>

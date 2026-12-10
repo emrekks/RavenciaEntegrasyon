@@ -40,7 +40,11 @@ const presentations: Record<ConnectionProblem, { title: string; action: string; 
   credentials: { title: 'Kimlik bilgileri reddedildi', action: 'Bilgileri kontrol edip kaydedin, ardından Bağlantıyı Test Et’e basın. Test başarılı olana kadar bu bağlantının okumaları bekler.', tone: 'danger' },
   access: { title: 'Pazaryeri erişim izni vermiyor', action: 'Kimlik bilgileri kabul edildi ama bu hesabın gerekli izni yok. İzin açıldıktan sonra Bağlantıyı Test Et’e basın.', tone: 'danger' },
   gateway: { title: 'Pazaryeri istekleri geçici olarak engelliyor', action: 'Kimlik bilgileri geçerli. Okumalar kendiliğinden yeniden denenir; sürerse pazaryeri desteğine başvurun.', tone: 'warning' },
-  capability: { title: 'Ürün ve sipariş okuması doğrulanamadı', action: 'Kimlik bilgileri kabul edildi ama son test ürün ve sipariş okumalarının ikisini birden doğrulayamadı. Bağlantıyı Test Et’e basın; sürerse pazaryerinde API yetkilerini kontrol edin.', tone: 'danger' },
+  capability: {
+    title: 'Ürün ve sipariş okuması doğrulanamadı',
+    action: 'Kimlik bilgileri kabul edildi ama son test ürün ve sipariş okumalarının ikisini birden doğrulayamadı. Bağlantıyı Test Et’e basın; sürerse pazaryerinde API yetkilerini kontrol edin.',
+    tone: 'danger'
+  },
   transient: { title: 'Pazaryeri son testte yanıt vermedi', action: 'Son test zaman aşımı, istek sınırı ya da pazaryeri kesintisi yüzünden tamamlanamadı. Biraz sonra Bağlantıyı Test Et’e basın.', tone: 'warning' },
   other: { title: 'Son bağlantı testi hatayla bitti', action: 'Bağlantıyı Test Et’e basarak yeniden deneyin; sürerse ayrıntı için Yönet’e bakın.', tone: 'warning' }
 }
@@ -104,7 +108,13 @@ export function ConnectionAuthBadge({ item, flows }: { item: AuthAlertConnection
 // exclamation, one waiting for a new test is a ring with a clock hand.
 function AuthStateGlyph({ tone }: { tone: string }) {
   if (tone === 'info') return <svg className="cm-glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M8 4.9v3.3l2 1.2" /></svg>
-  return <svg className="cm-glyph" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="M8 4.6v4.1" stroke="var(--rv-color-surface)" strokeWidth="1.7" strokeLinecap="round" /><circle cx="8" cy="11.3" r="1" fill="var(--rv-color-surface)" /></svg>
+  return <svg className="cm-glyph"
+    viewBox="0 0 16 16"
+    aria-hidden="true">
+    <circle cx="8" cy="8" r="7" fill="currentColor" />
+    <path d="M8 4.6v4.1" stroke="var(--rv-color-surface)" strokeWidth="1.7" strokeLinecap="round" />
+    <circle cx="8" cy="11.3" r="1" fill="var(--rv-color-surface)" />
+  </svg>
 }
 
 /** The settings warning for the code the last test left (refused credentials or access, and any other), with when it was last seen. */

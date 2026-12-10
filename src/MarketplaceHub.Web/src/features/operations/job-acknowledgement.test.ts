@@ -34,7 +34,10 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     appendNotification({ title: 'İş Durdu', message: 'Hepsiburada ürün güncelleme durdu.', kind: 'error', record: true, target: { href: '/jobs?ara=job-1', label: 'İşe Git' } })
     const [entry] = readNotificationHistory()
     // A server job alert carries its key as its id; a local entry stands in for it here.
-    localStorage.setItem(Object.keys(localStorage).find(key => key.includes('notification'))!, JSON.stringify([{ ...entry, id: 'job-alert:20261201:abc' }, { ...entry, id: 'job-alert:20261201:def', href: '/jobs?ara=job-2', message: 'Trendyol fiyat gönderimi durdu.', groupKey: 'job-alert:20261201:def' }]))
+    localStorage.setItem(
+      Object.keys(localStorage).find(key => key.includes('notification'))!,
+      JSON.stringify([{ ...entry, id: 'job-alert:20261201:abc' }, { ...entry, id: 'job-alert:20261201:def', href: '/jobs?ara=job-2', message: 'Trendyol fiyat gönderimi durdu.', groupKey: 'job-alert:20261201:def' }])
+    )
     readJobAlertsInBell(['job-1'])
     expect(readNotificationHistory().map(item => [item.id, item.read])).toEqual([['job-alert:20261201:abc', true], ['job-alert:20261201:def', false]])
   })

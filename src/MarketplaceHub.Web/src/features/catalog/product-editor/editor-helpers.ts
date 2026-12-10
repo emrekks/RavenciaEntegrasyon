@@ -4,7 +4,18 @@ import { type VariantBulkEditField } from '../variant-bulk-edit'
 import { buildVariantGenerationDefaults } from '../variant-generation'
 import { colourFirstOptions, displayVariantOptionEntriesFromSignature, joinVariantOptionLabels, normalizeVariantOptionValue, parseVariantOptionSignature, variantOptionSetKey } from '../variant-option-matching'
 import { rowOptionValue, type CategoryRequirement } from './publication-readiness'
-import { MarketplaceConnection, Variant, VariantPlatformStatus, cleanOptionValue, compareLabelsAlphabetically, compareVariantOptionSignatures, formatCatalogOptionLabel, normalizeVariantOptionName, productPublicationMode, variantColorKey } from '../shared'
+import {
+  MarketplaceConnection,
+  Variant,
+  VariantPlatformStatus,
+  cleanOptionValue,
+  compareLabelsAlphabetically,
+  compareVariantOptionSignatures,
+  formatCatalogOptionLabel,
+  normalizeVariantOptionName,
+  productPublicationMode,
+  variantColorKey
+} from '../shared'
 import { VariantMediaGroup, VariantDraft, SavedListingProfile, ProductAttributePayload } from './editor-types'
 import { attributeNumberHelp, parseEditorNumber } from './editor-number'
 
@@ -73,7 +84,14 @@ export function scrollingParent(node: Element) {
 }
 // The listing profile a publish writes: a saved profile as it is (switched on), a new one without overrides.
 export function republishListingProfileBody(saved: SavedListingProfile | null | undefined) {
-  return { titleOverride: saved?.titleOverride ?? null, descriptionOverride: saved?.descriptionOverride ?? null, externalCategoryId: saved?.externalCategoryId ?? null, externalBrandId: saved?.externalBrandId ?? null, deliveryTimeDays: saved?.deliveryTimeDays ?? null, enabled: true }
+  return {
+    titleOverride: saved?.titleOverride ?? null,
+    descriptionOverride: saved?.descriptionOverride ?? null,
+    externalCategoryId: saved?.externalCategoryId ?? null,
+    externalBrandId: saved?.externalBrandId ?? null,
+    deliveryTimeDays: saved?.deliveryTimeDays ?? null,
+    enabled: true
+  }
 }
 export const variantBulkEditLabels: Record<VariantBulkEditField, string> = { stock: 'Stok', salePrice: 'Fiyat', costPrice: 'Maliyet', listPrice: 'Liste Fiyatı' }
 export function marketplacePlatformName(platform: VariantPlatformStatus) {
@@ -85,7 +103,17 @@ export const pricingPlatformRank = (platformCode: string) => { const index = pri
 // API, inventory and publication safeguards retain the actual 1000-line limit.
 // The product workspace intentionally does not display an arbitrary UI quota.
 export const MAX_VARIANTS = 1000
-export function buildVariantMatrix(requirements: CategoryRequirement[], variantAttributeIds: string[], selectedValueIds: Record<string, string[]>, fallbackListPrice: number, fallbackSalePrice: number, fallbackCostPrice: number | null, automaticBarcodes = false, modelCode = '') {
+export function buildVariantMatrix(
+  requirements: CategoryRequirement[],
+  variantAttributeIds: string[],
+  selectedValueIds: Record<string,
+  string[]>,
+  fallbackListPrice: number,
+  fallbackSalePrice: number,
+  fallbackCostPrice: number | null,
+  automaticBarcodes = false,
+  modelCode = ''
+) {
   const axes = variantAttributeIds.map(attributeId => {
     const requirement = requirements.find(item => item.attributeId === attributeId)
     const selected = new Set(selectedValueIds[attributeId] ?? [])

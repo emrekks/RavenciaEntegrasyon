@@ -32,7 +32,10 @@ export function useManualResends(enabled = true) {
   // The list, the tab, its count and the card move together: every order read is refreshed after a change.
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.orders() })
   async function add(connectionId: string, orderNumber: string) {
-    const created = await hubApi<ApiAnswer<'postManualResends'>>('/manual-resends', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ connectionId, orderNumber: normalizeManualResendNumber(orderNumber) }) })
+    const created = await hubApi<ApiAnswer<'postManualResends'>>(
+      '/manual-resends',
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ connectionId, orderNumber: normalizeManualResendNumber(orderNumber) }) }
+    )
     await refresh()
     return created
   }

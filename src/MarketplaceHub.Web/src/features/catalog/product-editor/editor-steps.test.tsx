@@ -8,7 +8,47 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // step stays mounted, a step holding a red field says so on its tab, and only Yayınlama waits for the required fields.
 const fixture = vi.hoisted(() => {
   const state = { calls: [] as Array<{ method: string; path: string }>, brandId: 'b1' as string | null }
-  const variant = (id: string, sku: string, colour: string) => ({ id, productId: 'p1', version: 1, sku, barcode: `${sku}-B`, modelCode: 'M-1', optionSignature: `Renk: ${colour}`, status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, defaultListPrice: 100, defaultSalePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: { Renk: colour }, attributes: [] })
+  const variant = (
+    id: string,
+    sku: string,
+    colour: string
+  ) => (
+    {
+      id,
+      productId: 'p1',
+      version: 1,
+      sku,
+      barcode: `${sku}-B`,
+      modelCode: 'M-1',
+      optionSignature: `Renk: ${colour}`,
+      status: 'ACTIVE',
+      weight: null,
+      width: null,
+      height: null,
+      length: null,
+      desi: 1,
+      costPrice: null,
+      onHand: 0,
+      available: 0,
+      inventoryVersion: 1,
+      offerId: null,
+      listPrice: 100,
+      salePrice: 90,
+      defaultListPrice: 100,
+      defaultSalePrice: 90,
+      currency: 'TRY',
+      offerStatus: null,
+      priceVersion: null,
+      offerVersion: null,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: null,
+      safetyStock: 0,
+      mediaUrls: [],
+      options: { Renk: colour },
+      attributes: []
+    }
+  )
   const product = () => ({
     id: 'p1', version: 3, title: 'Ürün', description: 'Açıklama', brandId: state.brandId, categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-10T15:00:00Z',
     variants: [variant('v1', 'SKU-1', 'Bej'), variant('v2', 'SKU-2', 'Mor')], primaryImageUrl: null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],
@@ -83,7 +123,11 @@ const currentStep = () => container.querySelector('[data-wizard-step]')!.getAttr
 const pane = (step: number) => Array.from(container.querySelectorAll<HTMLElement>(`[data-editor-step="${step}"]`))
 const labelled = (text: string) => Array.from(container.querySelectorAll('label')).find(label => label.textContent?.startsWith(text))!
 const inputOf = (text: string) => labelled(text).querySelector('input')!
-const sectionTitles = (step: number) => pane(step).flatMap(element => Array.from(element.querySelectorAll('.editor-section-title')).map(title => `${title.querySelector(':scope > span')?.textContent} ${title.querySelector('h2')?.firstChild?.textContent}`))
+const sectionTitles =
+  (step: number) =>
+  pane(step).flatMap(element =>
+  Array.from(element.querySelectorAll('.editor-section-title')).map(title =>
+  `${title.querySelector(':scope > span')?.textContent} ${title.querySelector('h2')?.firstChild?.textContent}`))
 const click = (element: HTMLElement) => act(() => { element.click() })
 const writes = () => fixture.state.calls.filter(call => call.method !== 'GET' && call.path !== '/catalog/variant-codes/taken')
 
@@ -257,6 +301,15 @@ describe('the step a page opens on', () => {
     host.innerHTML = '<div data-editor-step="3"><input></div>'
     expect(stepOfElement(host.querySelector('input'))).toBe(3)
     expect(stepOfElement(host)).toBeNull()
-    expect(stepErrorCounts({ requiredFieldInvalid: field => field === 'desi' || field === 'title' ? true : undefined, fieldErrors: { title: 'x', variants: 'y' }, variantCodeIssueSummary: { missingBarcodes: 1, missingSkus: 0, ruleRows: 2, heldRows: 0, duplicateRows: 0, duplicateSkuRows: 0, rulePlatforms: [], title: '' } })).toEqual({ 1: 2, 2: 0, 3: 4, 4: 0 })
+    expect(stepErrorCounts({
+      requiredFieldInvalid: field => field === 'desi' || field === 'title' ? true : undefined,
+      fieldErrors: { title: 'x', variants: 'y' },
+      variantCodeIssueSummary: { missingBarcodes: 1, missingSkus: 0, ruleRows: 2, heldRows: 0, duplicateRows: 0, duplicateSkuRows: 0, rulePlatforms: [], title: '' }
+    })).toEqual({
+      1: 2,
+      2: 0,
+      3: 4,
+      4: 0
+    })
   })
 })

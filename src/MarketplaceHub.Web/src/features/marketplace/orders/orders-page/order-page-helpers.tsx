@@ -30,15 +30,59 @@ export function isPendingAction(error: unknown): error is ApiRequestError {
 export type IntegrationFeedbackHandler = (message: string, kind: IntegrationFeedback['kind'] | 'pending', context?: NotificationContext) => void
 // The order a notice is about: its number (opening the list on it), its marketplace and store.
 export function orderNotificationContext(item: Pick<Order, 'orderNumber' | 'platformCode' | 'connectionId' | 'platformDisplayName'>): NotificationContext {
-  return { platformCode: item.platformCode, connectionId: item.connectionId ?? undefined, storeName: item.platformDisplayName || undefined, subject: { kind: 'order', id: item.orderNumber, label: displayOrderNumber(item.orderNumber), href: notificationLinks.order(item.orderNumber.trim().replace(/^#+/u, '')) } }
+  return {
+    platformCode: item.platformCode,
+    connectionId: item.connectionId ?? undefined,
+    storeName: item.platformDisplayName || undefined,
+    subject: { kind: 'order', id: item.orderNumber, label: displayOrderNumber(item.orderNumber), href: notificationLinks.order(item.orderNumber.trim().replace(/^#+/u, '')) }
+  }
 }
 
 function meaningfulText(value: unknown): value is string { return typeof value === 'string' && /[\p{L}\p{N}]/u.test(value) }
 // Some marketplaces (N11) send the street line on its own and the district and
 // city as separate fields; the label and address views append the missing ones.
-function completeAddressLine(fullAddress: string, data: Record<string, unknown>) { const lowered = fullAddress.toLocaleLowerCase('tr-TR'); const missing = [data.district, data.city].filter(meaningfulText).map(item => item.trim()).filter(item => !lowered.includes(item.toLocaleLowerCase('tr-TR'))); return missing.length ? [fullAddress, missing.join(' / ')].join(' · ') : fullAddress }
+function completeAddressLine(
+  fullAddress: string,
+  data: Record<string,
+  unknown>
+) {
+  const lowered = fullAddress.toLocaleLowerCase('tr-TR');
+  const missing = [data.district, data.city].filter(meaningfulText).map(item => item.trim()).filter(item => !lowered.includes(item.toLocaleLowerCase('tr-TR')));
+  return missing.length ? [fullAddress, missing.join(' / ')].join(' · ') : fullAddress
+}
 
-export function addressDataText(data: Record<string, unknown>, platformCode: string) { const fullAddress = typeof data.fullAddress === 'string' ? data.fullAddress.trim() : ''; const pointPrefix = data.isDeliveryPoint === true ? `Teslimat noktası${typeof data.deliveryPointType === 'string' ? ` (${data.deliveryPointType})` : ''}: ` : ''; if (meaningfulText(fullAddress)) return pointPrefix + completeAddressLine(fullAddress, data); const seen = new Set<string>(); const parts = ['address1', 'address2', 'neighborhood', 'district', 'countyName', 'city', 'province', 'provinceCode', 'country', 'countryCode', 'zip', 'postalCode'].map(key => data[key]).filter(meaningfulText).map(item => item.trim()).filter(item => { const normalized = item.toLocaleLowerCase('tr-TR'); if (seen.has(normalized)) return false; seen.add(normalized); return true }); return parts.length ? pointPrefix + parts.join(' · ') : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Trendyol adres bilgisini maskeledi' }
+export function addressDataText(
+  data: Record<string,
+  unknown>,
+  platformCode: string
+) {
+  const fullAddress = typeof data.fullAddress === 'string' ? data.fullAddress.trim() : '';
+  const pointPrefix = data.isDeliveryPoint === true ? `Teslimat noktası${typeof data.deliveryPointType === 'string' ? ` (${data.deliveryPointType})` : ''}: ` : '';
+  if (meaningfulText(fullAddress)) return pointPrefix + completeAddressLine(fullAddress, data);
+  const seen = new Set<string>();
+  const parts = [
+    'address1',
+    'address2',
+    'neighborhood',
+    'district',
+    'countyName',
+    'city',
+    'province',
+    'provinceCode',
+    'country',
+    'countryCode',
+    'zip',
+    'postalCode'
+  ].map(key => data[
+    key
+  ]).filter(meaningfulText).map(item => item.trim()).filter(item => {
+    const normalized = item.toLocaleLowerCase('tr-TR');
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true
+  });
+  return parts.length ? pointPrefix + parts.join(' · ') : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Trendyol adres bilgisini maskeledi'
+}
 
 export function customerDisplayName(item: Order) {
   if (item.customerName && item.customerName !== '—' && item.customerName.trim() !== '') return personName(item.customerName)
@@ -56,5 +100,12 @@ export function canChangeOrderCargo(item: Pick<Order, 'platformCode' | 'derivedS
 // A checkbox with its explanation. On phones the explanation stays folded behind an info button and opens on a tap.
 export function RrHintCheck({ checked, onChange, label, hint }: { checked: boolean; onChange: (value: boolean) => void; label: string; hint: string }) {
   const [hintOpen, setHintOpen] = useState(false)
-  return <><label className="rr-cklabel"><input type="checkbox" className="rr-cb" checked={checked} onChange={event => onChange(event.target.checked)} />{label}<button type="button" className="rr-hint-btn" aria-label="Açıklamayı göster" aria-expanded={hintOpen} onClick={event => { event.preventDefault(); setHintOpen(open => !open) }}><RrIcon name="info" size={15} /></button></label><p className={`rr-lead rr-hint${hintOpen ? ' rr-on' : ''}`} style={{ marginTop: -8 }}>{hint}</p></>
+  return <>
+    <label className="rr-cklabel">
+      <input type="checkbox" className="rr-cb" checked={checked} onChange={event => onChange(event.target.checked)} />
+      {label}
+      <button type="button" className="rr-hint-btn" aria-label="Açıklamayı göster" aria-expanded={hintOpen} onClick={event => { event.preventDefault(); setHintOpen(open => !open) }}><RrIcon name="info" size={15} /></button>
+    </label>
+    <p className={`rr-lead rr-hint${hintOpen ? ' rr-on' : ''}`} style={{ marginTop: -8 }}>{hint}</p>
+  </>
 }

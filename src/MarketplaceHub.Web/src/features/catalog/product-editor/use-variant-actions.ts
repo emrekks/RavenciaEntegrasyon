@@ -22,7 +22,38 @@ import { editorCount } from './editor-number'
 import { priceInputNumber } from './card-prices'
 
 export function useVariantActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult) {
-  const { editProductId, setNotice, form, attributeSelections, variantAttributeIds, variantRows, setVariantRows, automaticBarcodeGeneration, variantMediaModal, setVariantMediaModal, variantBulkEdit, setVariantBulkEdit,setRemovedVariantIds, setRemovedVariantRows, variantDeleteConfirmation, setVariantDeleteConfirmation, setReplacedPlaceholderIds, showFeedback, productToEdit, fallbackListPrice, fallbackSalePrice, fallbackCostPrice, mappedRequirements, requestVariantMediaSave, mediaStrip, rowSize, rowColour, mediaChoices, bulkMediaGroups, variantBulkEditFilterGroups } = c
+  const {
+    editProductId,
+    setNotice,
+    form,
+    attributeSelections,
+    variantAttributeIds,
+    variantRows,
+    setVariantRows,
+    automaticBarcodeGeneration,
+    variantMediaModal,
+    setVariantMediaModal,
+    variantBulkEdit,
+    setVariantBulkEdit,
+    setRemovedVariantIds,
+    setRemovedVariantRows,
+    variantDeleteConfirmation,
+    setVariantDeleteConfirmation,
+    setReplacedPlaceholderIds,
+    showFeedback,
+    productToEdit,
+    fallbackListPrice,
+    fallbackSalePrice,
+    fallbackCostPrice,
+    mappedRequirements,
+    requestVariantMediaSave,
+    mediaStrip,
+    rowSize,
+    rowColour,
+    mediaChoices,
+    bulkMediaGroups,
+    variantBulkEditFilterGroups
+  } = c
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
       if (automaticBarcodeGeneration && !form.modelCode.trim()) {
@@ -40,15 +71,51 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
       if (replacedSavedPlaceholderIds.length) setReplacedPlaceholderIds(current => [...new Set([...current, ...replacedSavedPlaceholderIds])])
       setVariantRows(current => {
         // The option-less "Tek Ürün" row gives way to the generated rows instead of staying beside them.
-        if (generatedRowsReplacePlaceholder(current, generated)) return mergeGeneratedVariantRows([], generated, { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: false, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice })
+        if (
+          generatedRowsReplacePlaceholder(current, generated)
+        ) return mergeGeneratedVariantRows(
+          [],
+          generated,
+          { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: false, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }
+        )
         if (current.length === 1 && current[0].optionSignature.trim().toLocaleLowerCase('tr-TR') === 'tek ürün' && generated.length === 1) {
           const existing = current[0]
           const [next] = generated
-          return [{ ...next, key: existing.key, ...(automaticBarcodeGeneration && !preserveExistingDetails ? {} : { barcode: existing.barcode || next.barcode, sku: existing.sku || next.sku, salePrice: existing.salePrice, listPrice: existing.listPrice }), stock: existing.stock, loadedStock: existing.loadedStock, loadedVersion: existing.loadedVersion, costPrice: existing.costPrice, loadedCostPrice: existing.loadedCostPrice, mediaRefs: existing.mediaRefs }]
+          return [
+            {
+              ...next,
+              key: existing.key,
+              ...(automaticBarcodeGeneration && !preserveExistingDetails ? {} : { barcode: existing.barcode || next.barcode, sku: existing.sku || next.sku, salePrice: existing.salePrice, listPrice: existing.listPrice }),
+              stock: existing.stock,
+              loadedStock: existing.loadedStock,
+              loadedVersion: existing.loadedVersion,
+              costPrice: existing.costPrice,
+              loadedCostPrice: existing.loadedCostPrice,
+              mediaRefs: existing.mediaRefs
+            }
+          ]
         }
         // A saved product keeps its rows as they are: only the combinations it lacks are added (mergeGeneratedVariantRows).
         // A row added now starts with its colour's and its size's common pictures pre-selected, saved as its own list (family-gallery-save.ts inheritAssignments).
-        return inheritAssignments(current, mergeGeneratedVariantRows(current, generated, { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: preserveExistingDetails || Boolean(editProductId), automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }), rowColour, rowSize, mediaStrip)
+        return inheritAssignments(
+          current,
+          mergeGeneratedVariantRows(
+            current,
+            generated,
+            {
+              key: variantSignatureKey,
+              sort: sortVariantsAlphabetically,
+              keepExisting: preserveExistingDetails || Boolean(editProductId),
+              automaticBarcodes: automaticBarcodeGeneration,
+              modelCode: form.modelCode,
+              fallbackSalePrice,
+              fallbackListPrice
+            }
+          ),
+          rowColour,
+          rowSize,
+          mediaStrip
+        )
       })
       const heldKeys = new Set(variantRows.map(row => variantSignatureKey(row.optionSignature)))
       const addedCount = editProductId ? new Set(generated.map(row => variantSignatureKey(row.optionSignature)).filter(key => !heldKeys.has(key))).size : generated.length
@@ -90,7 +157,16 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     const message = `${label} varyantı Kaydet’te silinecek.`
     setNotice(message); showFeedback('Varyant Silinecek', message, 'info')
   }
-  function updateVariantRow(keyValue: string, field: keyof VariantDraft, value: string) { setVariantRows(rows => rows.map(row => row.key !== keyValue ? row : { ...row, [field]: field === 'costPrice' ? (value.trim() === '' ? null : priceInputNumber(value)) : field === 'stock' ? editorCount(value) : field === 'salePrice' || field === 'listPrice' ? priceInputNumber(value) : value })) }
+  function updateVariantRow(
+    keyValue: string,
+    field: keyof VariantDraft,
+    value: string
+  ) {
+    setVariantRows(rows => rows.map(row => row.key !== keyValue ? row : {
+      ...row,
+      [field]: field === 'costPrice' ? (value.trim() === '' ? null : priceInputNumber(value)) : field === 'stock' ? editorCount(value) : field === 'salePrice' || field === 'listPrice' ? priceInputNumber(value) : value
+    }))
+  }
   function updateVariantMedia(keyValue: string, values: string[]) { setVariantRows(rows => rows.map(row => row.key !== keyValue ? row : { ...row, mediaRefs: values })) }
   function openVariantBulkEdit(field: VariantBulkEditField) {
     setVariantBulkEdit({ field })
@@ -111,7 +187,11 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     const applied = applyVariantBulkModes(variantRows, rowKeys, modeInputs)
     const hasFilters = Object.values(filterSelections).some(valueIds => valueIds.length > 0)
     setVariantRows(rows => applyVariantBulkModes(rows, rowKeys, modeInputs).rows)
-    showFeedback('Toplu Değer Uygulandı', `${variantBulkEditLabels[variantBulkEdit.field]} ${mode === 'set' ? 'değeri' : mode === 'increase' ? 'artışı' : 'azaltması'}${applied.clamped ? ` (${applied.clamped} varyant 0'da sınırlandı)` : ''} ${hasFilters ? `${targetRows.length} filtre eşleşen varyanta` : `tüm ${targetRows.length} varyanta`} uygulandı.`, 'success')
+    showFeedback(
+      'Toplu Değer Uygulandı',
+      `${variantBulkEditLabels[variantBulkEdit.field]} ${mode === 'set' ? 'değeri' : mode === 'increase' ? 'artışı' : 'azaltması'}${applied.clamped ? ` (${applied.clamped} varyant 0'da sınırlandı)` : ''} ${hasFilters ? `${targetRows.length} filtre eşleşen varyanta` : `tüm ${targetRows.length} varyanta`} uygulandı.`,
+      'success'
+    )
     setVariantBulkEdit(null)
     return null
   }
@@ -167,6 +247,18 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     setNotice(message); showFeedback('Görsel Eşlemesi Uygulandı', message, 'success')
   }
 
-  return { generateVariants, clearVariants, requestVariantRowRemoval, confirmVariantRowRemoval, updateVariantRow, updateVariantMedia, openVariantBulkEdit, applyVariantBulkEdit, openVariantMediaPicker, openBulkVariantMediaPicker, applyVariantMediaSelection }
+  return {
+    generateVariants,
+    clearVariants,
+    requestVariantRowRemoval,
+    confirmVariantRowRemoval,
+    updateVariantRow,
+    updateVariantMedia,
+    openVariantBulkEdit,
+    applyVariantBulkEdit,
+    openVariantMediaPicker,
+    openBulkVariantMediaPicker,
+    applyVariantMediaSelection
+  }
 }
 export type VariantActionsResult = ReturnType<typeof useVariantActions>

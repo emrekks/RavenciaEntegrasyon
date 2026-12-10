@@ -52,9 +52,15 @@ export function UnreadableReturnsPage() {
         <thead><tr><th scope="col">Mağaza</th><th scope="col">Talep No ve Neden</th><th scope="col">Durum</th><th scope="col">Görülme</th><th scope="col">Deneme</th><th scope="col" aria-label="İşlemler" /></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <td data-l="Mağaza"><span className="rr-unreadable-store"><RrLogo code={item.platformCode} /><span>{item.storeName ?? item.platformCode}</span></span></td>
-          <td data-l="Talep No"><b className="rr-num">{item.returnClaimId ? <Link to={`/returns/${item.returnClaimId}`}>{item.externalClaimId}</Link> : item.externalClaimId}</b><small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small></td>
+          <td data-l="Talep No">
+            <b className="rr-num">{item.returnClaimId ? <Link to={`/returns/${item.returnClaimId}`}>{item.externalClaimId}</Link> : item.externalClaimId}</b>
+            <small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small>
+          </td>
           <td data-l="Durum"><RrBadge label={item.statusLabel} tone={item.status === 'RESOLVED' ? 'ok' : 'warn'} />{item.seenAt && item.status !== 'RESOLVED' && <small className="rr-unreadable-seen">Görüldü</small>}</td>
-          <td data-l="Görülme"><small className="rr-unreadable-time"><span>İlk:</span> <b className="rr-num">{formatDateTime(item.firstSeenAt)}</b></small><small className="rr-unreadable-time"><span>Son:</span> <b className="rr-num">{formatDateTime(item.lastSeenAt)}</b></small></td>
+          <td data-l="Görülme">
+            <small className="rr-unreadable-time"><span>İlk:</span> <b className="rr-num">{formatDateTime(item.firstSeenAt)}</b></small>
+            <small className="rr-unreadable-time"><span>Son:</span> <b className="rr-num">{formatDateTime(item.lastSeenAt)}</b></small>
+          </td>
           <td data-l="Deneme" className="rr-num">{item.attemptCount}</td>
           <td data-l="İşlemler">{canAct && item.status !== 'RESOLVED' && !item.seenAt && <span className="rr-unreadable-actions">
             <button type="button" className="rr-btn" disabled={seen.isPending} onClick={() => seen.mutate([item.id])}><RrIcon name="check" />Görüldü</button>

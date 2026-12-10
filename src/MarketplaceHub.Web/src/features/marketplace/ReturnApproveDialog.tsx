@@ -121,9 +121,20 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
 
   const approve = useMutation({
     mutationFn: () => {
-      const body = JSON.stringify({ action: 'APPROVE', reasonCode: null, explanation: null, evidenceAssetIds: [], returnLineIds: chosenRows.map(row => row.id), finalizedWith: finalizedWithChoice ? finalizedWith || null : null, stockLines: stockRequests })
+      const body = JSON.stringify({
+        action: 'APPROVE',
+        reasonCode: null,
+        explanation: null,
+        evidenceAssetIds: [],
+        returnLineIds: chosenRows.map(row => row.id),
+        finalizedWith: finalizedWithChoice ? finalizedWith || null : null,
+        stockLines: stockRequests
+      })
       // A retry after an HTTP answer (a refusal, say external writes off) gets a fresh key instead of the stored answer.
-      return sendWithVersionedIdempotencyKey(versionedIdempotencyKey('return-action', claimId, version, body), key => hubApi<ApiAnswer<'postReturnsByIdActions'>>(`/returns/${claimId}/actions`, { method: 'POST', headers: { 'Idempotency-Key': key, 'If-Match': `"v${version}"` }, body }))
+      return sendWithVersionedIdempotencyKey(
+        versionedIdempotencyKey('return-action', claimId, version, body),
+        key => hubApi<ApiAnswer<'postReturnsByIdActions'>>(`/returns/${claimId}/actions`, { method: 'POST', headers: { 'Idempotency-Key': key, 'If-Match': `"v${version}"` }, body })
+      )
     },
     onSuccess: async result => {
       // The units the server actually put back (the return's stock decisions after the approval),
@@ -181,12 +192,22 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
       <span><RrLogo code={order.platformCode} />{order.orderNumber}</span>
       <dl>{orderFacts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
-    {finalizedWithChoice ? <div className="rr-callout"><RrIcon name="info" /><span>Hepsiburada kararı bu talepteki tüm ürün satırlarına {finalizedWith ? finalizedWithLabels[finalizedWith].toLocaleLowerCase('tr-TR') : 'seçtiğiniz tür'} olarak uygulanır.</span></div> : wholeClaim && <div className="rr-callout"><RrIcon name="info" /><span>{marketplaceName} kararı bu talepteki tüm ürün satırlarına uygulanır.</span></div>}
+    {
+      finalizedWithChoice ? <div className="rr-callout">
+        <RrIcon name="info" />
+        <span>Hepsiburada kararı bu talepteki tüm ürün satırlarına {finalizedWith ? finalizedWithLabels[finalizedWith].toLocaleLowerCase('tr-TR') : 'seçtiğiniz tür'} olarak uygulanır.</span>
+      </div> : wholeClaim && <div className="rr-callout">
+        <RrIcon name="info" />
+        <span>{marketplaceName} kararı bu talepteki tüm ürün satırlarına uygulanır.</span>
+      </div>
+    }
     {finalizedWithChoice && <ReturnFinalizedWithChoice value={finalizedWith} customerRequest={customerRequest} disabled={approve.isPending} onChange={setFinalizedWith} />}
     {!loading && !error && groups.length > 1 && <ReturnStockMasterSwitch eligibleKeys={stockEligibleKeys} onKeys={stockKeys} skipped={chosenByGroup.length - stockEligibleKeys.length} disabled={approve.isPending} onChange={setStockKeys} />}
     {loading ? <RrLoading text="İade ürünleri yükleniyor…" /> : error ? <RrError error={error} /> : groups.length === 0 ? <p className="rr-lead">Bu iadede işlem bekleyen ürün kalmadı.</p> : <div className="rr-apr" role="table">
       <div className="rr-apr-h" role="row">
-        <span role="columnheader"><label><input type="checkbox" className="rr-cb" checked={allSelected} disabled={wholeClaim} onChange={() => setSelected(allSelected ? [] : groups.map(group => group.key))} aria-label="Tüm ürünleri seç" />Bilgiler</label></span>
+        <span role="columnheader">
+          <label><input type="checkbox" className="rr-cb" checked={allSelected} disabled={wholeClaim} onChange={() => setSelected(allSelected ? [] : groups.map(group => group.key))} aria-label="Tüm ürünleri seç" />Bilgiler</label>
+        </span>
         <span role="columnheader">Adet ve Stok</span>
       </div>
       {groups.map(group => {
@@ -208,13 +229,56 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
           </label>
           <div className="rr-apr-side" role="cell">
             {canPickCount
-              ? <PanelSelect ariaLabel={`${first.title} onaylanacak adet`} value={String(count)} disabled={!isSelected} onChange={next => setCounts(current => ({ ...current, [group.key]: Number(next) }))} options={group.rows.map((_, index) => ({ value: String(index + 1), label: `${index + 1} Adet` }))} />
+              ? <PanelSelect ariaLabel={
+                `${first.title} onaylanacak adet`
+              }
+                value={
+                String(count)
+              }
+                disabled={
+                !isSelected
+              }
+                onChange={
+                next => setCounts(current => ({ ...current, [group.key]: Number(next) }))
+              }
+                options={
+                group.rows.map((_, index) => ({ value: String(index + 1), label: `${index + 1} Adet` }))
+              } />
               : <span className="rr-qty-static">{unitCount(picked)} Adet</span>}
-            <button type="button" role="switch" aria-checked={stockOn} disabled={!isSelected || !mapped} className={`rr-switch${stockOn ? ' rr-on' : ''}`} onClick={() => toggleStock(group.key)} title={mapped ? undefined : 'Bu ürün yerel stok kaydıyla eşleşmiyor.'}>
+            <button type="button"
+              role="switch"
+              aria-checked={
+              stockOn
+            }
+              disabled={
+              !isSelected || !mapped
+            }
+              className={
+              `rr-switch${stockOn ? ' rr-on' : ''}`
+            }
+              onClick={
+              () => toggleStock(group.key)
+            }
+              title={
+              mapped ? undefined : 'Bu ürün yerel stok kaydıyla eşleşmiyor.'
+            }>
               <i aria-hidden="true" />
               <span>Stoğa Ekle</span>
             </button>
-            {stockOn && unitCount(picked) > 1 && <PanelSelect ariaLabel={`${first.title} stoğa eklenecek adet`} value={String(Math.max(1, Math.min(stockUnits[group.key] ?? unitCount(picked), unitCount(picked))))} onChange={next => setStockUnits(current => ({ ...current, [group.key]: Number(next) }))} options={Array.from({ length: unitCount(picked) }, (_, index) => ({ value: String(index + 1), label: `${index + 1} Adet Stoğa Ekle` }))} />}
+            {
+              stockOn && unitCount(picked) > 1 && <PanelSelect ariaLabel={
+                `${first.title} stoğa eklenecek adet`
+              }
+                value={
+                String(Math.max(1, Math.min(stockUnits[group.key] ?? unitCount(picked), unitCount(picked))))
+              }
+                onChange={
+                next => setStockUnits(current => ({ ...current, [group.key]: Number(next) }))
+              }
+                options={
+                Array.from({ length: unitCount(picked) }, (_, index) => ({ value: String(index + 1), label: `${index + 1} Adet Stoğa Ekle` }))
+              } />
+            }
             {!mapped && <small style={{ color: 'var(--rr-subtle)', fontSize: 12 }}>Yerel stok kaydıyla eşleşmiyor.</small>}
           </div>
         </div>

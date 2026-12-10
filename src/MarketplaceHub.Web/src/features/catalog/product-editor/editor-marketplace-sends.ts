@@ -35,13 +35,33 @@ export type MarketplaceSends = {
   publicationErrors: Array<{ platformName: string; message: string }>
 }
 
-export async function sendToMarketplaces({ publicationConnectionIds, connectionPlatformName, platformUpdate, showFeedback, updates, connections, product, productToEdit, linkRowsBySku, followedJobs, form, client, publications, publicationErrors }: MarketplaceSends) {
+export async function sendToMarketplaces({
+  publicationConnectionIds,
+  connectionPlatformName,
+  platformUpdate,
+  showFeedback,
+  updates,
+  connections,
+  product,
+  productToEdit,
+  linkRowsBySku,
+  followedJobs,
+  form,
+  client,
+  publications,
+  publicationErrors
+}: MarketplaceSends) {
   for (const [connectionIndex, connectionId] of publicationConnectionIds.entries()) {
     const platformName = connectionPlatformName(connectionId)
     // The jobs this send queues on this store share one id: İşlem Takibi lists the model's cards as one row.
     const sendHeaders = sendCorrelationHeader(newSendCorrelationId())
     const progress = publicationConnectionIds.length > 1 ? ` (${connectionIndex + 1}/${publicationConnectionIds.length})` : ''
-    showFeedback(platformUpdate ? 'Güncelleme Kuyruğa Alınıyor' : 'Yayın Kuyruğa Alınıyor', platformUpdate ? `${platformName}: güncelleme işleri kuyruğa alınıyor${progress}…` : `${platformName}: yayın işleri kuyruğa alınıyor${progress}…`, 'info', { persistent: true, key: productSaveToastKey })
+    showFeedback(
+      platformUpdate ? 'Güncelleme Kuyruğa Alınıyor' : 'Yayın Kuyruğa Alınıyor',
+      platformUpdate ? `${platformName}: güncelleme işleri kuyruğa alınıyor${progress}…` : `${platformName}: yayın işleri kuyruğa alınıyor${progress}…`,
+      'info',
+      { persistent: true, key: productSaveToastKey }
+    )
     const update: MarketplaceUpdateOutcome = { platformName, queued: { productInformation: false, priceInventory: false } }
     try {
       if (platformUpdate) {
@@ -64,7 +84,10 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
           for (const card of familyPlan.send) {
             const cardName = familyCardName(card)
             try {
-              const accepted = await hubApi<ProductUpdateAccepted>(`/products/${card.productId}/update-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId, fields: plan.productFields, sendGroupId }) })
+              const accepted = await hubApi<ProductUpdateAccepted>(
+                `/products/${card.productId}/update-jobs`,
+                { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId, fields: plan.productFields, sendGroupId }) }
+              )
               recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, platformCode: updatePlatformCode, connectionId })
               if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName } : {}) })
               family.queuedCards++
@@ -86,7 +109,10 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
         }
         if (plan.price || plan.stock) {
           try {
-            const priceInventoryJob = await hubApi<AcceptedJob>(`/products/${product.id}/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: plan.price, stock: plan.stock }) })
+            const priceInventoryJob = await hubApi<AcceptedJob>(
+              `/products/${product.id}/connections/${connectionId}/price-inventory-sync-jobs`,
+              { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: plan.price, stock: plan.stock }) }
+            )
             if (priceInventoryJob?.jobId) followedJobs.push({ jobId: priceInventoryJob.jobId, platformName, what: plan.price && plan.stock ? 'fiyat-stok' : plan.price ? 'fiyat' : 'stok', update: true })
             update.queued.priceInventory = true
             update.priceInventoryParts = { price: plan.price, stock: plan.stock }
@@ -107,7 +133,16 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
       // The same reason on several cards (a connection setting missing) is said once, with how many cards it stopped.
       const familyFailures = new Map<string, number[]>()
       const platformCode = connections.data?.items.find(item => item.id === connectionId)?.platformCode
-      const outcome: MarketplacePublishOutcome = { platformName, platformCode: platformCode ?? '', familyCards: familyIds.length, openedCard: familyIds.indexOf(product.id), enqueuedCards: 0, enqueuedVariants: 0, skipped: { live: 0, running: 0, matched: 0 }, failures: familyFailures }
+      const outcome: MarketplacePublishOutcome = {
+        platformName,
+        platformCode: platformCode ?? '',
+        familyCards: familyIds.length,
+        openedCard: familyIds.indexOf(product.id),
+        enqueuedCards: 0,
+        enqueuedVariants: 0,
+        skipped: { live: 0, running: 0, matched: 0 },
+        failures: familyFailures
+      }
       publications.push(outcome)
       for (const [familyIndex, familyProductId] of familyIds.entries()) {
         try {
@@ -140,10 +175,20 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
           } catch (reason) {
             if (!(reason instanceof ApiRequestError) || reason.status !== 404) throw reason
           }
-          await hubApi(`/products/${familyProductId}/listing-profiles/${connectionId}`, { method: 'PUT', headers: listingProfile == null ? {} : { 'If-Match': `"v${listingProfile.version}"` }, body: JSON.stringify(republishListingProfileBody(listingProfile)) })
+          await hubApi(
+            `/products/${familyProductId}/listing-profiles/${connectionId}`,
+            { method: 'PUT', headers: listingProfile == null ? {} : { 'If-Match': `"v${listingProfile.version}"` }, body: JSON.stringify(republishListingProfileBody(listingProfile)) }
+          )
           const publicationJob = await hubApi<PublicationAccepted>(`/products/${familyProductId}/publication-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId }) })
           await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(familyProductId, connectionId) })
-          if (publicationJob?.jobId) followedJobs.push({ jobId: publicationJob.jobId, platformName, what: 'ürün', card: familyIds.length > 1 ? preferredColorOption(variantOptionEntries(cardVariants[0] ?? product.variants[0]))?.value ?? '' : undefined })
+          if (
+            publicationJob?.jobId
+          ) followedJobs.push({
+            jobId: publicationJob.jobId,
+            platformName,
+            what: 'ürün',
+            card: familyIds.length > 1 ? preferredColorOption(variantOptionEntries(cardVariants[0] ?? product.variants[0]))?.value ?? '' : undefined
+          })
           outcome.enqueuedCards++
           outcome.enqueuedVariants += plan.variants
           if (plan.addsToListing) {

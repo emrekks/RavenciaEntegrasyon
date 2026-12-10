@@ -27,8 +27,32 @@ const card = (patch: Partial<AppNotification>): AppNotification => ({ id: 'n1', 
 
 describe('notification detail rows', () => {
   it('names who did it, from where, the records with their result, the status change and the job', () => {
-    const items = Array.from({ length: 12 }, (_, index) => ({ kind: 'order' as const, id: `o${index}`, label: `#${index}`, href: `/orders?search=${index}`, result: index === 0 ? 'error' as const : index === 1 ? 'skipped' as const : 'success' as const, reason: index === 0 ? 'Sipariş iptal edilmiş.' : undefined }))
-    const notification = card({ title: 'Fatura Durumu Güncellendi', message: '12 sipariş “Faturası yüklendi” olarak işaretlendi.', actor: 'Ayşe Yılmaz', source: 'Faturalar', items, statusChange: { from: 'Fatura bekliyor', to: 'Faturası yüklendi' }, jobId: 'job-7', durationMs: 2300 })
+    const items = Array.from(
+      { length: 12 },
+      (
+        _,
+        index
+      ) => (
+        {
+          kind: 'order' as const,
+          id: `o${index}`,
+          label: `#${index}`,
+          href: `/orders?search=${index}`,
+          result: index === 0 ? 'error' as const : index === 1 ? 'skipped' as const : 'success' as const,
+          reason: index === 0 ? 'Sipariş iptal edilmiş.' : undefined
+        }
+      )
+    )
+    const notification = card({
+      title: 'Fatura Durumu Güncellendi',
+      message: '12 sipariş “Faturası yüklendi” olarak işaretlendi.',
+      actor: 'Ayşe Yılmaz',
+      source: 'Faturalar',
+      items,
+      statusChange: { from: 'Fatura bekliyor', to: 'Faturası yüklendi' },
+      jobId: 'job-7',
+      durationMs: 2300
+    })
     const rows = describeNotification(notification)
     const value = (label: string) => rows.find(row => row.label === label)
     expect(value('Kullanıcı')?.value).toBe('Ayşe Yılmaz')

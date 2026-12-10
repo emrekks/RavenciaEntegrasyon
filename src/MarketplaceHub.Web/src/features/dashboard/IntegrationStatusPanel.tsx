@@ -99,11 +99,27 @@ export const storeLabel =(row: MatrixRow) => /^\d+$/.test(row.externalStoreId) ?
 
 /** The matrix rows with each store's credentials and webhook as the integration page shows them, and whether it needs a look. */
 export function useIntegrationHealth() {
-  const matrix = useQuery({ queryKey: queryKeys.dashboard('integration-matrix'), queryFn: async ({ signal }) => readIntegrationMatrix(await hubApi<ApiAnswer<'getDashboardIntegrationMatrix'>>('/dashboard/integration-matrix', { ...poll, signal })), ...refresh, refetchInterval: 300_000, staleTime: 120_000 })
+  const matrix = useQuery({
+    queryKey: queryKeys.dashboard('integration-matrix'),
+    queryFn: async ({ signal }) => readIntegrationMatrix(await hubApi<ApiAnswer<'getDashboardIntegrationMatrix'>>('/dashboard/integration-matrix', { ...poll, signal })),
+    ...refresh,
+    refetchInterval: 300_000,
+    staleTime: 120_000
+  })
   const rows = (matrix.data ?? []).filter(row => MARKETPLACES.includes(row.platformCode.toUpperCase()))
   // The webhook status of a Trendyol or Shopify store asks the marketplace, so it is read again only every five minutes.
   const connections = useQuery({ ...connectionQueries.list<Connection>(), staleTime: 120_000 })
-  const webhooks = useQueries({ queries: rows.map(row => ({ queryKey: instantNotificationsQueryKey(row.connectionId), queryFn: ({ signal }) => hubApi<InstantNotificationStatus>(`/connections/${row.connectionId}/instant-notifications`, { ...poll, signal }), staleTime: 300_000, refetchInterval: 300_000, refetchIntervalInBackground: false })) })
+  const webhooks = useQueries({
+    queries: rows.map(row => (
+      {
+        queryKey: instantNotificationsQueryKey(row.connectionId),
+        queryFn: ({ signal }) => hubApi<InstantNotificationStatus>(`/connections/${row.connectionId}/instant-notifications`, { ...poll, signal }),
+        staleTime: 300_000,
+        refetchInterval: 300_000,
+        refetchIntervalInBackground: false
+      }
+    ))
+  })
   const health = rows.map((row, index) => {
     const connection = connections.data?.items.find(item => item.id === row.connectionId)
     const auth = connection ? connectionAuthSummary(connection) : null
@@ -150,17 +166,121 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   const bootstrap = useQuery(dashboardBootstrapQuery)
   const metrics = bootstrap.data?.metrics
   const loadingValue = (value: number | undefined) => { const known = knownCount(bootstrap.isLoading, value); return known === null ? '—' : known.toLocaleString('tr-TR') }
-  return <section className="rr-panel"><div className="rr-panel-h"><div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>{matrix.isLoading || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={`rr-hpill${attention ? ' rr-attn' : ''}`} title={attention ? `Dikkat isteyen: ${(problemCounts.data?.open ?? 0).toLocaleString('tr-TR')} görülmemiş sorun${attention > (problemCounts.data?.open ?? 0) ? `, ${(attention - (problemCounts.data?.open ?? 0)).toLocaleString('tr-TR')} bağlantı uyarısı` : ''}${needing.length ? ` (${needing.join(', ')})` : ''}.` : undefined}><InvoiceGlyph kind={attention ? 'waiting' : 'done'} />{attention ? <><span className="rr-lbl-long">{`${attention} konu dikkatinizi bekliyor`}</span><span className="rr-lbl-short">{`${attention} Konu`}<span className="rr-lbl-wait"> Bekliyor</span></span></> : 'Her şey yolunda'}</span>}{headerAction}</div>
-    <div className="rr-mxwrap"><table className={`rr-mxt${extras ? ' rr-mxt-x' : ''}`}><thead><tr><th scope="col">Pazar Yeri</th>{DATA_KEYS.map(([, label]) => <th scope="col" key={label}>{label}</th>)}<th scope="col">Webhook</th>{extras ? <><th scope="col">Otomatik Yazma</th><th scope="col">Sorun</th></> : null}<th scope="col" /></tr></thead><tbody>
+  return <section className="rr-panel">
+    <div className="rr-panel-h">
+      <div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>
+      {
+        matrix.isLoading || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={
+          `rr-hpill${attention ? ' rr-attn' : ''}`
+        }
+          title={
+          attention
+            ? `Dikkat isteyen: ${(problemCounts.data?.open ?? 0).toLocaleString('tr-TR')} görülmemiş sorun${attention > (problemCounts.data?.open ?? 0) ? `, ${(attention - (problemCounts.data?.open ?? 0)).toLocaleString('tr-TR')} bağlantı uyarısı` : ''}${needing.length ? ` (${needing.join(', ')})` : ''}.`
+            : undefined
+        }>
+          <InvoiceGlyph kind={attention ? 'waiting' : 'done'} />
+          {attention ? <><span className="rr-lbl-long">{`${attention} konu dikkatinizi bekliyor`}</span><span className="rr-lbl-short">{`${attention} Konu`}<span className="rr-lbl-wait"> Bekliyor</span></span></> : 'Her şey yolunda'}
+        </span>
+      }
+      {headerAction}
+    </div>
+    <div className="rr-mxwrap">
+      <table className={
+        `rr-mxt${extras ? ' rr-mxt-x' : ''}`
+      }>
+        <thead>
+          <tr>
+            <th scope="col">Pazar Yeri</th>
+            {DATA_KEYS.map(([, label]) => <th scope="col" key={label}>{label}</th>)}
+            <th scope="col">Webhook</th>
+            {extras ? <><th scope="col">Otomatik Yazma</th><th scope="col">Sorun</th></> : null}
+            <th scope="col" />
+          </tr>
+        </thead>
+        <tbody>
       {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isLoading ? 'Bağlantılar yükleniyor…' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
-      {health.map(item => { const { row, auth, webhook, attention: rowAttention } = item; const extra = extras?.[row.connectionId]; const link = auth || row.issue || webhook.tone === 'bad' || webhook.tone === 'warn' ? healthLink(item) : null; return <tr key={row.connectionId} className={rowAttention || extra?.attention ? 'rr-attn' : undefined}><td><span className="rr-mx-nm"><RrLogo code={row.platformCode} /><span><span className="rr-mx-title"><b>{row.displayName}</b>{link && <Link className="rr-btn rr-link rr-mx-inline" to={link}>İncele</Link>}</span><small className={auth || row.issue ? 'rr-attn' : undefined} title={auth?.action ?? row.issue ?? undefined}>{auth?.title ?? row.issue ?? storeLabel(row)}</small></span></span></td>
-        {DATA_KEYS.map(([key, label]) => { const cell: CellView = row.cells[key] ?? { state: 'off', lastSuccessAt: null, lastProblemAt: null }; return <td key={key} data-l={label}><span className={`rr-mx rr-${cell.state}`} title={matrixCellTitle(label, cell)}><i />{matrixCellText(cell)}</span></td> })}
+      {
+        health.map(item => {
+          const { row, auth, webhook, attention: rowAttention } = item;
+          const extra = extras?.[row.connectionId];
+          const link = auth || row.issue || webhook.tone === 'bad' || webhook.tone === 'warn' ? healthLink(item) : null;
+          return <tr key={
+            row.connectionId
+          }
+            className={
+            rowAttention || extra?.attention ? 'rr-attn' : undefined
+          }>
+            <td>
+              <span className="rr-mx-nm">
+                <RrLogo code={row.platformCode} />
+                <span>
+                  <span className="rr-mx-title"><b>{row.displayName}</b>{link && <Link className="rr-btn rr-link rr-mx-inline" to={link}>İncele</Link>}</span>
+                  <small className={auth || row.issue ? 'rr-attn' : undefined} title={auth?.action ?? row.issue ?? undefined}>{auth?.title ?? row.issue ?? storeLabel(row)}</small>
+                </span>
+              </span>
+            </td>
+        {
+          DATA_KEYS.map(([
+            key,
+            label
+          ]) => {
+            const cell: CellView = row.cells[key] ?? { state: 'off', lastSuccessAt: null, lastProblemAt: null };
+            return <td key={key} data-l={label}><span className={`rr-mx rr-${cell.state}`} title={matrixCellTitle(label, cell)}><i />{matrixCellText(cell)}</span></td>
+          })
+        }
         <td data-l="Webhook"><span className={`rr-mx rr-${webhook.tone}`} title={extra ? `${webhook.title}\n${extra.sourceHint}` : webhook.title}><i />{webhook.text}</span></td>
         {extras ? <><td data-l="Otomatik Yazma">{extra ? <span className={`psm-chip is-write-${extra.write.tone}`} title={extra.write.title}><i aria-hidden="true" />{extra.write.label}</span> : <span className="rr-mx rr-off">—</span>}</td>
-          <td data-l="Sorun">{extra?.problem ? (onProblemOpen ? <button type="button" className={`rr-mx rr-${extra.problem.tone} rr-mx-open`} title={extra.problem.title} aria-haspopup="dialog" onClick={() => onProblemOpen(row.connectionId)}><i />{extra.problem.text}</button> : <span className={`rr-mx rr-${extra.problem.tone}`} title={extra.problem.title}><i />{extra.problem.text}</span>) : null}</td></> : null}
+          <td data-l="Sorun">
+            {
+              extra?.problem ? (
+                onProblemOpen ? <button type="button"
+                  className={
+                  `rr-mx rr-${extra.problem.tone} rr-mx-open`
+                }
+                  title={
+                  extra.problem.title
+                }
+                  aria-haspopup="dialog"
+                  onClick={
+                  () => onProblemOpen(row.connectionId)
+                }>
+                  <i />
+                  {extra.problem.text}
+                </button> : <span className={
+                  `rr-mx rr-${extra.problem.tone}`
+                }
+                  title={
+                  extra.problem.title
+                }>
+                  <i />
+                  {extra.problem.text}
+                </span>
+              ) : null
+            }
+          </td>
+          </> : null
+          }
         <td className="rr-mx-act">{link && <Link className="rr-btn rr-link" to={link}>İncele</Link>}</td></tr> })}
     </tbody></table></div>
-    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link><NightlyCheckFoot /></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
+    <div className="rr-mx-foot">
+      <span>Son 24 saatte <b className="rr-num">
+          {loadingValue(metrics?.recentJobCount)}
+        </b> istek · Açıkta kalan: <Link className="rr-mx-foot-link"
+          to="/jobs?statu=DEAD&aralik=tum"
+          title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
+          <b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link"
+          to="/jobs?statu=MANUAL_REVIEW&aralik=tum"
+          title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
+          <b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link>
+        <NightlyCheckFoot />
+      </span>
+      <span className="rr-legend">
+        <span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span>
+        <span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span>
+        <span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span>
+        <span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span>
+      </span>
+    </div>
   </section>
 }
 
@@ -177,8 +297,23 @@ export function nightlyCheckLine(summary: ApiAnswer<'getConnectionsFullStockReco
 
 function NightlyCheckFoot() {
   const lacksRole = useLacksElevatedRole()
-  const summary = useQuery({ queryKey: queryKeys.dashboard('nightly-check'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileNightly'>>('/connections/full-stock-reconcile/nightly', { ...poll, signal }), ...refresh, enabled: !lacksRole })
+  const summary = useQuery({
+    queryKey: queryKeys.dashboard('nightly-check'),
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileNightly'>>('/connections/full-stock-reconcile/nightly', { ...poll, signal }),
+    ...refresh,
+    enabled: !lacksRole
+  })
   const line = nightlyCheckLine(summary.data)
   if (!line) return null
-  return <> · Gece kontrolü: <Link className="rr-mx-foot-link" to={line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'} title={line.title}>{line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}{line.notProven > 0 ? <> · <b className="rr-num">{line.notProven.toLocaleString('tr-TR')}</b> kanıtlanamadı</> : null}</Link></>
+  return <> · Gece kontrolü: <Link className="rr-mx-foot-link"
+      to={
+      line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'
+    }
+      title={
+      line.title
+    }>
+      {line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}
+      {line.notProven > 0 ? <> · <b className="rr-num">{line.notProven.toLocaleString('tr-TR')}</b> kanıtlanamadı</> : null}
+    </Link>
+  </>
 }

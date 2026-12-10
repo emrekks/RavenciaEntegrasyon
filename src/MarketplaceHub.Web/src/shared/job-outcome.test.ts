@@ -180,7 +180,14 @@ describe('the colour cards of one model are one product in the result', () => {
 
 describe('the colour cards of one model in an update', () => {
   const jobs: FollowedJob[] = ['Siyah', 'Bordo'].map((card, index) => ({ jobId: `u${index}`, platformName: 'Trendyol', what: 'ürün bilgisi', card, update: true }))
-  const run = (statuses: Array<[string, string | null]>) => jobOutcomeFeedback(jobs.map((item, index) => jobOutcome(item, { job: { id: 'x', status: statuses[index][0], lastErrorCode: null, lastErrorSummary: statuses[index][1] } })), outcomeTarget(jobs), jobs)
+  const run = (statuses: Array<[
+    string,
+    string | null
+  ]>) => jobOutcomeFeedback(
+    jobs.map((item, index) => jobOutcome(item, { job: { id: 'x', status: statuses[index][0], lastErrorCode: null, lastErrorSummary: statuses[index][1] } })),
+    outcomeTarget(jobs),
+    jobs
+  )
 
   it('says the product was updated once, names only the failed colours, or the reason once', () => {
     expect(run([['SUCCEEDED', null], ['SUCCEEDED', null]]).lines).toEqual(['Ürün Trendyol’da 2 renk ile güncellendi.'])
@@ -207,7 +214,11 @@ describe('titles of an update press', () => {
 
   it('says kısmen güncellendi when some colours went through', () => {
     const jobs: FollowedJob[] = [{ ...upd[0], card: 'Siyah' }, { ...upd[0], jobId: 'b', card: 'Bordo' }]
-    const result = jobOutcomeFeedback([jobOutcome(jobs[0], { job: { id: 'x', status: 'SUCCEEDED', lastErrorCode: null, lastErrorSummary: null } }), jobOutcome(jobs[1], { job: { id: 'y', status: 'BLOCKED', lastErrorCode: null, lastErrorSummary: 'Neden.' } })], outcomeTarget(jobs), jobs)
+    const result = jobOutcomeFeedback(
+      [jobOutcome(jobs[0], { job: { id: 'x', status: 'SUCCEEDED', lastErrorCode: null, lastErrorSummary: null } }), jobOutcome(jobs[1], { job: { id: 'y', status: 'BLOCKED', lastErrorCode: null, lastErrorSummary: 'Neden.' } })],
+      outcomeTarget(jobs),
+      jobs
+    )
     expect(result).toMatchObject({ title: 'Trendyol’da Kısmen Güncellendi', kind: 'warning' })
   })
 })

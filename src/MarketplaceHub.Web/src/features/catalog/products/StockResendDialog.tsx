@@ -105,27 +105,99 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   }, [followed, settled, onDone])
 
   const foot = followed
-    ? <><span className="rr-note" role="status">{settled ? 'Tüm pazaryerlerinin sonucu geldi.' : 'Sonuçlar bekleniyor; pencereyi kapatabilirsiniz, İşlem Takibi’nde sürer.'}</span><button type="button" className="rr-btn rr-primary" onClick={onClose}>Kapat</button></>
-    : <><span className="rr-note" role="status">{sendError || (needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : '')}</span><button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={!data || sending || needsConfirmation || !sendableConnections(data).length} onClick={() => void send()}>{sending ? 'Gönderiliyor…' : data ? sendButtonText(data) : 'Stoğu Gönder'}</button></>
+    ? <>
+      <span className="rr-note" role="status">{settled ? 'Tüm pazaryerlerinin sonucu geldi.' : 'Sonuçlar bekleniyor; pencereyi kapatabilirsiniz, İşlem Takibi’nde sürer.'}</span>
+      <button type="button" className="rr-btn rr-primary" onClick={onClose}>Kapat</button>
+    </>
+    : <>
+      <span className="rr-note" role="status">{sendError || (needsConfirmation ? 'Seçmediğiniz kartların da gönderileceğini onaylayın.' : '')}</span>
+      <button type="button" className="rr-btn" onClick={onClose} disabled={sending}>Vazgeç</button>
+      <button type="button"
+        className="rr-btn rr-primary"
+        disabled={
+        !data || sending || needsConfirmation || !sendableConnections(data).length
+      }
+        onClick={
+        () => void send()
+      }>
+        {sending ? 'Gönderiliyor…' : data ? sendButtonText(data) : 'Stoğu Gönder'}
+      </button>
+    </>
 
   return <RrModal crumb="Ürünler" title="Stoğu Pazaryerlerine Yeniden Gönder" desc={data ? previewSummary(data) : 'Seçili modellerin varyantları okunuyor…'} size="xl" modalClass="srs-modal" locked={sending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && !followed ? <>
-      <div className="rr-callout rr-warn srs-warn" role="note"><RrIcon name="alert" /><span><b>{data.warning}</b> {data.priceNote} Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. Bir seferde en fazla {data.maxModels} model gönderilir.</span></div>
-      {skippedPreview.length > 0 && <div className="srs-skipped" aria-label="Atlanan pazaryerleri">{skippedPreview.map(connection => <span key={connection.connectionId} className="srs-skip"><RrLogo code={connection.platformCode} /><b>{connection.displayName}</b><small>{connection.skipReason}</small></span>)}</div>}
+      <div className="rr-callout rr-warn srs-warn"
+        role="note">
+        <RrIcon name="alert" />
+        <span><b>{data.warning}</b> {data.priceNote} Rezerve stok ve güvenlik stoğu düşülerek gönderilir; hiçbir zaman eksi gitmez. Bir seferde en fazla {data.maxModels} model gönderilir.</span>
+      </div>
+      {
+        skippedPreview.length > 0 && <div className="srs-skipped"
+          aria-label="Atlanan pazaryerleri">
+          {skippedPreview.map(connection => <span key={connection.connectionId} className="srs-skip"><RrLogo code={connection.platformCode} /><b>{connection.displayName}</b><small>{connection.skipReason}</small></span>)}
+        </div>
+      }
       {eligible.length === 0 ? <p className="srs-empty">Otomatik fiyat-stok yazması açık bir pazaryeri yok; gönderilecek bir şey bulunmadı.</p> : <>
         <div className="srs-bar">
-          <div className="rr-seg" role="tablist" aria-label="Pazaryerleri">{eligible.map(connection => <button key={connection.connectionId} type="button" role="tab" aria-selected={connection === current} className={connection === current ? 'rr-on' : undefined} onClick={() => setTab(connection.connectionId)}><RrLogo code={connection.platformCode} />{connection.displayName}<span className="srs-count">{connection.sendCount}</span></button>)}</div>
+          <div className="rr-seg"
+            role="tablist"
+            aria-label="Pazaryerleri">
+            {
+              eligible.map(connection => <button key={
+                connection.connectionId
+              }
+                type="button"
+                role="tab"
+                aria-selected={
+                connection === current
+              }
+                className={
+                connection === current ? 'rr-on' : undefined
+              }
+                onClick={
+                () => setTab(connection.connectionId)
+              }>
+                <RrLogo code={connection.platformCode} />
+                {connection.displayName}
+                <span className="srs-count">{connection.sendCount}</span>
+              </button>)
+            }
+          </div>
           <label className="srs-zero"><input type="checkbox" className="rr-cb" checked={zeroOnly} onChange={event => setZeroOnly(event.target.checked)} />Yalnız Stoğu 0 Olanlar</label>
         </div>
         {current?.priceNote && <p className="srs-price" role="note"><RrIcon name="info" />{current.priceNote}</p>}
         {current && (current.rideAlong?.length ?? 0) > 0 && <section className="rr-callout rr-warn srs-ride" aria-labelledby="srs-ride-title"><RrIcon name="alert" /><div>
           <b id="srs-ride-title">{rideAlongTitle(current.displayName)}</b>
-          <ul>{current.rideAlong!.map(card => <li key={card.productId}><span className="srs-ride-card"><b>{card.title}</b>{card.brandName && <span className={card.otherBrand ? 'srs-tag srs-tag-warn' : 'srs-tag'}>{card.otherBrand ? `Farklı marka: ${card.brandName}` : card.brandName}</span>}{!card.brandName && card.otherBrand && <span className="srs-tag srs-tag-warn">Farklı marka: markasız</span>}{card.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</span><small>{rideAlongVariantsText(card.variants)}</small></li>)}</ul>
+          <ul>
+            {
+              current.rideAlong!.map(card => <li key={
+                card.productId
+              }>
+                <span className="srs-ride-card">
+                  <b>{card.title}</b>
+                  {card.brandName && <span className={card.otherBrand ? 'srs-tag srs-tag-warn' : 'srs-tag'}>{card.otherBrand ? `Farklı marka: ${card.brandName}` : card.brandName}</span>}
+                  {!card.brandName && card.otherBrand && <span className="srs-tag srs-tag-warn">Farklı marka: markasız</span>}
+                  {card.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}
+                </span>
+                <small>{rideAlongVariantsText(card.variants)}</small>
+              </li>)
+            }
+          </ul>
           <label className="srs-ack"><input type="checkbox" className="rr-cb" checked={rideAlongConfirmed} onChange={event => setRideAlongConfirmed(event.target.checked)} />Bu kartların da gönderilmesini onaylıyorum</label>
         </div></section>}
         <div className="srs-tblwrap"><table className="srs-tbl">
-          <thead><tr><th scope="col">Varyant Kodu</th><th scope="col" className="srs-num">Panelde Kullanılabilir</th><th scope="col" className="srs-num">Gönderilecek</th><th scope="col">Son Gönderilen</th>{pricedTab && <><th scope="col" className="srs-num">Gönderilecek Fiyat</th><th scope="col" className="srs-num">Son Gönderilen Fiyat</th></>}<th scope="col">Durum</th></tr></thead>
-          <tbody>{rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{zeroOnly ? 'Stoğu 0 olan varyant yok.' : 'Varyant yok.'}</td></tr> : rows.map(row => <tr key={row.variantId} className={row.state === 'SEND' ? undefined : 'srs-off'}>
+          <thead>
+            <tr>
+              <th scope="col">Varyant Kodu</th>
+              <th scope="col" className="srs-num">Panelde Kullanılabilir</th>
+              <th scope="col" className="srs-num">Gönderilecek</th>
+              <th scope="col">Son Gönderilen</th>
+              {pricedTab && <><th scope="col" className="srs-num">Gönderilecek Fiyat</th><th scope="col" className="srs-num">Son Gönderilen Fiyat</th></>}
+              <th scope="col">Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? <tr><td colSpan={columns} className="srs-empty">{zeroOnly ? 'Stoğu 0 olan varyant yok.' : 'Varyant yok.'}</td></tr> : rows.map(row => <tr key={row.variantId} className={row.state === 'SEND' ? undefined : 'srs-off'}>
             <td><b className="rr-num">{row.sku}</b>{row.cardStatus === 'ARCHIVED' && <span className="srs-tag">Arşivli</span>}</td>
             <td className={`srs-num${row.available === 0 ? ' srs-zero-val' : ''}`}>{row.available.toLocaleString('tr-TR')}</td>
             <td className="srs-num">{row.quantity == null ? '—' : row.quantity.toLocaleString('tr-TR')}</td>
@@ -136,7 +208,25 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
         </table></div>
       </>}
     </> : followed ? <section className="srs-result" aria-live="polite">
-      <ul>{followed.map(item => <li key={item.jobId} className={`srs-r-${item.result?.state ?? 'running'}`}><RrLogo code={item.platformCode} /><span><b>{item.name}</b><small>{item.result?.label ?? 'Sırada'} · {item.lineCount.toLocaleString('tr-TR')} satır</small></span><span className="srs-figs"><span>Uygulandı <b className="rr-num">{item.result?.applied ?? 0}</b></span><span>Reddedildi <b className="rr-num">{item.result?.rejected ?? 0}</b></span><span>Belirsiz <b className="rr-num">{item.result?.unknown ?? 0}</b></span></span><a className="rr-btn rr-link" href={`/jobs?ara=${encodeURIComponent(item.jobId)}`}>İşlem Takibi’nde Aç</a></li>)}</ul>
+      <ul>
+        {
+          followed.map(item => <li key={
+            item.jobId
+          }
+            className={
+            `srs-r-${item.result?.state ?? 'running'}`
+          }>
+            <RrLogo code={item.platformCode} />
+            <span><b>{item.name}</b><small>{item.result?.label ?? 'Sırada'} · {item.lineCount.toLocaleString('tr-TR')} satır</small></span>
+            <span className="srs-figs">
+              <span>Uygulandı <b className="rr-num">{item.result?.applied ?? 0}</b></span>
+              <span>Reddedildi <b className="rr-num">{item.result?.rejected ?? 0}</b></span>
+              <span>Belirsiz <b className="rr-num">{item.result?.unknown ?? 0}</b></span>
+            </span>
+            <a className="rr-btn rr-link" href={`/jobs?ara=${encodeURIComponent(item.jobId)}`}>İşlem Takibi’nde Aç</a>
+          </li>)
+        }
+      </ul>
       {skipped.length > 0 && <div className="srs-skipped">{skipped.map(item => <span key={item.connectionId} className="srs-skip"><RrLogo code={item.platformCode} /><b>{item.displayName}</b><small>{item.reason}</small></span>)}</div>}
     </section> : null}
   </RrModal>

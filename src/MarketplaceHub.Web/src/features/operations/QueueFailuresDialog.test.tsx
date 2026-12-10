@@ -26,9 +26,42 @@ const failures: JobTypeFailures = {
     { errorCode: 'PTTAVM_REQUEST_REJECTED', reason: 'PttAVM isteği reddetti.', count: 1, firstSeen: '2026-11-27T09:00:00Z', lastSeen: '2026-11-27T09:00:00Z', transient: false }
   ],
   items: [
-    { jobId: 'j1', attemptId: 'a1', attemptedAt: '2026-11-27T10:50:00Z', attemptNumber: 2, storeName: 'Deneme Mağazası', platformCode: 'PTTAVM', errorCode: 'PTTAVM_NETWORK_ERROR', reason: 'PttAVM bağlantısı geçici olarak kurulamadı.', jobStatus: 'SUCCEEDED', transient: true },
-    { jobId: 'j2', attemptId: 'a2', attemptedAt: '2026-11-27T09:00:00Z', attemptNumber: 6, storeName: 'Deneme Mağazası', platformCode: 'PTTAVM', errorCode: 'PTTAVM_REQUEST_REJECTED', reason: 'PttAVM isteği reddetti.', jobStatus: 'DEAD', transient: false },
-    { jobId: 'j3', attemptId: 'a3', attemptedAt: '2026-11-27T08:24:00Z', attemptNumber: 1, storeName: null, platformCode: null, errorCode: 'PTTAVM_NETWORK_ERROR', reason: 'PttAVM bağlantısı geçici olarak kurulamadı.', jobStatus: 'RETRY_SCHEDULED', transient: true }
+    {
+      jobId: 'j1',
+      attemptId: 'a1',
+      attemptedAt: '2026-11-27T10:50:00Z',
+      attemptNumber: 2,
+      storeName: 'Deneme Mağazası',
+      platformCode: 'PTTAVM',
+      errorCode: 'PTTAVM_NETWORK_ERROR',
+      reason: 'PttAVM bağlantısı geçici olarak kurulamadı.',
+      jobStatus: 'SUCCEEDED',
+      transient: true
+    },
+    {
+      jobId: 'j2',
+      attemptId: 'a2',
+      attemptedAt: '2026-11-27T09:00:00Z',
+      attemptNumber: 6,
+      storeName: 'Deneme Mağazası',
+      platformCode: 'PTTAVM',
+      errorCode: 'PTTAVM_REQUEST_REJECTED',
+      reason: 'PttAVM isteği reddetti.',
+      jobStatus: 'DEAD',
+      transient: false
+    },
+    {
+      jobId: 'j3',
+      attemptId: 'a3',
+      attemptedAt: '2026-11-27T08:24:00Z',
+      attemptNumber: 1,
+      storeName: null,
+      platformCode: null,
+      errorCode: 'PTTAVM_NETWORK_ERROR',
+      reason: 'PttAVM bağlantısı geçici olarak kurulamadı.',
+      jobStatus: 'RETRY_SCHEDULED',
+      transient: true
+    }
   ]
 }
 

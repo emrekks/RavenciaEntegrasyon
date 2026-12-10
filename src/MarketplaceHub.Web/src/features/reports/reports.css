@@ -7,7 +7,8 @@
 .app-shell.stitch-shell main .reports-page .reports-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-field { display: grid; gap: 6px; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-field > span { color: var(--rv-color-muted); font-size: 13px; }
-.app-shell.stitch-shell main .reports-page select { height: 36px; min-height: 36px; padding: 0 30px 0 10px; color: var(--rv-color-ink); background-color: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 13px; }
+.app-shell.stitch-shell main .reports-page select { height: 36px; min-height: 36px; padding: 0 30px 0 10px; color: var(--rv-color-ink); background-color: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 7px; font-size: 13px; }
 .app-shell.stitch-shell main .reports-page .reports-filters { position: relative; }
 
 .app-shell.stitch-shell main .reports-page .reports-delta { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -27,7 +28,8 @@
 .app-shell.stitch-shell main .reports-page .reports-panel-actions { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 8px; max-width: 100%; }
 .app-shell.stitch-shell main .reports-page .reports-csv { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; font-size: 13px; }
 .app-shell.stitch-shell main .reports-page .reports-note,
-.app-shell.stitch-shell main .reports-page .reports-warning { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; line-height: 1.5; }
+.app-shell.stitch-shell main .reports-page .reports-warning { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; line-height: 1.5; }
 .app-shell.stitch-shell main .reports-page .reports-warning { color: var(--rv-color-ink); border-color: var(--rv-color-warning); }
 /* A note is a footnote under the panel's content, ruled off rather than boxed; a warning keeps its box. */
 .app-shell.stitch-shell main .reports-page .reports-note { padding: 12px 0 0; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; font-size: 12.5px; }
@@ -39,8 +41,10 @@
    hidden header texts (.reports-sr, absolute): otherwise they escape its scrolling and widen the page by 70 px at 1024 px. */
 .app-shell.stitch-shell main .reports-page .reports-table-wrap { position: relative; overflow-x: auto; margin: 0 -22px; padding: 0 22px; }
 .app-shell.stitch-shell main .reports-page .reports-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
-.app-shell.stitch-shell main .reports-page .reports-table th { padding: 0; color: var(--rv-color-muted); background: transparent; border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-table th button { display: inline-flex; align-items: center; gap: 4px; height: 36px; min-height: 36px; padding: 0 8px; color: inherit; background: transparent; border: 0; border-radius: 7px; box-shadow: none; font: inherit; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-table th { padding: 0; color: var(--rv-color-muted); background: transparent; border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; letter-spacing: 0;
+  text-align: left; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-table th button { display: inline-flex; align-items: center; gap: 4px; height: 36px; min-height: 36px; padding: 0 8px; color: inherit; background: transparent; border: 0; border-radius: 7px;
+  box-shadow: none; font: inherit; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-table th button:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-table th.is-num { text-align: center; }
 .app-shell.stitch-shell main .reports-page .reports-table td { padding: 9px 8px; color: var(--rv-color-ink); border-bottom: 1px solid var(--rv-color-border); vertical-align: middle; }
@@ -54,20 +58,25 @@
    phone the name column would take most of the width, so the whole table slides. The pin sits at the card's edge (the box bleeds
    22px into the card's padding); the name column ends in the table's thin divider and an opaque fill. */
 @media (min-width: 761px) {
-  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { position: sticky; left: calc(var(--reports-pin, 0px) - 22px); z-index: 1; }
-  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tfoot tr > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background-color: var(--rv-color-surface); }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { position: sticky; left: calc(var(--reports-pin, 0px) - 22px);
+    z-index: 1; }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tfoot tr > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background-color: var(--rv-color-surface);
+    }
   .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) thead tr > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background-color: var(--rv-color-table-head); }
   .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col { z-index: 2; box-sizing: border-box; width: 44px; min-width: 44px; }
   .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { --reports-pin: 44px; }
-  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):first-child:not(.reports-expand-col), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { box-shadow: inset -1px 0 0 var(--rv-color-border); }
-  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background: linear-gradient(var(--rv-hover, var(--rv-color-surface-soft)), var(--rv-hover, var(--rv-color-surface-soft))), var(--rv-color-surface); }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):first-child:not(.reports-expand-col), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { box-shadow: inset -1px 0 0 var(--rv-color-border);
+    }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background: linear-gradient(var(--rv-hover, var(--rv-color-surface-soft)), var(--rv-hover, var(--rv-color-surface-soft))), var(--rv-color-surface);
+    }
 }
 .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover :is(th, td) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .reports-page .reports-table tr.is-unknown td { color: var(--rv-color-subtle); font-style: italic; }
 .app-shell.stitch-shell main .reports-page .reports-table tr.reports-expanded > td { padding: 12px 0; background: var(--rv-color-surface-soft); }
 .app-shell.stitch-shell main .reports-page .reports-table tr.reports-expanded .reports-panel { margin: 0 12px; background: var(--rv-color-surface); }
 .app-shell.stitch-shell main .reports-page .reports-expand-col { width: 44px; }
-.app-shell.stitch-shell main .reports-page .reports-expand { display: inline-grid; place-items: center; width: 28px; height: 28px; min-height: 28px; padding: 0; color: var(--rv-color-muted); background: transparent; border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-expand { display: inline-grid; place-items: center; width: 28px; height: 28px; min-height: 28px; padding: 0; color: var(--rv-color-muted); background: transparent;
+  border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-expand:hover { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 12px; }
 .app-shell.stitch-shell main .reports-page .reports-split .reports-panel { margin: 0; }
@@ -81,7 +90,8 @@
 .app-shell.stitch-shell main .reports-page .reports-badge.is-warn { padding: 1px 8px; color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); border-radius: 7px; font-weight: 600; }
 
 /* The search sits in a table's title row, left of its CSV button; the box, not the input, shows the focus. */
-.app-shell.stitch-shell main .reports-page .reports-search { display: flex; align-items: center; gap: 8px; width: min(240px, 100%); height: 36px; margin: 0; padding: 0 10px; cursor: text; transition: border-color 140ms ease, box-shadow 140ms ease; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
+.app-shell.stitch-shell main .reports-page .reports-search { display: flex; align-items: center; gap: 8px; width: min(240px, 100%); height: 36px; margin: 0; padding: 0 10px; cursor: text;
+  transition: border-color 140ms ease, box-shadow 140ms ease; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
 .app-shell.stitch-shell main .reports-page .reports-search:focus-within { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 16%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-search input:focus-visible { outline: none; }
 .app-shell.stitch-shell main .reports-page .reports-search input { flex: 1; min-width: 0; height: 34px; min-height: 0; padding: 0; color: var(--rv-color-ink); background: transparent; border: 0; box-shadow: none; font-size: 13px; outline: none; }
@@ -121,7 +131,8 @@
 .app-shell.stitch-shell main .reports-page .reports-map-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-map-head h2 { margin-right: 4px; }
 /* Türkiye / Dünya, the measure and the drawing are segments (all options visible); the ranking tabs below stay tabs. */
-.app-shell.stitch-shell main .reports-page .reports-map-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; white-space: nowrap; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-map-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); font-size: 13px;
+  font-weight: 500; white-space: nowrap; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-map-tabs button:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-map-tabs button[aria-selected='true'] { color: var(--rv-color-ink); font-weight: 600; border-bottom-color: var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page :is(.reports-map-tabs) button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
@@ -150,7 +161,8 @@
 .app-shell.stitch-shell main .reports-page .reports-map-ring circle.is-value { stroke: var(--rv-color-info); stroke-linecap: round; }
 .app-shell.stitch-shell main .reports-page .reports-map-ring-icon { display: grid; place-items: center; color: var(--rv-color-info); background: var(--rv-color-surface-soft); border-radius: 50%; }
 .app-shell.stitch-shell main .reports-page .reports-map-canvas-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-map-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 28px; padding: 0 8px 0 10px; color: var(--rv-color-ink); font-size: 12px; font-weight: 600; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 999px; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-map-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 28px; padding: 0 8px 0 10px; color: var(--rv-color-ink); font-size: 12px; font-weight: 600;
+  background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 999px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-map-chip:hover { border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-map-chip i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .app-shell.stitch-shell main .reports-page .reports-map-chip { white-space: nowrap; }
@@ -177,14 +189,18 @@
 .app-shell.stitch-shell main .reports-page .reports-map-regions path.is-decor { opacity: .55; }
 .app-shell.stitch-shell main .reports-page .reports-map-regions path.is-hover { stroke: color-mix(in srgb, var(--rv-color-ink) 45%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-map-regions path.is-selected { stroke: var(--rv-color-primary); stroke-width: 1.5; }
-.app-shell.stitch-shell main .reports-page .reports-map-labels text { fill: var(--rv-color-ink); font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: color-mix(in srgb, var(--rv-color-surface) 55%, transparent); text-rendering: geometricPrecision; letter-spacing: .01em; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .reports-page .reports-map-labels text { fill: var(--rv-color-ink); font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke;
+  stroke: color-mix(in srgb, var(--rv-color-surface) 55%, transparent); text-rendering: geometricPrecision; letter-spacing: .01em; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-map-labels text.is-on-dark { fill: #fff; stroke: color-mix(in srgb, #000 25%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-map-labels .is-name { font-weight: 700; }
-.app-shell.stitch-shell main .reports-page .reports-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; color: var(--rv-color-muted); font-size: 11.5px; list-style: none; font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .reports-page .reports-map-legend > i { width: 140px; height: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--rv-color-info) 24%, var(--rv-color-surface-soft)), var(--rv-color-info)); border-radius: 4px; }
+.app-shell.stitch-shell main .reports-page .reports-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; color: var(--rv-color-muted); font-size: 11.5px; list-style: none;
+  font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .reports-page .reports-map-legend > i { width: 140px; height: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--rv-color-info) 24%, var(--rv-color-surface-soft)), var(--rv-color-info));
+  border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-map-legend.is-channels li { display: inline-flex; align-items: center; gap: 5px; }
 .app-shell.stitch-shell main .reports-page .reports-map-legend.is-channels i { width: 10px; height: 10px; border-radius: 3px; }
-.app-shell.stitch-shell main .reports-page .reports-map-tooltip { position: absolute; z-index: 2; width: 200px; padding: 10px 12px; color: var(--rv-color-ink); font-size: 12px; background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .16); pointer-events: none; }
+.app-shell.stitch-shell main .reports-page .reports-map-tooltip { position: absolute; z-index: 2; width: 200px; padding: 10px 12px; color: var(--rv-color-ink); font-size: 12px; background: var(--rv-color-surface-raised, var(--rv-color-surface));
+  border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .16); pointer-events: none; }
 .app-shell.stitch-shell main .reports-page .reports-map-tooltip strong { display: block; margin-bottom: 6px; font-size: 13px; }
 .app-shell.stitch-shell main .reports-page .reports-map-tooltip dl { display: grid; gap: 3px; margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-map-tooltip dl div { display: flex; justify-content: space-between; gap: 8px; }
@@ -208,7 +224,8 @@
 .app-shell.stitch-shell main .reports-page .reports-map-list small { grid-area: meta; color: var(--rv-color-subtle); font-size: 11.5px; text-align: right; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-map-list em { font-style: normal; font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-map-detail { flex: 1; min-height: 0; padding: 12px 16px 16px; overflow-y: auto; }
-.app-shell.stitch-shell main .reports-page .reports-map-back { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 36px; margin-bottom: 6px; padding: 0 10px 0 6px; color: var(--rv-color-muted); font-size: 12.5px; background: transparent; border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-map-back { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 36px; margin-bottom: 6px; padding: 0 10px 0 6px; color: var(--rv-color-muted); font-size: 12.5px;
+  background: transparent; border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-map-back:hover { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-map-detail h3 { margin: 4px 0 10px; font-size: 16px; }
 .app-shell.stitch-shell main .reports-page .reports-map-detail h4 { margin: 14px 0 6px; color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
@@ -258,7 +275,8 @@
 
 /* Report cards: a plain card on the surface colour, its title row, actions and charts that grow from zero once, when
    the card first comes into view (the components set the final size then; these transitions animate the change). */
-.app-shell.stitch-shell main .reports-page .reports-card { position: relative; display: grid; align-content: start; gap: 16px; min-width: 0; padding: 22px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.app-shell.stitch-shell main .reports-page .reports-card { position: relative; display: grid; align-content: start; gap: 16px; min-width: 0; padding: 22px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }
 .app-shell.stitch-shell main .reports-page .reports-card-title { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-card h2 { margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 600; }
@@ -273,13 +291,16 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-columns-axis span { position: absolute; right: 0; color: var(--rv-color-subtle); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(50%); }
 .app-shell.stitch-shell main .reports-page .reports-columns-plot { position: relative; min-width: 0; padding-bottom: 24px; }
 .app-shell.stitch-shell main .reports-page .reports-columns-grid { position: absolute; right: 0; left: 0; height: 0; border-top: 1px dashed var(--rv-color-border); }
-.app-shell.stitch-shell main .reports-page .reports-columns ol { position: relative; display: flex; align-items: flex-end; gap: clamp(2px, .5vw, 6px); height: 100%; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-columns ol { position: relative; display: flex; align-items: flex-end; gap: clamp(2px, .5vw, 6px); height: 100%; margin: 0; padding: 0; list-style: none;
+  border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-columns li { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; justify-content: center; height: 100%; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-column { display: block; width: 100%; max-width: 30px; background: color-mix(in srgb, var(--rv-color-ink) 10%, transparent); border-radius: 7px; transition: height 900ms cubic-bezier(.2, .7, .2, 1), background-color 150ms ease; }
+.app-shell.stitch-shell main .reports-page .reports-column { display: block; width: 100%; max-width: 30px; background: color-mix(in srgb, var(--rv-color-ink) 10%, transparent); border-radius: 7px;
+  transition: height 900ms cubic-bezier(.2, .7, .2, 1), background-color 150ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-columns li.is-hover .reports-column { background: color-mix(in srgb, var(--rv-color-primary) 50%, transparent); transition-delay: 0ms; }
 .app-shell.stitch-shell main .reports-page .reports-columns li.is-peak .reports-column { background: var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page .reports-columns li small { position: absolute; bottom: -22px; color: var(--rv-color-subtle); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-columns-tip { position: absolute; z-index: 5; display: grid; gap: 4px; width: 180px; margin-bottom: 12px; padding: 10px 12px; color: var(--rv-color-ink); font-size: 12px; background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 12px 30px rgb(0 0 0 / 14%); pointer-events: none; transform: translateX(-50%); }
+.app-shell.stitch-shell main .reports-page .reports-columns-tip { position: absolute; z-index: 5; display: grid; gap: 4px; width: 180px; margin-bottom: 12px; padding: 10px 12px; color: var(--rv-color-ink); font-size: 12px;
+  background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 12px 30px rgb(0 0 0 / 14%); pointer-events: none; transform: translateX(-50%); }
 .app-shell.stitch-shell main .reports-page .reports-columns-tip b { font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-columns-tip span { display: flex; align-items: center; gap: 6px; color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-columns-tip strong { margin-left: auto; color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -307,7 +328,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-platform-list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: 'mark name value' 'mark bar bar'; align-items: center; gap: 6px 10px; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list .platform-square-mark { grid-area: mark; width: 30px; height: 30px; border-radius: 7px; font-size: 9px; }
-.app-shell.stitch-shell main .reports-page .reports-platform-list span { grid-area: name; display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-platform-list span { grid-area: name; display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13px; font-weight: 600;
+  white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list span small { color: var(--rv-color-subtle); font-size: 11.5px; font-weight: 400; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list strong { grid-area: value; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-platform-list .reports-progress { grid-area: bar; height: 6px; }
@@ -373,13 +395,15 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 
 /* Kârlılık accounts: rows one under another; a minus on deductions, a rule over subtotals, the result in the accent. */
 .app-shell.stitch-shell main .reports-page .reports-ledger, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger { display: grid; margin: 0; }
-.app-shell.stitch-shell main .reports-page .reports-ledger > div, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px dashed var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-ledger > div, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0;
+  border-top: 1px dashed var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div:first-child, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div:first-child { padding-top: 0; border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-ledger dt, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger dt { display: grid; gap: 2px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; }
 /* A long row name that does not fit beside its figure (a phone) wraps under itself instead of being cut. */
 .app-shell.stitch-shell main .reports-page .reports-ledger dt .reports-tip-trigger, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger dt .reports-tip-trigger { overflow: visible; white-space: normal; padding-block: 4px; margin-block: -4px; }
 .app-shell.stitch-shell main .reports-page .reports-ledger dt small, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger dt small { color: var(--rv-color-subtle); font-size: 11.5px; line-height: 1.4; }
-.app-shell.stitch-shell main .reports-page .reports-ledger dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger dd { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-ledger dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger dd { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-minus dt, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-minus dt { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-minus dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-minus dd { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-good dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-good dd { color: var(--rv-color-accent); }
@@ -388,7 +412,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-ledger > div:is(.is-total, .is-result), .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div:is(.is-total, .is-result) { border-top: 1px solid var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div:is(.is-total, .is-result) dt, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div:is(.is-total, .is-result) dt { font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-total dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-total dd { font-size: 17px; font-weight: 700; }
-.app-shell.stitch-shell main .reports-page .reports-ledger > div.is-result, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-result { margin-top: 4px; padding: 14px 16px; background: color-mix(in srgb, var(--rv-color-accent) 12%, transparent); border: 0; border-radius: 14px; }
+.app-shell.stitch-shell main .reports-page .reports-ledger > div.is-result, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-result { margin-top: 4px; padding: 14px 16px;
+  background: color-mix(in srgb, var(--rv-color-accent) 12%, transparent); border: 0; border-radius: 14px; }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-result dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-result dd { color: var(--rv-color-accent); font-size: 19px; font-weight: 700; }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-result.is-bad, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-result.is-bad { background: color-mix(in srgb, var(--rv-color-danger) 12%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-ledger > div.is-result.is-bad dd, .rr-layer.rr-layer .reports-bridge-modal .reports-ledger > div.is-result.is-bad dd { color: var(--rv-color-danger); }
@@ -397,7 +422,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-product { display: flex; align-items: center; gap: 12px; min-width: 220px; max-width: 360px; }
 .app-shell.stitch-shell main .reports-page .reports-product:not(:has(> .reports-product-image)) { display: grid; align-items: start; gap: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-product > small { white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-product-image { display: grid; flex: none; place-items: center; width: 40px; height: 60px; color: var(--rv-color-muted); font-size: 14px; font-style: normal; font-weight: 600; object-fit: cover; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+.app-shell.stitch-shell main .reports-page .reports-product-image { display: grid; flex: none; place-items: center; width: 40px; height: 60px; color: var(--rv-color-muted); font-size: 14px; font-style: normal; font-weight: 600;
+  object-fit: cover; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 
 /* Satış Haritası: the title, the scope tabs and the switches on one centre line. */
 .app-shell.stitch-shell main .reports-page .reports-panel > header.reports-map-head { align-items: center; }
@@ -409,7 +435,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 /* Gün ve Saat: weekday buttons in one row (count and a small bar each, the busiest underlined in the accent), the
    picked scope written over the hour columns. */
 .app-shell.stitch-shell main .reports-page .reports-time-days { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
-.app-shell.stitch-shell main .reports-page .reports-time-days button { display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 0; height: auto; padding: 10px 12px; color: var(--rv-color-ink); font: inherit; text-align: left; text-transform: none; background: var(--rv-color-surface-soft); border: 1px solid transparent; border-radius: 12px; box-shadow: none; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
+.app-shell.stitch-shell main .reports-page .reports-time-days button { display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 0; height: auto; padding: 10px 12px; color: var(--rv-color-ink); font: inherit; text-align: left;
+  text-transform: none; background: var(--rv-color-surface-soft); border: 1px solid transparent; border-radius: 12px; box-shadow: none; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-time-days button:hover { border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-time-days button[aria-pressed='true'] { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .reports-page .reports-time-days button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
@@ -427,8 +454,10 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 }
 
 /* A segmented choice (a statement's marketplace): one rounded track, the picked one raised. */
-.app-shell.stitch-shell main .reports-page .reports-segmented { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 2px; max-width: 100%; padding: 3px; background: var(--rv-color-bg); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
-.app-shell.stitch-shell main .reports-page .reports-segmented button { min-height: 0; height: 32px; padding: 0 12px; color: var(--rv-color-muted); font: inherit; font-size: 12.5px; font-weight: 500; text-transform: none; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-segmented { display: inline-flex; flex-wrap: wrap; justify-self: start; gap: 2px; max-width: 100%; padding: 3px; background: var(--rv-color-bg); border: 1px solid var(--rv-color-border-strong);
+  border-radius: 12px; }
+.app-shell.stitch-shell main .reports-page .reports-segmented button { min-height: 0; height: 32px; padding: 0 12px; color: var(--rv-color-muted); font: inherit; font-size: 12.5px; font-weight: 500; text-transform: none; white-space: nowrap;
+  background: transparent; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-segmented button:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-segmented button:is([aria-pressed='true'], [aria-selected='true']) { color: var(--rv-color-ink); font-weight: 500; background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); box-shadow: none; }
 .app-shell.stitch-shell main .reports-page .reports-segmented button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
@@ -468,20 +497,28 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail section, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail section { display: grid; gap: 10px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail h3, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail h3 { margin: 0; color: var(--rv-color-muted); font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail ul, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail ul { display: grid; margin: 0; padding: 0; list-style: none; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px dashed var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 10px 0; border-top: 1px dashed var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail li:first-child, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li:first-child { padding-top: 0; border-top: 0; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > i, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > i { width: 8px; height: 8px; justify-self: center; background: color-mix(in srgb, var(--rv-color-ink) 28%, transparent); border-radius: 50%; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .platform-square-mark, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .platform-square-mark { width: 24px; height: 24px; border-radius: 7px; font-size: 8px; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .reports-bridge-detail-name, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .reports-bridge-detail-name { display: grid; gap: 2px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 500; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .reports-bridge-detail-name small, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .reports-bridge-detail-name small { color: var(--rv-color-subtle); font-size: 11.5px; font-weight: 400; line-height: 1.4; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > b, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > b { color: var(--rv-color-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > i, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > i { width: 8px; height: 8px; justify-self: center;
+  background: color-mix(in srgb, var(--rv-color-ink) 28%, transparent); border-radius: 50%; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .platform-square-mark, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .platform-square-mark { width: 24px; height: 24px; border-radius: 7px;
+  font-size: 8px; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .reports-bridge-detail-name, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .reports-bridge-detail-name { display: grid; gap: 2px; min-width: 0;
+  color: var(--rv-color-ink); font-size: 13.5px; font-weight: 500; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > .reports-bridge-detail-name small, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > .reports-bridge-detail-name small { color: var(--rv-color-subtle);
+  font-size: 11.5px; font-weight: 400; line-height: 1.4; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail li > b, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li > b { color: var(--rv-color-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail li.is-total, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li.is-total { border-top: 1px solid var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail li.is-total > i, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li.is-total > i { visibility: hidden; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail li.is-total > .reports-bridge-detail-name, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail li.is-total > .reports-bridge-detail-name { font-weight: 600; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail dl, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dl { display: grid; gap: 8px; margin: 0; padding: 12px 14px; background: var(--rv-color-surface-soft); border-radius: 12px; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail dl, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dl { display: grid; gap: 8px; margin: 0; padding: 12px 14px; background: var(--rv-color-surface-soft);
+  border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail dl > div, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dl > div { display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail dt, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dt { color: var(--rv-color-subtle); }
-.app-shell.stitch-shell main .reports-page .reports-bridge-detail dd, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dd { margin: 0; color: var(--rv-color-ink); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-detail dd, .rr-layer.rr-layer .reports-bridge-modal .reports-bridge-detail dd { margin: 0; color: var(--rv-color-ink); font-weight: 500; text-align: right;
+  font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-bridge .reports-tip-trigger[aria-haspopup='dialog'] { cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-journey-modal .reports-journey-pane { padding-top: 0; border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-journey-modal .reports-journey-pane h3 { display: none; }
@@ -548,7 +585,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-filters select { min-width: 140px; }
 /* The refresh line: a 2 px line inside the top edge of the filters (clear of the rounded corners), out of the grid so it moves
    nothing; it fades in and a bar runs along it while a filter change loads. */
-.app-shell.stitch-shell main .reports-page .reports-filters .reports-refreshing { position: absolute; top: 0; left: 14px; right: 14px; height: 2px; overflow: hidden; border-radius: 0 0 2px 2px; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+.app-shell.stitch-shell main .reports-page .reports-filters .reports-refreshing { position: absolute; top: 0; left: 14px; right: 14px; height: 2px; overflow: hidden; border-radius: 0 0 2px 2px; opacity: 0; transition: opacity .2s ease;
+  pointer-events: none; }
 .app-shell.stitch-shell main .reports-page .reports-filters .reports-refreshing.is-active { opacity: 1; }
 .app-shell.stitch-shell main .reports-page .reports-filters .reports-refreshing::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 35%; background: var(--rv-color-primary); border-radius: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-filters .reports-refreshing.is-active::before { animation: reports-refresh-run 1.1s ease-in-out infinite; }
@@ -575,7 +613,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-overview-row.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card { grid-template-rows: auto 1fr; }
 .app-shell.stitch-shell main .reports-page :is(.reports-overview, .reports-kpis) .reports-delta { padding: 2px 8px; font-size: 11.5px; font-style: normal; background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 999px; }
-.app-shell.stitch-shell main .reports-page .reports-card-icon { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; margin-right: 6px; color: var(--reports-tone, var(--rv-color-muted)); background: color-mix(in srgb, var(--reports-tone, var(--rv-color-muted)) 14%, transparent); border-radius: 7px; }
+.app-shell.stitch-shell main .reports-page .reports-card-icon { display: inline-grid; flex: none; place-items: center; width: 30px; height: 30px; margin-right: 6px; color: var(--reports-tone, var(--rv-color-muted));
+  background: color-mix(in srgb, var(--reports-tone, var(--rv-color-muted)) 14%, transparent); border-radius: 7px; }
 
 /* The strip: three to six cells divided by hairlines, each with its name, the figure, its change on a line of its own
    (kept empty when there is none, so the notes start on one line) and the previous value. The explanation opens over
@@ -585,7 +624,9 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-3 { --kpi-columns: 3; }
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-4 { --kpi-columns: 4; }
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-5 { --kpi-columns: 5; }
-.app-shell.stitch-shell main .reports-page .reports-kpis > div { position: relative; overflow: hidden; transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color 140ms ease, border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard); display: grid; align-content: start; gap: 6px; min-width: 0; padding: 16px 18px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.app-shell.stitch-shell main .reports-page .reports-kpis > div { position: relative; overflow: hidden;
+  transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color 140ms ease, border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard); display: grid;
+  align-content: start; gap: 6px; min-width: 0; padding: 16px 18px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label { color: var(--rv-color-muted); font-size: 13px; white-space: normal; }
 /* A summary card's label is one line: a long text ends in an ellipsis and the ? mark always stays right after it, on the same line. */
 .app-shell.stitch-shell main .reports-page .reports-kpis button.reports-tip-trigger.reports-kpi-label { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; max-width: 100%; overflow: visible; white-space: nowrap; }
@@ -601,7 +642,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-kpis > div.is-open { background: color-mix(in srgb, var(--rv-color-surface) 92%, var(--rv-color-ink)); }
 .app-shell.stitch-shell main .reports-page .reports-kpis-wrap > .reports-hover-tip.is-floating { z-index: var(--rv-z-tooltip); bottom: auto; max-width: none; opacity: 1; visibility: visible; transform: none; animation: reports-tip-in 140ms ease; }
 @keyframes reports-tip-in { from { opacity: 0; transform: translateY(-4px); } }
-.app-shell.stitch-shell main .reports-page .reports-kpis strong { overflow: hidden; color: var(--rv-color-ink); font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .reports-page .reports-kpis strong { overflow: hidden; color: var(--rv-color-ink); font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .is-bad strong { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .reports-page .reports-kpis .is-good strong { color: var(--rv-color-accent); }
 .app-shell.stitch-shell main .reports-page .reports-kpis .is-warn strong { color: var(--rv-color-warning); }
@@ -611,15 +653,24 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-tip-host, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-host { position: relative; }
 /* A row's explanation: a card over the row, what the figure is in bold on its first line and how it is worked out
    under it, in the body size; it fades and rises in a little. */
-.app-shell.stitch-shell main .reports-page .reports-hover-tip, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip { position: absolute; z-index: var(--rv-z-tooltip); bottom: calc(100% + 2px); left: 0; display: grid; gap: 4px; width: max-content; max-width: min(320px, 100%); padding: 10px 12px; color: color-mix(in srgb, var(--rv-color-ink) 78%, var(--rv-color-muted)); font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(4px); transition: opacity 140ms ease, visibility 140ms ease, transform 140ms ease; }
+.app-shell.stitch-shell main .reports-page .reports-hover-tip, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip { position: absolute; z-index: var(--rv-z-tooltip); bottom: calc(100% + 2px); left: 0; display: grid; gap: 4px;
+  width: max-content; max-width: min(320px, 100%); padding: 10px 12px; color: color-mix(in srgb, var(--rv-color-ink) 78%, var(--rv-color-muted)); font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left;
+  text-transform: none; white-space: normal; background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); opacity: 0;
+  visibility: hidden; pointer-events: none; transform: translateY(4px); transition: opacity 140ms ease, visibility 140ms ease, transform 140ms ease; }
 /* The lines inside keep the card's own type whatever row they sit in (a row's amount is bold, right-aligned, on one line). */
-.app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > :is(b, span), .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > :is(b, span) { display: block; margin: 0; padding: 0; color: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; background: none; border: 0; }
-.app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > b, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > b { color: var(--rv-color-ink); font-weight: 600; }
+.app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > :is(b, span), .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > :is(b, span) { display: block;
+  margin: 0; padding: 0; color: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; background: none; border: 0; }
+.app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > b, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > b { color: var(--rv-color-ink);
+  font-weight: 600; }
 /* An explanation opens from the round "?" beside its name (or the keyboard focus on the name), not from the whole row. */
-.app-shell.stitch-shell main .reports-page .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip { opacity: 1; visibility: visible; transform: none; }
-.app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer.rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top; color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
+.app-shell.stitch-shell main .reports-page .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
+  visibility: visible; transform: none; }
+.app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer.rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top;
+  color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-qmark:hover, .rr-layer.rr-layer .reports-bridge-modal .reports-qmark:hover { color: var(--rv-color-ink); }
-.app-shell.stitch-shell main .reports-page .reports-tip-trigger, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden; color: inherit; font: inherit; text-align: left; text-decoration: none; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; box-shadow: none; cursor: default; }
+.app-shell.stitch-shell main .reports-page .reports-tip-trigger, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden;
+  color: inherit; font: inherit; text-align: left; text-decoration: none; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; box-shadow: none;
+  cursor: default; }
 .app-shell.stitch-shell main .reports-page .reports-tip-trigger:focus-visible, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card-bridge { grid-template-rows: auto 1fr auto; }
 /* What the bridge's estimate leaves out: a ruled block of name and content rows (the cost entered as a bar, the
@@ -632,7 +683,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-bridge-gaps dd .reports-progress { flex: none; width: 140px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-gaps b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-chips > span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 4px; background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12.5px; font-weight: 500; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-chips > span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 4px; background: var(--rv-color-surface-soft);
+  border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12.5px; font-weight: 500; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-chips .platform-square-mark { width: 18px; height: 18px; border-radius: 5px; }
 
 /* Masraf Kalemleri: the donut beside the lines in two columns. */
@@ -653,7 +705,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-donut-centre small { max-width: 120px; }
 .app-shell.stitch-shell main .reports-page .reports-donut-centre span { max-width: 104px; color: var(--rv-color-subtle); font-size: 12px; line-height: 1.35; }
 .app-shell.stitch-shell main .reports-page .reports-costlines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; margin: 0; padding: 0; list-style: none; }
-.app-shell.stitch-shell main .reports-page .reports-costlines li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 48px; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--rv-color-border); color: var(--rv-color-ink); font-size: 13.5px; }
+.app-shell.stitch-shell main .reports-page .reports-costlines li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 48px; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--rv-color-border);
+  color: var(--rv-color-ink); font-size: 13.5px; }
 .app-shell.stitch-shell main .reports-page .reports-costlines li:nth-child(-n + 2) { border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-costlines li > i { width: 10px; height: 10px; border-radius: 3px; }
 .app-shell.stitch-shell main .reports-page .reports-costlines b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -677,7 +730,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
    the card's title says they stay out of the profit. Tiles share the row's height, 12px apart. */
 .app-shell.stitch-shell main .reports-page .reports-card-title .reports-tip-trigger { display: inline; }
 .app-shell.stitch-shell main .reports-page .reports-unlinked { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: stretch; gap: 12px; margin: 0; }
-.app-shell.stitch-shell main .reports-page .reports-unlinked > div { display: grid; grid-template-rows: auto 1fr; align-content: start; gap: 6px; min-width: 0; padding: 12px 14px; background: var(--rv-color-surface-soft); border: 1px solid transparent; border-radius: 12px; }
+.app-shell.stitch-shell main .reports-page .reports-unlinked > div { display: grid; grid-template-rows: auto 1fr; align-content: start; gap: 6px; min-width: 0; padding: 12px 14px; background: var(--rv-color-surface-soft);
+  border: 1px solid transparent; border-radius: 12px; }
 /* A tip as wide as its words, not as narrow as its tile or the title. */
 .app-shell.stitch-shell main .reports-page :is(.reports-unlinked .reports-hover-tip, .reports-card-unlinked .reports-card-title > .reports-hover-tip) { width: 260px; max-width: calc(100vw - 32px); }
 .app-shell.stitch-shell main .reports-page .reports-unlinked dt { min-width: 0; color: var(--rv-color-muted); font-size: 13px; }
@@ -694,11 +748,13 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-bridge-label { min-width: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13.5px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-minus .reports-bridge-label { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li:is(.is-total, .is-end) .reports-bridge-label { font-weight: 600; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-label button { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit; text-transform: none; background: transparent; border: 0; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label button { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit;
+  text-transform: none; background: transparent; border: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-label button:hover { color: var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page .reports-bridge-label button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-track { position: relative; height: 18px; background: var(--rv-color-surface-soft); border-radius: 5px; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in srgb, var(--rv-color-ink) 38%, transparent); border-radius: 5px; transition: width 1000ms cubic-bezier(.2, .7, .2, 1); }
+.app-shell.stitch-shell main .reports-page .reports-bridge-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in srgb, var(--rv-color-ink) 38%, transparent); border-radius: 5px;
+  transition: width 1000ms cubic-bezier(.2, .7, .2, 1); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-minus .reports-bridge-track i { background: color-mix(in srgb, var(--rv-color-danger) 42%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-end .reports-bridge-track i { background: var(--rv-color-accent); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-end.is-negative .reports-bridge-track i { background: var(--rv-color-danger); }
@@ -721,9 +777,11 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-period-facts dt { min-width: 0; overflow: hidden; color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts dt .reports-tip-trigger { font: inherit; color: inherit; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts dd { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-period-facts strong { color: var(--rv-color-ink); font-size: min(18px, 100cqi / (var(--chars, 1) * .6)); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-period-facts strong { color: var(--rv-color-ink); font-size: min(18px, 100cqi / (var(--chars, 1) * .6)); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts strong.is-good { color: var(--rv-color-accent); }
-.app-shell.stitch-shell main .reports-page .reports-period-facts small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 11.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-period-facts small { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 11.5px; line-height: 1.4; text-overflow: ellipsis;
+  white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts small .reports-delta { flex: none; padding: 0; font-size: 11.5px; background: none; border-radius: 0; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts .reports-progress { height: 4px; margin-top: 6px; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts .reports-progress.is-good i { background: var(--rv-color-accent); }
@@ -750,14 +808,17 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-hero-card.is-alert { border-color: color-mix(in srgb, var(--rv-color-warning) 45%, var(--rv-color-border)); }
 .app-shell.stitch-shell main .reports-page .reports-hero-top { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 20px; }
-.app-shell.stitch-shell main .reports-page .reports-hero-card h2.reports-hero-title { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 600; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-hero-card h2.reports-hero-title { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13.5px; font-weight: 600;
+  letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-title i { flex: none; width: 7px; height: 7px; background: var(--reports-tone, var(--rv-color-muted)); border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-hero-head .reports-delta { flex: none; padding: 0; font-size: 12.5px; background: none; border-radius: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hero-badge { flex: none; color: var(--rv-color-muted); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-badge.is-warn { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .reports-page .reports-hero { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; container-type: inline-size; min-height: 35px; }
-.app-shell.stitch-shell main .reports-page .reports-hero-value { flex: none; min-width: 0; min-height: 0; margin: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-transform: none; letter-spacing: 0; background: none; border: 0; box-shadow: none; cursor: default; }
-.app-shell.stitch-shell main .reports-page .reports-hero-value strong { display: block; color: var(--rv-color-ink); font-size: min(30px, 62cqi / (var(--chars, 1) * .6)); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-hero-value { flex: none; min-width: 0; min-height: 0; margin: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-transform: none; letter-spacing: 0; background: none;
+  border: 0; box-shadow: none; cursor: default; }
+.app-shell.stitch-shell main .reports-page .reports-hero-value strong { display: block; color: var(--rv-color-ink); font-size: min(30px, 62cqi / (var(--chars, 1) * .6)); font-weight: 600; line-height: 1.15; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-warn, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-warn { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-bad, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-bad { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-good { color: var(--rv-color-accent); }
@@ -778,7 +839,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-hero-rows > li { position: relative; min-width: 0; border-top: 1px solid color-mix(in srgb, var(--rv-color-border) 70%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-hero-rows > li:first-child { border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hero-rows > li > .reports-hover-tip { max-width: 100%; }
-.app-shell.stitch-shell main .reports-page .reports-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 40px; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-ink); font: inherit; font-size: 13px; text-align: left; text-transform: none; letter-spacing: 0; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 40px; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-ink);
+  font: inherit; font-size: 13px; text-align: left; text-transform: none; letter-spacing: 0; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row.is-static { cursor: default; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row:not(.is-static):hover .reports-hero-row-label { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-hero-row:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; border-radius: 4px; }
@@ -903,12 +965,14 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-order-table .is-unknown { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-order-number { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-order-number .platform-square-mark { width: 32px; height: 32px; border-radius: 7px; }
-.app-shell.stitch-shell main .reports-page .reports-order-copy { display: inline-grid; place-items: center; width: 26px; min-height: 0; height: 26px; margin-left: -4px; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-order-copy { display: inline-grid; place-items: center; width: 26px; min-height: 0; height: 26px; margin-left: -4px; padding: 0; color: var(--rv-color-muted); background: none; border: 0;
+  border-radius: 7px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-order-copy:hover { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); }
 .app-shell.stitch-shell main .reports-page .reports-order-badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-order-badge.is-micro { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); }
 .app-shell.stitch-shell main .reports-page .reports-order-badge.is-return { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
-.app-shell.stitch-shell main .reports-page .reports-order-sort { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: auto; margin: 0; padding: 0; color: inherit; font: inherit; text-transform: none; background: none; border: 0; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-order-sort { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: auto; margin: 0; padding: 0; color: inherit; font: inherit; text-transform: none; background: none;
+  border: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-order-sort span { color: var(--rv-color-subtle); }
 .app-shell.stitch-shell main .reports-page .reports-order-sort.is-on, .app-shell.stitch-shell main .reports-page .reports-order-sort.is-on span { color: var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page .reports-order-detail { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; font-size: 13px; text-transform: none; }
@@ -928,12 +992,14 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .rr-layer.rr-layer .reports-order-modal h3 em { padding: 1px 8px; color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border-radius: 999px; font-size: 11px; font-style: normal; }
 .rr-layer.rr-layer .reports-order-modal ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-lines li { display: flex; align-items: flex-start; gap: 12px; padding: 10px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.rr-layer.rr-layer .reports-order-modal .reports-order-lines :is(img, i) { display: grid; flex: none; place-items: center; width: 56px; aspect-ratio: 2 / 3; object-fit: cover; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-style: normal; }
+.rr-layer.rr-layer .reports-order-modal .reports-order-lines :is(img, i) { display: grid; flex: none; place-items: center; width: 56px; aspect-ratio: 2 / 3; object-fit: cover; color: var(--rv-color-muted);
+  background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-style: normal; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-lines span { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-lines b { font-size: 13px; }
 .rr-layer.rr-layer .reports-order-modal :is(.reports-order-lines, .reports-order-costs) small { color: var(--rv-color-muted); font-size: 12px; }
 .rr-layer.rr-layer .reports-order-modal :is(.reports-order-lines, .reports-order-costs) strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rr-layer.rr-layer .reports-order-modal .reports-order-costs li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.rr-layer.rr-layer .reports-order-modal .reports-order-costs li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-costs span { display: grid; gap: 2px; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-costs b { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
 .rr-layer.rr-layer .reports-order-modal .reports-order-costs b em { padding: 1px 7px; color: var(--rv-color-warning); background: var(--rv-color-warning-soft); border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 600; }
@@ -943,7 +1009,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
    nothing moves when the figures come in). */
 .app-shell.stitch-shell main .reports-page .reports-stock-item { display: grid; gap: 2px; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-stock-item small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-skeleton { display: block; background: linear-gradient(90deg, var(--rv-color-surface-soft), var(--rv-color-border), var(--rv-color-surface-soft)); background-size: 220% 100%; border-radius: 7px; animation: rv-splash-shimmer var(--rv-motion-shimmer) linear infinite; }
+.app-shell.stitch-shell main .reports-page .reports-skeleton { display: block; background: linear-gradient(90deg, var(--rv-color-surface-soft), var(--rv-color-border), var(--rv-color-surface-soft)); background-size: 220% 100%;
+  border-radius: 7px; animation: rv-splash-shimmer var(--rv-motion-shimmer) linear infinite; }
 .app-shell.stitch-shell main .reports-page .reports-skeleton.is-label { width: 55%; height: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-skeleton.is-figure { width: 75%; height: 26px; }
 .app-shell.stitch-shell main .reports-page .reports-skeleton.is-block { height: 240px; margin-top: 16px; border-radius: 12px; }
@@ -969,7 +1036,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
    four even columns with the buttons under the last one. */
 @media (min-width: 1025px) {
   @container fshell (min-width: 1360px) {
-    html body main .rr.rr.reports-payout-filters .rr-fcard:not(.rr-fopen) .rr-filters.reports-payout-filterbar { grid-template-columns: minmax(200px, 1.4fr) repeat(3, minmax(130px, 1fr)) minmax(200px, 1.2fr) minmax(190px, 1.1fr) minmax(140px, .9fr) auto; }
+    html body main .rr.rr.reports-payout-filters .rr-fcard:not(.rr-fopen) .rr-filters.reports-payout-filterbar { grid-template-columns: minmax(200px, 1.4fr) repeat(3, minmax(130px, 1fr)) minmax(200px, 1.2fr) minmax(190px, 1.1fr) minmax(140px, .9fr) auto;
+      }
   }
   @container fshell (max-width: 1359.98px) {
     html body main .rr.rr.reports-payout-filters .rr-fcard:not(.rr-fopen) .rr-filters.reports-payout-filterbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -980,7 +1048,9 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 .app-shell.stitch-shell main .reports-page .reports-payout-regions { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul > li { display: grid; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-payout-region { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; align-content: start; gap: 6px; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 16px 18px; overflow: hidden; color: var(--rv-color-ink); text-align: left; text-transform: none; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
+.app-shell.stitch-shell main .reports-page .reports-payout-region { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; align-content: start; gap: 6px; width: 100%;
+  height: 100%; min-height: 0; margin: 0; padding: 16px 18px; overflow: hidden; color: var(--rv-color-ink); text-align: left; text-transform: none; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-payout-region:hover { border-color: var(--rv-color-border-strong); transform: translateY(-1px); box-shadow: 0 6px 16px color-mix(in srgb, var(--rv-color-ink) 6%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-region[aria-pressed="true"] { border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-region > :not(.rv-card-bg) { position: relative; z-index: 1; }
@@ -990,7 +1060,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 .app-shell.stitch-shell main .reports-page .reports-payout-region-next { max-width: 100%; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Chips: 20 px high, radius 7, a tone over its own colour. */
-.app-shell.stitch-shell main .reports-page .reports-payout-chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; font-style: normal; font-weight: 600; white-space: nowrap; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 14%, transparent); }
+.app-shell.stitch-shell main .reports-page .reports-payout-chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; font-style: normal; font-weight: 600;
+  white-space: nowrap; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 14%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-chip.is-region { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-chip.is-overdue { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-chip.is-paid { color: var(--rv-color-success); background: color-mix(in srgb, var(--rv-color-success) 14%, transparent); }
@@ -999,7 +1070,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 /* A day: a framed box whose top strip names the day and its total; the rows one list inside it, divided by lines. */
 .app-shell.stitch-shell main .reports-page .reports-payout-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-day { min-width: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .reports-page .reports-payout-day > header { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 6px 48px 6px 16px; color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-surface-raised) 70%, var(--rv-color-surface)); border-bottom: 1px solid var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-payout-day > header { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 6px 48px 6px 16px; color: var(--rv-color-muted);
+  background: color-mix(in srgb, var(--rv-color-surface-raised) 70%, var(--rv-color-surface)); border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-payout-day-name { display: inline-flex; gap: 6px; align-items: baseline; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-payout-day-name b { color: var(--rv-color-ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-payout-day-name small { color: var(--rv-color-subtle); font-size: 12px; white-space: nowrap; }
@@ -1013,7 +1085,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 .app-shell.stitch-shell main .reports-page .reports-payout-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li { min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li + li { border-top: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main .reports-page .reports-payout-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto) 16px; justify-content: stretch; gap: 16px; align-items: center; width: 100%; min-height: 0; margin: 0; padding: 12px 16px; color: var(--rv-color-ink); text-align: left; text-transform: none; background: transparent; border: 0; border-radius: 0; }
+.app-shell.stitch-shell main .reports-page .reports-payout-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(110px, auto) 16px; justify-content: stretch; gap: 16px; align-items: center; width: 100%; min-height: 0; margin: 0;
+  padding: 12px 16px; color: var(--rv-color-ink); text-align: left; text-transform: none; background: transparent; border: 0; border-radius: 0; }
 .app-shell.stitch-shell main .reports-page .reports-payout-row:hover { background: color-mix(in srgb, var(--rv-color-surface-raised) 50%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-row > svg { transition: transform 160ms ease; color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-payout-rows > li.is-open .reports-payout-row > svg { transform: rotate(180deg); }
@@ -1125,16 +1198,20 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 @media (prefers-reduced-motion: reduce) {
   .app-shell.stitch-shell main .reports-page :is(.reports-payout-has-regions, .reports-payout-region):hover { transform: none; }
 }
-.app-shell.stitch-shell main .reports-page .reports-payout-region-more { position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; gap: 4px; align-items: center; height: 24px; min-height: 0; padding: 0 6px 0 9px; color: var(--rv-color-muted); font-size: 12px; font-weight: 500; text-transform: none; background: transparent; border: 1px solid transparent; border-radius: 7px; }
+.app-shell.stitch-shell main .reports-page .reports-payout-region-more { position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; gap: 4px; align-items: center; height: 24px; min-height: 0; padding: 0 6px 0 9px;
+  color: var(--rv-color-muted); font-size: 12px; font-weight: 500; text-transform: none; background: transparent; border: 1px solid transparent; border-radius: 7px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-region-more:hover,
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions.is-open .reports-payout-region-more { color: var(--rv-color-primary); border-color: color-mix(in srgb, var(--rv-color-primary) 40%, var(--rv-color-border)); }
 .app-shell.stitch-shell main .reports-page .reports-payout-region-more svg { transition: rotate 160ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions.is-open .reports-payout-region-more svg { rotate: 180deg; }
-.app-shell.stitch-shell main .reports-page .reports-payout-regionpop { position: absolute; top: calc(100% + 6px); left: 0; display: none; width: max(100%, 320px); max-width: calc(100vw - 32px); padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 14px 34px color-mix(in srgb, var(--rv-color-ink) 14%, transparent); transform-origin: top left; animation: rv-motion-fade var(--rv-motion-menu, .28s) ease-out backwards, rv-motion-pop var(--rv-motion-menu, .28s) var(--rv-ease-menu, ease) backwards; }
+.app-shell.stitch-shell main .reports-page .reports-payout-regionpop { position: absolute; top: calc(100% + 6px); left: 0; display: none; width: max(100%, 320px); max-width: calc(100vw - 32px); padding: 6px; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: 0 14px 34px color-mix(in srgb, var(--rv-color-ink) 14%, transparent); transform-origin: top left;
+  animation: rv-motion-fade var(--rv-motion-menu, .28s) ease-out backwards, rv-motion-pop var(--rv-motion-menu, .28s) var(--rv-ease-menu, ease) backwards; }
 /* The gap between card and list stays inside the hover. */
 .app-shell.stitch-shell main .reports-page .reports-payout-regionpop::before { content: ""; position: absolute; inset: -8px 0 100%; }
 .app-shell.stitch-shell main .reports-page .reports-payout-has-regions.is-open > .reports-payout-regionpop { display: grid; gap: 2px; }
-.app-shell.stitch-shell main .reports-page .reports-payout-regionpop > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; justify-items: start; width: 100%; min-height: 0; margin: 0; padding: 9px 10px; color: var(--rv-color-ink); text-align: left; text-transform: none; background: transparent; border: 0; border-radius: 7px; }
+.app-shell.stitch-shell main .reports-page .reports-payout-regionpop > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; justify-items: start; width: 100%; min-height: 0; margin: 0;
+  padding: 9px 10px; color: var(--rv-color-ink); text-align: left; text-transform: none; background: transparent; border: 0; border-radius: 7px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regionpop > button:hover { background: color-mix(in srgb, var(--rv-color-ink) 5%, transparent); }
 .app-shell.stitch-shell main .reports-page .reports-payout-regionpop > button[aria-pressed="true"] { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); box-shadow: inset 2px 0 0 var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page .reports-payout-regionpop > button > span { font-size: 13px; font-weight: 600; }
@@ -1203,7 +1280,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 }
 
 /* A figure's explanation can list it per platform under the text (Genel Bakış: Net Ciro, Sipariş, Net Satılan Adet). */
-.app-shell.stitch-shell main .reports-page .reports-hover-tip .reports-tip-split, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip .reports-tip-split { display: grid; gap: 4px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-hover-tip .reports-tip-split, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip .reports-tip-split { display: grid; gap: 4px; margin: 8px 0 0; padding-top: 8px;
+  border-top: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-hover-tip .reports-tip-split > div, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip .reports-tip-split > div { display: flex; justify-content: space-between; gap: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-hover-tip .reports-tip-split dt, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip .reports-tip-split dt { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-hover-tip .reports-tip-split dd, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip .reports-tip-split dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1271,17 +1349,20 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 }
 @container (max-width: 839px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4) { grid-column: span 2; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4) { grid-column: span 2;
+    }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 10) { grid-column: span 3; }
 }
 @container (max-width: 639px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 10) { grid-column: span 1; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 10) { grid-column: span 1;
+    }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: minmax(0, 1fr); gap: var(--reports-gap-m, 12px); }
-  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: auto; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: auto;
+    }
 }
 /* One row whenever it fits (owner, 1 Dec 2026): 5 boxes stay in a line from the strip width where the widest box fits on one
    line (equal columns, measured): Kârlılık 1250px, Ürünler 900, Müşteriler 980; four boxes already do from 900px. */

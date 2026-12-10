@@ -18,9 +18,81 @@ const fixture = vi.hoisted(() => {
     requests: 0,
     writes: [] as Array<{ method: string; path: string; ifMatch: string | null; body: unknown }>
   }
-  const variant = (id: string, colour: string, sku: string) => ({ id, version: 1, productId: 'p1', sku, barcode: `${sku}-B`, modelCode: 'RYP006', optionSignature: `Renk:${colour}`, status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: state.cost[id], onHand: state.onHand[id], available: state.onHand[id], inventoryVersion: state.onHand[id], offerId: null, listPrice: 100, salePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: { Renk: colour }, attributes: [] })
-  const product = () => ({ id: 'p1', version: state.version, title: state.title, description: 'x', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T10:00:00Z', variants: [variant('v1', 'Siyah', 'RYP006-SY'), variant('v2', 'Bordo', 'RYP006-BD')], primaryImageUrl: state.mediaUrls[0] ?? null, totalStock: 8, startingPrice: 90, currency: 'TRY', modelCode: 'RYP006', activePlatforms: [], mediaUrls: state.mediaUrls, attributes: [], familyProductIds: ['p1'], trendyolWebColorValueId: 'wc-siyah', warrantyMonths: 0, deliveryDays: 1, vatRate: 20, vatInclusion: 'INCLUDED' })
-  const requirement = (attributeId: string, name: string, role: 'OPTION' | 'ATTRIBUTE', values: Array<{ id: string; value: string }>, isWebColor = false) => ({ attributeId, isRequired: false, allowsCustomValue: false, displayOrder: role === 'OPTION' ? 1 : 2, role, isWebColor, attribute: { id: attributeId, version: 1, code: name.toUpperCase(), name, dataType: 'SINGLE_SELECT', values } })
+  const variant = (
+    id: string,
+    colour: string,
+    sku: string
+  ) => (
+    {
+      id,
+      version: 1,
+      productId: 'p1',
+      sku,
+      barcode: `${sku}-B`,
+      modelCode: 'RYP006',
+      optionSignature: `Renk:${colour}`,
+      status: 'ACTIVE',
+      weight: null,
+      width: null,
+      height: null,
+      length: null,
+      desi: 1,
+      costPrice: state.cost[id],
+      onHand: state.onHand[id],
+      available: state.onHand[id],
+      inventoryVersion: state.onHand[id],
+      offerId: null,
+      listPrice: 100,
+      salePrice: 90,
+      currency: 'TRY',
+      offerStatus: null,
+      priceVersion: null,
+      offerVersion: null,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: null,
+      safetyStock: 0,
+      mediaUrls: [],
+      options: { Renk: colour },
+      attributes: []
+    }
+  )
+  const product = () => (
+    {
+      id: 'p1',
+      version: state.version,
+      title: state.title,
+      description: 'x',
+      brandId: 'b1',
+      categoryId: 'c1',
+      status: 'ACTIVE',
+      updatedAt: '2026-11-01T10:00:00Z',
+      variants: [variant('v1', 'Siyah', 'RYP006-SY'), variant('v2', 'Bordo', 'RYP006-BD')],
+      primaryImageUrl: state.mediaUrls[0] ?? null,
+      totalStock: 8,
+      startingPrice: 90,
+      currency: 'TRY',
+      modelCode: 'RYP006',
+      activePlatforms: [],
+      mediaUrls: state.mediaUrls,
+      attributes: [],
+      familyProductIds: ['p1'],
+      trendyolWebColorValueId: 'wc-siyah',
+      warrantyMonths: 0,
+      deliveryDays: 1,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED'
+    }
+  )
+  const requirement = (
+    attributeId: string,
+    name: string,
+    role: 'OPTION' | 'ATTRIBUTE',
+    values: Array<{ id: string; value: string }>,
+    isWebColor = false
+  ) => (
+    { attributeId, isRequired: false, allowsCustomValue: false, displayOrder: role === 'OPTION' ? 1 : 2, role, isWebColor, attribute: { id: attributeId, version: 1, code: name.toUpperCase(), name, dataType: 'SINGLE_SELECT', values } }
+  )
   const requirements = [
     requirement('a-renk', 'Renk', 'OPTION', [{ id: 'r-siyah', value: 'Siyah' }, { id: 'r-bordo', value: 'Bordo' }]),
     requirement('a-wc', 'Web Color', 'ATTRIBUTE', [{ id: 'wc-siyah', value: 'Siyah' }, { id: 'wc-bordo', value: 'Bordo' }], true)

@@ -22,7 +22,25 @@ import type { VariantMediaAutoSaveResult } from './use-variant-media-autosave'
 import type { EditorViewResult } from './use-editor-view'
 
 export function useAttributeActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult) {
-  const { client, setNotice, form, attributeSelections, setAttributeSelections, variantAttributeIds, setVariantAttributeIds, variantRows, setVariantRows, setAttributeValueQueries, setWebColorAutoEnabled, setManualWebColorValueId, showFeedback, setOptionEditRowKey, mappedRequirements, webColorRequirement, webColorValues } = c
+  const {
+    client,
+    setNotice,
+    form,
+    attributeSelections,
+    setAttributeSelections,
+    variantAttributeIds,
+    setVariantAttributeIds,
+    variantRows,
+    setVariantRows,
+    setAttributeValueQueries,
+    setWebColorAutoEnabled,
+    setManualWebColorValueId,
+    showFeedback,
+    setOptionEditRowKey,
+    mappedRequirements,
+    webColorRequirement,
+    webColorValues
+  } = c
   function toggleAttributeValue(attributeId: string, valueId: string) {
     const requirement = mappedRequirements.find(item => item.attributeId === attributeId)
     const alreadySelected = (attributeSelections[attributeId] ?? []).includes(valueId)
@@ -46,10 +64,16 @@ export function useAttributeActions(c: EditorProps & EditorStateResult & EditorM
     if (addingOptionValueFor) return
     setAddingOptionValueFor(requirement.attributeId)
     try {
-      const attribute = await hubApi<ApiAnswer<'postCatalogAttributesByIdValues'>>(`/catalog/attributes/${requirement.attributeId}/values`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify([{ value, sortOrder: requirement.attribute.values.length }]) })
+      const attribute = await hubApi<ApiAnswer<'postCatalogAttributesByIdValues'>>(
+        `/catalog/attributes/${requirement.attributeId}/values`,
+        { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify([{ value, sortOrder: requirement.attribute.values.length }]) }
+      )
       const activeValues = attribute.values.filter(item => item.isActive).sort((left, right) => left.sortOrder - right.sortOrder)
       const created = activeValues.find(item => normalizeVariantOptionValue(item.value) === normalizeVariantOptionValue(value))
-      client.setQueryData<CategoryRequirement[]>(queryKeys.categoryRequirements(form.categoryId), current => current?.map(item => item.attributeId !== requirement.attributeId ? item : { ...item, attribute: { ...item.attribute, values: activeValues.map(({ id, value: label }) => ({ id, value: label })) } }))
+      client.setQueryData<CategoryRequirement[]>(
+        queryKeys.categoryRequirements(form.categoryId),
+        current => current?.map(item => item.attributeId !== requirement.attributeId ? item : { ...item, attribute: { ...item.attribute, values: activeValues.map(({ id, value: label }) => ({ id, value: label })) } })
+      )
       void client.invalidateQueries({ queryKey: queryKeys.categoryRequirements(), refetchType: 'none' })
       setAttributeValueQueries(current => ({ ...current, [requirement.attributeId]: '' }))
       if (created && !(attributeSelections[requirement.attributeId] ?? []).includes(created.id)) toggleAttributeValue(requirement.attributeId, created.id)

@@ -18,7 +18,11 @@ export function PanelPriceOffersLine({ connectionId, onFeedback }: { connectionI
   const open = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'postConnectionsByIdPanelPriceOffers'>>(panelPriceOffersPath(connectionId), { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
     onSuccess: async result => {
-      onFeedback({ kind: 'success', title: 'Eksik Teklifler Açıldı', message: `${result.opened.toLocaleString('tr-TR')} beden için panel fiyatıyla teklif açıldı; pazaryerine bir şey gönderilmedi.${result.missingPanelPrice ? ` Panel fiyatı olmayan ${result.missingPanelPrice.toLocaleString('tr-TR')} beden açılmadı.` : ''}${result.missingVat ? ` KDV oranı olmayan ${result.missingVat.toLocaleString('tr-TR')} beden açılmadı.` : ''}` })
+      onFeedback({
+        kind: 'success',
+        title: 'Eksik Teklifler Açıldı',
+        message: `${result.opened.toLocaleString('tr-TR')} beden için panel fiyatıyla teklif açıldı; pazaryerine bir şey gönderilmedi.${result.missingPanelPrice ? ` Panel fiyatı olmayan ${result.missingPanelPrice.toLocaleString('tr-TR')} beden açılmadı.` : ''}${result.missingVat ? ` KDV oranı olmayan ${result.missingVat.toLocaleString('tr-TR')} beden açılmadı.` : ''}`
+      })
       await client.invalidateQueries({ queryKey: panelPriceOffersQueryKey(connectionId) })
     },
     onError: reason => onFeedback(failureNotice(reason, 'Eksik teklifler açılamadı.'))

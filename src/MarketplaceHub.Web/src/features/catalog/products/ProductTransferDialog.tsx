@@ -98,7 +98,8 @@ export const productTransferFieldGroups: ReadonlyArray<{ label: string; fields: 
 ]
 // The order the server lists the fields in (ProductTransferFields.All); a pick is sent in it.
 const allFields: ProductTransferField[] = ['TITLE', 'DESCRIPTION', 'BRAND', 'BARCODE', 'MODEL_CODE', 'PANEL_PRICES', 'VAT', 'COST', 'DESI', 'STOCK', 'PRICES']
-const fieldLabels: Record<ProductTransferField, string> = { TITLE: 'Ürün Adı', DESCRIPTION: 'Açıklama', BRAND: 'Marka', BARCODE: 'Barkod', MODEL_CODE: 'Model Kodu', PANEL_PRICES: 'Panel Fiyatı', VAT: 'KDV Oranı', COST: 'Maliyet', DESI: 'Desi', STOCK: 'Stok', PRICES: 'Mağaza Fiyatları' }
+const fieldLabels: Record<ProductTransferField,
+string> = { TITLE: 'Ürün Adı', DESCRIPTION: 'Açıklama', BRAND: 'Marka', BARCODE: 'Barkod', MODEL_CODE: 'Model Kodu', PANEL_PRICES: 'Panel Fiyatı', VAT: 'KDV Oranı', COST: 'Maliyet', DESI: 'Desi', STOCK: 'Stok', PRICES: 'Mağaza Fiyatları' }
 const defaultFields: ProductTransferField[] = ['COST', 'DESI']
 // The fields whose apply reaches the marketplaces (stock, store and panel prices, brands): the owner's and administrators'
 // alone, as Toplu Değer Ata (SEC-003, ProductTransferPriceGuard.NeedsElevatedRole; the server refuses the others with 403).
@@ -206,7 +207,12 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   const guardTripped = result?.priceGuardTripped === true
   const guardShare = result?.priceGuardLargestShare ?? 0
   const guard = guardTripped && result ? <div className="pci-note" role="alert">
-    <p><b>Fiyat değişikliği beklenenden fazla.</b> Dosya {count(result.priceGuardChanges ?? 0)} fiyatı değiştiriyor{guardShare >= 10 ? '; aralarında çok büyük değişen fiyat var' : `; en büyük değişim %${Math.round(guardShare * 100).toLocaleString('tr-TR')}`}. Gece kontrolü bu kadarını (50 fiyat ya da tek fiyatta %30) onay almadan göndermez; aşağıdaki fiyatları kontrol edin.</p>
+    <p>
+      <b>Fiyat değişikliği beklenenden fazla.</b> Dosya {
+        count(result.priceGuardChanges ?? 0)
+      } fiyatı değiştiriyor{
+        guardShare >= 10 ? '; aralarında çok büyük değişen fiyat var' : `; en büyük değişim %${Math.round(guardShare * 100).toLocaleString('tr-TR')}`
+      }. Gece kontrolü bu kadarını (50 fiyat ya da tek fiyatta %30) onay almadan göndermez; aşağıdaki fiyatları kontrol edin.</p>
     <label className="pci-check"><input type="checkbox" checked={guardConfirmed} disabled={busy} onChange={event => setGuardConfirmed(event.target.checked)} />Büyük Fiyat Değişikliğini Onaylıyorum</label>
   </div> : null
 
@@ -218,12 +224,37 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       : result
         ? <>
           <button type="button" className="rr-btn" disabled={busy} onClick={restart}>Başka Dosya Yükle</button>
-          <button type="button" className="rr-btn rr-primary" disabled={busy || writeCount === 0 || (guardTripped && !guardConfirmed)} onClick={() => apply.mutate({ changes: result.changes, productChanges, confirmLargePriceChange: guardTripped && guardConfirmed })}><RrIcon name="check" />{apply.isPending ? 'Kaydediliyor…' : `Değişiklikleri Kaydet (${count(writeCount)})`}</button>
+          <button type="button"
+            className="rr-btn rr-primary"
+            disabled={
+            busy || writeCount === 0 || (guardTripped && !guardConfirmed)
+          }
+            onClick={
+            () => apply.mutate({ changes: result.changes, productChanges, confirmLargePriceChange: guardTripped && guardConfirmed })
+          }>
+            <RrIcon name="check" />
+            {apply.isPending ? 'Kaydediliyor…' : `Değişiklikleri Kaydet (${count(writeCount)})`}
+          </button>
         </>
         : <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>}
   </>
 
-  return <RrModal crumb="Ürünler" label="Ürünleri İçe / Dışa Aktar" title={<>Ürünleri İçe / Dışa Aktar<TitleHint label="Ürünleri İçe / Dışa Aktar">Ürünleri Excel’e aktarın, düzenleyip geri yükleyin. Değişiklikler önce önizlenir; siz kaydetmeden hiçbir şey değişmez.</TitleHint></>} size="lg" onClose={onClose} locked={apply.isPending} foot={foot} modalClass="pci-modal">
+  return <RrModal crumb="Ürünler"
+    label="Ürünleri İçe / Dışa Aktar"
+    title={
+    <>Ürünleri İçe / Dışa Aktar<TitleHint label="Ürünleri İçe / Dışa Aktar">Ürünleri Excel’e aktarın, düzenleyip geri yükleyin. Değişiklikler önce önizlenir; siz kaydetmeden hiçbir şey değişmez.</TitleHint></>
+  }
+    size="lg"
+    onClose={
+    onClose
+  }
+    locked={
+    apply.isPending
+  }
+    foot={
+    foot
+  }
+    modalClass="pci-modal">
     {done ? <div className="pci-done" role="status">
       <span className="pci-done-mark"><RrIcon name="check" size={20} /></span>
       <strong>{appliedTotal(done) === 0 ? 'Değerler zaten güncel' : 'Değişiklikler kaydedildi'}</strong>
@@ -234,7 +265,8 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
         <li className="pci-step">
           <span className="pci-step-n" aria-hidden="true">1</span>
           <div className="pci-step-b">
-            <strong>Ürünleri Dışa Aktarın<TitleHint label="Ürünleri Dışa Aktarın">Her varyant bir satırdır; stok, maliyet, desi, fiyat, KDV ve her mağazanın <b>satış ve liste fiyatı</b> da yer alır. Boş hücre değişmez; maliyeti, desiyi ya da model kodunu silmek için <b>-</b> yazın.</TitleHint></strong>
+            <strong>Ürünleri Dışa Aktarın<TitleHint label="Ürünleri Dışa Aktarın">Her varyant bir satırdır; stok, maliyet, desi, fiyat, KDV ve her mağazanın <b>satış ve liste fiyatı</b> da yer alır. Boş hücre değişmez; maliyeti, desiyi ya da model kodunu silmek için <b>-</b> yazın.</TitleHint>
+            </strong>
             <div className="pci-step-acts">
               <div className="pci-field"><span>Varyantlar</span>
                 <PanelSelect className="pci-select" ariaLabel="Varyantlar" width={220} value={filter} onChange={setFilter} options={[
@@ -259,7 +291,16 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
               <b>{preview.isPending ? 'Dosya okunuyor…' : 'Dosyayı buraya bırakın'}</b>
               <span>.xlsx ya da .csv · en fazla 10 MiB, 20.000 satır</span>
               <button type="button" className="rr-btn" disabled={preview.isPending || fields.length === 0} onClick={() => input.current?.click()}>Dosya Seç</button>
-              <input ref={input} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden aria-label="Ürün dosyası" onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
+              <input ref={
+                input
+              }
+                type="file"
+                accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                hidden
+                aria-label="Ürün dosyası"
+                onChange={
+                event => { choose(event.target.files?.[0]); event.target.value = '' }
+              } />
             </div>
             {picker}
             {(fileError || preview.error) && <p className="pci-error" role="alert">{fileError ?? (preview.error instanceof Error ? preview.error.message : 'Dosya okunamadı.')}</p>}
@@ -270,7 +311,23 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   </RrModal>
 }
 
-function FieldCheck({ field, label, fields, available, disabled, locked, onToggle }: { field: ProductTransferField; label: string; fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; locked?: ReadonlySet<ProductTransferField>; onToggle: (field: ProductTransferField) => void }) {
+function FieldCheck({
+  field,
+  label,
+  fields,
+  available,
+  disabled,
+  locked,
+  onToggle
+}: {
+  field: ProductTransferField;
+  label: string;
+  fields: ProductTransferField[];
+  available?: ProductTransferField[];
+  disabled: boolean;
+  locked?: ReadonlySet<ProductTransferField>;
+  onToggle: (field: ProductTransferField) => void
+}) {
   const missing = available != null && !available.includes(field)
   const refused = locked?.has(field) === true
   return <label className={`pci-check${missing || refused ? ' is-missing' : ''}`} title={refused ? ELEVATED_FIELD_NOTE : missing ? 'Dosyada bu sütun yok' : undefined}>
@@ -278,9 +335,24 @@ function FieldCheck({ field, label, fields, available, disabled, locked, onToggl
   </label>
 }
 
-function FieldPicker({ fields, available, disabled, locked, onToggle, onToggleGroup }: { fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; locked?: ReadonlySet<ProductTransferField>; onToggle: (field: ProductTransferField) => void; onToggleGroup: (group: readonly ProductTransferField[]) => void }) {
+function FieldPicker({
+  fields,
+  available,
+  disabled,
+  locked,
+  onToggle,
+  onToggleGroup
+}: {
+  fields: ProductTransferField[];
+  available?: ProductTransferField[];
+  disabled: boolean;
+  locked?: ReadonlySet<ProductTransferField>;
+  onToggle: (field: ProductTransferField) => void;
+  onToggleGroup: (group: readonly ProductTransferField[]) => void
+}) {
   return <fieldset className="pci-fields">
-    <legend>Panele Aktarılacak Alanlar<TitleHint label="Panele Aktarılacak Alanlar">Satırlar <b>Stok Kodu</b> ile, yoksa <b>Barkod</b> ile eşleştirilir; barkod aktarılırken yalnız stok kodu ile eşleştirilir. Stok kodu değiştirilemez, barkod bir varyanta aittir ve silinemez. Varyant, kategori ve durum sütunları yalnız bilgi içindir; <b>ürün adı</b> ürüne aittir, aynı ürünün tüm satırlarına aynı adı yazın. <b>Açıklama</b> modele aittir: değişen açıklama modelin tüm renklerine yazılır; boş hücre açıklamayı değiştirmez, silmez. <b>Marka</b> modele aittir: modelin tüm renklerine yazılır; panelde aynı adlı marka yoksa açılır, kapatılmış marka yeniden açılmaz. Satışa açık ya da kapalı üründe desi ve model kodu silinemez. <b>Panel fiyatı</b> değişince Özel Fiyat seçili olmayan mağaza fiyatları da ona göre güncellenir ve otomatik gönderimi açık mağazalara gider; fiyat kaydı olmayan bağlı varyant da pazaryerine panel fiyatıyla gönderilir. <b>KDV</b> yalnız panele kaydedilir.</TitleHint></legend>
+    <legend>Panele Aktarılacak Alanlar<TitleHint label="Panele Aktarılacak Alanlar">Satırlar <b>Stok Kodu</b> ile, yoksa <b>Barkod</b> ile eşleştirilir; barkod aktarılırken yalnız stok kodu ile eşleştirilir. Stok kodu değiştirilemez, barkod bir varyanta aittir ve silinemez. Varyant, kategori ve durum sütunları yalnız bilgi içindir; <b>ürün adı</b> ürüne aittir, aynı ürünün tüm satırlarına aynı adı yazın. <b>Açıklama</b> modele aittir: değişen açıklama modelin tüm renklerine yazılır; boş hücre açıklamayı değiştirmez, silmez. <b>Marka</b> modele aittir: modelin tüm renklerine yazılır; panelde aynı adlı marka yoksa açılır, kapatılmış marka yeniden açılmaz. Satışa açık ya da kapalı üründe desi ve model kodu silinemez. <b>Panel fiyatı</b> değişince Özel Fiyat seçili olmayan mağaza fiyatları da ona göre güncellenir ve otomatik gönderimi açık mağazalara gider; fiyat kaydı olmayan bağlı varyant da pazaryerine panel fiyatıyla gönderilir. <b>KDV</b> yalnız panele kaydedilir.</TitleHint>
+    </legend>
     <div className="pci-groups">{productTransferFieldGroups.map(group => {
       if (group.fields.length === 1) return <div key={group.label} className="pci-group" role="group" aria-label={group.label}>
         <FieldCheck field={group.fields[0]} label={group.label} fields={fields} available={available} disabled={disabled} locked={locked} onToggle={onToggle} />
@@ -289,7 +361,23 @@ function FieldPicker({ fields, available, disabled, locked, onToggle, onToggleGr
       const on = usable.filter(field => fields.includes(field)).length
       return <div key={group.label} className="pci-group" role="group" aria-label={group.label}>
         <label className={`pci-check pci-group-all${usable.length === 0 ? ' is-missing' : ''}`}>
-          <input type="checkbox" checked={usable.length > 0 && on === usable.length} ref={element => { if (element) element.indeterminate = on > 0 && on < usable.length }} disabled={disabled || usable.length === 0} onChange={() => onToggleGroup(group.fields)} aria-label={`${group.label}: tümünü seç`} />{group.label}
+          <input type="checkbox"
+            checked={
+            usable.length > 0 && on === usable.length
+          }
+            ref={
+            element => { if (element) element.indeterminate = on > 0 && on < usable.length }
+          }
+            disabled={
+            disabled || usable.length === 0
+          }
+            onChange={
+            () => onToggleGroup(group.fields)
+          }
+            aria-label={
+            `${group.label}: tümünü seç`
+          } />
+          {group.label}
         </label>
         <div className="pci-field-list">{group.fields.map(field => <FieldCheck key={field} field={field} label={fieldLabels[field]} fields={fields} available={available} disabled={disabled} locked={locked} onToggle={onToggle} />)}</div>
       </div>
@@ -297,7 +385,11 @@ function FieldPicker({ fields, available, disabled, locked, onToggle, onToggleGr
     {fields.length === 0 && <p className="pci-error" role="alert">En az bir alan seçin.</p>}
     {locked && <p className="pci-note" role="note">{ELEVATED_FIELD_NOTE}</p>}
     {fields.includes('STOCK') && <p className="pci-note" role="note"><b>Stok</b>, ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir.</p>}
-    {fields.includes('PRICES') && <p className="pci-note" role="note"><b>Mağaza fiyatları</b> panele kaydedilir. Mağazanın otomatik fiyat ve stok gönderimi açıksa değişen fiyat o mağazaya hemen gönderilir; kapalıysa gönderilmez, Hızlı Güncelle ya da Platformlara Güncelle ile elle gönderilir. Yalnız fiyat kaydı olan mağazalar güncellenir.</p>}
+    {
+      fields.includes('PRICES') && <p className="pci-note"
+        role="note">
+        <b>Mağaza fiyatları</b> panele kaydedilir. Mağazanın otomatik fiyat ve stok gönderimi açıksa değişen fiyat o mağazaya hemen gönderilir; kapalıysa gönderilmez, Hızlı Güncelle ya da Platformlara Güncelle ile elle gönderilir. Yalnız fiyat kaydı olan mağazalar güncellenir.</p>
+    }
   </fieldset>
 }
 
@@ -345,8 +437,19 @@ function DescriptionCell({ row }: { row: ProductTransferRow }) {
 function PanelPriceCell({ row }: { row: ProductTransferRow }) {
   if (row.panelPriceChange !== 'SET') return <span className="pci-same">{row.oldPanelSalePrice == null ? '—' : formatMoney(row.oldPanelSalePrice)}</span>
   return <span className="pci-price">
-    {row.oldPanelSalePrice !== row.newPanelSalePrice && <span><span className="pci-old">{row.oldPanelSalePrice == null ? '—' : formatMoney(row.oldPanelSalePrice)}</span><span className="pci-arrow" aria-label="yeni satış fiyatı">→</span><b>{formatMoney(row.newPanelSalePrice ?? null)}</b></span>}
-    {row.oldPanelListPrice !== row.newPanelListPrice && <span>Liste: <span className="pci-old">{row.oldPanelListPrice == null ? '—' : formatMoney(row.oldPanelListPrice)}</span><span className="pci-arrow" aria-label="yeni liste fiyatı">→</span><b>{formatMoney(row.newPanelListPrice ?? null)}</b></span>}
+    {
+      row.oldPanelSalePrice !== row.newPanelSalePrice && <span>
+        <span className="pci-old">{row.oldPanelSalePrice == null ? '—' : formatMoney(row.oldPanelSalePrice)}</span>
+        <span className="pci-arrow" aria-label="yeni satış fiyatı">→</span>
+        <b>{formatMoney(row.newPanelSalePrice ?? null)}</b>
+      </span>
+    }
+    {
+      row.oldPanelListPrice !== row.newPanelListPrice && <span>Liste: <span className="pci-old">{row.oldPanelListPrice == null ? '—' : formatMoney(row.oldPanelListPrice)}</span>
+        <span className="pci-arrow" aria-label="yeni liste fiyatı">→</span>
+        <b>{formatMoney(row.newPanelListPrice ?? null)}</b>
+      </span>
+    }
   </span>
 }
 

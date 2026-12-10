@@ -53,7 +53,10 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
         return
       }
       for (const option of current.options.filter(item => item.externalId !== kept.externalId)) {
-        await hubApi(`/mappings/attribute-values/${current.localValueId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(current.scopeExternalId)}&externalId=${encodeURIComponent(option.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${option.version}"` } })
+        await hubApi(
+          `/mappings/attribute-values/${current.localValueId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(current.scopeExternalId)}&externalId=${encodeURIComponent(option.externalId)}`,
+          { method: 'DELETE', headers: { 'If-Match': `"v${option.version}"` } }
+        )
       }
       onNotice(`“${conflict.localValueName}” için ${conflict.categoryName} kategorisinde yalnızca “${kept.name}” bırakıldı.`, 'success')
     } catch (reason) {
@@ -70,7 +73,10 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
     staleTime: 0
   })
   const putValue = (localValueId: string, scope: string, snapshotId: string, externalId: string, version: number | null) =>
-    hubApi<ApiAnswer<'putMappingsAttributeValuesByLocalId'>>(`/mappings/attribute-values/${localValueId}`, { method: 'PUT', headers: version !== null ? { 'If-Match': `"v${version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: scope, externalId, status: 'VERIFIED', updateTemplate: true }) })
+    hubApi<ApiAnswer<'putMappingsAttributeValuesByLocalId'>>(
+      `/mappings/attribute-values/${localValueId}`,
+      { method: 'PUT', headers: version !== null ? { 'If-Match': `"v${version}"` } : {}, body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: scope, externalId, status: 'VERIFIED', updateTemplate: true }) }
+    )
 
   // Sets the chosen marketplace value in every category where this panel value maps to another one, through the same
   // versioned save as mapping it in each category, and makes it the template for new categories. A category whose
@@ -123,7 +129,10 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
           // The chosen value goes in first, so a category never loses its value when a later step is refused.
           if (target.snapshotId) { await putValue(current.localValueId, target.scopeExternalId, target.snapshotId, chosenExternalId, null); puts++ }
           for (const item of target.remove) {
-            await hubApi(`/mappings/attribute-values/${current.localValueId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(target.scopeExternalId)}&externalId=${encodeURIComponent(item.externalId)}`, { method: 'DELETE', headers: { 'If-Match': `"v${item.version}"` } })
+            await hubApi(
+              `/mappings/attribute-values/${current.localValueId}?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(target.scopeExternalId)}&externalId=${encodeURIComponent(item.externalId)}`,
+              { method: 'DELETE', headers: { 'If-Match': `"v${item.version}"` } }
+            )
             deletes++
           }
           done.push(target)
@@ -169,7 +178,11 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
     </summary>
     <div className="mapping-conflicts-body">
       {same.length > 0 && <section>
-        <h4>Aynı Kategoride Birden Fazla Değer<TitleHint label="Aynı Kategoride Birden Fazla Değer">{platformLabel}’a yalnızca biri gönderilebilir; kalacak değeri seçin, diğerleri bu kategoriden kaldırılır.</TitleHint> <span className="mc-count">{same.length}</span></h4>
+        <h4>Aynı Kategoride Birden Fazla Değer<TitleHint label="Aynı Kategoride Birden Fazla Değer">
+            {platformLabel}’a yalnızca biri gönderilebilir; kalacak değeri seçin, diğerleri bu kategoriden kaldırılır.</TitleHint> <span className="mc-count">
+            {same.length}
+          </span>
+        </h4>
         <ul>
           {same.map(conflict => {
             const key = `${conflict.scopeExternalId}:${conflict.localValueId}`
@@ -185,7 +198,10 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
         </ul>
       </section>}
       {cross.length > 0 && <section>
-        <h4>Kategoriler Arasında Farklı Değer<TitleHint label="Kategoriler Arasında Farklı Değer">Bazıları bilerek yapılmış olabilir. Yeni kategoriler “Şablon” işaretli değeri alır. Eşitlemek için bir değer seçip “Hepsinde Bunu Kullan”a basın.</TitleHint> <span className="mc-count">{cross.length}</span></h4>
+        <h4>Kategoriler Arasında Farklı Değer<TitleHint label="Kategoriler Arasında Farklı Değer">Bazıları bilerek yapılmış olabilir. Yeni kategoriler “Şablon” işaretli değeri alır. Eşitlemek için bir değer seçip “Hepsinde Bunu Kullan”a basın.</TitleHint> <span className="mc-count">
+            {cross.length}
+          </span>
+        </h4>
         <ul>
           {cross.map(conflict => {
             const rowKey = crossConflictKey(conflict)

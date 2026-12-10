@@ -132,13 +132,20 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
     },
     onSuccess: async result => {
       const other = result.offer.kind !== kind ? ` Bu bir ${promotionTitles[result.offer.kind]} dosyası; o sayfada gösteriliyor.` : ''
-      setMessage({ kind: result.skippedRows || other ? 'info' : 'success', text: `${promotionTitles[result.offer.kind]}: ${result.offer.rowCount.toLocaleString('tr-TR')} satır yüklendi${result.skippedRows ? `, ${result.skippedRows.toLocaleString('tr-TR')} satır okunamadı` : ''}.${other}`, warnings: result.warnings })
+      setMessage({
+        kind: result.skippedRows || other ? 'info' : 'success',
+        text: `${promotionTitles[result.offer.kind]}: ${result.offer.rowCount.toLocaleString('tr-TR')} satır yüklendi${result.skippedRows ? `, ${result.skippedRows.toLocaleString('tr-TR')} satır okunamadı` : ''}.${other}`,
+        warnings: result.warnings
+      })
       await client.invalidateQueries({ queryKey: queryKeys.promotionOffers(connectionId) })
     },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya yüklenemedi.' })
   })
   const remove = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdPromotionOffersByKind'>>(`/connections/${connectionId}/promotion-offers/${kind}`, { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey('promotion-offer-delete') } }),
+    mutationFn: () => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdPromotionOffersByKind'>>(
+      `/connections/${connectionId}/promotion-offers/${kind}`,
+      { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey('promotion-offer-delete') } }
+    ),
     onSuccess: async () => { setMessage({ kind: 'success', text: 'Dosya silindi.' }); await client.invalidateQueries({ queryKey: queryKeys.promotionOffers(connectionId) }) },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya silinemedi.' })
   })
@@ -150,12 +157,30 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
   }
   const onDrop = (event: DragEvent<HTMLDivElement>) => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }
   const askDelete = async () => {
-    if (!summary || !(await confirm({ title: 'Dosya Silinsin mi?', message: `${promotionTitles[kind]} dosyası (${summary.fileName}) ve ${summary.rowCount.toLocaleString('tr-TR')} satırı silinecek.`, confirmLabel: 'Dosyayı Sil', destructive: true }))) return
+    if (
+      !summary || !(await confirm({ title: 'Dosya Silinsin mi?', message: `${promotionTitles[kind]} dosyası (${summary.fileName}) ve ${summary.rowCount.toLocaleString('tr-TR')} satırı silinecek.`, confirmLabel: 'Dosyayı Sil', destructive: true }))
+    ) return
     remove.mutate()
   }
 
   return <section className="panel commission-tariffs promotion-offers" aria-labelledby={`promotion-${kind}-title`}>
-    <div className="cs-sec-head"><h3 id={`promotion-${kind}-title`}>{promotionTitles[kind]}<TitleHint label={promotionTitles[kind]}>{costHidden ? 'Dosyadaki fiyatlar ve her fiyatta ödenen komisyon gösterilir. Pazaryerine hiçbir şey gönderilmez.' : <>{promotionHelp[kind]} Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tarifesi, 13,19 TL hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tarifesi yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</>}</TitleHint></h3></div>
+    <div className="cs-sec-head">
+      <h3 id={
+        `promotion-${kind}-title`
+      }>
+        {promotionTitles[kind]}
+        <TitleHint label={
+          promotionTitles[kind]
+        }>
+          {
+            costHidden ? 'Dosyadaki fiyatlar ve her fiyatta ödenen komisyon gösterilir. Pazaryerine hiçbir şey gönderilmez.' : <>
+              {
+                promotionHelp[kind]
+              } Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tarifesi, 13,19 TL hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tarifesi yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</>
+          }
+        </TitleHint>
+      </h3>
+    </div>
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <strong>{upload.isPending ? 'Dosya okunuyor…' : `${promotionTitles[kind]} dosyasını buraya bırakın`}</strong>
       <span>Trendyol satıcı panelinden indirilen .xlsx dosyası · en fazla 10 MiB</span>
@@ -163,14 +188,36 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
       <button type="button" className="secondary" disabled={upload.isPending} onClick={() => input.current?.click()}>Dosya Seç</button>
       <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
     </div>
-    {message && <div className={`commission-message is-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}><p>{message.text}</p>{message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}</div>}
+    {
+      message && <div className={
+        `commission-message is-${message.kind}`
+      }
+        role={
+        message.kind === 'error' ? 'alert' : 'status'
+      }>
+        <p>{message.text}</p>
+        {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+      </div>
+    }
     {offers.isLoading && <Busy />}
     {offers.isError && <ErrorBox error={offers.error} onRetry={() => void offers.refetch()} />}
     {offers.data && !summary && <EmptyState icon="promotion" title="Henüz Dosya Yok">Henüz {promotionTitles[kind]} dosyası yüklenmedi.</EmptyState>}
     {summary && <div className="commission-period is-on">
       <div className="commission-period-main">
         <span className="commission-period-title">{summary.periodText ?? summary.fileName}</span>
-        <small>{summary.rowCount.toLocaleString('tr-TR')} {kind === 'FLASH' ? 'model' : 'ürün'} · {summary.matchedRowCount.toLocaleString('tr-TR')} barkod panelde eşleşti · {summary.fileName} · {formatIstanbul(summary.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })}</small>
+        <small>
+          {
+            summary.rowCount.toLocaleString('tr-TR')
+          } {
+            kind === 'FLASH' ? 'model' : 'ürün'
+          } · {
+            summary.matchedRowCount.toLocaleString('tr-TR')
+          } barkod panelde eşleşti · {
+            summary.fileName
+          } · {
+            formatIstanbul(summary.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })
+          }
+        </small>
       </div>
       <button type="button" className="secondary commission-period-delete is-danger-outline" disabled={remove.isPending} onClick={() => void askDelete()}>Sil</button>
     </div>}
@@ -251,15 +298,44 @@ function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; r
     <FilterField label="Barkod"><input type="search" value={draft.barcode} onChange={set('barcode')} /></FilterField>
     <FilterField label="Model Kodu"><input type="search" value={draft.model} onChange={set('model')} /></FilterField>
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
-    <FilterField label="Kategori"><PanelSelect ariaLabel="Kategori" value={draft.category} disabled={!categories.length} options={[{ value: '', label: 'Tümü' }, ...categories.map(item => ({ value: item, label: item }))]} onChange={value => set('category')({ target: { value } })} /></FilterField>
-    <FilterField label="Marka"><PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!brands.length} options={[{ value: '', label: 'Tümü' }, ...brands.map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} /></FilterField>
-    {!costHidden && <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} /></FilterField>}
+    <FilterField label="Kategori">
+      <PanelSelect ariaLabel="Kategori"
+        value={
+        draft.category
+      }
+        disabled={
+        !categories.length
+      }
+        options={
+        [{ value: '', label: 'Tümü' }, ...categories.map(item => ({ value: item, label: item }))]
+      }
+        onChange={
+        value => set('category')({ target: { value } })
+      } />
+    </FilterField>
+    <FilterField label="Marka">
+      <PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!brands.length} options={[{ value: '', label: 'Tümü' }, ...brands.map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} />
+    </FilterField>
+    {
+      !costHidden && <FilterField label="Kolon Seçimi"
+        className="commission-filter-band">
+        <PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} />
+      </FilterField>
+    }
     {!costHidden && draft.column && <div className="commission-filter-profit">
       <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit} max={draft.maxProfit} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
       <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
     </div>}
     {rows.length > 0 && !categories.length && !brands.length && <p className="commission-filter-note">Kategori ve marka bu dosyada okunmadı: dosya önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.</p>}
-    <FilterActions canClear={filterHasValue(draft) || filterHasValue(value)} canApply={filterEntries(draft) !== filterEntries(value)} onClear={() => { setDraft(noOfferFilter); onApply(value.search ? { ...noOfferFilter, search: value.search } : noOfferFilter); setOpen(false) }} />
+    <FilterActions canClear={
+      filterHasValue(draft) || filterHasValue(value)
+    }
+      canApply={
+      filterEntries(draft) !== filterEntries(value)
+    }
+      onClear={
+      () => { setDraft(noOfferFilter); onApply(value.search ? { ...noOfferFilter, search: value.search } : noOfferFilter); setOpen(false) }
+    } />
   </form>
   </div>
 }
@@ -382,7 +458,15 @@ function GroupedRows<T extends OfferProduct>({ groups, label, cells, groupCells 
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
   const costHidden = useIsReadOnlyRole()
   return <>{groups.map(([key, rows]) => {
-    if (rows.length === 1) return <tr key={key}><td className="commission-expand" /><th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])} · {label.title(rows[0])}</>} code={label.code(rows[0], costHidden)} /></th>{cells(rows[0])}</tr>
+    if (
+      rows.length === 1
+    ) return <tr key={
+      key
+    }>
+      <td className="commission-expand" />
+      <th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])} · {label.title(rows[0])}</>} code={label.code(rows[0], costHidden)} /></th>
+      {cells(rows[0])}
+    </tr>
     const first = rows.find(row => row.imageUrl) ?? rows[0]
     const open = opened.has(key)
     return <Fragment key={key}>
@@ -431,7 +515,9 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
   const costHidden = useIsReadOnlyRole()
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={plusColumns} phone={phone}
-      summary={costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} ürün` : `${listing.shown.length.toLocaleString('tr-TR')} ürün · Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`} />
+      summary={
+        costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} ürün` : `${listing.shown.length.toLocaleString('tr-TR')} ürün · Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`
+      } />
     {phone ? <OfferCards groups={listing.groups} label={sizeLabel} now={row => row.now} stocks={group => group.map(row => row.stock)}
       cards={row => <>
         {row.plus && <PriceCard price={row.plus} heading="Plus Teklifi" label="Plus fiyat üst limiti" highlight={!costHidden && row.gain !== null && row.gain > 0} />}
@@ -445,7 +531,16 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
         </>
       }} />
     : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead><tr><th scope="col" className="commission-expand" aria-label="Bedenler" /><th scope="col">Ürün</th><th scope="col" className="commission-stock">Stok</th><th scope="col">Güncel Fiyat</th><th scope="col">Plus Teklifi</th>{!costHidden && <th scope="col">Fark</th>}</tr></thead>
+      <thead>
+        <tr>
+          <th scope="col" className="commission-expand" aria-label="Bedenler" />
+          <th scope="col">Ürün</th>
+          <th scope="col" className="commission-stock">Stok</th>
+          <th scope="col">Güncel Fiyat</th>
+          <th scope="col">Plus Teklifi</th>
+          {!costHidden && <th scope="col">Fark</th>}
+        </tr>
+      </thead>
       <tbody><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price])}
@@ -495,7 +590,15 @@ function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
         return offers.length ? <RangeCard key={star} prices={offers.map(item => item.price)} heading={starNames[star]} label={`En fazla ${priceRange(offers.map(item => item.max))}`} current={group.some(row => row.currentStars === star)} /> : null
       })} />
     : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead><tr><th scope="col" className="commission-expand" aria-label="Bedenler" /><th scope="col">Ürün</th><th scope="col" className="commission-stock">Stok</th><th scope="col">Güncel Fiyat</th>{[1, 2, 3].map(star => <th scope="col" key={star}>{starNames[star]}</th>)}</tr></thead>
+      <thead>
+        <tr>
+          <th scope="col" className="commission-expand" aria-label="Bedenler" />
+          <th scope="col">Ürün</th>
+          <th scope="col" className="commission-stock">Stok</th>
+          <th scope="col">Güncel Fiyat</th>
+          {[1, 2, 3].map(star => <th scope="col" key={star}>{starNames[star]}</th>)}
+        </tr>
+      </thead>
       <tbody><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price], stars([row.currentStars]))}
@@ -525,7 +628,13 @@ const flashDays = (row: FlashOffer) => [...new Set(row.slots.map(slot => slot.st
 const flashLabel: RowLabel<FlashOffer> = {
   key: flashKey, unit: 'flaş teklifi', more: count => `${count.toLocaleString('tr-TR')} Flaş Teklifini Ayrı Gör`, less: 'Teklifleri Gizle',
   title: flashDays,
-  code: (row, costHidden) => <>{row.barcodes.length} beden{row.campaign ? ' · Kampanyalı' : ''}{costHidden ? '' : ` · ${row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}`}</>
+  code: (
+    row,
+    costHidden
+  ) => <>
+    {row.barcodes.length} beden{row.campaign ? ' · Kampanyalı' : ''}
+    {costHidden ? '' : ` · ${row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}`}
+  </>
 }
 
 function FlashTable({ rows }: { rows: FlashOffer[] }) {
@@ -549,7 +658,15 @@ function FlashTable({ rows }: { rows: FlashOffer[] }) {
         return prices.length ? <RangeCard key={name} prices={prices} heading={`${name} Flaş`} label={`${prices.length} gün`} /> : null
       })} />
     : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead><tr><th scope="col" className="commission-expand" aria-label="Bedenler" /><th scope="col">Ürün</th><th scope="col" className="commission-stock">Stok</th><th scope="col">Güncel Fiyat</th>{slots.map(name => <th scope="col" key={name}>{name} Flaş</th>)}</tr></thead>
+      <thead>
+        <tr>
+          <th scope="col" className="commission-expand" aria-label="Bedenler" />
+          <th scope="col">Ürün</th>
+          <th scope="col" className="commission-stock">Stok</th>
+          <th scope="col">Güncel Fiyat</th>
+          {slots.map(name => <th scope="col" key={name}>{name} Flaş</th>)}
+        </tr>
+      </thead>
       <tbody><GroupedRows groups={listing.groups} label={flashLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price])}

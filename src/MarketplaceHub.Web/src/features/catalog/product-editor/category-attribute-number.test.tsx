@@ -8,7 +8,15 @@ import type { CategoryRequirement } from './publication-readiness'
 
 // D-1 (scan 25 Nov 2026): a numeric category attribute was a type="number" box; a tr-TR browser refused "12,5" and gave
 // "1,125" as 1125, and a stored 1.5 opened as "1.5", which the save then refused.
-const requirement = { attributeId: 'a-en', isRequired: false, allowsCustomValue: true, displayOrder: 1, role: 'ATTRIBUTE', isWebColor: false, attribute: { id: 'a-en', version: 1, code: 'EN', name: 'Kumaş Eni', dataType: 'NUMBER', values: [] } } as unknown as CategoryRequirement
+const requirement = {
+  attributeId: 'a-en',
+  isRequired: false,
+  allowsCustomValue: true,
+  displayOrder: 1,
+  role: 'ATTRIBUTE',
+  isWebColor: false,
+  attribute: { id: 'a-en', version: 1, code: 'EN', name: 'Kumaş Eni', dataType: 'NUMBER', values: [] }
+} as unknown as CategoryRequirement
 
 describe('numeric category attribute', () => {
   it('sends Turkish text as the number it shows', () => {
@@ -31,7 +39,37 @@ describe('numeric category attribute', () => {
     expect(savedAttributeText({})).toBeNull()
   })
   it('renders a Turkish text box, marked when the text cannot be read', () => {
-    const render = (typed: string) => renderToStaticMarkup(<CategoryAttributeMappingPanel categoryId="c1" categoryLabel="Elbise" requirements={[requirement]} isLoading={false} isError={false} attributeSelections={{}} attributeTextValues={{ 'a-en': typed }} onToggleValue={() => undefined} onTextChange={() => undefined} webColorAutoEnabled manualWebColorValueId="" onToggleWebColorAuto={() => undefined} onManualWebColorValueChange={() => undefined} />)
+    const render = (typed: string) => renderToStaticMarkup(<CategoryAttributeMappingPanel categoryId="c1"
+      categoryLabel="Elbise"
+      requirements={
+      [requirement]
+    }
+      isLoading={
+      false
+    }
+      isError={
+      false
+    }
+      attributeSelections={
+      {}
+    }
+      attributeTextValues={
+      { 'a-en': typed }
+    }
+      onToggleValue={
+      () => undefined
+    }
+      onTextChange={
+      () => undefined
+    }
+      webColorAutoEnabled
+      manualWebColorValueId=""
+      onToggleWebColorAuto={
+      () => undefined
+    }
+      onManualWebColorValueChange={
+      () => undefined
+    } />)
     const box = (html: string) => /<input[^>]*aria-label="Kumaş Eni değeri"[^>]*>/.exec(html)?.[0] ?? ''
     expect(box(render('12,5'))).toContain('type="text"')
     expect(box(render('12,5'))).toContain('inputMode="decimal"')

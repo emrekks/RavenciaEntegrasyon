@@ -5,7 +5,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .psl-platform .platform-square-mark { flex: none; width: 20px; height: 20px; border-radius: 7px; overflow: hidden; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-platform .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
 /* Zaman orders the list (newest or oldest first); the arrow says which way, like the panel's other sortable tables. */
-.app-shell.stitch-shell main .jobs-reference-page .psl-sort { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 0; padding: 0; color: inherit; background: none; border: 0; box-shadow: none; font: inherit; cursor: pointer; }
+.app-shell.stitch-shell main .jobs-reference-page .psl-sort { display: inline-flex; align-items: center; gap: 6px; height: auto; min-height: 0; padding: 0; color: inherit; background: none; border: 0; box-shadow: none; font: inherit;
+  cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-sort:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-sort.is-on { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-sort > span { color: var(--rv-color-primary); }
@@ -13,7 +14,8 @@
 /* Table */
 .app-shell.stitch-shell main .jobs-reference-page .psl-table-scroll { overflow: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-table { width: 100%; min-width: 1040px; border-collapse: collapse; }
-.app-shell.stitch-shell main .jobs-reference-page .psl-table th { height: 36px; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .psl-table th { height: 36px; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border);
+  font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-table td { height: 44px; padding: 6px 12px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-table tbody tr:first-child td { border-top: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-row:hover td { background: var(--rv-hover, var(--rv-color-surface-soft)); }
@@ -24,7 +26,8 @@
 .app-shell.stitch-shell main .jobs-reference-page td.psl-platform .platform-square-mark { display: inline-grid; place-items: center; vertical-align: middle; }
 .app-shell.stitch-shell main .jobs-reference-page td.psl-platform > span:last-child { display: inline-block; max-width: 130px; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-product { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 340px; }
-.app-shell.stitch-shell main .jobs-reference-page .psl-thumb { flex: none; display: block; width: 30px; min-height: 0; height: 45px; padding: 0; overflow: hidden; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: zoom-in; transition: transform var(--rv-motion-fast) var(--rv-ease-out), border-color var(--rv-motion-fast); }
+.app-shell.stitch-shell main .jobs-reference-page .psl-thumb { flex: none; display: block; width: 30px; min-height: 0; height: 45px; padding: 0; overflow: hidden; background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border); border-radius: 7px; cursor: zoom-in; transition: transform var(--rv-motion-fast) var(--rv-ease-out), border-color var(--rv-motion-fast); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-thumb:hover { transform: scale(1.06); border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-thumb:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -41,7 +44,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .psl-trigger { color: var(--rv-color-muted); white-space: nowrap; }
 
 /* Result pill: green applied, amber waiting/uncertain, red refused. */
-.app-shell.stitch-shell main .jobs-reference-page .psl-result { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: default; }
+.app-shell.stitch-shell main .jobs-reference-page .psl-result { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: default; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-result i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--rv-color-subtle); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-result.is-success { background: var(--rv-color-accent-soft); border-color: color-mix(in srgb, var(--rv-color-accent) 35%, transparent); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-result.is-success i { background: var(--rv-color-accent); }
@@ -51,7 +55,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .psl-result.is-danger i { background: var(--rv-color-danger); }
 
 .app-shell.stitch-shell main .jobs-reference-page .psl-job { width: 1%; text-align: right; }
-.app-shell.stitch-shell main .jobs-reference-page .psl-job-link { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-height: 0; padding: 0 8px; color: var(--rv-color-primary); background: none; border: 0; border-radius: 7px; box-shadow: none; font-size: 12px; font-weight: 500; text-transform: none; white-space: nowrap; cursor: pointer; }
+.app-shell.stitch-shell main .jobs-reference-page .psl-job-link { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-height: 0; padding: 0 8px; color: var(--rv-color-primary); background: none; border: 0; border-radius: 7px;
+  box-shadow: none; font-size: 12px; font-weight: 500; text-transform: none; white-space: nowrap; cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-job-link:hover { background: var(--rv-color-primary-soft); }
 .app-shell.stitch-shell main .jobs-reference-page .psl-empty { height: auto !important; padding: 40px 16px !important; color: var(--rv-color-muted); text-align: center; }
 .app-shell.stitch-shell main .jobs-reference-page .psl-empty strong { display: block; margin-bottom: 6px; color: var(--rv-color-ink); font-weight: 500; }
@@ -92,7 +97,8 @@
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td.psl-time { grid-area: time; display: flex; gap: 6px; align-items: baseline; padding-top: 8px; border-top: 1px solid var(--rv-color-border); }
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td.psl-platform { grid-area: platform; max-width: none; padding-top: 8px; border-top: 1px solid var(--rv-color-border); text-align: right; }
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td.psl-trigger { grid-area: trigger; font-size: 12px; }
-  .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td:is(.psl-stock, .psl-price, .psl-trigger)::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--rv-color-muted); font-size: 11px; font-weight: 500; }
+  .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td:is(.psl-stock, .psl-price, .psl-trigger)::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--rv-color-muted); font-size: 11px;
+    font-weight: 500; }
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td.psl-trigger::before { display: inline; margin-right: 6px; }
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr > td[colspan] { grid-column: 1 / -1; }
   .app-shell.stitch-shell main .jobs-reference-page .psl-table > tbody > tr:has(> td[colspan]) { display: block; }

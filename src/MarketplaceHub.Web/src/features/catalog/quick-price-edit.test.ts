@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { bulkEditValues, offerHasSalePrice, unpricedOfferWarning,channelKeepsOwnPrice, editorChannelOfferPrices, editorCustomChannelPrices, offerFollowsPanel, panelFollowChoiceVariantIds, typedOfferPriceChoice, channelTakesListPrice, hasAtMostTwoDecimals, inlinePrices, PANEL_PRICE_CHOICE, panelPriceIsFallback, panelPrices, panelPriceTarget, QUICK_EDIT_SYNC_KEYS, formatPriceField, initialCustomChannels, priceFieldText, offerMatchesPanel, panelFollowerWrites, quickEditOfferPrices, quickPriceColumns, quickInlinePrices, quickPriceBody, quickPriceChoiceHelp, quickPriceTarget, rebasedPriceDraft } from './quick-price-edit'
+import {
+  bulkEditValues,
+  offerHasSalePrice,
+  unpricedOfferWarning,
+  channelKeepsOwnPrice,
+  editorChannelOfferPrices,
+  editorCustomChannelPrices,
+  offerFollowsPanel,
+  panelFollowChoiceVariantIds,
+  typedOfferPriceChoice,
+  channelTakesListPrice,
+  hasAtMostTwoDecimals,
+  inlinePrices,
+  PANEL_PRICE_CHOICE,
+  panelPriceIsFallback,
+  panelPrices,
+  panelPriceTarget,
+  QUICK_EDIT_SYNC_KEYS,
+  formatPriceField,
+  initialCustomChannels,
+  priceFieldText,
+  offerMatchesPanel,
+  panelFollowerWrites,
+  quickEditOfferPrices,
+  quickPriceColumns,
+  quickInlinePrices,
+  quickPriceBody,
+  quickPriceChoiceHelp,
+  quickPriceTarget,
+  rebasedPriceDraft
+} from './quick-price-edit'
 
 describe('panel price choice', () => {
   const product = { defaultListPrice: 300, defaultSalePrice: 250 }

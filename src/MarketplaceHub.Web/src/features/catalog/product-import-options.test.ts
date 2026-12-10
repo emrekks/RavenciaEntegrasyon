@@ -74,7 +74,16 @@ describe('product import options', () => {
     expect(visible('FULL')).toMatchObject({ showUpdateExisting: false, showPriceStock: false, showArchived: true, showPendingApproval: true })
     expect(visible('NEW_ONLY')).toMatchObject({ showUpdateExisting: false, showArchived: true, showPendingApproval: true })
     // The API drops listings awaiting approval from Mevcut Ürünleri Güncelle, so the choice is not offered there.
-    expect(visible('EXISTING_ONLY')).toMatchObject({ showExistingMode: true, showUpdateExisting: true, showPriceStock: true, updateExistingScopeNote: null, priceStockScopeNote: null, readOnlyNotes: [], showArchived: true, showPendingApproval: false })
+    expect(visible('EXISTING_ONLY')).toMatchObject({
+      showExistingMode: true,
+      showUpdateExisting: true,
+      showPriceStock: true,
+      updateExistingScopeNote: null,
+      priceStockScopeNote: null,
+      readOnlyNotes: [],
+      showArchived: true,
+      showPendingApproval: false
+    })
     expect(visible('MAPPING_ONLY')).toMatchObject({ showUpdateExisting: false, showArchived: true, showPendingApproval: true })
   })
 

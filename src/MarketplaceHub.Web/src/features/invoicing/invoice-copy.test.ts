@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { handSetInvoiceStatusPlatforms, localValidationNotice, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceConfirmResultLabel, invoiceReopenNote, invoiceDetailActionLabel, invoiceEnvironmentLabel, invoiceErrorText, invoiceTypeLabel, manualDeliveryIdempotencyKey, taxpayerStatusLabel, providerAnswerAwaitedStatus, workspaceInvoiceStatusFilterLabel } from './invoice-copy'
+import {
+  handSetInvoiceStatusPlatforms,
+  localValidationNotice,
+  platformInvoiceCheckAvailable,
+  platformInvoiceCheckUnavailableReason,
+  invoiceAwaitsProviderAnswer,
+  invoiceConfirmResultLabel,
+  invoiceReopenNote,
+  invoiceDetailActionLabel,
+  invoiceEnvironmentLabel,
+  invoiceErrorText,
+  invoiceTypeLabel,
+  manualDeliveryIdempotencyKey,
+  taxpayerStatusLabel,
+  providerAnswerAwaitedStatus,
+  workspaceInvoiceStatusFilterLabel
+} from './invoice-copy'
 import { invoiceStatusFilterOptionLabel, reviewReasonLabel, reviewReasonLabels, reviewReasonTable } from './invoice-review-copy'
 import { invoiceWorkspaceStatus } from './invoice-workspace-status'
 import { reviewMarkFeedback } from './InvoiceReviewMark'
@@ -93,7 +109,20 @@ describe('invoice copy', () => {
     // Owner, 1 Dec 2026: no 'fully-returned' reason any more; such an order is in "İptal ve İade", not in İncelenecekler.
     const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document']
     expect(Object.keys(reviewReasonLabels).toSorted()).toEqual(reasons.toSorted())
-    const statuses = ['FATURA_PLATFORMA_AKTARILMADI', 'FATURA_BELIRSIZ', 'FATURA_REDDEDILDI', 'FATURA_DUZELTME_GEREKLI', 'FATURA_INCELENECEK', 'IADE_EDILDI_FATURA_KESILMEZ', 'FATURA_KESILDI', 'FATURA_KONTROLDE', 'FATURA_BEKLIYOR', 'MANUAL_REVIEW', 'REJECTED', 'MARKETPLACE_FAILED']
+    const statuses = [
+      'FATURA_PLATFORMA_AKTARILMADI',
+      'FATURA_BELIRSIZ',
+      'FATURA_REDDEDILDI',
+      'FATURA_DUZELTME_GEREKLI',
+      'FATURA_INCELENECEK',
+      'IADE_EDILDI_FATURA_KESILMEZ',
+      'FATURA_KESILDI',
+      'FATURA_KONTROLDE',
+      'FATURA_BEKLIYOR',
+      'MANUAL_REVIEW',
+      'REJECTED',
+      'MARKETPLACE_FAILED'
+    ]
     const statusLabels = new Set(statuses.flatMap(status => [invoiceStatusLabel(status), workspaceInvoiceStatusFilterLabel(status)]).map(label => label.toLocaleLowerCase('tr-TR')))
     for (const label of ['İncelenecek', 'İade Belgesi Gerekli', 'İletim Denemeleri Durdu', 'Fatura İnceleme Gerekiyor']) statusLabels.add(label.toLocaleLowerCase('tr-TR'))
     for (const reason of reasons) {

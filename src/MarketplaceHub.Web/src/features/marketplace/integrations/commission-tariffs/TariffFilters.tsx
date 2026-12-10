@@ -98,9 +98,51 @@ export function TariffFilters({ value, facets, onApply }: { value: TariffFilter;
     <FilterField label="Barkod"><input type="search" value={draft.barcode} onChange={set('barcode')} /></FilterField>
     <FilterField label="Model Kodu"><input type="search" value={draft.model} onChange={set('model')} /></FilterField>
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
-    <FilterField label="Kategori"><PanelSelect ariaLabel="Kategori" value={draft.category} disabled={!facets?.categories.length} options={[{ value: '', label: 'Tümü' }, ...(facets?.categories ?? []).map(item => ({ value: item, label: item }))]} onChange={value => set('category')({ target: { value } })} /></FilterField>
-    <FilterField label="Marka"><PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!facets?.brands.length} options={[{ value: '', label: 'Tümü' }, ...(facets?.brands ?? []).map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} /></FilterField>
-    {!costHidden && <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={String(draft.profitTier ?? '')} options={[{ value: '', label: 'Seçilmedi' }, ...tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))]} onChange={value => set('profitTier')({ target: { value } })} /></FilterField>}
+    <FilterField label="Kategori">
+      <PanelSelect ariaLabel="Kategori"
+        value={
+        draft.category
+      }
+        disabled={
+        !facets?.categories.length
+      }
+        options={
+        [{ value: '', label: 'Tümü' }, ...(facets?.categories ?? []).map(item => ({ value: item, label: item }))]
+      }
+        onChange={
+        value => set('category')({ target: { value } })
+      } />
+    </FilterField>
+    <FilterField label="Marka">
+      <PanelSelect ariaLabel="Marka"
+        value={
+        draft.brand
+      }
+        disabled={
+        !facets?.brands.length
+      }
+        options={
+        [{ value: '', label: 'Tümü' }, ...(facets?.brands ?? []).map(item => ({ value: item, label: item }))]
+      }
+        onChange={
+        value => set('brand')({ target: { value } })
+      } />
+    </FilterField>
+    {
+      !costHidden && <FilterField label="Kolon Seçimi"
+        className="commission-filter-band">
+        <PanelSelect ariaLabel="Kolon Seçimi"
+          value={
+          String(draft.profitTier ?? '')
+        }
+          options={
+          [{ value: '', label: 'Seçilmedi' }, ...tiers.map(tier => ({ value: String(tier), label: `${tier}. Fiyat Aralığı` }))]
+        }
+          onChange={
+          value => set('profitTier')({ target: { value } })
+        } />
+      </FilterField>
+    }
     {!costHidden && draft.profitTier && <div className="commission-filter-profit">
       <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit ?? ''} max={draft.maxProfit ?? ''} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
       <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare ?? ''} max={draft.maxShare ?? ''} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
@@ -162,10 +204,36 @@ export function BulkPicker({ bulk, onApply, onClearColumn, onClearAll }: { bulk:
       {column !== '' && <>
       <hr />
       <label htmlFor="commission-bulk-criterion"><span>Ölçüt</span>
-        <PanelSelect id="commission-bulk-criterion" ariaLabel="Ölçüt" value={criterion} onChange={setCriterion} width={240} options={[{ value: 'rate', label: 'Kâr / Zarar Oranına Göre (%)' }, { value: 'amount', label: 'Kâr / Zarar Tutarına Göre (₺)' }]} />
+        <PanelSelect id="commission-bulk-criterion"
+          ariaLabel="Ölçüt"
+          value={
+          criterion
+        }
+          onChange={
+          setCriterion
+        }
+          width={
+          240
+        }
+          options={
+          [{ value: 'rate', label: 'Kâr / Zarar Oranına Göre (%)' }, { value: 'amount', label: 'Kâr / Zarar Tutarına Göre (₺)' }]
+        } />
       </label>
       <label htmlFor="commission-bulk-compare"><span>Karşılaştırma</span>
-        <PanelSelect id="commission-bulk-compare" ariaLabel="Karşılaştırma" value={above ? 'above' : 'below'} onChange={next => setAbove(next === 'above')} width={240} options={[{ value: 'above', label: 'Verilenden Büyük Değerler' }, { value: 'below', label: 'Verilenden Küçük Değerler' }]} />
+        <PanelSelect id="commission-bulk-compare"
+          ariaLabel="Karşılaştırma"
+          value={
+          above ? 'above' : 'below'
+        }
+          onChange={
+          next => setAbove(next === 'above')
+        }
+          width={
+          240
+        }
+          options={
+          [{ value: 'above', label: 'Verilenden Büyük Değerler' }, { value: 'below', label: 'Verilenden Küçük Değerler' }]
+        } />
       </label>
       <label><span>Değer</span>
         <input type="text" inputMode="decimal" value={value} onChange={event => setValue(event.target.value)} placeholder={criterion === 'rate' ? 'ör. 30' : 'ör. 100'} />

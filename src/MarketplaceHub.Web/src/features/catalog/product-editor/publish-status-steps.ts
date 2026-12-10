@@ -58,7 +58,20 @@ export type PublishSteps = {
 const sendingStatuses = new Set(['QUEUED', 'UPDATE_QUEUED'])
 // Sent and waiting for the marketplace's word (CREATE_RESULT_UNKNOWN: the batch result had no line for the variant yet,
 // the approval check reads it by barcode).
-const approvalStatuses = new Set(['BATCH_SUBMITTED', 'BATCH_IN_PROGRESS', 'CREATE_RESULT_UNKNOWN', 'CREATE_ACCEPTED', 'UPDATE_SUBMITTED', 'UPDATE_IN_PROGRESS', 'IMPORT_SUBMITTED', 'IMPORT_IN_PROGRESS', 'IMPORT_ACCEPTED', 'SHOPIFY_SUBMITTED', 'APPROVAL_PENDING', 'APPROVAL_PARTIAL_PENDING'])
+const approvalStatuses = new Set([
+  'BATCH_SUBMITTED',
+  'BATCH_IN_PROGRESS',
+  'CREATE_RESULT_UNKNOWN',
+  'CREATE_ACCEPTED',
+  'UPDATE_SUBMITTED',
+  'UPDATE_IN_PROGRESS',
+  'IMPORT_SUBMITTED',
+  'IMPORT_IN_PROGRESS',
+  'IMPORT_ACCEPTED',
+  'SHOPIFY_SUBMITTED',
+  'APPROVAL_PENDING',
+  'APPROVAL_PARTIAL_PENDING'
+])
 const rejectedStatuses = new Set(['REJECTED', 'CREATE_REJECTED', 'UPDATE_REJECTED', 'MANUAL_REVIEW'])
 const partlyFailedStatuses = new Set(['PARTIAL_FAILURE', 'UPDATE_PARTIAL_FAILURE'])
 const blockedStatuses = new Set(['BLOCKED', 'UPDATE_BLOCKED'])
@@ -165,7 +178,15 @@ export function publishStepBadges(steps: PublishSteps, unit: 'varyant' | 'renk' 
   const failing = steps.steps.indexOf('fail')
   const badges: Array<Omit<PublishStepBadge, 'corner'>> = []
   if (required) badges.push({ step: failing >= 0 ? failing : 0, tone: 'red', text: String(required), chip: `${required} Eksik`, title: `${required} zorunlu eksik` })
-  else if (missing) badges.push({ step: failing >= 0 ? failing : 3, tone: 'red', text: String(missing.count), chip: `${missing.count} ${missing.word === 'ret' ? 'Ret' : 'Bulunamadı'}`, title: `${missing.count} varyant ${missing.word === 'ret' ? 'reddedildi' : 'pazaryerinde bulunamadı'}` })
+  else if (
+    missing
+  ) badges.push({
+    step: failing >= 0 ? failing : 3,
+    tone: 'red',
+    text: String(missing.count),
+    chip: `${missing.count} ${missing.word === 'ret' ? 'Ret' : 'Bulunamadı'}`,
+    title: `${missing.count} varyant ${missing.word === 'ret' ? 'reddedildi' : 'pazaryerinde bulunamadı'}`
+  })
   if (partial) badges.push({ step: 3, tone: 'green', text: partial.split('/')[0], chip: `${partial} Yayında`, title: `${partial} ${unit} yayında` })
   if (optional) badges.push({ step: 0, tone: 'yellow', text: String(optional), chip: `${optional} Uyarı`, title: `${optional} isteğe bağlı uyarı` })
   return badges.map((badge, index) => ({ ...badge, corner: badges.slice(0, index).some(other => other.step === badge.step) ? 'bottom' : 'top' }))

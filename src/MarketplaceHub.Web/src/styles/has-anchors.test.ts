@@ -6,11 +6,25 @@ import { describe, expect, it } from 'vitest'
 // :has() from coming back.
 // node:fs without @types/node, the way bottom-nav.test.tsx reads files (a ?raw import of a stylesheet is empty under vitest).
 type Entry = { name: string; isDirectory(): boolean }
-const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string; readdirSync(path: URL, options: { withFileTypes: true }): Entry[] }
+const fs = (
+  globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }
+).process.getBuiltinModule('node:fs') as {
+  readFileSync(path: URL, encoding: 'utf8'): string;
+  readdirSync(path: URL, options: { withFileTypes: true }): Entry[]
+}
 // The url goes through a plain variable (Vite rewrites new URL(.., import.meta.url)).
 const testFileUrl = import.meta.url
 const sourceRoot = new URL('../', testFileUrl)
-const walk = (directory: URL): string[] => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(new URL(entry.name + '/', directory)) : entry.name.endsWith('.css') ? [new URL(entry.name, directory).href] : [])
+const walk = (directory: URL): string[] => fs.readdirSync(
+  directory,
+  { withFileTypes: true }
+).flatMap(entry => entry.isDirectory() ? walk(new URL(
+  entry.name + '/',
+  directory
+)) : entry.name.endsWith('.css') ? [
+  new URL(entry.name, directory).href
+] : [
+  ])
 const sheets: Record<string, string> = Object.fromEntries(walk(sourceRoot).map(href => [href, fs.readFileSync(new URL(href), 'utf8')]))
 
 /** Every rule's selector, comments left out, with the stylesheet it is in. */

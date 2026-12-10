@@ -44,9 +44,26 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
     const sale = readMoneyField(channelFieldKey(connectionId, 'salePrice'), channelPriceDraft(connectionId).salePrice)
     if (!(sale > 0)) return null
     const known = new Set(variantRows.flatMap(row => (row.platformStatuses ?? []).filter(status => status.connectionId === connectionId && status.salePrice != null).map(status => status.salePrice)))
-    return <small className="marketplace-pricing-note" role="status">Kaydedince {name} pazaryerindeki {variantRows.length} varyantın fiyatı {formatMoney(sale)} olacak.{known.size > 1 && ' Şu an varyantlarda farklı fiyatlar var; bu fark silinir.'}</small>
+    return <small className="marketplace-pricing-note"
+      role="status">Kaydedince {name} pazaryerindeki {variantRows.length} varyantın fiyatı {formatMoney(sale)} olacak.{known.size > 1 && ' Şu an varyantlarda farklı fiyatlar var; bu fark silinir.'}
+    </small>
   }
-  return <RrModal title="Pazaryerlerine Özel Fiyat" desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler Kaydet ile pazaryerlerine gider." size="lg" modalClass="channel-pricing-modal" container={document.querySelector('main')} onBeforeClose={discardNow} onClose={close} overlayCloses={!changed}
+  return <RrModal title="Pazaryerlerine Özel Fiyat"
+    desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler Kaydet ile pazaryerlerine gider."
+    size="lg"
+    modalClass="channel-pricing-modal"
+    container={
+    document.querySelector('main')
+  }
+    onBeforeClose={
+    discardNow
+  }
+    onClose={
+    close
+  }
+    overlayCloses={
+    !changed
+  }
     foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={() => { if (discardNow()) close() }}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={apply}>Uygula</button></>}>
     <div className="marketplace-pricing-bar-list">{platformCards.map(card => {
       const pricing = channelPricingInputs(channelPricing[card.connection.id])
@@ -57,8 +74,61 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
       const saleIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'salePrice', pricing.salePrice, edited) : null
       const cardIssue = listIssue === 'unreadable' || saleIssue === 'unreadable' ? trEntryHelp : saleIssue === 'missing' ? customChannelMissingSale : undefined
       return <fieldset className={`marketplace-pricing-bar${selected ? ' selected' : ''}`} key={card.connection.id} aria-label={`${card.name} pazaryeri fiyatlandırması`}>
-        <div className="marketplace-pricing-bar-heading"><span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span><span><strong title={card.name}>{card.name}</strong><small>{customPrice ? (mix => mix.mixed ? `Özel fiyat ${mix.own} varyantta açık, ${mix.follows} varyant ana fiyatla` : 'Özel fiyat açık')(channelFollowMix(variantRows, card.connection.id)) : 'Ana fiyatla satılır'}</small></span><label className="marketplace-pricing-switch" title="Bu pazaryeri için özel fiyat"><input type="checkbox" role="switch" aria-label={`${card.name} için özel fiyat`} checked={customPrice} onChange={() => toggleCustomChannelPrice(card.connection.id)} /></label></div>
-        <div className="marketplace-pricing-fields"><label>Liste Fiyatı<input value={customPrice ? pricing.listPrice : ''} placeholder={customPrice ? undefined : channelPriceDraft(card.connection.id).listPrice} aria-invalid={listIssue !== null} disabled={!customPrice} onChange={event => updateChannelPrice(card.connection.id, 'listPrice', event.target.value)} type="text" inputMode="decimal" autoComplete="off" /></label><label>Satış Fiyatı<input value={customPrice ? pricing.salePrice : ''} placeholder={customPrice ? undefined : channelPriceDraft(card.connection.id).salePrice} aria-invalid={saleIssue !== null} disabled={!customPrice} onChange={event => updateChannelPrice(card.connection.id, 'salePrice', event.target.value)} type="text" inputMode="decimal" autoComplete="off" /></label></div>
+        <div className="marketplace-pricing-bar-heading">
+          <span className={
+            `publish-platform-mark ${card.tone}`
+          }>
+            <img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" />
+          </span>
+          <span>
+            <strong title={card.name}>{card.name}</strong>
+            <small>{customPrice ? (mix => mix.mixed ? `Özel fiyat ${mix.own} varyantta açık, ${mix.follows} varyant ana fiyatla` : 'Özel fiyat açık')(channelFollowMix(variantRows, card.connection.id)) : 'Ana fiyatla satılır'}</small>
+          </span>
+          <label className="marketplace-pricing-switch"
+            title="Bu pazaryeri için özel fiyat">
+            <input type="checkbox" role="switch" aria-label={`${card.name} için özel fiyat`} checked={customPrice} onChange={() => toggleCustomChannelPrice(card.connection.id)} />
+          </label>
+        </div>
+        <div className="marketplace-pricing-fields">
+          <label>Liste Fiyatı<input value={
+              customPrice ? pricing.listPrice : ''
+            }
+              placeholder={
+              customPrice ? undefined : channelPriceDraft(card.connection.id).listPrice
+            }
+              aria-invalid={
+              listIssue !== null
+            }
+              disabled={
+              !customPrice
+            }
+              onChange={
+              event => updateChannelPrice(card.connection.id, 'listPrice', event.target.value)
+            }
+              type="text"
+              inputMode="decimal"
+              autoComplete="off" />
+          </label>
+          <label>Satış Fiyatı<input value={
+              customPrice ? pricing.salePrice : ''
+            }
+              placeholder={
+              customPrice ? undefined : channelPriceDraft(card.connection.id).salePrice
+            }
+              aria-invalid={
+              saleIssue !== null
+            }
+              disabled={
+              !customPrice
+            }
+              onChange={
+              event => updateChannelPrice(card.connection.id, 'salePrice', event.target.value)
+            }
+              type="text"
+              inputMode="decimal"
+              autoComplete="off" />
+          </label>
+        </div>
         <EditorFieldError message={cardIssue} />{channelNote(card.connection.id, card.name)}
       </fieldset>
     })}</div>

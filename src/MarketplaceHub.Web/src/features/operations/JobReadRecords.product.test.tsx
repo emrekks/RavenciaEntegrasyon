@@ -10,7 +10,20 @@ let busyClient: QueryClient | null = null
 
 const calls = vi.hoisted(() => [] as string[])
 vi.mock('../../shared/api', () => ({
-  hubPoll: async (path: string) => { calls.push(path); return { kind: 'PRODUCT', items: [{ modelCode: 'MZ056', firstBarcode: '869001', barcodeCount: 3, variantCount: 3, result: 'NEW', reason: null }], page: 1, pageSize: 25, totalCount: 224, storedCount: 100, receivedCount: 224, omittedCount: 124, counts: {} } },
+  hubPoll: async (path: string) => {
+    calls.push(path);
+    return {
+      kind: 'PRODUCT',
+      items: [{ modelCode: 'MZ056', firstBarcode: '869001', barcodeCount: 3, variantCount: 3, result: 'NEW', reason: null }],
+      page: 1,
+      pageSize: 25,
+      totalCount: 224,
+      storedCount: 100,
+      receivedCount: 224,
+      omittedCount: 124,
+      counts: {}
+    }
+  },
   hubFile: async (path: string) => { calls.push(path); return { blob: new Blob(['x']), fileName: 'k.xlsx', headers: new Headers() } },
   ApiRequestError: class extends Error { code?: string }
 }))

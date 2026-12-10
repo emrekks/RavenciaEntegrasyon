@@ -99,15 +99,47 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
             <div className="missing-value-mapping-target">
               <span>{fix.attributeName}</span>
               <strong>{fix.valueLabel || 'Seçili değer'}</strong>
-              <span className="missing-value-mapping-arrow" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg></span>
+              <span className="missing-value-mapping-arrow"
+                aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+              </span>
               {chosenName ? <em>{chosenName}</em> : <span className="missing-value-mapping-pending">{platformName} değeri seçilmedi</span>}
             </div>
             {list?.isLoading ? <p className="missing-value-mapping-state">{platformName} değer listesi yükleniyor…</p>
               : list?.isError ? <p className="missing-value-mapping-state is-error">{platformName} değer listesi henüz alınmamış. Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.</p>
                 : <>
-                  <input type="search" value={search} placeholder={`${platformName} değerlerinde ara`} aria-label={`${fix.valueLabel} için ${platformName} değeri ara`} onChange={event => setSearches(current => ({ ...current, [key]: event.target.value }))} />
+                  <input type="search"
+                    value={
+                    search
+                  }
+                    placeholder={
+                    `${platformName} değerlerinde ara`
+                  }
+                    aria-label={
+                    `${fix.valueLabel} için ${platformName} değeri ara`
+                  }
+                    onChange={
+                    event => setSearches(current => ({ ...current, [key]: event.target.value }))
+                  } />
                   <div className="missing-value-mapping-candidates" role="listbox" aria-label={`${fix.valueLabel} için ${platformName} değerleri`}>
-                    {candidates.map(candidate => <button type="button" role="option" aria-selected={chosen === candidate.externalId} key={candidate.externalId} className={chosen === candidate.externalId ? 'is-chosen' : undefined} onClick={() => setChoices(current => ({ ...current, [key]: candidate.externalId }))}>{candidate.name}</button>)}
+                    {
+                      candidates.map(candidate => <button type="button"
+                        role="option"
+                        aria-selected={
+                        chosen === candidate.externalId
+                      }
+                        key={
+                        candidate.externalId
+                      }
+                        className={
+                        chosen === candidate.externalId ? 'is-chosen' : undefined
+                      }
+                        onClick={
+                        () => setChoices(current => ({ ...current, [key]: candidate.externalId }))
+                      }>
+                        {candidate.name}
+                      </button>)
+                    }
                     {!candidates.length && <p className="missing-value-mapping-state">{search.trim() ? 'Aramayla eşleşen değer yok.' : 'Benzer adlı değer bulunamadı; aramayla seçin.'}</p>}
                   </div>
                 </>}

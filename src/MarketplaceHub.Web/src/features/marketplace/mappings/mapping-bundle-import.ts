@@ -9,7 +9,16 @@ import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { isOptionAttribute, type CatalogMapping, type LocalAttribute, type LocalCategory, type ReferenceData } from './mapping-pages/mapping-shared'
 
-export type MappingTransferBundle = { format: 'RAVENCIA_MAPPING_BUNDLE'; version: 1; exportedAt: string; categories: LocalCategory[]; attributes: LocalAttribute[]; categoryMappings: CatalogMapping[]; attributeMappings: CatalogMapping[]; attributeValueMappings: CatalogMapping[] }
+export type MappingTransferBundle = {
+  format: 'RAVENCIA_MAPPING_BUNDLE';
+  version: 1;
+  exportedAt: string;
+  categories: LocalCategory[];
+  attributes: LocalAttribute[];
+  categoryMappings: CatalogMapping[];
+  attributeMappings: CatalogMapping[];
+  attributeValueMappings: CatalogMapping[]
+}
 export type MappingTransferScope = 'categories' | 'options' | 'attributes' | 'mappings'
 // unchanged: already held exactly so; unplaced: no panel item or no marketplace record in the current list to put it on.
 export type MappingImportResult = { written: number; unchanged: number; unplaced: number; conflicts: string[]; failures: string[] }
@@ -26,7 +35,15 @@ export function mappingImportStep(current: Existing | undefined, externalId: str
 const failureText = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback
 const lower = (value: string) => value.toLocaleLowerCase('tr-TR')
 
-export async function importMappingBundle(input: { bundle: MappingTransferBundle; selection: Record<MappingTransferScope, boolean>; connectionId: string; referenceSnapshotId: string | null; categories: readonly LocalCategory[]; attributes: readonly LocalAttribute[] }): Promise<MappingImportResult> {
+export async function importMappingBundle(input: {
+  bundle: MappingTransferBundle;
+  selection: Record<MappingTransferScope,
+  boolean>;
+  connectionId: string;
+  referenceSnapshotId: string | null;
+  categories: readonly LocalCategory[];
+  attributes: readonly LocalAttribute[]
+}): Promise<MappingImportResult> {
   const { bundle, selection, connectionId } = input
   const result: MappingImportResult = { written: 0, unchanged: 0, unplaced: 0, conflicts: [], failures: [] }
   const categoryIdMap = new Map<string, string>()
@@ -39,7 +56,10 @@ export async function importMappingBundle(input: { bundle: MappingTransferBundle
       try {
         const parentPath = source.path.split(' / ').slice(0, -1).join(' / ')
         const existing = targetCategories.find(item => item.id === source.id || item.path === source.path || (item.depth === source.depth && item.name === source.name && !parentPath))
-        const target = existing ?? await hubApi<ApiAnswer<'postCatalogCategories'>>('/catalog/categories', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: source.name, parentId: parentPath ? targetCategories.find(item => item.path === parentPath)?.id ?? null : null }) })
+        const target = existing ?? await hubApi<ApiAnswer<'postCatalogCategories'>>(
+          '/catalog/categories',
+          { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ name: source.name, parentId: parentPath ? targetCategories.find(item => item.path === parentPath)?.id ?? null : null }) }
+        )
         categoryIdMap.set(source.id, target.id); if (!targetCategories.some(item => item.id === target.id)) targetCategories.push(target)
       } catch (reason) { result.failures.push(`${source.name}: ${failureText(reason, 'Kategori oluşturulamadı.')}`) }
     }
@@ -48,11 +68,30 @@ export async function importMappingBundle(input: { bundle: MappingTransferBundle
   for (const source of importAttributes) {
     try {
       const existing = targetAttributes.find(item => item.id === source.id || lower(item.code) === lower(source.code) || lower(item.name) === lower(source.name))
-      let target = existing ?? await hubApi<ApiAnswer<'postCatalogAttributes'>>('/catalog/attributes', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ code: source.code, name: source.name, dataType: source.dataType, selectionMode: source.values.length ? 'SINGLE' : null, unit: null, values: source.values.map((value, index) => ({ value: value.value, sortOrder: index })) }) })
+      let target = existing ?? await hubApi<ApiAnswer<'postCatalogAttributes'>>(
+        '/catalog/attributes',
+        {
+          method: 'POST',
+          headers: { 'Idempotency-Key': newIdempotencyKey() },
+          body: JSON.stringify({
+            code: source.code,
+            name: source.name,
+            dataType: source.dataType,
+            selectionMode: source.values.length ? 'SINGLE' : null,
+            unit: null,
+            values: source.values.map((value, index) => ({ value: value.value, sortOrder: index }))
+          })
+        }
+      )
       attributeIdMap.set(source.id, target.id)
       const missingValues = source.values.filter(value => !target.values.some(existingValue => lower(existingValue.value) === lower(value.value)))
       // The answer holds the attribute with its new values: their ids are what the value mappings are written to.
-      if (missingValues.length) target = await hubApi<ApiAnswer<'postCatalogAttributesByIdValues'>>(`/catalog/attributes/${target.id}/values`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(missingValues.map((value, index) => ({ value: value.value, sortOrder: target.values.length + index }))) })
+      if (
+        missingValues.length
+      ) target = await hubApi<ApiAnswer<'postCatalogAttributesByIdValues'>>(
+        `/catalog/attributes/${target.id}/values`,
+        { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(missingValues.map((value, index) => ({ value: value.value, sortOrder: target.values.length + index }))) }
+      )
       const index = targetAttributes.findIndex(item => item.id === target.id)
       if (index >= 0) targetAttributes[index] = target; else targetAttributes.push(target)
       for (const sourceValue of source.values) { const targetValue = target.values.find(value => lower(value.value) === lower(sourceValue.value)); if (targetValue) valueIdMap.set(sourceValue.id, targetValue.id) }
@@ -100,7 +139,11 @@ export async function importMappingBundle(input: { bundle: MappingTransferBundle
       const existing = await listOf(`/mappings/attributes?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(scope)}`)
       const role = isOptionAttribute(bundle.attributes.find(attribute => attribute.id === item.localId) ?? { code: '', name: '', roles: [] }) ? 'OPTION' : 'ATTRIBUTE'
       await writeMapping(name, existing.find(mapping => mapping.localId === targetLocalId), item.externalId, snapshot.snapshotId, ifMatch =>
-        hubApi(`/mappings/attributes/${targetLocalId}`, { method: 'PUT', headers: headers(ifMatch), body: JSON.stringify({ connectionId, snapshotId: snapshot.snapshotId, scopeExternalId: scope, externalId: item.externalId, status: 'VERIFIED', role }) }))
+        hubApi(
+          `/mappings/attributes/${targetLocalId}`,
+          { method: 'PUT', headers: headers(ifMatch), body: JSON.stringify({ connectionId, snapshotId: snapshot.snapshotId, scopeExternalId: scope, externalId: item.externalId, status: 'VERIFIED', role }) }
+        )
+        )
     } catch (reason) { result.failures.push(`${name}: ${failureText(reason, 'Eşleme kaydedilemedi.')}`) }
   }
   for (const item of bundle.attributeValueMappings) {
@@ -116,7 +159,11 @@ export async function importMappingBundle(input: { bundle: MappingTransferBundle
       // a panel value may map to several marketplace values, so one held for another value is no conflict and this
       // one is added beside it. Categories and attributes keep one mapping per panel item and scope here.
       await writeMapping(name, existing.find(mapping => mapping.externalId === item.externalId), item.externalId, snapshot.snapshotId, ifMatch =>
-        hubApi(`/mappings/attribute-values/${targetLocalId}`, { method: 'PUT', headers: headers(ifMatch), body: JSON.stringify({ connectionId, snapshotId: snapshot.snapshotId, scopeExternalId: item.scopeExternalId, externalId: item.externalId, status: 'VERIFIED' }) }))
+        hubApi(
+          `/mappings/attribute-values/${targetLocalId}`,
+          { method: 'PUT', headers: headers(ifMatch), body: JSON.stringify({ connectionId, snapshotId: snapshot.snapshotId, scopeExternalId: item.scopeExternalId, externalId: item.externalId, status: 'VERIFIED' }) }
+        )
+        )
     } catch (reason) { result.failures.push(`${name}: ${failureText(reason, 'Eşleme kaydedilemedi.')}`) }
   }
   return result

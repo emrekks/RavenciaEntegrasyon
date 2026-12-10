@@ -8,8 +8,58 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // cost of 0. A 0 cost counts as entered in the cost summary and the "missing cost" template, but the profit report
 // leaves it out, so a default 0 silently hid the variant from both.
 const fixture = vi.hoisted(() => {
-  const variant = { id: 'v7', version: 1, sku: 'NEW-7', barcode: '', modelCode: '', optionSignature: '-', status: 'DRAFT', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 0, salePrice: 0, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: {}, attributes: [] }
-  const product = { id: 'p7', version: 1, title: 'Maliyetsiz Ürün', description: '', brandId: null, categoryId: null, status: 'DRAFT', updatedAt: '2026-11-06T10:00:00Z', variants: [variant], primaryImageUrl: null, totalStock: 0, startingPrice: 0, currency: 'TRY', modelCode: '', activePlatforms: [], mediaUrls: [], attributes: [], familyProductIds: ['p7'] }
+  const variant = {
+    id: 'v7',
+    version: 1,
+    sku: 'NEW-7',
+    barcode: '',
+    modelCode: '',
+    optionSignature: '-',
+    status: 'DRAFT',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 0,
+    available: 0,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 0,
+    salePrice: 0,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: [],
+    options: {},
+    attributes: []
+  }
+  const product = {
+    id: 'p7',
+    version: 1,
+    title: 'Maliyetsiz Ürün',
+    description: '',
+    brandId: null,
+    categoryId: null,
+    status: 'DRAFT',
+    updatedAt: '2026-11-06T10:00:00Z',
+    variants: [variant],
+    primaryImageUrl: null,
+    totalStock: 0,
+    startingPrice: 0,
+    currency: 'TRY',
+    modelCode: '',
+    activePlatforms: [],
+    mediaUrls: [],
+    attributes: [],
+    familyProductIds: ['p7']
+  }
   return { product, created: [] as unknown[] }
 })
 

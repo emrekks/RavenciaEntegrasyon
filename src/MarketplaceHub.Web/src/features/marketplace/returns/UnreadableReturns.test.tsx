@@ -15,7 +15,25 @@ vi.mock('../../../shared/api', async importOriginal => {
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
     if (path === '/return-quarantine/count') return { openCount: apiState.open, unseenCount: apiState.unseen }
     if (path === '/return-quarantine') return {
-      items: [{ id: 'row-1', connectionId: 'c-1', platformCode: 'TRENDYOL', storeName: 'Ravencia TY', externalClaimId: 'CLAIM-9', reasonCode: 'RETURN_CLAIM_CONTRACT_INVALID', reason: 'Pazaryeri iade kaydında bir alan beklenen biçimde değil.', status: 'WAITING', statusLabel: 'Bekliyor', attemptCount: 2, firstSeenAt: '2026-12-03T08:00:00Z', lastSeenAt: '2026-12-03T09:00:00Z', seenAt: null, resolvedAt: null, returnClaimId: null }],
+      items: [
+        {
+          id: 'row-1',
+          connectionId: 'c-1',
+          platformCode: 'TRENDYOL',
+          storeName: 'Ravencia TY',
+          externalClaimId: 'CLAIM-9',
+          reasonCode: 'RETURN_CLAIM_CONTRACT_INVALID',
+          reason: 'Pazaryeri iade kaydında bir alan beklenen biçimde değil.',
+          status: 'WAITING',
+          statusLabel: 'Bekliyor',
+          attemptCount: 2,
+          firstSeenAt: '2026-12-03T08:00:00Z',
+          lastSeenAt: '2026-12-03T09:00:00Z',
+          seenAt: null,
+          resolvedAt: null,
+          returnClaimId: null
+        }
+      ],
       openCount: 1, unseenCount: 1
     }
     if (path === '/return-quarantine/seen' && method === 'POST') return { marked: 1 }

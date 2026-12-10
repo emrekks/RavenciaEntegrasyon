@@ -2,7 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { ApiRequestError } from '../../shared/api'
 import { SAME_SAVE_CODE_HOLDER, variantCodeFieldIssueText } from './platform-code-rules'
 import { parseProductDesi } from './product-desi'
-import { editorAwaitingSeed, editorDataStamp, editorFieldErrors, editorOpeningStock, editorSeedKey, editorStockUpdates, editorOpenedDesi, editorVariantCostUpdate, editorVariantDesiUpdate, editorVat, editorVatRateIssue, rekeySavedVariantRows, VAT_RATE_REQUIRED_MESSAGE, variantCodeConflictsFrom, variantCodeKey } from './product-editor-state'
+import {
+  editorAwaitingSeed,
+  editorDataStamp,
+  editorFieldErrors,
+  editorOpeningStock,
+  editorSeedKey,
+  editorStockUpdates,
+  editorOpenedDesi,
+  editorVariantCostUpdate,
+  editorVariantDesiUpdate,
+  editorVat,
+  editorVatRateIssue,
+  rekeySavedVariantRows,
+  VAT_RATE_REQUIRED_MESSAGE,
+  variantCodeConflictsFrom,
+  variantCodeKey
+} from './product-editor-state'
 
 describe('saved variant rows and code conflicts', () => {
   it('gives rows still under a temporary key the id of the saved variant with their stock code', () => {
@@ -112,7 +128,12 @@ describe('product editor state', () => {
   })
 
   it('maps server field errors onto editor fields', () => {
-    const error = new ApiRequestError('Doğrulama hatası', 422, 'VALIDATION_FAILED', { title: ['Başlık zorunludur.'], variantUpdates: ['Stok kodları tekrarlı.'], 'variants[0].sku': ['SKU boş.'], categoryId: ['Kategori yaprak olmalı.'], unknown: ['x'] })
+    const error = new ApiRequestError(
+      'Doğrulama hatası',
+      422,
+      'VALIDATION_FAILED',
+      { title: ['Başlık zorunludur.'], variantUpdates: ['Stok kodları tekrarlı.'], 'variants[0].sku': ['SKU boş.'], categoryId: ['Kategori yaprak olmalı.'], unknown: ['x'] }
+    )
     expect(editorFieldErrors(error)).toEqual({ title: 'Başlık zorunludur.', variants: 'Stok kodları tekrarlı. SKU boş.', categoryId: 'Kategori yaprak olmalı.' })
     expect(editorFieldErrors(new Error('x'))).toEqual({})
   })

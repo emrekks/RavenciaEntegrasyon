@@ -44,7 +44,12 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
   const [password, setPassword] = useState('')
   const [factor, setFactor] = useState('')
   const queryKey = connectionFullResetQueryKey(item.id)
-  const view = useQuery({ queryKey, queryFn: ({ signal }) => hubPoll<ApiAnswer<'getConnectionsByIdFullReset'>>(`/connections/${item.id}/full-reset`, { signal }), staleTime: 0, refetchInterval: query => connectionFullResetRunning(query.state.data?.job?.status) ? 3000 : false })
+  const view = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => hubPoll<ApiAnswer<'getConnectionsByIdFullReset'>>(`/connections/${item.id}/full-reset`, { signal }),
+    staleTime: 0,
+    refetchInterval: query => connectionFullResetRunning(query.state.data?.job?.status) ? 3000 : false
+  })
   const job = view.data?.job ?? null
   const running = connectionFullResetRunning(job?.status)
   // When the reset this panel watched ends, the lists that showed the removed records are read again.
@@ -56,8 +61,17 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
     else if (watched.current === job.jobId) { watched.current = null; finished(job) }
   }, [job, running])
   const start = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postConnectionsByIdFullReset'>>(`/connections/${item.id}/full-reset`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), 'If-Match': `"v${item.version}"` }, body: JSON.stringify({ confirmation, ...reauthBody(password, factor) }) }),
-    onSuccess: result => { client.setQueryData(queryKey, result); setConfirmation(''); setPassword(''); setFactor(''); onFeedback({ kind: 'info', title: 'Tam Sıfırlama Başladı', message: `${item.displayName} bağlantısının verileri arka planda siliniyor; ilerlemeyi bu pencerede ve İşlem Takibi’nde izleyebilirsiniz.` }) },
+    mutationFn: () => hubApi<ApiAnswer<'postConnectionsByIdFullReset'>>(
+      `/connections/${item.id}/full-reset`,
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), 'If-Match': `"v${item.version}"` }, body: JSON.stringify({ confirmation, ...reauthBody(password, factor) }) }
+    ),
+    onSuccess: result => {
+      client.setQueryData(queryKey, result);
+      setConfirmation('');
+      setPassword('');
+      setFactor('');
+      onFeedback({ kind: 'info', title: 'Tam Sıfırlama Başladı', message: `${item.displayName} bağlantısının verileri arka planda siliniyor; ilerlemeyi bu pencerede ve İşlem Takibi’nde izleyebilirsiniz.` })
+    },
     onError: reason => onFeedback(failureNotice(reason, 'Tam sıfırlama başlatılamadı.'))
   })
   const counts = view.data ? new Map(view.data.items.map(entry => [entry.scope, entry.count])) : undefined
@@ -98,7 +112,12 @@ export function ConnectionFullResetPanel({ item, onFeedback, onFinished, onCance
       </div>
       <div className="drl-confirm">
         <label htmlFor={`full-reset-${item.id}-confirm`}>Onaylamak için <b>{item.displayName}</b> yazın</label>
-        <span className={`drl-field${wordMatches ? ' is-ok' : ''}`}><input id={`full-reset-${item.id}-confirm`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} autoComplete="off" placeholder={item.displayName} />{wordMatches && <UiIcon name="check" size={16} />}</span>
+        <span className={
+          `drl-field${wordMatches ? ' is-ok' : ''}`
+        }>
+          <input id={`full-reset-${item.id}-confirm`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} autoComplete="off" placeholder={item.displayName} />
+          {wordMatches && <UiIcon name="check" size={16} />}
+        </span>
         <ReauthInputs idPrefix={`full-reset-${item.id}`} password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} disabled={busy} fieldClassName="drl-auth" inputClassName="drl-auth-in" />
         <button type="button" className="destructive drl-go" onClick={() => start.mutate()} disabled={!confirmed || busy || !view.data}>{start.isPending ? 'Başlatılıyor…' : running ? 'Sıfırlama Sürüyor…' : 'Tam Sıfırla'}</button>
         <button type="button" className="secondary drl-cancel" onClick={onCancel} disabled={start.isPending}>{running ? 'Kapat' : 'Vazgeç'}</button>

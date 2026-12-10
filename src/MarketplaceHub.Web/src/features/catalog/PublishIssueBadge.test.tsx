@@ -23,7 +23,23 @@ const optional = [{ key: 'materyal', title: 'Materyal', detail: 'Hepsiburada öz
 
 describe('PublishIssueBadge', () => {
   it('marks <html> while its gap list is open (the other badges and status tips read html[data-rv-issue-open]) and clears it when it closes or goes', () => {
-    const badge = (id: string) => <PublishIssueBadge id={id} label="Yayın için zorunlu eksik" heading="Yayın için 1 eksik var" rows={[{ key: 'k', title: 'Kategori eşlemesi', detail: 'Eşleme yok.' }]} requiredCount={1} optionalRows={optional} optionalCount={2} />
+    const badge = (id: string) => <PublishIssueBadge id={
+      id
+    }
+      label="Yayın için zorunlu eksik"
+      heading="Yayın için 1 eksik var"
+      rows={
+      [{ key: 'k', title: 'Kategori eşlemesi', detail: 'Eşleme yok.' }]
+    }
+      requiredCount={
+      1
+    }
+      optionalRows={
+      optional
+    }
+      optionalCount={
+      2
+    } />
     act(() => root.render(<>{badge('a')}{badge('b')}</>))
     const [first, second] = [...container.querySelectorAll<HTMLButtonElement>('.publish-issue-trigger')]
     expect(document.documentElement.hasAttribute('data-rv-issue-open')).toBe(false)
@@ -41,7 +57,22 @@ describe('PublishIssueBadge', () => {
 
   it('lists the required gaps first and the optional warnings below them, with a counter each', () => {
     const mapCategory = vi.fn()
-    act(() => root.render(<PublishIssueBadge id="b" label="Yayın için zorunlu eksik" heading="Yayın için 1 eksik var" rows={[{ key: 'k', title: 'Kategori eşlemesi', detail: 'Kazak kategorisinin Hepsiburada karşılığı seçilmemiş.', onRun: mapCategory }]} requiredCount={1} optionalHeading="2 isteğe bağlı özellik uyarısı" optionalRows={optional} optionalCount={2} />))
+    act(() => root.render(<PublishIssueBadge id="b"
+      label="Yayın için zorunlu eksik"
+      heading="Yayın için 1 eksik var"
+      rows={
+      [{ key: 'k', title: 'Kategori eşlemesi', detail: 'Kazak kategorisinin Hepsiburada karşılığı seçilmemiş.', onRun: mapCategory }]
+    }
+      requiredCount={
+      1
+    }
+      optionalHeading="2 isteğe bağlı özellik uyarısı"
+      optionalRows={
+      optional
+    }
+      optionalCount={
+      2
+    } />))
     const trigger = container.querySelector<HTMLButtonElement>('.publish-issue-trigger')!
     expect(trigger.classList.contains('status-danger')).toBe(true)
     expect([...container.querySelectorAll('.publish-issue-count')].map(item => [item.textContent, item.classList.contains('is-optional')])).toEqual([['1', false], ['2', true]])
@@ -156,7 +187,23 @@ describe('PublishIssueBadge with the window a chip opens', () => {
   })
 
   it('says no gap is left when its list empties while open', () => {
-    const render = (rows: Array<{ key: string; title: string; detail: string; onRun?: () => void }>) => act(() => root.render(<PublishIssueBadge id="e" label="Yayın için zorunlu eksik" heading="Yayın için 1 eksik var" rows={rows} requiredCount={rows.length} optionalRows={[{ key: 'x', title: 'Boy', detail: 'Uyarı.' }]} />))
+    const render = (rows: Array<{
+      key: string;
+      title: string;
+      detail: string;
+      onRun?: () => void
+    }>) => act(() => root.render(<PublishIssueBadge id="e"
+      label="Yayın için zorunlu eksik"
+      heading="Yayın için 1 eksik var"
+      rows={
+      rows
+    }
+      requiredCount={
+      rows.length
+    }
+      optionalRows={
+      [{ key: 'x', title: 'Boy', detail: 'Uyarı.' }]
+    } />))
     render([{ key: 'a', title: 'Kumaş Tipi', detail: 'Yok.', onRun: vi.fn() }])
     act(() => container.querySelector<HTMLButtonElement>('.publish-issue-trigger')!.click())
     act(() => root.render(<PublishIssueBadge id="e" label="Henüz yayınlanmadı" heading="" rows={[]} />))

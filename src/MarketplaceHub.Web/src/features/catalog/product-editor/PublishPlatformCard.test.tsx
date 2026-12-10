@@ -33,10 +33,58 @@ let client: QueryClient
 
 const card = { code: 'trendyol', name: 'Trendyol', initial: 'T', tone: 'trendyol', mode: 'PUBLISH' as const, connection: testConnection({ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Mağaza', externalStoreId: '930112', status: 'ACTIVE' }) }
 
-async function render(props: { onSelect?: () => void; variantLinks?: { linked: number; total: number; missing?: number }; familyProductIds?: string[]; settling?: boolean; selected?: boolean; onDeselect?: () => void; onBlockedChange?: (gaps: number) => void; productChecks?: Array<{ title: string; detail: string; ok: boolean }>; categoryId?: string; onFeedback?: (feedback: { title?: string; kind: string }) => void } = {}) {
+async function render(props: {
+  onSelect?: () => void;
+  variantLinks?: { linked: number; total: number; missing?: number };
+  familyProductIds?: string[];
+  settling?: boolean;
+  selected?: boolean;
+  onDeselect?: () => void;
+  onBlockedChange?: (gaps: number) => void;
+  productChecks?: Array<{ title: string; detail: string; ok: boolean }>;
+  categoryId?: string;
+  onFeedback?: (feedback: { title?: string; kind: string }) => void
+} = {
+  }) {
   await act(async () => {
     root.render(<QueryClientProvider client={client}><MemoryRouter>
-      <PublishPlatformCard card={card} selected={props.selected ?? false} settling={props.settling} productId="p1" familyProductIds={props.familyProductIds} variantLinks={props.variantLinks} categoryId={props.categoryId ?? ''} productChecks={props.productChecks ?? []} selectedAttributes={[]} onSelect={props.onSelect ?? vi.fn()} onDeselect={props.onDeselect ?? vi.fn()} onBlockedChange={props.onBlockedChange} onFeedback={props.onFeedback ?? vi.fn()} />
+      <PublishPlatformCard card={
+        card
+      }
+        selected={
+        props.selected ?? false
+      }
+        settling={
+        props.settling
+      }
+        productId="p1"
+        familyProductIds={
+        props.familyProductIds
+      }
+        variantLinks={
+        props.variantLinks
+      }
+        categoryId={
+        props.categoryId ?? ''
+      }
+        productChecks={
+        props.productChecks ?? []
+      }
+        selectedAttributes={
+        []
+      }
+        onSelect={
+        props.onSelect ?? vi.fn()
+      }
+        onDeselect={
+        props.onDeselect ?? vi.fn()
+      }
+        onBlockedChange={
+        props.onBlockedChange
+      }
+        onFeedback={
+        props.onFeedback ?? vi.fn()
+      } />
     </MemoryRouter></QueryClientProvider>)
   })
 }
@@ -258,7 +306,10 @@ describe('PublishPlatformCard status steps', () => {
   })
 
   it('marks the step a failed job stopped at and moves its reason into the popover', async () => {
-    apiState.jobs.set('/jobs/j1', { job: { id: 'j1', jobType: 'PRODUCT_CREATE', status: 'DEAD', progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null, lastErrorCode: 'X', lastErrorSummary: 'Web Color değeri eşlenmemiş.' } })
+    apiState.jobs.set(
+      '/jobs/j1',
+      { job: { id: 'j1', jobType: 'PRODUCT_CREATE', status: 'DEAD', progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null, lastErrorCode: 'X', lastErrorSummary: 'Web Color değeri eşlenmemiş.' } }
+    )
     await render({ productChecks: ok })
     await answer('p1', { actualStatus: 'UNKNOWN', lastJobId: 'j1', lastJobStatus: 'DEAD' })
     // The failed job's detail is read after the status.

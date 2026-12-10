@@ -14,7 +14,27 @@ import { useIsReadOnlyRole } from '../../elevated-role'
 import { ChannelPricingDialog } from './ChannelPricingDialog'
 
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
-  const { editProductId, form, variantRows, setVariantRows, channelPricing, fieldErrors, setFieldErrors, updateField, requiredError, requiredFieldInvalid, variantStockTotal, marketplacePricingOpen, setMarketplacePricingOpen, platformCards, sizeChartSizes, sizeChartDisabledReason, showVariantStockTotal, updateVariantRow, applySizeChart } = editor
+  const {
+    editProductId,
+    form,
+    variantRows,
+    setVariantRows,
+    channelPricing,
+    fieldErrors,
+    setFieldErrors,
+    updateField,
+    requiredError,
+    requiredFieldInvalid,
+    variantStockTotal,
+    marketplacePricingOpen,
+    setMarketplacePricingOpen,
+    platformCards,
+    sizeChartSizes,
+    sizeChartDisabledReason,
+    showVariantStockTotal,
+    updateVariantRow,
+    applySizeChart
+  } = editor
   const manyVariants = variantRows.length > 1
   // READONLY is not given the unit cost by the server (CostVisibility): the field is left out, not shown empty.
   const costHidden = useIsReadOnlyRole()
@@ -24,7 +44,16 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">Başlangıç değerleri varyantlara uygulanır.</TitleHint></h2>
             {/* On the new and the edit page alike. A card with variants takes the suggested price on every variant row too
                 (each row's list price is raised to it only when lower); the cost comes from the card or its first costed row. */}
-            <PriceSuggestionLink fields={{ cost: form.costPrice.trim() !== '' ? form.costPrice : priceFieldText(variantRows.find(row => row.costPrice != null && row.costPrice > 0)?.costPrice), vatRate: form.vatRate, vatIncluded: form.vatIncluded !== 'EXCLUDED', listPrice: form.listPrice }} onApply={prices => {
+            <PriceSuggestionLink fields={
+              {
+                cost: form.costPrice.trim() !== '' ? form.costPrice : priceFieldText(variantRows.find(row => row.costPrice != null && row.costPrice > 0)?.costPrice),
+                vatRate: form.vatRate,
+                vatIncluded: form.vatIncluded !== 'EXCLUDED',
+                listPrice: form.listPrice
+              }
+            }
+              onApply={
+              prices => {
               updateField('salePrice', prices.salePrice); updateField('listPrice', prices.listPrice)
               const sale = priceInputNumber(prices.salePrice)
               if (variantRows.length && Number.isFinite(sale)) setVariantRows(rows => rows.map(row => ({ ...row, salePrice: sale, listPrice: row.listPrice >= sale ? row.listPrice : sale })))
@@ -32,16 +61,95 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           <div className="product-step-grid">
             {/* Open on a card with variants too (owner, 10 Nov 2026): there they are the card's default price and the first
                 price of every variant row added later; the rows already in the table keep theirs. Decimal comma read. */}
-            <label title={variantRows.length > 1 ? 'Yeni eklenen varyantların ilk liste fiyatı; mevcut varyantların fiyatı değişmez.' : undefined}><RequiredLabel>Liste Fiyatı</RequiredLabel><input value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updateField('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" /><EditorFieldError message={requiredError('listPrice')} /></label>
-            <label title={variantRows.length > 1 ? 'Yeni eklenen varyantların ilk satış fiyatı; mevcut varyantların fiyatı değişmez.' : undefined}><RequiredLabel>Satış Fiyatı</RequiredLabel><input value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updateField('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" /><EditorFieldError message={requiredError('salePrice') ?? fieldErrors.prices} /></label>
+            <label title={
+              variantRows.length > 1 ? 'Yeni eklenen varyantların ilk liste fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
+            }>
+              <RequiredLabel>Liste Fiyatı</RequiredLabel>
+              <input value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updateField('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <EditorFieldError message={requiredError('listPrice')} />
+            </label>
+            <label title={
+              variantRows.length > 1 ? 'Yeni eklenen varyantların ilk satış fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
+            }>
+              <RequiredLabel>Satış Fiyatı</RequiredLabel>
+              <input value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updateField('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <EditorFieldError message={requiredError('salePrice') ?? fieldErrors.prices} />
+            </label>
             {/* Review 23 Nov (iii): a phone keyboard set to Turkish may show only a point; on a touch screen the comma rule is said here. */}
             <small className="price-comma-hint">Kuruş için virgül: 1250,50</small>
             {/* Maliyet takes two columns: the grid stays even, so Beden Tablosu sits beside Güvenlik Stoğu, not alone on a row. */}
-            {variantRows.length <= 1 && !costHidden && <label className="product-cost-field">Maliyet<input value={form.costPrice} onChange={event => { updateField('costPrice', event.target.value); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, 'costPrice', event.target.value) }} type="text" inputMode="decimal" autoComplete="off" /></label>}
-            <label htmlFor="product-editor-currency">Para Birimi<PanelSelect id="product-editor-currency" ariaLabel="Para Birimi" value={form.currency} onChange={value => updateField('currency', value)} options={[{ value: 'TRY', label: 'TRY' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]} /></label>
-            <label htmlFor="product-editor-vat-rate"><span>KDV Oranı<b className="required-marker" aria-hidden="true">*</b></span><PanelSelect id="product-editor-vat-rate" ariaLabel="KDV Oranı" placeholder="Seçin" className={fieldErrors.vatRate ? 'is-invalid' : undefined} value={form.vatRate} onChange={value => { updateField('vatRate', value); if (value) setFieldErrors(current => ({ ...current, vatRate: undefined })) }} options={[...(form.vatRate !== '' && !TURKISH_VAT_RATES.includes(form.vatRate) ? [{ value: form.vatRate, label: `%${form.vatRate}` }] : []), ...TURKISH_VAT_RATES.map(rate => ({ value: rate, label: `%${rate}` }))]} /><EditorFieldError message={fieldErrors.vatRate} /></label>
-            <label htmlFor="product-editor-vat-included">KDV Dahil mi<PanelSelect id="product-editor-vat-included" ariaLabel="KDV Dahil mi" value={form.vatIncluded} onChange={value => updateField('vatIncluded', value)} options={[{ value: 'INCLUDED', label: 'Evet' }, { value: 'EXCLUDED', label: 'Hayır' }]} /></label>
-            <label title={showVariantStockTotal || variantRows.length > 1 ? 'Varyantların toplam stoğu' : undefined}>{showVariantStockTotal || variantRows.length > 1 ? 'Toplam Stok' : 'Stok'}<input value={showVariantStockTotal || variantRows.length > 1 ? String(variantStockTotal) : form.initialStock} onChange={event => updateField('initialStock', event.target.value)} type="text" inputMode="numeric" autoComplete="off" readOnly={showVariantStockTotal || variantRows.length > 1} /></label>
+            {
+              variantRows.length <= 1 && !costHidden && <label className="product-cost-field">Maliyet<input value={
+                  form.costPrice
+                }
+                  onChange={
+                  event => { updateField('costPrice', event.target.value); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, 'costPrice', event.target.value) }
+                }
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off" />
+              </label>
+            }
+            <label htmlFor="product-editor-currency">Para Birimi<PanelSelect id="product-editor-currency"
+                ariaLabel="Para Birimi"
+                value={
+                form.currency
+              }
+                onChange={
+                value => updateField('currency', value)
+              }
+                options={
+                [{ value: 'TRY', label: 'TRY' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]
+              } />
+            </label>
+            <label htmlFor="product-editor-vat-rate">
+              <span>KDV Oranı<b className="required-marker" aria-hidden="true">*</b></span>
+              <PanelSelect id="product-editor-vat-rate"
+                ariaLabel="KDV Oranı"
+                placeholder="Seçin"
+                className={
+                fieldErrors.vatRate ? 'is-invalid' : undefined
+              }
+                value={
+                form.vatRate
+              }
+                onChange={
+                value => { updateField('vatRate', value); if (value) setFieldErrors(current => ({ ...current, vatRate: undefined })) }
+              }
+                options={
+                [...(form.vatRate !== '' && !TURKISH_VAT_RATES.includes(form.vatRate) ? [{ value: form.vatRate, label: `%${form.vatRate}` }] : []), ...TURKISH_VAT_RATES.map(rate => ({ value: rate, label: `%${rate}` }))]
+              } />
+              <EditorFieldError message={fieldErrors.vatRate} />
+            </label>
+            <label htmlFor="product-editor-vat-included">KDV Dahil mi<PanelSelect id="product-editor-vat-included"
+                ariaLabel="KDV Dahil mi"
+                value={
+                form.vatIncluded
+              }
+                onChange={
+                value => updateField('vatIncluded', value)
+              }
+                options={
+                [{ value: 'INCLUDED', label: 'Evet' }, { value: 'EXCLUDED', label: 'Hayır' }]
+              } />
+            </label>
+            <label title={
+              showVariantStockTotal || variantRows.length > 1 ? 'Varyantların toplam stoğu' : undefined
+            }>
+              {showVariantStockTotal || variantRows.length > 1 ? 'Toplam Stok' : 'Stok'}
+              <input value={
+                showVariantStockTotal || variantRows.length > 1 ? String(variantStockTotal) : form.initialStock
+              }
+                onChange={
+                event => updateField('initialStock', event.target.value)
+              }
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                readOnly={
+                showVariantStockTotal || variantRows.length > 1
+              } />
+            </label>
             <label>Güvenlik Stoğu<input value={form.safetyStock} onChange={event => updateField('safetyStock', event.target.value)} type="text" inputMode="numeric" autoComplete="off" /></label>
             <SizeChartButton productId={editProductId ?? null} sizes={sizeChartSizes} disabledReason={sizeChartDisabledReason} onUse={applySizeChart} />
           </div>
@@ -49,7 +157,10 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           {platformCards.length > 0 && <div className="marketplace-pricing-openrow"><button type="button" className="marketplace-pricing-open" aria-haspopup="dialog" onClick={() => setMarketplacePricingOpen(true)}>
             <span className="marketplace-pricing-open-title"><strong>Pazaryerlerine Özel Fiyat</strong><UiIcon name="externalLink" size={16} /></span>
             {(summary => <small title={summary}>{summary}</small>)(channelPricingSummary(platformCards, channelPricing))}
-          </button>{manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}</div>}
+          </button>
+          {manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}
+          </div>
+          }
           {marketplacePricingOpen && <ChannelPricingDialog editor={editor} />}
         </section>
       </div>

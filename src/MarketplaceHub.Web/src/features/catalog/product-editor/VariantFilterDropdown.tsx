@@ -57,12 +57,45 @@ export function VariantFilterDropdown({
     {open && <div className="variant-filter-dropdown-menu" style={menuStyle} role="listbox" aria-label={`${group.name} filtre değerleri`} tabIndex={-1} onKeyDown={moveListboxFocus}>
       <div className="variant-filter-dropdown-tools">
         <input ref={touchScreen ? undefined : focusOnMount} value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara..." aria-label={`${group.name} değerlerinde ara`} />
-        <button type="button" className="variant-filter-clear-selection" onClick={onClear} disabled={selected.length === 0} tabIndex={selected.length === 0 ? -1 : undefined} aria-hidden={selected.length === 0 ? true : undefined} aria-label="Seçimi Temizle" title="Seçimi Temizle"><UiIcon name="close" /></button>
+        <button type="button"
+          className="variant-filter-clear-selection"
+          onClick={
+          onClear
+        }
+          disabled={
+          selected.length === 0
+        }
+          tabIndex={
+          selected.length === 0 ? -1 : undefined
+        }
+          aria-hidden={
+          selected.length === 0 ? true : undefined
+        }
+          aria-label="Seçimi Temizle"
+          title="Seçimi Temizle">
+          <UiIcon name="close" />
+        </button>
       </div>
       <div className="variant-filter-dropdown-options">
         {filteredValues.length ? filteredValues.map(value => {
           const isSelected = selectedValueIds.includes(value.id)
-           return <button type="button" role="option" aria-selected={isSelected} className={isSelected ? 'active' : ''} key={value.id} onClick={() => onToggle(value.id)}><span>{value.value}</span><i aria-hidden="true">{isSelected ? <UiIcon name="check" /> : null}</i></button>
+           return <button type="button"
+             role="option"
+             aria-selected={
+             isSelected
+           }
+             className={
+             isSelected ? 'active' : ''
+           }
+             key={
+             value.id
+           }
+             onClick={
+             () => onToggle(value.id)
+           }>
+             <span>{value.value}</span>
+             <i aria-hidden="true">{isSelected ? <UiIcon name="check" /> : null}</i>
+           </button>
         }) : <span className="variant-filter-dropdown-empty">Aramaya uygun değer yok.</span>}
       </div>
     </div>}
