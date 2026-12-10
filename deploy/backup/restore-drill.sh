@@ -135,6 +135,15 @@ for part in "${connection_parts[@]}"; do
   connection+="${connection:+;}$part"
 done
 printf '%s' "$connection" > "$connection_file"
+# Live runs the application as marketplacehub_app and migrates as marketplacehub_owner once the owner has switched the
+# secrets (install-app-db-roles.sh, docs/RUNBOOK-GERI-ALMA.md section 7): the same two conditions as lib.sh
+# resolve_migrate_connection. Then the drill sets the roles up in its own database right after the restore and migrates and
+# serves with them, so a migration that needs more than the owner role may do fails here and not on live. Before the switch
+# (or when the escrow stands in for the secrets) it keeps the old way, everything as the superuser, which is what live does then.
+roles_mode=false
+if [[ -s "$secrets_root/migrate_db_connection.txt" || "$connection_source" =~ (^|;)Username=marketplacehub_app(;|$) ]]; then
+  roles_mode=true
+fi
 unset connection_source postgres_password connection connection_parts
 # The disposable internal server may advertise GSS encryption although the chiseled app image intentionally
 # does not carry Kerberos libraries. Authentication remains SCRAM; only optional GSS transport negotiation is disabled.
@@ -195,6 +204,30 @@ sudo docker run --rm --network "$network" \
   "$postgres_image" sh -ceu "export PGPASSWORD=\"\$(cat /run/secrets/postgres_password)\"; pg_restore --exit-on-error --no-owner --dbname=marketplacehub '/backup/$backup_set/database.dump'"
 echo "Restore drill: database restored."
 
+# Which login each step uses: the superuser's file everywhere, unless the live role layout is reproduced below.
+migrate_connection_file="$connection_file"
+app_connection_file="$connection_file"
+roles_label=superuser
+if [[ "$roles_mode" == true ]]; then
+  # The dump was restored with --no-owner, so everything belongs to the superuser here, as it did on live before the
+  # owner ran install-app-db-roles.sh. The script's isolated mode (explicit drill container and directory, it cannot reach the
+  # live cluster or the live secrets) then moves ownership, grants and default privileges exactly as it did on live and
+  # writes migrate_db_connection.txt and app_db_connection.app-role.txt, with fresh random passwords, into this
+  # temporary directory (removed on exit).
+  roles_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../scripts" && pwd -P)/install-app-db-roles.sh"
+  [[ -f "$roles_script" ]] || { echo "prova: rol kurulumu betiği bulunamadı: $roles_script" >&2; exit 1; }
+  if ! roles_output="$(sudo bash "$roles_script" --apply-isolated "$db_container" "$temporary_root" 2>&1)"; then
+    echo "prova: rol kurulumu düştü: $(printf '%s\n' "$roles_output" | tail -n 5 | tr '\n' ' ' | cut -c1-400)" >&2
+    exit 1
+  fi
+  migrate_connection_file="$temporary_root/migrate_db_connection.txt"
+  app_connection_file="$temporary_root/app_db_connection.app-role.txt"
+  # Written root:1654 0640; the bind-mounted copies are read by the non-root app user like the other drill files.
+  sudo chmod 0444 "$migrate_connection_file" "$app_connection_file"
+  roles_label=owner+app
+  echo "Restore drill: database roles set up as on live (migrate as marketplacehub_owner, API and Worker as marketplacehub_app)."
+fi
+
 schema_count="$(sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -Atc "select count(*) from information_schema.schemata where schema_name in ('iam','integration','ops');")"
 migration_count="$(sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory";')"
 tenant_count="$(sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from iam.tenants;')"
@@ -245,7 +278,6 @@ common_args=(
   -e FeatureFlags__ExternalWrites=false
   -e Storage__Root=/var/lib/marketplacehub/files
   -e DataProtection__KeysRoot=/var/lib/marketplacehub/dp-keys
-  -v "$connection_file:/run/secrets/app_db_connection:ro"
   -v "$credential_key_file:/run/secrets/credential_key:ro"
   -v "$certificate_file:/run/secrets/dp_certificate:ro"
   -v "$certificate_password_file:/run/secrets/dp_certificate_password:ro"
@@ -253,16 +285,30 @@ common_args=(
 )
 
 echo "Restore drill: validating migrations against restored database."
-sudo docker run --name "$migrate_container" "${common_args[@]}" "$app_image" api/MarketplaceHub.Api.dll migrate || {
-  sudo docker inspect --format 'migrate state: exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$migrate_container" >&2
+migrate_log="$temporary_root/migrate.log"
+migrate_status=0
+sudo docker run --name "$migrate_container" "${common_args[@]}" \
+  -v "$migrate_connection_file:/run/secrets/app_db_connection:ro" \
+  "$app_image" api/MarketplaceHub.Api.dll migrate 2>&1 | tee "$migrate_log" || migrate_status="${PIPESTATUS[0]}"
+if (( migrate_status != 0 )); then
+  sudo docker inspect --format 'migrate state: exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$migrate_container" >&2 || true
+  # The database's own complaint (permission denied, must be owner, ...) is the useful part: the first line that carries one,
+  # else the last line the migration printed.
+  migrate_error="$(grep -m 1 -iE 'permission denied|must be owner|PostgresException|ERROR:' "$migrate_log" || tail -n 1 "$migrate_log" || true)"
+  migrate_error="$(printf '%s' "$migrate_error" | tr -s '[:space:]' ' ' | cut -c1-400)"
+  if [[ "$roles_mode" == true ]]; then
+    echo "prova: göç owner rolüyle düştü: $migrate_error" >&2
+  else
+    echo "prova: göç düştü: $migrate_error" >&2
+  fi
   exit 1
-}
+fi
 echo "Restore drill: migration validation passed."
 
 if [[ "$migration_only" == true ]]; then
   applied_count="$(sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory";')"
-  printf 'Migration rehearsal passed: backup=%s migrationsBefore=%s migrationsAfter=%s durationSeconds=%s\n' \
-    "$backup_set" "$migration_count" "$applied_count" "$(( $(date -u +%s) - started_at ))"
+  printf 'Migration rehearsal passed: backup=%s migrationsBefore=%s migrationsAfter=%s roles=%s durationSeconds=%s\n' \
+    "$backup_set" "$migration_count" "$applied_count" "$roles_label" "$(( $(date -u +%s) - started_at ))"
   exit 0
 fi
 
@@ -274,12 +320,15 @@ sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -v ON_
 "
 echo "Restore drill: restored scheduler and pending jobs isolated."
 
-sudo docker run -d --name "$api_container" "${common_args[@]}" "$app_image" api/MarketplaceHub.Api.dll >/dev/null
+sudo docker run -d --name "$api_container" "${common_args[@]}" \
+  -v "$app_connection_file:/run/secrets/app_db_connection:ro" \
+  "$app_image" api/MarketplaceHub.Api.dll >/dev/null
 for _ in $(seq 1 30); do
   if sudo docker exec "$api_container" dotnet api/MarketplaceHub.Api.dll healthcheck >/dev/null 2>&1; then break; fi
   sleep 1
 done
 if ! sudo docker exec "$api_container" dotnet api/MarketplaceHub.Api.dll healthcheck >/dev/null 2>&1; then
+  echo "prova: API sağlığı ${roles_label} girişiyle düştü." >&2
   sudo docker inspect --format 'api state: status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$api_container" >&2
   sudo docker logs --tail 80 "$api_container" >&2
   exit 1
@@ -287,6 +336,7 @@ fi
 echo "Restore drill: API health passed."
 
 sudo docker run -d --name "$worker_container" "${common_args[@]}" \
+  -v "$app_connection_file:/run/secrets/app_db_connection:ro" \
   -e Worker__HealthFile=/tmp/marketplacehub-worker-heartbeat \
   "$app_image" worker/MarketplaceHub.Worker.dll >/dev/null
 for _ in $(seq 1 30); do
@@ -294,6 +344,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if ! sudo docker exec "$worker_container" sh -c 'test -s /tmp/marketplacehub-worker-heartbeat'; then
+  echo "prova: Worker sağlığı ${roles_label} girişiyle düştü." >&2
   sudo docker inspect --format 'worker state: status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$worker_container" >&2
   sudo docker logs --tail 80 "$worker_container" >&2
   exit 1
@@ -301,5 +352,5 @@ fi
 echo "Restore drill: Worker health passed."
 
 duration_seconds="$(( $(date -u +%s) - started_at ))"
-printf 'Restore drill passed: backup=%s schemas=%s migrations=%s tenants=%s api=healthy worker=healthy durationSeconds=%s\n' \
-  "$backup_set" "$schema_count" "$migration_count" "$tenant_count" "$duration_seconds"
+printf 'Restore drill passed: backup=%s schemas=%s migrations=%s tenants=%s api=healthy worker=healthy roles=%s durationSeconds=%s\n' \
+  "$backup_set" "$schema_count" "$migration_count" "$tenant_count" "$roles_label" "$duration_seconds"
