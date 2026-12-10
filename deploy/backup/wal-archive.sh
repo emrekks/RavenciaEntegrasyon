@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Interim point-in-time recovery (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9) until the owner picks an
-# off-site object store for WAL-G. Works only after docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch is applied:
+# Interim point-in-time recovery (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a) until the owner picks an
+# off-site object store for WAL-G. Works only while compose.yaml has archive_mode=on (it is part of the postgres command):
 # PostgreSQL then copies every finished WAL segment, gzip-compressed, into the volume marketplacehub_pg_wal_archive
 # (wal/), at the latest every archive_timeout (5 minutes).
 #
@@ -13,7 +13,7 @@
 #
 # On the host the recovery point is the last archived segment (at most 5 minutes old): restore-drill.sh --pitr <time>
 # recovers into an isolated container. Off the host it is the last Drive copy (twice a day), until WAL goes to an object
-# store directly. Timers (installed by the patch): ravencia-wal-basebackup.timer daily, ravencia-wal-ship.timer before
+# store directly. Timers (install-backup-timer.sh): ravencia-wal-basebackup.timer daily, ravencia-wal-ship.timer before
 # each Drive copy.
 # Test hooks: RAVENCIA_WAL_ARCHIVE_ROOT (a directory instead of the volume) and those of offsite-extra-lib.sh.
 set -Eeuo pipefail
@@ -56,12 +56,15 @@ case "${1:-}" in
     postgres="$(extra_service_container postgres)"
     [[ -n "$postgres" ]] || { echo "PostgreSQL is not running." >&2; exit 1; }
     [[ "$("${sudo_cmd[@]}" docker exec "$postgres" psql -X -U marketplacehub -d marketplacehub -Atc 'show archive_mode')" == on ]] \
-      || { echo "archive_mode is off: apply docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch first (runbook section 9)." >&2; exit 1; }
+      || { echo "archive_mode is off: the WAL archive is not running (docs/RUNBOOK-GERI-ALMA.md section 9a)." >&2; exit 1; }
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
     # As the postgres user, so the files belong to the database server like the WAL it archives. Without -X the backup
     # waits until its last segment is archived; the archive is what makes it consistent.
+    # A failed earlier attempt leaves a half-written ".<time>.partial" directory: the ones over an hour old (no run takes that
+    # long) are removed first, so they do not fill the volume.
     "${sudo_cmd[@]}" docker exec -u postgres "$postgres" sh -ceu "
       mkdir -p '$container_root/base'
+      find '$container_root/base' -mindepth 1 -maxdepth 1 -type d -name '.????????T??????Z.partial' -mmin +60 -exec rm -rf {} +
       rm -rf '$container_root/base/.$stamp.partial'
       pg_basebackup -U marketplacehub -D '$container_root/base/.$stamp.partial' -Ft -z -X none --checkpoint=fast
       mv '$container_root/base/.$stamp.partial' '$container_root/base/$stamp'"
@@ -74,7 +77,7 @@ case "${1:-}" in
     done
     oldest_start="$(start_segment "$root" "${bases[0]}")"
     [[ -n "$oldest_start" ]] || { echo "No START WAL LOCATION in base backup ${bases[0]}; WAL kept." >&2; exit 1; }
-    "${sudo_cmd[@]}" docker exec -u postgres "$postgres" pg_archivecleanup -x .gz "$container_root/wal" "$oldest_start"
+    "${sudo_cmd[@]}" docker exec -u postgres "$postgres" pg_archivecleanup -b -x .gz "$container_root/wal" "$oldest_start"
     echo "Base backup $stamp done; WAL before $oldest_start (oldest kept base ${bases[0]}) removed."
     ;;
   ship)
