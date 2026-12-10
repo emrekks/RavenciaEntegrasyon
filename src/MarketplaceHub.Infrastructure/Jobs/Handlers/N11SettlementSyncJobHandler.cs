@@ -90,7 +90,7 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
         // the regular list again (days already read are skipped; listing costs one call per window), once per gap.
         if (cursor is not null && RewalkAfterGap(await HepsiburadaFinanceSyncJobHandler.LastFinanceSuccessAsync(db, request.TenantId, request.ConnectionId, cancellationToken), lookback, cursor.LastSuccessAt))
         {
-            cursor.LastModifiedWatermark = null;
+            SyncCursorWrites.SetWatermark(cursor, null);
             cursor.BumpVersion();
         }
         var reached = cursor?.LastModifiedWatermark is { } watermark ? PayoutBuilder.Day(watermark) : (DateOnly?)null;
@@ -125,8 +125,8 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             await db.SaveChangesAsync(cancellationToken);
             return false;
         }
-        cursor.LastModifiedWatermark = PayoutBuilder.DayStart(window.Start).ToUniversalTime();
-        cursor.LastSuccessAt = now;
+        SyncCursorWrites.SetWatermark(cursor, PayoutBuilder.DayStart(window.Start).ToUniversalTime());
+        SyncCursorWrites.MarkSuccess(cursor, now);
         cursor.LastSliceAt = now;
         cursor.LastError = null;
         cursor.LastErrorAt = null;

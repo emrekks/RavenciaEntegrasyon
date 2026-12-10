@@ -112,7 +112,7 @@ public sealed partial class MarketplaceJobProcessor
         cursor.LastDurationMs = Math.Max(0, (long)duration.TotalMilliseconds);
         if (succeeded)
         {
-            cursor.LastSuccessAt = timeProvider.GetUtcNow();
+            SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
             cursor.LastError = null;
             cursor.LastErrorAt = null;
             cursor.ConsecutiveFailureCount = 0;

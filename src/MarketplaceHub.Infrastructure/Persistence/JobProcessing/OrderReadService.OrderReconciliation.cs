@@ -101,7 +101,7 @@ internal sealed partial class OrderReadService
             {
                 if (start <= oldest)
                 {
-                    cursor.OpaqueCursor = null;
+                    SyncCursorWrites.SetCursor(cursor, null);
                     cursor.BumpVersion();
                     // Every window of every storefront was read: the tier is covered up to the pass's anchor.
                     if (tierCursor is not null) MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), state.AnchorEnd);
@@ -184,7 +184,7 @@ internal sealed partial class OrderReadService
                 : OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id, rotationStart);
             if (cursor.OpaqueCursor != nextPosition)
             {
-                cursor.OpaqueCursor = nextPosition;
+                SyncCursorWrites.SetCursor(cursor, nextPosition);
                 cursor.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
