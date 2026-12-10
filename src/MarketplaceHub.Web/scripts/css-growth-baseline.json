@@ -398,7 +398,7 @@
   "src/features/operations/marketplace-comparison.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 20,
+    "classRepeats": 0,
     "unlayered": 89
   },
   "src/features/operations/monitor-detail.css": {
