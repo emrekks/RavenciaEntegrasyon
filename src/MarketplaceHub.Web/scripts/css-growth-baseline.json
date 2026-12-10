@@ -421,8 +421,8 @@
   },
   "src/features/operations/product-activity-log.css": {
     "important": 1,
-    "rootBumps": 16,
-    "classRepeats": 2,
+    "rootBumps": 8,
+    "classRepeats": 1,
     "unlayered": 69
   },
   "src/features/operations/queue-failures.css": {
