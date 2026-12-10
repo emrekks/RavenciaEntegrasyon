@@ -406,8 +406,8 @@ jobs:
     needs: [plan, backend-build]
     if: needs.plan.outputs.backend_needed == 'true'
     runs-on: ubuntu-latest
-    # The slowest lane ran 14.5-22.4 min (4-6 Dec 2026, main-3 before main-4 was split off); a lane past the warning
-    # line of the test step (18 min) is the signal to move a class, long before this limit cuts a slow runner.
+    # The slowest lane ran 14.5-22.4 min (4-6 Dec 2026, main-3 before main-4 was split off) and 13-25+ min on 10 Dec (before
+    # main-5/main-6); a lane past the warning line of the test step (12 min) is the signal to move a class, long before this limit cuts a slow runner.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -424,6 +424,12 @@ jobs:
       # 995 s of test time, 18 min wall): these 56 tests took 510 s. Lane times before the split (Validate, 4-6 Dec):
       # main-1 1.5-1.9 min, main-2 7.7-9.6, main-3 14.5-22.4, load 4.1-5.1; expected after it: main-3 and main-4 about
       # 10-12 min each, so a backend Validate waits ~12 min for its PostgreSQL lanes instead of ~22.
+      # main-5 and main-6 (10 Dec 2026): main-3 ran 13-21 min (the same 2244 tests: runner speed alone varies 1.5x) and hit its
+      # 25 min limit once, after a day of new PostgreSQL test classes that all land in the complement lane. The 42 heaviest
+      # of its classes by test count (~380 tests each, main-3 keeps ~710 of its ~1480 test methods) moved into main-5 and
+      # main-6; main-3 stays the complement of every other lane. Expected: no lane over ~10 min on a slow runner.
+      # PostgreSqlLaneSplitArchitectureTests checks this matrix against every PostgreSQL test (each runs in exactly one lane,
+      # the complement lane stays under its method budget), so a class that falls in two lanes or none turns Validate red.
       matrix:
         include:
           - lane: main-1
@@ -431,9 +437,13 @@ jobs:
           - lane: main-2
             filter: Category=PostgreSql&PostgreSqlLane!=Load&(FullyQualifiedName~.PostgreSqlTenantIsolationTests.|FullyQualifiedName~.TrendyolImportRegressionPostgreSqlTests.|FullyQualifiedName~.InvoiceLinkAndWriteSwitchApiTests.|FullyQualifiedName~.StockPricePostgreSqlTests.|FullyQualifiedName~.ReturnListEquivalencePostgreSqlTests.)
           - lane: main-3
-            filter: Category=PostgreSql&PostgreSqlLane!=Load&FullyQualifiedName!~.PostgreSqlDashboardEquivalenceTests.&FullyQualifiedName!~.PostgreSqlTenantIsolationTests.&FullyQualifiedName!~.TrendyolImportRegressionPostgreSqlTests.&FullyQualifiedName!~.InvoiceLinkAndWriteSwitchApiTests.&FullyQualifiedName!~.StockPricePostgreSqlTests.&FullyQualifiedName!~.ReturnListEquivalencePostgreSqlTests.&FullyQualifiedName!~.QueuePhase1ASchedulingPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlProductListPagingTests.&FullyQualifiedName!~.OperationalIssueLifecyclePostgreSqlTests.&FullyQualifiedName!~.BrandReferenceSearchPostgreSqlTests.&FullyQualifiedName!~.OperationalProblemCountPostgreSqlTests.&FullyQualifiedName!~.DispatcherPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlEffectiveCatalogTests.&FullyQualifiedName!~.ReturnSearchPostgreSqlTests.
+            filter: Category=PostgreSql&PostgreSqlLane!=Load&FullyQualifiedName!~.PostgreSqlDashboardEquivalenceTests.&FullyQualifiedName!~.PostgreSqlTenantIsolationTests.&FullyQualifiedName!~.TrendyolImportRegressionPostgreSqlTests.&FullyQualifiedName!~.InvoiceLinkAndWriteSwitchApiTests.&FullyQualifiedName!~.StockPricePostgreSqlTests.&FullyQualifiedName!~.ReturnListEquivalencePostgreSqlTests.&FullyQualifiedName!~.QueuePhase1ASchedulingPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlProductListPagingTests.&FullyQualifiedName!~.OperationalIssueLifecyclePostgreSqlTests.&FullyQualifiedName!~.BrandReferenceSearchPostgreSqlTests.&FullyQualifiedName!~.OperationalProblemCountPostgreSqlTests.&FullyQualifiedName!~.DispatcherPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlEffectiveCatalogTests.&FullyQualifiedName!~.ReturnSearchPostgreSqlTests.&FullyQualifiedName!~.FullStockReconcilePostgreSqlTests.&FullyQualifiedName!~.PostgreSqlInvoicingDeepAuditTests.&FullyQualifiedName!~.MarketplaceComparisonPostgreSqlTests.&FullyQualifiedName!~.ProductMediaArchivePostgreSqlTests.&FullyQualifiedName!~.OrphanedOperationalIssuesPostgreSqlTests.&FullyQualifiedName!~.BackgroundProcessingPostgreSqlTests.&FullyQualifiedName!~.CancelledOrderNoticePostgreSqlTests.&FullyQualifiedName!~.HepsiburadaNewSizesCreatePostgreSqlTests.&FullyQualifiedName!~.PanelPriceOffersPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlDataMaintenanceSecurityTests.&FullyQualifiedName!~.PostgreSqlProductModelLinksTests.&FullyQualifiedName!~.OwnerRulesNov6SaleReturnPostgreSqlTests.&FullyQualifiedName!~.ConnectionWebhookPausePostgreSqlTests.&FullyQualifiedName!~.WritePermissionPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlInvoiceDeliveryIdentityTests.&FullyQualifiedName!~.ReturnFreshnessAndConcurrencyPostgreSqlTests.&FullyQualifiedName!~.ExchangeResendOrdersPostgreSqlTests.&FullyQualifiedName!~.PazaramaSamePriceNotSentPostgreSqlTests.&FullyQualifiedName!~.StockMovementCharacterizationPostgreSqlTests.&FullyQualifiedName!~.PublicationScanFixesPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlInvoicingAuditTests.&FullyQualifiedName!~.PttAvmPartialVariantPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlProductModelValuesTests.&FullyQualifiedName!~.PriceStockSupersededPostgreSqlTests.&FullyQualifiedName!~.ListingVerificationPostgreSqlTests.&FullyQualifiedName!~.InvoiceProblemNoticePostgreSqlTests.&FullyQualifiedName!~.OfferWriteShadowPostgreSqlTests.&FullyQualifiedName!~.SchedulerLeadershipPostgreSqlTests.&FullyQualifiedName!~.ConnectionTestEndpointPostgreSqlTests.&FullyQualifiedName!~.OrderListDeepAuditPostgreSqlTests.&FullyQualifiedName!~.PassiveReactivationPostgreSqlTests.&FullyQualifiedName!~.PostgreSqlInvoicingManualStatusTests.&FullyQualifiedName!~.ProductFamilyRequiredPostgreSqlTests.&FullyQualifiedName!~.StockResendPostgreSqlTests.&FullyQualifiedName!~.FamilyChangesRegressionPostgreSqlTests.&FullyQualifiedName!~.InstantOrderRefreshEndpointPostgreSqlTests.&FullyQualifiedName!~.JobChangesPostgreSqlTests.&FullyQualifiedName!~.ReconciliationTierPostgreSqlTests.&FullyQualifiedName!~.AuthorizationGatesApiTests.&FullyQualifiedName!~.ImportedListingProfilePostgreSqlTests.&FullyQualifiedName!~.SizeChartGenerationPostgreSqlTests.&FullyQualifiedName!~.UserManagementEndToEndTests.
           - lane: main-4
             filter: Category=PostgreSql&PostgreSqlLane!=Load&(FullyQualifiedName~.QueuePhase1ASchedulingPostgreSqlTests.|FullyQualifiedName~.PostgreSqlProductListPagingTests.|FullyQualifiedName~.OperationalIssueLifecyclePostgreSqlTests.|FullyQualifiedName~.BrandReferenceSearchPostgreSqlTests.|FullyQualifiedName~.OperationalProblemCountPostgreSqlTests.|FullyQualifiedName~.DispatcherPostgreSqlTests.|FullyQualifiedName~.PostgreSqlEffectiveCatalogTests.|FullyQualifiedName~.ReturnSearchPostgreSqlTests.)
+          - lane: main-5
+            filter: Category=PostgreSql&PostgreSqlLane!=Load&(FullyQualifiedName~.FullStockReconcilePostgreSqlTests.|FullyQualifiedName~.PostgreSqlInvoicingDeepAuditTests.|FullyQualifiedName~.MarketplaceComparisonPostgreSqlTests.|FullyQualifiedName~.ProductMediaArchivePostgreSqlTests.|FullyQualifiedName~.OrphanedOperationalIssuesPostgreSqlTests.|FullyQualifiedName~.BackgroundProcessingPostgreSqlTests.|FullyQualifiedName~.CancelledOrderNoticePostgreSqlTests.|FullyQualifiedName~.HepsiburadaNewSizesCreatePostgreSqlTests.|FullyQualifiedName~.PanelPriceOffersPostgreSqlTests.|FullyQualifiedName~.PostgreSqlDataMaintenanceSecurityTests.|FullyQualifiedName~.PostgreSqlProductModelLinksTests.|FullyQualifiedName~.OwnerRulesNov6SaleReturnPostgreSqlTests.|FullyQualifiedName~.ConnectionWebhookPausePostgreSqlTests.|FullyQualifiedName~.WritePermissionPostgreSqlTests.|FullyQualifiedName~.PostgreSqlInvoiceDeliveryIdentityTests.|FullyQualifiedName~.ReturnFreshnessAndConcurrencyPostgreSqlTests.|FullyQualifiedName~.ExchangeResendOrdersPostgreSqlTests.|FullyQualifiedName~.PazaramaSamePriceNotSentPostgreSqlTests.|FullyQualifiedName~.StockMovementCharacterizationPostgreSqlTests.|FullyQualifiedName~.PublicationScanFixesPostgreSqlTests.)
+          - lane: main-6
+            filter: Category=PostgreSql&PostgreSqlLane!=Load&(FullyQualifiedName~.PostgreSqlInvoicingAuditTests.|FullyQualifiedName~.PttAvmPartialVariantPostgreSqlTests.|FullyQualifiedName~.PostgreSqlProductModelValuesTests.|FullyQualifiedName~.PriceStockSupersededPostgreSqlTests.|FullyQualifiedName~.ListingVerificationPostgreSqlTests.|FullyQualifiedName~.InvoiceProblemNoticePostgreSqlTests.|FullyQualifiedName~.OfferWriteShadowPostgreSqlTests.|FullyQualifiedName~.SchedulerLeadershipPostgreSqlTests.|FullyQualifiedName~.ConnectionTestEndpointPostgreSqlTests.|FullyQualifiedName~.OrderListDeepAuditPostgreSqlTests.|FullyQualifiedName~.PassiveReactivationPostgreSqlTests.|FullyQualifiedName~.PostgreSqlInvoicingManualStatusTests.|FullyQualifiedName~.ProductFamilyRequiredPostgreSqlTests.|FullyQualifiedName~.StockResendPostgreSqlTests.|FullyQualifiedName~.FamilyChangesRegressionPostgreSqlTests.|FullyQualifiedName~.InstantOrderRefreshEndpointPostgreSqlTests.|FullyQualifiedName~.JobChangesPostgreSqlTests.|FullyQualifiedName~.ReconciliationTierPostgreSqlTests.|FullyQualifiedName~.AuthorizationGatesApiTests.|FullyQualifiedName~.ImportedListingProfilePostgreSqlTests.|FullyQualifiedName~.SizeChartGenerationPostgreSqlTests.|FullyQualifiedName~.UserManagementEndToEndTests.)
           - lane: load
             filter: PostgreSqlLane=Load
     services:
@@ -488,13 +498,13 @@ jobs:
         # --blame-hang: a test that runs 8 min without finishing (the slowest, a Returns equivalence test, takes about
         # 2.5) is stopped and named in the log and the uploaded Sequence file, instead of the job running into its timeout
         # with no test named (Validate 44152902035, 17 Nov 2026).
-        # A lane that needs more than 18 of its 25 minutes says so (a warning on the run), so the split is redone in time.
+        # A lane that needs more than 12 of its 25 minutes says so (a warning on the run), so the split is redone in time.
         run: |
           set -Eeuo pipefail
           SECONDS=0
           dotnet test MarketplaceHub.sln --no-build --configuration Release --filter "$TEST_FILTER" --blame-hang --blame-hang-timeout 8m --blame-hang-dump-type none --results-directory "$RUNNER_TEMP/test-results"
           echo "PostgreSQL lane $LANE: $((SECONDS / 60)) min $((SECONDS % 60)) s"
-          if ((SECONDS > 18 * 60)); then
+          if ((SECONDS > 12 * 60)); then
             echo "::warning title=PostgreSQL lane $LANE near its timeout::$((SECONDS / 60)) min of 25: move its slowest classes to another lane (ci.yml backend-postgres matrix)."
           fi
 
@@ -670,13 +680,15 @@ jobs:
       - name: Build application image (restore + publish stage)
         run: docker build --target build --tag marketplacehub-app:ci-build .
 
-      - name: Development settings stay out of the published API
+      - name: Development settings stay out of the published API and worker
         run: |
           set -Eeuo pipefail
-          if docker run --rm --entrypoint sh marketplacehub-app:ci-build -c 'test -e /out/api/appsettings.Development.json'; then
-            echo "appsettings.Development.json reached the published API output." >&2
-            exit 1
-          fi
+          for app in api worker; do
+            if docker run --rm --entrypoint sh marketplacehub-app:ci-build -c "test -e /out/$app/appsettings.Development.json"; then
+              echo "appsettings.Development.json reached the published $app output." >&2
+              exit 1
+            fi
+          done
 
       # The runtime image the server builds from the same Dockerfile (the build stage above is cached).
       - name: Build application runtime image
