@@ -124,7 +124,7 @@ if (!isAdministrativeCommand && builder.Environment.IsDevelopment() && string.Eq
     await seedScope.ServiceProvider.GetRequiredService<LocalDevelopmentSeedService>().EnsureAsync(CancellationToken.None);
 }
 // The migration session runs with its own lock_timeout and statement_timeout (DatabaseMigrator).
-if (args is ["migrate"]) { await using var scope = app.Services.CreateAsyncScope(); await DatabaseMigrator.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), app.Logger, CancellationToken.None); return; }
+if (args is ["migrate"]) { await using var scope = app.Services.CreateAsyncScope(); await DatabaseMigrator.MigrateAsync(scope.ServiceProvider, app.Logger, CancellationToken.None); return; }
 if (args is ["bootstrap"]) { await using var scope = app.Services.CreateAsyncScope(); await scope.ServiceProvider.GetRequiredService<BootstrapService>().RunAsync(CancellationToken.None); return; }
 if (args is ["identity", "reset-mfa", var email, var reason]) { await using var scope = app.Services.CreateAsyncScope(); await scope.ServiceProvider.GetRequiredService<BreakGlassService>().ResetMfaAsync(email, reason, CancellationToken.None); return; }
 // Prints the one-time password once; the owner must change it at the next sign-in.
