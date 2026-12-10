@@ -206,7 +206,7 @@ public sealed class PublicationEffectSettlementPostgreSqlTests(PostgreSqlTenantI
             CorrelationId = "publish",
             CreatedAt = createdAt,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static OperationalIssue Notice(Tenant tenant, ExternalEffectRecord effect, DateTimeOffset now) => new()

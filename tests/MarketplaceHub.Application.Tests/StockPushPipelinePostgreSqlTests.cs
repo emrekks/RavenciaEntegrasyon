@@ -441,7 +441,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(brokenAt, lost.Since);
     }
 
-    private static IntegrationJob DispatchJob(Tenant tenant, PlatformConnection connection, ProductVariant variant, Guid id, DateTimeOffset createdAt) => new()
+    private static IntegrationJob DispatchJob(Tenant tenant, PlatformConnection connection, ProductVariant variant, Guid id, DateTimeOffset createdAt) => new IntegrationJob
     {
         Id = id,
         TenantId = tenant.Id,
@@ -457,7 +457,7 @@ public sealed class StockPushPipelinePostgreSqlTests(PostgreSqlTenantIsolationFi
         CorrelationId = "test",
         CreatedAt = createdAt,
         Version = 1
-    };
+    }.Stamped();
 
     private static IConfiguration WritesOn() =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();

@@ -217,7 +217,7 @@ public sealed class ExternalEffectProductSitesPostgreSqlTests(PostgreSqlTenantIs
     {
         var now = DateTimeOffset.UtcNow;
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = jobType, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ef:{jobId:N}", EffectIdempotencyKey = $"ef:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "ef", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = jobType, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ef:{jobId:N}", EffectIdempotencyKey = $"ef:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "ef", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
     }
 

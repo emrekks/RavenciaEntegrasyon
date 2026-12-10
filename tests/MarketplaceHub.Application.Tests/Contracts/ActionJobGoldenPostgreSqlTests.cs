@@ -82,7 +82,7 @@ public sealed class ActionJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
             var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, scenario == "package-missing" ? run.NewId() : packageId, action, actionPayload));
-            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ShipmentAction, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-shipment:{jobId:N}", EffectIdempotencyKey = effectKey, Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ShipmentAction, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-shipment:{jobId:N}", EffectIdempotencyKey = effectKey, Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
             if (platform == "N11")
                 db.PlatformCapabilities.Add(new PlatformCapability { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, Code = MarketplaceCapabilities.ShipmentWrite, SupportLevel = CapabilitySupportLevel.Unknown, ApiVersion = "V1", Environment = "PRODUCTION", StoreScope = "store-golden", Version = 0 });
             if (scenario.StartsWith("unresolved", StringComparison.Ordinal))

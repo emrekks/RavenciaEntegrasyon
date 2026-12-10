@@ -327,7 +327,7 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
     };
 
     // A job that ended at the given moment (created a minute before).
-    private static IntegrationJob Job(PlatformConnection connection, string type, JobStatus status, DateTimeOffset completedAt, string? code = "REMOTE_ERROR") => new()
+    private static IntegrationJob Job(PlatformConnection connection, string type, JobStatus status, DateTimeOffset completedAt, string? code = "REMOTE_ERROR") => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = connection.TenantId,
@@ -346,7 +346,7 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         CreatedAt = completedAt.AddMinutes(-1),
         CompletedAt = completedAt,
         Version = 1
-    };
+    }.Stamped();
 
     private static PlatformConnection Connection(Guid tenantId, string platform) => new()
     {

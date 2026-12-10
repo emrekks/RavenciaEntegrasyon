@@ -501,7 +501,7 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             LastErrorCode = lastErrorCode,
             AttemptCount = 1,
             Version = 1
-        };
+        }.Stamped();
         await using var db = fixture.CreateContext();
         db.IntegrationJobs.Add(job);
         db.JobAttempts.Add(new JobAttempt { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, JobId = id, AttemptNumber = 1, StartedAt = startedAt, CompletedAt = completedAt, Succeeded = status == JobStatus.Succeeded, ErrorCode = lastErrorCode });

@@ -36,7 +36,7 @@ internal static class SaveHooks
 {
     public const string ResetReaddressedOfferMarks = nameof(ResetReaddressedOfferMarks);
     public const string SyncCursorProgress = nameof(SyncCursorProgress);
-    public const string IntegrationJobMetadata = nameof(IntegrationJobMetadata);
+    public const string IntegrationJobMetadataCheck = nameof(IntegrationJobMetadataCheck);
     public const string OrderBuyerType = nameof(OrderBuyerType);
     public const string OrderCustomerSearchName = nameof(OrderCustomerSearchName);
     public const string DataChangeOutbox = nameof(DataChangeOutbox);
@@ -69,8 +69,9 @@ internal static class SaveHooks
     // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
     //   - DataChangeOutbox runs before ReturnCardColumnsBefore: the card columns a save writes onto a return claim must raise
     //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
-    //   - AppendOnlyGuard runs after DataChangeOutbox: a guard that throws leaves the events it added in the tracker (see the
-    //     report of this phase; the order is kept as it was).
+    //   - AppendOnlyGuard and IntegrationJobMetadataCheck run first, before any step that adds or changes something: a guard that throws
+    //     leaves no outbox event, order column or cleared sent mark behind in the tracker (the append-only guard ran after DataChangeOutbox
+    //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here).
     //   - ProductModelLinkCapture and InvoiceProblemCapture read original values: they must run before the write.
     //   - ProductModelLock runs before ProductModelGiveNewCards and both before the write: the model rows are locked before a card
     //     row is written.
@@ -80,13 +81,20 @@ internal static class SaveHooks
     //     save opened; a notice is never written into a caller's transaction (InvoiceProblemRecord defers to its commit).
     public static readonly IReadOnlyList<SaveHookStep> Pipeline =
     [
+        new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppDbContext.GuardAppendOnlyAudit",
+            [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),
+                typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,
+            "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written, and no step below has run: " +
+            "no outbox event or order column is left in the tracker)"),
+        // Not a hook: a check. It changes nothing; the job's three fields are filled where the job is built (IntegrationJobFactory.New).
+        new(IntegrationJobMetadataCheck, SaveHookPhase.BeforeSave, "AppDbContext.GuardIntegrationJobMetadata, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
+            "Throws InvalidOperationException when a new job row still has the entity's unset ResourceType \"jobs\" and its job type, trigger or operation type say it needs " +
+            "its resource type, operation type or trigger type from IntegrationJobMetadataPolicy (a job built by hand, not by IntegrationJobFactory.New); nothing is filled in"),
         new(ResetReaddressedOfferMarks, SaveHookPhase.BeforeSave, "AppDbContext.ResetReaddressedOfferMarksAsync, ChannelOfferSendMarks", [typeof(MarketplaceVariantLink)], Always,
             "A variant link that now points elsewhere (another marketplace id, barcode or stock code, another variant, or deleted): the offers of that connection " +
             "and variant are loaded (one query) and their sent marks (LastPriceHash, LastStockProjectionVersion, LastSentCode) cleared"),
         new(SyncCursorProgress, SaveHookPhase.BeforeSave, "AppDbContext.TrackSyncCursorProgress, SyncCursorProgressTracker", [typeof(SyncCursor)], Always,
             "SyncCursor.LastCursorAdvancedAt is set when the cursor or watermark moved (new row: when it starts with one)"),
-        new(IntegrationJobMetadata, SaveHookPhase.BeforeSave, "AppDbContext.ApplyIntegrationJobMetadata, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
-            "A new job row still saying ResourceType \"jobs\" gets its resource type, operation type and (unless user or webhook) trigger type from its job type"),
         new(OrderBuyerType, SaveHookPhase.BeforeSave, "OrderBuyerTypes.Apply", [typeof(Order)], Always,
             "Order.BuyerType is set from the customer and invoice address snapshots of a new order or one whose snapshots changed (or that has none yet)"),
         new(OrderCustomerSearchName, SaveHookPhase.BeforeSave, "OrderCustomerSearchNames.Apply", [typeof(Order)], Always,
@@ -100,10 +108,6 @@ internal static class SaveHooks
                 typeof(IntegrationOutboxEvent)], Always,
             "One IntegrationOutboxEvent per resource type, aggregate and save for every added, changed or deleted row of these types (except a row whose " +
             "only change is a check time); the reports, the panel refresh and the report cache follow them"),
-        new(AppendOnlyGuard, SaveHookPhase.BeforeSave, "AppDbContext.GuardAppendOnlyAudit",
-            [typeof(AuditLog), typeof(OrderStatusHistory), typeof(ProductChangeEntry), typeof(InvoiceLine), typeof(InvoicePartySnapshot), typeof(InvoiceDocument),
-                typeof(InvoiceSubmissionAttempt), typeof(MarketplaceDelivery), typeof(MarketplaceInvoiceReferenceHistory)], Always,
-            "Throws InvalidOperationException when one of these append-only or immutable rows is changed or deleted (no row is written)"),
         new(ReturnCardColumnsBefore, SaveHookPhase.BeforeSave, "ReturnCardColumns.BeforeSaveAsync", [typeof(ReturnClaim), typeof(ReturnLine), typeof(ReturnDecision)], Always,
             "ReturnClaim.TabGroup, CardSplit and ApprovedAt of the claims the save adds or changes (two reads, no tracking); the other claims whose lines " +
             "or decisions it saves are kept for ReturnCardColumnsAfter; a failure outside a transaction is only logged"),

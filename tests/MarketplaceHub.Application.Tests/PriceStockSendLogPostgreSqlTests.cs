@@ -265,7 +265,7 @@ public sealed class PriceStockSendLogPostgreSqlTests(PostgreSqlTenantIsolationFi
             sent.Add((variant, inventory, offer));
         }
         var jobId = Guid.CreateVersion7();
-        var job = new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", TriggerType = "user", Status = JobStatus.Leased, AvailableAt = now, CorrelationId = "send-log", CreatedAt = now, Version = 1 };
+        var job = new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", TriggerType = "user", Status = JobStatus.Leased, AvailableAt = now, CorrelationId = "send-log", CreatedAt = now, Version = 1 }.Stamped();
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();
         var lines = sent.Select((item, index) => new PriceInventoryPushLine(item.Variant.Id, item.Offer.Id, item.Variant.Barcode!, 5m, 150m, 120m, "TRY",

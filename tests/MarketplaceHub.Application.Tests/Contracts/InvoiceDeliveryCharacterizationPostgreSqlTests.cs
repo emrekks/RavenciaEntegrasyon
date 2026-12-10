@@ -486,7 +486,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
                 CreatedAt = Start,
                 Version = 1,
                 LastErrorCode = InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure
-            });
+            }.Stamped());
             return Task.CompletedTask;
         });
         string OneTime(string order) => $"\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"{order}\",\"sourceJobId\":\"{sourceJobId}\"}}";
