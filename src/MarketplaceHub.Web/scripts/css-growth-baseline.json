@@ -456,9 +456,9 @@
     "unlayered": 958
   },
   "src/features/settings/settings-sade.css": {
-    "important": 19,
+    "important": 2,
     "rootBumps": 0,
-    "classRepeats": 33,
+    "classRepeats": 22,
     "unlayered": 587
   },
   "src/features/shipping/shipping-label.css": {
