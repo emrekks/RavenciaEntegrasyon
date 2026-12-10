@@ -774,6 +774,78 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         }
     }
 
+    // ---- İadeler › evidence upload
+
+    [PostgreSqlFact]
+    public async Task ReturnEvidenceUpload_StoresOnceAndAnswersEveryRefusalAsBefore()
+    {
+        var pdf = "%PDF-1.4\n"u8.ToArray().Concat(Guid.NewGuid().ToByteArray()).ToArray();
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
+        using (client)
+        using (signIn)
+        {
+            HttpRequestMessage Upload(byte[]? content, string fileName = "kanit.pdf", bool key = true)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files/return-evidence") { Headers = { { "X-CSRF-TOKEN", csrf } } };
+                if (key) request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                if (content is not null)
+                {
+                    var form = new MultipartFormDataContent();
+                    form.Add(new ByteArrayContent(content), "file", fileName);
+                    request.Content = form;
+                }
+                else request.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                return request;
+            }
+
+            async Task Expect(HttpRequestMessage request, HttpStatusCode status, string code)
+            {
+                using var response = await client.SendAsync(request);
+                Assert.Equal(status, response.StatusCode);
+                Assert.Equal(code, (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString());
+            }
+
+            await Expect(Upload(pdf, key: false), HttpStatusCode.BadRequest, "IDEMPOTENCY_KEY_REQUIRED");
+            await Expect(Upload(null), HttpStatusCode.BadRequest, "EVIDENCE_FORM_REQUIRED");
+            await Expect(Upload([]), HttpStatusCode.BadRequest, "EVIDENCE_FILE_REQUIRED");
+            await Expect(Upload("not a pdf, jpeg or png"u8.ToArray()), HttpStatusCode.UnsupportedMediaType, "EVIDENCE_TYPE_UNSUPPORTED");
+            await Expect(Upload(new byte[10 * 1024 * 1024 + 1]), HttpStatusCode.RequestEntityTooLarge, "UPLOAD_TOO_LARGE"); // the request-size guard answers before the endpoint
+
+            using var created = await client.SendAsync(Upload(pdf));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var body = await created.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(["id", "mimeType", "sizeBytes", "sha256"], body.EnumerateObject().Select(x => x.Name).ToArray());
+            var id = body.GetProperty("id").GetGuid();
+            Assert.Equal($"/api/v1/files/return-evidence/{id:D}", created.Headers.Location?.ToString());
+            Assert.Equal("application/pdf", body.GetProperty("mimeType").GetString());
+            Assert.Equal(pdf.Length, body.GetProperty("sizeBytes").GetInt64());
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdf)), body.GetProperty("sha256").GetString());
+            var asset = await WithDbAsync(db => db.FileAssets.AsNoTracking().SingleAsync(x => x.Id == id));
+            Assert.Equal((fixture.TenantId, "RETURN_EVIDENCE", "ACTIVE", "kanit.pdf", "application/pdf"), (asset.TenantId, asset.Classification, asset.Status, asset.OriginalNameSafe, asset.MimeType));
+            var root = fixture.Host!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Storage:Root"]!;
+            Assert.Equal(pdf, await File.ReadAllBytesAsync(Path.Combine(root, asset.RelativePath)));
+
+            // The same bytes again are the same record, not a second file.
+            using var again = await client.SendAsync(Upload(pdf, "baska-ad.pdf"));
+            Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+            Assert.Equal(id, (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+            Assert.Equal(1, await WithDbAsync(db => db.FileAssets.AsNoTracking().CountAsync(x => x.TenantId == fixture.TenantId && x.Classification == "RETURN_EVIDENCE" && x.Sha256 == asset.Sha256)));
+        }
+    }
+
+    // ---- The administrative migrate command resolves the context itself
+
+    [PostgreSqlFact]
+    public async Task DatabaseMigrator_MigratesThroughAServiceProvider()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var before = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetAppliedMigrationsAsync();
+        await DatabaseMigrator.MigrateAsync(scope.ServiceProvider, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None);
+        var after = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetAppliedMigrationsAsync();
+        Assert.Equal(before, after);
+        Assert.Empty(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetPendingMigrationsAsync());
+    }
+
     // ---- The API's hourly sweeps (their hosted services are switched off in the test host; these are the steps they run)
 
     [PostgreSqlFact]
