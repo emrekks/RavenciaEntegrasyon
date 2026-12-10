@@ -21,6 +21,14 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
 - Service key: Satıcı Paneli › Bilgilerim › Entegrasyon › Entegratör Bilgileri.
 - `Hepsiburada:AuthenticationMode` defaults to `UNVERIFIED` (blocks calls); production sets `BASIC`.
 - ticket-api (product update) names Bearer auth; a 401 there is `HEPSIBURADA_PRODUCT_UPDATE_AUTH_REJECTED`.
+- SIT (a STAGE connection) writes only while the write switches are on (owner decision, 10 Dec 2026): the server's
+  `FeatureFlags:ExternalWrites` and the connection's own switch, like a PRODUCTION connection. With either off, the
+  manual price/stock upload, package create/unpack/cargo actions, return decisions, product create/update, questions
+  and the test order are refused (`EXTERNAL_WRITES_DISABLED` or the panel send's blocked code) and no call goes to
+  Hepsiburada. For the certification run switch both on for that connection first. With them on, the SIT behaviour is
+  unchanged (SIT hosts above, the upload built from the imported offers, the test order from an imported hbSku, no
+  RETURN_WRITE evidence demanded). Trendyol's STAGE keeps its own rule. `IntegrationRuntimePolicy.StageSkipsWriteSwitches`
+  is the one place that names which STAGE connections skip the switches.
 
 ## Limits
 - Code buckets: catalog (mpop) 180/min is one bucket per egress IP shared by every account (`hepsiburada:egress:catalog`;

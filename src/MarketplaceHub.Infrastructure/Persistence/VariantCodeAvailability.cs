@@ -80,15 +80,19 @@ public static class VariantCodeAvailability
     public sealed record DuplicateInSave(string Field, string Code, IReadOnlyList<string> RowRefs);
     public const string SameSaveMarker = "SAME_SAVE";
 
-    // Every stock code or barcode that more than one row would hold after the save (the unique index would refuse it).
+    // Every stock code or barcode that more than one row would hold after the save (the unique index would refuse it). The rows come from a
+    // query without an ORDER BY, so their order differs between runs: the codes are listed in key order and the rows of a code in name
+    // order (ordinal), and the code shown is its smallest spelling (ordinal), so the message and the field errors repeat.
     public static List<DuplicateInSave> DuplicatesInSave(IReadOnlyList<SaveRow> rows)
     {
         static IEnumerable<DuplicateInSave> Find(IReadOnlyList<SaveRow> rows, string field, Func<SaveRow, string?> codeOf) =>
             rows.Select(row => (Row: row, Code: codeOf(row)?.Trim() ?? ""))
                 .Where(item => item.Code.Length > 0 && CatalogKeyNormalizer.Key(item.Code).Length > 0)
+                .OrderBy(item => item.Row.RowRef, StringComparer.Ordinal)
                 .GroupBy(item => CatalogKeyNormalizer.Key(item.Code), StringComparer.Ordinal)
                 .Where(group => group.Count() > 1)
-                .Select(group => new DuplicateInSave(field, group.First().Code, [.. group.Select(item => item.Row.RowRef)]));
+                .OrderBy(group => group.Key, StringComparer.Ordinal)
+                .Select(group => new DuplicateInSave(field, group.Select(item => item.Code).Order(StringComparer.Ordinal).First(), [.. group.Select(item => item.Row.RowRef)]));
         return [.. Find(rows, "sku", row => row.Sku), .. Find(rows, "barcode", row => row.Barcode)];
     }
 

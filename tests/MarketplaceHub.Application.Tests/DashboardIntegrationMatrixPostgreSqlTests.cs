@@ -19,7 +19,7 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
         var now = DateTimeOffset.UtcNow;
         var quiet = Connection(tenantId, "PAZARAMA", "A Pazarama");
         var stalled = Connection(tenantId, "PTTAVM", "B PttAVM");
-        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset at) => new()
+        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset at) => new IntegrationJob
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
@@ -36,7 +36,7 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
             CreatedAt = at,
             CompletedAt = at,
             Version = 1
-        };
+        }.Stamped();
         ConnectionSyncPolicy Lifecycle(PlatformConnection connection) => new()
         {
             Id = Guid.CreateVersion7(),
@@ -128,7 +128,7 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
         var quota = Connection(tenantId, "SHOPIFY", "B quota");
         var stuck = Connection(tenantId, "PAZARAMA", "C stuck");
         var failing = Connection(tenantId, "N11", "D failing");
-        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset at, JobStatus status = JobStatus.Succeeded, string? code = null) => new()
+        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset at, JobStatus status = JobStatus.Succeeded, string? code = null) => new IntegrationJob
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
@@ -146,7 +146,7 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
             CreatedAt = at,
             CompletedAt = status == JobStatus.RetryScheduled ? null : at,
             Version = 1
-        };
+        }.Stamped();
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(new Tenant { Id = tenantId, Code = $"matrix-{Guid.NewGuid():N}", DisplayName = "matrix", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 });

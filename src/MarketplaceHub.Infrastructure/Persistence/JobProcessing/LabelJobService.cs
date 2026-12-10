@@ -16,6 +16,7 @@ internal sealed class LabelJobService(
     IPrivateFileStorage files,
     TimeProvider timeProvider,
     ExternalEffectGuard effectGuard,
+    JobWriteSwitches writeSwitches,
     OrderIngestionService orderIngestion,
     JobRunContext run)
 {
@@ -135,6 +136,10 @@ internal sealed class LabelJobService(
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
             return JobExecutionResult.Blocked("STAGE_TEST_ORDER_SCOPE_REQUIRED", "Stage test siparişi yalnız desteklenen Stage bağlantılarında kullanılabilir.");
+        // A Hepsiburada test order is a write to the SIT environment: it needs the write switches like any other send (owner
+        // decision, 10 Dec 2026). Trendyol's test order keeps its own rule.
+        if (connection.PlatformCode == "HEPSIBURADA" && !writeSwitches.WritesEnabled(connection.SettingsJson))
+            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için Hepsiburada test siparişi oluşturulmadı.");
         var sku = payload.Barcode;
         var importedHepsiburadaSku = payload.HepsiburadaSku?.Trim();
         if (connection.PlatformCode == "HEPSIBURADA" && !string.IsNullOrEmpty(importedHepsiburadaSku))

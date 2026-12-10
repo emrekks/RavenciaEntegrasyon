@@ -305,7 +305,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             var hold = new JobQuotaHold([throttled.Id, throttled.Id], [MarketplaceJobTypes.OrderStatusSync, MarketplaceJobTypes.OrderSync], TimeSpan.FromMinutes(15));
             await using (var db = fixture.CreateContext())
             {
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 // The quota is full: the throttled store's background scan stays queued; the other store's scan, the user's
                 // action and the throttled store's hot work (priority 0..2) go.
                 Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: scan.Id, quotaHold: hold));
@@ -317,7 +317,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             await using (var db = fixture.CreateContext())
             {
                 // The quota opened (nothing held any more): leased at once.
-                var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+                var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 Assert.NotNull(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: scan.Id, quotaHold: JobQuotaHold.None));
             }
         }
@@ -346,7 +346,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
         try
         {
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var hold = new JobQuotaHold([connection.Id], [MarketplaceJobTypes.OrderStatusSync], TimeSpan.FromMinutes(15));
             Assert.NotNull(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: scan.Id, quotaHold: hold));
         }
@@ -385,7 +385,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             Assert.NotNull(hold);
             Assert.Equal(WorkerLanes.DefaultHotPriorityCeiling, hold.HeldAbovePriority);
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: scan.Id, quotaHold: hold));
             Assert.NotNull(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: newOrders.Id, quotaHold: hold));
 
@@ -651,6 +651,6 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             CorrelationId = $"lane-{suffix}",
             CreatedAt = now.AddMinutes(-1),
             Version = 1
-        };
+        }.Stamped();
     }
 }

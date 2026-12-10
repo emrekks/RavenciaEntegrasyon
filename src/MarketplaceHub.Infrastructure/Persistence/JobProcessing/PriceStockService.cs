@@ -90,6 +90,11 @@ internal sealed partial class PriceStockService(
     private OfferWriteObservations? ShadowRebuild => ShadowObservations?.ForRebuild();
     private Guid shadowJobId;
 
+    // Write gates, plan item 6 phase F1: the decision this service just made, compared with WritePermission's stage(s)
+    // (WriteGateShadow). It decides nothing and never fails the run.
+    private Task ShadowGate(string path, Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken, params WriteGateStage[] stages) =>
+        WriteGateShadow.Current.CompareAsync(db, configuration, path, tenantId, connectionId, allowed, cancellationToken, stages);
+
     // After the run: never fails it and never holds it up longer than the shadow's own short timeout. It reads no clock of the
     // job (the shadow's own stamps are its own), so the job's times stay as they were.
     private async Task RecordShadowAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -193,6 +198,21 @@ internal sealed partial class PriceStockService(
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
+    // The wait before an unclear answer's values are sent again: PTT AVM refuses the same request within five minutes.
+    internal static TimeSpan UnclearAnswerRetryDelay(string platformCode) =>
+        string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30);
+
+    // A batch none of whose lines was taken whole stops (Blocked). When every refused line is one Shopify wrote the stock of and refused the
+    // price of (SHOPIFY_STOCK_ONLY_APPLIED; one line, or all of them), "every line refused" would be wrong: it has its own code and text. It
+    // stays Blocked and counts as refused values (PriceInventoryOutboxPolicy.RefusedValues), so its lifecycle and the automatic send rule are
+    // the ones of PRICE_INVENTORY_REJECTED. Any other refusal beside them keeps the old code.
+    internal const string StockWrittenPriceRefusedCode = "PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN";
+
+    internal static JobExecutionResult RefusedBatchResult(int refused, int stockOnlyApplied, string? operationId) =>
+        stockOnlyApplied > 0 && refused == stockOnlyApplied
+            ? JobExecutionResult.Blocked(StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti.", operationId)
+            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", operationId);
+
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
         : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_LINES_NOT_SENT", $"Gönderim yarıda kesildi; {notSent} satırın fiyatı veya stoğu gönderilmedi ve sonraki gönderimde yeniden gidecek.");
 
@@ -213,6 +233,8 @@ internal sealed partial class PriceStockService(
         var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
         var confirmedCodes = new List<Guid>();
+        // The lines whose one result row says refused although Pazarama took one of the two requests (the model's mirror).
+        var verdicts = new Dictionary<Guid, OfferLaneVerdict>();
         foreach (var line in payload.Lines)
         {
             lineByBarcode.TryGetValue(line.Barcode, out var remote);
@@ -265,6 +287,7 @@ internal sealed partial class PriceStockService(
                 continue;
             }
             failed++;
+            if (priceOk != stockOk) verdicts[line.OfferId] = new(StockTaken: stockOk, PriceTaken: priceOk);
             var issueCode = SafeCode(code ?? notSentCode) ?? "PRICE_INVENTORY_LINE_REJECTED";
             var what = !priceOk && !stockOk ? "fiyat ve stok" : !priceOk ? "fiyat" : "stok";
             var refusal = $"Pazarama {what} güncellemesini almadı: {line.Barcode}{(remote?.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.";
@@ -272,7 +295,7 @@ internal sealed partial class PriceStockService(
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, "PAZARAMA", movedMarks, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {
@@ -462,10 +485,16 @@ internal sealed partial class PriceStockService(
         // Stock projection is an automatic write path. Stage manual writes remain
         // available, but an automatic projection must never enqueue a remote write
         // while the explicit external-write switch is off.
-        if (!WritesEnabled(connection.SettingsJson)) return (null, StockProjectionDispatchDecision.Skip);
-        return (null, StockProjectionOutboxPolicy.Decide(
+        if (!WritesEnabled(connection.SettingsJson))
+        {
+            await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, false, cancellationToken, WriteGateStage.AutomaticDispatch);
+            return (null, StockProjectionDispatchDecision.Skip);
+        }
+        var decision = StockProjectionOutboxPolicy.Decide(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken),
-            await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken)));
+            await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken));
+        await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, decision == StockProjectionDispatchDecision.Dispatch, cancellationToken, WriteGateStage.AutomaticDispatch);
+        return (null, decision);
     }
 
     private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, FollowUp? followUp = null)

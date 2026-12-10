@@ -419,6 +419,50 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         finally { await DeleteAsync(seed.TenantId); }
     }
 
+    // ARC-002: the notice steps in a real save (SaveHooks.Pipeline). Outside a transaction InvoiceProblemRecord writes the notice at
+    // once (its own saves follow in the same trace); inside the caller's transaction it only defers, and the notice is written by
+    // CommitInvoiceProblemFlush when the caller commits.
+    [PostgreSqlFact]
+    public async Task SaveHookTrace_ANoticeIsRecordedAtOnce_OrDeferredToTheCallersCommit()
+    {
+        var seed = await SeedAsync("IPN-H", InvoiceStatus.Accepted);
+        try
+        {
+            // The invoice row and its outbox event are two statements: EF commits its own transaction inside the write, and the commit steps run there.
+            string[] afterWrite = ["CatalogListGenerationBumpAfter", "ReturnCardColumnsAfter", "DeferredModelValuesRefresh", "InvoiceProblemRecord"];
+            string[] beforeRecord = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", .. SaveHookTracePostgreSqlTests.EfCommit, .. afterWrite];
+            string[] inCallersTransaction = [.. SaveHookTracePostgreSqlTests.BeforeSave, "EntityFrameworkWrite", .. afterWrite, "GivenModelFieldsForget"];
+            await using (var db = fixture.CreateContext())
+            {
+                var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
+                db.SaveHookTrace = [];
+                invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
+                await db.SaveChangesAsync();
+                // The notice's own save runs inside InvoiceProblemRecord, so its steps follow the step's name; the outer save ends as every save does.
+                Assert.Equal(beforeRecord, db.SaveHookTrace!.Take(beforeRecord.Length));
+                Assert.Equal("GivenModelFieldsForget", db.SaveHookTrace![^1]);
+            }
+            Assert.Single(await NoticesAsync(seed.TenantId));
+
+            await UpdateAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.Completed; invoice.LastErrorCode = null; });
+            await using (var db = fixture.CreateContext())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
+                db.SaveHookTrace = [];
+                invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
+                await db.SaveChangesAsync();
+                string[] inside = inCallersTransaction;
+                Assert.Equal(inside, db.SaveHookTrace);
+                var before = (await NoticesAsync(seed.TenantId)).Count;
+                await transaction.CommitAsync();
+                Assert.Equal([.. inside, "CommitDeferredModelValuesRefresh", "CommitInvoiceProblemFlush"], db.SaveHookTrace!.Take(inside.Length + 2));
+                Assert.Equal(before + 1, (await NoticesAsync(seed.TenantId)).Count);
+            }
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
     // A refusal the person waits for on screen (an API request, the dialog's inline run) is shown there; outside it the
     // bell tells. Results and corrections are announced in both.
     [PostgreSqlFact]

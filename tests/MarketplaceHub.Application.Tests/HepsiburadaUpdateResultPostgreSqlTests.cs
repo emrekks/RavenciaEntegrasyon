@@ -90,7 +90,7 @@ public sealed class HepsiburadaUpdateResultPostgreSqlTests(PostgreSqlTenantIsola
         }
         db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = a.Id, ExternalId = "HBV-A", ExternalSku = a.Sku, ExternalBarcode = a.Sku, Version = 1 });
         db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = b.Id, ExternalId = "HBV-B", ExternalSku = b.Sku, ExternalBarcode = b.Sku, Version = 1 });
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"hb-upd:{jobId:N}", EffectIdempotencyKey = $"hb-upd:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-upd", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"hb-upd:{jobId:N}", EffectIdempotencyKey = $"hb-upd:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-upd", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return new(tenant.Id, connection.Id, profile.Id, jobId, a.Id, b.Id, c.Id);
     }

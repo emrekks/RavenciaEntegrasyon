@@ -419,7 +419,7 @@ public sealed partial class ProductImportCharacterizationPostgreSqlTests(Postgre
                 StartedAt = Now,
                 AttemptCount = 1,
                 Version = 1
-            });
+            }.Stamped());
             await db.SaveChangesAsync();
             return id;
         }

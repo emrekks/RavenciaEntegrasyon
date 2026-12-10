@@ -24,7 +24,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         IntegrationJob Job(Guid tenantId, JobStatus status, string type = FailureJobType, Guid? connectionId = null)
         {
             var job = NewJob(tenantId);
-            job.JobType = type;
+            job.JobType = type; job.Stamped();
             job.Status = status;
             job.ConnectionId = connectionId;
             return job;

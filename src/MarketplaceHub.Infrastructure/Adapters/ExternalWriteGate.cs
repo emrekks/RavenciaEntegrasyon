@@ -13,7 +13,9 @@ namespace MarketplaceHub.Infrastructure.Adapters;
 //   ProductionWrite (n11, Pazarama, PTT AVM): both switches, PRODUCTION and ACTIVE, for manual and automatic work alike.
 //   RuntimeWrite (Hepsiburada, Shopify; Trendyol through IntegrationRuntimePolicy with its own settings reader):
 //     automatic work needs both switches, PRODUCTION and ACTIVE; manual work may also write to an operational STAGE
-//     connection. Shopify also needs the verified write capability.
+//     connection, which needs both switches too on Hepsiburada (owner decision, 10 Dec 2026: no call goes to a marketplace
+//     with external writes off, its test environment included; IntegrationRuntimePolicy.StageSkipsWriteSwitches). Shopify
+//     also needs the verified write capability.
 // The two agree on every production connection; they differ only where n11, Pazarama and PTT AVM have no STAGE writes.
 // E-Faturam (manual STAGE, or PRODUCTION with both switches) keeps its own rule in its client: it already requires the
 // connection's switch in production, and it is the invoice provider's gate, which this decision does not widen or move.

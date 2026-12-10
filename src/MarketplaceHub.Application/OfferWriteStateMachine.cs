@@ -69,6 +69,10 @@ public static class OfferWriteShadowDiffKinds
     public const string IdleOnLegacy = "IDLE_ON_LEGACY";
     // The nightly read saw another value than the LEGACY one of a lane with nothing in flight: how often LastSent* is wrong.
     public const string LegacyVsObserved = "LEGACY_VS_OBSERVED";
+    // F1 (the mirror): a result the pipeline saved as sent (LastSent*) and the model confirmed in the same transaction, and
+    // the two hold different values or addresses afterwards. Must stay 0: each one is a path where the model and the pipeline
+    // part, which F2 (readers moving to the model) would turn into a wrong number or a wrong send.
+    public const string MirrorDiverged = "MIRROR_DIVERGED";
 }
 
 // One lane's value: the stock (A) or the sale (A) and list (B) price.

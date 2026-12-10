@@ -134,7 +134,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var draft = await new PriceInventoryComposer(db).BuildAsync(run.Tenant.Id, run.Connection.Id, new() { ProductId = seed.ProductId }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, run.Connection.Id, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, ProductId: seed.ProductId, Manual: true));
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"superseded-test:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "test", CreatedAt = Start, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"superseded-test:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "test", CreatedAt = Start, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return jobId;
     }
@@ -453,7 +453,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var sends = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
         await using (var db = fixture.CreateContext())
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{Guid.NewGuid():N}", EffectIdempotencyKey = $"e-{Guid.NewGuid():N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{Guid.NewGuid():N}", EffectIdempotencyKey = $"e-{Guid.NewGuid():N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
         var round = (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).Single();
@@ -627,7 +627,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             await using (var db = fixture.CreateContext())
             {
-                db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{Guid.NewGuid():N}", EffectIdempotencyKey = $"e-{Guid.NewGuid():N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 });
+                db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{Guid.NewGuid():N}", EffectIdempotencyKey = $"e-{Guid.NewGuid():N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 }.Stamped());
                 await db.SaveChangesAsync();
             }
             Assert.True((await RunOnceAsync(seed, marketplace, (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).Single().Id, "catch-up")).Succeeded);
@@ -664,7 +664,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var id = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, seed.Run.Connection.Id, "SUBMIT", "h", "{}", [line], null, null, Automatic: true));
         await using var db = fixture.CreateContext();
-        db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedupKey, EffectIdempotencyKey = dedupKey, Status = JobStatus.Pending, AvailableAt = Start.AddDays(1), CorrelationId = "t", CreatedAt = Start, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedupKey, EffectIdempotencyKey = dedupKey, Status = JobStatus.Pending, AvailableAt = Start.AddDays(1), CorrelationId = "t", CreatedAt = Start, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
     }
 
@@ -709,7 +709,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, seed.Run.Connection.Id, "SUBMIT", "h", "{}", [first, second], null, null, Automatic: true));
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = key, EffectIdempotencyKey = key, Status = JobStatus.Dead, LastErrorCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN", AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, CompletedAt = ended, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = key, EffectIdempotencyKey = key, Status = JobStatus.Dead, LastErrorCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN", AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, CompletedAt = ended, Version = 1 }.Stamped());
         db.ExternalEffectRecords.Add(record);
         await db.SaveChangesAsync();
         return new(seed.Run.Tenant.Id, seed.Run.Connection.Id, record.Id, first, second, ended);
@@ -809,7 +809,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var id = Guid.CreateVersion7();
         await using (var db = fixture.CreateContext())
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{id:N}", EffectIdempotencyKey = $"e-{id:N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{id:N}", EffectIdempotencyKey = $"e-{id:N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
         Assert.True((await RunOnceAsync(seed, marketplace, id, label)).Succeeded);
@@ -1175,7 +1175,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // Second review of 8 Dec 2026: after a cut, the next send writes the stock while Shopify refuses the price
     // (SHOPIFY_STOCK_ONLY_APPLIED). The stock went through, so the cut's "not sent" record closes; the price refusal ends the
-    // job refused, as before (its own problem comes from the job).
+    // job is blocked with its own code (the stock was written, so it is not "all refused"; its own problem comes from the job).
     [PostgreSqlFact]
     public async Task Shopify_ACutWhoseStockGoesWithARefusedPrice_ClosesItsNotSentRecord()
     {
@@ -1187,7 +1187,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         var job = await CatchUpAsync(seed, marketplace, "stock-only");
         Assert.NotNull(job);
         var result = await SendToEndAsync(seed, marketplace, job!.Id, "stock-only");
-        Assert.Equal((false, "PRICE_INVENTORY_REJECTED"), (result.Succeeded, result.ErrorCode));
+        // Still Blocked, as before (the owner's rule: an old error drops with a later success); only its code and text no longer say "every line refused".
+        Assert.Equal((JobCompletionKind.Blocked, PriceStockService.StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti."), (result.Kind, result.ErrorCode, result.ErrorSummary));
         Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }

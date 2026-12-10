@@ -277,7 +277,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var jobId = Guid.CreateVersion7();
         var payload = new PriceInventoryJobPayload(jobId, seed.Connection.Id, "POLL", "hash", body, [line], "s:id-1:1:0", DateTimeOffset.UtcNow.AddMinutes(-1));
         var payloadJson = JsonSerializer.Serialize(payload);
-        setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pi", CreatedAt = DateTimeOffset.UtcNow, Version = 1 });
+        setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pi", CreatedAt = DateTimeOffset.UtcNow, Version = 1 }.Stamped());
         await setup.SaveChangesAsync();
         var port = new ScriptedProductPort
         {
@@ -481,7 +481,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         {
             await using var db = fixture.CreateContext();
             var id = Guid.CreateVersion7();
-            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ListingVerify, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:listing-verify:{id:N}", EffectIdempotencyKey = $"lv:{id:N}", Status = status, AvailableAt = createdAt, CorrelationId = "lv", CreatedAt = createdAt, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ListingVerify, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:listing-verify:{id:N}", EffectIdempotencyKey = $"lv:{id:N}", Status = status, AvailableAt = createdAt, CorrelationId = "lv", CreatedAt = createdAt, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
 
@@ -500,7 +500,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         await using (var db = fixture.CreateContext())
         {
             var id = Guid.CreateVersion7();
-            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = blockedSeed.Tenant.Id, ConnectionId = blockedSeed.Connection.Id, JobType = MarketplaceJobTypes.ListingVerify, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:listing-verify:{id:N}", EffectIdempotencyKey = $"lv:{id:N}", Status = JobStatus.Blocked, AvailableAt = cycleStart.AddMinutes(5), CorrelationId = "lv", CreatedAt = cycleStart.AddMinutes(5), Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = blockedSeed.Tenant.Id, ConnectionId = blockedSeed.Connection.Id, JobType = MarketplaceJobTypes.ListingVerify, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:listing-verify:{id:N}", EffectIdempotencyKey = $"lv:{id:N}", Status = JobStatus.Blocked, AvailableAt = cycleStart.AddMinutes(5), CorrelationId = "lv", CreatedAt = cycleStart.AddMinutes(5), Version = 1 }.Stamped());
             await db.SaveChangesAsync();
             var blocked = await new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build()).ListingVerifyCycleAttemptsAsync(blockedSeed.Tenant.Id, blockedSeed.Connection.Id, cycleStart, CancellationToken.None);
             Assert.False(ListingVerificationPolicy.MayQueueAgain(blocked.Queued, blocked.Blocked));
@@ -518,7 +518,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         await using (var db = fixture.CreateContext())
         {
             db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, ResourceType = ListingVerificationPolicy.ResourceType, IntervalSeconds = ListingVerificationPolicy.DefaultIntervalSeconds, OverlapSeconds = 0, JitterSeconds = 0, Enabled = true, Version = 1 });
-            db.IntegrationJobs.Add(new IntegrationJob { Id = approvalId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-approval:{approvalId:N}", EffectIdempotencyKey = $"pa:{approvalId:N}", Status = JobStatus.RetryScheduled, AttemptCount = 3, MaxAttempts = 50, AvailableAt = now.AddHours(2), CorrelationId = "pa", CreatedAt = now.AddDays(-3), Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = approvalId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-approval:{approvalId:N}", EffectIdempotencyKey = $"pa:{approvalId:N}", Status = JobStatus.RetryScheduled, AttemptCount = 3, MaxAttempts = 50, AvailableAt = now.AddHours(2), CorrelationId = "pa", CreatedAt = now.AddDays(-3), Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
 
@@ -532,7 +532,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         // Both due now: the verification runs, the approval check waits for the products lane.
         var due = DateTimeOffset.UtcNow.AddMinutes(-1);
         await check.IntegrationJobs.Where(x => x.Id == verify.Id || x.Id == approvalId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, due));
-        var leases = new JobLeaseService(check, fixture.TokenHasher, fixture.TimeProvider);
+        var leases = JobLeases.For(check, fixture.TokenHasher, fixture.TimeProvider);
         Assert.Equal(verify.Id, (await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: verify.Id))?.Id);
         Assert.Null(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: approvalId));
     }
@@ -578,7 +578,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         string Payload(DateTimeOffset submittedAt) => JsonSerializer.Serialize(new ProductPublicationJobPayload(jobId, productId, profileId, "POLL", "create-hash", "{\"items\":[]}", "batch-1", submittedAt));
         await using (var setup = fixture.CreateContext())
         {
-            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = Payload(DateTimeOffset.UtcNow.AddSeconds(-16)), PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{seed.Connection.Id:N}:{productId:N}:x", EffectIdempotencyKey = $"pc:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pc", CreatedAt = DateTimeOffset.UtcNow, Version = 1 });
+            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = Payload(DateTimeOffset.UtcNow.AddSeconds(-16)), PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{seed.Connection.Id:N}:{productId:N}:x", EffectIdempotencyKey = $"pc:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pc", CreatedAt = DateTimeOffset.UtcNow, Version = 1 }.Stamped());
             await setup.SaveChangesAsync();
         }
         var port = new ScriptedProductPort { Operation = new RemoteOperationStatus("batch-1", "COMPLETED", [new RemoteOperationLine("869100000001", true, null, null, false)], ReportedItemCount: 2) };
@@ -639,7 +639,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var createPayload = JsonSerializer.Serialize(new ProductPublicationJobPayload(jobId, productId, profileId, "POLL", "create-hash", "{\"products\":[]}", operationId, DateTimeOffset.UtcNow.AddSeconds(-5)));
         await using (var setup = fixture.CreateContext())
         {
-            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = createPayload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{seed.Connection.Id:N}:{productId:N}:u", EffectIdempotencyKey = $"pc:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pc", CreatedAt = DateTimeOffset.UtcNow, Version = 1 });
+            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = createPayload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{seed.Connection.Id:N}:{productId:N}:u", EffectIdempotencyKey = $"pc:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pc", CreatedAt = DateTimeOffset.UtcNow, Version = 1 }.Stamped());
             await setup.SaveChangesAsync();
         }
         var port = new ScriptedProductPort

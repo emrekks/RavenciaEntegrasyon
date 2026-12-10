@@ -189,7 +189,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var lease = await LeaseAsync(jobId, clock);
-            var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock);
+            var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock, JobLeases.Mask());
             await using (var write = control.Open())
             {
                 Assert.True(await write.Jobs.HeartbeatAsync(jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
@@ -293,7 +293,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
-    private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock);
+    private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock, JobLeases.Mask());
 
     private async Task<LeasedJob> LeaseAsync(Guid jobId, TimeProvider clock) =>
         await Leases(clock).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: jobId)

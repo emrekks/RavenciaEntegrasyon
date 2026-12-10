@@ -12,6 +12,9 @@ set -Eeuo pipefail
 #                                 only once deploy/secrets holds its recipient key and remote
 #   ravencia-secrets-escrow.timer age-encrypted secrets escrow for the off-site copy, installed only once
 #                                 deploy/secrets/secrets_escrow.enabled exists
+#   ravencia-wal-basebackup.timer daily physical base backup into the WAL archive volume (02:30 UTC), with the old
+#                                 base backups and the WAL they no longer need removed (deploy/backup/wal-archive.sh)
+#   ravencia-wal-ship.timer       the newest base backup and its WAL, age-encrypted, for the Drive copy (08:45, 20:45 UTC)
 #   ravencia-deploy-guard.service holds a host shutdown while a deploy holds its lock
 #                                 (with the session-.scope.d ordering drop-in)
 # Backup, restore drill, health watch, maintenance and alerts run as root with systemd
@@ -33,8 +36,14 @@ units=(
   ravencia-maintenance.service
   ravencia-maintenance.timer
   ravencia-deploy-guard.service
+  ravencia-wal-basebackup.service
+  ravencia-wal-basebackup.timer
+  ravencia-wal-ship.service
+  ravencia-wal-ship.timer
 )
-timers=(ravencia-backup.timer ravencia-restore-drill.timer ravencia-healthwatch.timer ravencia-maintenance.timer)
+# The WAL archive's base backups and off-site publishing (deploy/backup/wal-archive.sh, docs/RUNBOOK-GERI-ALMA.md 9a).
+timers=(ravencia-backup.timer ravencia-restore-drill.timer ravencia-healthwatch.timer ravencia-maintenance.timer
+  ravencia-wal-basebackup.timer ravencia-wal-ship.timer)
 # The off-site copy (deploy/backup/offsite-copy.sh), only once the owner has configured it: the age public key and
 # the rclone destination in deploy/secrets (docs/CI-CD-DEPLOY.md "Sunucu dışı yedek"). Until then its units are not
 # installed and nothing changes on the host.

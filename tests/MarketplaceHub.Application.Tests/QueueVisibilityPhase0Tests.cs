@@ -406,7 +406,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             CreatedAt = at,
             LockGroup = lockGroup ?? $"group-{suffix}",
             Version = 1
-        };
+        }.Stamped();
     }
 
     private async Task CleanupAsync(Guid tenantId)
@@ -443,7 +443,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             JobWaitQuery? seen = null;
             await using (var db = fixture.CreateContext())
             {
-                var leases = new JobLeaseService(db, fixture.TokenHasher, TimeProvider.System);
+                var leases = JobLeases.For(db, fixture.TokenHasher, TimeProvider.System);
                 var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: measured.Id, includedJobTypes: [jobType],
                     attemptStart: new JobAttemptStart("hot", true, query => { seen = query; return new JobWaitBreakdown(28_000, 7_000, 0, 1_500, 2_000); }));
                 Assert.NotNull(leased);
@@ -491,10 +491,10 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             foreach (var (job, run) in new[] { (a, new JobAttemptRun(4_200, 3)), (b, (JobAttemptRun?)null) })
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, TimeProvider.System);
+                var leases = JobLeases.For(db, fixture.TokenHasher, TimeProvider.System);
                 var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id, includedJobTypes: [jobType]);
                 await using var completion = fixture.CreateContext();
-                Assert.True(await new JobLeaseService(completion, fixture.TokenHasher, TimeProvider.System).CompleteAsync(leased!.Id, leased.LeaseToken, JobExecutionResult.Success(), CancellationToken.None, run));
+                Assert.True(await JobLeases.For(completion, fixture.TokenHasher, TimeProvider.System).CompleteAsync(leased!.Id, leased.LeaseToken, JobExecutionResult.Success(), CancellationToken.None, run));
             }
             await using var verification = fixture.CreateContext();
             var attempts = await verification.JobAttempts.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.JobId);
@@ -847,7 +847,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             for (var step = 0; step < 40 && log.Count < 30; step++)
             {
                 await using var db = fixture.CreateContext();
-                var leases = new JobLeaseService(db, fixture.TokenHasher, clock);
+                var leases = JobLeases.For(db, fixture.TokenHasher, clock);
                 var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, includedJobTypes: [jobType],
                     fairness: new JobFairness(TimeSpan.FromMinutes(15), [], []),
                     attemptStart: recording ? new JobAttemptStart("background", false, ledger.Attribute) : null);
@@ -859,7 +859,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
                     var times = completions[leased.Id] = completions.GetValueOrDefault(leased.Id) + 1;
                     var result = times == 1 ? script[index].Result : JobExecutionResult.Success();
                     await using var completion = fixture.CreateContext();
-                    Assert.True(await new JobLeaseService(completion, fixture.TokenHasher, clock).CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None,
+                    Assert.True(await JobLeases.For(completion, fixture.TokenHasher, clock).CompleteAsync(leased.Id, leased.LeaseToken, result, CancellationToken.None,
                         recording ? new JobAttemptRun(0, 0) : null));
                     if (recording)
                     {

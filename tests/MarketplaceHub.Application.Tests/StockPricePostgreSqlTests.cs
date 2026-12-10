@@ -2827,7 +2827,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 seed.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "LIVE", PayloadHash = hash, Version = 2 });
             }
             var dedup = $"product-create:{pttAvm.Id:N}:{black.Id:N}:{hash}";
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = sendId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = sendPayload, PayloadVersion = 1, PayloadHash = "job-hash", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.Succeeded, AvailableAt = now.AddMinutes(-31), MaxAttempts = 10, CorrelationId = "bulk", CreatedAt = now.AddMinutes(-31), CompletedAt = now.AddMinutes(-29), Version = 3 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = sendId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = sendPayload, PayloadVersion = 1, PayloadHash = "job-hash", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.Succeeded, AvailableAt = now.AddMinutes(-31), MaxAttempts = 10, CorrelationId = "bulk", CreatedAt = now.AddMinutes(-31), CompletedAt = now.AddMinutes(-29), Version = 3 }.Stamped());
             await seed.SaveChangesAsync();
         }
 
@@ -2861,7 +2861,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         IntegrationJob Write(JobStatus status)
         {
             var id = Guid.CreateVersion7();
-            return new IntegrationJob { Id = id, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"j7-write:{id:N}", EffectIdempotencyKey = $"j7-write:{id:N}", Priority = 10, Status = status, AvailableAt = now.AddHours(1), MaxAttempts = 5, CorrelationId = "j7", CreatedAt = now, Version = 1 };
+            return new IntegrationJob { Id = id, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"j7-write:{id:N}", EffectIdempotencyKey = $"j7-write:{id:N}", Priority = 10, Status = status, AvailableAt = now.AddHours(1), MaxAttempts = 5, CorrelationId = "j7", CreatedAt = now, Version = 1 }.Stamped();
         }
         var waiting = new[] { Write(JobStatus.Pending), Write(JobStatus.RetryScheduled) };
         var finished = Write(JobStatus.Succeeded);
@@ -2904,7 +2904,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.Tenants.Add(tenant);
             seed.PlatformConnections.Add(trendyol);
             seed.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, Code = MarketplaceCapabilities.ConnectionTest, SupportLevel = CapabilitySupportLevel.Supported, Environment = trendyol.Environment, StoreScope = trendyol.ExternalStoreId, ApiVersion = "V1", VerifiedAt = now.AddHours(-1), Version = 1 });
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = scheduledId, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.OrderSync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:orders:{trendyol.Id:N}:1", EffectIdempotencyKey = $"j7-scheduled:{scheduledId:N}", Priority = 10, Status = JobStatus.Pending, AvailableAt = now.AddHours(1), MaxAttempts = 5, CorrelationId = "j7", CreatedAt = now, Version = 1 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = scheduledId, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.OrderSync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:orders:{trendyol.Id:N}:1", EffectIdempotencyKey = $"j7-scheduled:{scheduledId:N}", Priority = 10, Status = JobStatus.Pending, AvailableAt = now.AddHours(1), MaxAttempts = 5, CorrelationId = "j7", CreatedAt = now, Version = 1 }.Stamped());
             await seed.SaveChangesAsync();
         }
 
@@ -2960,7 +2960,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.ChannelListingProfiles.Add(profile);
             seed.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProfileId = profile.Id, VariantId = variant.Id, ExternalSku = variant.Sku, ExternalBarcode = variant.Barcode, DesiredStatus = "LIVE", ActualStatus = "APPROVAL_PENDING" });
             seed.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "APPROVAL_PENDING", PayloadHash = hash, Version = 1 });
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = checkId, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "j7", CreatedAt = now.AddHours(-1), Version = 1 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = checkId, TenantId = tenant.Id, ConnectionId = trendyol.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "j7", CreatedAt = now.AddHours(-1), Version = 1 }.Stamped());
             await seed.SaveChangesAsync();
         }
 
@@ -3001,7 +3001,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var dedup = $"product-approval:{pttAvm.Id:N}:{profile.Id:N}:OLDHASH";
         await using (var seed = fixture.CreateContext())
         {
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = checkId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "j7", CreatedAt = now.AddHours(-1), Version = 1 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = checkId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "j7", CreatedAt = now.AddHours(-1), Version = 1 }.Stamped());
             await seed.SaveChangesAsync();
         }
 
@@ -3038,7 +3038,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         {
             var profile = await seed.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ConnectionId == pttAvm.Id && x.ProductId == black.Id);
             var dedup = $"product-approval:{pttAvm.Id:N}:{profile.Id:N}:OLDHASH";
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "review4", CreatedAt = now.AddHours(-1), Version = 1 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "review4", CreatedAt = now.AddHours(-1), Version = 1 }.Stamped());
             await seed.SaveChangesAsync();
         }
 
@@ -3065,7 +3065,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         await using (var seed = fixture.CreateContext())
         {
             seed.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, ProductId = brown.Id, Enabled = true, DesiredStatus = "DRAFT", ActualStatus = "UNKNOWN", Version = 1 });
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = sendId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = System.Text.Json.JsonSerializer.Serialize(new ProductPublicationJobPayload(sendId, black.Id, Guid.CreateVersion7(), "POLL", hash, blackOnly, "t:only-black", now.AddMinutes(-30))), PayloadVersion = 1, PayloadHash = "job-hash", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.Succeeded, AvailableAt = now.AddMinutes(-31), MaxAttempts = 10, CorrelationId = "bulk", CreatedAt = now.AddMinutes(-31), CompletedAt = now.AddMinutes(-29), Version = 3 });
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = sendId, TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = System.Text.Json.JsonSerializer.Serialize(new ProductPublicationJobPayload(sendId, black.Id, Guid.CreateVersion7(), "POLL", hash, blackOnly, "t:only-black", now.AddMinutes(-30))), PayloadVersion = 1, PayloadHash = "job-hash", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.Succeeded, AvailableAt = now.AddMinutes(-31), MaxAttempts = 10, CorrelationId = "bulk", CreatedAt = now.AddMinutes(-31), CompletedAt = now.AddMinutes(-29), Version = 3 }.Stamped());
             await seed.SaveChangesAsync();
         }
 

@@ -58,17 +58,33 @@ public sealed class HepsiburadaStageCertificationPolicyTests
     [InlineData("PAZARAMA", "STAGE", true, false)]
     public void OnlyAManualPayloadOnAStageHepsiburadaConnectionIsTheSitUpload(string platformCode, string environment, bool manual, bool expected)
     {
-        Assert.Equal(expected, HepsiburadaStageCertificationPolicy.IsManualStagePriceInventory(Connection(environment, platformCode), manual));
+        Assert.Equal(expected, HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(Connection(environment, platformCode), manual));
     }
 
-    [Fact]
-    public void TheSitUploadRunsAsAManualStageWriteWhileTheAutomaticPathStaysClosed()
+    // Owner decision, 10 Dec 2026: the SIT upload meets the write switches like a PRODUCTION send; with both on it still goes as a manual operation.
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public void TheSitUploadNeedsBothWriteSwitchesAndTheAutomaticPathStaysClosed(bool global, bool connectionSwitch, bool manualAllowed)
     {
         var connection = Connection("STAGE");
 
-        Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: true, connectionWritesEnabled: false));
-        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Automatic), globalWritesEnabled: true, connectionWritesEnabled: false));
+        Assert.Equal(manualAllowed, IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), global, connectionSwitch));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Automatic), global, connectionSwitch));
         Assert.Empty(PriceInventoryOutboxPolicy.RequiredWritePolicies(manual: true));
+        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection));
+    }
+
+    // Trendyol's test environment is not part of the 10 Dec 2026 decision: its manual write still passes with the switches off.
+    [Fact]
+    public void TheTrendyolTestEnvironmentStillSkipsTheSwitchesAndAnyOtherEnvironmentNeverDoes()
+    {
+        Assert.True(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("STAGE", "TRENDYOL")));
+        Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(Connection("STAGE", "TRENDYOL"), Context(IntegrationOperation.Manual), false, false));
+        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("PRODUCTION", "TRENDYOL")));
+        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("PRODUCTION")));
     }
 
     [Fact]
@@ -76,7 +92,8 @@ public sealed class HepsiburadaStageCertificationPolicyTests
     {
         var connection = Connection("PRODUCTION");
 
-        Assert.False(HepsiburadaStageCertificationPolicy.IsManualStagePriceInventory(connection, manualPayload: true));
+        Assert.False(HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(connection, manualPayload: true));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: true, connectionWritesEnabled: false));
         Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Automatic), globalWritesEnabled: true, connectionWritesEnabled: false));
     }
 

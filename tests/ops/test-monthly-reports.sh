@@ -86,6 +86,11 @@ for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_ce
 done
 cat > "$drill/deploy/backup/restore-drill.sh" <<'STUB'
 #!/usr/bin/env bash
+if [[ "${1:-}" == --pitr ]]; then
+  [[ -z "${FAKE_PITR_FAILS:-}" ]] || { echo "PITR drill: PostgreSQL stopped during recovery." >&2; exit 1; }
+  echo "PITR drill passed: base=20261210T023000Z target=$2 tenants=1 migrations=223 durationSeconds=95"
+  exit 0
+fi
 echo "Restore drill: isolated resources created."
 [[ -z "${FAKE_DRILL_FAILS:-}" ]] || { echo "Restore drill: migration validation failed." >&2; exit 1; }
 echo "Restore drill passed: backup=$1 schemas=3 migrations=223 tenants=1 api=healthy worker=healthy durationSeconds=72"
@@ -106,6 +111,8 @@ case "$1" in
   ps) echo cid-api ;;
   inspect) echo sha256:0000000000000000000000000000000000000000000000000000000000000002 ;;
   run) echo 20261206T161244Z ;;
+  exec) echo "${FAKE_ARCHIVE_MODE:-off}" ;;
+  volume) echo "${FAKE_ARCHIVE_ROOT:-}" ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
 esac
 STUB
@@ -131,5 +138,31 @@ assert_eq "1" "$(FAKE_DRILL_FAILS=1 run_drill)" "a failing drill fails the unit"
 assert_eq "" "$(cat "$work/alerts")" "a failing drill sends no success report"
 assert_eq "1" "$(FAKE_OFFSITE_FAILS=1 run_drill)" "a failing Drive record check fails the unit"
 assert_eq "" "$(cat "$work/alerts")" "a failing Drive record check sends no success report"
+
+# The point-in-time drill (VERITABANI-DAGITIM-8) runs only while the WAL archive does (archive_mode on) and is part of the report.
+assert_eq "0" "$(run_drill)" "archive_mode off: the drill finishes"
+assert_contains "$(cat "$work/drill.out")" "Point-in-time drill skipped: archive_mode is off" "archive_mode off: the point-in-time drill is skipped"
+assert_not_contains "$(cat "$work/alerts")" "PITR drill passed" "archive_mode off: the report has no point-in-time line"
+archive_root="$work/archive"
+mkdir -p -- "$archive_root/base/$(date -u -d '-3 hours' +%Y%m%dT%H%M%SZ)"
+export FAKE_ARCHIVE_ROOT="$archive_root"
+assert_eq "0" "$(FAKE_ARCHIVE_MODE=on run_drill)" "archive_mode on: the drill and the point-in-time drill finish"
+assert_contains "$(cat "$work/alerts")" "PITR drill passed: base=20261210T023000Z" "archive_mode on: the report carries the point-in-time line"
+assert_eq "1" "$(FAKE_ARCHIVE_MODE=on FAKE_PITR_FAILS=1 run_drill)" "a failing point-in-time drill fails the unit"
+assert_eq "" "$(cat "$work/alerts")" "a failing point-in-time drill sends no success report"
+
+# The day the archive is switched on the first base backup is younger than the drill's target: skipped, not failed. With no base
+# backup at all while archiving is on, it fails (nothing could be recovered).
+rm -rf -- "$archive_root/base"
+mkdir -p -- "$archive_root/base/$(date -u -d '-5 minutes' +%Y%m%dT%H%M%SZ)"
+assert_eq "0" "$(FAKE_ARCHIVE_MODE=on run_drill)" "a base backup younger than the target: the drill finishes"
+assert_contains "$(cat "$work/drill.out")" "Point-in-time drill skipped: the oldest base backup" "a base backup younger than the target: the step is skipped"
+assert_not_contains "$(cat "$work/alerts")" "PITR drill passed" "a skipped step is not reported as passed"
+rm -rf -- "$archive_root/base"
+mkdir -p -- "$archive_root/base"
+assert_eq "1" "$(FAKE_ARCHIVE_MODE=on run_drill)" "archive on and no base backup at all fails the unit"
+assert_contains "$(cat "$work/drill.out")" "holds no base backup" "no base backup: the failure says why"
+assert_eq "" "$(cat "$work/alerts")" "no base backup: no success report"
+unset FAKE_ARCHIVE_ROOT
 
 finish "monthly reports"

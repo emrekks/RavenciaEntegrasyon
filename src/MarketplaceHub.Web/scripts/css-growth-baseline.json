@@ -14,7 +14,7 @@
   "src/app/session-expired.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 4,
+    "classRepeats": 0,
     "unlayered": 4
   },
   "src/features/catalog/catalog-polish.css": {
@@ -350,7 +350,7 @@
   "src/features/operations/api-health.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 29,
+    "classRepeats": 0,
     "unlayered": 48
   },
   "src/features/operations/filter-fields.css": {
@@ -392,43 +392,43 @@
   "src/features/operations/marketplace-comparison-result.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 7,
+    "classRepeats": 3,
     "unlayered": 157
   },
   "src/features/operations/marketplace-comparison.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 20,
+    "classRepeats": 0,
     "unlayered": 89
   },
   "src/features/operations/monitor-detail.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 95,
+    "classRepeats": 21,
     "unlayered": 98
   },
   "src/features/operations/notification-center.css": {
-    "important": 1,
+    "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 55
   },
   "src/features/operations/price-stock-send-log.css": {
-    "important": 2,
+    "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 67
   },
   "src/features/operations/product-activity-log.css": {
     "important": 1,
-    "rootBumps": 16,
-    "classRepeats": 2,
+    "rootBumps": 8,
+    "classRepeats": 1,
     "unlayered": 69
   },
   "src/features/operations/queue-failures.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 35,
+    "classRepeats": 10,
     "unlayered": 31
   },
   "src/features/operations/queue-quota.css": {
@@ -456,9 +456,9 @@
     "unlayered": 958
   },
   "src/features/settings/settings-sade.css": {
-    "important": 19,
+    "important": 2,
     "rootBumps": 0,
-    "classRepeats": 33,
+    "classRepeats": 22,
     "unlayered": 587
   },
   "src/features/shipping/shipping-label.css": {

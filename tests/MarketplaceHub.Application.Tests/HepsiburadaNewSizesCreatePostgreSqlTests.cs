@@ -99,7 +99,7 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         {
             approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
             var stale = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(staleId, seed.ProductId, seed.ProfileId, "H-STALE", now.AddMinutes(-5), now.AddDays(7), "trk"));
-            db.IntegrationJobs.Add(new IntegrationJob { Id = staleId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = stale, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"stale:{staleId:N}", EffectIdempotencyKey = $"stale:{staleId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = staleId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = stale, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"stale:{staleId:N}", EffectIdempotencyKey = $"stale:{staleId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 }.Stamped());
             db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, ResourceType = "PRODUCT_APPROVAL", ConsecutiveFailureCount = 2, LastError = "PRODUCT_APPROVAL_SUPERSEDED", LastErrorAt = now.AddHours(-1) });
             await db.SaveChangesAsync();
         }
@@ -337,7 +337,7 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         await using var db = fixture.CreateContext();
         prepare(db);
         var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, seed.ProductId, seed.ProfileId, "H-NEW", now.AddMinutes(-5), now.AddDays(7), operationId, notSent));
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"appr:{jobId:N}", EffectIdempotencyKey = $"appr:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"appr:{jobId:N}", EffectIdempotencyKey = $"appr:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return jobId;
     }
@@ -378,7 +378,7 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = kept.Id, DesiredStatus = "LIVE", ActualStatus = "UNKNOWN", PayloadHash = "H-OLD" });
         db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = added.Id, DesiredStatus = "LIVE", ActualStatus = "IMPORT_SUBMITTED", PayloadHash = "H-NEW" });
         db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = kept.Id, ExternalId = "HB-KEPT-1", ExternalSku = kept.Sku, ExternalBarcode = kept.Sku, Version = 1 });
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{connection.Id:N}:{product.Id:N}:H-NEW", EffectIdempotencyKey = $"hb-new:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"product-create:{connection.Id:N}:{product.Id:N}:H-NEW", EffectIdempotencyKey = $"hb-new:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return new(tenant.Id, connection.Id, profile.Id, product.Id, jobId, kept.Id, added.Id, added.Sku);
     }

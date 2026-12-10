@@ -77,7 +77,7 @@ internal sealed partial class PriceStockService
         return await RecordSubmittedRequest(sync, send, cancellationToken);
     }
 
-    // The job's own gates: a withdrawn full-reconciliation batch, the connection, the write switch (not for a Hepsiburada STAGE manual upload) and the write policies.
+    // The job's own gates: a withdrawn full-reconciliation batch, the connection, the write switch and the write policies.
     private async Task<JobExecutionResult?> CheckSubmitGates(PriceSync sync, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId) = (sync.TenantId, sync.ConnectionId);
@@ -85,12 +85,14 @@ internal sealed partial class PriceStockService
         if (payload.Trigger == PriceStockSendTriggers.FullReconcile && await StoppedFullStockBatchAsync(tenantId, job, cancellationToken) is { } stopped) return stopped;
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null) return JobExecutionResult.Blocked("CONNECTION_NOT_FOUND", "Bağlantı bulunamadı.");
-        // The SIT inventory upload of a STAGE Hepsiburada connection is a manual Stage operation: it is
-        // not gated by the write switches (the adapter allows it only as a manual operational Stage
-        // write with PRICE_WRITE/INVENTORY_WRITE evidence) and it is built from the imported offers.
-        var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsManualStagePriceInventory(connection, payload.Manual);
-        if (!hepsiburadaStageManual && !WritesEnabled(connection.SettingsJson))
+        // The SIT inventory upload of a STAGE Hepsiburada connection is built from the imported offers and goes to the
+        // adapter as a manual operation, but it meets the same write switches as every other send (owner decision, 10 Dec 2026).
+        var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(connection, payload.Manual);
+        if (!WritesEnabled(connection.SettingsJson))
+        {
+            await ShadowSubmitGate(sync, connection, false, cancellationToken);
             return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.");
+        }
         // Every platform's request carries price and stock together (Trendyol's too), so an
         // automatic send needs both policies; a manual send is guarded by the connection switch alone.
         foreach (var writePolicy in PriceInventoryOutboxPolicy.RequiredWritePolicies(payload.Manual, connection.PlatformCode))
@@ -98,7 +100,10 @@ internal sealed partial class PriceStockService
             if (writePolicy == MarketplaceExternalWritePolicies.Manual)
             {
                 if (!await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken))
+                {
+                    await ShadowSubmitGate(sync, connection, false, cancellationToken);
                     return JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage);
+                }
                 continue;
             }
             // An automatic send needs a policy someone switched on; a missing row is off (owner decision A).
@@ -106,12 +111,28 @@ internal sealed partial class PriceStockService
                 ? await StrictWritePolicyEnabledAsync(tenantId, connectionId, writePolicy, cancellationToken)
                 : await ExternalWritePolicyEnabledAsync(tenantId, connectionId, writePolicy, cancellationToken);
             if (!policyOpen)
+            {
+                await ShadowSubmitGate(sync, connection, false, cancellationToken);
                 return JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", writePolicy == MarketplaceExternalWritePolicies.Stock ? "Stok dış yazma akışı kapalı; pazar yeri isteği gönderilmedi." :
                     "Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.");
+            }
         }
+        await ShadowSubmitGate(sync, connection, true, cancellationToken);
         sync.Connection = connection;
         sync.HepsiburadaStageManual = hepsiburadaStageManual;
         return null;
+    }
+
+    // Write gates, plan item 6 phase F1: this SUBMIT's gate decision, compared with WritePermission's SUBMIT stage of its kind (the
+    // owner's send is Manual, the system's own is Automatic). A job that is neither (the connection-wide send of
+    // POST /connections/{id}/price-inventory-sync-jobs: no automatic policy strict, no manual switch) has no stage in
+    // WritePermission yet and is left out. Decides nothing.
+    private Task ShadowSubmitGate(PriceSync sync, PlatformConnection connection, bool allowed, CancellationToken cancellationToken)
+    {
+        var payload = sync.Payload;
+        if (!payload.Manual && !payload.Automatic) return Task.CompletedTask;
+        return ShadowGate(payload.Manual ? "PriceStockService.SubmitGate (manual)" : "PriceStockService.SubmitGate (automatic)", sync.TenantId, connection.Id, allowed, cancellationToken,
+            payload.Manual ? WriteGateStage.PanelSendSubmit : WriteGateStage.AutomaticSubmit);
     }
 
     // The request as it is built now: an owner's resend waits for the order read, then the composer builds it; a scheduled batch checks its prices again at the send.
@@ -309,7 +330,7 @@ internal sealed partial class PriceStockService
                         Short(unknown, 500), cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                 }
-                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, UnclearAnswerRetryDelay(connection.PlatformCode), submit.Error!.RemoteRequestId);
             }
             effectGuard.Release(effect);
             // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
@@ -475,7 +496,7 @@ internal sealed partial class PriceStockService
         var (isHepsiburada, isPttAvm, isTrendyol) = (sync.IsHepsiburada, sync.IsPttAvm, sync.IsTrendyol);
         var (offers, lineByBarcode, sendLog) = (sync.Offers, sync.LineByBarcode, sync.SendLog);
         var (StockCurrent, PriceCurrent) = (sync.StockCurrent, sync.PriceCurrent);
-        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0;
+        var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0; var stockOnly = 0;
         var movedMarks = new List<MovedMark>();
         var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
@@ -554,7 +575,7 @@ internal sealed partial class PriceStockService
             // stock mark moves on, the price mark stays, so the price is tried again with the next send.
             if (found.Found && string.Equals(found.Remote!.ErrorCode, StockOnlyAppliedCode, StringComparison.Ordinal))
             {
-                failed++;
+                failed++; stockOnly++;
                 if (StockCurrent(line) && !line.StockHeld && !line.QuantityOmitted)
                 {
                     offer.LastStockProjectionVersion = line.ProjectionVersion;
@@ -634,11 +655,11 @@ internal sealed partial class PriceStockService
                     $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
+        return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, stockOnly, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
     }
 
     // The answer is closed: the "not sent" records, the follow-up sends of values that moved, the offers' save, the link health, the listing lookups, PTT AVM's partial check and the job's result.
-    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
+    private async Task<JobExecutionResult> SettlePolledAnswer(PriceSync sync, int success, int failed, int superseded, int uncertain, int notSent, int stockOnly, List<MovedMark> movedMarks, HashSet<Guid> confirmedOffers,
         Dictionary<Guid, string> unknownCodes, List<Guid> confirmedCodes, HashSet<Guid> succeededVariants, List<string> stockThrough, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
@@ -646,7 +667,7 @@ internal sealed partial class PriceStockService
         var (isPttAvm, pttAvmAfter) = (sync.IsPttAvm, sync.PttAvmAfter);
         await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, payload.Lines, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveResultsAsync(tenantId, connectionId, job.Id, null, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {
@@ -660,8 +681,8 @@ internal sealed partial class PriceStockService
         var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, pttAvmAfter, correlationId, cancellationToken) : null;
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
-            : success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE",
-                "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+            : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
 }

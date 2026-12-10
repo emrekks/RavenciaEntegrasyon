@@ -7,7 +7,8 @@ namespace MarketplaceHub.Application;
 // KUYRUK-8 (15 Nov 2026): one way to build a new job row. A request names what the caller decides (type, payload, keys,
 // priority, trigger, attempts, times, lock group); the factory fills what every job shares (payload version and hash,
 // the first version). A field left null keeps the entity's default, so a caller that never set it still does not:
-// - Priority null is 0; TriggerType null is "system" (AppDbContext rewrites an unset trigger from the job type on save);
+// - Priority null is 0; TriggerType null is "system", and ResourceType null means "from the job type": the factory then sets
+//   resource type, operation type and (unless "user" or "webhook") trigger type from IntegrationJobMetadataPolicy;
 // - MaxAttempts null is JobRetryPolicy.DefaultMaxAttempts; CreatedAt null is the database clock;
 // - EffectIdempotencyKey null is the dedup key; LockGroup null is the job type's group.
 public sealed record IntegrationJobRequest(
@@ -72,6 +73,9 @@ public static class IntegrationJobFactory
         if (request.CreatedAt is { } createdAt) job.CreatedAt = createdAt;
         if (request.ResourceType is { } resourceType) job.ResourceType = resourceType;
         if (request.OperationType is { } operationType) job.OperationType = operationType;
+        // A request that names no resource type gets the three fields from its job type (this was AppDbContext's SaveChanges hook
+        // IntegrationJobMetadata; the context now throws for a job added without them). A request that names one keeps its own.
+        if (request.ResourceType is null) IntegrationJobMetadataPolicy.Stamp(job);
         return job;
     }
 

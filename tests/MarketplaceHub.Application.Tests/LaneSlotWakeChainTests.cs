@@ -119,7 +119,7 @@ public sealed class LaneSlotWakeChainPostgreSqlTests(PostgreSqlTenantIsolationFi
         async Task<Func<Task>?> Lease(CancellationToken token)
         {
             await using var db = fixture.CreateContext();
-            var job = await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider)
+            var job = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider)
                 .TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, token, includedJobTypes: [jobType]);
             if (job is null) return null;
             return async () =>

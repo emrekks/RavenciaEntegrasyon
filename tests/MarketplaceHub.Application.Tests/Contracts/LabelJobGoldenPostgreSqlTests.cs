@@ -61,7 +61,7 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         var payloadJson = scenario == "payload-invalid" ? "{\"jobId\":\"x\"}" : JsonSerializer.Serialize(payload);
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.CommonLabel, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-label:{jobId:N}", EffectIdempotencyKey = $"common-label:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.CommonLabel, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-label:{jobId:N}", EffectIdempotencyKey = $"common-label:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
             var attempt = new ShipmentDocumentAttempt { Id = run.NewId(), TenantId = run.Tenant.Id, PackageId = packageId, IdempotencyKey = $"common-label:{jobId:N}", Status = "PENDING", CreatedAt = Start };
             run.Known[attempt.Id] = "attempt";
             db.ShipmentDocumentAttempts.Add(attempt);
@@ -132,14 +132,16 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await run.MatchesAsync($"LabelJobs/trendyol-capability_probe-{scenario}.golden.json");
     }
 
-    public static TheoryData<string, string> StageOrderScenarios => new() { { "TRENDYOL", "created" }, { "TRENDYOL", "refused" }, { "TRENDYOL", "wrong-store" }, { "HEPSIBURADA", "sku-not-linked" }, { "HEPSIBURADA", "listing-ambiguous" } };
+    public static TheoryData<string, string> StageOrderScenarios => new() { { "TRENDYOL", "created" }, { "TRENDYOL", "refused" }, { "TRENDYOL", "wrong-store" }, { "HEPSIBURADA", "sku-not-linked" }, { "HEPSIBURADA", "listing-ambiguous" }, { "HEPSIBURADA", "writes-off" } };
 
     [PostgreSqlTheory]
     [MemberData(nameof(StageOrderScenarios))]
     public async Task AStageTestOrderAsksAndStoresTheSameThings(string platform, string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        var run = new GoldenRun(fixture, platform) { Environment = "STAGE", ExternalStoreId = scenario == "wrong-store" ? "1234" : "2738" };
+        // A Hepsiburada test order is a write like any other (owner decision, 10 Dec 2026): its scenarios run with the switches on, "writes-off" with the connection's off.
+        var run = new GoldenRun(fixture, platform) { Environment = "STAGE", ExternalStoreId = scenario == "wrong-store" ? "1234" : "2738", ConnectionSettingsJson = platform == "HEPSIBURADA" && scenario != "writes-off" ? "{\"ExternalWritesEnabled\":true}" : null };
+        if (platform == "HEPSIBURADA") run.Settings["FeatureFlags:ExternalWrites"] = "true";
         await run.SeedAsync();
         var actor = run.NewId();
         run.Known[actor] = "actor";

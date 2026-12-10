@@ -55,7 +55,7 @@ public sealed class InvoiceProblemNoticeFailureLogTests
     }
 
     // Before: SaveChanges(bool) was its own copy of the save (EF's synchronous save, its synchronous interceptors). Now it
-    // runs SaveChangesAsync: the hooks run (the job's metadata is filled in) and the save reaches EF's asynchronous path.
+    // runs SaveChangesAsync: the guards run (a job without its metadata is refused) and the save reaches EF's asynchronous path.
     [Fact]
     public void TheSynchronousSaveRunsTheAsynchronousSavePath()
     {
@@ -65,6 +65,13 @@ public sealed class InvoiceProblemNoticeFailureLogTests
         var job = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), JobType = "PRODUCT_SYNC", PayloadJson = "{}", PayloadHash = "h", JobDedupKey = "d", EffectIdempotencyKey = "e", CorrelationId = "c" };
         db.IntegrationJobs.Add(job);
 
+        // The guards of the one save path run for the synchronous save too: a job built by hand, without its metadata, is refused before EF is reached.
+        Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
+        Assert.Empty(seen);
+        Assert.Equal("jobs", job.ResourceType);
+
+        // With its metadata the save goes on and reaches EF's asynchronous path (what this test is about).
+        job.Stamped();
         Assert.Equal("stopped", Assert.Throws<SaveStopped>(() => db.SaveChanges()).Message);
         Assert.Equal(["async"], seen.ToArray());
         Assert.Equal("products", job.ResourceType);

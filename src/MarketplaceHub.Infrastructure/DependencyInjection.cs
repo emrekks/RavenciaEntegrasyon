@@ -36,6 +36,8 @@ public static class DependencyInjection
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
         OfferWriteShadow.Configure(configuration, null);
         services.AddHostedService<OfferWriteShadowStartup>();
+        // Write gates, plan item 6 phase F1: the shadow comparison with WritePermission (decides nothing; MarketplaceSync:WriteGateShadow:Enabled).
+        services.AddHostedService<WriteGateShadowStartup>();
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;
@@ -68,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<TenantSecurityPolicy>();
         services.AddScoped<SignInDeviceHistory>();
         services.AddScoped<UserChangeRefusalLog>();
+        services.AddSingleton<JobErrorMask>();
         services.AddScoped<IJobLeaseService, JobLeaseService>();
         // Queue phase 4 (Worker:Resilience:*): the retry spread and the shared circuits (the lease writes' own pool is the
         // worker's only: AddLeaseControlDatabase).
@@ -289,7 +292,7 @@ public static class DependencyInjection
         var connection = WithMaxPoolSize(WithoutJit(RequiredSecret(configuration, "ConnectionStrings:AppDb")), configuration["Database:MaxPoolSize"]);
         services.AddSingleton(provider => new LeaseControlDatabase(
             new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(connection), npgsql => npgsql.CommandTimeout(30)).Options,
-            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<JobErrorMask>()));
         return services;
     }
 

@@ -44,7 +44,8 @@ function separate(files, own, other) {
   // The element has every class of its compound: one known class that never meets the ancestor class is enough, the
   // others may be built at runtime. A compound without classes falls back to all the classes of the other selector.
   const away = name => files.get(name)?.size > 0 && other.subject.alternatives.every(alternative => {
-    const classes = alternative.classes.length ? alternative.classes : requiredClasses(other.selector)
+    // A branch of an :is() that names only an element (`.rr-pages button`) is held by the classes of its own ancestors.
+    const classes = alternative.classes.length ? alternative.classes : alternative.within?.length ? alternative.within : requiredClasses(other.selector)
     if (!classes.length) return false
     const known = classes.filter(next => files.get(next)?.size)
     if (alternative.classes.length) return known.some(next => !meets(name, next))

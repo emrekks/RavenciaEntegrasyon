@@ -82,10 +82,12 @@ quarantine="where \\\"Status\\\" in ('PENDING', 'LEASED', 'RETRY_SCHEDULED', 'BL
 assert_contains "$runbook" "$quarantine" "the quarantine SQL selects the same job states"
 assert_contains "$rollback_runbook" "$quarantine" "RUNBOOK-GERI-ALMA.md holds the same quarantine SQL"
 assert_contains "$runbook" "'RESTORE_QUARANTINE'" "the quarantine marks jobs RESTORE_QUARANTINE"
-for role in marketplacehub_owner marketplacehub_app; do
-  assert_contains "$runbook" "$role NOLOGIN" "the runbook creates the $role role before pg_restore"
-  assert_contains "$(file_text deploy/backup/restore-drill.sh)" "$role NOLOGIN" "restore-drill.sh creates $role the same way"
+assert_contains "$runbook" "deploy/backup/restore-roles.sql" "the runbook creates the dump's roles with restore-roles.sql before pg_restore"
+assert_contains "$(file_text deploy/backup/restore-drill.sh)" "restore-roles.sql" "restore-drill.sh creates the dump's roles with the same file"
+for role in marketplacehub_owner marketplacehub_app ravencia_ro; do
+  assert_contains "$(file_text deploy/backup/restore-roles.sql)" "'$role'" "restore-roles.sql creates $role"
 done
+assert_contains "$runbook" "install-readonly-db-role.sh" "the runbook has the read-only role refreshed after a real restore"
 
 # The units the runbook starts exist.
 for unit in ravencia-secrets-escrow.service ravencia-alert@.service ravencia-backup.service; do

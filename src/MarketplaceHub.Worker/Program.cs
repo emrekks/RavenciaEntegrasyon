@@ -34,6 +34,8 @@ builder.Services.AddHostedService<DashboardSnapshotRefresher>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Files.ProductMediaRenditionBackfill>();
 // Offer write model, phase F0: seeds the shadow rows of offers that have none, once per start (resumable, idempotent).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteStateSeeder>();
+// Offer write model, phase F1: once an hour, how far the model's confirmed values and LastSent* agree (a log line).
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteMirrorAuditor>();
 // Sistem Ayarları › Google Drive Yedeği: the age-encrypted copy of the newest verified backup set to the owner's Drive
 // (the backup volume is mounted read-only at OffsiteBackup:BackupRoot), and its alert e-mails.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();

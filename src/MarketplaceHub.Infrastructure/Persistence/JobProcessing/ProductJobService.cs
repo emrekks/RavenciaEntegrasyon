@@ -21,6 +21,7 @@ internal sealed partial class ProductJobService(
     JobWriteSwitches writeSwitches,
     OrderIngestionService orderIngestion,
     VariantLinkBookkeeping variantLinks,
+    JobErrorMask? errorMask,
     JobRunContext run)
 {
     // The payload deadline is the authoritative approval bound. The worker currently
@@ -62,4 +63,14 @@ internal sealed partial class ProductJobService(
 
     private Task<bool> HasHepsiburadaPublicationEvidenceAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         writeSwitches.HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId, cancellationToken);
+
+    // Write gates, plan item 6 phase F1: a gate of the product-create SUBMIT answered `allowed`; handed back unchanged. A refusal is
+    // compared with WritePermission's PublicationSubmit stage at once (a closed gate closes the stage); an open gate only when it is
+    // the last one (`last`), since the stage is open only when every gate is. Decides nothing.
+    private async Task<bool> ShadowPublicationSubmit(Guid tenantId, Guid connectionId, bool allowed, CancellationToken cancellationToken, bool last = false)
+    {
+        if (!allowed || last)
+            await WriteGateShadow.Current.CompareAsync(db, configuration, "ProductJobService.CreateProductCore (submit)", tenantId, connectionId, allowed, cancellationToken, WriteGateStage.PublicationSubmit);
+        return allowed;
+    }
 }

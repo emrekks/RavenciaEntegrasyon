@@ -925,7 +925,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.Equal(409, clash.Error.Status);
         Assert.Contains($"{shared} iki varyantta kullanılıyor", clash.Error.Message);
         var entry = Assert.Single(clash.Error.FieldErrors!["variantCodeConflicts"]);
-        Assert.Equal($"sku\t{shared}\t\tSAME_SAVE\tvariant:{kept.Id:D},new:0", entry);
+        Assert.Equal($"sku\t{shared}\t\tSAME_SAVE\tnew:0,variant:{kept.Id:D}", entry);
         db.ChangeTracker.Clear();
         Assert.Equal(kept.Sku, (await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == kept.Id)).Sku);
         Assert.Equal(2, await db.ProductVariants.AsNoTracking().CountAsync(x => x.TenantId == tenant.Id));
@@ -1201,7 +1201,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             var job = NewJob(tenant.Id);
             job.ConnectionId = connection.Id;
-            job.JobType = type;
+            job.JobType = type; job.Stamped();
             job.Status = status;
             job.PayloadJson = payload;
             if (dedup is not null) job.JobDedupKey = dedup;
@@ -1318,7 +1318,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var removed = NewVariant(1);
         // A bulk price/stock sync names every variant of the connection in its payload.
         var job = NewJob(tenant.Id);
-        job.JobType = MarketplaceJobTypes.PriceInventorySync;
+        job.JobType = MarketplaceJobTypes.PriceInventorySync; job.Stamped();
         job.PayloadJson = $$"""{"variantIds":["{{kept.Id:D}}","{{removed.Id:D}}"]}""";
         job.Status = JobStatus.Pending;
         await using var db = fixture.CreateContext();
@@ -1767,7 +1767,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var healthy = Connection("recover-6", "ACTIVE", null, lastWeek);
         var connections = new[] { refusedBySync, refusedJustNow, verifiedFailedTest, onSixHourStep, disabled, healthy };
         // Never PENDING: the lease tests in the same database take any pending job.
-        IntegrationJob Job(PlatformConnection owner, string jobType, string dedup, DateTimeOffset createdAt) => new()
+        IntegrationJob Job(PlatformConnection owner, string jobType, string dedup, DateTimeOffset createdAt) => new IntegrationJob
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenant.Id,
@@ -1786,7 +1786,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             CreatedAt = createdAt,
             CompletedAt = createdAt,
             Version = 1
-        };
+        }.Stamped();
         JobAttempt Attempt(IntegrationJob job, int number, DateTimeOffset startedAt) => new()
         {
             Id = Guid.CreateVersion7(),
@@ -1996,8 +1996,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             await using (var firstDb = fixture.CreateContext())
             await using (var secondDb = fixture.CreateContext())
             {
-                var firstWorker = new JobLeaseService(firstDb, fixture.TokenHasher, fixture.TimeProvider);
-                var secondWorker = new JobLeaseService(secondDb, fixture.TokenHasher, fixture.TimeProvider);
+                var firstWorker = JobLeases.For(firstDb, fixture.TokenHasher, fixture.TimeProvider);
+                var secondWorker = JobLeases.For(secondDb, fixture.TokenHasher, fixture.TimeProvider);
                 leases = await Task.WhenAll(
                     firstWorker.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None),
                     secondWorker.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None));
@@ -2044,7 +2044,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var initialSyncLease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), -1, -1, CancellationToken.None);
             var unboundedLease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -2074,10 +2074,10 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         await ClearLeasableJobsLeftByOtherTestsAsync();
         var tenant = NewTenant("lease-fifo-same-priority");
         var hepsiburadaLifecycle = NewJob(tenant.Id);
-        hepsiburadaLifecycle.JobType = MarketplaceJobTypes.HepsiburadaOrderStatusSync;
+        hepsiburadaLifecycle.JobType = MarketplaceJobTypes.HepsiburadaOrderStatusSync; hepsiburadaLifecycle.Stamped();
         hepsiburadaLifecycle.Priority = 0;
         var trendyolOrders = NewJob(tenant.Id);
-        trendyolOrders.JobType = MarketplaceJobTypes.OrderSync;
+        trendyolOrders.JobType = MarketplaceJobTypes.OrderSync; trendyolOrders.Stamped();
         trendyolOrders.Priority = 0;
         trendyolOrders.CreatedAt = hepsiburadaLifecycle.CreatedAt.AddSeconds(1);
         trendyolOrders.AvailableAt = hepsiburadaLifecycle.AvailableAt.AddSeconds(1);
@@ -2092,7 +2092,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var lease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), 2, null, CancellationToken.None);
 
             Assert.Equal(hepsiburadaLifecycle.Id, lease?.Id);
@@ -2115,7 +2115,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var busyConnectionId = Guid.CreateVersion7();
         var freeConnectionId = Guid.CreateVersion7();
         var running = NewJob(tenant.Id);
-        running.JobType = MarketplaceJobTypes.OrderSync;
+        running.JobType = MarketplaceJobTypes.OrderSync; running.Stamped();
         running.ConnectionId = busyConnectionId;
         running.Status = JobStatus.Leased;
         running.AttemptCount = 1;
@@ -2123,17 +2123,17 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         running.LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);
         // Same connection and the same "orders" lock group as the running job: must wait.
         var sameGroup = NewJob(tenant.Id);
-        sameGroup.JobType = MarketplaceJobTypes.OrderStatusSync;
+        sameGroup.JobType = MarketplaceJobTypes.OrderStatusSync; sameGroup.Stamped();
         sameGroup.ConnectionId = busyConnectionId;
         sameGroup.Priority = 0;
         // Same connection, different lock group: may run next to it.
         var otherGroup = NewJob(tenant.Id);
-        otherGroup.JobType = MarketplaceJobTypes.ReturnSync;
+        otherGroup.JobType = MarketplaceJobTypes.ReturnSync; otherGroup.Stamped();
         otherGroup.ConnectionId = busyConnectionId;
         otherGroup.Priority = 1;
         // Same lock group on another connection: may run.
         var otherConnection = NewJob(tenant.Id);
-        otherConnection.JobType = MarketplaceJobTypes.OrderStatusSync;
+        otherConnection.JobType = MarketplaceJobTypes.OrderStatusSync; otherConnection.Stamped();
         otherConnection.ConnectionId = freeConnectionId;
         otherConnection.Priority = 2;
 
@@ -2148,7 +2148,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             var second = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -2180,17 +2180,17 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var tenant = NewTenant("job-metrics");
         var now = DateTimeOffset.UtcNow;
         var done = NewJob(tenant.Id);
-        done.JobType = MarketplaceJobTypes.OrderSync;
+        done.JobType = MarketplaceJobTypes.OrderSync; done.Stamped();
         done.Status = JobStatus.Succeeded;
         done.AttemptCount = 1;
         done.AvailableAt = now.AddMinutes(-10);
         var failed = NewJob(tenant.Id);
-        failed.JobType = MarketplaceJobTypes.OrderSync;
+        failed.JobType = MarketplaceJobTypes.OrderSync; failed.Stamped();
         failed.Status = JobStatus.RetryScheduled;
         failed.AttemptCount = 1;
         failed.AvailableAt = now.AddHours(1);
         var queued = NewJob(tenant.Id);
-        queued.JobType = MarketplaceJobTypes.OrderSync;
+        queued.JobType = MarketplaceJobTypes.OrderSync; queued.Stamped();
         queued.AvailableAt = now.AddMinutes(-1);
 
         await using (var setup = fixture.CreateContext())
@@ -2324,17 +2324,17 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         // blocked job counted, it would be the global minimum.
         var ancient = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds()).AddYears(-20);
         var running = NewJob(tenant.Id);
-        running.JobType = MarketplaceJobTypes.OrderSync;
+        running.JobType = MarketplaceJobTypes.OrderSync; running.Stamped();
         running.ConnectionId = busyConnection;
         running.Status = JobStatus.Leased;
         running.AttemptCount = 1;
         running.LeaseExpiresAt = now.AddMinutes(10);
         var behindRunning = NewJob(tenant.Id);
-        behindRunning.JobType = MarketplaceJobTypes.OrderSync;
+        behindRunning.JobType = MarketplaceJobTypes.OrderSync; behindRunning.Stamped();
         behindRunning.ConnectionId = busyConnection;
         behindRunning.AvailableAt = ancient;
         var behindBackoff = NewJob(tenant.Id);
-        behindBackoff.JobType = MarketplaceJobTypes.OrderSync;
+        behindBackoff.JobType = MarketplaceJobTypes.OrderSync; behindBackoff.Stamped();
         behindBackoff.ConnectionId = backoffConnection;
         behindBackoff.AvailableAt = ancient.AddSeconds(1);
         var lockGroup = MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.OrderSync);
@@ -2587,7 +2587,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         IntegrationJob Finished(string dedupPrefix, JobStatus status, int ageDays, string jobType = MarketplaceJobTypes.OrderSync)
         {
             var job = NewJob(tenant.Id);
-            job.JobType = jobType;
+            job.JobType = jobType; job.Stamped();
             job.JobDedupKey = $"{dedupPrefix}:{Guid.NewGuid():N}";
             job.Status = status;
             job.CreatedAt = now.AddDays(-ageDays);
@@ -2653,7 +2653,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         IntegrationJob Finished(string dedupPrefix, JobStatus status, int ageDays, string jobType)
         {
             var job = NewJob(tenant.Id);
-            job.JobType = jobType;
+            job.JobType = jobType; job.Stamped();
             job.JobDedupKey = $"{dedupPrefix}:{Guid.NewGuid():N}";
             job.Status = status;
             job.CreatedAt = now.AddDays(-ageDays);
@@ -2815,7 +2815,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var lease = await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider)
+            var lease = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider)
                 .TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
             Assert.Equal(job.Id, lease?.Id);
 
@@ -2862,7 +2862,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var reaped = await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
+            var reaped = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
 
             Assert.True(reaped >= 2);
             await using var verification = fixture.CreateContext();
@@ -3959,15 +3959,15 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var tenant = NewTenant("lease-quota-backoff");
         var connectionId = Guid.CreateVersion7();
         var limitedRead = NewJob(tenant.Id);
-        limitedRead.JobType = MarketplaceJobTypes.OrderSync;
+        limitedRead.JobType = MarketplaceJobTypes.OrderSync; limitedRead.Stamped();
         limitedRead.ConnectionId = connectionId;
         limitedRead.Priority = 0;
         var sameGroupRead = NewJob(tenant.Id);
-        sameGroupRead.JobType = MarketplaceJobTypes.OrderStatusSync;
+        sameGroupRead.JobType = MarketplaceJobTypes.OrderStatusSync; sameGroupRead.Stamped();
         sameGroupRead.ConnectionId = connectionId;
         sameGroupRead.Priority = 1;
         var otherGroup = NewJob(tenant.Id);
-        otherGroup.JobType = MarketplaceJobTypes.ReturnSync;
+        otherGroup.JobType = MarketplaceJobTypes.ReturnSync; otherGroup.Stamped();
         otherGroup.ConnectionId = connectionId;
         otherGroup.Priority = 2;
 
@@ -3982,7 +3982,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             Assert.Equal(limitedRead.Id, first?.Id);
 
@@ -4042,7 +4042,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             var second = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -4096,7 +4096,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
 
@@ -4117,10 +4117,10 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     {
         var tenant = NewTenant("lease-hepsiburada-status-lane");
         var unrelatedJob = NewJob(tenant.Id);
-        unrelatedJob.JobType = MarketplaceJobTypes.OrderStatusSync;
+        unrelatedJob.JobType = MarketplaceJobTypes.OrderStatusSync; unrelatedJob.Stamped();
         unrelatedJob.Priority = 0;
         var hepsiburadaLifecycle = NewJob(tenant.Id);
-        hepsiburadaLifecycle.JobType = MarketplaceJobTypes.HepsiburadaOrderStatusSync;
+        hepsiburadaLifecycle.JobType = MarketplaceJobTypes.HepsiburadaOrderStatusSync; hepsiburadaLifecycle.Stamped();
         hepsiburadaLifecycle.Priority = 0;
         hepsiburadaLifecycle.CreatedAt = unrelatedJob.CreatedAt.AddSeconds(1);
         hepsiburadaLifecycle.AvailableAt = unrelatedJob.AvailableAt.AddSeconds(1);
@@ -4135,7 +4135,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var lease = await leaseService.TryLeaseAsync(
                 TimeSpan.FromMinutes(2),
                 2,
@@ -6169,7 +6169,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 var packageId = await db.ShipmentPackages.Where(x => x.TenantId == tenant.Id && x.ExternalPackageId == "unresolved-package").Select(x => x.Id).SingleAsync();
                 var job = NewJob(tenant.Id);
                 job.ConnectionId = connection.Id;
-                job.JobType = MarketplaceJobTypes.ShipmentAction;
+                job.JobType = MarketplaceJobTypes.ShipmentAction; job.Stamped();
                 job.Status = JobStatus.ManualReview;
                 job.PayloadJson = JsonSerializer.Serialize(new ShipmentActionJobPayload(job.Id, packageId, action, "{}"));
                 var effect = new ExternalEffectRecord { Id = Guid.CreateVersion7(), TenantId = tenant.Id, EffectType = MarketplaceJobTypes.ShipmentAction, IdempotencyKey = job.EffectIdempotencyKey, CreatedAt = fixture.Now.AddDays(-8), CompletedAt = fixture.Now.AddDays(-1), Outcome = "UNRESOLVED", ConnectionId = connection.Id, TargetId = packageId, Action = effectAction };
@@ -7249,7 +7249,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             LastCursorAdvancedAt = now.AddMinutes(-5),
             Version = 1
         };
-        IntegrationJob Job(JobStatus status, DateTimeOffset createdAt, DateTimeOffset? completedAt = null) => new()
+        IntegrationJob Job(JobStatus status, DateTimeOffset createdAt, DateTimeOffset? completedAt = null) => new IntegrationJob
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenant.Id,
@@ -7266,7 +7266,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             CreatedAt = createdAt,
             CompletedAt = completedAt,
             Version = 1
-        };
+        }.Stamped();
 
         await using (var seedDb = fixture.CreateContext())
         {
@@ -7298,7 +7298,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                     CorrelationId = "sync-policy-health-other-connection",
                     CreatedAt = now.AddHours(-4),
                     Version = 1
-                });
+                }.Stamped());
             await seedDb.SaveChangesAsync();
         }
 

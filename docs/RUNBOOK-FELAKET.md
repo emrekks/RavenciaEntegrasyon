@@ -12,7 +12,7 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 ## Neyin kaybolduğunu bil
 
 - **Veri:** Drive'daki en yeni kopyanın zamanına kadar (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Drive kopyası günde iki kez (09:30 ve 21:30
-  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (WAL arşivi kapalı; RUNBOOK-GERI-ALMA bölüm 9a).
+  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (yerel WAL arşivi yalnız diski sağlam bir sunucuda dakikalara indirir; sunucu tümüyle kaybolunca Drive kopyasındaki WAL paketi son setten ~15 dk ötesine götürmez; RUNBOOK-GERI-ALMA bölüm 9a).
   Pazaryeri siparişleri sonraki senkronda yeniden çekilir; yedekten sonra kesilen faturalar ve pazaryerine gönderilen
   durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
 - **Sır emaneti açıksa** (`deploy/secrets/secrets_escrow.enabled`; RUNBOOK-GERI-ALMA bölüm 5) kayıp yoktur. **Kapalıysa**
@@ -221,19 +221,21 @@ dc up -d postgres
 until [ "$(sudo docker inspect --format '{{.State.Health.Status}}' marketplacehub-postgres-1)" = healthy ]; do sleep 2; done
 ```
 
-Roller küme içindedir, dökümde değildir; yoksa geri yükleme ilk `GRANT`'ta durur (`restore-drill.sh` de aynısını yapar):
+Roller küme içindedir, dökümde değildir; yoksa geri yükleme ilk `GRANT`'ta durur (`restore-drill.sh` de aynısını yapar). `deploy/backup/restore-roles.sql`
+`marketplacehub_owner`, `marketplacehub_app` ve `ravencia_ro` rollerini NOLOGIN, parolasız yaratır (var olana dokunmaz):
 
 ```bash
-sudo docker exec marketplacehub-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "
-  DO \$\$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_owner') THEN CREATE ROLE marketplacehub_owner NOLOGIN; END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_app') THEN CREATE ROLE marketplacehub_app NOLOGIN; END IF;
-  END \$\$;"
+sudo docker exec -i marketplacehub-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -f - < deploy/backup/restore-roles.sql
 sudo docker run --rm --network marketplacehub_backend -v "$HOME/ravencia-restore/$SET:/backup/$SET:ro" \
   -e PGHOST=postgres -e PGUSER=marketplacehub -e PGDATABASE=marketplacehub \
   -e PGPASSWORD="$(sudo cat deploy/secrets/postgres_password.txt)" \
   "$pg_image" pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
 ```
+
+Geri yüklenen roller NOLOGIN ve parolasızdır; yetkileri dökümden gelir ama girişleri gelmez. API ve Worker'ı başlatmadan önce
+üç rolün girişini ve parolalarını yeniden kurun: `bash deploy/scripts/install-app-db-roles.sh --apply` (owner ve app rolleri;
+`deploy/secrets` içindeki dosyalar korunur) ve `bash deploy/scripts/install-readonly-db-role.sh` (salt okunur `ravencia_ro`;
+sonra `bash deploy/scripts/install-readonly-access.sh` ile `ravencia-ro` komutu). Yoksa `/prod-sql` ve `ravencia-ro` çalışmaz.
 
 Dosya ve Data Protection anahtar halkası (`private-volumes.tar.gz` içinde `files/` ve `dp-keys/`); halka olmadan veritabanındaki
 şifreli değerler çözülemez:
@@ -286,7 +288,8 @@ curl -fsS https://panel.ravencia.com/health/live                           # DNS
 sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv FeatureFlags__ExternalWrites   # false
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory"'
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select \"Status\", \"LastErrorCode\", count(*) from integration.jobs where \"LastErrorCode\" = 'RESTORE_QUARANTINE' group by 1, 2"
-sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance
+sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance, wal-basebackup, wal-ship
+sudo bash deploy/backup/wal-archive.sh basebackup                          # WAL arşivi yeni makinede boş başlar: ilk taban yedek (RUNBOOK-GERI-ALMA bölüm 9a)
 ```
 
 Panelde oturum açın (emanet yoksa kurtarma kodları geçersizdir; sahip hesabıyla `identity reset-mfa`, RUNBOOK-OLAY 2.2).

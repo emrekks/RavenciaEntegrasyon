@@ -91,11 +91,11 @@ public sealed class ReconcileCoalescingScopePostgreSqlTests(PostgreSqlTenantIsol
         try
         {
             await using (var db = fixture.CreateContext())
-                Assert.Null(await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: daily.Id));
+                Assert.Null(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: daily.Id));
             await using (var db = fixture.CreateContext())
                 await db.IntegrationJobs.Where(x => x.Id == running.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.LeaseExpiresAt, now.AddMinutes(-1)));
             await using (var db = fixture.CreateContext())
-                Assert.NotNull(await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: daily.Id));
+                Assert.NotNull(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).TryLeaseAsync(TimeSpan.FromMinutes(5), null, null, CancellationToken.None, onlyJobId: daily.Id));
         }
         finally { await CleanupAsync(tenant.Id); }
     }
@@ -139,7 +139,7 @@ public sealed class ReconcileCoalescingScopePostgreSqlTests(PostgreSqlTenantIsol
 
     private static string Payload(Guid connectionId, int lookbackDays) => JsonSerializer.Serialize(new { connectionId, lookbackDays });
 
-    private static IntegrationJob Job(Guid tenantId, Guid connectionId, string payload, JobStatus status, string dedup) => new()
+    private static IntegrationJob Job(Guid tenantId, Guid connectionId, string payload, JobStatus status, string dedup) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -159,7 +159,7 @@ public sealed class ReconcileCoalescingScopePostgreSqlTests(PostgreSqlTenantIsol
         CorrelationId = "lj01",
         CreatedAt = DateTimeOffset.UtcNow,
         Version = 1
-    };
+    }.Stamped();
 
     private async Task CleanupAsync(Guid tenantId)
     {
