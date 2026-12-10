@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# The offer write model mirror switch reaches api, worker and migrate through compose's shared environment list (compose
+# passes only the variables it names); production.env's value arrives through --env-file, default off.
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+echo "offer write mirror env"
+
+production="$(cat "$repository_root/deploy/compose/compose.production.yaml")"
+# shellcheck disable=SC2016
+assert_contains "$production" 'MarketplaceSync__OfferWriteModel__Mirror: "${MARKETPLACEHUB_OFFER_WRITE_MIRROR:-false}"' "mirror switch default off"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Mirror.cs")" '"MarketplaceSync:OfferWriteModel:Mirror"' "code key matches the compose variable"
+# The line sits inside the list api and worker merge (<<: *production_environment), before the api service starts.
+list_end="$(grep -n '^  api:' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
+line="$(grep -n 'MarketplaceSync__OfferWriteModel__Mirror' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
+assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
