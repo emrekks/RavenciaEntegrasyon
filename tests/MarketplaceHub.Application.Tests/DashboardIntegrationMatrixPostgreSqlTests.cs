@@ -67,7 +67,7 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
             CreatedAt = now.AddDays(-2),
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

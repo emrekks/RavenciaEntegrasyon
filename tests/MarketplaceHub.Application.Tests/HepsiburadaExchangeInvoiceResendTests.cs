@@ -343,7 +343,7 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var partial = new Seed(tenant, marketplace, provider, order, null!, null!, null!, null!, null!, null!, null!, null!);
         var package = NewPackage(partial, $"{code}-package");
         var line = new OrderLine

@@ -171,7 +171,7 @@ public sealed partial class ApiResponseSchemaTests
                     CreatedAt = now.AddDays(-2),
                     UpdatedAt = now,
                     Version = 1
-                });
+                }.Derived());
                 db.ShipmentPackages.Add(new ShipmentPackage
                 {
                     Id = packageId,
@@ -290,7 +290,7 @@ public sealed partial class ApiResponseSchemaTests
                     CreatedAt = now.AddDays(-2),
                     UpdatedAt = now,
                     Version = 1
-                });
+                }.Derived());
                 db.ShipmentPackages.Add(new ShipmentPackage
                 {
                     Id = invoicePackageId,

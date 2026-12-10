@@ -34,7 +34,7 @@ public sealed class OrderSummaryCachePostgreSqlTests(PostgreSqlTenantIsolationFi
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         try
         {
             await using (var db = fixture.CreateContext())
@@ -97,7 +97,7 @@ public sealed class OrderSummaryCachePostgreSqlTests(PostgreSqlTenantIsolationFi
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         try
         {
             await using (var db = fixture.CreateContext())
@@ -122,7 +122,7 @@ public sealed class OrderSummaryCachePostgreSqlTests(PostgreSqlTenantIsolationFi
                     CreatedAt = now,
                     UpdatedAt = now,
                     Version = 1
-                });
+                }.Derived());
                 await db.SaveChangesAsync();
             }
             var query = new OrderListQuery();

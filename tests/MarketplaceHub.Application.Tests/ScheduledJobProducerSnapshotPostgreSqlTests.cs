@@ -145,7 +145,7 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
         await db.SaveChangesAsync();
 
         Guid Connection(string label) => Connections.Single(x => x.Label == label).Id;
-        Order NewOrder(string label, string number) => new()
+        Order NewOrder(string label, string number) => new Order
         {
             Id = Guid.CreateVersion7(),
             TenantId = TenantId,
@@ -164,7 +164,7 @@ public sealed class ScheduledJobProducerSnapshotPostgreSqlTests(PostgreSqlTenant
             CreatedAt = Now.AddDays(-4),
             UpdatedAt = Now.AddDays(-4),
             Version = 1
-        };
+        }.Derived();
         ShipmentPackage OpenPackage(Order order) => new()
         {
             Id = Guid.CreateVersion7(),

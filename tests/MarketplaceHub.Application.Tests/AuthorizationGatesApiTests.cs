@@ -494,7 +494,7 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
                 CreatedAt = now,
                 UpdatedAt = now,
                 Version = 1
-            });
+            }.Derived());
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, OrderId = order, VariantId = variant, ExternalLineId = "line-1", Sku = "SKU", TitleSnapshot = "Ürün", OrderedQuantity = 1m, UnitPrice = 100m, VatRate = 10m, RawStatus = "Delivered", Version = 1 });
         });
         var plain = await DraftAsync("plain");

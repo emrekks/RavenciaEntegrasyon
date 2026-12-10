@@ -687,7 +687,8 @@ internal sealed partial class InvoiceReconciliationService(
     internal static readonly IReadOnlySet<string> OrderSnapshotColumns = new HashSet<string>(StringComparer.Ordinal)
     {
         nameof(Order.CustomerSnapshotJson), nameof(Order.ShipmentAddressSnapshotJson), nameof(Order.InvoiceAddressSnapshotJson),
-        nameof(Order.LastRemoteModifiedAt), nameof(Order.UpdatedAt), nameof(Order.Version), nameof(Order.StoreFrontCode), nameof(Order.BuyerType)
+        nameof(Order.LastRemoteModifiedAt), nameof(Order.UpdatedAt), nameof(Order.Version), nameof(Order.StoreFrontCode), nameof(Order.BuyerType),
+        nameof(Order.CustomerSearchName), nameof(Order.CustomerSearchStamp)
     };
 
     internal static bool OnlyChanges(IEnumerable<string> modifiedProperties, IReadOnlySet<string> allowed) => modifiedProperties.All(allowed.Contains);
@@ -1034,9 +1035,7 @@ internal sealed partial class InvoiceReconciliationService(
                         || invoiceAddressSnapshot != order.InvoiceAddressSnapshotJson || lastRemoteModifiedAt != order.LastRemoteModifiedAt)
                     {
                         order.StoreFrontCode = storeFrontCode;
-                        order.CustomerSnapshotJson = customerSnapshot;
-                        order.ShipmentAddressSnapshotJson = shipmentAddressSnapshot;
-                        order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot;
+                        OrderSnapshots.Write(order, customerSnapshot, shipmentAddressSnapshot, invoiceAddressSnapshot);
                         order.LastRemoteModifiedAt = lastRemoteModifiedAt;
                         order.UpdatedAt = timeProvider.GetUtcNow();
                         order.BumpVersion();

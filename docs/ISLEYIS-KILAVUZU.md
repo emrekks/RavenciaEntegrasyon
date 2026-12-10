@@ -2766,7 +2766,7 @@ _Son doğrulama: 9 Aralık 2026._
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 
 ### 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
-_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi kancası kalktı, `AppendOnlyGuard` öne alındı; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
+_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
 
 Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
 türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
@@ -2776,7 +2776,7 @@ kancaların okuduğu varlık türlerinin ve listeyle bu tablonun uyuşmasını s
 testi düşürür); `SaveHookScopeArchitectureTests` ayrıca gövdeleri ifade ifade okur: adımın kapsamı (`using (SaveHooks.Time(…))`)
 dışında kalan çağrı, kanca olmayanların kısa listesinde değilse ve bir adımın sarmaladığı çağrı kaydın `Source`'unun adıyla
 uyuşmuyorsa testi düşürür. Senkron `SaveChanges` aynı tek yolu çalıştırır. Birden çok SQL ifadesi yazan kayıtta EF kendi işlemini
-`EntityFrameworkWrite` içinde commit eder; `CommitDeferredModelValuesRefresh` ve `CommitInvoiceProblemFlush` o kayıtlarda orada çalışır. Kancalar tek tek çıkarılıyor: `IntegrationJobMetadata` kancası kalktı (üç alan işin kurulduğu yerde, `IntegrationJobFactory.New`, dolar; `SaveChanges` yalnız eksiğini hata olarak reddeder), diğerleri yerinde; ham SQL ve
+`EntityFrameworkWrite` içinde commit eder; `CommitDeferredModelValuesRefresh` ve `CommitInvoiceProblemFlush` o kayıtlarda orada çalışır. Kancalar tek tek çıkarılıyor: `IntegrationJobMetadata` (F2) ve `OrderBuyerType` (F3) ve `OrderCustomerSearchName` (F4) kancaları kalktı (alanlar yazıldıkları yerde, `IntegrationJobFactory.New` ve `OrderSnapshots`, dolar; `SaveChanges` yalnız eksiğini hata olarak reddeder), diğerleri yerinde; ham SQL ve
 `ExecuteUpdate` yazarları kancaları atlar (`HookedTableBulkWriteArchitectureTests` bu atlamaları sayar ve artmasına izin vermez).
 
 Her adımın süresi `marketplacehub.persistence.save_hook.duration` ölçümüne (saniye; tek etiket `hook` = adım adı; çağrı sayısı =
@@ -2787,10 +2787,10 @@ değil): kancaların süresini yazımla karşılaştırmak içindir.
 |---|---|---|---|
 | `AppendOnlyGuard` | Yazımdan önce (1) | `AuditLog`, `OrderStatusHistory`, `ProductChangeEntry`, `InvoiceLine`, `InvoicePartySnapshot`, `InvoiceDocument`, `InvoiceSubmissionAttempt`, `MarketplaceDelivery`, `MarketplaceInvoiceReferenceHistory` | Eklenebilir-yalnız satır değiştirilir ya da silinirse hata fırlatır, hiçbir şey yazılmaz |
 | `IntegrationJobMetadataCheck` | Yazımdan önce (2) | `IntegrationJob` | Kanca değil, denetim: kaynak türü hâlâ "jobs" olan ve iş türünün kaynak, işlem ya da tetikleyici türü vermesi gereken yeni iş (elle kurulmuş, `IntegrationJobFactory.New`'den geçmemiş) hata fırlatır; hiçbir şey doldurulmaz. Üç alan işin kurulduğu yerde (`IntegrationJobFactory.New`) iş türünden dolar |
-| `ResetReaddressedOfferMarks` | Yazımdan önce (3) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
-| `SyncCursorProgress` | Yazımdan önce (4) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır |
-| `OrderBuyerType` | Yazımdan önce (5) | `Order` | Yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin BuyerType'ı |
-| `OrderCustomerSearchName` | Yazımdan önce (6) | `Order` | CustomerSearchName ve CustomerSearchStamp |
+| `OrderBuyerTypeCheck` | Yazımdan önce (3) | `Order` | Kanca değil, denetim: yeni ya da müşteri/fatura adresi görüntüsü değişen siparişin `BuyerType`'ı görüntülerinin verdiği değere eşit değilse (görüntüler `OrderSnapshots` dışından yazılmış) hata fırlatır; hiçbir şey doldurulmaz. Tür, görüntülerin yazıldığı yerde (`OrderSnapshots.Write` / `Derive`) dolar. Görüntüsü değişmeyen kayıt denetlenmez; türü boş sipariş saatlik doldurma geçişini bekler |
+| `OrderCustomerSearchNameCheck` | Yazımdan önce (4) | `Order` | Kanca değil, denetim: yeni ya da görüntüsü (müşteri, teslimat adresi, fatura adresi) değişen siparişin `CustomerSearchName`'i görüntülerin verdiği isme eşit değilse ya da damgası yoksa (değişen siparişte: önceki damgayla aynıysa) hata fırlatır; hiçbir şey doldurulmaz. İsim ve yeni damga, görüntülerin yazıldığı yerde (`OrderSnapshots.Write` / `Derive`) dolar. Görüntüsü değişmeyen kayıt denetlenmez
+| `ResetReaddressedOfferMarks` | Yazımdan önce (5) | `MarketplaceVariantLink` | Adresi değişen ya da silinen varyant bağının teklifleri (bir sorguyla yüklenir) "gönderilmedi" olur: LastPriceHash, LastStockProjectionVersion, LastSentCode silinir |
+| `SyncCursorProgress` | Yazımdan önce (6) | `SyncCursor` | İmleç ya da filigran ilerlediyse LastCursorAdvancedAt yazılır |
 | `DataChangeOutbox` | Yazımdan önce (7) | 22 tür: sipariş, sipariş satırı, paket, paket satır dağılımı, ürün, varyant, görsel, stok kalemi, stok defteri, rezervasyon, iade, iade satırı, fatura, fatura satırı, fatura belgesi, elle fatura belgesi ve teslim durumu, pazaryeri fatura referans geçmişi, pazaryeri teslimi ve durumu, bağlantı, soru | Eklenen, değişen ya da silinen her satır için kaynak türü, küme ve kayıt başına bir değişiklik olayı (yalnız "son kontrol" saati değişen satır hariç); raporlar, panel yenilemesi ve rapor önbelleği bunlara bağlıdır |
 | `ReturnCardColumnsBefore` | Yazımdan önce (8) | `ReturnClaim`, `ReturnLine`, `ReturnDecision` | Kayıtla eklenen/değişen iadenin TabGroup, CardSplit, ApprovedAt sütunları (iki okuma); diğer iadeler `ReturnCardColumnsAfter`'a bırakılır |
 | `ProductModelLinkCapture` | Yazımdan önce (9) | `Product`, `ProductVariant`, `ProductAttributeAssignment`, `ProductSizeChart`, `ProductMedia` | Değişen kart, varyant, model kodu, marka ve verilen model alanları yazımdan önce okunur (özgün değerler sonra yok) |
@@ -2813,7 +2813,7 @@ değil): kancaların süresini yazımla karşılaştırmak içindir.
 | `InvoiceProblemSavepoints` | Kayıt noktasında | | Bekleyen bildirimler kayıt noktasında sayılır, ona dönüşte kesilir (süre ölçülmez) |
 | `InvoiceProblemDrop` | İşlem commit'siz biterse | | İşlemin bekleyen fatura bildirimleri düşürülür (süre ölçülmez) |
 
-Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `AppendOnlyGuard` ve `IntegrationJobMetadataCheck` en başta çalışır (fırlattıklarında outbox olayı, sipariş sütunu ya da temizlenmiş gönderim işareti izleyicide kalmaz); `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
+Sıranın nedenleri (yalnız bunlar bağımlılıktır; kalanı bağımsızdır): `AppendOnlyGuard` ve `IntegrationJobMetadataCheck`, `OrderBuyerTypeCheck` ve `OrderCustomerSearchNameCheck` en başta çalışır (fırlattıklarında outbox olayı, sipariş sütunu ya da temizlenmiş gönderim işareti izleyicide kalmaz); `DataChangeOutbox`, `ReturnCardColumnsBefore`'dan önce
 gelir (kart sütunları iadede kendi olayını doğurmaz); `ProductModelLinkCapture` ve `InvoiceProblemCapture` özgün değerleri
 yazımdan önce okur; model satırları kart satırı yazılmadan kilitlenir; ürün listesi sayacı yazımdan önce ve sonra artar;
 fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yazılmaz.

@@ -261,7 +261,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
                 DerivedStatus = "CREATED",
                 CreatedAt = now,
                 UpdatedAt = now
-            });
+            }.Derived());
             await db.SaveChangesAsync();
         });
         var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
@@ -649,7 +649,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
                 DerivedStatus = "CREATED",
                 CreatedAt = now,
                 UpdatedAt = now
-            };
+            }.Derived();
             var package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = $"P-{Guid.NewGuid():N}", RawStatus = "Created", StatusOccurredAt = now, CreatedAt = now, UpdatedAt = now };
             var document = new ShipmentDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, PackageId = package.Id, FileAssetId = file.Id, DocumentKind = "LABEL", Format = "ZPL", Source = "TEST", Checksum = "c", CreatedAt = now };
             await WithDbAsync(async db =>
@@ -709,7 +709,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             DerivedStatus = "CREATED",
             CreatedAt = now,
             UpdatedAt = now
-        };
+        }.Derived();
         await WithDbAsync(async db =>
         {
             db.Orders.Add(order);

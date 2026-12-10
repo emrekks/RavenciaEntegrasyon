@@ -4607,11 +4607,16 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Contains("Esenyurt", stored.ShipmentAddressSnapshotJson, StringComparison.Ordinal);
             // The invoice check writes the order without a version (beside the order reads).
             Assert.Equal(1, stored.Version);
+            // The snapshots the check wrote carry their derived columns (the name, the buyer kind and a stamp), as they did when the SaveChanges hooks set them.
+            Assert.Equal("Ada", stored.CustomerSearchName);
+            Assert.Equal("Individual", stored.BuyerType);
+            Assert.NotNull(stored.CustomerSearchStamp);
 
             // A later check keeps the storefront and the mark and rewrites nothing.
             var again = await RunAsync(1);
             Assert.Equal(stored.UpdatedAt, again.UpdatedAt);
             Assert.Equal(stored.CustomerSnapshotJson, again.CustomerSnapshotJson);
+            Assert.Equal(stored.CustomerSearchStamp, again.CustomerSearchStamp);
             Assert.Equal(expectedStorefront, again.StoreFrontCode);
         }
         finally
@@ -7784,7 +7789,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         var orderId = Guid.CreateVersion7();
         var order = NewInvoiceTestOrder(tenant.Id, connection.Id, orderId, "unknown-invoice-status-order", isReturnClaim: false, fixture.Now);
-        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}";
+        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}"; order.Derived();
         var package = NewInvoiceTestPackage(tenant.Id, connection.Id, orderId, Guid.CreateVersion7(), "unknown-invoice-status-package", fixture.Now);
         package.CreatedBy = "MARKETPLACE_DETAIL";
         package.StatusOccurredAt = fixture.Now.AddDays(-6);
@@ -7880,7 +7885,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                         : MarketplaceInvoiceStatus.NotInvoiced;
                     if (hasUnknownInvoiceStatus)
                     {
-                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}";
+                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}"; order.Derived();
                     }
                     return (order, package);
                 }).ToArray();
@@ -9625,7 +9630,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         }
     }
 
-    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new()
+    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new Order
     {
         Id = id,
         TenantId = tenantId,
@@ -9644,7 +9649,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         CreatedAt = now,
         UpdatedAt = now,
         Version = 1
-    };
+    }.Derived();
 
     private static ShipmentPackage NewInvoiceTestPackage(Guid tenantId, Guid connectionId, Guid orderId, Guid id, string externalId, DateTimeOffset now) => new()
     {
@@ -10585,7 +10590,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             CorrelationId = $"corr-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static ApiIdempotencyRecord NewIdempotencyRecord(Guid tenantId, string route, string key) => new()
