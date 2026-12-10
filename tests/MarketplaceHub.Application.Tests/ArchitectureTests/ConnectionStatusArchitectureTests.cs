@@ -30,7 +30,6 @@ public sealed partial class ConnectionStatusArchitectureTests(Xunit.Abstractions
     // Literal comparisons of a connection's status per file, 7 Dec 2026 (may only shrink).
     private static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaOrder.cs"] = 2,
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/AdReportService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs"] = 2,

@@ -48,7 +48,8 @@ public static partial class MarketplaceEndpoints
             Results.Ok);
     }
 
-    private static async Task<IResult> DeepDeleteConnectionAsync(Guid id, DeleteConnectionCommand command, HttpContext http, IOperationalDataMaintenanceService service, ConnectionDeleteCleanup cleanup, TimeProvider timeProvider, ILoggerFactory loggers,
+    private static async Task<IResult> DeepDeleteConnectionAsync(Guid id, DeleteConnectionCommand command, HttpContext http, IOperationalDataMaintenanceService service,
+        ConnectionDeleteCleanup cleanup, TimeProvider timeProvider, ILoggerFactory loggers,
         UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);

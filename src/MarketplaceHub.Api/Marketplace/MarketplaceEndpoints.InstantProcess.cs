@@ -17,7 +17,8 @@ namespace MarketplaceHub.Api.Marketplace;
 
 public static partial class MarketplaceEndpoints
 {
-    private static async Task<IResult> InstantProcessOrderAsync(Guid id, TenantContext tenant, HttpContext http, MarketplaceLookupQueryService lookups, IMarketplaceSalesService service, IInstantOrderReadRunner orderReads, CancellationToken cancellationToken)
+    private static async Task<IResult> InstantProcessOrderAsync(Guid id, TenantContext tenant, HttpContext http, MarketplaceLookupQueryService lookups,
+        IMarketplaceSalesService service, IInstantOrderReadRunner orderReads, CancellationToken cancellationToken)
     {
         var detail = await service.OrderAsync(tenant.TenantId, id, cancellationToken);
         if (!detail.Succeeded) return Problem(http, detail.Error!);
