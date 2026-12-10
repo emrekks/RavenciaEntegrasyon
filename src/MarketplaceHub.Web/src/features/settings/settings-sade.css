@@ -517,7 +517,7 @@
    and the pane gets inner padding. */
 .ss-page .ss-card { flex: 0 1 auto; margin-top: 0; overflow: clip; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .ss-page .ss-stabs { display: block; padding: 16px 20px 0; }
-.ss-page .ss-stabs > .ss-seg.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { width: 100%; padding: 0 8px; }
+.ss-page .ss-stabs > .ss-seg.rv-tabs.rv-view-tabs.rv-view-tabs { width: 100%; padding: 0 8px; }
 .ss-page .ss-card > .ss-pane { padding: 0 20px 20px; }
 
 /* The paper tabs fill the first row; the template controls wrap below them, aligned left. */
@@ -526,7 +526,7 @@
 /* Group tabs scroll with the page, they are not sticky. */
 .ss-page .ss-gtabs.rv-view-tabs { position: static; top: auto; z-index: auto; }
 /* Inspector tabs (Genel / Yazı / Barkod) sit inside the panel with the same 12px gap on every side. */
-.ss-page .ss-dz-insp > .ss-itabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { width: auto !important; margin: 12px; }
+.ss-page .ss-dz-insp > .ss-itabs.rv-tabs.rv-view-tabs.rv-view-tabs { width: auto !important; margin: 12px; }
 /* Custom block fields: title and content are the same size. */
 .ss-page .ss-lib-custom { align-items: start; }
 .ss-page .ss-lib-custom :is(input, textarea).ss-in { box-sizing: border-box; height: 36px; min-height: 36px; padding: 8px 12px; font-size: 14px; line-height: 18px; resize: vertical; }
@@ -619,14 +619,14 @@
 /* Phones: the section tabs share the row by their own width (a long name such as Authenticator no longer squeezes into
    an equal third and runs into the frame), with an even 3px inset and 3px between them. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg { display: flex; gap: 3px !important; padding: 3px; }
-  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg > button { flex: 1 0 auto; padding: 0 12px; }
+  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg { display: flex; gap: 3px !important; padding: 3px; }
+  .app-shell.stitch-shell main .ss-page .ss-stabs > .rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg > button { flex: 1 0 auto; padding: 0 12px; }
 }
 
 /* A field label with a help mark: the mark sits 5 px after the text, centred on it, and the label keeps the 15 px line of
    the labels beside it ("Uygulama Şifresi" ran into its mark and stood 3 px above "Gönderen Gmail Adresi"; owner, 10 Nov). */
 .ss-page .ss-fld > small:has(> .field-help) { display: flex; align-items: center; gap: 5px; height: 15px; line-height: 15px; }
-:root .ss-page .ss-fld > small > button.field-help.field-help.field-help.field-help { align-self: center; }
+:root .ss-page .ss-fld > small > button.field-help.field-help.field-help { align-self: center; }
 
 /* Phones, Ayarlar panes: one 12 px rhythm (owner, 10 Nov: "gapleri ayarla"). Under the tabs the title, then the
    Authenticator row (its tile and name centred on each other; the grid kept an empty second row for a missing note, so
