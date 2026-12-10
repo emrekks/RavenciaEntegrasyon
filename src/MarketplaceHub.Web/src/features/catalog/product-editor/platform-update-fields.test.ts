@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { availablePlatformUpdateFields, clearLegacyPlatformUpdateChoice, editorOfferPriceReason, defaultPlatformUpdateFields, defaultPlatformUpdatePreferences, legacyPlatformUpdatePreferencesKey, legacyPlatformUpdateStoresKey, platformUpdateChoiceRecord, platformUpdateFieldsForStores, platformUpdateGroups, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPriceOrStock, platformUpdateSendsWholeCard, platformUpdateStoresFrom, platformUpdateSummary, platformUpdateWritesOffers, priceStockPlatformUpdateFields, productInformationLabel, readLegacyPlatformUpdateChoice, readQuickPlatformUpdateChoice } from './platform-update-fields'
+import {
+  availablePlatformUpdateFields,
+  clearLegacyPlatformUpdateChoice,
+  editorOfferPriceReason,
+  defaultPlatformUpdateFields,
+  defaultPlatformUpdatePreferences,
+  legacyPlatformUpdatePreferencesKey,
+  legacyPlatformUpdateStoresKey,
+  platformUpdateChoiceRecord,
+  platformUpdateFieldsForStores,
+  platformUpdateGroups,
+  platformUpdatePlan,
+  platformUpdatePreferencesFrom,
+  platformUpdateSendsPriceOrStock,
+  platformUpdateSendsWholeCard,
+  platformUpdateStoresFrom,
+  platformUpdateSummary,
+  platformUpdateWritesOffers,
+  priceStockPlatformUpdateFields,
+  productInformationLabel,
+  readLegacyPlatformUpdateChoice,
+  readQuickPlatformUpdateChoice
+} from './platform-update-fields'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial))
@@ -211,7 +233,15 @@ describe('platform update fields', () => {
 
   it('falls back to the default on an unreadable record, and drops unknown fields', () => {
     expect(platformUpdatePreferencesFrom({ fields: 'TITLE' })).toEqual(defaultPlatformUpdatePreferences)
-    expect(platformUpdatePreferencesFrom({ fields: ['PRICE', 'VIDEO'], openGroups: ['product', 'other'], knownFields: ['TITLE', 'DESCRIPTION', 'IMAGES', 'ATTRIBUTES', 'WARRANTY', 'DESI', 'DELIVERY', 'PRICE', 'STOCK', 'VAT_RATE', 'VIDEO'], knownGroups: ['product', 'shipping', 'sales', 'other'] })).toEqual({ fields: ['PRICE'], openGroups: ['product'] })
+    expect(platformUpdatePreferencesFrom({
+      fields: ['PRICE', 'VIDEO'],
+      openGroups: ['product', 'other'],
+      knownFields: ['TITLE', 'DESCRIPTION', 'IMAGES', 'ATTRIBUTES', 'WARRANTY', 'DESI', 'DELIVERY', 'PRICE', 'STOCK', 'VAT_RATE', 'VIDEO'],
+      knownGroups: ['product', 'shipping', 'sales', 'other']
+    })).toEqual({
+      fields: ['PRICE'],
+      openGroups: ['product']
+    })
   })
 
   it('keeps the stores as they were left, dropping one gone and not picking one added since', () => {

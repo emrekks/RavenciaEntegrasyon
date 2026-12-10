@@ -8,9 +8,100 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // the panel price (version 3): A's offer is at A's price, B's offer still at 180 (the panel moved on). A saved N11
 // listing profile carries a title, description and delivery override. The card is published again from the editor.
 const fixture = vi.hoisted(() => {
-  const status = (offerId: string, price: number) => ({ connectionId: 'ty', platformCode: 'N11', platform: 'N11', status: 'FAILED', offerId, offerVersion: 3, listPrice: price, salePrice: price, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, offerStatus: 'ACTIVE', followsPanelPrice: true })
-  const variant = (id: string, sku: string, barcode: string, size: string, price: number, offerId: string, offerPrice: number) => ({ id, productId: 'p1', version: 1, sku, barcode, modelCode: 'RYP020', optionSignature: `Beden: ${size}`, status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 3, available: 3, inventoryVersion: 1, offerId, listPrice: offerPrice, salePrice: offerPrice, defaultListPrice: price, defaultSalePrice: price, currency: 'TRY', offerStatus: 'ACTIVE', priceVersion: 1, offerVersion: 3, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, mediaUrls: ['https://cdn.example.com/a.jpg'], options: { Beden: size }, attributes: [], platformStatuses: [status(offerId, offerPrice)] })
-  const product = { id: 'p1', version: 1, title: 'Yonca Desen Elbise', description: '<p>Açıklama metni yeterince uzun bir açıklama.</p>', brandId: 'b1', categoryId: 'c1', warrantyMonths: 0, status: 'ACTIVE', updatedAt: '2026-11-01T10:00:00Z', variants: [variant('vA', 'RYP020-S', 'RYP0200001', 'S', 100, 'oA', 100), variant('vB', 'RYP020-M', 'RYP0200002', 'M', 200, 'oB', 180)], primaryImageUrl: 'https://cdn.example.com/a.jpg', totalStock: 6, startingPrice: 100, currency: 'TRY', modelCode: 'RYP020', activePlatforms: [], mediaUrls: ['https://cdn.example.com/a.jpg'], attributes: [], familyProductIds: ['p1'], defaultListPrice: 100, defaultSalePrice: 100, vatRate: 20, vatInclusion: 'INCLUDED', deliveryDays: 2 }
+  const status = (
+    offerId: string,
+    price: number
+  ) => (
+    {
+      connectionId: 'ty',
+      platformCode: 'N11',
+      platform: 'N11',
+      status: 'FAILED',
+      offerId,
+      offerVersion: 3,
+      listPrice: price,
+      salePrice: price,
+      currency: 'TRY',
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: 'HALF_EVEN',
+      safetyStock: 0,
+      offerStatus: 'ACTIVE',
+      followsPanelPrice: true
+    }
+  )
+  const variant = (
+    id: string,
+    sku: string,
+    barcode: string,
+    size: string,
+    price: number,
+    offerId: string,
+    offerPrice: number
+  ) => (
+    {
+      id,
+      productId: 'p1',
+      version: 1,
+      sku,
+      barcode,
+      modelCode: 'RYP020',
+      optionSignature: `Beden: ${size}`,
+      status: 'ACTIVE',
+      weight: null,
+      width: null,
+      height: null,
+      length: null,
+      desi: 1,
+      costPrice: null,
+      onHand: 3,
+      available: 3,
+      inventoryVersion: 1,
+      offerId,
+      listPrice: offerPrice,
+      salePrice: offerPrice,
+      defaultListPrice: price,
+      defaultSalePrice: price,
+      currency: 'TRY',
+      offerStatus: 'ACTIVE',
+      priceVersion: 1,
+      offerVersion: 3,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
+      roundingMode: 'HALF_EVEN',
+      safetyStock: 0,
+      mediaUrls: ['https://cdn.example.com/a.jpg'],
+      options: { Beden: size },
+      attributes: [],
+      platformStatuses: [status(offerId, offerPrice)]
+    }
+  )
+  const product = {
+    id: 'p1',
+    version: 1,
+    title: 'Yonca Desen Elbise',
+    description: '<p>Açıklama metni yeterince uzun bir açıklama.</p>',
+    brandId: 'b1',
+    categoryId: 'c1',
+    warrantyMonths: 0,
+    status: 'ACTIVE',
+    updatedAt: '2026-11-01T10:00:00Z',
+    variants: [variant('vA', 'RYP020-S', 'RYP0200001', 'S', 100, 'oA', 100), variant('vB', 'RYP020-M', 'RYP0200002', 'M', 200, 'oB', 180)],
+    primaryImageUrl: 'https://cdn.example.com/a.jpg',
+    totalStock: 6,
+    startingPrice: 100,
+    currency: 'TRY',
+    modelCode: 'RYP020',
+    activePlatforms: [],
+    mediaUrls: ['https://cdn.example.com/a.jpg'],
+    attributes: [],
+    familyProductIds: ['p1'],
+    defaultListPrice: 100,
+    defaultSalePrice: 100,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    deliveryDays: 2
+  }
   const connection = { id: 'ty', platformCode: 'N11', displayName: 'N11 Mağaza', externalStoreId: '930112', status: 'ACTIVE', externalWritesEnabled: true }
   const calls: Array<{ path: string; method: string; headers: Record<string, string>; body: unknown }> = []
   return { product, connection, calls }
@@ -25,7 +116,20 @@ vi.mock('../../../shared/api', async importOriginal => {
     fixture.calls.push({ path, method, headers: (init?.headers ?? {}) as Record<string, string>, body })
     if (method === 'PATCH' && path === '/products/p1') return { ...fixture.product, version: 2 }
     if (path === '/products/p1') return fixture.product
-    if (path.startsWith('/products/p1/listing-profiles/ty') && method === 'GET') return { id: 'lp1', productId: 'p1', connectionId: 'ty', titleOverride: 'N11 Özel Başlık', descriptionOverride: 'N11 özel açıklama', externalCategoryId: null, externalBrandId: null, deliveryTimeDays: 5, enabled: true, version: 4 }
+    if (
+      path.startsWith('/products/p1/listing-profiles/ty') && method === 'GET'
+    ) return {
+      id: 'lp1',
+      productId: 'p1',
+      connectionId: 'ty',
+      titleOverride: 'N11 Özel Başlık',
+      descriptionOverride: 'N11 özel açıklama',
+      externalCategoryId: null,
+      externalBrandId: null,
+      deliveryTimeDays: 5,
+      enabled: true,
+      version: 4
+    }
     if (path.startsWith('/products/p1/listing-profiles/ty')) return { version: 5 }
     if (path.startsWith('/products/p1/publication-jobs')) return { jobId: 'j1', status: 'PENDING' }
     if (method === 'POST' && path === '/channel-offers') return { id: 'x', version: 4, listPrice: 1, salePrice: 1, currency: 'TRY' }
@@ -34,7 +138,14 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/products/p1/publication-status/')) return { actualStatus: 'FAILED', lastJobStatus: 'FAILED', profileId: 'lp1' }
     if (path.startsWith('/mappings/categories?')) return [{ id: 'cm1', connectionId: 'ty', snapshotId: 's1', localId: 'c1', scopeExternalId: '', externalId: 'ty-cat', status: 'VERIFIED', verifiedAt: null, version: 1 }]
     if (path.startsWith('/mappings/categories/c1')) return { id: 'cm1', connectionId: 'ty', snapshotId: 's1', localId: 'c1', scopeExternalId: '', externalId: 'ty-cat', status: 'VERIFIED', verifiedAt: null, version: 1 }
-    if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', resourceType: 'CATEGORIES', fetchedAt: '2026-11-01T10:00:00Z', items: [{ externalId: 'ty-cat', parentExternalId: null, name: 'Elbise', path: 'Giyim > Elbise', depth: 0, isLeaf: true, isActive: true, isRequired: false, allowsCustomValue: false, allowsMultipleValues: false }] }
+    if (
+      path.startsWith('/reference-data/categories?')
+    ) return {
+      snapshotId: 's1',
+      resourceType: 'CATEGORIES',
+      fetchedAt: '2026-11-01T10:00:00Z',
+      items: [{ externalId: 'ty-cat', parentExternalId: null, name: 'Elbise', path: 'Giyim > Elbise', depth: 0, isLeaf: true, isActive: true, isRequired: false, allowsCustomValue: false, allowsMultipleValues: false }]
+    }
     if (path.startsWith('/reference-data/categories/ty-cat/attributes?')) return { snapshotId: 'a1', resourceType: 'CATEGORY_ATTRIBUTES', fetchedAt: '2026-11-01T10:00:00Z', items: [] }
     if (path.startsWith('/mappings/attributes?')) return []
     if (path.startsWith('/mappings/attribute-values?')) return []

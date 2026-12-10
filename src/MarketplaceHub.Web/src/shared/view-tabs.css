@@ -1,14 +1,20 @@
 /* View tabs (shared/view-tabs.tsx): every tab row is its own card; icon + label + boxed count, short dividers, violet underline on the active
    tab. Doubled class so it wins over the older page-specific tab skins. */
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { display: flex !important; box-sizing: border-box; width: 100% !important; max-width: 100%; height: 48px !important; min-height: 48px !important; max-height: 48px; flex: none; align-items: stretch !important; justify-self: stretch !important; gap: 0 !important; margin: 0; padding: 0 8px !important; overflow-x: auto; overflow-y: hidden; background: var(--rv-color-surface) !important; border: 1px solid var(--rv-color-border) !important; border-radius: 12px !important; box-shadow: none !important; scrollbar-width: none; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { display: flex !important; box-sizing: border-box; width: 100% !important; max-width: 100%; height: 48px !important; min-height: 48px !important; max-height: 48px; flex: none;
+  align-items: stretch !important; justify-self: stretch !important; gap: 0 !important; margin: 0; padding: 0 8px !important; overflow-x: auto; overflow-y: hidden; background: var(--rv-color-surface) !important;
+  border: 1px solid var(--rv-color-border) !important; border-radius: 12px !important; box-shadow: none !important; scrollbar-width: none; }
 /* No scrollbar: a visible or reserved bar takes height from the 48px row and hides the active underline. Long tab sets use the "Diğer" menu. */
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: auto; min-width: 0; height: 46px !important; min-height: 46px !important; max-height: 46px; align-self: center; margin: 0; padding: 0 var(--rv-tab-pad, 12px) !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; font-size: 13.5px; font-weight: 400 !important; text-transform: none; white-space: nowrap; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: auto; min-width: 0; height: 46px !important;
+  min-height: 46px !important; max-height: 46px; align-self: center; margin: 0; padding: 0 var(--rv-tab-pad, 12px) !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important;
+  border-radius: 0 !important; box-shadow: none !important; font-size: 13.5px; font-weight: 400 !important; text-transform: none; white-space: nowrap; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a):hover { color: var(--rv-color-ink) !important; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) + :is(button, a)::before { content: ""; position: absolute; top: 50%; left: 0; width: 1px; height: 18px; background: var(--rv-color-border-strong); transform: translateY(-50%); }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) .rv-tab-label { display: inline-flex; align-items: center; gap: 8px; color: inherit; font: inherit; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs .rv-view-tab-icon { display: block; width: 16px; height: 16px; flex: none; color: var(--rv-color-subtle); }
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) .rv-tab-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; margin: 0; padding: 1.5px 6px 0; color: var(--rv-color-ink) !important; background: var(--rv-color-surface-soft, #22222a) !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 7px !important; font-size: 11.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) .rv-tab-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; margin: 0; padding: 1.5px 6px 0;
+  color: var(--rv-color-ink) !important; background: var(--rv-color-surface-soft, #22222a) !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 7px !important; font-size: 11.5px; font-weight: 500;
+  line-height: 1; font-variant-numeric: tabular-nums; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a).is-active { color: var(--rv-color-ink) !important; font-weight: 500 !important; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a).is-active .rv-view-tab-icon { color: var(--rv-color-primary-text); }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a)::after { display: none; }
@@ -26,14 +32,17 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > .rv-view-tabs-more { gap: 8px; }
 .rv-view-tabs-chevron { width: 14px; height: 14px; flex: none; color: var(--rv-color-muted); }
 .rv-view-tabs-more[aria-expanded="true"] .rv-view-tabs-chevron { transform: rotate(180deg); }
-.rv-view-tabs-menu { position: fixed; z-index: var(--rv-z-dropdown); display: grid; gap: 2px; min-width: 250px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); }
-.rv-view-tabs-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 7px; font-size: 14px; font-weight: 500; line-height: normal; text-align: left; }
+.rv-view-tabs-menu { position: fixed; z-index: var(--rv-z-dropdown); display: grid; gap: 2px; min-width: 250px; padding: 6px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
+  box-shadow: var(--rv-shadow-md); }
+.rv-view-tabs-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 7px;
+  font-size: 14px; font-weight: 500; line-height: normal; text-align: left; }
 .rv-view-tabs-menu > button:hover { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-raised) 60%, transparent)); }
 .rv-view-tabs-menu > button.is-active { background: color-mix(in srgb, var(--rv-color-surface-raised) 60%, transparent); }
 .rv-view-tabs-menu .rv-tab-label { display: inline-flex; align-items: center; gap: 12px; }
 .rv-view-tabs-menu .rv-tab-label > svg { width: 16px; height: 16px; flex: none; color: var(--rv-color-muted); }
 .rv-view-tabs-menu > button.is-active .rv-tab-label > svg { color: var(--rv-color-primary-text); }
-.rv-view-tabs-menu .rv-tab-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; padding: 1.5px 6px 0; color: var(--rv-color-ink); background: var(--rv-color-surface-soft, #22222a); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 11.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
+.rv-view-tabs-menu .rv-tab-count { display: inline-grid; box-sizing: border-box; min-width: 22px; height: 22px; place-items: center; padding: 1.5px 6px 0; color: var(--rv-color-ink); background: var(--rv-color-surface-soft, #22222a);
+  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-size: 11.5px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
 /* Page heads: one look on every page. The title and label sizes come from the page-heading rule at the end of
    styles/design-system.css (24px title, 13px label, the lead line left out); here only the spacing and the label tone. */
 .app-shell main .rv-page-head.rv-page-head { margin: 0; padding: 0 !important; border: 0 !important; }
@@ -41,7 +50,8 @@
 .app-shell main .rv-page-head.rv-page-head h1 { margin: 0; font-weight: 600 !important; letter-spacing: 0; }
 .app-shell main .rv-page-head.rv-page-head :is(.rv-page-lead, h1 + p) { margin: 2px 0 0; color: var(--rv-color-muted); font-size: 13px !important; }
 /* One vertical rhythm: 16px between every block, inside the filter shells too. */
-.app-shell main :is(.invoice-reference-filter-shell, .orders-reference-filter-shell, .returns-reference-filter-shell).invoice-reference-filter-shell, .app-shell main :is(.orders-reference-filter-shell, .returns-reference-filter-shell, .invoice-reference-filter-shell) { gap: 16px !important; }
+.app-shell main :is(.invoice-reference-filter-shell, .orders-reference-filter-shell, .returns-reference-filter-shell).invoice-reference-filter-shell, .app-shell main :is(.orders-reference-filter-shell, .returns-reference-filter-shell, .invoice-reference-filter-shell) { gap: 16px !important;
+  }
 /* Phones: tabs keep the desktop look (card, icons, count boxes, violet underline); every tab stays in the row, which
    scrolls sideways (ViewTabsWithMore adds .is-strip and drops the Diğer menu; it also scrolls the selected tab into view). */
 @media (max-width: 760px) {
@@ -60,20 +70,27 @@
    no underline and no dividers. Every tab keeps its own room (12px sides, 12.5px type): the tabs share the spare width
    when they all fit, and the box slides sideways (no scrollbar) when they do not. */
 @media (max-width: 760px) {
-  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) { display: flex !important; overflow-x: auto !important; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; gap: 4px !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none; padding: 3px !important; background: var(--rv-color-surface-raised) !important; border: 1px solid var(--rv-color-border) !important; border-radius: 12px !important; box-shadow: none !important; }
-  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) { flex: 1 0 auto; min-width: 0; gap: 6px; height: 36px !important; min-height: 36px !important; max-height: 36px; padding: 0 12px !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important; border-radius: 7px !important; box-shadow: none !important; font-size: 12.5px; white-space: nowrap; }
+  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) { display: flex !important; overflow-x: auto !important; overflow-y: hidden;
+    scrollbar-width: none; overscroll-behavior-x: contain; gap: 4px !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none; padding: 3px !important;
+    background: var(--rv-color-surface-raised) !important; border: 1px solid var(--rv-color-border) !important; border-radius: 12px !important; box-shadow: none !important; }
+  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) { flex: 1 0 auto; min-width: 0; gap: 6px; height: 36px !important;
+    min-height: 36px !important; max-height: 36px; padding: 0 12px !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important; border-radius: 7px !important; box-shadow: none !important;
+    font-size: 12.5px; white-space: nowrap; }
   .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a)::before,
   .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a).is-active::after { display: none !important; }
   .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a):is(.is-active, .is-on, [aria-selected="true"]) { color: var(--rv-color-ink) !important; background: var(--rv-color-surface) !important; box-shadow: inset 0 0 0 1px var(--rv-color-border-strong) !important; }
-  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) :is(.rv-tab-label > svg, .rv-view-tab-icon, .rv-view-tab-logo) { display: none; }
-  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) .rv-tab-count { min-width: 18px; height: 18px; padding: 1px 5px 0; font-size: 11px; }
+  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) :is(.rv-tab-label > svg, .rv-view-tab-icon, .rv-view-tab-logo) { display: none;
+    }
+  .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs:is(.ss-seg, .ss-seg2, .ss-itabs, .mapping-platform-tabs) > :is(button, a) .rv-tab-count { min-width: 18px; height: 18px; padding: 1px 5px 0;
+    font-size: 11px; }
 }
 
 /* Edge fade: a tab strip with tabs waiting off-screen (tab-strip-scroll.ts sets data-more-start / data-more-end only
    while it overflows) fades its edge on that side, so a partly hidden row reads as scrollable. Desktop rows that fit never get it. */
 .rv-tabs.rv-view-tabs[data-more-end] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .rv-tabs.rv-view-tabs[data-more-start] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
-.rv-tabs.rv-view-tabs[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.rv-tabs.rv-view-tabs[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .rv-view-tabs-dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: var(--rv-color-warning); }
 
 /* Tabs that do not fit one row first tighten (ViewTabsWithMore .is-compact: 8px sides instead of 12px, 6px between the
@@ -86,4 +103,5 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs .rv-tab-text.rv-tab-short, .rv-view-tabs-menu .rv-tab-text.rv-tab-short { display: none; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-short-labels .rv-tab-text.rv-tab-short { display: inline-grid; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-short-labels .rv-tab-text.rv-tab-full { display: none; }
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-tab-label > svg:not(.rv-view-tabs-chevron), .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-view-tab-icon { display: none; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-tab-label > svg:not(.rv-view-tabs-chevron), .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-view-tab-icon { display: none;
+  }

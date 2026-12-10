@@ -6,7 +6,11 @@ import { jobCategoryOf, jobCategoryTabs, jobTypesForCategoryTab, knownJobTypes }
 const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { existsSync(path: URL): boolean; readFileSync(path: URL, encoding: 'utf8'): string }
 const testFileUrl = import.meta.url
 const serverFile = (file: string) => new URL('../../../../MarketplaceHub.Application/' + file, testFileUrl)
-const serverSourceAvailable = fs.existsSync(serverFile('MarketplaceContracts.cs')) && fs.existsSync(serverFile('InvoicingContracts.cs')) && fs.existsSync(serverFile('PanelFactoryResetContracts.cs')) && fs.existsSync(serverFile('ProductMediaArchiveContracts.cs'))
+const serverSourceAvailable =
+  fs.existsSync(serverFile('MarketplaceContracts.cs'))
+  && fs.existsSync(serverFile('InvoicingContracts.cs'))
+  && fs.existsSync(serverFile('PanelFactoryResetContracts.cs'))
+  && fs.existsSync(serverFile('ProductMediaArchiveContracts.cs'))
 
 function constantsOf(file: string, className: string) {
   const source = fs.readFileSync(serverFile(file), 'utf8')
@@ -17,7 +21,12 @@ function constantsOf(file: string, className: string) {
 
 describe('job category tabs (G22)', () => {
   it.skipIf(!serverSourceAvailable)('know every job type the server defines', () => {
-    const serverTypes = [...constantsOf('MarketplaceContracts.cs', 'MarketplaceJobTypes'), ...constantsOf('InvoicingContracts.cs', 'InvoicingJobTypes'), ...constantsOf('PanelFactoryResetContracts.cs', 'PanelJobTypes'), ...constantsOf('ProductMediaArchiveContracts.cs', 'ProductMediaJobTypes')]
+    const serverTypes = [
+      ...constantsOf('MarketplaceContracts.cs', 'MarketplaceJobTypes'),
+      ...constantsOf('InvoicingContracts.cs', 'InvoicingJobTypes'),
+      ...constantsOf('PanelFactoryResetContracts.cs', 'PanelJobTypes'),
+      ...constantsOf('ProductMediaArchiveContracts.cs', 'ProductMediaJobTypes')
+    ]
     expect(serverTypes.length).toBeGreaterThan(50)
     expect(serverTypes.filter(type => !knownJobTypes.includes(type))).toEqual([])
   })

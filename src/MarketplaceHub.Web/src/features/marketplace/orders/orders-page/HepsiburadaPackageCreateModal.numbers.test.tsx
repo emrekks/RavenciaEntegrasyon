@@ -13,7 +13,16 @@ import type { Order } from '../../shared'
 
 // The Desi and Paket Adedi boxes were type="number" read with Number(): "1.250" typed in a tr-TR browser became 1.25
 // desi and "1e3" 1000 packages. Now Turkish text boxes: the number typed, or nothing sent with the reason.
-const order = { id: 'o1', version: 4, orderNumber: 'HB-1', platformCode: 'HEPSIBURADA', customerName: 'Ayşe Yılmaz', orderedAt: '2026-11-20T10:00:00Z', packages: [], lines: [{ id: 'l1', title: 'Gömlek', orderedQuantity: 2, cancelledQuantity: 0, allocatedQuantity: 0, quantity: 2 }] } as unknown as Order
+const order = {
+  id: 'o1',
+  version: 4,
+  orderNumber: 'HB-1',
+  platformCode: 'HEPSIBURADA',
+  customerName: 'Ayşe Yılmaz',
+  orderedAt: '2026-11-20T10:00:00Z',
+  packages: [],
+  lines: [{ id: 'l1', title: 'Gömlek', orderedQuantity: 2, cancelledQuantity: 0, allocatedQuantity: 0, quantity: 2 }]
+} as unknown as Order
 
 beforeEach(() => { Element.prototype.scrollIntoView = () => undefined })
 afterEach(() => { cleanup(); api.calls.length = 0 })

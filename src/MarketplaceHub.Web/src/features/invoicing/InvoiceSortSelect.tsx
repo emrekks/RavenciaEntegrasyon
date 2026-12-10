@@ -41,5 +41,58 @@ export function invoiceSortForTab(tab: string, sort: string): string {
 export function InvoiceSortSelect({ value, onChange, tab = '' }: { value: string; onChange: (value: string) => void; tab?: string }) {
   const options = invoiceSortOptionsFor(tab)
   const current = options.find(option => option.value === value) ?? options[0]
-  return <div className="rr-fld invoice-reference-sort"><small>Sıralama</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={`Sıralama: ${current.label}`} onClick={toggle}><span>{current.label}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop" role="listbox" aria-label="Sıralama">{options.map(option => { const on = option.value === current.value; return <button key={option.value} type="button" role="option" aria-selected={on} className={`rr-opt${on ? ' rr-on' : ''}`} onClick={() => { onChange(option.value); close() }}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{option.label}</span></button> })}</div>}</RrAnchor></div>
+  return <div className="rr-fld invoice-reference-sort">
+    <small>Sıralama</small>
+    <RrAnchor trigger={
+      (
+        open,
+        toggle
+      ) => <button type="button"
+        className={
+        `rr-trigger${open ? ' rr-on' : ''}`
+      }
+        aria-haspopup="listbox"
+        aria-expanded={
+        open
+      }
+        aria-label={
+        `Sıralama: ${current.label}`
+      }
+        onClick={
+        toggle
+      }>
+        <span>{current.label}</span>
+        <RrIcon name="chev" />
+      </button>
+    }>
+      {
+        close => <div className="rr-pop"
+          role="listbox"
+          aria-label="Sıralama">
+          {
+            options.map(option => {
+              const on = option.value === current.value;
+              return <button key={
+                option.value
+              }
+                type="button"
+                role="option"
+                aria-selected={
+                on
+              }
+                className={
+                `rr-opt${on ? ' rr-on' : ''}`
+              }
+                onClick={
+                () => { onChange(option.value); close() }
+              }>
+                <span className="rr-radio" aria-hidden="true" />
+                <span className="rr-grow">{option.label}</span>
+              </button>
+            })
+          }
+        </div>
+      }
+    </RrAnchor>
+  </div>
 }

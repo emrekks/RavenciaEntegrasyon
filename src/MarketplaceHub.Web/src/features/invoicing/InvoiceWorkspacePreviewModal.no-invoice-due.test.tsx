@@ -86,7 +86,12 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
     expect(cancelled.text).toContain('ilk hâlindeki bütün ürünler için')
     expect(cancelled.returnedIds).toEqual(['b'])
     const bulk = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }, { orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 5)
-    expect(bulk.lines).toEqual(['Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez', '1 siparişin bütün ürünleri iade edildi', '1 sipariş iptal edildi', 'Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir'])
+    expect(bulk.lines).toEqual([
+      'Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez',
+      '1 siparişin bütün ürünleri iade edildi',
+      '1 sipariş iptal edildi',
+      'Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir'
+    ])
     expect(bulk.question).toBe('')
     for (const copy of [returned, cancelled, bulk]) expect(copy.text).not.toMatch(/[();:]/u)
     expect(bulk.others).toBe(3)

@@ -3,7 +3,23 @@ import { cleanup, click, render } from '../../../test/render'
 import { CollapsibleLibrary, libraryOpenStorageKey } from './CollapsibleLibrary'
 
 const toggleOf = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('.library-collapse-toggle')!
-const view = (props: { count?: number; forceOpen?: boolean; openSignal?: number } = {}) => <CollapsibleLibrary title="Kategori Listesi" count={props.count ?? 3} forceOpen={props.forceOpen} openSignal={props.openSignal}><p>içerik</p></CollapsibleLibrary>
+const view = (props: {
+  count?: number;
+  forceOpen?: boolean;
+  openSignal?: number
+} = {
+  }) => <CollapsibleLibrary title="Kategori Listesi"
+  count={
+  props.count ?? 3
+}
+  forceOpen={
+  props.forceOpen
+}
+  openSignal={
+  props.openSignal
+}>
+  <p>içerik</p>
+</CollapsibleLibrary>
 
 describe('CollapsibleLibrary', () => {
   beforeEach(() => localStorage.clear())

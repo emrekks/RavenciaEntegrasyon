@@ -6,7 +6,47 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listSelectionRules, selectionEvents, type SelectionEvent } from '../../test/list-selection-rules'
 
 // WEB-SAYFALAR-11: Faturalar's row selection against the shared table (src/test/list-selection-rules.ts).
-const item = (index: number) => ({ id: `inv-${index}`, orderId: `order-${index}`, packageId: `package-${index}`, orderNumber: `SH-100${index}`, customerName: 'Mehmet Kaya', orderedAt: '2026-10-04T11:00:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-04T12:30:00Z', invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 1250, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Yurtiçi', cargoTrackingNumber: `TRK-${index}`, invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: null, platformInvoiceStatus: 'NOT_INVOICED', platformCode: 'SHOPIFY', platformDisplayName: 'Shopify', invoiceCreationEnabled: true, marketplaceConnectionId: 'shopify-connection', externalOrderId: `gid://shopify/Order/100${index}`, manualInvoiceDocumentId: null, manualInvoiceIssuedAt: null, manualInvoiceDeliveryStatus: null })
+const item = (index: number) => (
+  {
+    id: `inv-${index}`,
+    orderId: `order-${index}`,
+    packageId: `package-${index}`,
+    orderNumber: `SH-100${index}`,
+    customerName: 'Mehmet Kaya',
+    orderedAt: '2026-10-04T11:00:00Z',
+    shipmentStatus: 'DELIVERED',
+    deliveredAt: '2026-10-04T12:30:00Z',
+    invoiceDueAt: null,
+    isDueSoon: true,
+    currency: 'TRY',
+    amount: 1250,
+    productCount: 1,
+    primaryImageUrl: null,
+    cargoProviderName: 'Yurtiçi',
+    cargoTrackingNumber: `TRK-${index}`,
+    invoiceId: null,
+    invoiceStatus: 'FATURA_BEKLIYOR',
+    invoiceNumber: null,
+    canCreateInvoice: true,
+    shipmentAddressJson: null,
+    invoiceAddressJson: null,
+    lines: [],
+    invoiceErrorCode: null,
+    invoiceDeliveryStatus: null,
+    invoiceDeliveryReference: null,
+    invoiceDocumentAvailable: false,
+    marketplaceInvoiceUrl: null,
+    platformInvoiceStatus: 'NOT_INVOICED',
+    platformCode: 'SHOPIFY',
+    platformDisplayName: 'Shopify',
+    invoiceCreationEnabled: true,
+    marketplaceConnectionId: 'shopify-connection',
+    externalOrderId: `gid://shopify/Order/100${index}`,
+    manualInvoiceDocumentId: null,
+    manualInvoiceIssuedAt: null,
+    manualInvoiceDeliveryStatus: null
+  }
+)
 const apiState = vi.hoisted(() => ({ pageRequests: [] as string[], withSecond: true }))
 
 vi.mock('../../shared/api', () => ({
@@ -19,7 +59,21 @@ vi.mock('../../shared/api', () => ({
       const after = asked.get('after')
       const requestedPage = Math.min(3, after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(asked.get('limit') ?? 20) + 1 : 1)
       const items = requestedPage > 1 ? [item(9)] : [item(1), ...(apiState.withSecond ? [item(2)] : [])]
-      return { items, totalCount: 60, pageNumber: requestedPage, pageSize: 20, totalPages: 3, uninvoicedCount: 3, invoicedCount: 0, dueSoonCount: 3, totalPackageCount: 3, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['DELIVERED'], cargoProviders: ['Aras', 'Yurtiçi'], invoiceStatuses: ['FATURA_BEKLIYOR'] }
+      return {
+        items,
+        totalCount: 60,
+        pageNumber: requestedPage,
+        pageSize: 20,
+        totalPages: 3,
+        uninvoicedCount: 3,
+        invoicedCount: 0,
+        dueSoonCount: 3,
+        totalPackageCount: 3,
+        hasPendingMarketplaceInvoices: true,
+        shipmentStatuses: ['DELIVERED'],
+        cargoProviders: ['Aras', 'Yurtiçi'],
+        invoiceStatuses: ['FATURA_BEKLIYOR']
+      }
     }
     throw new Error(`Test API fixture does not handle ${path}`)
   }),

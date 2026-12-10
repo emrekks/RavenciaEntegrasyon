@@ -7,20 +7,24 @@
 /* Category segment (second level under İş Takibi): one 36px box as wide as its buttons, each with the same 10px sides (compact: ten categories with real counts must fit a 980 px row, or wrap)
    and a 6px step from label to count; the chosen one on a lighter ground in bold ink, the rest muted. The bold width is
    reserved, so choosing a category moves nothing. Its first label starts where the status row's first chip does. */
-.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment { box-sizing: border-box; display: inline-flex; align-items: center; justify-self: start; width: max-content; gap: 2px; max-width: 100%; height: 36px; padding: 1px; overflow-x: auto; scrollbar-width: none; background: var(--rv-color-bg, var(--rv-color-surface)); border: 1px solid var(--rv-color-border-strong, var(--rv-color-border)); border-radius: 12px; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment { box-sizing: border-box; display: inline-flex; align-items: center; justify-self: start; width: max-content; gap: 2px; max-width: 100%; height: 36px; padding: 1px;
+  overflow-x: auto; scrollbar-width: none; background: var(--rv-color-bg, var(--rv-color-surface)); border: 1px solid var(--rv-color-border-strong, var(--rv-color-border)); border-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment::-webkit-scrollbar { display: none; }
 /* The canvas column never grows to its content, so a segment wider than the page scrolls inside itself instead. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-canvas { grid-template-columns: minmax(0, 1fr); }
 /* Label and count sit on one baseline: each is a full 26px line (the button less its border), so they stay centred too. */
-.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment > button { display: inline-flex; align-items: baseline; justify-content: center; flex: none; gap: 6px; width: auto; height: 32px; min-height: 0; padding: 0 10px; color: var(--rv-color-muted); background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; font-size: 12.5px; font-weight: 500; line-height: 30px; white-space: nowrap; text-transform: none; cursor: pointer; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment > button { display: inline-flex; align-items: baseline; justify-content: center; flex: none; gap: 6px; width: auto; height: 32px; min-height: 0; padding: 0 10px;
+  color: var(--rv-color-muted); background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; font-size: 12.5px; font-weight: 500; line-height: 30px; white-space: nowrap; text-transform: none; cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment > button:hover { color: var(--rv-color-ink); background: none; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment > button.is-active { color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong, var(--rv-color-border)); font-weight: 500; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment > button.is-active { color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong, var(--rv-color-border));
+  font-weight: 500; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment-label { display: inline-grid; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment-label::after { content: attr(data-text); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-category-segment-count { color: var(--rv-color-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* Toolbar: status summary, then Sayfa Başına and Yenile */
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 0; padding: 10px 10px 10px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 0; padding: 10px 10px 10px 16px; background: var(--rv-color-surface);
+  border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary > span { display: inline-flex; align-items: center; gap: 6px; color: var(--rv-color-muted) !important; font-size: 13px; font-weight: 400; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary strong { color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -28,20 +32,23 @@
 /* Sayfa Başına and Yenile take their own width: beside the status counts they end at the right edge, and when the counts
    fill the row they wrap to the left edge. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-start; gap: 8px; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-refresh { display: grid; width: 36px; min-width: 36px; height: 36px; min-height: 36px; place-items: center; padding: 0; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-refresh { display: grid; width: 36px; min-width: 36px; height: 36px; min-height: 36px; place-items: center; padding: 0; color: var(--rv-color-ink);
+  background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-refresh:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-refresh svg { width: 16px; height: 16px; }
 
 /* Table */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table-scroll { overflow: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table { width: 100%; border-collapse: collapse; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table th { height: 38px; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border); font-size: 13px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table th { height: 38px; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border);
+  font-size: 13px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table td { height: 56px; padding: 8px 12px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 14px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table tbody tr:first-child td { border-top: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row { cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row:hover td { background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type { display: flex; align-items: center; gap: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-icon { display: grid; flex: none; width: 30px; height: 30px; place-items: center; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-icon { display: grid; flex: none; width: 30px; height: 30px; place-items: center; color: var(--rv-color-muted); background: var(--rv-color-surface-raised);
+  border: 1px solid var(--rv-color-border); border-radius: 7px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-icon svg { width: 15px; height: 15px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-content { display: grid; gap: 2px; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-content strong { font-size: 14px; font-weight: 600; }
@@ -52,7 +59,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-time { display: grid; gap: 2px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-time strong { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-time small { color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-correlation { display: block; max-width: 240px; overflow: hidden; color: var(--rv-color-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-correlation { display: block; max-width: 240px; overflow: hidden; color: var(--rv-color-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 12px;
+  text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-empty { padding: 40px 16px !important; color: var(--rv-color-muted); text-align: center; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-state { margin: 0; padding: 24px; color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 0; color: var(--rv-color-muted); }
@@ -66,16 +74,19 @@
 
 /* Detail: centred popup with plain sections */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-backdrop { display: grid; place-items: center; padding: 24px; background: var(--rv-color-backdrop); backdrop-filter: none; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer { position: relative; inset: auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(760px, 100%); height: auto; max-height: min(820px, 100%); margin: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-lg); transform: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer { position: relative; inset: auto; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(760px, 100%); height: auto; max-height: min(820px, 100%); margin: 0;
+  padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 14px; box-shadow: var(--rv-shadow-lg); transform: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-header { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 20px 12px; background: none; border-bottom: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-header > div { flex: 1; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-header h2 { margin: 0; font-size: 18px; font-weight: 600; text-transform: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-header p { margin: 4px 0 0; color: var(--rv-color-muted); font-size: 13px; overflow-wrap: anywhere; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-close { display: grid; flex: 0 0 32px; width: 32px; min-width: 32px; height: 32px; min-height: 32px; place-items: center; padding: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 7px; box-shadow: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-close { display: grid; flex: 0 0 32px; width: 32px; min-width: 32px; height: 32px; min-height: 32px; place-items: center; padding: 0; color: var(--rv-color-muted);
+  background: none; border: 0; border-radius: 7px; box-shadow: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-close:hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body { display: grid; align-content: start; gap: 10px; min-height: 0; padding: 14px 20px 18px; overflow-y: auto; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-section-kicker { display: none; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body > :is(section, .jobs-reference-error-alert) { gap: 8px; margin: 0; padding: 12px 14px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body > :is(section, .jobs-reference-error-alert) { gap: 8px; margin: 0; padding: 12px 14px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
+  border-radius: 12px; box-shadow: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body h3 { margin: 0; font-size: 14px; font-weight: 600; text-transform: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body p { color: var(--rv-color-muted); font-size: 13px; line-height: 1.5; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
@@ -84,16 +95,19 @@
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-error-alert strong { color: var(--rv-color-danger); font-size: 13px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-error-alert span { color: var(--rv-color-muted); font-size: 13px; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; }
-.app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) > p { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0; padding: 0 12px 0 0; border-top: 1px solid var(--rv-color-border); }
+.app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) > p { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0; padding: 0 12px 0 0;
+  border-top: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) > p:nth-child(even) { padding: 0 0 0 12px; border-left: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) > p:nth-child(-n + 2) { border-top: 0; }
 /* The label stays on one line and the value wraps in its own column instead of being cut ("4e7d96b2…"); an odd
    last row (Korelasyon No) takes the whole width. */
 .app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) small { flex: none; color: var(--rv-color-muted); font-size: 12px; text-transform: none; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) strong { min-width: 0; padding-block: 7px; color: var(--rv-color-ink); font-size: 13px; font-weight: 500; line-height: 1.35; text-align: right; overflow-wrap: anywhere; }
+.app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) strong { min-width: 0; padding-block: 7px; color: var(--rv-color-ink); font-size: 13px; font-weight: 500; line-height: 1.35; text-align: right;
+  overflow-wrap: anywhere; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-facts, .jobs-reference-order-facts) > p:last-child:nth-child(odd) { grid-column: 1 / -1; padding: 0; border-left: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section table { width: 100%; border-collapse: collapse; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section th { height: 34px; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; font-size: 12px; font-weight: 500; text-align: left; text-transform: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section th { height: 34px; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; font-size: 12px; font-weight: 500;
+  text-align: left; text-transform: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section td { padding: 8px 10px; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; vertical-align: top; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section td small { display: block; color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .job-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -117,7 +131,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-change-summary > div + div { margin-top: 0; padding: 8px 0 0; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; }
 /* Links from a job's detail to its product, invoice and orders. */
 .jobs-reference-drawer-body .jobs-reference-related-links { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--rv-color-border); }
-.jobs-reference-drawer-body .jobs-reference-related-links a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--rv-color-border); border-radius: 7px; color: var(--rv-color-primary); font-weight: 600; text-decoration: none; }
+.jobs-reference-drawer-body .jobs-reference-related-links a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--rv-color-border); border-radius: 7px; color: var(--rv-color-primary);
+  font-weight: 600; text-decoration: none; }
 .jobs-reference-drawer-body .jobs-reference-related-links a:hover { background: var(--rv-color-surface-raised); }
 
 /* Attempt history fits the popup width: no inner scroll. */
@@ -130,11 +145,14 @@
 
 /* Job type description opens beside the title, centred on the row, so the table's scroll area never clips it. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-content { position: relative; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-tooltip { top: calc(100% + 8px); bottom: auto; left: 0; width: 100%; min-width: 200px; max-width: 320px; padding: 10px 12px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); font-size: 13px; font-weight: 400; line-height: 1.45; white-space: normal; transform: translateY(-4px); }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-tooltip { top: calc(100% + 8px); bottom: auto; left: 0; width: 100%; min-width: 200px; max-width: 320px; padding: 10px 12px; color: var(--rv-color-ink);
+  background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-md); font-size: 13px; font-weight: 400; line-height: 1.45; white-space: normal;
+  transform: translateY(-4px); }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-tooltip::before { display: none; }
 /* Shown only while the pointer is on the type's own text (or the row has the keyboard focus), never from the whole row; it does not take the pointer. The last rows open it above. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row:hover .jobs-reference-type-tooltip { opacity: 0; visibility: hidden; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row .jobs-reference-type-content:hover .jobs-reference-type-tooltip, .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row:focus-visible .jobs-reference-type-content .jobs-reference-type-tooltip { opacity: 1; visibility: visible; transform: translateY(0); pointer-events: none; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row .jobs-reference-type-content:hover .jobs-reference-type-tooltip, .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row:focus-visible .jobs-reference-type-content .jobs-reference-type-tooltip { opacity: 1;
+  visibility: visible; transform: translateY(0); pointer-events: none; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table tbody tr:nth-last-child(-n+2) .jobs-reference-type-tooltip { top: auto; bottom: calc(100% + 8px); }
 
 /* State glyphs instead of coloured dots: ink check, violet turning arc, muted clock arc, red cross, dashed circle. */
@@ -189,7 +207,8 @@
   /* The time column fits "19.10.2026 · son deneme 4 dk 45 sn" on one line (184 px left it running into the correlation id at
      1280 px); the id wraps inside its own cell. */
   .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table.jobs-reference-table { min-width: 860px; }
-  .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(240px, 1.9fr) minmax(150px, 1.05fr) minmax(86px, .6fr) minmax(224px, 1.15fr) minmax(160px, 1fr); }
+  .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(240px, 1.9fr) minmax(150px, 1.05fr) minmax(86px, .6fr) minmax(224px, 1.15fr) minmax(160px, 1fr);
+    }
 }
 
 /* Status counts are filters: each one toggles, several can be on, the chosen ones sit on a soft violet box. */
@@ -201,7 +220,8 @@
 /* Phones: the state counts are one row of chips that slides sideways (owner, 10 Nov: "Slider yap"), on İş Takibi and
    Ürün Hareketleri alike. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary { display: flex; flex-wrap: nowrap; grid-template-columns: none; gap: 6px; width: 100%; margin-inline: 0; padding-bottom: 2px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary { display: flex; flex-wrap: nowrap; grid-template-columns: none; gap: 6px; width: 100%; margin-inline: 0; padding-bottom: 2px; overflow: auto hidden;
+    overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-status-summary::-webkit-scrollbar { display: none; }
 }
 
@@ -240,6 +260,7 @@
 /* İşler table on a 1262 px laptop (980 px of content): the columns take what their content needs, not the 998 px of
    styles/area-d.css, so the table no longer scrolls sideways (the job name and the correlation id end in "…"). */
 @media (min-width: 761px) {
-  html body .app-shell.stitch-shell main .jobs-reference-page.jobs-reference-page .jobs-reference-table.jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(340px, 2.2fr) minmax(204px, 1fr) 64px minmax(232px, 1fr) minmax(112px, 1fr); }
+  html body .app-shell.stitch-shell main .jobs-reference-page.jobs-reference-page .jobs-reference-table.jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(340px, 2.2fr) minmax(204px, 1fr) 64px minmax(232px, 1fr) minmax(112px, 1fr);
+    }
   html body .app-shell.stitch-shell main .jobs-reference-page.jobs-reference-page .jobs-reference-table.jobs-reference-table.jobs-reference-table { min-width: 0; }
 }

@@ -14,7 +14,37 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { type CommissionTariff, lastMinute, shortDay, periodName, weekTabLabel, periodLabel, type TariffFilter, noFilter } from './commission-tariffs/tariff-helpers'
 import { TariffPlan } from './commission-tariffs/TariffPlan'
 import { useIsReadOnlyRole } from '../../elevated-role'
-export { type CommissionBand, weekAverage, type CommissionTariffRow, type CommissionChoice, type TariffPick, noBulk, type TariffSelection, selectionBody, selectionState, exportMessage, bulkChoice, pickedTier, ownChoice, groupByModel, stockText, priceRange, bandLimitText, bandLimitHint, amountRange, bestTiers, mostProfit, rateText, rateDisagrees, modelsPerView, phoneQuery, selectionSaveKey, selectionSaveSettled, useSavedSelection, ownPriceValue } from './commission-tariffs/TariffPlan'
+export {
+  type CommissionBand,
+  weekAverage,
+  type CommissionTariffRow,
+  type CommissionChoice,
+  type TariffPick,
+  noBulk,
+  type TariffSelection,
+  selectionBody,
+  selectionState,
+  exportMessage,
+  bulkChoice,
+  pickedTier,
+  ownChoice,
+  groupByModel,
+  stockText,
+  priceRange,
+  bandLimitText,
+  bandLimitHint,
+  amountRange,
+  bestTiers,
+  mostProfit,
+  rateText,
+  rateDisagrees,
+  modelsPerView,
+  phoneQuery,
+  selectionSaveKey,
+  selectionSaveSettled,
+  useSavedSelection,
+  ownPriceValue
+} from './commission-tariffs/TariffPlan'
 export { type CommissionTariff, periodDays, periodName, weekTabLabel, type TariffBulk, ProductImage, type TariffFilter, noFilter, type TariffSort } from './commission-tariffs/tariff-helpers'
 export { nextSort, FilterField, FilterRange, FilterActions, filterEntries, filterHasValue, SheetScrim, SheetHead, PhoneSearch } from './commission-tariffs/TariffFilters'
 
@@ -127,13 +157,20 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       setPage(0)
       setMessage(result.alreadyUploaded
         ? { kind: 'info', text: 'Bu dosya bu dönem için daha önce yüklenmiş; mevcut tarife gösteriliyor.', warnings: result.warnings }
-        : { kind: result.skippedRows ? 'info' : 'success', text: `${result.importedRows.toLocaleString('tr-TR')} ürünün tarifesi yüklendi${result.skippedRows ? `; ${result.skippedRows.toLocaleString('tr-TR')} satır okunamadı` : ''}.`, warnings: result.warnings })
+        : {
+          kind: result.skippedRows ? 'info' : 'success',
+          text: `${result.importedRows.toLocaleString('tr-TR')} ürünün tarifesi yüklendi${result.skippedRows ? `; ${result.skippedRows.toLocaleString('tr-TR')} satır okunamadı` : ''}.`,
+          warnings: result.warnings
+        })
       await client.invalidateQueries({ queryKey: queryKeys.commissionTariffs(connectionId) })
     },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarife yüklenemedi.' })
   })
   const remove = useMutation({
-    mutationFn: (tariff: CommissionTariff) => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdCommissionTariffsByTariffId'>>(`/connections/${connectionId}/commission-tariffs/${tariff.id}`, { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey('commission-tariff-delete') } }),
+    mutationFn: (tariff: CommissionTariff) => hubApi<ApiAnswer<'deleteConnectionsByConnectionIdCommissionTariffsByTariffId'>>(
+      `/connections/${connectionId}/commission-tariffs/${tariff.id}`,
+      { method: 'DELETE', headers: { 'Idempotency-Key': newIdempotencyKey('commission-tariff-delete') } }
+    ),
     onSuccess: async () => {
       setSelected(null)
       setMessage({ kind: 'success', text: 'Tarife silindi.' })
@@ -165,13 +202,30 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
   const askDelete = async (group: TariffGroup) => {
     const periods = group.periods.map(period => period.periodText).join(' ve ')
     const many = group.periods.length > 1
-    if (!(await confirm({ title: 'Tarife Silinsin mi?', message: `${periods} ${many ? 'dönemlerine' : 'dönemine'} ait tarife, ${group.periods[0].rowCount.toLocaleString('tr-TR')} ürün satırı ve kaydedilen seçimler silinecek. ${many ? 'Bu dönemlerin' : 'Bu dönemin'} bant ve kâr hesabı, Avantajlı Ürün Etiketi ve Flash Ürünler'de de bu tarifeden yapılamaz.`, confirmLabel: 'Tarifeyi Sil', destructive: true }))) return
+    if (
+      !(
+        await confirm({
+          title: 'Tarife Silinsin mi?',
+          message: `${periods} ${many ? 'dönemlerine' : 'dönemine'} ait tarife, ${group.periods[0].rowCount.toLocaleString('tr-TR')} ürün satırı ve kaydedilen seçimler silinecek. ${many ? 'Bu dönemlerin' : 'Bu dönemin'} bant ve kâr hesabı, Avantajlı Ürün Etiketi ve Flash Ürünler'de de bu tarifeden yapılamaz.`,
+          confirmLabel: 'Tarifeyi Sil',
+          destructive: true
+        })
+      )
+    ) return
     remove.mutate(group.periods[0])
   }
   const pageCount = rows.data ? Math.max(1, Math.ceil(rows.data.totalCount / rows.data.pageSize)) : 1
 
   return <section className="panel commission-tariffs" aria-labelledby="commission-tariffs-title">
-    <div className="cs-sec-head"><h3 id="commission-tariffs-title">Komisyon Tarifeleri<TitleHint label="Komisyon Tarifeleri">{platformName}’un komisyon tarifesi dosyasını geçerli günleriyle yükleyin. Her ürünün fiyatının düştüğü bandı, bantların komisyonunu{costHidden ? '' : ' ve kalan kârı'}, alt banda inmek için gereken fiyatı görürsünüz; Avantajlı Ürün Etiketi ve Flash Ürünler de bu bantları kullanır. Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir. Pazaryerine hiçbir şey gönderilmez.</TitleHint></h3></div>
+    <div className="cs-sec-head">
+      <h3 id="commission-tariffs-title">Komisyon Tarifeleri<TitleHint label="Komisyon Tarifeleri">
+          {
+            platformName
+          }’un komisyon tarifesi dosyasını geçerli günleriyle yükleyin. Her ürünün fiyatının düştüğü bandı, bantların komisyonunu{
+            costHidden ? '' : ' ve kalan kârı'
+          }, alt banda inmek için gereken fiyatı görürsünüz; Avantajlı Ürün Etiketi ve Flash Ürünler de bu bantları kullanır. Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir. Pazaryerine hiçbir şey gönderilmez.</TitleHint>
+      </h3>
+    </div>
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <ValidityFields days={uploadDays} onChange={setUploadDays} disabled={upload.isPending} />
       <strong>{upload.isPending ? 'Tarife okunuyor…' : 'Tarife dosyasını buraya bırakın'}</strong>
@@ -181,7 +235,17 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       {uploadProblem && <small className="commission-validity-hint">{uploadProblem}</small>}
       <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
     </div>
-    {message && <div className={`commission-message is-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}><p>{message.text}</p>{message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}</div>}
+    {
+      message && <div className={
+        `commission-message is-${message.kind}`
+      }
+        role={
+        message.kind === 'error' ? 'alert' : 'status'
+      }>
+        <p>{message.text}</p>
+        {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+      </div>
+    }
 
     {tariffs.isLoading && <Busy />}
     {tariffs.isError && <ErrorBox error={tariffs.error} onRetry={() => void tariffs.refetch()} />}
@@ -194,12 +258,25 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
         return <div key={group.id} role="listitem" className={`commission-period${on ? ' is-on' : ''}`}>
           <button type="button" className="commission-period-main" aria-pressed={on} onClick={() => { setSelected(defaultPeriod(group.periods)?.id ?? null); setWeek(false); setPage(0) }}>
             <span className="commission-period-title">{periodLabel(group.periods)}{group.periods.some(period => period.isCurrent) && <em className="commission-badge is-current">Geçerli</em>}</span>
-            <small>{many ? `${group.periods.length.toLocaleString('tr-TR')} dönem (${group.periods.map(period => period.periodLabel?.trim() || period.periodText).join(', ')}) · ` : ''}{first.rowCount.toLocaleString('tr-TR')} ürün · {first.matchedRowCount.toLocaleString('tr-TR')} panelde eşleşti · {first.fileName} · {formatIstanbul(first.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })}</small>
+            <small>
+              {many ? `${group.periods.length.toLocaleString('tr-TR')} dönem (${group.periods.map(period => period.periodLabel?.trim() || period.periodText).join(', ')}) · ` : ''}
+              {first.rowCount.toLocaleString('tr-TR')} ürün · {first.matchedRowCount.toLocaleString('tr-TR')} panelde eşleşti · {first.fileName} · {formatIstanbul(first.uploadedAt, { dateStyle: 'medium', timeStyle: 'short' })}
+            </small>
           </button>
           <div className="commission-period-actions">
             <button type="button" className="secondary commission-period-days" aria-expanded={editing?.groupId === group.id} disabled={changeDays.isPending}
               onClick={() => setEditing(editing?.groupId === group.id ? null : { groupId: group.id, days: validityDays(group.periods) })}>Tarihleri Değiştir</button>
-            <button type="button" className="secondary commission-period-delete is-danger-outline" disabled={remove.isPending} onClick={() => void askDelete(group)} aria-label={`${group.periods.map(period => period.periodText).join(' ve ')} tarifesini sil`}>Sil</button>
+            <button type="button"
+              className="secondary commission-period-delete is-danger-outline"
+              disabled={
+              remove.isPending
+            }
+              onClick={
+              () => void askDelete(group)
+            }
+              aria-label={
+              `${group.periods.map(period => period.periodText).join(' ve ')} tarifesini sil`
+            }>Sil</button>
           </div>
           {editing?.groupId === group.id && (() => {
             const problem = validityProblem(editing.days)
@@ -210,7 +287,11 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
                 <button type="button" className="secondary" disabled={changeDays.isPending} onClick={() => setEditing(null)}>Vazgeç</button>
               </div>
               {problem && <small className="commission-validity-hint">{problem}</small>}
-              {many && <small className="commission-validity-note">Dosyanın {group.periods.length.toLocaleString('tr-TR')} dönemi var; seçilen günler ilk dönemin başlangıcını ve son dönemin bitişini değiştirir, dönemler arasındaki sınır aynı kalır.</small>}
+              {
+                many && <small className="commission-validity-note">Dosyanın {
+                    group.periods.length.toLocaleString('tr-TR')
+                  } dönemi var; seçilen günler ilk dönemin başlangıcını ve son dönemin bitişini değiştirir, dönemler arasındaki sınır aynı kalır.</small>
+              }
             </form>
           })()}
         </div>
@@ -231,7 +312,34 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       </div>
     </div>}
 
-    {active && <TariffPlan key={`${active.id}${weekPeriods ? '-week' : ''}`} connectionId={connectionId} tariff={active} partner={weekPeriods?.[1]} periods={activeGroup?.periods ?? [active]} rows={rows.data} loading={rows.isLoading} error={rows.isError ? rows.error : null} onRetry={() => void rows.refetch()}
+    {
+      active && <TariffPlan key={
+        `${active.id}${weekPeriods ? '-week' : ''}`
+      }
+        connectionId={
+        connectionId
+      }
+        tariff={
+        active
+      }
+        partner={
+        weekPeriods?.[1]
+      }
+        periods={
+        activeGroup?.periods ?? [active]
+      }
+        rows={
+        rows.data
+      }
+        loading={
+        rows.isLoading
+      }
+        error={
+        rows.isError ? rows.error : null
+      }
+        onRetry={
+        () => void rows.refetch()
+      }
       filter={filter} onFilter={value => { setFilter(value); setPage(0) }} page={page} pageCount={pageCount} onPage={setPage} onMessage={setMessage} />}
     {confirmDialog}
   </section>

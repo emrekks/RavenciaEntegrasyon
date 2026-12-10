@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { publicationJobProgress, publicationJobStatusLabel } from './PublicationJobDialog'
 
-const job = { id: 'j1', jobType: 'N11_PRODUCT_CREATE', status: 'LEASED', attemptCount: 1, maxAttempts: 5, correlationId: 'c1', createdAt: '2026-10-29T08:00:00Z', startedAt: null, completedAt: null, nextRetryAt: null, heartbeatAt: null, progressCurrent: 2, progressTotal: 5, progressPercent: 40, progressLabel: 'Renkler gönderiliyor', lastErrorCode: null, lastErrorSummary: null }
+const job = {
+  id: 'j1',
+  jobType: 'N11_PRODUCT_CREATE',
+  status: 'LEASED',
+  attemptCount: 1,
+  maxAttempts: 5,
+  correlationId: 'c1',
+  createdAt: '2026-10-29T08:00:00Z',
+  startedAt: null,
+  completedAt: null,
+  nextRetryAt: null,
+  heartbeatAt: null,
+  progressCurrent: 2,
+  progressTotal: 5,
+  progressPercent: 40,
+  progressLabel: 'Renkler gönderiliyor',
+  lastErrorCode: null,
+  lastErrorSummary: null
+}
 
 describe('publication job popup', () => {
   it('names the job status in the panel words', () => {

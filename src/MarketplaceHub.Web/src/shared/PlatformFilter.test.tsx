@@ -69,7 +69,9 @@ describe('PanelSelect', () => {
     const picked: string[] = []
     function Select() {
       const [value, setValue] = useState('NAME_ASC')
-      return <form><PanelSelect name="sort" ariaLabel="Sırala" value={value} options={[{ value: 'NAME_ASC', label: 'A–Z' }, { value: 'NAME_DESC', label: 'Z–A' }, { value: 'NEW', label: 'En Yeni' }]} onChange={next => { picked.push(next); setValue(next) }} /></form>
+      return <form>
+        <PanelSelect name="sort" ariaLabel="Sırala" value={value} options={[{ value: 'NAME_ASC', label: 'A–Z' }, { value: 'NAME_DESC', label: 'Z–A' }, { value: 'NEW', label: 'En Yeni' }]} onChange={next => { picked.push(next); setValue(next) }} />
+      </form>
     }
     render(<Select />)
     const trigger = document.querySelector<HTMLButtonElement>('.pm-trigger')!

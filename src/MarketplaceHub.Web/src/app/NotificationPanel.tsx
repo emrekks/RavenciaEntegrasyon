@@ -57,12 +57,39 @@ function NotificationItem({ notification, expanded, onToggle, onOpen }: ItemProp
       <div className="rv-notification-meta"><span className="rv-notification-source">{source}</span><time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{relativeTime(notification.createdAt)}</time></div>
       {expanded && <div className="rv-notification-detail">
         <dl>
-          {facts.map(fact => <div key={fact.label} className={fact.stockReturns ? 'is-list' : undefined}><dt>{fact.label}</dt><dd className={fact.tone ? `is-${fact.tone}` : undefined}>{fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
+          {
+            facts.map(fact => <div key={
+              fact.label
+            }
+              className={
+              fact.stockReturns ? 'is-list' : undefined
+            }>
+              <dt>{fact.label}</dt>
+              <dd className={
+                fact.tone ? `is-${fact.tone}` : undefined
+              }>
+                {fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}
+              </dd>
+            </div>)
+          }
           {notification.details?.map((detail, index) => <div key={`${detail.label}:${index}`}><dt>{detail.label}</dt><dd className={detail.tone ? `is-${detail.tone}` : undefined}>{detail.value}</dd></div>)}
         </dl>
         {itemList.total > 1 && <div className="rv-notification-items">
           <span>Etkilenen Kayıtlar · {itemList.total}</span>
-          <ul>{itemList.shown.map((item, index) => <li key={`${item.kind}:${item.id ?? item.label}:${index}`}>{item.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(item.href!)}>{item.label}</button> : item.label}{item.note && <em className={`is-${item.result}`}> · {item.note}</em>}</li>)}{itemList.more > 0 && <li className="rv-notification-more-items">+{itemList.more} daha</li>}</ul>
+          <ul>
+            {
+              itemList.shown.map((
+                item,
+                index
+              ) => <li key={
+                `${item.kind}:${item.id ?? item.label}:${index}`
+              }>
+                {item.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(item.href!)}>{item.label}</button> : item.label}
+                {item.note && <em className={`is-${item.result}`}> · {item.note}</em>}
+              </li>)
+            }
+            {itemList.more > 0 && <li className="rv-notification-more-items">+{itemList.more} daha</li>}
+          </ul>
         </div>}
       </div>}
       <div className="rv-notification-foot">
@@ -101,7 +128,19 @@ function useOpened(anchor: RefObject<HTMLElement | null>) {
 type PanelProps = { notifications: AppNotification[]; onNavigate: (href: string) => void; onCleared: () => void }
 
 // The double tick of "Tümünü Okundu Yap".
-const DoubleCheck = () => <svg className="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2 12 5 5L18 6" /><path d="m13 16 1 1L22 8" /></svg>
+const DoubleCheck = () => <svg className="ui-icon"
+  width="18"
+  height="18"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  strokeWidth="2"
+  strokeLinecap="round"
+  strokeLinejoin="round"
+  aria-hidden="true">
+  <path d="m2 12 5 5L18 6" />
+  <path d="m13 16 1 1L22 8" />
+</svg>
 
 export function NotificationPanel({ notifications, onNavigate, onCleared }: PanelProps) {
   const [filter, setFilter] = useState<Filter>('ALL')
@@ -143,16 +182,63 @@ export function NotificationPanel({ notifications, onNavigate, onCleared }: Pane
         <button type="button" className="rv-notification-clear" title="Temizle" aria-label="Temizle" aria-expanded={confirmClear} onClick={() => setConfirmClear(true)} disabled={notifications.length === 0}><UiIcon name="trash" size={18} /></button>
       </div>
     </div>
-    {confirmClear && <div className="rv-notification-confirm" role="alert"><span>Bildirim geçmişi temizlensin mi?</span><button type="button" onClick={() => setConfirmClear(false)}>Vazgeç</button><button type="button" className="is-danger" onClick={() => { clearNotificationHistory(); setConfirmClear(false); onCleared() }}>Temizle</button></div>}
+    {
+      confirmClear && <div className="rv-notification-confirm"
+        role="alert">
+        <span>Bildirim geçmişi temizlensin mi?</span>
+        <button type="button" onClick={() => setConfirmClear(false)}>Vazgeç</button>
+        <button type="button" className="is-danger" onClick={() => { clearNotificationHistory(); setConfirmClear(false); onCleared() }}>Temizle</button>
+      </div>
+    }
     <div className="rv-notification-filters rv-nseg" role="tablist" aria-label="Bildirim filtresi">
-      {filters.map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? 'is-active' : undefined} onClick={() => setFilter(value)}><span>{label}</span><b>{count}</b></button>)}
+      {
+        filters.map(([
+          value,
+          label,
+          count
+        ]) => <button key={
+          value
+        }
+          type="button"
+          role="tab"
+          aria-selected={
+          filter === value
+        }
+          className={
+          filter === value ? 'is-active' : undefined
+        }
+          onClick={
+          () => setFilter(value)
+        }>
+          <span>{label}</span>
+          <b>{count}</b>
+        </button>)
+      }
     </div>
     {visible.length === 0
       ? <div className="rv-notification-history-empty"><UiIcon name="bell" size={28} /><strong>{notifications.length === 0 ? 'Bildirim Yok' : filter === 'UNREAD' ? 'Okunmamış Bildirim Yok' : 'Hata Bildirimi Yok'}</strong><p>{emptyText}</p></div>
       : <div className="rv-notification-history-list rv-notification-timeline">
         {drawn.map(([label, items, shown]) => <section key={label} className={`rv-notification-day ${dayKind(label)}`} aria-label={label}>
           <h4 className="rv-notification-group"><span>{label}</span><small>{dayDate(items[0].createdAt)}</small><b>{items.length}</b></h4>
-          <div className="rv-notification-day-body">{shown.map(notification => <NotificationItem key={notification.id} notification={notification} expanded={expandedId === notification.id} onToggle={() => setExpandedId(current => current === notification.id ? null : notification.id)} onOpen={open(notification)} />)}</div>
+          <div className="rv-notification-day-body">
+            {
+              shown.map(notification => <NotificationItem key={
+                notification.id
+              }
+                notification={
+                notification
+              }
+                expanded={
+                expandedId === notification.id
+              }
+                onToggle={
+                () => setExpandedId(current => current === notification.id ? null : notification.id)
+              }
+                onOpen={
+                open(notification)
+              } />)
+            }
+          </div>
         </section>)}
       </div>}
     {/* The notification center keeps every notification for a week, also the ones cleared here. */}

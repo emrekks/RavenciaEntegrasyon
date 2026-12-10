@@ -55,7 +55,10 @@ export function InvoiceLinkRevocationPanel({ invoiceId, invoiceNumber, items, on
       const running = revoke.isPending && revoke.variables?.deliveryStateId === item.deliveryStateId
       return <div className="record-card invoice-link-revocation" key={item.deliveryStateId}>
         <span className="invoice-link-revocation-body">
-          <strong><PlatformSquareMark code={platformCodeFromName(item.platformName)} name={item.platformName} size="sm" /> {item.platformName}{formatPackageLabel(item.packageNumber) ? ` · Paket ${formatPackageLabel(item.packageNumber)}` : ''}</strong>
+          <strong>
+            <PlatformSquareMark code={platformCodeFromName(item.platformName)} name={item.platformName} size="sm" /> {item.platformName}
+            {formatPackageLabel(item.packageNumber) ? ` · Paket ${formatPackageLabel(item.packageNumber)}` : ''}
+          </strong>
           {item.status !== 'LINK_REMOVED' && <small>{item.instructions}</small>}
           {note && <small>{note}</small>}
           {item.errorCode && item.status !== 'LINK_REMOVED' && <small>Son hata: <code className="technical-text">{item.errorCode}</code></small>}
@@ -64,7 +67,26 @@ export function InvoiceLinkRevocationPanel({ invoiceId, invoiceNumber, items, on
         </span>
         <span className="invoice-link-revocation-actions">
           <Badge tone={linkRevocationTone(item.status)}>{linkRevocationStatusLabel(item.status)}</Badge>
-          {action && <Button variant={item.mode === 'AUTOMATIC' ? 'danger' : 'secondary'} size="md" loading={running} disabled={!allowed || !item.canAct || revoke.isPending} title={allowed ? undefined : invoiceSendDeniedReason} onClick={() => void start(item)}>{action}</Button>}
+          {
+            action && <Button variant={
+              item.mode === 'AUTOMATIC' ? 'danger' : 'secondary'
+            }
+              size="md"
+              loading={
+              running
+            }
+              disabled={
+              !allowed || !item.canAct || revoke.isPending
+            }
+              title={
+              allowed ? undefined : invoiceSendDeniedReason
+            }
+              onClick={
+              () => void start(item)
+            }>
+              {action}
+            </Button>
+          }
         </span>
       </div>
     })}</div>

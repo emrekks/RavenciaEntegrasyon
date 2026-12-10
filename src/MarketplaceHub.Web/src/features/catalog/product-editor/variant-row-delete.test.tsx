@@ -9,11 +9,73 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // A saved row now asks first, the save sends its id in variantIdsToDelete, and a refusal puts the row back with the
 // server's reason.
 const fixture = vi.hoisted(() => {
-  const base = { productId: 'p1', version: 1, barcode: '', modelCode: 'MZ071', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 0, available: 0, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 100, defaultListPrice: 100, defaultSalePrice: 100, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], attributes: [], platformStatuses: [] }
+  const base = {
+    productId: 'p1',
+    version: 1,
+    barcode: '',
+    modelCode: 'MZ071',
+    status: 'ACTIVE',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 0,
+    available: 0,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 100,
+    salePrice: 100,
+    defaultListPrice: 100,
+    defaultSalePrice: 100,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: [],
+    attributes: [],
+    platformStatuses: []
+  }
   const placeholder = { ...base, id: 'v1', sku: 'MZ070', modelCode: 'MZ070', optionSignature: '-', options: {} }
   const small = { ...base, id: 'v2', sku: 'MZ071-01', optionSignature: 'Beden: S', options: { Beden: 'S' } }
-  const product = { id: 'p1', version: 1, title: 'Kaşkorse Anne Takım', description: '', brandId: null, categoryId: 'c1', status: 'DRAFT', updatedAt: '2026-11-06T10:00:00Z', variants: [placeholder, small], primaryImageUrl: null, totalStock: 0, startingPrice: 100, currency: 'TRY', modelCode: 'MZ071', activePlatforms: [], mediaUrls: [], attributes: [], familyProductIds: ['p1'], defaultListPrice: 100, defaultSalePrice: 100, vatRate: 20, vatInclusion: 'INCLUDED', deliveryDays: 2 }
-  const beden = { attributeId: 'a-beden', isRequired: false, allowsCustomValue: false, displayOrder: 1, role: 'OPTION', attribute: { id: 'a-beden', version: 1, code: 'option-beden', name: 'Beden', dataType: 'SINGLE_SELECT', values: [{ id: 'b-s', value: 'S' }], roles: ['OPTION'] } }
+  const product = {
+    id: 'p1',
+    version: 1,
+    title: 'Kaşkorse Anne Takım',
+    description: '',
+    brandId: null,
+    categoryId: 'c1',
+    status: 'DRAFT',
+    updatedAt: '2026-11-06T10:00:00Z',
+    variants: [placeholder, small],
+    primaryImageUrl: null,
+    totalStock: 0,
+    startingPrice: 100,
+    currency: 'TRY',
+    modelCode: 'MZ071',
+    activePlatforms: [],
+    mediaUrls: [],
+    attributes: [],
+    familyProductIds: ['p1'],
+    defaultListPrice: 100,
+    defaultSalePrice: 100,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    deliveryDays: 2
+  }
+  const beden = {
+    attributeId: 'a-beden',
+    isRequired: false,
+    allowsCustomValue: false,
+    displayOrder: 1,
+    role: 'OPTION',
+    attribute: { id: 'a-beden', version: 1, code: 'option-beden', name: 'Beden', dataType: 'SINGLE_SELECT', values: [{ id: 'b-s', value: 'S' }], roles: ['OPTION'] }
+  }
   const calls: Array<{ path: string; method: string; body: unknown }> = []
   const state = { refuse: false }
   return { product, small, beden, calls, state }

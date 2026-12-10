@@ -28,7 +28,30 @@ import { channelFieldKey, readCountField, readMoneyField } from './seeded-fields
 import { priceFieldText } from '../quick-price-edit'
 
 export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult) {
-  const { editProductId, client, setNotice, form, variantRows, setVariantRows, channelPricing, setChannelPricing, setVariantChannelPricing, offerPostKeys, channelPricingBase, setFieldErrors, variantPlatformPricing, setVariantPlatformPricing, setVariantPlatformPricingDraft, setVariantPlatformPricingSaving, showFeedback, productToEdit, fallbackListPrice, fallbackSalePrice, adoptOwnProductWrite, variantPricingPlatforms } = c
+  const {
+    editProductId,
+    client,
+    setNotice,
+    form,
+    variantRows,
+    setVariantRows,
+    channelPricing,
+    setChannelPricing,
+    setVariantChannelPricing,
+    offerPostKeys,
+    channelPricingBase,
+    setFieldErrors,
+    variantPlatformPricing,
+    setVariantPlatformPricing,
+    setVariantPlatformPricingDraft,
+    setVariantPlatformPricingSaving,
+    showFeedback,
+    productToEdit,
+    fallbackListPrice,
+    fallbackSalePrice,
+    adoptOwnProductWrite,
+    variantPricingPlatforms
+  } = c
   // A marketplace offer keeps the VAT it has; a new one takes the card's KDV Oranı, and with that field empty it is
   // refused (never priced at 0 %).
   function offerVatRate(known: number | null | undefined): number {

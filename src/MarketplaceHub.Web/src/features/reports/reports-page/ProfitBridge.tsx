@@ -4,7 +4,32 @@ import { RrModal } from '../../../shared/ui/rr-components'
 import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, type ReportCosts, type ReportSales } from '../report-format'
 import { Progress } from '../report-visuals'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
-import { type OpenDetail, TipMark, TipText, Card, type Money, signedTl, costMeaning, explain, commissionGap, cargoGap, vatMore, unlinkedMeaning, unlinkedTitle, lossSentence, orderlessLines, kurus, MoreButton, financeCosts, feeCategories, chargeFeeCategories, apartAmount, costFigure, coveredNote, NoAmountNote } from './report-parts'
+import {
+  type OpenDetail,
+  TipMark,
+  TipText,
+  Card,
+  type Money,
+  signedTl,
+  costMeaning,
+  explain,
+  commissionGap,
+  cargoGap,
+  vatMore,
+  unlinkedMeaning,
+  unlinkedTitle,
+  lossSentence,
+  orderlessLines,
+  kurus,
+  MoreButton,
+  financeCosts,
+  feeCategories,
+  chargeFeeCategories,
+  apartAmount,
+  costFigure,
+  coveredNote,
+  NoAmountNote
+} from './report-parts'
 
 const unlinkedNote = 'Trendyol\'un bir siparişe bağlamadan, işlem tarihinde kestiği reklam, ceza ve kesinti faturaları.'
 
@@ -57,7 +82,8 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
   const result = money.profit ?? money.left - (money.tax ?? 0) - money.unlinked
   // What the account could not take off is listed under the bridge (EstimateGaps), so the result's note stays short.
   rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : result < 0 ? 'Tahmini Zarar' : 'Tahmini Net Kâr', from: 0, to: result, kind: 'end',
-    note: money.profit === null ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
+    note: money.profit === null
+      ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
       : `${resultSentence(result)}\nNet marj ${formatPercent(money.margin)}` })
   const low = Math.min(0, ...rows.flatMap(row => [row.from, row.to]))
   const span = Math.max(1, Math.max(money.total, ...rows.flatMap(row => [row.from, row.to])) - low)
@@ -269,7 +295,15 @@ export function ProfitLedger({ data, money, notes = {} }: { data: ReportSales; m
   const gap: Record<string, string> = { cargo: cargoGap(data) }
   return <dl className="reports-ledger">
     {row('sales', undefined, 'Satış Tutarı', formatTl(money.total), salesTip)}
-    {money.deductions.map(part => row(part.key, part.value < 0 ? undefined : 'is-minus', part.label, part.value < 0 ? `+ ${formatTl(-part.value)}` : `− ${formatTl(part.value)}`, `${explain(part.key, gap[part.key])}\n${share(part.value)}${notes[part.key] ? ` ${notes[part.key]}` : ''}`))}
+    {
+      money.deductions.map(part => row(
+        part.key,
+        part.value < 0 ? undefined : 'is-minus',
+        part.label,
+        part.value < 0 ? `+ ${formatTl(-part.value)}` : `− ${formatTl(part.value)}`,
+        `${explain(part.key, gap[part.key])}\n${share(part.value)}${notes[part.key] ? ` ${notes[part.key]}` : ''}`
+      ))
+    }
     {row('left', `is-total is-${money.left < 0 ? 'bad' : 'good'}`, 'Masraflar Sonrası', amount(money.left), `Satıştan iade ve pazaryeri kesintileri düşüldükten sonra kalan; ürün maliyeti düşülmeden.\n${share(money.left)}`)}
     {money.tax !== null && row('vat', money.tax < 0 ? undefined : 'is-minus', 'Net KDV', money.tax < 0 ? `+ ${formatTl(-money.tax)}` : `− ${formatTl(money.tax)}`,
       `${explain('vat', vatMore(money.tax))}\n${share(money.tax)}`)}

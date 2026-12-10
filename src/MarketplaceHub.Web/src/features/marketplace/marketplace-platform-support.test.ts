@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { isActiveMarketplaceConnection, isMarketplacePlatformSelected, isOrderMarketplacePlatform, marketplacePlatformOptions, supportsSyncPolicy, supportsSyncPolicyManagement, syncIntervalText, syncPolicyIntervalChoices } from './marketplace-platform-support'
+import {
+  isActiveMarketplaceConnection,
+  isMarketplacePlatformSelected,
+  isOrderMarketplacePlatform,
+  marketplacePlatformOptions,
+  supportsSyncPolicy,
+  supportsSyncPolicyManagement,
+  syncIntervalText,
+  syncPolicyIntervalChoices
+} from './marketplace-platform-support'
 
 describe('Hepsiburada marketplace workspace support', () => {
   it('includes Hepsiburada in order platform filters', () => {
@@ -49,7 +58,21 @@ describe('Hepsiburada marketplace workspace support', () => {
 
   it('exposes read-only Hepsiburada order lifecycle synchronization', () => {
     expect(supportsSyncPolicyManagement('HEPSIBURADA')).toBe(true)
-    expect(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'ORDER_INVOICE_RECONCILIATION', 'RETURNS', 'REFERENCE_DATA', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE'].every(resource => supportsSyncPolicy('HEPSIBURADA', resource))).toBe(true)
+    expect([
+      'ORDERS',
+      'ORDER_RECOVERY',
+      'ORDER_LIFECYCLE',
+      'ORDER_INVOICE_RECONCILIATION',
+      'RETURNS',
+      'REFERENCE_DATA',
+      'PRICE_WRITE',
+      'STOCK_WRITE',
+      'SHIPMENT_WRITE',
+      'RETURN_WRITE'
+    ].every(resource => supportsSyncPolicy(
+      'HEPSIBURADA',
+      resource
+    ))).toBe(true)
     expect(supportsSyncPolicy('HEPSIBURADA', 'PRODUCTS')).toBe(false)
   })
 

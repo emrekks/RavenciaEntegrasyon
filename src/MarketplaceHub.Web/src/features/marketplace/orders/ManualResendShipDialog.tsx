@@ -8,7 +8,8 @@ import { RrModal } from '../../../shared/ui/rr-components'
 import './order-row-marks.css'
 import '../returns/return-request-tag.css'
 
-export const MANUAL_SHIP_TEXT = 'Bu işlem pazaryerine hiçbir şey göndermez; elle eklenen yeniden gönderimi panelde Kargoya Verildi (Elle) olarak gösterir. Sipariş Yeniden Gönderim sayısından ve Kargoya Verilmeyenler listesinden çıkar, Yeniden Gönderimler\'de kalır.'
+export const MANUAL_SHIP_TEXT =
+  'Bu işlem pazaryerine hiçbir şey göndermez; elle eklenen yeniden gönderimi panelde Kargoya Verildi (Elle) olarak gösterir. Sipariş Yeniden Gönderim sayısından ve Kargoya Verilmeyenler listesinden çıkar, Yeniden Gönderimler\'de kalır.'
 export const MANUAL_UNSHIP_TEXT = 'Bu işlem pazaryerine hiçbir şey göndermez; elle konan Kargoya Verildi işaretini kaldırır ve yeniden gönderim yeniden kargoya verilmesi beklenen olarak sayılır.'
 
 /**

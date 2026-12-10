@@ -6,7 +6,17 @@ import { shippingLabelLayoutIssues } from './shipping-label-layout'
 import { ShippingLabelFit, largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
 
 // Sample values only: no real order's data.
-const values: ShippingLabelValues = { trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '11700000009', customerName: 'Örnek Alıcı', address: 'Örnek Mah. Deneme Sok. No:1\nMerkez / İzmir', cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '', customerEmail: 'musteri@example.com' }
+const values: ShippingLabelValues = {
+  trackingNumber: '73300000000000001',
+  packageNumber: '4290000002',
+  orderNumber: '11700000009',
+  customerName: 'Örnek Alıcı',
+  address: 'Örnek Mah. Deneme Sok. No:1\nMerkez / İzmir',
+  cargoProvider: 'Trendyol Express',
+  senderName: 'Ravencia',
+  senderAddress: '',
+  customerEmail: 'musteri@example.com'
+}
 const sender: ShippingLabelBlock = { id: 'sender', kind: 'sender', title: 'Gönderici', fields: ['cargoProvider', 'senderName'], align: 'left', text: '' }
 
 let container: HTMLDivElement
@@ -69,7 +79,10 @@ describe('shipping label block layout', () => {
   })
 
   it('the print draws the same layout as the designer: one renderer for both', () => {
-    const settings = normalizeShippingLabelSettings({ ...defaultShippingLabelSettings, layout: { a4: defaultShippingLabelSettings.layout.a4, sticker: [{ ...sender, captionStyle: 'beside', fieldsPerRow: 2, position: { x: 3, y: 3, width: 94, height: 10 } }] } })
+    const settings = normalizeShippingLabelSettings({
+      ...defaultShippingLabelSettings,
+      layout: { a4: defaultShippingLabelSettings.layout.a4, sticker: [{ ...sender, captionStyle: 'beside', fieldsPerRow: 2, position: { x: 3, y: 3, width: 94, height: 10 } }] }
+    })
     act(() => root.render(<ShippingLabelSurface settings={settings} format="sticker" values={values} />))
     const row = container.querySelector('.shipping-label-print-surface .lbl-body.is-inline .lbl-row')!
     expect(fieldTexts(row)).toEqual([['lbl-caption:Kargo Firması', 'lbl-value:Trendyol Express'], ['lbl-caption:Gönderici Adı', 'lbl-value:Ravencia']])
@@ -107,14 +120,25 @@ describe('text fitted to its frame', () => {
 
 describe('shipping label settings keep older designs', () => {
   it('stores the layout options only when set and drops unknown values', () => {
-    const [plain, set, wrong] = normalizeShippingLabelSettings({ layout: { sticker: [sender, { ...sender, id: 's2', captionStyle: 'none', fieldsPerRow: 3, boxed: true, uppercase: true }, { ...sender, id: 's3', captionStyle: 'sideways', fieldsPerRow: 5, boxed: 'yes' }] } }).layout.sticker
+    const [
+      plain,
+      set,
+      wrong
+    ] = normalizeShippingLabelSettings({
+      layout: { sticker: [sender, { ...sender, id: 's2', captionStyle: 'none', fieldsPerRow: 3, boxed: true, uppercase: true }, { ...sender, id: 's3', captionStyle: 'sideways', fieldsPerRow: 5, boxed: 'yes' }] }
+    }).layout.sticker
     expect(['captionStyle', 'fieldsPerRow', 'boxed', 'uppercase'].some(key => key in plain)).toBe(false)
     expect(set).toMatchObject({ captionStyle: 'none', fieldsPerRow: 3, boxed: true, uppercase: true })
     expect(['captionStyle', 'fieldsPerRow', 'boxed', 'uppercase'].some(key => key in wrong)).toBe(false)
   })
 
   it('keeps an upright block on the paper as before, and lets a turned block’s own box start off it', () => {
-    const [upright, turned] = normalizeShippingLabelSettings({ layout: { sticker: [{ ...sender, position: { x: -5, y: 90, width: 60, height: 30 } }, { ...sender, id: 't', rotation: 90, position: { x: -20, y: 36, width: 60, height: 19 } }] } }).layout.sticker
+    const [
+      upright,
+      turned
+    ] = normalizeShippingLabelSettings({
+      layout: { sticker: [{ ...sender, position: { x: -5, y: 90, width: 60, height: 30 } }, { ...sender, id: 't', rotation: 90, position: { x: -20, y: 36, width: 60, height: 19 } }] }
+    }).layout.sticker
     expect(upright.position).toEqual({ x: 0, y: 90, width: 60, height: 10 })
     expect(turned.position).toEqual({ x: -20, y: 36, width: 60, height: 19 })
   })

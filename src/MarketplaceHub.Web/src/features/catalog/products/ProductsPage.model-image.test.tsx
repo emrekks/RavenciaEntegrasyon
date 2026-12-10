@@ -12,7 +12,23 @@ const haki = '/api/v1/files/product-media/haki-1/content'
 const kahve = '/api/v1/files/product-media/kahve-1/content'
 const card = (id: string, colour: string, image: string) => ({
   id, title: `Kışlık Triko Bluz ${colour}`, description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 1,
-  variants: [{ id: `${id}-v1`, sku: `MZ051BYC-${id}`, modelCode: 'MZ051BYC', optionSignature: `Renk:${colour}|Beden:S`, status: 'ACTIVE', version: 1, onHand: 3, available: 3, salePrice: 450, currency: 'TRY', mediaUrls: [image], options: { Renk: colour, Beden: 'S' }, productId: id }],
+  variants: [
+    {
+      id: `${id}-v1`,
+      sku: `MZ051BYC-${id}`,
+      modelCode: 'MZ051BYC',
+      optionSignature: `Renk:${colour}|Beden:S`,
+      status: 'ACTIVE',
+      version: 1,
+      onHand: 3,
+      available: 3,
+      salePrice: 450,
+      currency: 'TRY',
+      mediaUrls: [image],
+      options: { Renk: colour, Beden: 'S' },
+      productId: id
+    }
+  ],
   primaryImageUrl: image, familyImageUrl: haki, totalStock: 3, startingPrice: 450, currency: 'TRY', modelCode: 'MZ051BYC', activePlatforms: [], platformStatuses: [], categoryPath: 'Bluz', hasCustomMediaOrder: true
 })
 

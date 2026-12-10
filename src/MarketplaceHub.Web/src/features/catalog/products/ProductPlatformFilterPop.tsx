@@ -43,7 +43,25 @@ export function ProductPlatformFilterPop({ value, platforms, onPick, close }: { 
     <div className="rr-pfp-scopes" role="radiogroup" aria-label="Platform" onKeyDown={arrowKeys}>
       {scopes.map(item => {
         const on = scope === item.code
-        return <button key={item.code} type="button" role="radio" aria-checked={on} title={item.title} className={`rr-pfp-scope${on ? ' rr-on' : ''}`} onClick={() => setScope(item.code)}>{item.code === ALL_SCOPE ? 'Tümü' : <RrLogo code={item.code} />}</button>
+        return <button key={
+          item.code
+        }
+          type="button"
+          role="radio"
+          aria-checked={
+          on
+        }
+          title={
+          item.title
+        }
+          className={
+          `rr-pfp-scope${on ? ' rr-on' : ''}`
+        }
+          onClick={
+          () => setScope(item.code)
+        }>
+          {item.code === ALL_SCOPE ? 'Tümü' : <RrLogo code={item.code} />}
+        </button>
       })}
       {extras.map(name => <button key={name} type="button" role="radio" aria-checked={value === name} title={name} className={`rr-pfp-scope${value === name ? ' rr-on' : ''}`} onClick={() => pickStatus(name)}>{name}</button>)}
     </div>
@@ -53,7 +71,27 @@ export function ProductPlatformFilterPop({ value, platforms, onPick, close }: { 
       <div className="rr-pfp-list" role="radiogroup" aria-label="Durum" onKeyDown={arrowKeys}>
         {[{ value: '', label: 'Tüm Durumlar', sub: 'Filtresiz' }, ...(group?.options ?? [])].map(option => {
           const on = option.value ? value === option.value : !value || scopeOf(value) !== scope
-          return <button key={option.label} type="button" role="radio" aria-checked={on} title={option.sub} className={`rr-pfp-opt${on ? ' rr-on' : ''}`} onClick={() => pickStatus(option.value)}><span className="rr-radio" aria-hidden="true" /><span className="rr-pfp-name">{option.label}</span><span className="rr-pfp-sub">{option.sub}</span></button>
+          return <button key={
+            option.label
+          }
+            type="button"
+            role="radio"
+            aria-checked={
+            on
+          }
+            title={
+            option.sub
+          }
+            className={
+            `rr-pfp-opt${on ? ' rr-on' : ''}`
+          }
+            onClick={
+            () => pickStatus(option.value)
+          }>
+            <span className="rr-radio" aria-hidden="true" />
+            <span className="rr-pfp-name">{option.label}</span>
+            <span className="rr-pfp-sub">{option.sub}</span>
+          </button>
         })}
       </div>
     </>}

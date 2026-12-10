@@ -7,7 +7,38 @@ import { VariantBulkEditWindow } from './VariantBulkEditWindow'
 import type { EditorContext } from './editor-context'
 
 export function EditorWindows({ editor }: { editor: EditorContext }) {
-  const { submitting, variantRows, platformUpdateDialogOpen, setPlatformUpdateDialogOpen, platformUpdateConnectionIds, setPlatformUpdateConnectionIds, platformUpdatePreferences, savingPlatformUpdateChoice, lightboxImage, setLightboxImage, variantMediaModal, setVariantMediaModal, variantBulkEdit, setVariantBulkEdit, chartKey, productUpdateTargets, platformUpdateFamilyReach, platformUpdatePreviewCards, editorDirty, mediaChoices, bulkMediaGroups, variantBulkEditFilterGroups, selectedBulkMediaMatchCount, selectedBulkMediaGroupMatchCount, selectedVariantMediaRefs, applyVariantBulkEdit, applyVariantMediaSelection, changePlatformUpdatePreferences, savePlatformUpdateChoice, sendPlatformUpdateChoice } = editor
+  const {
+    submitting,
+    variantRows,
+    platformUpdateDialogOpen,
+    setPlatformUpdateDialogOpen,
+    platformUpdateConnectionIds,
+    setPlatformUpdateConnectionIds,
+    platformUpdatePreferences,
+    savingPlatformUpdateChoice,
+    lightboxImage,
+    setLightboxImage,
+    variantMediaModal,
+    setVariantMediaModal,
+    variantBulkEdit,
+    setVariantBulkEdit,
+    chartKey,
+    productUpdateTargets,
+    platformUpdateFamilyReach,
+    platformUpdatePreviewCards,
+    editorDirty,
+    mediaChoices,
+    bulkMediaGroups,
+    variantBulkEditFilterGroups,
+    selectedBulkMediaMatchCount,
+    selectedBulkMediaGroupMatchCount,
+    selectedVariantMediaRefs,
+    applyVariantBulkEdit,
+    applyVariantMediaSelection,
+    changePlatformUpdatePreferences,
+    savePlatformUpdateChoice,
+    sendPlatformUpdateChoice
+  } = editor
   return <>
     {platformUpdateDialogOpen && <PlatformUpdateDialog
       targets={productUpdateTargets}
@@ -35,7 +66,17 @@ export function EditorWindows({ editor }: { editor: EditorContext }) {
       selectedValueId={variantMediaModal.mode === 'bulk' ? variantMediaModal.valueId : undefined}
       matchedVariantCount={variantMediaModal.mode === 'bulk' ? selectedBulkMediaMatchCount : undefined}
       matchedGroupVariantCount={variantMediaModal.mode === 'bulk' ? selectedBulkMediaGroupMatchCount : undefined}
-      assignedValueIds={variantMediaModal.mode === 'bulk' ? new Map((bulkMediaGroups.find(group => group.id === variantMediaModal.groupId)?.values ?? []).map(value => [value.id, (readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, variantMediaAssignmentKey(variantMediaModal.groupId, value.id)) ?? []).length] as const).filter(([, count]) => count > 0)) : undefined}
+      assignedValueIds={
+        variantMediaModal.mode === 'bulk' ? new Map((
+          bulkMediaGroups.find(group => group.id === variantMediaModal.groupId)?.values ?? []
+        ).map(value => [
+          value.id,
+          (readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, variantMediaAssignmentKey(variantMediaModal.groupId, value.id)) ?? []).length
+        ] as const).filter(([
+          ,
+          count
+        ]) => count > 0)) : undefined
+      }
       onRefsChange={values => setVariantMediaModal(current => {
         if (!current) return current
         if (current.mode === 'variant') return { ...current, draftRefs: values }

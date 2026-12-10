@@ -24,7 +24,12 @@ describe('suggestCategoryMappings', () => {
   it('ignores qualifiers in parentheses and reads combined leaves', () => {
     const result = suggestCategoryMappings({ name: 'Bluz (Hepsiburada)', path: 'Bluz (Hepsiburada)' }, [...remotes, { externalId: '6', name: 'Bluz & Tunik', path: 'Giyim / Bluz & Tunik' }])
     expect(result.slice(0, 2).map(item => item.score)).toEqual([70, 70])
-    expect(suggestCategoryMappings({ name: 'Kot Pantolon', path: 'Kot Pantolon' }, [{ externalId: '7', name: 'Jeans', path: 'Giyim / Alt Giyim / Jeans' }, { externalId: '8', name: 'Pantolon', path: 'Giyim / Alt Giyim / Pantolon' }])[0]?.externalId).toBe('7')
+    expect(suggestCategoryMappings(
+      { name: 'Kot Pantolon', path: 'Kot Pantolon' },
+      [{ externalId: '7', name: 'Jeans', path: 'Giyim / Alt Giyim / Jeans' }, { externalId: '8', name: 'Pantolon', path: 'Giyim / Alt Giyim / Pantolon' }]
+    )[
+      0
+    ]?.externalId).toBe('7')
   })
 
   it('returns nothing for unrelated categories and short prefixes', () => {

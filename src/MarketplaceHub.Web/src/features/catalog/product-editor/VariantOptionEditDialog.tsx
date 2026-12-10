@@ -28,13 +28,30 @@ export function VariantOptionEditDialog({ label, fields, sameValueCount, onClose
   const affected = changes.reduce((total, change) => Math.max(total, sameValueCount(change.name, change.from)), 0)
 
   return <RrModal crumb="Varyant Düzenleme" title={label} size="md" modalClass="variant-option-edit-modal" onClose={onClose}
-    foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={!changes.length} onClick={() => onSave(changes, applyToAll)}>Uygula</button></>}>
+    foot={
+      <>
+        <span className="rr-note" />
+        <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
+        <button type="button" className="rr-btn rr-primary" disabled={!changes.length} onClick={() => onSave(changes, applyToAll)}>Uygula</button>
+      </>
+    }>
     {/* No <form>: the window's React tree sits inside the editor form, and a nested form would submit the page. */}
     <div className="variant-option-edit-grid">
       {fields.map(field => <div className="variant-option-edit-pair" key={field.name}>
         <label className="rr-fld"><small>Seçenek Adı</small><input className="rr-in" value={field.name} readOnly disabled /></label>
         <label className="rr-fld"><small>Seçenek Değeri</small>{field.values
-          ? <PanelSelect ariaLabel={field.name} value={draft[field.name] ?? ''} onChange={next => setDraft(current => ({ ...current, [field.name]: next }))} options={[...(field.values.some(value => value.value === field.value) ? [] : [{ value: field.value, label: field.value }]), ...field.values.map(value => ({ value: value.value, label: value.value }))]} />
+          ? <PanelSelect ariaLabel={
+            field.name
+          }
+            value={
+            draft[field.name] ?? ''
+          }
+            onChange={
+            next => setDraft(current => ({ ...current, [field.name]: next }))
+          }
+            options={
+            [...(field.values.some(value => value.value === field.value) ? [] : [{ value: field.value, label: field.value }]), ...field.values.map(value => ({ value: value.value, label: value.value }))]
+          } />
           : <input className="rr-in" value={draft[field.name] ?? ''} onChange={event => setDraft(current => ({ ...current, [field.name]: event.target.value }))} />}</label>
       </div>)}
     </div>

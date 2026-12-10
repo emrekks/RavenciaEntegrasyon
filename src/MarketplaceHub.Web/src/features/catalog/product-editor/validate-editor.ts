@@ -75,7 +75,9 @@ export function validateEditor(input: EditorValidationInput | EditorSaveValidati
   return { missingRequired, vatRateIssue, issues: mode.kind === 'draft' ? draftIssues(full) : saveIssues(full, mode.requireCompleteCatalog, mode.requirePublicationReadiness) }
 }
 
-const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (!Number.isInteger(Number(form.warrantyMonths)) || Number(form.warrantyMonths) < 0 || Number(form.warrantyMonths) > 240) ? 'Garanti süresi 0-240 ay arasında tam sayı olmalıdır.' : null
+const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
+  !Number.isInteger(Number(form.warrantyMonths)) || Number(form.warrantyMonths) < 0 || Number(form.warrantyMonths) > 240
+) ? 'Garanti süresi 0-240 ay arasında tam sayı olmalıdır.' : null
 
 const rowMediaUrls = (input: EditorSaveValidationInput) => [...input.mediaUrls, ...input.rows.flatMap(row => row.mediaRefs.filter(ref => ref.startsWith('url|')).map(ref => ref.slice(4)))]
 
@@ -122,7 +124,9 @@ function draftIssues(input: EditorSaveValidationInput) {
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections, attributeTextValues } = input
   const issues: string[] = [...customChannelIssues(input)]; const requirementList = input.requirements
-  if (requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')
+  if (
+    requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
+  ) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')
   if (requireCompleteCatalog && !webColor.autoEnabled && (!webColorRequirement || !webColor.manualValueId)) issues.push('Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.')
   if (!webColor.autoEnabled && webColorRequirement && webColor.manualValueId && !webColorRequirement.attribute.values.some(value => value.id === webColor.manualValueId)) issues.push('Manuel Web Color için seçilen değer geçerli değil.')
   // Automatic Web Color reads each row's own Renk, as the publish checks and the server do (publication-readiness).
@@ -154,7 +158,9 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
     if (conflicts.skus) issues.push('Kaynak ürünün stok kodları zaten kayıtlı. Yeni ürünü oluşturmak için çakışan stok kodlarını değiştirin.')
   }
   issues.push(...unreadableNumberIssues(rows))
-  if (!Number.isFinite(readCountField('safetyStock', form.safetyStock || 0)) || !Number.isFinite(readCountField('initialStock', form.initialStock || 0))) issues.push('Stok ve güvenlik stoğu 1.250 gibi sıfır veya pozitif bir tam sayı olmalıdır (en çok 999.999).')
+  if (
+    !Number.isFinite(readCountField('safetyStock', form.safetyStock || 0)) || !Number.isFinite(readCountField('initialStock', form.initialStock || 0))
+  ) issues.push('Stok ve güvenlik stoğu 1.250 gibi sıfır veya pozitif bir tam sayı olmalıdır (en çok 999.999).')
   if (rows.some(row => row.salePrice < 0 || row.listPrice < row.salePrice)) issues.push('Her varyantta liste fiyatı satış fiyatından küçük olamaz.')
   // Owner, 10 Nov 2026 ("0 olmayacak onlarda"): a variant's list and sale price are above 0, like the card's.
   if (rows.some(row => !(row.salePrice > 0) || !(row.listPrice > 0))) issues.push('Her varyantta liste ve satış fiyatı 0\'dan büyük olmalı.')
@@ -166,12 +172,15 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   if (warranty) issues.push(warranty)
   if (!isProductDeliveryDays(form.deliveryDays)) issues.push('Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.')
   if (requireCompleteCatalog && requirePublicationReadiness && input.selectedChannels.length) {
-    if (!form.brandId) issues.push('Trendyol yayını için marka zorunludur.'); if (!form.modelCode.trim() || form.modelCode.trim().length > 40) issues.push('Trendyol yayını için en fazla 40 karakterlik model kodu zorunludur.'); if (form.title.trim().length > 100) issues.push('Trendyol ürün başlığı en fazla 100 karakter olabilir.')
+    if (!form.brandId) issues.push('Trendyol yayını için marka zorunludur.');
+    if (!form.modelCode.trim() || form.modelCode.trim().length > 40) issues.push('Trendyol yayını için en fazla 40 karakterlik model kodu zorunludur.');
+    if (form.title.trim().length > 100) issues.push('Trendyol ürün başlığı en fazla 100 karakter olabilir.')
     const publicMediaUrls = publicProductMediaUrls(publicationMediaRefs)
     const hasLocalPublicationMedia = input.mediaFileCount > 0 || publicationMediaRefs.some(isStoredProductMediaUrl)
     if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Trendyol yayını için en az bir ürün görseli ekleyin.')
     if (publicMediaUrls.some(url => !url.startsWith('https://'))) issues.push('Tüm görsel adresleri HTTPS olmalıdır.')
-    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Trendyol yayını için her varyantta geçerli ve benzersiz barkod zorunludur.'); if (rows.some(row => row.salePrice <= 0)) issues.push('Trendyol yayını için satış fiyatı sıfırdan büyük olmalıdır.')
+    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Trendyol yayını için her varyantta geçerli ve benzersiz barkod zorunludur.');
+    if (rows.some(row => row.salePrice <= 0)) issues.push('Trendyol yayını için satış fiyatı sıfırdan büyük olmalıdır.')
     for (const channel of input.selectedChannels) {
       const listPrice = readMoneyField(channelFieldKey(channel.id, 'listPrice'), channel.draft.listPrice); const salePrice = readMoneyField(channelFieldKey(channel.id, 'salePrice'), channel.draft.salePrice)
       if (!Number.isFinite(listPrice) || !Number.isFinite(salePrice) || salePrice <= 0 || listPrice < salePrice) issues.push(`${channel.name} için liste fiyatı satış fiyatından küçük olamaz; satış fiyatı sıfırdan büyük olmalıdır.`)

@@ -9,7 +9,25 @@ const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: 
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: 'TRENDYOL', environment: 'STAGE', displayName: 'Trendyol Test', externalStoreId: '9999', status: 'ACTIVE', apiVersion: 'V2', lastTestedAt: null, lastSuccessAt: null, lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.writes, invoiceCreationEnabled: false, version: apiState.version })
+  const connection = () => (
+    {
+      id: 'c1',
+      publicId: 'c1',
+      platformCode: 'TRENDYOL',
+      environment: 'STAGE',
+      displayName: 'Trendyol Test',
+      externalStoreId: '9999',
+      status: 'ACTIVE',
+      apiVersion: 'V2',
+      lastTestedAt: null,
+      lastSuccessAt: null,
+      lastErrorCode: null,
+      hasCredential: true,
+      externalWritesEnabled: apiState.writes,
+      invoiceCreationEnabled: false,
+      version: apiState.version
+    }
+  )
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
@@ -62,7 +80,9 @@ afterEach(() => {
 async function renderPage() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/integrations/c1']}><Routes><Route path="/integrations/:id" element={<IntegrationDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>) })
+  await act(async () => {
+    root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/integrations/c1']}><Routes><Route path="/integrations/:id" element={<IntegrationDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  })
   await settle()
   await settle()
 }
@@ -204,7 +224,18 @@ describe('IntegrationsPage filters (W16)', () => {
   it('sends the old /integrations/<id> path to the same window, keeping the tab', async () => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/integrations/c1?sekme=yaz']}><Routes><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /></Routes><LocationProbe /></MemoryRouter></QueryClientProvider>) })
+    await act(async () => {
+      root.render(<QueryClientProvider client={
+        client
+      }>
+        <MemoryRouter initialEntries={
+          ['/integrations/c1?sekme=yaz']
+        }>
+          <Routes><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /></Routes>
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>)
+    })
     await settle()
     expect(currentSearch).toBe('?baglanti=c1&sekme=yaz')
     expect(document.querySelector('.integration-settings-modal .integration-inline-workspace')).not.toBeNull()

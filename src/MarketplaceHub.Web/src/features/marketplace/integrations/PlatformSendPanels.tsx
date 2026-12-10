@@ -18,7 +18,10 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
   const followJobs = useJobOutcomeNotice()
   const codes = barcodes.split(/[\s,;]+/).map(code => code.trim()).filter(Boolean)
   const send = useMutation({
-    mutationFn: (close: boolean) => hubApi<ApiAnswer<'postConnectionsByConnectionIdSaleStatusJobs'>>(`/connections/${connectionId}/sale-status-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ barcodes: codes, close }) }),
+    mutationFn: (close: boolean) => hubApi<ApiAnswer<'postConnectionsByConnectionIdSaleStatusJobs'>>(
+      `/connections/${connectionId}/sale-status-jobs`,
+      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ barcodes: codes, close }) }
+    ),
     onSuccess: (result, close) => {
       setFeedback({ kind: 'info', title: close ? 'Satışa Kapatma Başladı' : 'Satışa Açma Başladı', message: `${codes.length} barkod için aktarım sürüyor; sonuç gelince bildirilecek.` })
       if (result?.jobId) followJobs([{ jobId: result.jobId, platformName: 'Pazarama', what: `satışa ${close ? 'kapatma' : 'açma'}` }], { operation: 'Satışa Aç / Kapat', connectionId, platformCode: 'PAZARAMA' })
@@ -59,7 +62,20 @@ export function PriceStockSendPanel({ connectionId, writesEnabled, connectionAct
   const suffix = platformName === 'Pazarama' ? 'ya' : platformName === 'PttAVM' ? 'ye' : 'e'
   return <section className="panel n11-price-stock-send">
     <h2>{platformName}’{suffix} Fiyat ve Stok Gönder<TitleHint label={`${platformName}’${suffix} Fiyat ve Stok Gönder`}>Fiyatı veya stoğu değişen ürünler {platformName}’{suffix} gönderilir.</TitleHint></h2>
-    {(!connectionActive || !writesEnabled) && <p>{!connectionActive ? 'Gönderim için bağlantı aktif veya doğrulanmış olmalı.' : platformName === 'Pazarama' || platformName === 'PttAVM' ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.' : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'}</p>}
+    {
+      (
+        !connectionActive || !writesEnabled
+      ) && <p>
+        {
+          !connectionActive
+            ? 'Gönderim için bağlantı aktif veya doğrulanmış olmalı.'
+            : platformName === 'Pazarama'
+            || platformName === 'PttAVM'
+            ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.'
+            : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'
+        }
+      </p>
+    }
     <div className="n11-price-stock-send-actions">
       <button type="button" disabled={blocked || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
     </div>
@@ -92,7 +108,19 @@ export function HepsiburadaSitPriceStockPanel({ connectionId, connectionReady }:
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </section>
 }
-export function N11PublishSettingsPanel({ connectionId, displayName, version, shipmentTemplate, preparingDay }: { connectionId: string; displayName: string; version: number; shipmentTemplate: string | null | undefined; preparingDay: number | null | undefined }) {
+export function N11PublishSettingsPanel({
+  connectionId,
+  displayName,
+  version,
+  shipmentTemplate,
+  preparingDay
+}: {
+  connectionId: string;
+  displayName: string;
+  version: number;
+  shipmentTemplate: string | null | undefined;
+  preparingDay: number | null | undefined
+}) {
   const client = useQueryClient()
   const [template, setTemplate] = useState(shipmentTemplate ?? '')
   const [days, setDays] = useState(String(preparingDay ?? 3))
@@ -102,14 +130,48 @@ export function N11PublishSettingsPanel({ connectionId, displayName, version, sh
   const parsedDays = Number(days)
   const daysValid = Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 30
   const save = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'patchConnectionsById'>>(`/connections/${connectionId}`, { method: 'PATCH', headers: { 'If-Match': `"v${version}"` }, body: JSON.stringify({ displayName, n11ShipmentTemplate: template.trim(), n11PreparingDay: parsedDays }) }),
-    onSuccess: async result => { client.setQueryData(queryKeys.connection(connectionId), result); await client.invalidateQueries({ queryKey: queryKeys.connections() }); setFeedback({ kind: 'success', message: 'N11 ürün açma ayarları kaydedildi.' }) },
+    mutationFn: () => hubApi<ApiAnswer<'patchConnectionsById'>>(
+      `/connections/${connectionId}`,
+      { method: 'PATCH', headers: { 'If-Match': `"v${version}"` }, body: JSON.stringify({ displayName, n11ShipmentTemplate: template.trim(), n11PreparingDay: parsedDays }) }
+    ),
+    onSuccess: async result => {
+      client.setQueryData(queryKeys.connection(connectionId), result);
+      await client.invalidateQueries({ queryKey: queryKeys.connections() });
+      setFeedback({ kind: 'success', message: 'N11 ürün açma ayarları kaydedildi.' })
+    },
     onError: reason => setFeedback(failureNotice(reason, 'N11 ürün açma ayarları kaydedilemedi.'))
   })
   return <section className="panel n11-price-stock-send">
-    <h2>N11 Ürün Açma Ayarları<TitleHint label="N11 Ürün Açma Ayarları">N11’e açılan her yeni ürüne bu kargo şablonu uygulanır. Hazırlık süresi ürün kartındaki Teslimat Süresi’nden gelir; bu değer yalnız süresi girilmemiş eski kartlarda kullanılır.</TitleHint></h2>
+    <h2>N11 Ürün Açma Ayarları<TitleHint label="N11 Ürün Açma Ayarları">N11’e açılan her yeni ürüne bu kargo şablonu uygulanır. Hazırlık süresi ürün kartındaki Teslimat Süresi’nden gelir; bu değer yalnız süresi girilmemiş eski kartlarda kullanılır.</TitleHint>
+    </h2>
     <form onSubmit={event => { event.preventDefault(); if (daysValid) save.mutate() }}>
-      <label>Kargo Şablonu{templateChoices.length ? <PanelSelect ariaLabel="Kargo Şablonu" value={template} onChange={setTemplate} options={[{ value: '', label: 'Şablon Seçin' }, ...(template && !templateChoices.includes(template) ? [{ value: template, label: `${template} (N11’de bulunamadı)` }] : []), ...templateChoices.map(name => ({ value: name, label: name }))]} /> : <input value={template} onChange={event => setTemplate(event.target.value)} maxLength={100} placeholder={templates.isLoading ? 'N11’deki şablonlar yükleniyor…' : 'N11 satıcı panelindeki şablon adı'} autoComplete="off" />}{templates.isError && <small className="connection-settings-field-help">N11’deki şablonlar okunamadı; adı elle yazabilirsiniz.</small>}{templates.isSuccess && !templateChoices.length && <small className="connection-settings-field-help">N11 panelinde kargo şablonu bulunamadı; önce N11’de bir şablon oluşturun.</small>}</label>
+      <label>Kargo Şablonu{
+          templateChoices.length ? <PanelSelect ariaLabel="Kargo Şablonu"
+            value={
+            template
+          }
+            onChange={
+            setTemplate
+          }
+            options={
+            [{ value: '', label: 'Şablon Seçin' }, ...(template && !templateChoices.includes(template) ? [{ value: template, label: `${template} (N11’de bulunamadı)` }] : []), ...templateChoices.map(name => ({ value: name, label: name }))]
+          } /> : <input value={
+            template
+          }
+            onChange={
+            event => setTemplate(event.target.value)
+          }
+            maxLength={
+            100
+          }
+            placeholder={
+            templates.isLoading ? 'N11’deki şablonlar yükleniyor…' : 'N11 satıcı panelindeki şablon adı'
+          }
+            autoComplete="off" />
+        }
+        {templates.isError && <small className="connection-settings-field-help">N11’deki şablonlar okunamadı; adı elle yazabilirsiniz.</small>}
+        {templates.isSuccess && !templateChoices.length && <small className="connection-settings-field-help">N11 panelinde kargo şablonu bulunamadı; önce N11’de bir şablon oluşturun.</small>}
+      </label>
       <label>Hazırlık Süresi (Gün)<input type="number" min={1} max={30} value={days} onChange={event => setDays(event.target.value)} /></label>
       <div className="n11-price-stock-send-actions">
         <button type="submit" disabled={!daysValid || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>

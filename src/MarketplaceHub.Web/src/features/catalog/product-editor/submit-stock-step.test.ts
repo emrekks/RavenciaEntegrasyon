@@ -17,7 +17,13 @@ import { runStockStep } from './submit-stock-step'
 import type { Product } from '../shared'
 import type { VariantDraft } from './editor-types'
 
-const row = (key: string, stock: number, loadedStock?: number): VariantDraft => ({ key, optionSignature: key, options: {}, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock, loadedStock, salePrice: 1, listPrice: 1, costPrice: null, mediaRefs: [] })
+const row = (
+  key: string,
+  stock: number,
+  loadedStock?: number
+): VariantDraft => (
+  { key, optionSignature: key, options: {}, attributeValueIds: {}, sku: `SKU-${key}`, barcode: '', stock, loadedStock, salePrice: 1, listPrice: 1, costPrice: null, mediaRefs: [] }
+)
 const variants = (ids: string[]) => ids.map(id => ({ id, sku: `SKU-${id}` })) as unknown as Product['variants']
 
 beforeEach(() => { api.calls.length = 0; api.refuse.clear() })

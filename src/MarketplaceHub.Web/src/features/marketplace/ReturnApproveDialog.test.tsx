@@ -43,7 +43,35 @@ describe('ReturnApproveDialog', () => {
 
   // T2-O1 (5 Nov 2026): a Hepsiburada claim is approved as the customer asked, chosen before anything is sent.
   const renderHepsiburada = (customerRequest: string | null) => act(() => root.render(<QueryClientProvider client={client}>
-    <ReturnApproveDialog open claimId="hb-1" version={1} marketplaceName="Hepsiburada" order={{ ...order, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada' }} rows={rows} loading={false} error={null} wholeClaim finalizedWithChoice customerRequest={customerRequest} onClose={() => {}} onDone={() => {}} />
+    <ReturnApproveDialog open
+      claimId="hb-1"
+      version={
+      1
+    }
+      marketplaceName="Hepsiburada"
+      order={
+      { ...order, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada' }
+    }
+      rows={
+      rows
+    }
+      loading={
+      false
+    }
+      error={
+      null
+    }
+      wholeClaim
+      finalizedWithChoice
+      customerRequest={
+      customerRequest
+    }
+      onClose={
+      () => {}
+    }
+      onDone={
+      () => {}
+    } />
   </QueryClientProvider>))
   const choice = () => document.querySelector<HTMLButtonElement>('.rr-finalized button.rr-trigger')!
   const pick = (label: string) => {

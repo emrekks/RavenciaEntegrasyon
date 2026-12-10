@@ -44,7 +44,19 @@ describe('İşlem Takibi › Sorunlar', () => {
     hubPoll.mockResolvedValue(page([
       problem({}),
       problem({ id: 'i2', kind: 'JOB_PARTIAL', canResolve: true, errorCode: null }),
-      problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1', linkHealth: 'NOT_FOUND', lastJobId: null, errorCode: null, headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' }),
+      problem({
+        id: 'i3',
+        kind: 'LISTING_MISSING',
+        subject: 'v1',
+        productId: 'p1',
+        productTitle: 'Tepsi',
+        variantLabel: 'Mavi',
+        sku: 'TP-1',
+        linkHealth: 'NOT_FOUND',
+        lastJobId: null,
+        errorCode: null,
+        headline: 'Hepsiburada bu varyantın ilanını bulamıyor.'
+      }),
       problem({ id: 'i5', kind: 'OFFER_UNSENDABLE', subject: 'v2', productId: 'p2', productTitle: 'Gömlek', lastJobId: null, errorCode: null, headline: 'Pazarama barkodu geçersiz.' }),
       problem({ id: 'i4', kind: 'SYNC_FAILING', subject: 'ORDERS_HOT', occurrenceCount: 5, lastJobId: null, errorCode: null, headline: 'Sipariş okuma art arda 5 kez başarısız oldu.' })
     ]))
@@ -103,12 +115,37 @@ describe('İşlem Takibi › Sorunlar', () => {
 describe('one problem count', () => {
   it('gives the Sorun cell, Sorunlu Bağlantı and the badge the same numbers', () => {
     const data: ProblemCounts = { open: 6, seen: 2, history: 0, connections: [{ connectionId: 'hb', open: 5, seen: 1 }, { connectionId: 'ty', open: 0, seen: 1 }] }
-    const row = { connectionId: 'hb', invalidOffers: 0, lastSuccessfulPushAt: null, queuedJobs: 0, waitingForOrderRead: 0, masterSwitchOn: false, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false, orderSource: 'POLLING', orderReadIntervalSeconds: null, lastNotificationAt: null } as unknown as Parameters<typeof statusExtras>[0]
+    const row = {
+      connectionId: 'hb',
+      invalidOffers: 0,
+      lastSuccessfulPushAt: null,
+      queuedJobs: 0,
+      waitingForOrderRead: 0,
+      masterSwitchOn: false,
+      priceWriteEnabled: false,
+      stockWriteEnabled: false,
+      automaticWritesOpen: false,
+      orderSource: 'POLLING',
+      orderReadIntervalSeconds: null,
+      lastNotificationAt: null
+    } as unknown as Parameters<typeof statusExtras>[
+      0
+    ]
     expect(statusExtras(row, connectionProblems(data, 'hb')).problem?.text).toBe('5')
     expect(statusExtras({ ...row, connectionId: 'ty' }, connectionProblems(data, 'ty')).problem?.text).toBe('1 görüldü')
     // The pill and Sorunlu Bağlantı (review 3 Dec 2026): unseen problems plus the stores the matrix marks without a problem
     // of their own, nothing counted twice; "Her şey yolunda" only when both are zero.
-    const health = (id: string, attention: boolean, signals: { auth?: unknown; webhook?: 'bad' | 'ok' } = {}) => ({ row: { connectionId: id, displayName: id.toUpperCase() }, attention, auth: signals.auth ?? null, webhook: { tone: signals.webhook ?? 'ok' } }) as unknown as Parameters<typeof attentionSummary>[0][number]
+    const health = (
+      id: string,
+      attention: boolean,
+      signals: { auth?: unknown; webhook?: 'bad' | 'ok' } = {}
+    ) => (
+      { row: { connectionId: id, displayName: id.toUpperCase() }, attention, auth: signals.auth ?? null, webhook: { tone: signals.webhook ?? 'ok' } }
+    ) as unknown as Parameters<typeof attentionSummary>[
+      0
+    ][
+      number
+    ]
     expect(attentionSummary([health('hb', true), health('ty', false), health('n11', true)], data)).toEqual({ topics: 7, stores: 2, names: ['HB', 'N11'] })
     expect(attentionSummary([health('ty', false)], { open: 0, seen: 0, history: 0, connections: [] })).toEqual({ topics: 0, stores: 0, names: [] })
     expect(attentionSummary([health('ty', true)], { open: 0, seen: 0, history: 0, connections: [] })).toMatchObject({ topics: 1, stores: 1 })
