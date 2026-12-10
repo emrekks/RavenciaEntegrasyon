@@ -2736,7 +2736,7 @@ _Son doğrulama: 9 Aralık 2026._
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 
 ### 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
-_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi kancası kalktı, `AppendOnlyGuard` öne alındı; davranış değişmedi)._
+_Son doğrulama: 10 Aralık 2026 (büyük iş 7: faz F0 görünürlük; F2 iş meta verisi kancası kalktı, `AppendOnlyGuard` öne alındı; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
 
 Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
 türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
