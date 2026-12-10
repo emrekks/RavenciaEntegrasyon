@@ -81,10 +81,12 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           # Audit QA-003: a connection that never reached the server (TCP timeout or refusal, no SSH banner, DNS) is
-          # tried again, up to 3 times. Nothing ran on the server then. Any other failure, including a session that
-          # dropped after login, is not repeated: the server's deploy may be running (it ignores SIGHUP and holds a lock).
+          # tried again, up to 6 times (waits of 20, 40, 60, 80 and 100 s: five minutes in all). Nothing ran on the server
+          # then. Any other failure, including a session that dropped after login, is not repeated: the server's deploy
+          # may be running (it ignores SIGHUP and holds a lock).
           ssh_errors="$(mktemp)"
-          for attempt in 1 2 3; do
+          max_attempts=6
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
             status=0
             { ssh -i ~/.ssh/deploy_key \
                 -o IdentitiesOnly=yes \
@@ -95,7 +97,7 @@ jobs:
                 -o ServerAliveCountMax=20 \
                 "$DEPLOY_USER@$DEPLOY_HOST" "$REQUEST" 2>&1 1>&3 3>&- | tee "$ssh_errors" >&2 3>&-; } 3>&1 || status=$?
             (( status != 0 )) || exit 0
-            if (( status == 255 && attempt < 3 )) && grep -qE '^ssh: connect to host .* port [0-9]+: (Connection timed out|Connection refused|No route to host|Network is unreachable)|^ssh: Could not resolve hostname|Connection timed out during banner exchange|^kex_exchange_identification: ' "$ssh_errors"; then
+            if (( status == 255 && attempt < max_attempts )) && grep -qE '^ssh: connect to host .* port [0-9]+: (Connection timed out|Connection refused|No route to host|Network is unreachable)|^ssh: Could not resolve hostname|Connection timed out during banner exchange|^kex_exchange_identification: ' "$ssh_errors"; then
               echo "::warning::SSH connection attempt $attempt did not reach the server; trying again in $((attempt * 20)) s."
               sleep $((attempt * 20))
               continue
