@@ -3,7 +3,7 @@ file|src/MarketplaceHub.Application/MarketplaceContracts.cs|2173
 file|src/MarketplaceHub.Application/SynchronizationPolicies.cs|1782
 file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3463
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
-file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|3059
+file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|2363
 file|src/MarketplaceHub.Worker/Worker.cs|1699
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|14
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
@@ -72,7 +72,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationServ
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|28
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|27
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|20
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs|3
@@ -123,4 +123,3 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/SizeCharts/SizeChartService.cs|1
 long-lines|src/MarketplaceHub.Worker/Worker.cs|10
-method|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|DeliverSinglePackage|695
