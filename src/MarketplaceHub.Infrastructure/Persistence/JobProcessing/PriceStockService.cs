@@ -193,6 +193,8 @@ internal sealed partial class PriceStockService(
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
+    internal const string StockWrittenPriceRefusedSummary = "Pazar yeri stoğu yazdı, fiyatı reddetti; fiyat sonraki gönderimde yeniden denenecek.";
+
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
         : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_LINES_NOT_SENT", $"Gönderim yarıda kesildi; {notSent} satırın fiyatı veya stoğu gönderilmedi ve sonraki gönderimde yeniden gidecek.");
 
