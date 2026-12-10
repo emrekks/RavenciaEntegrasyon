@@ -28,6 +28,12 @@ internal sealed class SalesContext(AppDbContext db, CursorCodec cursors, IConfig
         db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED")
                 && x.Environment == "STAGE", cancellationToken);
+    // IntegrationRuntimePolicy.StageSkipsWriteSwitches over the stored connection: a STAGE connection whose manual writes go
+    // with the write switches off. Hepsiburada's test environment is not one (owner decision, 10 Dec 2026).
+    public Task<bool> StageSkipsWriteSwitches(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.PlatformConnections.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified)
+                && x.Environment == "STAGE" && x.PlatformCode != "HEPSIBURADA", cancellationToken);
     public Task<bool> IsProductionConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED")
@@ -40,6 +46,9 @@ internal sealed class SalesContext(AppDbContext db, CursorCodec cursors, IConfig
             .Select(x => x.SettingsJson).SingleOrDefaultAsync(cancellationToken);
         return ConnectionSettings.ExternalWritesEnabled(settings);
     }
+    // The write switches let a manual write through: both on, or a STAGE connection that skips them (StageSkipsWriteSwitches).
+    public async Task<bool> ManualWriteSwitchesOpen(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        await StageSkipsWriteSwitches(tenantId, connectionId, cancellationToken) || await WritesEnabled(tenantId, connectionId, cancellationToken);
     public async Task<bool> ExternalWritePolicyEnabledAsync(Guid tenantId, Guid connectionId, string resourceType,
         CancellationToken cancellationToken) =>
         (await ExternalWritePolicyAsync(tenantId, connectionId, resourceType, cancellationToken)).Enabled;

@@ -229,6 +229,13 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 - Test ortamı yalnız Trendyol, Hepsiburada ve E-Faturam'da var; N11, Pazarama, PttAVM'nin test ortamı yok, Shopify'da
   kurulmuyor (`MarketplaceConnectionService.cs` › `CreateAsync`). Test bağlantısı en sık 10 dakikada bir okunur
   (`ScheduledOrderPollingCadencePolicy.cs` › `StageMinimumIntervalSeconds`).
+- **Dış yazma kapalıyken pazaryerine hiçbir çağrı gitmez; Hepsiburada test ortamı (SIT) da buna uyar** (sahip kararı, 10 Aralık
+  2026). Hepsiburada test bağlantısında elle fiyat/stok yükleme, kargo ve paket işlemleri, iade kararı, ürün gönderimi ve test
+  siparişi canlı bağlantıdaki aynı kapılardan geçer: sunucudaki genel dış yazma anahtarı ile bağlantının **Dış Yazma Ana
+  Anahtarı** açık olmalıdır, ilgili politika satırı da (Kargo / İade Yazma) kapalı olmamalıdır. Sertifikasyon testi için o
+  bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve Hepsiburada'ya
+  çağrı gitmez. Anahtarlar açıkken test ortamına özgü davranış değişmez (SIT adresleri, ithal edilmiş tekliflerden fiyat-stok
+  yükleme, test siparişi). Trendyol'un test ortamı bu kararın dışında kalır (`IntegrationRuntimePolicy.cs` › `StageSkipsWriteSwitches`).
 
 **Bağlantı durumları** (iç ad → ekranda):
 
@@ -352,7 +359,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
   N11/Pazarama/PttAVM fiyat-stok gönderim paneli, Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
-  Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
+  Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı; Hepsiburada'da ikisi de yalnız yazma anahtarları açıkken gider) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 
 **Akış grupları** (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`):
 
@@ -1430,6 +1437,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   taslak ve zorunlu eksikli ürünler tutulur.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar
   (`PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`; `InventoryService.cs` › `PanelPriceStockSendPolicy`).
+  Hepsiburada test (SIT) bağlantısındaki fiyat-stok yüklemesi de bu kapıdan geçer: iki anahtar kapalıyken reddedilir
+  (`InventoryService.cs` › `EnqueueHepsiburadaStagePriceInventoryAsync`; `PriceStockService.SyncPriceInventory.cs` › `CheckSubmitGates`).
 
 | Platform | Gönderilebilen | Not |
 |---|---|---|

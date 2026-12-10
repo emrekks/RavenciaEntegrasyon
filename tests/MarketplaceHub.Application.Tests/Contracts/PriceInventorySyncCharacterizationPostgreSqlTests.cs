@@ -42,7 +42,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-partial-failure", "trendyol-all-rejected", "trendyol-price-refused", "trendyol-transient-error", "trendyol-push-refusals",
         "trendyol-repeat-request", "trendyol-poll-outcomes", "trendyol-poll-superseded", "trendyol-poll-version-conflict", "trendyol-unknown-code-twice",
         "trendyol-price-sources", "trendyol-early-exits", "trendyol-full-batch-withdrawn",
-        "hepsiburada-listing-pending", "hepsiburada-depot-and-contract", "hepsiburada-stage-manual", "n11-automatic-stock-and-price", "pazarama-partial",
+        "hepsiburada-listing-pending", "hepsiburada-depot-and-contract", "hepsiburada-stage-manual", "hepsiburada-stage-manual-writes-on", "n11-automatic-stock-and-price", "pazarama-partial",
         "pttavm-whole-send", "shopify-automatic-price-and-stock", "shopify-stock-only-applied-single-line", "shopify-stock-only-applied-all-lines", "shopify-price-only-applied-single-line"
     ];
 
@@ -102,7 +102,8 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-full-batch-withdrawn" => FullBatchWithdrawn(scenario),
         "hepsiburada-listing-pending" => HepsiburadaListingPending(scenario),
         "hepsiburada-depot-and-contract" => HepsiburadaDepotAndContract(scenario),
-        "hepsiburada-stage-manual" => HepsiburadaStageManual(scenario),
+        "hepsiburada-stage-manual" => HepsiburadaStageManual(scenario, writesOn: false),
+        "hepsiburada-stage-manual-writes-on" => HepsiburadaStageManual(scenario, writesOn: true),
         "n11-automatic-stock-and-price" => N11Automatic(scenario),
         "pazarama-partial" => PazaramaPartial(scenario),
         "pttavm-whole-send" => PttAvmWhole(scenario),
@@ -482,10 +483,11 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         return w;
     }
 
-    // A Hepsiburada STAGE connection's manual upload is not gated by the write switches and is built from the imported offers.
-    private async Task<World> HepsiburadaStageManual(string scenario)
+    // A Hepsiburada STAGE connection's manual upload is built from the imported offers and meets the write switches like a
+    // PRODUCTION send (owner decision, 10 Dec 2026): refused without calling Hepsiburada while they are off, sent as before with them on.
+    private async Task<World> HepsiburadaStageManual(string scenario, bool writesOn)
     {
-        var w = await World.CreateWithAsync(fixture, scenario, "HEPSIBURADA", [V1(), V2()], [], writesOn: false, environment: "STAGE");
+        var w = await World.CreateWithAsync(fixture, scenario, "HEPSIBURADA", [V1(), V2()], [], writesOn: writesOn, environment: "STAGE");
         var job = await w.QueueStageAsync();
         await w.ChainAsync("stage-upload", job, Script(poll: n => n == 1 ? InProgress() : Completed()));
         return w;
