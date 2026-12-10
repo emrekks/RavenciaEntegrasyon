@@ -17,7 +17,7 @@ namespace MarketplaceHub.Api.Marketplace;
 
 public static partial class MarketplaceEndpoints
 {
-    private static async Task<IResult> UploadReturnEvidenceAsync(HttpContext http, AppDbContext db, IPrivateFileStorage storage, TimeProvider timeProvider)
+    private static async Task<IResult> UploadReturnEvidenceAsync(HttpContext http, ReturnEvidenceStore evidence)
     {
         const long maximumBytes = 10 * 1024 * 1024;
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -36,31 +36,7 @@ public static partial class MarketplaceEndpoints
         var mimeType = DetectEvidenceMimeType(bytes);
         if (mimeType is null) return Problem(http, new("EVIDENCE_TYPE_UNSUPPORTED", "Yalnız gerçek PDF, JPEG veya PNG iade kanıtı kabul edilir.", 415));
         var hash = Convert.ToHexString(SHA256.HashData(bytes));
-        var asset = await db.FileAssets.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Classification == "RETURN_EVIDENCE" && x.Sha256 == hash && x.ArchivedAt == null && x.Status == "ACTIVE", http.RequestAborted);
-        if (asset is null)
-        {
-            var id = Guid.CreateVersion7();
-            var extension = mimeType switch { "application/pdf" => ".pdf", "image/jpeg" => ".jpg", _ => ".png" };
-            buffer.Position = 0;
-            // The file gets its final name only after its row is saved (disposing it uncommitted removes it).
-            await using var staged = await storage.StageAsync(tenant.TenantId, $"{id:N}{extension}", mimeType, buffer, maximumBytes, http.RequestAborted);
-            asset = new FileAsset
-            {
-                Id = id,
-                TenantId = tenant.TenantId,
-                Classification = "RETURN_EVIDENCE",
-                RelativePath = staged.RelativePath,
-                OriginalNameSafe = Path.GetFileName(file.FileName),
-                MimeType = mimeType,
-                SizeBytes = bytes.LongLength,
-                Sha256 = hash,
-                Status = "ACTIVE",
-                CreatedAt = timeProvider.GetUtcNow()
-            };
-            db.FileAssets.Add(asset);
-            await db.SaveChangesAsync(http.RequestAborted);
-            staged.Commit();
-        }
+        var asset = await evidence.SaveAsync(tenant.TenantId, bytes, mimeType, hash, Path.GetFileName(file.FileName), maximumBytes, http.RequestAborted);
         return Results.Created($"/api/v1/files/return-evidence/{asset.Id:D}", new { asset.Id, asset.MimeType, asset.SizeBytes, asset.Sha256 });
     }
 

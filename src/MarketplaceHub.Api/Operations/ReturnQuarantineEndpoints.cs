@@ -13,19 +13,19 @@ public static class ReturnQuarantineEndpoints
     {
         var api = endpoints.MapGroup("/api/v1/return-quarantine").WithGates(ApiGate.SignedIn, ApiGate.Elevated);
         // Open rows, newest sighting first; includeResolved adds the rows resolved in the last 30 days.
-        api.MapGet("", async (HttpContext http, AppDbContext db, TimeProvider timeProvider, bool? includeResolved) =>
+        api.MapGet("", async (HttpContext http, ReturnQuarantineService quarantine, bool? includeResolved) =>
             Tenant(http) is { } tenant
-                ? Results.Ok(await ReturnQuarantineActions.ListAsync(db, tenant.TenantId, timeProvider.GetUtcNow(), includeResolved == true, http.RequestAborted))
+                ? Results.Ok(await quarantine.ListAsync(tenant.TenantId, includeResolved == true, http.RequestAborted))
                 : Unauthorized(http)).Produces<ReturnQuarantinePageView>();
-        api.MapGet("/count", async (HttpContext http, AppDbContext db) =>
+        api.MapGet("/count", async (HttpContext http, ReturnQuarantineService quarantine) =>
             Tenant(http) is { } tenant
-                ? Results.Ok(await ReturnQuarantineActions.CountAsync(db, tenant.TenantId, http.RequestAborted))
+                ? Results.Ok(await quarantine.CountAsync(tenant.TenantId, http.RequestAborted))
                 : Unauthorized(http)).Produces<ReturnQuarantineCountView>();
-        api.MapPost("/seen", async (HttpContext http, AppDbContext db, TimeProvider timeProvider, ReturnQuarantineSeenCommand command) =>
+        api.MapPost("/seen", async (HttpContext http, ReturnQuarantineService quarantine, ReturnQuarantineSeenCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            return Result(http, await ReturnQuarantineActions.MarkSeenAsync(db, tenant.TenantId, tenant.UserId, command, timeProvider.GetUtcNow(), http.TraceIdentifier, http.RequestAborted));
+            return Result(http, await quarantine.MarkSeenAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted));
         }).RequireIdempotencyKey().Produces<ReturnQuarantineSeenResult>();
         return endpoints;
     }

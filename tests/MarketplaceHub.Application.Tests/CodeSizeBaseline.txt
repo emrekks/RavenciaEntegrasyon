@@ -1,7 +1,7 @@
 # Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.
-long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|14
+long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
-long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|32
+long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
 long-lines|src/MarketplaceHub.Api/Operations/OrderReadHealthCheck.cs|1
 long-lines|src/MarketplaceHub.Api/Operations/PurgedFileRetentionService.cs|1
 long-lines|src/MarketplaceHub.Api/Program.cs|1

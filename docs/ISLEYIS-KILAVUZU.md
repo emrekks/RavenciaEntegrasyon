@@ -770,7 +770,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
   bu mağazada olan ürünler gider, başka pazaryerinde de olan kalır; finans ve hakediş hareketleri silinmez; kesilmiş mali
   fatura varsa bağlantı silinmez (`IntegrationPages.tsx` › `ReferenceConnectionCard`).
 - Bağlantıyı Sil'de ayarların hemen silinmesi bir hata yüzünden yarım kalırsa saatlik temizlik tamamlar
-  (`PurgedFileRetentionService.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
+  (`LeftoverSweep.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
 - Verileri Sıfırla penceresindeki kapsam satırları (Siparişler, Faturalar, Eşleştirmeler, İş Takibi Kayıtları …) yalnız
   silinecek kayıt sayısını gösterir: hepsi seçili ve kilitlidir, alt küme seçilemez (`connection-data-reset.ts` › `connectionFullResetItems`;
   `ConnectionFullResetPanel.tsx` › `ConnectionFullResetPanel`).

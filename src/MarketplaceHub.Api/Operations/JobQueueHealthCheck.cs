@@ -1,6 +1,4 @@
-using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace MarketplaceHub.Api.Operations;
@@ -15,14 +13,11 @@ public sealed class JobQueueHealthCheck(IServiceScopeFactory scopeFactory, IConf
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var probes = scope.ServiceProvider.GetRequiredService<ApiHealthProbes>();
             var now = timeProvider.GetUtcNow();
             // Jobs held back by their connection's busy lock group or a quota backoff are not stuck
             // (the same "runnable" rule as the panel's queue depth, QueueHealthService.RunnableDepthAsync).
-            var oldestRunnable = await QueueHealthService.OldestRunnableAvailableAtAsync(db, now, cancellationToken);
-            var staleLeaseCutoff = now - TimeSpan.FromMinutes(5);
-            var staleLeases = await db.IntegrationJobs.AsNoTracking()
-                .CountAsync(job => job.Status == JobStatus.Leased && job.LeaseExpiresAt < staleLeaseCutoff, cancellationToken);
+            var (oldestRunnable, staleLeases) = await probes.JobQueueAsync(now, cancellationToken);
             return Evaluate(now, oldestRunnable, staleLeases,
                 TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Health:Queues:MaximumWaitMinutes", 10), 1, 240)));
         }

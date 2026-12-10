@@ -14,9 +14,8 @@ public sealed class OrderReadHealthCheck(IServiceScopeFactory scopeFactory, Time
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var stalled = await OrderReadStalls.FindAsync(db, null, timeProvider.GetUtcNow(), cancellationToken);
-            return Evaluate(stalled.Select(stall => stall.PlatformCode).ToList());
+            var probes = scope.ServiceProvider.GetRequiredService<ApiHealthProbes>();
+            return Evaluate(await probes.StalledOrderReadPlatformsAsync(timeProvider.GetUtcNow(), cancellationToken));
         }
         catch (Exception exception)
         {

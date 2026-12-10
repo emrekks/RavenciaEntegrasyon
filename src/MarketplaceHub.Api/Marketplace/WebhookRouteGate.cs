@@ -14,7 +14,7 @@ public interface IWebhookRouteGate
     ValueTask<bool> IsKnownAsync(Guid connectionPublicId, string routeToken, CancellationToken cancellationToken);
 }
 
-public sealed class WebhookRouteGate(AppDbContext db, IMemoryCache cache, TokenHasher hasher) : IWebhookRouteGate
+public sealed class WebhookRouteGate(WebhookRouteLookup routes, IMemoryCache cache, TokenHasher hasher) : IWebhookRouteGate
 {
     // Known addresses are remembered briefly so a delivery burst costs one lookup; unknown ones are
     // not remembered, so random ids or tokens cannot fill the cache.
@@ -27,13 +27,7 @@ public sealed class WebhookRouteGate(AppDbContext db, IMemoryCache cache, TokenH
         var tokenHash = hasher.Hash(routeToken);
         var key = (nameof(WebhookRouteGate), connectionPublicId, tokenHash);
         if (cache.TryGetValue(key, out _)) return true;
-        var known = await (from connection in db.PlatformConnections.AsNoTracking()
-                           join subscription in db.WebhookSubscriptions.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { subscription.TenantId, subscription.ConnectionId }
-                           where (subscription.RoutePublicId == connectionPublicId || (subscription.RoutePublicId == null && connection.PublicId == connectionPublicId))
-                               && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA")
-                               && MarketplaceWebhookService.AnsweringConnectionStatuses.Contains(connection.Status)
-                               && subscription.Status == "ACTIVE" && subscription.RouteTokenHash == tokenHash
-                           select subscription.Id).AnyAsync(cancellationToken);
+        var known = await routes.IsActiveRouteAsync(connectionPublicId, tokenHash, cancellationToken);
         if (known) cache.Set(key, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = KnownFor, Size = 1 });
         return known;
     }

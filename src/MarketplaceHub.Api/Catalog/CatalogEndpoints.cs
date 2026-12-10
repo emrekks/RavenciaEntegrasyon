@@ -122,22 +122,22 @@ public static partial class CatalogEndpoints
             Tenant(http) is { } tenant ? WithEtag(http, CostProfitVisibility.ForRole(await service.GetProductAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<ProductView>();
         // Read only: which of the given codes the tenant's catalog already holds as a stock code or a barcode, with the
         // holding card. The editor asks once for a range of candidates before it generates codes from a model code.
-        api.MapPost("/catalog/variant-codes/taken", async (TakenVariantCodesRequest request, HttpContext http, AppDbContext db) =>
+        api.MapPost("/catalog/variant-codes/taken", async (TakenVariantCodesRequest request, HttpContext http, CatalogLookupQueryService lookups) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var codes = VariantCodeAvailability.RequestedCodes(request.Codes);
             var excluded = VariantCodeAvailability.ExcludedVariantIds(request.ExcludeVariantIds);
-            var taken = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(variant => variant.TenantId == tenant.TenantId && !excluded.Contains(variant.Id)), codes, codes, http.RequestAborted);
+            var taken = await lookups.TakenVariantCodesAsync(tenant.TenantId, codes, excluded, http.RequestAborted);
             return Results.Ok(new { items = taken });
         }).Produces<TakenVariantCodesView>().Idempotent(WriteReasons.ReadOnly);
         // Read only: the card that already holds a model code, for the "Yeni Ürün" editor (a new card may not take it).
         // A model is its brand and its code (owner, 17 Nov 2026): only a card of the same brand (brandId; none: a blank brand) holds it.
-        api.MapGet("/catalog/model-codes/holder", async (string? code, Guid? brandId, HttpContext http, AppDbContext db) =>
+        api.MapGet("/catalog/model-codes/holder", async (string? code, Guid? brandId, HttpContext http, CatalogLookupQueryService lookups) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var modelCode = code?.Trim() ?? "";
             if (modelCode.Length > ModelCodeUniquenessPolicy.MaxCodeLength) return Problem(http, new("VALIDATION_FAILED", $"Model kodu en fazla {ModelCodeUniquenessPolicy.MaxCodeLength} karakter olabilir.", 422));
-            var holder = await ModelCodeOwnership.FindAsync(db, tenant.TenantId, brandId, [modelCode], http.RequestAborted);
+            var holder = await lookups.ModelCodeHolderAsync(tenant.TenantId, brandId, modelCode, http.RequestAborted);
             return Results.Ok(new { taken = holder is not null, productId = holder?.ProductId, productTitle = holder?.Title, message = holder is null ? null : ModelCodeUniquenessPolicy.Message(holder.Title) });
         }).Produces<ModelCodeHolderView>();
         api.MapGet("/products/{id:guid}/marketplace-codes", async (Guid id, HttpContext http, ICatalogService service) =>
@@ -221,21 +221,9 @@ public static partial class CatalogEndpoints
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapGet("/products/{id:guid}/publication-status/{connectionId:guid}", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Result(await service.GetPublicationStatusAsync(tenant.TenantId, id, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<PublicationStatusView>();
-        api.MapGet("/public/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, AppDbContext db, IPrivateFileStorage storage) =>
+        api.MapGet("/public/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
         {
-            var asset = await (from media in db.ProductMedia.AsNoTracking()
-                               join product in EffectiveCatalog.Products(db) on new { media.TenantId, media.ProductId } equals new { product.TenantId, ProductId = product.Id }
-                               join file in db.FileAssets.AsNoTracking() on new { media.TenantId, FileAssetId = media.FileAssetId } equals new { file.TenantId, FileAssetId = file.Id }
-                               where media.FileAssetId == assetId && media.Status == "ACTIVE" && product.Status != ProductStatus.Archived
-                                   && file.Classification == "PRODUCT_MEDIA" && file.Status == "ACTIVE" && file.ArchivedAt == null
-                                   // G11: only images a marketplace was given. This address goes out only in publication
-                                   // payloads (ProductPublicationComposer and the platform composers), and the submit and
-                                   // update requests set the product's listing profile LIVE in the same transaction as their
-                                   // job, before the marketplace fetches anything; products linked to a marketplace listing
-                                   // (published or imported) stay readable. A draft never submitted is not served.
-                                   && (db.ChannelListingProfiles.Any(profile => profile.TenantId == media.TenantId && profile.ProductId == media.ProductId && profile.DesiredStatus == "LIVE")
-                                       || db.MarketplaceProductLinks.Any(link => link.TenantId == media.TenantId && link.ProductId == media.ProductId))
-                               select new { file.TenantId, file.RelativePath, file.MimeType, file.Sha256 }).FirstOrDefaultAsync(http.RequestAborted);
+            var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
             if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
             // Always the original: marketplaces read their listing photos here (no thumbnail width).
             var entityTag = ProductMediaCaching.EntityTag(asset.Sha256);
@@ -248,10 +236,10 @@ public static partial class CatalogEndpoints
             }
             catch (FileNotFoundException) { return Results.NotFound(); }
         }).RequireGate(ApiGate.Open).ProducesFile("image/jpeg", "image/png");
-        api.MapGet("/files/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, AppDbContext db, IPrivateFileStorage storage, ProductMediaRenditions renditions, IHttpClientFactory clients) =>
+        api.MapGet("/files/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions, IHttpClientFactory clients) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var asset = await db.FileAssets.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Id == assetId && (x.Classification == "PRODUCT_MEDIA" || x.Classification == "PRODUCT_MEDIA_URL") && x.Status == "ACTIVE" && x.ArchivedAt == null, http.RequestAborted);
+            var asset = await lookups.FindProductMediaAssetAsync(tenant.TenantId, assetId, http.RequestAborted);
             if (asset is null) return Results.NotFound();
             if (asset.Classification == "PRODUCT_MEDIA_URL")
             {

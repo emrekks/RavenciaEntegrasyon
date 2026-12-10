@@ -153,7 +153,7 @@ public sealed class PostgreSqlWebhookInboxConcurrencyTests(PostgreSqlTenantIsola
             await using (var db = fixture.CreateContext())
             {
                 using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 100 });
-                var gate = new MarketplaceHub.Api.Marketplace.WebhookRouteGate(db, cache, fixture.TokenHasher);
+                var gate = new MarketplaceHub.Api.Marketplace.WebhookRouteGate(new WebhookRouteLookup(db), cache, fixture.TokenHasher);
                 Assert.True(await gate.IsKnownAsync(connection.PublicId, RouteToken, CancellationToken.None));
                 Assert.False(await gate.IsKnownAsync(connection.PublicId, "a-wrong-route-token", CancellationToken.None));
             }
