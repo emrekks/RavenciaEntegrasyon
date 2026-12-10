@@ -452,8 +452,8 @@
   "src/features/reports/reports.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 92,
-    "unlayered": 958
+    "classRepeats": 17,
+    "unlayered": 965
   },
   "src/features/settings/settings-sade.css": {
     "important": 2,
