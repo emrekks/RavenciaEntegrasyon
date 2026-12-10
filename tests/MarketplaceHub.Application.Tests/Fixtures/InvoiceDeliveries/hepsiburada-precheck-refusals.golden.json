@@ -1,0 +1,420 @@
+{
+  "Runs": [
+    {
+      "Step": "1. line-invoice-info-missing",
+      "Result": {
+        "Kind": "ManualReview",
+        "ErrorCode": "HEPSIBURADA_INVOICE_INFO_MISSING",
+        "ErrorSummary": "<message:HEPSIBURADA_INVOICE_INFO_MISSING>",
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "invoices.QueryDelivery key=delivery-precheck:invoice-c1:package-c1 op=Automatic {\"ExternalReference\":\"PKG-c1\",\"OrderNumber\":\"c1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+      ],
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice x1"
+      ],
+      "ClockReads": 3
+    },
+    {
+      "Step": "2. precheck-fails",
+      "Result": {
+        "Kind": "Retry",
+        "ErrorCode": "HB_5XX",
+        "ErrorSummary": "golden: HB_5XX",
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "invoices.QueryDelivery key=delivery-precheck:invoice-c2:package-c2 op=Automatic {\"ExternalReference\":\"PKG-c2\",\"OrderNumber\":\"c2\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+      ],
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Modified Invoice x1"
+      ],
+      "ClockReads": 3
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "FileAsset",
+      "Rows": [
+        {
+          "ArchivedAt": null,
+          "Classification": "INVOICE_DOCUMENT",
+          "CreatedAt": "T+00:00:00",
+          "Id": "asset-c1",
+          "MimeType": "application/pdf",
+          "OriginalNameSafe": null,
+          "RelativePath": "golden/c1.pdf",
+          "Sha256": "<sha256>",
+          "SizeBytes": 10,
+          "Status": "ACTIVE",
+          "TenantId": "tenant"
+        },
+        {
+          "ArchivedAt": null,
+          "Classification": "INVOICE_DOCUMENT",
+          "CreatedAt": "T+00:00:00",
+          "Id": "asset-c2",
+          "MimeType": "application/pdf",
+          "OriginalNameSafe": null,
+          "RelativePath": "golden/c2.pdf",
+          "Sha256": "<sha256>",
+          "SizeBytes": 10,
+          "Status": "ACTIVE",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "Invoice",
+      "Rows": [
+        {
+          "CreatedAt": "T-03:00:00",
+          "Currency": "TRY",
+          "DeliveryRetryAttempts": 0,
+          "DeliveryRetryNextAt": null,
+          "DiscountTotal": 0.0000,
+          "DueAt": null,
+          "EttnUuid": null,
+          "ExternalReference": "remote-c1",
+          "Id": "invoice-c1",
+          "IdempotencyKey": "golden:c1",
+          "IncludeInternetSalesInfo": false,
+          "InvoiceNumber": "DAP2030000000001",
+          "InvoicePolicyId": "policy",
+          "InvoiceType": "EARSIVFATURA",
+          "IssuedAt": "T-02:00:00",
+          "LastErrorCode": "HEPSIBURADA_INVOICE_INFO_MISSING",
+          "LegalEntityProfileId": "profile",
+          "NoInvoiceDueAcknowledgedAt": null,
+          "Note": "golden",
+          "OrderFiscalGuarded": true,
+          "OrderId": "order-c1",
+          "OriginalInvoiceId": null,
+          "PackageId": null,
+          "PayableTotal": 120.0000,
+          "ProviderConnectionId": "provider-connection",
+          "SequencePurpose": "SALE",
+          "Status": "ManualReview",
+          "TaxExclusiveTotal": 100.0000,
+          "TaxTotal": 20.0000,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:02",
+          "Version": 2
+        },
+        {
+          "CreatedAt": "T-03:00:00",
+          "Currency": "TRY",
+          "DeliveryRetryAttempts": 0,
+          "DeliveryRetryNextAt": null,
+          "DiscountTotal": 0.0000,
+          "DueAt": null,
+          "EttnUuid": null,
+          "ExternalReference": "remote-c2",
+          "Id": "invoice-c2",
+          "IdempotencyKey": "golden:c2",
+          "IncludeInternetSalesInfo": false,
+          "InvoiceNumber": "DAP2030000000002",
+          "InvoicePolicyId": "policy",
+          "InvoiceType": "EARSIVFATURA",
+          "IssuedAt": "T-02:00:00",
+          "LastErrorCode": "MARKETPLACE_INVOICE_PRECHECK_FAILED",
+          "LegalEntityProfileId": "profile",
+          "NoInvoiceDueAcknowledgedAt": null,
+          "Note": "golden",
+          "OrderFiscalGuarded": true,
+          "OrderId": "order-c2",
+          "OriginalInvoiceId": null,
+          "PackageId": null,
+          "PayableTotal": 120.0000,
+          "ProviderConnectionId": "provider-connection",
+          "SequencePurpose": "SALE",
+          "Status": "MarketplacePending",
+          "TaxExclusiveTotal": 100.0000,
+          "TaxTotal": 20.0000,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:05",
+          "Version": 2
+        }
+      ]
+    },
+    {
+      "Table": "InvoiceDocument",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "DocumentType": "PDF",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-c1",
+          "Id": "pdf-c1",
+          "InvoiceId": "invoice-c1",
+          "PermanentUrl": "https://efaturam.example.test/documents/c1/invoice",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        },
+        {
+          "CreatedAt": "T+00:00:00",
+          "DocumentType": "PDF",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-c2",
+          "Id": "pdf-c2",
+          "InvoiceId": "invoice-c2",
+          "PermanentUrl": "https://efaturam.example.test/documents/c2/invoice",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "InvoicePolicy",
+      "Rows": [
+        {
+          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
+          "AutoSubmit": false,
+          "CreatedAt": "T+00:00:00",
+          "DueRule": "IMMEDIATE",
+          "Id": "policy",
+          "PackageScope": "SHIPMENT_PACKAGE",
+          "ProviderConnectionId": "provider-connection",
+          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
+          "TenantId": "tenant",
+          "TriggerState": "MANUAL_CONFIRMED",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "LegalEntityProfile",
+      "Rows": [
+        {
+          "AddressSnapshotJson": {},
+          "ContactSnapshotJson": {},
+          "CreatedAt": "T+00:00:00",
+          "Id": "profile",
+          "MaskedTaxId": "E-Faturam",
+          "ProtectedTaxId": "protected",
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Title": "profile",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "Order",
+      "Rows": [
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "Golden",
+          "CustomerSearchStamp": "id1",
+          "CustomerSnapshotJson": {
+            "customerFirstName": "Golden"
+          },
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "c1",
+          "GrossAmount": 100.0000,
+          "Id": "order-c1",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T-3.00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "c1",
+          "OrderedAt": "T-3.00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "Golden",
+          "CustomerSearchStamp": "id2",
+          "CustomerSnapshotJson": {
+            "customerFirstName": "Golden"
+          },
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "c2",
+          "GrossAmount": 100.0000,
+          "Id": "order-c2",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T-3.00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "c2",
+          "OrderedAt": "T-3.00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PanelNotification",
+      "Rows": [
+        {
+          "ActionLabel": "Faturaya Git",
+          "Category": "INVOICE",
+          "ClientKey": "invoice-problem:invoice-c1:delivery-failed:1",
+          "Count": 1,
+          "CreatedAt": "<now>",
+          "DismissedAt": null,
+          "Href": "/invoices?tab=ALL&q=c1",
+          "Id": "id3",
+          "Message": "Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+          "Payload": "{\"id\":\"invoice-problem:invoice-c1:delivery-failed:\",\"message\":\"Hepsiburada sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada sipari\\u015Fin baz\\u0131 kalemlerinde fatura bilgisi vermedi; fatura linki g\\u00F6nderilmedi. Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-c1\",\"label\":\"#c1\",\"href\":\"/invoices?tab=ALL\\u0026q=c1\"},\"groupKey\":\"invoice-problem:invoice-c1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_INVOICE_INFO_MISSING\"}",
+          "PlatformCode": "HEPSIBURADA",
+          "ReadAt": null,
+          "Severity": "ERROR",
+          "StoreName": "HEPSIBURADA",
+          "TenantId": "tenant",
+          "Title": "Fatura İletilemedi",
+          "UpdatedAt": "<now>",
+          "UserId": null
+        }
+      ]
+    },
+    {
+      "Table": "PlatformConnection",
+      "Rows": [
+        {
+          "ApiVersion": "1.0.0",
+          "DisabledAt": null,
+          "DisplayName": "E-Faturam",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "efaturam-golden",
+          "Id": "provider-connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "TRENDYOL_EFATURAM",
+          "PublicId": "provider-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "HEPSIBURADA",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-golden",
+          "Id": "connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "HEPSIBURADA",
+          "PublicId": "connection-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "ShipmentPackage",
+      "Rows": [
+        {
+          "CargoBarcode": null,
+          "CargoProviderExternalId": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "CreatedBy": null,
+          "DiscountAmount": 0.0000,
+          "ExternalPackageId": "PKG-c1",
+          "GrossAmount": 100.0000,
+          "Id": "package-c1",
+          "ManualInvoiceStatus": null,
+          "MarketplaceInvoiceNumber": null,
+          "MarketplaceInvoiceObservedAt": null,
+          "MarketplaceInvoiceRawStatus": null,
+          "MarketplaceInvoiceSourceUpdatedAt": null,
+          "MarketplaceInvoiceStatus": "Unknown",
+          "MarketplaceInvoiceUrl": null,
+          "NetAmount": 100.0000,
+          "OrderId": "order-c1",
+          "OriginExternalPackageId": null,
+          "RawStatus": "Delivered",
+          "RemoteVersion": null,
+          "Status": "Delivered",
+          "StatusOccurredAt": "T-1.00:00:00",
+          "TenantId": "tenant",
+          "UnreadableLineCount": 0,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        },
+        {
+          "CargoBarcode": null,
+          "CargoProviderExternalId": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "CreatedBy": null,
+          "DiscountAmount": 0.0000,
+          "ExternalPackageId": "PKG-c2",
+          "GrossAmount": 100.0000,
+          "Id": "package-c2",
+          "ManualInvoiceStatus": null,
+          "MarketplaceInvoiceNumber": null,
+          "MarketplaceInvoiceObservedAt": null,
+          "MarketplaceInvoiceRawStatus": null,
+          "MarketplaceInvoiceSourceUpdatedAt": null,
+          "MarketplaceInvoiceStatus": "Unknown",
+          "MarketplaceInvoiceUrl": null,
+          "NetAmount": 100.0000,
+          "OrderId": "order-c2",
+          "OriginExternalPackageId": null,
+          "RawStatus": "Delivered",
+          "RemoteVersion": null,
+          "Status": "Delivered",
+          "StatusOccurredAt": "T-1.00:00:00",
+          "TenantId": "tenant",
+          "UnreadableLineCount": 0,
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "connections PlatformConnection created x2",
+        "invoices Invoice created x2",
+        "invoices Invoice updated x2",
+        "orders Order created x2",
+        "orders ShipmentPackage created x2"
+      ]
+    }
+  ]
+}
