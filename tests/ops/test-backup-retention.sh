@@ -92,31 +92,19 @@ run_prune >/dev/null
 assert_no_dir "$work/$drive_set" "without protection the Drive set is replaced by the newer sets of its half day (the cause)"
 rm -rf -- "${work:?}"/*
 make_sets "$drive_set" "${later_sets[@]}" 20261021T110000Z
-(
-  BACKUP_PROTECT_SETS="$drive_set"
-  export BACKUP_PROTECT_SETS
-  run_prune >/dev/null
-)
+BACKUP_PROTECT_SETS="$drive_set" run_prune >/dev/null
 assert_dir "$work/$drive_set" "a protected set survives the retention run"
 assert_dir "$work/20261021T110000Z" "the newest set stays"
-(
-  BACKUP_PROTECT_SETS="20250101T000000Z $drive_set"
-  export BACKUP_PROTECT_SETS
-  run_prune >/dev/null
-  run_prune >/dev/null
-)
+BACKUP_PROTECT_SETS="20250101T000000Z $drive_set" run_prune >/dev/null
+BACKUP_PROTECT_SETS="20250101T000000Z $drive_set" run_prune >/dev/null
 assert_dir "$work/$drive_set" "a protected set survives repeated runs"
 # Ten successive backups on top of an off-site set: the protected one is still there afterwards (the monthly drill checks it).
 rm -rf -- "${work:?}"/*
 make_sets "$drive_set"
-(
-  BACKUP_PROTECT_SETS="$drive_set"
-  export BACKUP_PROTECT_SETS
-  for minute in 10 11 12 13 14 15 16 17 18 19; do
-    make_sets "20261021T09${minute}00Z"
-    run_prune >/dev/null
-  done
-)
+for minute in 10 11 12 13 14 15 16 17 18 19; do
+  make_sets "20261021T09${minute}00Z"
+  BACKUP_PROTECT_SETS="$drive_set" run_prune >/dev/null
+done
 assert_dir "$work/$drive_set" "the set the off-site record names is in place after ten successive backups"
 
 # --- running twice changes nothing ---------------------------------------
