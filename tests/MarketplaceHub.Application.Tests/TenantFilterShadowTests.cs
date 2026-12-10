@@ -199,4 +199,30 @@ public sealed class TenantFilterShadowTests
         Assert.Equal(1, Interceptors("true"));
         Assert.Equal(0, Interceptors("false"));
     }
+
+    // The class-end check: an unknown path fails once, names the test that was running when it was first seen, and does not fail the
+    // classes that end after it (the old check looked at the cumulative shadow and failed every later class for one path).
+    [Fact]
+    public void An_unknown_path_is_reported_once_with_the_test_that_first_saw_it()
+    {
+        var (db, shadow) = Context();
+        // The test assembly's own queries are not judged by the real list, so this audit judges every unnamed entry.
+        var audit = new TenantFilterShadowAudit(shadow, s => s.UnnamedEntries);
+        using (db)
+        {
+            audit.AssertNoNewUnknownPaths();
+            Compile(db.Products.Where(x => x.Title != ""));
+            audit.NoteSeenDuring("Some.Class.The_test_that_ran");
+            Compile(db.Brands.Where(x => x.Name != ""));
+            audit.NoteSeenDuring("Some.Class.A_later_test");
+        }
+
+        var failure = Assert.ThrowsAny<Exception>(audit.AssertNoNewUnknownPaths);
+        Assert.Contains("Product@Bridge.QueryCompilationStarting", failure.Message);
+        Assert.Contains("first seen while this test ran: Some.Class.The_test_that_ran", failure.Message);
+        Assert.Contains("Brand@Bridge.QueryCompilationStarting", failure.Message);
+        Assert.Contains("first seen while this test ran: Some.Class.A_later_test", failure.Message);
+
+        audit.AssertNoNewUnknownPaths();   // the second class to end sees nothing new: one clear error per new path
+    }
 }

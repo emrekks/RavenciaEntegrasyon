@@ -107,7 +107,8 @@ internal static class TenantFilterShadowKnownPaths
 
     // The shapes the shadow saw from our own production code that no entry names. Queries our tests write themselves (origin: the
     // test assembly) are not judged.
-    internal static List<string> Unknown(TenantFilterShadow shadow) => [.. shadow.Entries
-        .Where(x => x.AllTenantsReason is null && x.Origin != "MarketplaceHub.Application.Tests" && !Paths.ContainsKey($"{x.Entity}@{x.Caller}"))
-        .Select(x => $"{x.Entity}@{x.Caller} ({x.Shapes})")];
+    internal static List<TenantFilterShadow.Entry> UnknownEntries(TenantFilterShadow shadow) => [.. shadow.Entries
+        .Where(x => x.AllTenantsReason is null && x.Origin != "MarketplaceHub.Application.Tests" && !Paths.ContainsKey($"{x.Entity}@{x.Caller}"))];
+
+    internal static List<string> Unknown(TenantFilterShadow shadow) => [.. UnknownEntries(shadow).Select(x => $"{x.Entity}@{x.Caller} ({x.Shapes})")];
 }
