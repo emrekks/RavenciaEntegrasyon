@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 // with raw offer deletes, and that it never writes the offer itself. That it cannot change or fail a job is pinned by the
 // price/stock goldens run with a failing shadow (PriceStockJobGoldenPostgreSqlTests).
 [Collection("postgres-integration")]
-public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string Barcode = "8690000000771";
     private static readonly OfferWriteShadow Shadow = new(true, null, TimeSpan.FromSeconds(10));
