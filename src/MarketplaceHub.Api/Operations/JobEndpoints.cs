@@ -137,17 +137,17 @@ public static class JobEndpoints
         }).RequireIdempotencyKey().Produces<JobDetailView>();
         // "Görüldü Olarak İşaretle" and its "Geri Al" on failed jobs (one, a model group's cards, or the drawer's job): only
         // the owner's mark (JobAcknowledgements). No job is retried, cancelled or removed. The owner and administrators.
-        api.MapPost("/acknowledgements", async (HttpContext http, AppDbContext db, TimeProvider timeProvider, JobAcknowledgeCommand command) =>
+        api.MapPost("/acknowledgements", async (HttpContext http, JobAcknowledgementService acknowledgements, JobAcknowledgeCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            return Result(http, await JobAcknowledgements.MarkAsync(db, tenant.TenantId, tenant.UserId, command, timeProvider.GetUtcNow(), http.TraceIdentifier, http.RequestAborted));
+            return Result(http, await acknowledgements.MarkAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAcknowledgeResult>();
-        api.MapPost("/acknowledgements/clear", async (HttpContext http, AppDbContext db, TimeProvider timeProvider, JobAcknowledgeCommand command) =>
+        api.MapPost("/acknowledgements/clear", async (HttpContext http, JobAcknowledgementService acknowledgements, JobAcknowledgeCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            return Result(http, await JobAcknowledgements.ClearAsync(db, tenant.TenantId, tenant.UserId, command, timeProvider.GetUtcNow(), http.TraceIdentifier, http.RequestAborted));
+            return Result(http, await acknowledgements.ClearAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAcknowledgeClearResult>();
         api.MapPost("/{id:guid}/cancel", async (Guid id, HttpContext http, IJobOperationsService service) =>
             Tenant(http) is { } tenant

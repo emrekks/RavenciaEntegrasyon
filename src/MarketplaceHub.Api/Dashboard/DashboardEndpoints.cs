@@ -31,9 +31,9 @@ public static class DashboardEndpoints
             var result = await service.CancellationsAsync(tenant.TenantId, value, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<DashboardCancellationsView>();
-        api.MapGet("/dashboard/integration-matrix", async (HttpContext http, AppDbContext db, TimeProvider timeProvider) =>
+        api.MapGet("/dashboard/integration-matrix", async (HttpContext http, DashboardIntegrationMatrixReader matrix) =>
             Tenant(http) is { } tenant
-                ? Results.Ok(await DashboardIntegrationMatrix.QueryAsync(db, tenant.TenantId, timeProvider.GetUtcNow(), http.RequestAborted))
+                ? Results.Ok(await matrix.QueryAsync(tenant.TenantId, http.RequestAborted))
                 : MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http))
                 .Produces<IReadOnlyList<DashboardIntegrationRowView>>();
         return endpoints;

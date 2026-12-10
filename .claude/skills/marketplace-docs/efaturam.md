@@ -10,6 +10,12 @@ Code: `Adapters/TrendyolEFaturam/` — `TrendyolEFaturamHttpClient.cs`, `Trendyo
 
 ## Connection
 - Stage `https://stage-apigateway.trendyolefaturam.com/` (IP whitelist), production `https://apigateway.trendyolecozum.com/`.
+- Invoice writes (create, cancel, and the stage capability probe that creates a test invoice) go to the provider only while
+  the server's `FeatureFlags:ExternalWrites` and the connection's own switch are both on, in the stage account too
+  (owner decision, 10 Dec 2026, no environment skips them): `TrendyolEFaturamHttpClient.CanWrite`,
+  `IntegrationRuntimePolicy.AllowsManualWrite` through the panel's write gate, and the probe's own refusal
+  (`InvoicingBillingService.EnqueueStageCapabilityProbeAsync`, `EXTERNAL_WRITES_DISABLED`). Reads, sign-in and status checks
+  are not writes and are not gated by the switches.
 - `POST api/auth/signin` returns the token in `x-access-token`; the JWT carries `companyId`, `userId` and `privs`.
   Our account is a direct API_USER (source `PORTAL`), not a marketplace partner: the token has no partner id.
 - A 408 is a timeout (EFATURAM_REMOTE_TIMEOUT, TransientNetwork), not a refusal: on an invoice creation the outcome

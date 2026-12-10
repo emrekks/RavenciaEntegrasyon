@@ -229,13 +229,14 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 - Test ortamı yalnız Trendyol, Hepsiburada ve E-Faturam'da var; N11, Pazarama, PttAVM'nin test ortamı yok, Shopify'da
   kurulmuyor (`MarketplaceConnectionService.cs` › `CreateAsync`). Test bağlantısı en sık 10 dakikada bir okunur
   (`ScheduledOrderPollingCadencePolicy.cs` › `StageMinimumIntervalSeconds`).
-- **Dış yazma kapalıyken pazaryerine hiçbir çağrı gitmez; Hepsiburada test ortamı (SIT) da buna uyar** (sahip kararı, 10 Aralık
-  2026). Hepsiburada test bağlantısında elle fiyat/stok yükleme, kargo ve paket işlemleri, iade kararı, ürün gönderimi ve test
-  siparişi canlı bağlantıdaki aynı kapılardan geçer: sunucudaki genel dış yazma anahtarı ile bağlantının **Dış Yazma Ana
-  Anahtarı** açık olmalıdır, ilgili politika satırı da (Kargo / İade Yazma) kapalı olmamalıdır. Sertifikasyon testi için o
-  bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve Hepsiburada'ya
-  çağrı gitmez. Anahtarlar açıkken test ortamına özgü davranış değişmez (SIT adresleri, ithal edilmiş tekliflerden fiyat-stok
-  yükleme, test siparişi). Trendyol'un test ortamı bu kararın dışında kalır (`IntegrationRuntimePolicy.cs` › `StageSkipsWriteSwitches`).
+- **Dış yazma kapalıyken pazaryerine ve fatura sağlayıcısına hiçbir çağrı gitmez; test ortamları da buna uyar, istisna yok**
+  (sahip kararı, 10 Aralık 2026). Hepsiburada (SIT), Trendyol test bağlantısı ve E-Faturam test hesabında elle fiyat/stok
+  yükleme, kargo ve paket işlemleri, iade kararı, ürün gönderimi, soru cevabı, test siparişi, etiket yazma testi ve test
+  faturası canlı bağlantıdaki aynı kapılardan geçer: sunucudaki genel dış yazma anahtarı ile bağlantının **Dış Yazma Ana
+  Anahtarı** açık olmalıdır, ilgili politika satırı da (Kargo / İade Yazma) kapalı olmamalıdır. Sertifikasyon veya test için o
+  bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve karşı tarafa
+  çağrı gitmez (`IntegrationRuntimePolicy.cs` › `AllowsManualWrite`). Anahtarlar açıkken test ortamına özgü davranış değişmez
+  (test adresleri, ithal edilmiş tekliflerden fiyat-stok yükleme, test siparişi, sertifikasyon akışı).
 
 **Bağlantı durumları** (iç ad → ekranda):
 
@@ -769,7 +770,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
   bu mağazada olan ürünler gider, başka pazaryerinde de olan kalır; finans ve hakediş hareketleri silinmez; kesilmiş mali
   fatura varsa bağlantı silinmez (`IntegrationPages.tsx` › `ReferenceConnectionCard`).
 - Bağlantıyı Sil'de ayarların hemen silinmesi bir hata yüzünden yarım kalırsa saatlik temizlik tamamlar
-  (`PurgedFileRetentionService.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
+  (`LeftoverSweep.cs` › `ConnectionLeftovers.SweepDeletedConnectionsAsync`).
 - Verileri Sıfırla penceresindeki kapsam satırları (Siparişler, Faturalar, Eşleştirmeler, İş Takibi Kayıtları …) yalnız
   silinecek kayıt sayısını gösterir: hepsi seçili ve kilitlidir, alt küme seçilemez (`connection-data-reset.ts` › `connectionFullResetItems`;
   `ConnectionFullResetPanel.tsx` › `ConnectionFullResetPanel`).

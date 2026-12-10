@@ -47,23 +47,20 @@ public static partial class MarketplaceEndpoints
             .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
         // The test is a job of the connection (queued, leased for this request, closed with its outcome): ConnectionTestInlineRunner.
-        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, AppDbContext db, IConnectionTestInlineRunner runner) =>
+        api.MapPost("/connections/{id:guid}/test-jobs", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, IConnectionTestInlineRunner runner) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
-            var platform = await db.PlatformConnections.AsNoTracking()
-                .Where(x => x.TenantId == tenant.TenantId && x.Id == id)
-                .Select(x => x.PlatformCode)
-                .SingleOrDefaultAsync(http.RequestAborted);
+            var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, id, http.RequestAborted);
             if (platform is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404));
 
             var (marketplace, jobType) = MarketplaceConnectionTestDispatchPolicy.Resolve(platform);
             return Results.Ok(await runner.RunAsync(tenant.TenantId, id, jobType, marketplace, http.TraceIdentifier, http.RequestAborted));
         }).WithServerBudget().RequireIdempotencyKey().Produces<JobExecutionResult>();
         // n11 cargo template names from the seller panel, offered as choices for the product create setting.
-        api.MapGet("/connections/{id:guid}/n11-shipment-templates", async (Guid id, HttpContext http, AppDbContext db, MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient n11) =>
+        api.MapGet("/connections/{id:guid}/n11-shipment-templates", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient n11) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == id).Select(x => new { x.PlatformCode, x.Status }).SingleOrDefaultAsync(http.RequestAborted);
+            var connection = await lookups.ConnectionStateAsync(tenant.TenantId, id, http.RequestAborted);
             if (connection is null || connection.PlatformCode != "N11") return Problem(http, new("RESOURCE_NOT_FOUND", "N11 bağlantısı bulunamadı.", 404));
             if (connection.Status is not ("ACTIVE" or "VERIFIED")) return Problem(http, new("N11_CONNECTION_INACTIVE", "Kargo şablonları yalnız aktif veya doğrulanmış N11 bağlantısından okunur.", 409));
             var result = await n11.ShipmentTemplatesAsync(tenant.TenantId, id, http.RequestAborted);
@@ -72,10 +69,10 @@ public static partial class MarketplaceEndpoints
         // "PttAVM REST Okuma Denemesi" (owner, 6 Dec 2026): at most three REST get-by-barcodes reads with the stored credential
         // (PttAvmRestReadProbe). The connection, its status and errors, the catalogue and offers stay untouched; the result is
         // answered and kept as one audit line (PTTAVM_REST_PROBE) and one API log line.
-        api.MapPost("/connections/{id:guid}/pttavm-rest-probe", async (Guid id, HttpContext http, AppDbContext db, MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestReadProbe probe) =>
+        api.MapPost("/connections/{id:guid}/pttavm-rest-probe", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestReadProbe probe) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == id).Select(x => x.PlatformCode).SingleOrDefaultAsync(http.RequestAborted);
+            var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, id, http.RequestAborted);
             if (platform != "PTTAVM") return Problem(http, new("RESOURCE_NOT_FOUND", "PttAVM bağlantısı bulunamadı.", 404));
             var result = await probe.RunAsync(tenant.TenantId, id, http.RequestAborted);
             await AuditAsync(http, tenant, "PTTAVM_REST_PROBE", id, result.AuditReason());
@@ -290,12 +287,12 @@ public static partial class MarketplaceEndpoints
             : Unauthorized(http))
             .LiveMarketplaceRead().Produces(StatusCodes.Status302Found);
         api.MapGet("/orders/{id:guid}", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? WithEtag(http, PersonalDataVisibility.ForRole(InvoiceLinkVisibility.ForRole(await service.OrderAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<OrderDetailView>();
-        api.MapGet("/orders/{id:guid}/finance", async (Guid id, HttpContext http, AppDbContext db, IOrderFinancePort finance, TimeProvider clock) =>
+        api.MapGet("/orders/{id:guid}/finance", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, IOrderFinancePort finance, TimeProvider clock) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == id).Select(x => new { x.ConnectionId, x.OrderNumber, x.OrderedAt }).SingleOrDefaultAsync(http.RequestAborted);
+            var order = await lookups.FindOrderFinanceTargetAsync(tenant.TenantId, id, http.RequestAborted);
             if (order is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Sipariş bulunamadı.", 404));
-            var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == order.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(http.RequestAborted);
+            var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, order.ConnectionId, http.RequestAborted);
             if (platform != "PAZARAMA") return Problem(http, new("ORDER_FINANCE_UNSUPPORTED", "Finans bilgisi yalnız Pazarama siparişlerinde okunur.", 422));
             var now = clock.GetUtcNow();
             var context = new AdapterContext(tenant.TenantId, order.ConnectionId, http.TraceIdentifier, $"order-finance:{id:N}", now.AddMinutes(1), Operation: IntegrationOperation.Manual);
@@ -322,13 +319,10 @@ public static partial class MarketplaceEndpoints
         api.MapGet("/shipments", async (HttpContext http, IMarketplaceSalesService service, int? limit, string? after, string? status) => Tenant(http) is { } tenant ? Results.Ok(await service.ShipmentsAsync(tenant.TenantId, PageSize(limit), after, status, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<ShipmentView>>();
         api.MapGet("/shipments/{id:guid}", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? Result(await service.ShipmentAsync(tenant.TenantId, id, http.RequestAborted), value => { http.Response.Headers.ETag = $"\"v{value.Package.Version}\""; return Results.Ok(value); }) : Unauthorized(http)).Produces<ShipmentDetailView>();
         api.MapGet("/shipments/{id:guid}/changeable-cargo-companies", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? Result(await service.ChangeableCargoCompaniesAsync(tenant.TenantId, id, OperationCorrelation(http), http.RequestAborted), Results.Ok) : Unauthorized(http)).LiveMarketplaceRead().Produces<IReadOnlyList<RemoteCargoCompany>>();
-        api.MapGet("/shipments/{id:guid}/documents/{documentId:guid}/content", async (Guid id, Guid documentId, HttpContext http, AppDbContext db, IPrivateFileStorage storage) =>
+        api.MapGet("/shipments/{id:guid}/documents/{documentId:guid}/content", async (Guid id, Guid documentId, HttpContext http, MarketplaceLookupQueryService lookups, IPrivateFileStorage storage) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var asset = await (from document in db.ShipmentDocuments.AsNoTracking()
-                               join file in db.FileAssets.AsNoTracking() on new { document.TenantId, FileAssetId = document.FileAssetId } equals new { file.TenantId, FileAssetId = file.Id }
-                               where document.TenantId == tenant.TenantId && document.PackageId == id && document.Id == documentId && file.Status == "ACTIVE"
-                               select file).SingleOrDefaultAsync(http.RequestAborted);
+            var asset = await lookups.FindShipmentDocumentFileAsync(tenant.TenantId, id, documentId, http.RequestAborted);
             if (asset is null) return Problem(http, new("SHIPMENT_DOCUMENT_NOT_FOUND", "Gönderi belgesi bulunamadı.", 404));
             var content = await storage.OpenReadAsync(tenant.TenantId, asset.RelativePath, http.RequestAborted);
             return Results.File(content, asset.MimeType, asset.OriginalNameSafe ?? "shipment-label.zpl", enableRangeProcessing: true);
@@ -506,12 +500,8 @@ public static partial class MarketplaceEndpoints
         catch (System.Text.Json.JsonException) { return $"not JSON ({body.Length} bytes)"; }
     }
     // A connection or a webhook subscription outlives the session that made it (G2): the audit log keeps who set it up.
-    private static async Task AuditAsync(HttpContext http, TenantContext tenant, string action, Guid connectionId, string reason)
-    {
-        var db = http.RequestServices.GetRequiredService<AppDbContext>();
-        db.AuditLogs.Add(new AuditLog { TenantId = tenant.TenantId, ActorUserId = tenant.UserId, Action = action, TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = reason, CorrelationId = http.TraceIdentifier, CreatedAt = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow() });
-        await db.SaveChangesAsync(http.RequestAborted);
-    }
+    private static Task AuditAsync(HttpContext http, TenantContext tenant, string action, Guid connectionId, string reason) =>
+        http.RequestServices.GetRequiredService<ConnectionAuditTrail>().RecordAsync(tenant.TenantId, tenant.UserId, action, connectionId, reason, http.TraceIdentifier, http.RequestAborted);
     private static string OperationCorrelation(HttpContext http) =>
         Guid.TryParse(http.Request.Headers["X-Operation-ID"].ToString(), out var operationId)
             ? $"operation-{operationId:N}"

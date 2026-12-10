@@ -126,7 +126,7 @@ internal sealed partial class ReturnDecisionService
 
         var stage = await IsStageConnection(tenantId, claim.ConnectionId, cancellationToken);
         if (!stage && !await IsProductionConnection(tenantId, claim.ConnectionId, cancellationToken)) return ServiceResult<ReturnDetailView>.Fail("ENVIRONMENT_INVALID", "İade işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (!await ManualWriteSwitchesOpen(tenantId, claim.ConnectionId, cancellationToken)) return ServiceResult<ReturnDetailView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
+        if (!await WritesEnabled(tenantId, claim.ConnectionId, cancellationToken)) return ServiceResult<ReturnDetailView>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         if (isHepsiburada && !stage
             && !await Supported(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite,
                 cancellationToken)) return ServiceResult<ReturnDetailView>

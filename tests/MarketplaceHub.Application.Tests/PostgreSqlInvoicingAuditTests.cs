@@ -1395,6 +1395,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         var seed = NewSeed("audit-confirm-batch");
         seed.Marketplace.Environment = "STAGE";
         seed.Provider.Environment = "STAGE";
+        // A test environment meets the write switches like a live one (owner decision, 10 Dec 2026): both connections have theirs on.
+        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = "{\"ExternalWritesEnabled\":true}";
         var secondOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-confirm-second");
         var secondPackage = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, secondOrder.Id, "audit-confirm-second-package");
         var credential = new PlatformCredential
@@ -1417,7 +1419,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
         try
         {
-            var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true" };
+            var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true", ["FeatureFlags:ExternalWrites"] = "true" };
             IReadOnlyList<InvoiceWorkspacePreviewItem> preview;
             await using (var db = fixture.CreateContext())
             {
@@ -1920,6 +1922,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         var seed = NewSeed(code);
         seed.Marketplace.Environment = "STAGE";
         seed.Provider.Environment = "STAGE";
+        // A test environment meets the write switches like a live one (owner decision, 10 Dec 2026): both connections have theirs on.
+        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = "{\"ExternalWritesEnabled\":true}";
         first = NewLine(seed.Tenant.Id, seed.Order.Id);
         first.ExternalLineId = $"{code}-line-1";
         first.UnitPrice = 60m;
@@ -2025,7 +2029,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
     private async Task<InvoiceWorkspaceConfirmItemResult> PreviewAndConfirmRetryAsync(Seed seed, Invoice invoice, IDataProtectionProvider protection, decimal expectedPayable)
     {
-        var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true" };
+        var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true", ["FeatureFlags:ExternalWrites"] = "true" };
         InvoiceWorkspacePreviewItem preview;
         await using (var db = fixture.CreateContext())
         {

@@ -137,8 +137,10 @@ bu kural ona engel olmaz).
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
 | `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
 
-Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) 20 ve 40 sn arayla en
-çok 3 kez dener; oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy sürüyor olabilir).
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) en çok 6 kez dener;
+denemeler arasında 20, 40, 60, 80 ve 100 sn beklenir (toplam bekleme 5 dakika). Oturum açıldıktan sonraki bir hata
+yeniden denenmez (sunucudaki deploy sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz
+(`tests/ops/test-deploy-ssh-retry.sh` bu iki kuralı sahte `ssh` ile doğrular).
 
 ## Güvenlik modeli
 

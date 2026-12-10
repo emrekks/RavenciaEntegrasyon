@@ -6,9 +6,9 @@ namespace MarketplaceHub.Application;
 /// Keeps the environment boundary and the manual/automatic split in one place.
 /// A STAGE connection can be exercised manually without release-evidence gates;
 /// every other environment fails closed unless it is explicitly PRODUCTION.
-/// The write switches (the server's FeatureFlags:ExternalWrites and the connection's own switch) are the one
-/// exception to "STAGE is manual": a Hepsiburada STAGE (SIT) connection needs them like a PRODUCTION one
-/// (owner decision, 10 Dec 2026: with external writes off no call goes to a marketplace, test environment or not).
+/// The write switches (the server's FeatureFlags:ExternalWrites and the connection's own switch) are no exception to
+/// "STAGE is manual": every STAGE connection needs both like a PRODUCTION one (owner decision, 10 Dec 2026: with
+/// external writes off no call goes to a marketplace or an invoice provider, test environment or not).
 /// </summary>
 public static class IntegrationRuntimePolicy
 {
@@ -22,12 +22,6 @@ public static class IntegrationRuntimePolicy
         IsStage(connection)
         && string.IsNullOrWhiteSpace(connection.LastErrorCode)
         && (IsActive(connection) || string.Equals(connection.Status, ConnectionStatus.Verified, StringComparison.OrdinalIgnoreCase));
-    // The one place that says which STAGE connections still send a manual write with the write switches off. Hepsiburada's
-    // test (SIT) environment is not one of them (owner decision, 10 Dec 2026); Trendyol's test environment still is.
-    // Every service, job and adapter gate that used to read "STAGE, or the switches on" asks this instead.
-    public static bool StageSkipsWriteSwitches(PlatformConnection connection) =>
-        IsStage(connection) && !string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
-
     public static bool IsManualStage(PlatformConnection connection, AdapterContext context) =>
         IsOperationalStage(connection) && context.Operation == IntegrationOperation.Manual;
 
@@ -43,8 +37,7 @@ public static class IntegrationRuntimePolicy
             && (IsActive(connection) || string.Equals(connection.Status, ConnectionStatus.Verified, StringComparison.OrdinalIgnoreCase)));
 
     public static bool AllowsManualWrite(PlatformConnection connection, AdapterContext context, bool globalWritesEnabled, bool connectionWritesEnabled) =>
-        (IsManualStage(connection, context) && (StageSkipsWriteSwitches(connection) || globalWritesEnabled && connectionWritesEnabled))
-        || (IsProduction(connection) && IsActive(connection) && globalWritesEnabled && connectionWritesEnabled);
+        (IsManualStage(connection, context) || IsProduction(connection) && IsActive(connection)) && globalWritesEnabled && connectionWritesEnabled;
 
     public static bool AllowsExternalWrite(PlatformConnection connection, AdapterContext context, bool globalWritesEnabled, bool connectionWritesEnabled) =>
         context.Operation == IntegrationOperation.Automatic

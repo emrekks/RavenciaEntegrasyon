@@ -10,6 +10,11 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
 
 ## Connection
 - Prod `https://apigw.trendyol.com/integration/`, stage `https://stageapigw.trendyol.com/integration/`.
+- The stage connection writes only while both write switches are on (the server's `FeatureFlags:ExternalWrites` and the
+  connection's own switch; owner decision, 10 Dec 2026, no environment skips them): product, price/stock, package action,
+  common label, claim, question answer, invoice link, the stage test order and the LABEL_WRITE probe are all refused with
+  the switches off and no call goes to Trendyol (`IntegrationRuntimePolicy.AllowsManualWrite`, `TrendyolHttpClient.CanWrite`).
+  With them on the stage behaviour is unchanged (stage host, seller 2738 fixtures, the probes).
 - `Authorization: Basic base64(ApiKey:ApiSecret)`; `User-Agent: "{sellerId} - {IntegratorName}"`, ASCII only — a
   missing User-Agent is a 403; `storeFrontCode` header, default `TR`. Seller id = `ExternalStoreId`, in the path.
 

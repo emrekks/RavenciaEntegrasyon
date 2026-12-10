@@ -27,8 +27,8 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   and the test order are refused (`EXTERNAL_WRITES_DISABLED` or the panel send's blocked code) and no call goes to
   Hepsiburada. For the certification run switch both on for that connection first. With them on, the SIT behaviour is
   unchanged (SIT hosts above, the upload built from the imported offers, the test order from an imported hbSku, no
-  RETURN_WRITE evidence demanded). Trendyol's STAGE keeps its own rule. `IntegrationRuntimePolicy.StageSkipsWriteSwitches`
-  is the one place that names which STAGE connections skip the switches.
+  RETURN_WRITE evidence demanded). No STAGE connection skips the switches any more, Trendyol's and E-Faturam's included
+  (`IntegrationRuntimePolicy.AllowsManualWrite` needs both for every environment).
 
 ## Limits
 - Code buckets: catalog (mpop) 180/min is one bucket per egress IP shared by every account (`hepsiburada:egress:catalog`;

@@ -74,17 +74,15 @@ public sealed class HepsiburadaStageCertificationPolicyTests
         Assert.Equal(manualAllowed, IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), global, connectionSwitch));
         Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Automatic), global, connectionSwitch));
         Assert.Empty(PriceInventoryOutboxPolicy.RequiredWritePolicies(manual: true));
-        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection));
     }
 
-    // Trendyol's test environment is not part of the 10 Dec 2026 decision: its manual write still passes with the switches off.
+    // Owner decision, 10 Dec 2026 (the rest of the exception): Trendyol's test environment needs the switches like Hepsiburada's.
     [Fact]
-    public void TheTrendyolTestEnvironmentStillSkipsTheSwitchesAndAnyOtherEnvironmentNeverDoes()
+    public void TheTrendyolTestEnvironmentNeedsBothSwitchesToo()
     {
-        Assert.True(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("STAGE", "TRENDYOL")));
-        Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(Connection("STAGE", "TRENDYOL"), Context(IntegrationOperation.Manual), false, false));
-        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("PRODUCTION", "TRENDYOL")));
-        Assert.False(IntegrationRuntimePolicy.StageSkipsWriteSwitches(Connection("PRODUCTION")));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(Connection("STAGE", "TRENDYOL"), Context(IntegrationOperation.Manual), false, false));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(Connection("STAGE", "TRENDYOL"), Context(IntegrationOperation.Manual), true, false));
+        Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(Connection("STAGE", "TRENDYOL"), Context(IntegrationOperation.Manual), true, true));
     }
 
     [Fact]

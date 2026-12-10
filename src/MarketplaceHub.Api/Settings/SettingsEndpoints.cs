@@ -106,152 +106,112 @@ public static class SettingsEndpoints
 
     // Ürün düzenleme › Platformlarda Güncelle: the fields and stores Hızlı Güncelle sends, per tenant (every device sends
     // the same choice). Read by every signed-in role; written by the roles that send product updates (Operations up).
-    private static async Task<IResult> GetPlatformUpdateChoiceAsync(HttpContext http, AppDbContext db)
+    private static async Task<IResult> GetPlatformUpdateChoiceAsync(HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == PlatformUpdateChoiceKey, http.RequestAborted);
+        var setting = await store.ReadAsync(tenant.TenantId, PlatformUpdateChoiceKey, http.RequestAborted);
         // A stored value that no longer passes the checks reads as none saved, never as a half choice.
         var settings = ParseObject(setting?.ValueJson) is { } stored && PlatformUpdateChoiceSchema.TryNormalize(stored, out var normalized, out _) ? normalized : null;
         return Versioned(http, setting?.Version ?? 0, new { settings, version = setting?.Version ?? 0 });
     }
 
-    private static async Task<IResult> SavePlatformUpdateChoiceAsync(JsonElement settings, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    private static async Task<IResult> SavePlatformUpdateChoiceAsync(JsonElement settings, HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (settings.GetRawText().Length > PlatformUpdateChoiceSchema.MaximumJsonCharacters) return Problem(http, new("PLATFORM_UPDATE_CHOICE_TOO_LARGE", "Hızlı Güncelle ayarı çok büyük.", 413));
         if (!PlatformUpdateChoiceSchema.TryNormalize(settings, out var normalized, out var error)) return Problem(http, new("PLATFORM_UPDATE_CHOICE_INVALID", error, 400));
 
         var valueJson = normalized.ToJsonString();
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == PlatformUpdateChoiceKey, http.RequestAborted);
+        var setting = await store.FindForWriteAsync(tenant.TenantId, PlatformUpdateChoiceKey, http.RequestAborted);
         if (Precondition(http, setting) is { } precondition) return precondition;
-        if (setting is null)
-        {
-            setting = new TenantSetting { TenantId = tenant.TenantId, Key = PlatformUpdateChoiceKey, ValueJson = valueJson, UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
-            db.TenantSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = valueJson;
-            setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.BumpVersion();
-        }
+        setting = store.Put(setting, tenant.TenantId, PlatformUpdateChoiceKey, valueJson);
 
-        if (await SaveAsync(http, db) is { } conflict) return conflict;
+        if (!await store.TrySaveAsync(http.RequestAborted)) return Stale(http);
         return Versioned(http, setting.Version, new { settings = normalized, version = setting.Version });
     }
 
-    private static async Task<IResult> GetShippingLabelSettingsAsync(HttpContext http, AppDbContext db)
+    private static async Task<IResult> GetShippingLabelSettingsAsync(HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ShippingLabelKey, http.RequestAborted);
+        var setting = await store.ReadAsync(tenant.TenantId, ShippingLabelKey, http.RequestAborted);
         var settings = ParseObject(setting?.ValueJson);
         return Versioned(http, setting?.Version ?? 0, new { settings, version = setting?.Version ?? 0 });
     }
 
-    private static async Task<IResult> SaveShippingLabelSettingsAsync(JsonElement settings, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    private static async Task<IResult> SaveShippingLabelSettingsAsync(JsonElement settings, HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (settings.ValueKind != JsonValueKind.Object) return Problem(http, new("SHIPPING_LABEL_SETTINGS_INVALID", "Kargo etiketi ayarları JSON nesnesi olmalıdır.", 400));
         if (settings.GetRawText().Length > MaximumJsonCharacters) return Problem(http, new("SHIPPING_LABEL_SETTINGS_TOO_LARGE", "Kargo etiketi ayarları çok büyük.", 413));
         var valueJson = ShippingLabelSettingsSchema.Normalize(settings).ToJsonString();
 
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ShippingLabelKey, http.RequestAborted);
+        var setting = await store.FindForWriteAsync(tenant.TenantId, ShippingLabelKey, http.RequestAborted);
         if (Precondition(http, setting) is { } precondition) return precondition;
-        if (setting is null)
-        {
-            setting = new TenantSetting { TenantId = tenant.TenantId, Key = ShippingLabelKey, ValueJson = valueJson, UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
-            db.TenantSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = valueJson;
-            setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.BumpVersion();
-        }
+        setting = store.Put(setting, tenant.TenantId, ShippingLabelKey, valueJson);
 
-        if (await SaveAsync(http, db) is { } conflict) return conflict;
+        if (!await store.TrySaveAsync(http.RequestAborted)) return Stale(http);
         return Versioned(http, setting.Version, new { settings = ParseObject(valueJson), version = setting.Version });
     }
 
     // Kargo etiketi şablonları: one list per tenant, so every device of the account shows the same templates (owner,
     // 26 Nov 2026). Read like the label settings; a stored list is written only over the version read (If-Match).
-    private static async Task<IResult> GetShippingLabelTemplatesAsync(HttpContext http, AppDbContext db)
+    private static async Task<IResult> GetShippingLabelTemplatesAsync(HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ShippingLabelTemplatesKey, http.RequestAborted);
+        var setting = await store.ReadAsync(tenant.TenantId, ShippingLabelTemplatesKey, http.RequestAborted);
         // A stored value that no longer passes the checks reads as none saved; the next save replaces it.
         var settings = ParseObject(setting?.ValueJson) is { } stored && ShippingLabelTemplatesSchema.TryNormalize(stored, out var normalized, out _) ? normalized : null;
         return Versioned(http, setting?.Version ?? 0, new { settings, version = setting?.Version ?? 0 });
     }
 
-    private static async Task<IResult> SaveShippingLabelTemplatesAsync(JsonElement settings, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    private static async Task<IResult> SaveShippingLabelTemplatesAsync(JsonElement settings, HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (settings.GetRawText().Length > ShippingLabelTemplatesSchema.MaximumJsonCharacters) return Problem(http, new("SHIPPING_LABEL_TEMPLATES_TOO_LARGE", "Etiket şablonları çok büyük.", 413));
         if (!ShippingLabelTemplatesSchema.TryNormalize(settings, out var normalized, out var error)) return Problem(http, new("SHIPPING_LABEL_TEMPLATES_INVALID", error, 400));
 
         var valueJson = normalized.ToJsonString();
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ShippingLabelTemplatesKey, http.RequestAborted);
+        var setting = await store.FindForWriteAsync(tenant.TenantId, ShippingLabelTemplatesKey, http.RequestAborted);
         if (Precondition(http, setting) is { } precondition) return precondition;
-        if (setting is null)
-        {
-            setting = new TenantSetting { TenantId = tenant.TenantId, Key = ShippingLabelTemplatesKey, ValueJson = valueJson, UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
-            db.TenantSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = valueJson;
-            setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.BumpVersion();
-        }
+        setting = store.Put(setting, tenant.TenantId, ShippingLabelTemplatesKey, valueJson);
 
-        if (await SaveAsync(http, db) is { } conflict) return conflict;
+        if (!await store.TrySaveAsync(http.RequestAborted)) return Stale(http);
         return Versioned(http, setting.Version, new { settings = normalized, version = setting.Version });
     }
 
-    private static async Task<IResult> GetAppearanceSettingsAsync(HttpContext http, AppDbContext db)
+    private static async Task<IResult> GetAppearanceSettingsAsync(HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == AppearanceKey, http.RequestAborted);
+        var setting = await store.ReadAsync(tenant.TenantId, AppearanceKey, http.RequestAborted);
         var settings = NormalizeAppearance(ParseObject(setting?.ValueJson));
         return Versioned(http, setting?.Version ?? 0, new { settings, version = setting?.Version ?? 0 });
     }
 
-    private static async Task<IResult> SaveAppearanceSettingsAsync(JsonElement settings, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    private static async Task<IResult> SaveAppearanceSettingsAsync(JsonElement settings, HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (settings.ValueKind != JsonValueKind.Object) return Problem(http, new("APPEARANCE_SETTINGS_INVALID", "Görünüm ayarları JSON nesnesi olmalıdır.", 400));
         if (!TryNormalizeAppearance(settings, out var normalized)) return Problem(http, new("APPEARANCE_SETTINGS_INVALID", "Geçerli bir font tipi, yazı boyutu ve tema seçin.", 400));
 
         var valueJson = JsonSerializer.Serialize(normalized);
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == AppearanceKey, http.RequestAborted);
+        var setting = await store.FindForWriteAsync(tenant.TenantId, AppearanceKey, http.RequestAborted);
         if (Precondition(http, setting) is { } precondition) return precondition;
-        if (setting is null)
-        {
-            setting = new TenantSetting { TenantId = tenant.TenantId, Key = AppearanceKey, ValueJson = valueJson, UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
-            db.TenantSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = valueJson;
-            setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.BumpVersion();
-        }
+        setting = store.Put(setting, tenant.TenantId, AppearanceKey, valueJson);
 
-        if (await SaveAsync(http, db) is { } conflict) return conflict;
+        if (!await store.TrySaveAsync(http.RequestAborted)) return Stale(http);
         return Versioned(http, setting.Version, new { settings = normalized, version = setting.Version });
     }
 
     // Siparişler > Yeniden Gönderim: the number the owner typed as a reminder before 23 Nov 2026 (Trendyol never returns
     // resend packages); now only read ("Eski Hatırlatma: N") and cleared.
-    private static async Task<IResult> GetResendReminderAsync(HttpContext http, AppDbContext db)
+    private static async Task<IResult> GetResendReminderAsync(HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var setting = await db.TenantSettings.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ResendReminderKey, http.RequestAborted);
+        var setting = await store.ReadAsync(tenant.TenantId, ResendReminderKey, http.RequestAborted);
         return Versioned(http, setting?.Version ?? 0, new { count = ReadResendReminder(setting?.ValueJson), version = setting?.Version ?? 0 });
     }
 
-    private static async Task<IResult> SaveResendReminderAsync(JsonElement body, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    private static async Task<IResult> SaveResendReminderAsync(JsonElement body, HttpContext http, TenantSettingStore store)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("count", out var countElement) || countElement.ValueKind != JsonValueKind.Number
@@ -259,25 +219,15 @@ public static class SettingsEndpoints
             return Problem(http, new("RESEND_REMINDER_INVALID", $"Yeniden gönderim sayısı 0 ile {MaximumResendReminder} arasında bir tam sayı olmalıdır.", 400));
 
         var valueJson = JsonSerializer.Serialize(new { count });
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Key == ResendReminderKey, http.RequestAborted);
+        var setting = await store.FindForWriteAsync(tenant.TenantId, ResendReminderKey, http.RequestAborted);
         if (Precondition(http, setting) is { } precondition) return precondition;
         // Owner, 23 Nov 2026: the gear keeps records (Platform + Sipariş No, /manual-resends) instead of a number. A count
         // saved before stays as "Eski Hatırlatma: N" until the owner clears it; it is never raised again.
         if (count > ReadResendReminder(setting?.ValueJson))
             return Problem(http, new("RESEND_REMINDER_RECORDS_ONLY", "Yeniden gönderimler artık Platform ve Sipariş No ile kayıt olarak eklenir; eski hatırlatma yalnız temizlenebilir.", 409));
-        if (setting is null)
-        {
-            setting = new TenantSetting { TenantId = tenant.TenantId, Key = ResendReminderKey, ValueJson = valueJson, UpdatedAt = timeProvider.GetUtcNow(), Version = 1 };
-            db.TenantSettings.Add(setting);
-        }
-        else
-        {
-            setting.ValueJson = valueJson;
-            setting.UpdatedAt = timeProvider.GetUtcNow();
-            setting.BumpVersion();
-        }
+        setting = store.Put(setting, tenant.TenantId, ResendReminderKey, valueJson);
 
-        if (await SaveAsync(http, db) is { } conflict) return conflict;
+        if (!await store.TrySaveAsync(http.RequestAborted)) return Stale(http);
         return Versioned(http, setting.Version, new { count, version = setting.Version });
     }
 
@@ -458,30 +408,11 @@ public static class SettingsEndpoints
     internal static IResult PreconditionRequired(HttpContext http) =>
         Problem(http, new("PRECONDITION_REQUIRED", "Ayarlar kayıtlı sürümü belirtilmeden değiştirilemez (If-Match gerekli); sayfayı yenileyip yeniden kaydedin.", 428));
 
-    // Two first saves of the same setting at once both insert (the second hits the primary key), and two
-    // updates of one version both pass the If-Match check (the second hits the version token): the loser is
-    // answered like a stale If-Match instead of a 500.
-    private static async Task<IResult?> SaveAsync(HttpContext http, AppDbContext db)
-    {
-        try
-        {
-            await db.SaveChangesAsync(http.RequestAborted);
-            return null;
-        }
-        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || IsUniqueViolation(exception))
-        {
-            // The refused row must not be saved again with the idempotency record.
-            foreach (var entry in db.ChangeTracker.Entries<TenantSetting>().ToList()) entry.State = EntityState.Detached;
-            return Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
-        }
-    }
+    // A save that lost to another one (TenantSettingStore.TrySaveAsync) is answered like a stale If-Match instead of a 500.
+    private static IResult Stale(HttpContext http) =>
+        Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
 
-    internal static bool IsUniqueViolation(DbUpdateException exception)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-            if (current is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation }) return true;
-        return false;
-    }
+    internal static bool IsUniqueViolation(DbUpdateException exception) => TenantSettingStore.IsUniqueViolation(exception);
 
     private static IResult Versioned(HttpContext http, long version, object body)
     {

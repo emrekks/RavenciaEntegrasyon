@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -28,6 +29,10 @@ public static class DatabaseMigrator
     internal static bool IsLockTimeout(Exception exception) =>
         exception is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected }
         || exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected };
+
+    // The `migrate` command of the API: the context is the one the container's configuration builds (ARC-004).
+    public static Task MigrateAsync(IServiceProvider services, ILogger logger, CancellationToken cancellationToken) =>
+        MigrateAsync(services.GetRequiredService<AppDbContext>(), logger, cancellationToken);
 
     public static async Task MigrateAsync(AppDbContext applicationContext, ILogger logger, CancellationToken cancellationToken)
     {
