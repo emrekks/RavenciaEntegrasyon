@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.N11;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
@@ -47,25 +48,25 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
                     return tail switch
                     {
                         // BaseLimit: the panel labels the number "Taban Sınır" (queue phase 1A, item 6).
-                        "fg" => new("TRENDYOL", "TRENDYOL:ORDERS_FG", "Sipariş Okuma · Ön Plan", PerMinute(foreground, trendyol.OrderRequestInterval), BaseLimit: true),
-                        "bg" => new("TRENDYOL", "TRENDYOL:ORDERS_BG", "Sipariş Okuma · Arka Plan", PerMinute(background, trendyol.OrderRequestInterval), BaseLimit: true),
-                        "spacing" => new("TRENDYOL", "TRENDYOL:ORDER_PAGE_SPACING", "Sipariş Akışı Sayfa Aralığı", Spacing(trendyol.OrderRequestMinimumInterval)),
-                        "spacing:start" => new("TRENDYOL", "TRENDYOL:ORDER_QUERY_SPACING", "Sipariş Akışı Sorgu Aralığı", Spacing(trendyol.OrderStreamStartMinimumInterval)),
-                        _ => new("TRENDYOL", $"TRENDYOL:ORDERS:{tail.ToUpperInvariant()}", $"Sipariş · {tail}", null)
+                        "fg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_FG", "Sipariş Okuma · Ön Plan", PerMinute(foreground, trendyol.OrderRequestInterval), BaseLimit: true),
+                        "bg" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDERS_BG", "Sipariş Okuma · Arka Plan", PerMinute(background, trendyol.OrderRequestInterval), BaseLimit: true),
+                        "spacing" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDER_PAGE_SPACING", "Sipariş Akışı Sayfa Aralığı", Spacing(trendyol.OrderRequestMinimumInterval)),
+                        "spacing:start" => new(PlatformCodes.Trendyol, "TRENDYOL:ORDER_QUERY_SPACING", "Sipariş Akışı Sorgu Aralığı", Spacing(trendyol.OrderStreamStartMinimumInterval)),
+                        _ => new(PlatformCodes.Trendyol, $"TRENDYOL:ORDERS:{tail.ToUpperInvariant()}", $"Sipariş · {tail}", null)
                     };
                 }
             case "finance":
-                return new("TRENDYOL", "TRENDYOL:FINANCE", "Finans", PerMinute(Math.Max(1, trendyol.FinanceRequestsPerInterval), GroupInterval));
+                return new(PlatformCodes.Trendyol, "TRENDYOL:FINANCE", "Finans", PerMinute(Math.Max(1, trendyol.FinanceRequestsPerInterval), GroupInterval));
             case "claim-actions":
-                return new("TRENDYOL", "TRENDYOL:CLAIM_ACTIONS", "İade Onay ve Ret", PerMinute(Math.Max(1, trendyol.ClaimActionRequestsPerInterval), GroupInterval));
+                return new(PlatformCodes.Trendyol, "TRENDYOL:CLAIM_ACTIONS", "İade Onay ve Ret", PerMinute(Math.Max(1, trendyol.ClaimActionRequestsPerInterval), GroupInterval));
             case "global" when parts.Length >= 5:
                 {
                     // trendyol:global:{host}:{User-Agent}:{family}; the family may hold colons ("order:claims").
                     var family = string.Join(':', parts[4..]);
-                    return new("TRENDYOL", $"TRENDYOL:GLOBAL:{family.ToUpperInvariant()}", $"Genel Limit · {family}", PerMinute(trendyol.RequestsPerInterval, trendyol.RequestInterval));
+                    return new(PlatformCodes.Trendyol, $"TRENDYOL:GLOBAL:{family.ToUpperInvariant()}", $"Genel Limit · {family}", PerMinute(trendyol.RequestsPerInterval, trendyol.RequestInterval));
                 }
             default:
-                return new("TRENDYOL", $"TRENDYOL:{key[(parts[0].Length + 1)..].ToUpperInvariant()}", key[(parts[0].Length + 1)..], null);
+                return new(PlatformCodes.Trendyol, $"TRENDYOL:{key[(parts[0].Length + 1)..].ToUpperInvariant()}", key[(parts[0].Length + 1)..], null);
         }
     }
 
@@ -86,10 +87,10 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
             HepsiburadaRateLimitHandler.CatalogBucket => "Katalog · Sunucu IP'si Ortak",
             _ => name
         };
-        return new("HEPSIBURADA", $"HEPSIBURADA:{name.ToUpperInvariant()}", label, limit, shared);
+        return new(PlatformCodes.Hepsiburada, $"HEPSIBURADA:{name.ToUpperInvariant()}", label, limit, shared);
     }
 
-    private Bucket N11(string name) => new("N11", $"N11:{name.ToUpperInvariant()}", name switch
+    private Bucket N11(string name) => new(PlatformCodes.N11, $"N11:{name.ToUpperInvariant()}", name switch
     {
         "orders" => "Sipariş",
         "products" => "Ürün",
@@ -102,18 +103,18 @@ public sealed class QuotaBucketCatalog(TrendyolOptions trendyol, N11Options n11,
 
     private Bucket Pazarama(string name) => name switch
     {
-        "orders" => new("PAZARAMA", "PAZARAMA:ORDERS", "Sipariş", pazarama.OrderRequestsPerMinute),
-        "reads" => new("PAZARAMA", "PAZARAMA:READS", "Okuma", pazarama.ReadRequestsPerMinute),
-        "price-stock" => new("PAZARAMA", "PAZARAMA:PRICE_STOCK", "Fiyat ve Stok Yazma", Spacing(pazarama.PriceStockSpacing)),
-        "product-create" => new("PAZARAMA", "PAZARAMA:PRODUCT_CREATE", "Ürün Oluşturma", Spacing(pazarama.ProductCreateSpacing)),
-        _ => new("PAZARAMA", $"PAZARAMA:{name.ToUpperInvariant()}", name, null)
+        "orders" => new(PlatformCodes.Pazarama, "PAZARAMA:ORDERS", "Sipariş", pazarama.OrderRequestsPerMinute),
+        "reads" => new(PlatformCodes.Pazarama, "PAZARAMA:READS", "Okuma", pazarama.ReadRequestsPerMinute),
+        "price-stock" => new(PlatformCodes.Pazarama, "PAZARAMA:PRICE_STOCK", "Fiyat ve Stok Yazma", Spacing(pazarama.PriceStockSpacing)),
+        "product-create" => new(PlatformCodes.Pazarama, "PAZARAMA:PRODUCT_CREATE", "Ürün Oluşturma", Spacing(pazarama.ProductCreateSpacing)),
+        _ => new(PlatformCodes.Pazarama, $"PAZARAMA:{name.ToUpperInvariant()}", name, null)
     };
 
     private Bucket PttAvm(string name) => name switch
     {
-        "orders" => new("PTTAVM", "PTTAVM:ORDERS", "Sipariş", pttAvm.OrderRequestsPerMinute),
-        "reads" => new("PTTAVM", "PTTAVM:READS", "Okuma", pttAvm.ReadRequestsPerMinute),
-        "product-write" => new("PTTAVM", "PTTAVM:PRODUCT_WRITE", "Ürün ve Stok Yazma", Spacing(pttAvm.ProductWriteSpacing)),
-        _ => new("PTTAVM", $"PTTAVM:{name.ToUpperInvariant()}", name, null)
+        "orders" => new(PlatformCodes.PttAvm, "PTTAVM:ORDERS", "Sipariş", pttAvm.OrderRequestsPerMinute),
+        "reads" => new(PlatformCodes.PttAvm, "PTTAVM:READS", "Okuma", pttAvm.ReadRequestsPerMinute),
+        "product-write" => new(PlatformCodes.PttAvm, "PTTAVM:PRODUCT_WRITE", "Ürün ve Stok Yazma", Spacing(pttAvm.ProductWriteSpacing)),
+        _ => new(PlatformCodes.PttAvm, $"PTTAVM:{name.ToUpperInvariant()}", name, null)
     };
 }

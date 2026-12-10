@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // non-draft card, with the stock marks bypassed (resendVariantIds) and the price held as in "Stoğu Yeniden Gönder".
 internal static class FullStockReconcileRuns
 {
-    internal static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    internal static readonly string[] Platforms = [.. PlatformProfile.All.Select(profile => profile.Code)];
     private const int PlanChunk = 700;
     private static readonly JsonSerializerOptions NoticeJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -133,9 +133,9 @@ internal static class FullStockReconcileRuns
     // writes off (a run writes like the automatic send and never opens a closed store).
     internal static string? SkipReason(PlatformConnection connection, bool automaticWritesOpen, bool globalWritesEnabled)
     {
-        var active = connection.Status == "ACTIVE" || (connection.Status == "VERIFIED" && connection.PlatformCode is "N11" or "PAZARAMA" or "PTTAVM");
+        var active = connection.Status == "ACTIVE" || (connection.Status == "VERIFIED" && connection.PlatformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm);
         if (!active) return "Bağlantı pasif.";
-        if (connection.PlatformCode == "HEPSIBURADA" && HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) return "Test mağazası bağlantısı.";
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada && HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) return "Test mağazası bağlantısı.";
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return "Bağlantı ortamı desteklenmiyor.";
         if (!globalWritesEnabled) return "Dış yazma sistem genelinde kapalı.";
         if (!StockProjectionOutbox.StoredExternalWritesEnabled(connection.SettingsJson)) return "Bağlantının dış yazma ana anahtarı kapalı.";
@@ -199,7 +199,7 @@ internal static class FullStockReconcileRuns
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
-        var groupOf = lines.Values.ToDictionary(line => line.VariantId, line => connection.PlatformCode == "PTTAVM" ? line.ExternalVariantId ?? line.Barcode : line.VariantId.ToString("N"));
+        var groupOf = lines.Values.ToDictionary(line => line.VariantId, line => connection.PlatformCode == PlatformCodes.PttAvm ? line.ExternalVariantId ?? line.Barcode : line.VariantId.ToString("N"));
         var units = planned.GroupBy(line => groupOf[line.VariantId])
             .Select(group => group.OrderBy(line => line.Sku, StringComparer.Ordinal).ToList())
             .OrderBy(group => group.Any(line => line.Quantity == 0) ? 0 : 1)
@@ -279,7 +279,7 @@ internal static class FullStockReconcileRuns
     internal static bool FirstEverPrice(string? lastSentCode, decimal? lastSentSalePrice, string code) =>
         ConfirmedPrice(lastSentCode, lastSentSalePrice, code) is null;
 
-    internal static bool IsPttAvm(string platformCode) => string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsPttAvm(string platformCode) => string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
 
     // PTT AVM takes no stock without its price, so a held price cannot go stock only there: the whole product (the unit)
     // holding such a variant is left out of the scheduled run (neither stock nor price) and waits for the owner.
@@ -313,7 +313,7 @@ internal static class FullStockReconcileRuns
     // takes none and PTT AVM writes its one price as both).
     internal static async Task<HashSet<Guid>> ScheduledViolationsAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PriceInventoryPushLine> lines, IConfiguration configuration, CancellationToken cancellationToken, string? platformCode = null)
     {
-        var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not ("HEPSIBURADA" or "PTTAVM");
+        var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not (PlatformCodes.Hepsiburada or PlatformCodes.PttAvm);
         var priced = lines.Where(line => !line.PriceOmitted).ToList();
         var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
         var confirmed = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
@@ -805,7 +805,7 @@ internal static class FullStockReconcileRuns
     // A batch of a DIFF run that sends its difference set: a Hepsiburada listing whose stock Hepsiburada keeps goes with its
     // price alone (K-1).
     internal static bool SendsFulfilledPrice(FullStockReconcileRun run, string platformCode) =>
-        run.Mode == FullStockReconcileModes.Diff && run.FallbackReason is null && string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        run.Mode == FullStockReconcileModes.Diff && run.FallbackReason is null && string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
 
     // The watchdog for one running run: cancelled when its connection is no longer eligible, its late round brought forward,
     // a round queued when it has none. How many changes it made. A SHADOW or DIFF run outside its SEND phase waits on purpose
@@ -865,7 +865,7 @@ internal static class FullStockReconcileRuns
         if (await db.FullStockReconcileSchedules.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)) return;
         // A STAGE or test connection gets no default (Shopify keeps no environment of its own).
         var environment = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.Environment).SingleOrDefaultAsync(cancellationToken);
-        if (environment != "PRODUCTION" && !string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)) return;
+        if (environment != "PRODUCTION" && !string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)) return;
         var (hour, minute) = FullStockReconcilePolicy.DefaultTime(platformCode);
         // Never the slot that already passed today: it counts as used, the first run comes at the next slot.
         db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule

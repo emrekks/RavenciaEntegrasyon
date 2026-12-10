@@ -146,7 +146,7 @@ public static class ReturnCadencePolicy
         or ReturnClaimStatus.InTransit or ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Disputed;
 
     public static bool NotificationsCarryClaims(string? platformCode) =>
-        string.Equals(platformCode?.Trim(), "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        string.Equals(platformCode?.Trim(), PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
 
     // The longest step of the platform: Hepsiburada's notified quiet hour, else the week-quiet half hour.
     public static int DefaultCeilingSeconds(string? platformCode) =>
@@ -210,7 +210,7 @@ public static class PlatformHistoryLimits
     public const int MaxInitialMonths = 3;
 
     public static int InitialMonths(string? platformCode, PlatformHistoryKind kind) =>
-        platformCode?.Trim().ToUpperInvariant() == "HEPSIBURADA" ? 1 : MaxInitialMonths;
+        platformCode?.Trim().ToUpperInvariant() == PlatformCodes.Hepsiburada ? 1 : MaxInitialMonths;
 
     public static DateTimeOffset InitialStart(string? platformCode, PlatformHistoryKind kind, DateTimeOffset now) =>
         now.AddMonths(-InitialMonths(platformCode, kind));
@@ -326,23 +326,23 @@ public static class SyncCadencePolicy
         if (MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType) || resourceType is "LISTING_VERIFY" or "PRODUCTS") return null;
         return (platform, resourceType) switch
         {
-            ("TRENDYOL", "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12."),
-            ("TRENDYOL", "ORDER_LIFECYCLE" or "ORDER_CARGO_INFO") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
-            ("TRENDYOL", "ORDER_RECOVERY") => new(900, 21_600, "Sipariş kotasının arka plan payını (18/dk) kullanır."),
-            ("TRENDYOL", "ORDER_INVOICE_RECONCILIATION") => new(900, 21_600, "Bir tur sipariş kotasını dakikalarca kullanır; daha sık çalışırsa yeni sipariş okumalarını geciktirir."),
-            ("TRENDYOL", "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT") => new(1800, 21_600, "Son günü baştan okur; sipariş kotasının arka plan payını kullanır."),
-            ("TRENDYOL", "QUESTIONS") => new(60, 3600, "Trendyol soru servisi dakikada 1.000 okuma kabul eder."),
-            ("HEPSIBURADA", "ORDERS") => new(60, 3600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; yeni sipariş turu yaklaşık 2 istek."),
-            ("HEPSIBURADA", "ORDER_LIFECYCLE") => new(60, 21_600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; açık sipariş turu yaklaşık 22 istek."),
-            ("HEPSIBURADA", "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Eksik fatura listesi ve teslim edilen siparişler 1-2 istekle okunur."),
-            ("N11", "ORDERS") => new(60, 3600, "N11 sipariş servisi dakikada 1.000 istek kabul eder."),
-            ("N11", "QUESTIONS") => new(120, 3600, "N11 soru listesi dakikada yalnız 1 kez okunabilir."),
-            ("PAZARAMA", "ORDERS") => new(60, 3600, "Pazarama sipariş okuması dakikada 60 istekle sınırlı tutulur."),
-            ("PAZARAMA", "ORDER_LIFECYCLE") => new(120, 21_600, "Pazarama açık siparişleri tek tek okunur; sipariş dışı okumalar dakikada 30 istekle sınırlı tutulur."),
-            ("PAZARAMA", "QUESTIONS") => new(120, 3600, "Pazarama sipariş dışı okumaları dakikada 30 istekle sınırlı tutulur."),
-            ("PTTAVM", "ORDERS") => new(60, 3600, "PttAVM okuma kotası belgelemiyor; bir istek tüm sipariş tarihi penceresini döndürür."),
-            ("PTTAVM", "ORDER_LIFECYCLE") => new(300, 21_600, "PttAVM açık siparişleri 40 günlük pencerelerle tümden okunur."),
-            ("SHOPIFY", "ORDERS") => new(60, 3600, "Shopify saniyede 2 istek kabul eder; yeni sipariş turu 1 istek."),
+            (PlatformCodes.Trendyol, "ORDERS") => new(60, 3600, "Trendyol sipariş servisleri dakikada 30 isteği paylaşır; yeni sipariş turu yaklaşık 4 istek, ön plan payı dakikada 12."),
+            (PlatformCodes.Trendyol, "ORDER_LIFECYCLE" or "ORDER_CARGO_INFO") => new(900, 21_600, "Açık paketler 50'lik gruplarla okunur; dakikada 30 isteklik sipariş kotasının arka plan payını (18/dk) kullanır."),
+            (PlatformCodes.Trendyol, "ORDER_RECOVERY") => new(900, 21_600, "Sipariş kotasının arka plan payını (18/dk) kullanır."),
+            (PlatformCodes.Trendyol, "ORDER_INVOICE_RECONCILIATION") => new(900, 21_600, "Bir tur sipariş kotasını dakikalarca kullanır; daha sık çalışırsa yeni sipariş okumalarını geciktirir."),
+            (PlatformCodes.Trendyol, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT") => new(1800, 21_600, "Son günü baştan okur; sipariş kotasının arka plan payını kullanır."),
+            (PlatformCodes.Trendyol, "QUESTIONS") => new(60, 3600, "Trendyol soru servisi dakikada 1.000 okuma kabul eder."),
+            (PlatformCodes.Hepsiburada, "ORDERS") => new(60, 3600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; yeni sipariş turu yaklaşık 2 istek."),
+            (PlatformCodes.Hepsiburada, "ORDER_LIFECYCLE") => new(60, 21_600, "Hepsiburada sipariş servisleri saniyede 1.000 istek kabul eder; açık sipariş turu yaklaşık 22 istek."),
+            (PlatformCodes.Hepsiburada, "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Eksik fatura listesi ve teslim edilen siparişler 1-2 istekle okunur."),
+            (PlatformCodes.N11, "ORDERS") => new(60, 3600, "N11 sipariş servisi dakikada 1.000 istek kabul eder."),
+            (PlatformCodes.N11, "QUESTIONS") => new(120, 3600, "N11 soru listesi dakikada yalnız 1 kez okunabilir."),
+            (PlatformCodes.Pazarama, "ORDERS") => new(60, 3600, "Pazarama sipariş okuması dakikada 60 istekle sınırlı tutulur."),
+            (PlatformCodes.Pazarama, "ORDER_LIFECYCLE") => new(120, 21_600, "Pazarama açık siparişleri tek tek okunur; sipariş dışı okumalar dakikada 30 istekle sınırlı tutulur."),
+            (PlatformCodes.Pazarama, "QUESTIONS") => new(120, 3600, "Pazarama sipariş dışı okumaları dakikada 30 istekle sınırlı tutulur."),
+            (PlatformCodes.PttAvm, "ORDERS") => new(60, 3600, "PttAVM okuma kotası belgelemiyor; bir istek tüm sipariş tarihi penceresini döndürür."),
+            (PlatformCodes.PttAvm, "ORDER_LIFECYCLE") => new(300, 21_600, "PttAVM açık siparişleri 40 günlük pencerelerle tümden okunur."),
+            (PlatformCodes.Shopify, "ORDERS") => new(60, 3600, "Shopify saniyede 2 istek kabul eder; yeni sipariş turu 1 istek."),
             // The worker reads returns every ten minutes at most (ReturnCadencePolicy.BaseSeconds) on every marketplace.
             (_, "RETURNS") => new(ReturnCadencePolicy.BaseSeconds, 3600, "İade talepleri en sık 10 dakikada bir okunur; seyrek gelirler ve açık iade yokken okuma ayrıca seyrekleşir."),
             (_, "ORDERS" or "QUESTIONS") => new(60, 3600, "Yeni kayıtlar en geç bir saatte okunur."),
@@ -360,7 +360,7 @@ public static class SyncCadencePolicy
     public static string? IdleKind(string? platformCode, string resourceType) =>
         resourceType == "QUESTIONS" ? IdleQuiet
         : resourceType == "RETURNS" ? IdleReturns
-        : platformCode?.Trim().ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" && WebhookPollingPolicy.StretchedIntervalSeconds(platformCode, resourceType) is not null ? IdleWebhook
+        : platformCode?.Trim().ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify && WebhookPollingPolicy.StretchedIntervalSeconds(platformCode, resourceType) is not null ? IdleWebhook
         : null;
 
     public static int? DefaultIdleSeconds(string? platformCode, string resourceType) => IdleKind(platformCode, resourceType) switch

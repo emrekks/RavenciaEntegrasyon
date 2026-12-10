@@ -79,25 +79,25 @@ public static class ReactivationCatchUpPolicy
         {
             CatchUpDataKind.Orders => platform switch
             {
-                "HEPSIBURADA" => HepsiburadaOrderHistoryPolicy.InitialWindowStart(activatedAt),
-                "TRENDYOL" => TrendyolOrderHistoryPolicy.StreamInitialStart(activatedAt),
-                "SHOPIFY" => ShopifyOrderHistoryPolicy.InitialWindowStart(activatedAt),
-                "N11" => activatedAt.AddMonths(-N11OrderHistoryPolicy.InitialLookbackMonths),
-                "PAZARAMA" => activatedAt.AddMonths(-PazaramaOrderHistoryPolicy.InitialLookbackMonths),
+                PlatformCodes.Hepsiburada => HepsiburadaOrderHistoryPolicy.InitialWindowStart(activatedAt),
+                PlatformCodes.Trendyol => TrendyolOrderHistoryPolicy.StreamInitialStart(activatedAt),
+                PlatformCodes.Shopify => ShopifyOrderHistoryPolicy.InitialWindowStart(activatedAt),
+                PlatformCodes.N11 => activatedAt.AddMonths(-N11OrderHistoryPolicy.InitialLookbackMonths),
+                PlatformCodes.Pazarama => activatedAt.AddMonths(-PazaramaOrderHistoryPolicy.InitialLookbackMonths),
                 _ => activatedAt.AddMonths(-PttAvmOrderHistoryPolicy.InitialLookbackMonths)
             },
             CatchUpDataKind.Returns => platform switch
             {
-                "HEPSIBURADA" => activatedAt - HepsiburadaReturnHistoryPolicy.InitialLookback,
-                "SHOPIFY" => activatedAt.AddDays(-180),
-                "N11" or "PAZARAMA" => activatedAt.AddDays(-90),
+                PlatformCodes.Hepsiburada => activatedAt - HepsiburadaReturnHistoryPolicy.InitialLookback,
+                PlatformCodes.Shopify => activatedAt.AddDays(-180),
+                PlatformCodes.N11 or PlatformCodes.Pazarama => activatedAt.AddDays(-90),
                 _ => activatedAt.AddMonths(-3)
             },
             CatchUpDataKind.Questions => PlatformHistoryLimits.InitialStart(platform, PlatformHistoryKind.Questions, activatedAt),
             _ => platform switch
             {
-                "HEPSIBURADA" => activatedAt.AddDays(-FinanceGapPolicy.MaximumLookbackDays),
-                "PAZARAMA" => activatedAt.AddMonths(-PazaramaOrderHistoryPolicy.InitialLookbackMonths),
+                PlatformCodes.Hepsiburada => activatedAt.AddDays(-FinanceGapPolicy.MaximumLookbackDays),
+                PlatformCodes.Pazarama => activatedAt.AddMonths(-PazaramaOrderHistoryPolicy.InitialLookbackMonths),
                 _ => null
             }
         };

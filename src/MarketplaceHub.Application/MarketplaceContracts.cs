@@ -4,9 +4,9 @@ namespace MarketplaceHub.Application;
 
 public static class ActiveIntegrationScope
 {
-    public static bool Contains(string? platformCode) => platformCode is "TRENDYOL" or "TRENDYOL_EFATURAM" or "SHOPIFY" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool Contains(string? platformCode) => IsMarketplace(platformCode) || platformCode == PlatformCodes.TrendyolEFaturam;
 
-    public static bool IsMarketplace(string? platformCode) => platformCode is "TRENDYOL" or "SHOPIFY" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool IsMarketplace(string? platformCode) => PlatformProfile.TryOf(platformCode) is not null;
 }
 
 public static class MarketplaceJobTypes
