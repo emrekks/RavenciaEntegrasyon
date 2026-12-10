@@ -28,8 +28,6 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.Resets.cs"] = 1,
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs"] = 1,
         ["src/MarketplaceHub.Api/Operations/BreakGlassService.cs"] = 1,
-        ["src/MarketplaceHub.Api/Realtime/OperationsHub.cs"] = 2,
-        ["src/MarketplaceHub.Api/Realtime/OperationsRealtimeBroadcaster.cs"] = 2,
         ["src/MarketplaceHub.Api/Security/AuthAudit.cs"] = 1,
         ["src/MarketplaceHub.Api/Security/AuthEndpoints.cs"] = 26,
         ["src/MarketplaceHub.Api/Security/SessionAuthMiddleware.cs"] = 2,

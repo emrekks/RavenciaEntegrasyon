@@ -77,9 +77,9 @@ public sealed class OperationsHubSessionWatcher(OperationsHubConnections connect
             {
                 if (connections.Count == 0) continue;
                 await using var scope = scopes.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var sessions = scope.ServiceProvider.GetRequiredService<OperationsSessionCheck>();
                 var open = connections.Snapshot().Select(x => x.Value.SessionId).Distinct().ToArray();
-                var valid = await ValidSessions(db, open, timeProvider.GetUtcNow()).ToListAsync(stoppingToken);
+                var valid = await sessions.ValidAsync(open, timeProvider.GetUtcNow(), stoppingToken);
                 var aborted = connections.AbortExcept(valid.Select(x => (x.SessionId, x.TenantId)).ToHashSet());
                 if (aborted > 0) logger.LogInformation("Oturumu sona eren canlı bağlantılar kapatıldı. Kapatılan: {Aborted}", aborted);
             }
@@ -90,21 +90,4 @@ public sealed class OperationsHubSessionWatcher(OperationsHubConnections connect
             }
         }
     }
-
-    internal sealed record ValidSession(Guid SessionId, Guid TenantId);
-
-    // The same conditions SessionAuthMiddleware applies to a request that carries a tenant.
-    internal static IQueryable<ValidSession> ValidSessions(AppDbContext db, Guid[] sessionIds, DateTimeOffset now) =>
-        from session in db.UserSessions.AsNoTracking()
-        join user in db.Users.AsNoTracking() on session.UserId equals user.Id
-        where sessionIds.Contains(session.Id)
-            && session.State == SessionState.Active
-            && session.TenantId != null
-            && session.ExpiresAt > now
-            && session.AbsoluteExpiresAt > now
-            && user.SessionVersion == session.SessionVersion
-            && user.Status == "ACTIVE"
-            && db.TenantMemberships.Any(membership => membership.TenantId == session.TenantId && membership.UserId == session.UserId && membership.Status == RecordStatus.Active
-                && db.Tenants.Any(tenant => tenant.Id == membership.TenantId && tenant.Status == RecordStatus.Active))
-        select new ValidSession(session.Id, session.TenantId!.Value);
 }
