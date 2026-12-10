@@ -380,6 +380,12 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 6. Kapatmak: satırı `false` yapıp yeniden deploy. Sahip doğrulama cihazını kaybederse:
    `identity reset-mfa` (RUNBOOK-OLAY.md 2.2).
 
+## Teklif yazma modeli aynası
+
+Anahtar `MarketplaceSync:OfferWriteModel:Mirror`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_MIRROR` (varsayılan `false`).
+Açmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_OFFER_WRITE_MIRROR=true` yazıp yeniden deploy; kapatmak: satırı silin ya da `false` yapıp yeniden deploy.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__OfferWriteModel__Mirror`.
+
 ## Sunucu dışı yedek (Y3, Y4)
 
 **Panelden yönetilir (13 Kasım 2026'dan beri):** Sistem Ayarları › Veri › **Google Drive Yedeği** (yalnız sahip ve
