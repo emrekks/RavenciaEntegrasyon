@@ -959,7 +959,7 @@ public sealed class PostgreSqlReportsTests(PostgreSqlTenantIsolationFixture fixt
         ApiVersion = "V1"
     };
 
-    private static Order NewOrder(Guid tenantId, Guid connectionId, string code, DateTimeOffset orderedAt, decimal amount, string status, string address, string customer) => new()
+    private static Order NewOrder(Guid tenantId, Guid connectionId, string code, DateTimeOffset orderedAt, decimal amount, string status, string address, string customer) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -978,7 +978,7 @@ public sealed class PostgreSqlReportsTests(PostgreSqlTenantIsolationFixture fixt
         CreatedAt = Now,
         UpdatedAt = Now,
         Version = 1
-    };
+    }.Derived();
 
     private static OrderLine NewLine(Order order, string externalId, decimal unitPrice, decimal quantity, string snapshot, Guid? variantId) => new()
     {

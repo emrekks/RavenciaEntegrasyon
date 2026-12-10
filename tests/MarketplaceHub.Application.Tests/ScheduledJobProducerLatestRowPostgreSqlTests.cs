@@ -128,7 +128,7 @@ public sealed class ScheduledJobProducerLatestRowPostgreSqlTests(PostgreSqlTenan
                 CreatedAt = at.AddDays(-2),
                 UpdatedAt = at,
                 Version = 1
-            };
+            }.Derived();
             db.Orders.Add(order);
             db.ReturnClaims.Add(new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = connection.TenantId, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = $"c-{Guid.NewGuid():N}", Status = ReturnClaimStatus.Completed, RawStatus = "Accepted", LastRemoteModifiedAt = at, CreatedAt = at, UpdatedAt = at, Version = 1 });
             // One save per claim, so the rows are written in the order given.

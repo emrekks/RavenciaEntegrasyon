@@ -172,7 +172,7 @@ public sealed class MicroExportRulePostgreSqlTests(PostgreSqlTenantIsolationFixt
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         try
         {
             await using (var db = fixture.CreateContext())

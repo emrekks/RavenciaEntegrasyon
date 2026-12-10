@@ -164,7 +164,7 @@ public sealed class ApiUnifiedPagingTests(ApiEndToEndFixture fixture) : IClassFi
                     CreatedAt = now.AddDays(-2),
                     UpdatedAt = now,
                     Version = 1
-                };
+                }.Derived();
                 db.Orders.Add(order);
                 db.ShipmentPackages.Add(new ShipmentPackage
                 {

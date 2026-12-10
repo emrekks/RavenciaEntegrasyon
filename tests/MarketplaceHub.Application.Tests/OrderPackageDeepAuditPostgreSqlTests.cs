@@ -232,7 +232,7 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "4242", Sku = "OA-1", TitleSnapshot = "Derin inceleme", OrderedQuantity = lineQuantity, UnitPrice = 50m, VatRate = 20m, RawStatus = "Open" };
         var seed = new Seed(tenant.Id, connection.Id, order.Id, Guid.Empty, line.Id);
         var package = Package(seed, $"{code}-pkg", ShipmentPackageStatus.New, "Created");

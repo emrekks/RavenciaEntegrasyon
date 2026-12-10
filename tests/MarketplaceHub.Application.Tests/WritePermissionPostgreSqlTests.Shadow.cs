@@ -252,7 +252,7 @@ public sealed partial class WritePermissionPostgreSqlTests
                 {
                     var policy = shipment ? MarketplaceExternalWritePolicies.Shipment : MarketplaceExternalWritePolicies.Return;
                     var service = (stage || await sales.IsProductionConnection(seed.TenantId, seed.ConnectionId, CancellationToken.None))
-                        && await sales.ManualWriteSwitchesOpen(seed.TenantId, seed.ConnectionId, CancellationToken.None)
+                        && await sales.WritesEnabled(seed.TenantId, seed.ConnectionId, CancellationToken.None)
                         && (shipment || platform != "HEPSIBURADA" || stage || await sales.Supported(seed.TenantId, seed.ConnectionId, MarketplaceCapabilities.ReturnWrite, CancellationToken.None))
                         && (await sales.ExternalWritePolicyAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None)).Enabled;
                     var job = running && await switches.ExternalWriteAllowedAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None);

@@ -660,7 +660,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
             CreatedAt = fixture.Now,
             UpdatedAt = fixture.Now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

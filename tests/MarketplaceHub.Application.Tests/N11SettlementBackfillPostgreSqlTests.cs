@@ -206,7 +206,7 @@ public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolati
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"n11bf-{Guid.NewGuid():N}"[..20], DisplayName = "n11", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Now, UpdatedAt = Now, Version = 1 };
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "n11", ExternalStoreId = $"m-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
         // The oldest order: 11 Aug 2026 20:11 Istanbul.
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "n11-old", OrderNumber = "n11-old", Currency = "TRY", OrderedAt = new DateTimeOffset(2026, 8, 11, 17, 11, 0, TimeSpan.Zero), LastRemoteModifiedAt = Now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = Now, UpdatedAt = Now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "n11-old", OrderNumber = "n11-old", Currency = "TRY", OrderedAt = new DateTimeOffset(2026, 8, 11, 17, 11, 0, TimeSpan.Zero), LastRemoteModifiedAt = Now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = Now, UpdatedAt = Now, Version = 1 }.Derived();
         await using var seed = fixture.CreateContext();
         seed.Tenants.Add(tenant);
         seed.PlatformConnections.Add(connection);

@@ -236,7 +236,7 @@ public sealed class PostgreSqlProviderInvoiceLinkTests(PostgreSqlTenantIsolation
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

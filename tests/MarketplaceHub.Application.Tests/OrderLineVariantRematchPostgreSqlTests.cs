@@ -290,7 +290,7 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         Available = onHand
     };
 
-    private Order NewOrder(Tenant tenant, PlatformConnection connection, string number, string status) => new()
+    private Order NewOrder(Tenant tenant, PlatformConnection connection, string number, string status) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenant.Id,
@@ -306,7 +306,7 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         DerivedStatus = status,
         CreatedAt = fixture.Now.AddDays(-10),
         UpdatedAt = fixture.Now.AddDays(-5)
-    };
+    }.Derived();
 
     private static OrderLine NewLine(Tenant tenant, Order order, string sku, string barcode, string snapshot) => new()
     {

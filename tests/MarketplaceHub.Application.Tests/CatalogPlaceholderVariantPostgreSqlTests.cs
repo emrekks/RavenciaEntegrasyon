@@ -128,7 +128,7 @@ public sealed class CatalogPlaceholderVariantPostgreSqlTests(PostgreSqlTenantIso
                 var orderId = Guid.CreateVersion7();
                 var orderNumber = $"ph-order-{Guid.NewGuid():N}";
                 db.PlatformConnections.Add(orderConnection);
-                db.Orders.Add(new Order { Id = orderId, TenantId = tenantId, ConnectionId = orderConnection.Id, ExternalOrderId = orderNumber, OrderNumber = orderNumber, Currency = "TRY", GrossAmount = 100m, NetAmount = 100m, OrderedAt = now.AddDays(-1), LastRemoteModifiedAt = now.AddDays(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 });
+                db.Orders.Add(new Order { Id = orderId, TenantId = tenantId, ConnectionId = orderConnection.Id, ExternalOrderId = orderNumber, OrderNumber = orderNumber, Currency = "TRY", GrossAmount = 100m, NetAmount = 100m, OrderedAt = now.AddDays(-1), LastRemoteModifiedAt = now.AddDays(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived());
                 db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = orderId, VariantId = variantId, ExternalLineId = "line-1", Sku = seed.Placeholder.Sku, TitleSnapshot = "Tek Ürün", OrderedQuantity = 1m, UnitPrice = 100m, VatRate = 10m, RawStatus = "Delivered", Version = 1 });
                 break;
             case "stock":

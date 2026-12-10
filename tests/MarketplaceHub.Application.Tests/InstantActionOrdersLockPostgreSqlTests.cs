@@ -122,7 +122,7 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     private static MarketplaceSalesService NewService(AppDbContext db, IOrderPort port, TimeProvider? clock = null) =>
-        new(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, clock ?? TimeProvider.System);
+        new(db, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), null!, port, null!, null!, clock ?? TimeProvider.System);
 
     // A clock that stands still; its timers fire after a few real milliseconds, so a wait polls without ever running out.
     // Polling: set when a timer is made once armed() holds, i.e. when a polling wait after that point (the projection's lock
@@ -179,7 +179,7 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Anlık işlem kilidi", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Anlık işlem kilidi", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
         var order = new Order
         {
             Id = Guid.CreateVersion7(),
@@ -199,7 +199,7 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

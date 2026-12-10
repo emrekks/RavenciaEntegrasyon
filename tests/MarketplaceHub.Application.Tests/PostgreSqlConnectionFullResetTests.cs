@@ -337,7 +337,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
     };
 
-    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new()
+    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -356,7 +356,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private ShipmentPackage NewPackage(Guid tenantId, Guid connectionId, Guid orderId, string externalId) => new()
     {

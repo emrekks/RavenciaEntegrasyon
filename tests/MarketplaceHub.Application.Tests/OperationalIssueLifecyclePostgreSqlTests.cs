@@ -532,10 +532,10 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         }
         var key = OperationalIssueKeys.Stalled(n11.Id);
 
-        await Sync();
+        await Sync(now);
         var opened = await IssueAsync(tenant, key);
         Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReadStalled, n11.Id), (opened.Status, opened.Kind, opened.ConnectionId));
-        Assert.Matches("5[01] dakikadır", opened.Summary);
+        Assert.Contains("50 dakikadır", opened.Summary, StringComparison.Ordinal);
         await using (var db = fixture.CreateContext())
         {
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.DedupeKey == OperationalIssueKeys.Stalled(quiet.Id)));
@@ -546,18 +546,18 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         // The read completes again: the record closes AUTO.
         await using (var db = fixture.CreateContext())
             await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.LastSuccessAt, now.AddMinutes(-1)));
-        await Sync();
+        await Sync(now);
         var closed = await IssueAsync(tenant, key);
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (closed.Status, closed.ResolutionKind));
 
         // It stalls again, then the owner turns the order read off: reopened, then closed STALE (not called solved).
         await using (var db = fixture.CreateContext())
             await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.LastSuccessAt, now.AddMinutes(-45)));
-        await Sync();
+        await Sync(now);
         Assert.Equal(IssueStatus.Open, (await IssueAsync(tenant, key)).Status);
         await using (var db = fixture.CreateContext())
             await db.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Enabled, false));
-        await Sync();
+        await Sync(now);
         var stale = await IssueAsync(tenant, key);
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (stale.Status, stale.ResolutionKind));
 
@@ -569,7 +569,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
             db.IntegrationJobs.Add(Bootstrap(tenant, n11, JobStatus.Succeeded, now.AddMinutes(-40)));
             await db.SaveChangesAsync();
         }
-        await Sync();
+        await Sync(now);
         var reopened = await IssueAsync(tenant, key);
         Assert.Equal(IssueStatus.Open, reopened.Status);
         Assert.NotNull(reopened.ReopenedAt);
@@ -619,7 +619,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
                 var later = await OrderReadStalls.FindAsync(db, tenant.Id, now.AddMinutes(22), CancellationToken.None);
                 Assert.Equal(new[] { reEnabled.Id, flowOn.Id }.Order(), later.Select(x => x.ConnectionId).Order());
             }
-            await Sync();
+            await Sync(now);
             await using (var check = fixture.CreateContext())
                 Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.Kind == OperationalIssueKinds.ReadStalled));
         }
@@ -644,6 +644,14 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
     {
         await using var db = fixture.CreateContext();
         await new OperationalIssueSync(db, fixture.TimeProvider).RunAsync(CancellationToken.None);
+    }
+
+    // The pass at a fixed moment: a test that seeds its rows from fixture.Now reads "N minutes ago" the same on a slow runner,
+    // where the real clock would have moved on by the time the pass runs (a 50-minute stall read 52 under load).
+    private async Task Sync(DateTimeOffset at)
+    {
+        await using var db = fixture.CreateContext();
+        await new OperationalIssueSync(db, new Contracts.FrozenClock(at)).RunAsync(CancellationToken.None);
     }
 
     private async Task<OperationalIssue> IssueAsync(Tenant tenant, string key)

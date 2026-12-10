@@ -67,16 +67,29 @@ public sealed class ReadOnlyRoleSecretColumnsTests
         Assert.All(NotSecret, column => Assert.Contains(column, model));
     }
 
+    // On Windows a bare "bash" is found first in System32 (the WSL launcher: with no distribution installed it prints its notice
+    // and exits non-zero, which is what made this test fail there) or in WindowsApps. Git for Windows' bash is the one that runs
+    // the repository's scripts, so it is looked up first; with none installed the test says so and fails (it never skips).
+    internal static string BashExecutable()
+    {
+        if (!OperatingSystem.IsWindows()) return "bash";
+        var roots = new[] { Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("LocalAppData") is { } local ? Path.Combine(local, "Programs") : null };
+        foreach (var root in roots.Where(root => !string.IsNullOrEmpty(root)))
+            foreach (var relative in new[] { @"Git\bin\bash.exe", @"Git\usr\bin\bash.exe" })
+                if (File.Exists(Path.Combine(root!, relative))) return Path.Combine(root!, relative);
+        throw new InvalidOperationException("Git for Windows' bash.exe was not found (Program Files\\Git\\bin\\bash.exe); the WSL launcher in System32 cannot run the repository's scripts. Install Git for Windows or run this test on Linux.");
+    }
+
     internal static string PrintedSql()
     {
-        var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = TestRepository.Root() };
+        var start = new ProcessStartInfo(BashExecutable()) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = TestRepository.Root() };
         start.ArgumentList.Add("deploy/scripts/install-readonly-db-role.sh");
         start.ArgumentList.Add("--print-sql");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("bash did not start");
         var output = process.StandardOutput.ReadToEnd();
         var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
-        Assert.True(process.ExitCode == 0, error);
+        Assert.True(process.ExitCode == 0, $"{start.FileName} exited with {process.ExitCode}: {error}{output}");
         // psql meta-commands (\set ON_ERROR_STOP) are psql's, not the server's.
         return string.Join('\n', output.Split('\n').Where(line => !line.StartsWith('\\')));
     }

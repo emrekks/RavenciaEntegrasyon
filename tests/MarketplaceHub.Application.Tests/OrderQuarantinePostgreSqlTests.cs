@@ -312,7 +312,7 @@ public sealed class OrderQuarantinePostgreSqlTests(PostgreSqlTenantIsolationFixt
             [new RemotePackage($"{number}-P1", null, "Created", fixture.Now.AddMinutes(-5), null, null, [new RemotePackageAllocation($"{number}-L1", 1, 0, 0, 0, 0)], 100, 0, 100)],
             "{}");
 
-    private Order StoredOrder(Guid tenantId, Guid connectionId, string number) => new()
+    private Order StoredOrder(Guid tenantId, Guid connectionId, string number) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -329,7 +329,7 @@ public sealed class OrderQuarantinePostgreSqlTests(PostgreSqlTenantIsolationFixt
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private MarketplaceJobProcessor Processor(AppDbContext db, IOrderPort orders) =>
         new(db, null!, null!, null!, null!, orders, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
