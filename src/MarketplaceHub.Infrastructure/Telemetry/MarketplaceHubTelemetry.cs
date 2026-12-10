@@ -40,6 +40,9 @@ public static class MarketplaceHubTelemetry
     // ARC-002: the steps AppDbContext.SaveChangesAsync runs besides the write (SaveHooks.Pipeline), by step name; the count is the calls.
     public static readonly Histogram<double> SaveHookDuration = Meter.CreateHistogram<double>(
         "marketplacehub.persistence.save_hook.duration", unit: "s", description: "How long a SaveChanges hook step ran, by hook (step name).");
+    // ARC-002: runs of a SaveChanges step that took longer than its budget (SaveHookPolicies), by step name.
+    public static readonly Counter<long> SaveHookOverBudget = Meter.CreateCounter<long>(
+        "marketplacehub.persistence.save_hook.over_budget", unit: "{run}", description: "Runs of a SaveChanges hook step that took longer than its budget, by hook (step name).");
     public static readonly Counter<long> MarketplaceRequests = Meter.CreateCounter<long>(
         "marketplacehub.marketplace.requests", unit: "{request}", description: "Requests sent to a marketplace, by client and status.");
     public static readonly Histogram<double> MarketplaceRequestDuration = Meter.CreateHistogram<double>(
