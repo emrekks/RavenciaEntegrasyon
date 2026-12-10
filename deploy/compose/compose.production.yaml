@@ -37,6 +37,9 @@ services:
       # (ElevatedRoleMfaMiddleware). Off until the owner has enrolled TOTP; turned on with
       # MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES=true in production.env and a redeploy (docs/CI-CD-DEPLOY.md).
       Security__RequireMfaForElevatedRoles: "${MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES:-false}"
+      # Offer write model mirror (OfferWriteShadow.MirrorKey, owner go 10 Dec 2026): off unless set. Turned on with
+      # MARKETPLACEHUB_OFFER_WRITE_MIRROR=true in production.env and a redeploy; compose passes only the variables named here.
+      MarketplaceSync__OfferWriteModel__Mirror: "${MARKETPLACEHUB_OFFER_WRITE_MIRROR:-false}"
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists
