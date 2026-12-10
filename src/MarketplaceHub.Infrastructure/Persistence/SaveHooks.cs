@@ -172,21 +172,34 @@ internal readonly struct SaveHookTiming : IDisposable
     private readonly string _step;
     private readonly long _started;
     private readonly AppDbContext? _db;
+    private readonly int? _budgetMs;
 
-    public SaveHookTiming(string step, List<string>? trace, AppDbContext? db = null)
+    // budgetMs: a test's own budget; production takes the step's from SaveHookPolicies.
+    public SaveHookTiming(string step, List<string>? trace, AppDbContext? db = null, int? budgetMs = null)
     {
         _step = step;
         _db = db;
+        _budgetMs = budgetMs;
         trace?.Add(step);
         _started = Stopwatch.GetTimestamp();
     }
 
+    // Runs when the step ends, also while an exception of the step is on its way: the measurement and the warning must never replace that
+    // exception or fail a save that stood, so nothing in them may escape (a logger factory, a metrics listener or a log sink that throws).
     public void Dispose()
     {
-        var elapsed = Stopwatch.GetElapsedTime(_started);
-        if (MarketplaceHubTelemetry.SaveHookDuration.Enabled)
-            MarketplaceHubTelemetry.SaveHookDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>("hook", _step));
-        var budgetMs = SaveHookPolicies.Of(_step).BudgetMs;
-        if (elapsed.TotalMilliseconds > budgetMs) SaveHookBudget.Exceeded(_step, elapsed, budgetMs, _db);
+        try
+        {
+            var elapsed = Stopwatch.GetElapsedTime(_started);
+            if (MarketplaceHubTelemetry.SaveHookDuration.Enabled)
+                MarketplaceHubTelemetry.SaveHookDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>("hook", _step));
+            var budgetMs = _budgetMs ?? SaveHookPolicies.Of(_step).BudgetMs;
+            if (elapsed.TotalMilliseconds > budgetMs) SaveHookBudget.Exceeded(_step, elapsed, budgetMs, _db);
+        }
+        catch (Exception)
+        {
+            // Silent by design (there is nowhere safe to report it from here); the count shows that it happened.
+            SaveHookBudget.NoteSwallowed();
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Reflection;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -121,6 +122,62 @@ public sealed class SaveHookPoliciesArchitectureTests
 
         lock (counted) Assert.Equal(1, counted.Count(x => x == step));
         SaveHookBudget.Forget();
+    }
+
+    // The measurement and the warning run when a step ends, also while the step's own exception is on its way: a logger factory that
+    // throws must neither replace that exception nor fail a step that went well.
+    private static AppDbContext ContextWithThrowingLogging()
+    {
+        // Armed once the context exists: EF itself asks the factory for a logger while it builds its services.
+        var factory = new ThrowingLoggerFactory();
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").UseLoggerFactory(factory).Options);
+        factory.Armed = true;
+        return db;
+    }
+
+    [Fact]
+    public void A_failing_warning_never_fails_a_step_that_went_well()
+    {
+        SaveHookBudget.Forget();
+        using var db = ContextWithThrowingLogging();
+        var before = SaveHookBudget.Swallowed;
+
+        using (new SaveHookTiming("SaveHookPoliciesArchitectureTests-throwing-logger", null, db, budgetMs: 0)) Thread.Sleep(2);
+
+        Assert.True(SaveHookBudget.Swallowed > before, "the warning path did not run (or did not fail): the test proves nothing");
+        SaveHookBudget.Forget();
+    }
+
+    [Fact]
+    public void A_failing_warning_never_replaces_the_exception_of_the_step()
+    {
+        SaveHookBudget.Forget();
+        using var db = ContextWithThrowingLogging();
+        var before = SaveHookBudget.Swallowed;
+
+        var thrown = Assert.Throws<InvalidOperationException>((Action)(() =>
+        {
+            using (new SaveHookTiming("SaveHookPoliciesArchitectureTests-throwing-logger", null, db, budgetMs: 0))
+            {
+                Thread.Sleep(2);
+                throw new InvalidOperationException("the step's own failure");
+            }
+        }));
+
+        Assert.Equal("the step's own failure", thrown.Message);
+        Assert.True(SaveHookBudget.Swallowed > before);
+        SaveHookBudget.Forget();
+    }
+
+    private sealed class ThrowingLoggerFactory : ILoggerFactory
+    {
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public bool Armed { get; set; }
+
+        public ILogger CreateLogger(string categoryName) => Armed ? throw new InvalidOperationException("logger factory failure") : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose() { }
     }
 
     private sealed class RecordingLogger : ILogger

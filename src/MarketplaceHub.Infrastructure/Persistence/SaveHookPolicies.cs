@@ -117,4 +117,10 @@ internal static class SaveHookBudget
     }
 
     internal static void Forget() => Limits.Clear();
+
+    // How many times the measurement or the warning itself failed and was swallowed (SaveHookTiming.Dispose): read by tests and by a
+    // debugger; the process has no safe place to report it from inside a step's end.
+    private static long swallowed;
+    public static long Swallowed => Interlocked.Read(ref swallowed);
+    internal static void NoteSwallowed() => Interlocked.Increment(ref swallowed);
 }
