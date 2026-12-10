@@ -97,8 +97,21 @@ internal static class InlineRunSecrets
         catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); }
     }
 
-    private static void Warn(ILogger logger, Guid connectionId, Exception exception) =>
-        logger.LogWarning("The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); the error text a run writes into the queue is masked only with the keys the run was given.", connectionId, exception.GetType().Name);
+    // A failing connection's every job would warn: at most one warning per connection and minute (the table holds one tick count per
+    // connection that warned, so it stays as small as the number of connections).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, long> LastWarnedAt = new();
+    private const long WarnIntervalMilliseconds = 60_000;
+
+    internal static void Warn(ILogger logger, Guid connectionId, Exception exception)
+    {
+        var now = Environment.TickCount64;
+        var last = LastWarnedAt.GetOrAdd(connectionId, now - WarnIntervalMilliseconds - 1);
+        if (now - last < WarnIntervalMilliseconds || !LastWarnedAt.TryUpdate(connectionId, now, last)) return;
+        logger.LogWarning(
+            "The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); the error text a run writes into the queue is masked "
+            + "only with the keys the run was given. Further warnings for this connection are held back for a minute.",
+            connectionId, exception.GetType().Name);
+    }
 
     private static void Collect(JsonElement element, List<string?> values)
     {

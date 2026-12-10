@@ -1996,8 +1996,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             await using (var firstDb = fixture.CreateContext())
             await using (var secondDb = fixture.CreateContext())
             {
-                var firstWorker = new JobLeaseService(firstDb, fixture.TokenHasher, fixture.TimeProvider);
-                var secondWorker = new JobLeaseService(secondDb, fixture.TokenHasher, fixture.TimeProvider);
+                var firstWorker = JobLeases.For(firstDb, fixture.TokenHasher, fixture.TimeProvider);
+                var secondWorker = JobLeases.For(secondDb, fixture.TokenHasher, fixture.TimeProvider);
                 leases = await Task.WhenAll(
                     firstWorker.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None),
                     secondWorker.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None));
@@ -2044,7 +2044,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var initialSyncLease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), -1, -1, CancellationToken.None);
             var unboundedLease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -2092,7 +2092,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var lease = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), 2, null, CancellationToken.None);
 
             Assert.Equal(hepsiburadaLifecycle.Id, lease?.Id);
@@ -2148,7 +2148,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             var second = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -2815,7 +2815,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var lease = await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider)
+            var lease = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider)
                 .TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: job.Id);
             Assert.Equal(job.Id, lease?.Id);
 
@@ -2862,7 +2862,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var reaped = await new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
+            var reaped = await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).ReapExpiredAsync(CancellationToken.None);
 
             Assert.True(reaped >= 2);
             await using var verification = fixture.CreateContext();
@@ -3982,7 +3982,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             Assert.Equal(limitedRead.Id, first?.Id);
 
@@ -4042,7 +4042,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
             var second = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
@@ -4096,7 +4096,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
 
             var first = await leaseService.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None);
 
@@ -4135,7 +4135,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var leaseService = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leaseService = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var lease = await leaseService.TryLeaseAsync(
                 TimeSpan.FromMinutes(2),
                 2,

@@ -98,7 +98,7 @@ public sealed class InlineRunSecretsPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             var logger = new ListLogger<ConnectionTestInlineRunner>();
             await using var db = fixture.CreateContext();
-            var leases = new JobLeaseService(db, fixture.TokenHasher, fixture.TimeProvider);
+            var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
             var runner = new ConnectionTestInlineRunner(db, leases, new SucceedingProcessor(), null!, fixture.TimeProvider, new EphemeralDataProtectionProvider(), logger);
 
             var result = await runner.RunAsync(tenant.Id, connection.Id, MarketplaceJobTypes.N11ConnectionTest, true, "unreadable-credential", CancellationToken.None);
