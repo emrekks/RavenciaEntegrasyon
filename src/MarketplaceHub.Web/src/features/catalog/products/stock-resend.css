@@ -15,13 +15,15 @@
 .rr-layer .srs-ride li { display: flex; flex-direction: column; gap: 2px; }
 .rr-layer .srs-ride li small { color: var(--rr-muted); font-size: 12px; overflow-wrap: anywhere; }
 .rr-layer .srs-ride-card { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--rr-ink); }
-.rr-layer .srs-tag { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 7px; color: var(--rr-muted); white-space: nowrap; background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 11px; font-weight: 600; }
+.rr-layer .srs-tag { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 7px; color: var(--rr-muted); white-space: nowrap; background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 7px;
+  font-size: 11px; font-weight: 600; }
 .rr-layer .srs-ride-card .srs-tag { margin-left: 0; }
 .rr-layer .srs-tag-warn { color: var(--rr-warn); border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
 .rr-layer .srs-ack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--rr-ink); font-weight: 600; cursor: pointer; }
 .rr-layer .srs-tblwrap { max-height: 46vh; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
 .rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.rr-layer .srs-tbl th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px; font-weight: 600; }
+.rr-layer .srs-tbl th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px;
+  font-weight: 600; }
 .rr-layer .srs-tbl td { padding: 9px 12px; color: var(--rr-ink); vertical-align: top; border-bottom: 1px solid var(--rr-line); }
 .rr-layer .srs-tbl tr:last-child td { border-bottom: 0; }
 .rr-layer .srs-tbl td:not(:last-child) { white-space: nowrap; }

@@ -23,7 +23,8 @@
 .invoice-reference-status > .invoice-review-mark-line { display: block; max-width: 100%; margin-top: 4px; color: var(--rv-color-muted); font-size: 12px; line-height: 1.35; }
 .invoice-reference-status > .invoice-review-mark-line > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .invoice-review-mark-field { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--rv-color-muted); }
-.invoice-review-mark-field textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 8px 10px; border: 1px solid var(--rv-color-border); border-radius: 7px; background: var(--rv-color-surface); color: var(--rv-color-ink); font: inherit; resize: vertical; }
+.invoice-review-mark-field textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 8px 10px; border: 1px solid var(--rv-color-border); border-radius: 7px; background: var(--rv-color-surface); color: var(--rv-color-ink);
+  font: inherit; resize: vertical; }
 /* Row checkbox: in the left gutter the row keeps for it (padding-left 40), level with the head checkbox and centred on
    the row, not stacked above the platform logo. */
 :root:root body .app-shell.stitch-shell main .invoice-reference-row .invoice-reference-order { position: relative; }

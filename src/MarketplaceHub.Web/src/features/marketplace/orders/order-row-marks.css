@@ -19,15 +19,18 @@
 /* Every mark's explanation is the shared card (RowTip, shared/components/row-tip.css). The micro-export and Belirsiz marks are buttons (HelpMark): the repeated class beats the global button rule (44 px height,
    padding, ground) so they keep the marks' size. Their card is drawn on the page body, never cut by the table's scroll box,
    opens under the mark with its left edge at the mark and wraps at 260 px (inside the window on a phone). */
-:root button.rr-omark-btn.rr-omark-btn.rr-omark-btn { box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; padding: 0; font: inherit; line-height: 1; text-transform: none; letter-spacing: 0; background: none; border: 0; box-shadow: none; cursor: default; }
+:root button.rr-omark-btn.rr-omark-btn.rr-omark-btn { box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; padding: 0; font: inherit; line-height: 1; text-transform: none; letter-spacing: 0; background: none; border: 0;
+  box-shadow: none; cursor: default; }
 :root button.rr-omark-btn.rr-omark-btn.rr-omark-micro { width: auto; height: auto; border-radius: 0; }
-:root button.rr-omark-btn.rr-omark-btn.rr-omark-unknown { width: auto; height: 18px; padding: 0 6px; color: var(--rr-warn); background: color-mix(in srgb, var(--rr-warn) 12%, transparent); border: 1px solid color-mix(in srgb, var(--rr-warn) 40%, transparent); border-radius: 7px; }
+:root button.rr-omark-btn.rr-omark-btn.rr-omark-unknown { width: auto; height: 18px; padding: 0 6px; color: var(--rr-warn); background: color-mix(in srgb, var(--rr-warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rr-warn) 40%, transparent); border-radius: 7px; }
 :root button.rr-omark-btn.rr-omark-btn:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; box-shadow: none; }
 /* a narrow order column moves the marks under the number instead of letting them run into the next column */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ordercell .rr-on-no:has(> .rr-omarks) { flex-wrap: wrap; }
 /* The buyer kind tag (Bireysel / Kurumsal / Kurumsal · Vergi No Yok) beside the buyer's name: a compact 20 px chip;
    no tooltip (the reason is in the order detail). */
-.rr-buyer-tag { position: relative; display: inline-flex; align-items: center; width: max-content; height: 20px; min-height: 0; padding: 0 7px; color: var(--rr-muted); white-space: nowrap; background: none; border: 1px solid var(--rr-line-strong); border-radius: 7px; outline: none; font-size: 11.5px; font-weight: 500; line-height: 1; vertical-align: middle; cursor: default; }
+.rr-buyer-tag { position: relative; display: inline-flex; align-items: center; width: max-content; height: 20px; min-height: 0; padding: 0 7px; color: var(--rr-muted); white-space: nowrap; background: none;
+  border: 1px solid var(--rr-line-strong); border-radius: 7px; outline: none; font-size: 11.5px; font-weight: 500; line-height: 1; vertical-align: middle; cursor: default; }
 .rr-buyer-corporate { color: var(--rr-primary); background: var(--rr-primary-soft); border-color: color-mix(in srgb, var(--rr-primary) 35%, transparent); }
 .rr-buyer-missing { color: var(--rr-warn); background: color-mix(in srgb, var(--rr-warn) 12%, transparent); border-color: color-mix(in srgb, var(--rr-warn) 40%, transparent); }
 /* under the buyer's name in the Alıcı column; the order detail writes the reason beside the tag */
