@@ -318,7 +318,7 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
                 CreatedAt = now,
                 UpdatedAt = now,
                 Version = 1
-            };
+            }.Derived();
             orders.Add(order);
             var lines = Enumerable.Range(0, 1 + i % 3).Select(j => new OrderLine
             {

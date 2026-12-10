@@ -75,7 +75,7 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
     public async Task ABulkPrintRefusesTheHeldOrdersAndMarksTheRest()
     {
         var (tenant, held, package) = await SeedAsync("""{"micro":true}""");
-        var domestic = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = held.ConnectionId, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = held.OrderedAt, LastRemoteModifiedAt = held.OrderedAt, CustomerSnapshotJson = """{"micro":false}""", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = held.CreatedAt, UpdatedAt = held.UpdatedAt, Version = 1 };
+        var domestic = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = held.ConnectionId, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = held.OrderedAt, LastRemoteModifiedAt = held.OrderedAt, CustomerSnapshotJson = """{"micro":false}""", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = held.CreatedAt, UpdatedAt = held.UpdatedAt, Version = 1 }.Derived();
         await using (var seed = fixture.CreateContext())
         {
             seed.Orders.Add(domestic);
@@ -103,7 +103,7 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"lg-{Guid.NewGuid():N}"[..16], DisplayName = "lg", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "lg", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
         var package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = $"P{Guid.NewGuid():N}"[..12], RawStatus = "Picking", Status = ShipmentPackageStatus.Processing, StatusOccurredAt = now, CargoProviderExternalId = "ARASMP", CargoTrackingNumber = "7330000000001", MarketplaceInvoiceStatus = invoiceStatus, CreatedAt = now, UpdatedAt = now, Version = 1 };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);

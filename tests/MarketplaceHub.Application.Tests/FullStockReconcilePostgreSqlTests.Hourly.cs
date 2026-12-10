@@ -46,7 +46,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using var db = fixture.CreateContext();
         var orderId = Guid.CreateVersion7();
         var number = $"HR-{Guid.NewGuid():N}"[..20];
-        db.Orders.Add(new Order { Id = orderId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 500m, NetAmount = 500m, OrderedAt = orderedAt.ToUniversalTime(), LastRemoteModifiedAt = orderedAt.ToUniversalTime(), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "CREATED", CreatedAt = orderedAt.ToUniversalTime(), UpdatedAt = orderedAt.ToUniversalTime(), Version = 1 });
+        db.Orders.Add(new Order { Id = orderId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 500m, NetAmount = 500m, OrderedAt = orderedAt.ToUniversalTime(), LastRemoteModifiedAt = orderedAt.ToUniversalTime(), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "CREATED", CreatedAt = orderedAt.ToUniversalTime(), UpdatedAt = orderedAt.ToUniversalTime(), Version = 1 }.Derived());
         db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, OrderId = orderId, VariantId = seed.Variants[key], ExternalLineId = "line-1", Sku = key, TitleSnapshot = "Kazak", OrderedQuantity = 1m, UnitPrice = 500m, VatRate = 10m, RawStatus = "Created", Version = 1 });
         await db.SaveChangesAsync();
     }

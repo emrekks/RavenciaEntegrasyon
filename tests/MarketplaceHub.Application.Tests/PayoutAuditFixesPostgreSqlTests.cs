@@ -426,7 +426,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         UpdatedAt = Now.AddDays(-30)
     };
 
-    private static Order NewOrder(Guid tenantId, Guid connectionId, string number, DateTimeOffset orderedAt, string status) => new()
+    private static Order NewOrder(Guid tenantId, Guid connectionId, string number, DateTimeOffset orderedAt, string status) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -443,7 +443,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         CreatedAt = orderedAt,
         UpdatedAt = orderedAt,
         Version = 1
-    };
+    }.Derived();
 
     private async Task<(Tenant Tenant, PlatformConnection Connection)> SeedAsync(string platform, string code)
     {

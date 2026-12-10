@@ -31,7 +31,7 @@ public sealed class MarketplaceQuestionProductImagePostgreSqlTests(PostgreSqlTen
         }
         void Ordered(string title, string sku)
         {
-            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ExternalOrderId = $"o-{Guid.NewGuid():N}", OrderNumber = $"o-{Guid.NewGuid():N}"[..20], Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 };
+            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ExternalOrderId = $"o-{Guid.NewGuid():N}", OrderNumber = $"o-{Guid.NewGuid():N}"[..20], Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
             db.AddRange(order, new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = sku, TitleSnapshot = title, OrderedQuantity = 1, UnitPrice = 10m, VatRate = 10m, RawStatus = "Delivered" });
         }
         MarketplaceQuestion Question(string productName, string? productId = null)

@@ -52,7 +52,9 @@
           "LastTestedAt": null,
           "PlatformCode": "TRENDYOL",
           "PublicId": "connection-public",
-          "SettingsJson": {},
+          "SettingsJson": {
+            "ExternalWritesEnabled": true
+          },
           "Status": "ACTIVE",
           "TenantId": "tenant",
           "Version": 1

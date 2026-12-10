@@ -257,12 +257,12 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             grossTotal, netTotal, imported.DiscountAmount, imported.Currency, now);
         // The import marker carries the import time: a file that changes nothing else leaves the
         // order (and its version) as it was.
-        if (!ShopifyOrderCsvSnapshotPolicy.SameIgnoringImportTime(customerJson, order.CustomerSnapshotJson)) { order.CustomerSnapshotJson = customerJson; changed = true; }
+        if (!ShopifyOrderCsvSnapshotPolicy.SameIgnoringImportTime(customerJson, order.CustomerSnapshotJson)) { OrderSnapshots.Write(order, customer: customerJson, exactText: true); changed = true; }
 
         var shippingJson = ShopifyOrderCsvSnapshotPolicy.ImportAddress(order.ShipmentAddressSnapshotJson, imported.ShippingAddress);
-        if (shippingJson != order.ShipmentAddressSnapshotJson) { order.ShipmentAddressSnapshotJson = shippingJson; changed = true; }
+        if (shippingJson != order.ShipmentAddressSnapshotJson) { OrderSnapshots.Write(order, shipmentAddress: shippingJson, exactText: true); changed = true; }
         var billingJson = ShopifyOrderCsvSnapshotPolicy.ImportAddress(order.InvoiceAddressSnapshotJson, imported.BillingAddress);
-        if (billingJson != order.InvoiceAddressSnapshotJson) { order.InvoiceAddressSnapshotJson = billingJson; changed = true; }
+        if (billingJson != order.InvoiceAddressSnapshotJson) { OrderSnapshots.Write(order, invoiceAddress: billingJson, exactText: true); changed = true; }
 
         if (!applyAmounts) return changed;
         if (!string.IsNullOrWhiteSpace(imported.Currency) && order.Currency != imported.Currency) { order.Currency = imported.Currency; changed = true; }

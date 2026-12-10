@@ -64,7 +64,7 @@ public sealed class InvoiceDeliveryRetryPagingTests(PostgreSqlTenantIsolationFix
                 CreatedAt = now,
                 UpdatedAt = now,
                 Version = 1
-            };
+            }.Derived();
             orders.Add(order);
             var invoice = new Invoice
             {

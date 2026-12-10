@@ -486,7 +486,7 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

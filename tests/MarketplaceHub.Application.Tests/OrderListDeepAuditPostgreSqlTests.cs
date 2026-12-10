@@ -112,7 +112,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var now = DateTimeOffset.UtcNow;
                 Guid Add(string suffix, string derived, ShipmentPackageStatus packageStatus, params (decimal Ordered, decimal Cancelled)[] lines)
                 {
-                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"part-{suffix}", OrderNumber = $"part-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-30), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"part-{suffix}", OrderNumber = $"part-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-30), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
                     seedDb.Orders.Add(order);
                     var index = 0;
                     foreach (var (ordered, cancelled) in lines)
@@ -168,7 +168,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var now = DateTimeOffset.UtcNow;
                 void Add(string number, string derived, ShipmentPackageStatus packageStatus, string raw)
                 {
-                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-5), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-5), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
                     seedDb.Orders.Add(order);
                     seedDb.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, ExternalLineId = "1", Sku = $"SKU-{number}", TitleSnapshot = "Ürün", OrderedQuantity = 1, CancelledQuantity = derived == "CANCELLED" ? 1 : 0, UnitPrice = 10m, VatRate = 20m, RawStatus = derived == "CANCELLED" ? "CancelledByCustomer" : "Open" });
                     seedDb.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = number, Status = packageStatus, RawStatus = raw, StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });
@@ -211,7 +211,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var connectionId = await seedDb.PlatformConnections.Where(x => x.TenantId == tenantId).Select(x => x.Id).SingleAsync();
                 var now = DateTimeOffset.UtcNow;
                 void Add(string suffix, string derived, string customerJson, string invoiceJson, string? storefront)
-                    => seedDb.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"mic-{suffix}", OrderNumber = $"mic-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-20), LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = invoiceJson, StoreFrontCode = storefront, DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 });
+                    => seedDb.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"mic-{suffix}", OrderNumber = $"mic-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-20), LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = invoiceJson, StoreFrontCode = storefront, DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived());
                 Add("sa1", "NEW", "{\"micro\":true}", "{\"countryCode\":\"SA\"}", null);
                 Add("sa2", "CANCELLED", "{\"micro\": true}", "{\"countryCode\":\"SA\"}", "SA");
                 Add("bg", "DELIVERED", "{\"micro\":true}", "{}", "BG");
@@ -279,7 +279,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var now = DateTimeOffset.UtcNow;
                 void Add(string suffix, ShipmentPackageStatus status)
                 {
-                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"rsn-{suffix}", OrderNumber = $"rsn-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-30), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = status.ToString().ToUpperInvariant(), CreatedAt = now, UpdatedAt = now, Version = 1 };
+                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"rsn-{suffix}", OrderNumber = $"rsn-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-30), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = status.ToString().ToUpperInvariant(), CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
                     seedDb.Orders.Add(order);
                     seedDb.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, OrderId = order.Id, ExternalPackageId = $"rsn-{suffix}", OriginExternalPackageId = $"origin-{suffix}", CreatedBy = "resend", Status = status, RawStatus = status.ToString(), StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });
                 }
@@ -390,7 +390,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
             Order AddOrder(PlatformConnection connection, string number, string derived, params (ShipmentPackageStatus Status, string Raw)[] packages)
             {
                 minute++;
-                var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-minute), LastRemoteModifiedAt = now.AddHours(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-minute), LastRemoteModifiedAt = now.AddHours(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
                 seed.Orders.Add(order);
                 seed.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = $"SKU-{number}", TitleSnapshot = number, OrderedQuantity = 1, UnitPrice = 10m, VatRate = 20m, RawStatus = "Created" });
                 var index = 0;
@@ -457,7 +457,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Triko Bluz", Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
         var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "MZ051BYC-16", SkuNormalized = "MZ051BYC-16", Barcode = "MZ051BYC-16", BarcodeNormalized = "MZ051BYC-16", ModelCode = "MZ052BOD", OptionSignature = "Renk: Kahverengi | Beden: L", CreatedAt = now, UpdatedAt = now };
         var asset = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Classification = "PRODUCT_MEDIA_URL", RelativePath = "https://cdn.example.com/mz052bod-kahverengi.jpg", MimeType = "image/jpeg", Sha256 = Guid.NewGuid().ToString("N"), Status = "ACTIVE", CreatedAt = now };
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "ol-img-1", OrderNumber = "ol-img-1", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "ol-img-1", OrderNumber = "ol-img-1", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
@@ -532,7 +532,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
             var minute = 0;
             void AddOrder(string number, string derived, ShipmentPackageStatus packageStatus, string packageRaw, params string[] lineRaws)
             {
-                var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-++minute), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 };
+                var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-++minute), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
                 seed.Orders.Add(order);
                 var line = 0;
                 foreach (var raw in lineRaws)
@@ -596,7 +596,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         {
             seed.Tenants.Add(tenant);
             seed.PlatformConnections.Add(shopify);
-            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = shopify.Id, ExternalOrderId = "sh-uar", OrderNumber = "sh-uar", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-1), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "RETURNED", CreatedAt = now, UpdatedAt = now, Version = 1 };
+            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = shopify.Id, ExternalOrderId = "sh-uar", OrderNumber = "sh-uar", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-1), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "RETURNED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
             seed.Orders.Add(order);
             seed.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = "SKU-sh", TitleSnapshot = "Ürün", OrderedQuantity = 1, UnitPrice = 10m, VatRate = 20m, RawStatus = "Returned" });
             seed.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = shopify.Id, OrderId = order.Id, ExternalPackageId = "p-sh", Status = ShipmentPackageStatus.Returned, RawStatus = "Returned", StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });
@@ -667,7 +667,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         void AddOrder(string suffix, string derived, string title, params (string Id, ShipmentPackageStatus Status, string Raw)[] packages)
         {
             minute++;
-            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"{code}-{suffix}", OrderNumber = $"{code}-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-minute), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 };
+            var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"{code}-{suffix}", OrderNumber = $"{code}-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-minute), LastRemoteModifiedAt = now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
             db.Orders.Add(order);
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = $"SKU-{suffix}", TitleSnapshot = title, OrderedQuantity = packages.Length, UnitPrice = 10m, VatRate = 20m, RawStatus = "Created" });
             var at = 0;
@@ -684,8 +684,8 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         AddOrder("cnl", "CANCELLED", "Silgi", ("cnl", ShipmentPackageStatus.Cancelled, "Cancelled"));
         // Buyers as the live snapshots are stored (System.Text.Json's default writer escapes every non-ASCII letter): one in
         // the customer snapshot, one only in the invoice address (the name the list shows, Order.CustomerSearchName).
-        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-a").CustomerSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "ŞÜKRÜ", customerLastName = "ÇAĞLAYAN", city = "İSTANBUL", customerEmail = "gizli@example.com" });
-        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-b").InvoiceAddressSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { firstName = "İlknur", lastName = "GÜLDOĞAN" });
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-a").CustomerSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "ŞÜKRÜ", customerLastName = "ÇAĞLAYAN", city = "İSTANBUL", customerEmail = "gizli@example.com" }); db.Orders.Local.Single(x => x.OrderNumber == $"{code}-a").Derived();
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-b").InvoiceAddressSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { firstName = "İlknur", lastName = "GÜLDOĞAN" }); db.Orders.Local.Single(x => x.OrderNumber == $"{code}-b").Derived();
         await db.SaveChangesAsync();
         return tenant.Id;
     }
@@ -698,7 +698,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"ol-sent-{Guid.NewGuid():N}"[..20], DisplayName = "ol-sent", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "TRENDYOL", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1" };
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "ol-sent-1", OrderNumber = "ol-sent-1", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddDays(-5), LastRemoteModifiedAt = now.AddHours(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = "ol-sent-1", OrderNumber = "ol-sent-1", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddDays(-5), LastRemoteModifiedAt = now.AddHours(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
         ShipmentPackage Package(string id) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = id, Status = ShipmentPackageStatus.Delivered, RawStatus = "Delivered", StatusOccurredAt = now.AddHours(-1), MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 };
         var shipped = Package("ol-sent-shipped");
         var unknown = Package("ol-sent-unknown");

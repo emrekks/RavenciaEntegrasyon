@@ -266,7 +266,7 @@ public sealed class PostgreSqlInvoiceLinkRevocationTests(PostgreSqlTenantIsolati
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var permanentUrl = $"https://panel.example.test/api/v1/public/invoice-documents/{code}/content";
         var package = new ShipmentPackage
         {

@@ -100,14 +100,19 @@ public sealed class OrderBuyerTypeLabelTests
         notYetFilled.DerivedStatus = "SHIPPED";
         db.ChangeTracker.DetectChanges();
 
-        OrderBuyerTypes.Apply(db.ChangeTracker);
+        // Written without OrderSnapshots, the new order and the changed snapshot are refused: the kind does not follow.
+        Assert.Throws<InvalidOperationException>(() => OrderBuyerTypes.Check(db.ChangeTracker));
+
+        OrderSnapshots.Derive(added);
+        OrderSnapshots.Derive(changed);
+        OrderBuyerTypes.Check(db.ChangeTracker);
 
         Assert.Equal(Missing, added.BuyerType);
         Assert.Equal(Corporate, changed.BuyerType);
-        // A save that touches no snapshot leaves the stored kind alone.
+        // A save that touches no snapshot leaves the stored kind alone, and an order without a kind waits for the backfill.
         Assert.Equal(Individual, untouched.BuyerType);
         Assert.False(db.Entry(untouched).Property(x => x.BuyerType).IsModified);
-        Assert.Equal(Individual, notYetFilled.BuyerType);
+        Assert.Null(notYetFilled.BuyerType);
     }
 
     private static Order TestOrder(string customer, string address, string? buyerType = null) => new()

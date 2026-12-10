@@ -1372,7 +1372,7 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
     };
 
-    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new()
+    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -1391,7 +1391,7 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     // Each issued invoice gets its own number: one issuer's numbers are unique (UX_invoices_TenantId_LegalEntityProfileId_InvoiceNumber).
     private static long invoiceNumberSeed = 100_000_000;

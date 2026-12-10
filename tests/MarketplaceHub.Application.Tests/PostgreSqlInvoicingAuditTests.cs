@@ -17,8 +17,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task CreateDraft_RefusesEInvoiceRecipientFromFlatTrendyolSnapshotAndExportOrders()
     {
         var seed = NewSeed("audit-draft-gates");
-        seed.Order.CustomerSnapshotJson = "{\"commercial\":true,\"micro\":false}";
-        seed.Order.InvoiceAddressSnapshotJson = "{\"company\":\"Örnek A.Ş.\",\"taxNumber\":\"1234567890\",\"eInvoiceAvailable\":true}";
+        seed.Order.CustomerSnapshotJson = "{\"commercial\":true,\"micro\":false}"; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = "{\"company\":\"Örnek A.Ş.\",\"taxNumber\":\"1234567890\",\"eInvoiceAvailable\":true}"; seed.Order.Derived();
         var exportOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-export-order");
         exportOrder.Currency = "EUR";
         var exportPackage = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, exportOrder.Id, "audit-export-package");
@@ -845,7 +845,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     {
         var cancelledRead = canonical == "CANCELLED";
         var seed = NewSeed($"b14a05-{invoiceType[..2]}-{raw}-{gibStatus?.Length}");
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
         invoice.InvoiceType = invoiceType;
         invoice.LastErrorCode = $"REMOTE_STATUS_{raw}";
@@ -930,7 +930,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task ACommercialInvoiceTheBuyerRejected_IsNeitherReplacedNorReopenedNorSentAgain()
     {
         var seed = NewSeed("buyer-rejected-105");
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
         invoice.InvoiceType = "TICARIFATURA";
         invoice.LastErrorCode = InvoiceProblemNoticePolicy.BuyerRejectedCode;
@@ -977,7 +977,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task B14A05_AReplacedRefusedInvoiceIsReadDailyAndANowValidDocumentAlertsTheOwner()
     {
         var seed = NewSeed("b14a05-watch");
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
         invoice.InvoiceType = "TEMELFATURA";
         invoice.LastErrorCode = "REMOTE_STATUS_405";
@@ -1284,7 +1284,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         seed.Marketplace.PlatformCode = platformCode;
         // A Shopify connection invoices only once the seller turned its switch on.
         seed.Marketplace.SettingsJson = """{"InvoiceCreationEnabled":true}""";
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         seed.Order.GrossAmount = 0m;
         seed.Order.NetAmount = 0m;
         seed.Package.GrossAmount = 0m;
@@ -1320,7 +1320,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task B14A09_ThePreviewShowsTheSentDateTheDraftFreezesAndSaysWhereItComesFrom(ShipmentPackageStatus packageStatus, bool shippedRecord, string? note)
     {
         var seed = NewSeed($"b14a09-{packageStatus.ToString().ToLowerInvariant()}-{shippedRecord}");
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         seed.Package.Status = packageStatus;
         var shippedAt = fixture.Now.AddDays(-3);
         await SeedAsync(seed, db =>
@@ -1395,6 +1395,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         var seed = NewSeed("audit-confirm-batch");
         seed.Marketplace.Environment = "STAGE";
         seed.Provider.Environment = "STAGE";
+        // A test environment meets the write switches like a live one (owner decision, 10 Dec 2026): both connections have theirs on.
+        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = "{\"ExternalWritesEnabled\":true}";
         var secondOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-confirm-second");
         var secondPackage = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, secondOrder.Id, "audit-confirm-second-package");
         var credential = new PlatformCredential
@@ -1417,7 +1419,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
         try
         {
-            var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true" };
+            var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true", ["FeatureFlags:ExternalWrites"] = "true" };
             IReadOnlyList<InvoiceWorkspacePreviewItem> preview;
             await using (var db = fixture.CreateContext())
             {
@@ -1458,8 +1460,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     {
         var seed = NewSeed("audit-hb-corporate");
         seed.Marketplace.PlatformCode = "HEPSIBURADA";
-        seed.Order.CustomerSnapshotJson = HepsiburadaCorporateBuyerTests.CorporateCustomer;
-        seed.Order.InvoiceAddressSnapshotJson = HepsiburadaCorporateBuyerTests.CorporateInvoiceAddress;
+        seed.Order.CustomerSnapshotJson = HepsiburadaCorporateBuyerTests.CorporateCustomer; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = HepsiburadaCorporateBuyerTests.CorporateInvoiceAddress; seed.Order.Derived();
         await SeedAsync(seed, db => db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id)));
 
         try
@@ -1497,8 +1499,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task AnOrderWithACompanyVknIsNeverPreviewedOrDraftedTo11111111111()
     {
         var seed = NewSeed("audit-placeholder-guard");
-        seed.Order.CustomerSnapshotJson = """{"commercial":false,"micro":false}""";
-        seed.Order.InvoiceAddressSnapshotJson = $$"""{"address":"Örnek Cadde No:1","firstName":"Ayşe","lastName":"Örnek","city":"Konya","district":"Selçuklu","taxNumber":"{{HepsiburadaCorporateBuyerTests.Vkn}}"}""";
+        seed.Order.CustomerSnapshotJson = """{"commercial":false,"micro":false}"""; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = $$"""{"address":"Örnek Cadde No:1","firstName":"Ayşe","lastName":"Örnek","city":"Konya","district":"Selçuklu","taxNumber":"{{HepsiburadaCorporateBuyerTests.Vkn}}"}"""; seed.Order.Derived();
         await SeedAsync(seed, db => db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id)));
 
         try
@@ -1534,8 +1536,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     {
         var seed = NewSeed($"audit-micro-unknown-{storefront ?? "none"}");
         seed.Order.StoreFrontCode = storefront;
-        seed.Order.CustomerSnapshotJson = customer;
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.CustomerSnapshotJson = customer; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         await SeedAsync(seed, db => db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id)));
 
         try
@@ -1573,8 +1575,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     {
         var seed = NewSeed($"audit-micro-clear-{storefront}");
         seed.Order.StoreFrontCode = storefront;
-        seed.Order.CustomerSnapshotJson = customer;
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.CustomerSnapshotJson = customer; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         await SeedAsync(seed, db => db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id)));
 
         try
@@ -1617,8 +1619,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     {
         var seed = NewSeed("audit-micro-draft");
         seed.Order.StoreFrontCode = "TR";
-        seed.Order.CustomerSnapshotJson = """{"commercial":false}""";
-        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.CustomerSnapshotJson = """{"commercial":false}"""; seed.Order.Derived();
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         var draft = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Draft);
         draft.PackageId = seed.Package.Id;
         draft.ExternalReference = null;
@@ -1626,8 +1628,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         draft.IssuedAt = null;
         var readyOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-micro-draft-ready");
         readyOrder.StoreFrontCode = "TR";
-        readyOrder.CustomerSnapshotJson = """{"commercial":false}""";
-        readyOrder.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        readyOrder.CustomerSnapshotJson = """{"commercial":false}"""; readyOrder.Derived();
+        readyOrder.InvoiceAddressSnapshotJson = DomesticIndividualAddress; readyOrder.Derived();
         var readyPackage = NewPackage(seed.Tenant.Id, seed.Marketplace.Id, readyOrder.Id, "audit-micro-draft-ready-package");
         var ready = NewInvoice(seed, readyOrder.Id, InvoiceStatus.Ready);
         ready.PackageId = readyPackage.Id;
@@ -1920,6 +1922,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         var seed = NewSeed(code);
         seed.Marketplace.Environment = "STAGE";
         seed.Provider.Environment = "STAGE";
+        // A test environment meets the write switches like a live one (owner decision, 10 Dec 2026): both connections have theirs on.
+        seed.Marketplace.SettingsJson = seed.Provider.SettingsJson = "{\"ExternalWritesEnabled\":true}";
         first = NewLine(seed.Tenant.Id, seed.Order.Id);
         first.ExternalLineId = $"{code}-line-1";
         first.UnitPrice = 60m;
@@ -2025,7 +2029,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
     private async Task<InvoiceWorkspaceConfirmItemResult> PreviewAndConfirmRetryAsync(Seed seed, Invoice invoice, IDataProtectionProvider protection, decimal expectedPayable)
     {
-        var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true" };
+        var configuration = new Dictionary<string, string?> { ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true", ["FeatureFlags:ExternalWrites"] = "true" };
         InvoiceWorkspacePreviewItem preview;
         await using (var db = fixture.CreateContext())
         {
@@ -2191,7 +2195,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
     };
 
-    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new()
+    private Order NewOrder(Guid tenantId, Guid connectionId, string externalId) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -2210,7 +2214,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private ShipmentPackage NewPackage(Guid tenantId, Guid connectionId, Guid orderId, string externalId) => new()
     {

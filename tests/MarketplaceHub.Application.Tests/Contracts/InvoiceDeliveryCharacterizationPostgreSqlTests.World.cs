@@ -98,7 +98,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
                     order.OrderNumber = spec.OrderNumber ?? spec.ExternalOrderId ?? code;
                     order.DerivedStatus = spec.OrderStatus;
                     order.StoreFrontCode = spec.StoreFront;
-                    order.CustomerSnapshotJson = spec.CustomerSnapshot;
+                    order.CustomerSnapshotJson = spec.CustomerSnapshot; order.Derived();
                     w.Run.Known[order.Id] = $"order-{code}";
                     db.Orders.Add(order);
                     var packageIds = new List<Guid>();

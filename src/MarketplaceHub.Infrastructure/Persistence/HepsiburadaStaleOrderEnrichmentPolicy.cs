@@ -32,21 +32,21 @@ internal static class HepsiburadaStaleOrderEnrichmentPolicy
         var customer = MergeSnapshot(order.CustomerSnapshotJson, remote.CustomerSnapshotJson, RefreshableRemoteFacts);
         if (customer.Changed)
         {
-            order.CustomerSnapshotJson = customer.Json!;
+            OrderSnapshots.Write(order, customer: customer.Json!);
             orderChanged = true;
         }
 
         var shipmentAddress = MergeSnapshot(order.ShipmentAddressSnapshotJson, remote.ShipmentAddressSnapshotJson);
         if (shipmentAddress.Changed)
         {
-            order.ShipmentAddressSnapshotJson = shipmentAddress.Json!;
+            OrderSnapshots.Write(order, shipmentAddress: shipmentAddress.Json!);
             orderChanged = true;
         }
 
         var invoiceAddress = MergeSnapshot(order.InvoiceAddressSnapshotJson, remote.InvoiceAddressSnapshotJson);
         if (invoiceAddress.Changed)
         {
-            order.InvoiceAddressSnapshotJson = invoiceAddress.Json!;
+            OrderSnapshots.Write(order, invoiceAddress: invoiceAddress.Json!);
             orderChanged = true;
         }
 

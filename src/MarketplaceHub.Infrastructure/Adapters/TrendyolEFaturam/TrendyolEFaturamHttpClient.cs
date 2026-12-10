@@ -294,8 +294,8 @@ public sealed class TrendyolEFaturamHttpClient(
         catch (HttpRequestException) { return AdapterResult<string>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_NETWORK_ERROR", "E-Faturam ağına güvenli bağlantı kurulamadı.", null, TimeSpan.FromSeconds(5), null)); }
     }
     private bool CanWrite(TrendyolEFaturamRequestContext configured, AdapterContext context) =>
-        IntegrationRuntimePolicy.IsManualStage(configured.Connection, context)
-        || (IntegrationRuntimePolicy.IsProduction(configured.Connection) && GlobalWritesEnabled && configured.ExternalWritesEnabled);
+        (IntegrationRuntimePolicy.IsManualStage(configured.Connection, context) || IntegrationRuntimePolicy.IsProduction(configured.Connection))
+        && GlobalWritesEnabled && configured.ExternalWritesEnabled;
 
     internal async Task<AdapterResult<AuthorizedResponse>> SendAuthorized(TrendyolEFaturamRequestContext context, string token, HttpMethod method,
         string endpoint, HttpContent? content, CancellationToken cancellationToken, string acceptMediaType = "application/json")

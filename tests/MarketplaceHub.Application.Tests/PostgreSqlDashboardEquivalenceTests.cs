@@ -471,7 +471,7 @@ public sealed class PostgreSqlDashboardEquivalenceTests(PostgreSqlTenantIsolatio
         ApiVersion = "V1"
     };
 
-    private static Order NewOrder(Guid tenantId, Guid connectionId, string code, DateTimeOffset orderedAt, decimal amount, string status) => new()
+    private static Order NewOrder(Guid tenantId, Guid connectionId, string code, DateTimeOffset orderedAt, decimal amount, string status) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -490,7 +490,7 @@ public sealed class PostgreSqlDashboardEquivalenceTests(PostgreSqlTenantIsolatio
         CreatedAt = Now,
         UpdatedAt = Now,
         Version = 1
-    };
+    }.Derived();
 
     private static ShipmentPackage NewPackage(Order order, string externalId, decimal amount, ShipmentPackageStatus status) => new()
     {

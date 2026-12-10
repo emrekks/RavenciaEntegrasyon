@@ -280,7 +280,7 @@ public sealed class ReturnInvoiceLabelPostgreSqlTests(PostgreSqlTenantIsolationF
                 CreatedAt = now,
                 UpdatedAt = now,
                 Version = 1
-            };
+            }.Derived();
             orders.Add(order);
             var line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = $"LB-L-{index}", Sku = $"LB-SKU-{index}", Barcode = $"LB{index:D6}", TitleSnapshot = $"Ürün {index}", OrderedQuantity = 1, DeliveredQuantity = 1, ShippedQuantity = 1, UnitPrice = 50m, VatRate = 20m, RawStatus = "Delivered" };
             lines.Add(line);

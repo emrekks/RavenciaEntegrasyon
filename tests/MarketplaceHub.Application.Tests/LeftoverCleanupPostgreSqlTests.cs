@@ -344,7 +344,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         RevokedAt = revokedAt
     };
 
-    private Order NewOrder(Guid tenantId, Guid connectionId) => new()
+    private Order NewOrder(Guid tenantId, Guid connectionId) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -363,7 +363,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private Product NewProduct(Guid tenantId) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = $"Artık ürün {Guid.NewGuid():N}", Description = "Açıklama", Status = ProductStatus.Active, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
 

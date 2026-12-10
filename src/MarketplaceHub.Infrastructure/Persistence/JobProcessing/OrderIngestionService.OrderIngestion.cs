@@ -437,6 +437,7 @@ internal sealed partial class OrderIngestionService
                 Version = 1,
                 CreatedByJobId = Jobs.JobQuotaScope.CurrentJobId
             };
+            OrderSnapshots.Derive(order);
             db.Orders.Add(order); batch?.OrdersByExternalId.TryAdd(remote.ExternalOrderId, order); run.InsertedCount++;
             run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Order, tenantId, connectionId, remote.ExternalOrderId, order.Id,
                 remote.OrderedAt, now);
@@ -482,8 +483,7 @@ internal sealed partial class OrderIngestionService
             order.OrderNumber = remote.OrderNumber; order.Currency = remote.Currency; order.GrossAmount = grossAmount;
             order.DiscountAmount = discountAmount; order.NetAmount = netAmount; order.OrderedAt = remote.OrderedAt;
             order.ShipmentDueAt = remote.ShipmentDueAt; order.LastRemoteModifiedAt = remote.LastModifiedAt;
-            order.CustomerSnapshotJson = customerSnapshot; order.ShipmentAddressSnapshotJson = shipmentAddressSnapshot;
-            order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot; order.UpdatedAt = now;
+            OrderSnapshots.Write(order, customerSnapshot, shipmentAddressSnapshot, invoiceAddressSnapshot); order.UpdatedAt = now;
             if (db.Entry(order).State != EntityState.Added) { order.BumpVersion(); run.UpdatedCount++; }
         }
         if (persistFinancialObservations && orderIsFresh)

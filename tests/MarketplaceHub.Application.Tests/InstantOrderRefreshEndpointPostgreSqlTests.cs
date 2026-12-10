@@ -104,7 +104,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
             CreatedAt = now.AddMinutes(-30),
             UpdatedAt = now.AddMinutes(-30),
             Version = 1
-        };
+        }.Derived();
         await using var db = NewContext();
         db.PlatformConnections.Add(connection);
         db.Orders.Add(order);

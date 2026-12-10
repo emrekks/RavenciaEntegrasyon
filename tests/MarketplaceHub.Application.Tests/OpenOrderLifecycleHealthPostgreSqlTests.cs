@@ -59,7 +59,7 @@ public sealed class OpenOrderLifecycleHealthPostgreSqlTests(PostgreSqlTenantIsol
                 CreatedAt = now.AddDays(-1),
                 UpdatedAt = now,
                 Version = 1
-            };
+            }.Derived();
             seed.Orders.Add(order);
             seed.ShipmentPackages.Add(new ShipmentPackage
             {

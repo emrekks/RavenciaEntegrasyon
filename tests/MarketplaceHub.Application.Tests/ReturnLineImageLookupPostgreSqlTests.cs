@@ -48,7 +48,7 @@ public sealed class ReturnLineImageLookupPostgreSqlTests(PostgreSqlTenantIsolati
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         var lines = orders.Select((order, index) => new OrderLine
         {
             Id = Guid.CreateVersion7(),

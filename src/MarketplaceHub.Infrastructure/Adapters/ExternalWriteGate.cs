@@ -13,12 +13,12 @@ namespace MarketplaceHub.Infrastructure.Adapters;
 //   ProductionWrite (n11, Pazarama, PTT AVM): both switches, PRODUCTION and ACTIVE, for manual and automatic work alike.
 //   RuntimeWrite (Hepsiburada, Shopify; Trendyol through IntegrationRuntimePolicy with its own settings reader):
 //     automatic work needs both switches, PRODUCTION and ACTIVE; manual work may also write to an operational STAGE
-//     connection, which needs both switches too on Hepsiburada (owner decision, 10 Dec 2026: no call goes to a marketplace
-//     with external writes off, its test environment included; IntegrationRuntimePolicy.StageSkipsWriteSwitches). Shopify
+//     connection, which needs both switches too (owner decision, 10 Dec 2026: no call goes to a marketplace or an invoice
+//     provider with external writes off, a test environment included; no environment skips them). Shopify
 //     also needs the verified write capability.
 // The two agree on every production connection; they differ only where n11, Pazarama and PTT AVM have no STAGE writes.
-// E-Faturam (manual STAGE, or PRODUCTION with both switches) keeps its own rule in its client: it already requires the
-// connection's switch in production, and it is the invoice provider's gate, which this decision does not widen or move.
+// E-Faturam (manual STAGE, or PRODUCTION, both with both switches) has its own gate in its client: it requires the
+// connection's switch and the server's flag in either environment (owner decision, 10 Dec 2026).
 // Each adapter turns a refusal into its own error code (N11_EXTERNAL_WRITES_DISABLED, SHOPIFY_EXTERNAL_WRITE_CLOSED,
 // ...). Amount rules such as PTT AVM's 9,999 stock cap are not part of this gate.
 internal static class ExternalWriteGate

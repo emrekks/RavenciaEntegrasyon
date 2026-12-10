@@ -222,7 +222,7 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
                 CreatedAt = now,
                 UpdatedAt = now,
                 Version = 1
-            };
+            }.Derived();
             db.Orders.Add(order);
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = "1", Sku = $"SQ-{index}", TitleSnapshot = title, OrderedQuantity = 2, CancelledQuantity = partlyCancelled ? 1 : derived == "CANCELLED" ? 2 : 0, UnitPrice = 10m, VatRate = 20m, RawStatus = derived });
             db.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, OrderId = order.Id, ExternalPackageId = $"sq-{index}", Status = status, RawStatus = status.ToString(), CargoProviderExternalId = index % 2 == 0 ? "ARAS" : "YURTICI", StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });

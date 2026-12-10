@@ -705,7 +705,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             CreatedAt = fixture.Now,
             UpdatedAt = fixture.Now,
             Version = 1
-        };
+        }.Derived();
         var seed = new Seed(tenant, marketplace, provider, order, null!);
         var packageAmount = packageGross ?? gross;
         var package = NewPackage(seed, $"{code}-package", packageAmount, ShipmentPackageStatus.Delivered);

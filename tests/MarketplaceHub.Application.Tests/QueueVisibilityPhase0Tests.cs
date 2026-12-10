@@ -665,7 +665,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
             var now = DateTimeOffset.UtcNow.AddMinutes(-30);
             var webhookJobs = new List<IntegrationJob>();
             var orders = new List<Order>();
-            Order NewOrder(Guid tenantId, Guid connectionId, DateTimeOffset orderedAt, DateTimeOffset createdAt, Guid? jobId) => new()
+            Order NewOrder(Guid tenantId, Guid connectionId, DateTimeOffset orderedAt, DateTimeOffset createdAt, Guid? jobId) => new Order
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantId,
@@ -682,7 +682,7 @@ public sealed class QueueVisibilityPhase0PostgreSqlTests(PostgreSqlTenantIsolati
                 CreatedAt = createdAt,
                 UpdatedAt = createdAt,
                 CreatedByJobId = jobId
-            };
+            }.Derived();
             // Three webhook orders: the marketplace sent each 20/30/40 s after the order, the panel stored it 1/2/3 s later.
             for (var index = 0; index < 3; index++)
             {

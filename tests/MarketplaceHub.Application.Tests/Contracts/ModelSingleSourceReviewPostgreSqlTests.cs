@@ -133,7 +133,7 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
         var connection = seeded.Connections[0];
         var variant = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == seeded.Cards[0].Id).OrderBy(x => x.SortOrder).FirstAsync();
         var now = fixture.Now;
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"r-{Guid.NewGuid():N}", OrderNumber = $"r-{Guid.NewGuid():N}", Currency = "TRY", OrderedAt = now.AddDays(-1), LastRemoteModifiedAt = now.AddDays(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"r-{Guid.NewGuid():N}", OrderNumber = $"r-{Guid.NewGuid():N}", Currency = "TRY", OrderedAt = now.AddDays(-1), LastRemoteModifiedAt = now.AddDays(-1), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
         db.Orders.Add(order);
         db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, OrderId = order.Id, ExternalLineId = "r-1", Sku = variant.Sku, TitleSnapshot = "Bluz", RawStatus = "Delivered", VariantId = variant.Id, OrderedQuantity = 1, UnitPrice = 100m });
         await db.SaveChangesAsync();

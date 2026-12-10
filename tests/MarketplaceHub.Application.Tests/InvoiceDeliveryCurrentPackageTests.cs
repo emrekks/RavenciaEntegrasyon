@@ -182,7 +182,7 @@ public sealed class InvoiceDeliveryCurrentPackageTests(PostgreSqlTenantIsolation
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

@@ -4607,11 +4607,16 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Contains("Esenyurt", stored.ShipmentAddressSnapshotJson, StringComparison.Ordinal);
             // The invoice check writes the order without a version (beside the order reads).
             Assert.Equal(1, stored.Version);
+            // The snapshots the check wrote carry their derived columns (the name, the buyer kind and a stamp), as they did when the SaveChanges hooks set them.
+            Assert.Equal("Ada", stored.CustomerSearchName);
+            Assert.Equal("Individual", stored.BuyerType);
+            Assert.NotNull(stored.CustomerSearchStamp);
 
             // A later check keeps the storefront and the mark and rewrites nothing.
             var again = await RunAsync(1);
             Assert.Equal(stored.UpdatedAt, again.UpdatedAt);
             Assert.Equal(stored.CustomerSnapshotJson, again.CustomerSnapshotJson);
+            Assert.Equal(stored.CustomerSearchStamp, again.CustomerSearchStamp);
             Assert.Equal(expectedStorefront, again.StoreFrontCode);
         }
         finally
@@ -6160,7 +6165,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 var processor = new MarketplaceJobProcessor(
                     processorDb,
                     null!, null!, null!, null!, port, null!, null!, null!, null!, null!,
-                    new ConfigurationBuilder().Build(), fixture.TimeProvider);
+                    new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
                 return await processor.ProcessAsync(tenant.Id, connection.Id, jobType, payload, "shipment-unresolved-effect", CancellationToken.None);
             }
             async Task<(string Payload, Guid EffectId)> ReviewedActionAsync(string action, string? effectAction)
@@ -6240,7 +6245,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 await using var db = fixture.CreateContext();
                 var processor = new MarketplaceJobProcessor(
                     db, null!, null!, null!, null!, null!, null!, null!, port, null!, null!,
-                    new ConfigurationBuilder().Build(), fixture.TimeProvider);
+                    new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
                 return await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnAction, $$"""{"decisionId":"{{decision.Id}}"}""", "return-unresolved-effect", CancellationToken.None);
             }
             async Task<ReturnDecision> DecisionAsync()
@@ -6320,7 +6325,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, fixture.TimeProvider);
+            var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), null!, port, null!, null!, fixture.TimeProvider);
             var result = await service.ProcessShipmentInstantAsync(tenant.Id, package.Id, package.Version, "instant-picking:pazarama:v1", "pazarama-instant-picking", CancellationToken.None);
 
             Assert.Null(result.Error);
@@ -7784,7 +7789,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         var orderId = Guid.CreateVersion7();
         var order = NewInvoiceTestOrder(tenant.Id, connection.Id, orderId, "unknown-invoice-status-order", isReturnClaim: false, fixture.Now);
-        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}";
+        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}"; order.Derived();
         var package = NewInvoiceTestPackage(tenant.Id, connection.Id, orderId, Guid.CreateVersion7(), "unknown-invoice-status-package", fixture.Now);
         package.CreatedBy = "MARKETPLACE_DETAIL";
         package.StatusOccurredAt = fixture.Now.AddDays(-6);
@@ -7880,7 +7885,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                         : MarketplaceInvoiceStatus.NotInvoiced;
                     if (hasUnknownInvoiceStatus)
                     {
-                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}";
+                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}"; order.Derived();
                     }
                     return (order, package);
                 }).ToArray();
@@ -9625,7 +9630,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         }
     }
 
-    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new()
+    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new Order
     {
         Id = id,
         TenantId = tenantId,
@@ -9644,7 +9649,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         CreatedAt = now,
         UpdatedAt = now,
         Version = 1
-    };
+    }.Derived();
 
     private static ShipmentPackage NewInvoiceTestPackage(Guid tenantId, Guid connectionId, Guid orderId, Guid id, string externalId, DateTimeOffset now) => new()
     {
@@ -10079,7 +10084,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         DisplayName = "Soru cevap test mağazası",
         ExternalStoreId = "seller-17",
         Status = "ACTIVE",
-        ApiVersion = "V1"
+        ApiVersion = "V1",
+        // A test store meets the write switches like a live one (owner decision, 10 Dec 2026): its own switch is on here.
+        SettingsJson = "{\"ExternalWritesEnabled\":true}"
     };
 
     // The submission is stamped from fixture.Now, which is fixed when the fixture is built: the service under test needs
@@ -10583,7 +10590,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             CorrelationId = $"corr-{suffix}",
             CreatedAt = now,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static ApiIdempotencyRecord NewIdempotencyRecord(Guid tenantId, string route, string key) => new()

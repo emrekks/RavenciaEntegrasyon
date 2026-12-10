@@ -434,7 +434,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
             CreatedAt = fixture.Now,
             UpdatedAt = fixture.Now,
             Version = 1
-        };
+        }.Derived();
         OrderLine Line(ProductVariant variant, string externalLineId) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, OrderId = order.Id, VariantId = variant.Id, ExternalLineId = externalLineId, Sku = variant.Sku, TitleSnapshot = variant.Sku, OrderedQuantity = 3m, UnitPrice = 100m, VatRate = 20m, RawStatus = "Created" };
         return (order, [Line(first, "line-a"), Line(second, "line-b")]);
     }
@@ -637,7 +637,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
             CreatedAt = fixture.Now,
             UpdatedAt = fixture.Now,
             Version = 1
-        };
+        }.Derived();
         var package = new ShipmentPackage
         {
             Id = Guid.CreateVersion7(),

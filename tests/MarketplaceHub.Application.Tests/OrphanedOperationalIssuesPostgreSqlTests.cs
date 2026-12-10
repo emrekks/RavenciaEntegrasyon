@@ -924,7 +924,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 CreatedAt = refusedAt.AddDays(-20),
                 UpdatedAt = refusedAt,
                 Version = 1
-            };
+            }.Derived();
             setup.Orders.Add(order);
             ShipmentPackage Package(string name, ShipmentPackageStatus status = ShipmentPackageStatus.Delivered)
             {
