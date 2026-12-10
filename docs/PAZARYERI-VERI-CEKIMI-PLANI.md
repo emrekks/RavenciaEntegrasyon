@@ -65,11 +65,11 @@ alma, fatura kesme, iade kararı gibi kullanıcı işlemleri kuyruk beklemeden a
    - Arka plan okumaları yeni sipariş okumasıyla aynı kovadan yiyor.
 2. **Hedefli okumalar vitrini bilmiyor.**
    - 18 Ekim'de tekil sipariş okuması (`TrendyolHttpClient.Orders.cs` › `GetAsync`) ıskada 14 vitrin × 2 sorgu = 28 istek atıyordu;
-     bugün bilinen sipariş yalnız kendi vitrininden okunur (`SynchronizationPolicies.cs` › `Storefronts`).
+     bugün bilinen sipariş yalnız kendi vitrininden okunur (`TrendyolAndConnectionPolicies.cs` › `Storefronts`).
    - 18 Ekim'de paket okuması (`TrendyolHttpClient.Packages.cs` › `ReadShipmentPackageAsync`) 14 istek atıyordu; ardından vitrin
      kodu vermeden (yalnız TR) 12 günlük stream taraması yapıyordu (`ScanPackageStreamAsync`). Bugün 12 günlük pencere
      (durum zamanı ± 6 gün) sürüyor, tarama paketin vitrin ipucundaki ilk vitrinle yapılıyor.
-3. **Kod V2'yi son 14 günle sınırlıyordu** (18 Ekim'de). API 1 ay veriyor; bugün `SynchronizationPolicies.cs` › `V2Window`
+3. **Kod V2'yi son 14 günle sınırlıyordu** (18 Ekim'de). API 1 ay veriyor; bugün `TrendyolAndConnectionPolicies.cs` › `V2Window`
    30 güne kadar okur, daha eski siparişte V2 sorgusu yapmaz.
    - 14 günden eski siparişler hep ıskalanıyordu.
    - Günlük sipariş uzlaştırması 90 günden `UpdatedAt`'e göre en eski 50 siparişi seçiyordu; hepsi ıskalanıyor, NotFound sessizce
@@ -78,7 +78,7 @@ alma, fatura kesme, iade kararı gibi kullanıcı işlemleri kuyruk beklemeden a
      (`OrderedAt`, `Id`) imleciyle döner.
 4. **Fatura uzlaştırması 18 Ekim'de gereğinden genişti.**
    - Faturasız her paketi 15 dk'da bir kontrol ediyordu; "Yeni" paketler de dahildi
-     (`MarketplaceContracts.cs` › `MarketplaceInvoiceReconciliationCadencePolicy`). Bugün Trendyol'da yeni, işleme alınmış ve
+     (`MarketplaceOrderContracts.cs` › `MarketplaceInvoiceReconciliationCadencePolicy`). Bugün Trendyol'da yeni, işleme alınmış ve
      ödeme bekleyen paketler kapsam dışıdır; yalnız kargodaki/teslim edilmiş faturasız paketler son 90 günde 6 saatte bir
      taranır (`TrendyolInvoiceReconciliationPolicy`).
    - V2 paketi bulsa bile fatura alanı boşsa stream taramasına düşüyordu (`TrendyolHttpClient.Packages.cs` ›
@@ -478,7 +478,7 @@ Bölüm 4.2–4.5'teki tablolar uygulanır. Ayrıca:
 
 ### Faz 4 — İlk aktarım
 - Bölüm 5 uygulanır.
-- `PlatformHistoryLimits` (Application/SynchronizationPolicies.cs) tek kaynak olur; dağınık geçmiş sabitlerinin yerini alır:
+- `PlatformHistoryLimits` (Application/ScheduleCadencePolicies.cs) tek kaynak olur; dağınık geçmiş sabitlerinin yerini alır:
   `TrendyolOrderHistoryPolicy`, `N11OrderHistoryPolicy`, `PazaramaOrderHistoryPolicy`, `HepsiburadaOrderHistoryPolicy`,
   `HepsiburadaReturnHistoryPolicy`, `ShopifyOrderHistoryPolicy`, `*ReturnInitialLookbackDays`, soru geçmiş başlangıcı.
 - Tavan tek sabit: `MaxInitialWindow = 3 ay`; her tür `min(platform sınırı, 3 ay)`.

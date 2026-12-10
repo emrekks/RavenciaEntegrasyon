@@ -146,7 +146,7 @@ Desteklenmeyenler açık hatayla döner: ortak ZPL etiketi, test siparişi, pake
 Arka uç:
 1. `DependencyInjection.cs`: `Configure<PazaramaOptions>`, `AddHttpClient("Pazarama")` + token ve hız handler'ları, istemci kayıtları.
 2. `MarketplacePortRouter.cs`: kurucu + `SelectPort` içinde `"PAZARAMA"`.
-3. `MarketplaceContracts.cs`: `ActiveIntegrationScope`, `MarketplaceJobTypes` (5.7), `ProcessorJobTypes`, `ForPlatform("PAZARAMA")`, sipariş çakışma politikaları (`FullOrderSyncConflictPolicy`, `TargetedOrderSyncConflictPolicy`), `CreateConnectionCommand` (`PazaramaClientId`, `PazaramaClientSecret`), `ConnectionView`/`UpdateConnectionCommand` ayarları.
+3. `MarketplaceContracts.cs`: `ActiveIntegrationScope`, `MarketplaceJobTypes` (5.7), `ProcessorJobTypes`, `ForPlatform("PAZARAMA")`, sipariş çakışma politikaları (`FullOrderSyncConflictPolicy`, `TargetedOrderSyncConflictPolicy`), `CreateConnectionCommand` (MarketplaceConnectionContracts.cs; `PazaramaClientId`, `PazaramaClientSecret`), `ConnectionView`/`UpdateConnectionCommand` ayarları.
 4. `JobPriorityPolicy`, `MarketplaceSyncExecutionLock`, `Worker.OrderReadSyncJobTypes`.
 5. `ScheduledJobProducer`: platform filtreleri, `SupportsPazaramaScheduledPolicy`, yazma politikaları varsayılan kapalı.
 6. `MarketplaceConnectionService`: oluşturma (yalnız PRODUCTION), güncelleme, kimlik yenileme, ayar kaydı, `PazaramaCapabilityCodes`, `CapabilityCodesFor`, ilk senkron planı (referanslar + sipariş geçmişi + iade başlangıcı), platform filtreli ~12 sorgu.
