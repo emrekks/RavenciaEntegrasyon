@@ -646,7 +646,7 @@ internal sealed partial class PriceStockService
         var (isPttAvm, pttAvmAfter) = (sync.IsPttAvm, sync.PttAvmAfter);
         await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, payload.Lines, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveResultsAsync(tenantId, connectionId, job.Id, null, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {
