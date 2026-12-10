@@ -15,7 +15,6 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
     // Uses of AppDbContext in code (comments and strings excluded) per API file, 7 Dec 2026.
     private static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Api/Catalog/ApiIdempotencyRetentionService.cs"] = 1,
         ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaItems.cs"] = 5,
         ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaOrder.cs"] = 4,
         ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaRules.cs"] = 1,
@@ -31,7 +30,6 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs"] = 1,
         ["src/MarketplaceHub.Api/Marketplace/WebhookRouteGate.cs"] = 1,
         ["src/MarketplaceHub.Api/Operations/BreakGlassService.cs"] = 1,
-        ["src/MarketplaceHub.Api/Operations/PurgedFileRetentionService.cs"] = 6,
         ["src/MarketplaceHub.Api/Program.cs"] = 1,
         ["src/MarketplaceHub.Api/Realtime/OperationsHub.cs"] = 2,
         ["src/MarketplaceHub.Api/Realtime/OperationsRealtimeBroadcaster.cs"] = 2,

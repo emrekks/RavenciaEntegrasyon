@@ -18,8 +18,8 @@ public sealed class ApiIdempotencyRetentionService(IServiceScopeFactory scopes, 
                 try
                 {
                     await using var scope = scopes.CreateAsyncScope();
-                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                    var (deleted, markedUnknown) = await ApiIdempotencyRetention.SweepAsync(db, timeProvider.GetUtcNow(), stoppingToken);
+                    var sweep = scope.ServiceProvider.GetRequiredService<ApiIdempotencySweep>();
+                    var (deleted, markedUnknown) = await sweep.RunAsync(timeProvider.GetUtcNow(), stoppingToken);
                     if (deleted > 0 || markedUnknown > 0)
                         logger.LogInformation("Idempotency sweep deleted {Deleted} expired records and kept {MarkedUnknown} unfinished ones as unknown.", deleted, markedUnknown);
                 }

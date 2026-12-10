@@ -774,6 +774,88 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         }
     }
 
+    // ---- The API's hourly sweeps (their hosted services are switched off in the test host; these are the steps they run)
+
+    [PostgreSqlFact]
+    public async Task ApiIdempotencySweep_RemovesOldUnknownRecordsAndKeepsYoungOnes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        ApiIdempotencyRecord Record(string state, int ageDays) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = fixture.TenantId,
+            RouteTemplate = "/api/v1/test",
+            IdempotencyKey = Guid.NewGuid().ToString("N"),
+            RequestHash = "hash",
+            State = state,
+            CreatedAt = now.AddDays(-ageDays),
+            ExpiresAt = now.AddMinutes(-1)
+        };
+        var oldUnknown = Record("UNKNOWN", 40);
+        var youngUnknown = Record("UNKNOWN", 10);
+        await WithDbAsync(async db =>
+        {
+            db.ApiIdempotencyRecords.AddRange(oldUnknown, youngUnknown);
+            await db.SaveChangesAsync();
+        });
+
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var (deleted, markedUnknown) = await scope.ServiceProvider.GetRequiredService<ApiIdempotencySweep>().RunAsync(now, CancellationToken.None);
+
+        Assert.True(deleted >= 1);
+        Assert.True(markedUnknown >= 1);
+        var rows = await WithDbAsync(db => db.ApiIdempotencyRecords.AsNoTracking().Where(x => x.TenantId == fixture.TenantId && (x.Id == oldUnknown.Id || x.Id == youngUnknown.Id)).ToListAsync());
+        Assert.Equal([youngUnknown.Id], rows.Select(x => x.Id).ToArray());
+    }
+
+    [PostgreSqlFact]
+    public async Task LeftoverSweep_RemovesAnUnreferencedOldUploadAndFinishesAReferencedOne()
+    {
+        var root = fixture.Host!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Storage:Root"]!;
+        var directory = Path.Combine(root, fixture.TenantId.ToString("N"));
+        Directory.CreateDirectory(directory);
+        var now = DateTimeOffset.UtcNow;
+        var lost = Path.Combine(directory, $"{Guid.NewGuid():N}.pdf");
+        var saved = Path.Combine(directory, $"{Guid.NewGuid():N}.pdf");
+        var fresh = Path.Combine(directory, $"{Guid.NewGuid():N}.pdf");
+        foreach (var file in new[] { lost, saved, fresh }) await File.WriteAllBytesAsync(file + ".staged", [1]);
+        File.SetLastWriteTimeUtc(lost + ".staged", now.UtcDateTime - TimeSpan.FromDays(2));
+        File.SetLastWriteTimeUtc(saved + ".staged", now.UtcDateTime - TimeSpan.FromDays(2));
+        await WithDbAsync(async db =>
+        {
+            db.FileAssets.Add(new FileAsset
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                Classification = "RETURN_EVIDENCE",
+                RelativePath = $"{fixture.TenantId:N}/{Path.GetFileName(saved)}",
+                MimeType = "application/pdf",
+                SizeBytes = 1,
+                Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Guid.NewGuid().ToByteArray())),
+                Status = "ACTIVE",
+                CreatedAt = now
+            });
+            await db.SaveChangesAsync();
+        });
+
+        await using var scope = fixture.Host.Services.CreateAsyncScope();
+        var sweep = scope.ServiceProvider.GetRequiredService<LeftoverSweep>();
+        var removed = await sweep.SweepStagedAsync(now, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None);
+
+        Assert.True(removed >= 1);
+        Assert.False(File.Exists(lost + ".staged"));
+        Assert.True(File.Exists(fresh + ".staged"));
+        Assert.True(File.Exists(saved));
+        Assert.False(File.Exists(saved + ".staged"));
+
+        // The other steps run on the request-free scope too and answer how many rows they handled.
+        Assert.True(await sweep.MarkOrphanFilesAsync(now, CancellationToken.None) >= 0);
+        Assert.True(await sweep.PurgeFilesAsync(now, CancellationToken.None) >= 0);
+        Assert.True(await sweep.RemoveReplacedKeysAsync(CancellationToken.None) >= 0);
+        Assert.True(await sweep.RemoveDeletedConnectionsAsync(now, CancellationToken.None) >= 0);
+        Assert.True(await sweep.RemoveArchiveOrphansAsync(CancellationToken.None) >= 0);
+    }
+
     // ---- Health checks: what the three checks read
 
     [PostgreSqlFact]
