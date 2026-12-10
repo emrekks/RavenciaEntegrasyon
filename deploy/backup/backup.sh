@@ -248,6 +248,9 @@ share_media_store() {
 #   - the newest set of each calendar month, older than the weekly window, for
 #     BACKUP_KEEP_MONTHLY months (default 6);
 #   - always the newest set, whatever its age.
+#   - never a set named in BACKUP_PROTECT_SETS (space separated; the deploy scripts pass the set the Google Drive copy last
+#     uploaded, from the worker's upload record): the off-site record check compares that set with its Drive copy, and a
+#     busy day of deploys writes newer sets of the same half day that would otherwise replace it. It holds no retention slot.
 # Everything else is removed. Names that are not UTC timestamps are never touched.
 # Only complete sets count (backup_set_complete): a set is written under a
 # ".incomplete-<stamp>" name and renamed to its timestamp only after its own check
@@ -272,6 +275,14 @@ retention_cutoffs() {
   daily_cutoff="$((now - keep_daily * 86400))"
   weekly_cutoff="$((now - (keep_daily + keep_weekly * 7 + 7) * 86400))"
   monthly_cutoff="$((weekly_cutoff - keep_monthly * 31 * 86400))"
+}
+
+# True for a set named in BACKUP_PROTECT_SETS.
+backup_set_protected() {
+  case " ${BACKUP_PROTECT_SETS:-} " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
 }
 
 # Prints the epoch of a YYYYMMDDTHHMMSSZ set name; prints nothing for other names.
@@ -332,6 +343,7 @@ prune_expired_backups() {
     name="${path##*/}"
     backup_time="$(backup_set_epoch "$name")"
     test -n "$backup_time" || continue
+    if backup_set_protected "$name"; then continue; fi
     if ! backup_set_complete "$path"; then
       # Never a slot holder; a day of grace in case a run of an older script is still writing it.
       if test "$backup_time" -lt "$((now - 86400))"; then
@@ -410,6 +422,7 @@ guard_disk_space() {
       test "$path" != "$newest" || continue
       backup_time="$(backup_set_epoch "${path##*/}")"
       test -n "$backup_time" || continue
+      if backup_set_protected "${path##*/}"; then continue; fi
       if test "$backup_time" -ge "$daily_cutoff" || test "$backup_time" -ge "$recent_cutoff"; then continue; fi
       if test "$guard_pass" = weekly && test "$backup_time" -lt "$weekly_cutoff"; then continue; fi
       rm -rf -- "$path"

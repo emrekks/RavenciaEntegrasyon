@@ -112,6 +112,7 @@ case "$1" in
   inspect) echo sha256:0000000000000000000000000000000000000000000000000000000000000002 ;;
   run) echo 20261206T161244Z ;;
   exec) echo "${FAKE_ARCHIVE_MODE:-off}" ;;
+  volume) echo "${FAKE_ARCHIVE_ROOT:-}" ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
 esac
 STUB
@@ -142,9 +143,26 @@ assert_eq "" "$(cat "$work/alerts")" "a failing Drive record check sends no succ
 assert_eq "0" "$(run_drill)" "archive_mode off: the drill finishes"
 assert_contains "$(cat "$work/drill.out")" "Point-in-time drill skipped: archive_mode is off" "archive_mode off: the point-in-time drill is skipped"
 assert_not_contains "$(cat "$work/alerts")" "PITR drill passed" "archive_mode off: the report has no point-in-time line"
+archive_root="$work/archive"
+mkdir -p -- "$archive_root/base/$(date -u -d '-3 hours' +%Y%m%dT%H%M%SZ)"
+export FAKE_ARCHIVE_ROOT="$archive_root"
 assert_eq "0" "$(FAKE_ARCHIVE_MODE=on run_drill)" "archive_mode on: the drill and the point-in-time drill finish"
 assert_contains "$(cat "$work/alerts")" "PITR drill passed: base=20261210T023000Z" "archive_mode on: the report carries the point-in-time line"
 assert_eq "1" "$(FAKE_ARCHIVE_MODE=on FAKE_PITR_FAILS=1 run_drill)" "a failing point-in-time drill fails the unit"
 assert_eq "" "$(cat "$work/alerts")" "a failing point-in-time drill sends no success report"
+
+# The day the archive is switched on the first base backup is younger than the drill's target: skipped, not failed. With no base
+# backup at all while archiving is on, it fails (nothing could be recovered).
+rm -rf -- "$archive_root/base"
+mkdir -p -- "$archive_root/base/$(date -u -d '-5 minutes' +%Y%m%dT%H%M%SZ)"
+assert_eq "0" "$(FAKE_ARCHIVE_MODE=on run_drill)" "a base backup younger than the target: the drill finishes"
+assert_contains "$(cat "$work/drill.out")" "Point-in-time drill skipped: the oldest base backup" "a base backup younger than the target: the step is skipped"
+assert_not_contains "$(cat "$work/alerts")" "PITR drill passed" "a skipped step is not reported as passed"
+rm -rf -- "$archive_root/base"
+mkdir -p -- "$archive_root/base"
+assert_eq "1" "$(FAKE_ARCHIVE_MODE=on run_drill)" "archive on and no base backup at all fails the unit"
+assert_contains "$(cat "$work/drill.out")" "holds no base backup" "no base backup: the failure says why"
+assert_eq "" "$(cat "$work/alerts")" "no base backup: no success report"
+unset FAKE_ARCHIVE_ROOT
 
 finish "monthly reports"
