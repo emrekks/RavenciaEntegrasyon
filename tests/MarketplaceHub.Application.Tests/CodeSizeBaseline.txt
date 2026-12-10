@@ -3,9 +3,9 @@ file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3463
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|2363
 file|src/MarketplaceHub.Worker/Worker.cs|1689
-long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|14
+long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
-long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|32
+long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
 long-lines|src/MarketplaceHub.Api/Operations/OrderReadHealthCheck.cs|1
 long-lines|src/MarketplaceHub.Api/Operations/PurgedFileRetentionService.cs|1
 long-lines|src/MarketplaceHub.Api/Program.cs|1

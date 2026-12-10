@@ -38,5 +38,7 @@ public sealed class CatalogLookupQueryService(AppDbContext db)
 
     // The signed-in address: an active stored picture or linked-picture record of the tenant.
     public Task<FileAsset?> FindProductMediaAssetAsync(Guid tenantId, Guid assetId, CancellationToken cancellationToken) =>
-        db.FileAssets.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == assetId && (x.Classification == "PRODUCT_MEDIA" || x.Classification == "PRODUCT_MEDIA_URL") && x.Status == "ACTIVE" && x.ArchivedAt == null, cancellationToken);
+        db.FileAssets.AsNoTracking().SingleOrDefaultAsync(
+            x => x.TenantId == tenantId && x.Id == assetId && (x.Classification == "PRODUCT_MEDIA" || x.Classification == "PRODUCT_MEDIA_URL") && x.Status == "ACTIVE" && x.ArchivedAt == null,
+            cancellationToken);
 }

@@ -8,7 +8,17 @@ public sealed class ConnectionAuditTrail(AppDbContext db, TimeProvider timeProvi
 {
     public async Task RecordAsync(Guid tenantId, Guid userId, string action, Guid connectionId, string reason, string correlationId, CancellationToken cancellationToken)
     {
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = userId, Action = action, TargetType = "PlatformConnection", TargetId = connectionId.ToString("D"), Reason = reason, CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = action,
+            TargetType = "PlatformConnection",
+            TargetId = connectionId.ToString("D"),
+            Reason = reason,
+            CorrelationId = correlationId,
+            CreatedAt = timeProvider.GetUtcNow()
+        });
         await db.SaveChangesAsync(cancellationToken);
     }
 }
