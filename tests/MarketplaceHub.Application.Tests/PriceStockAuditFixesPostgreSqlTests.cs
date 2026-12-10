@@ -316,7 +316,7 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             CorrelationId = "test",
             CreatedAt = DateTimeOffset.UtcNow,
             Version = 1
-        };
+        }.Stamped();
     }
 
     private static Tenant NewTenant(string code)

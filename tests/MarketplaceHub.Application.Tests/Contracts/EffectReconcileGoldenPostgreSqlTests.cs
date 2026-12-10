@@ -103,7 +103,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
             }
             if (scenario == "owner-open")
             {
-                var job = new IntegrationJob { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = effect.EffectType, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = "golden-owner", EffectIdempotencyKey = effect.IdempotencyKey, Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "owner", CreatedAt = Start.AddMinutes(-20), Version = 1 };
+                var job = new IntegrationJob { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = effect.EffectType, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = "golden-owner", EffectIdempotencyKey = effect.IdempotencyKey, Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "owner", CreatedAt = Start.AddMinutes(-20), Version = 1 }.Stamped();
                 run.Known[job.Id] = "owner-job";
                 db.IntegrationJobs.Add(job);
             }

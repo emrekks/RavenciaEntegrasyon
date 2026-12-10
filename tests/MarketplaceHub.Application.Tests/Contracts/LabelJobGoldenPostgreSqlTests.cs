@@ -61,7 +61,7 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         var payloadJson = scenario == "payload-invalid" ? "{\"jobId\":\"x\"}" : JsonSerializer.Serialize(payload);
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.CommonLabel, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-label:{jobId:N}", EffectIdempotencyKey = $"common-label:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.CommonLabel, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-label:{jobId:N}", EffectIdempotencyKey = $"common-label:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
             var attempt = new ShipmentDocumentAttempt { Id = run.NewId(), TenantId = run.Tenant.Id, PackageId = packageId, IdempotencyKey = $"common-label:{jobId:N}", Status = "PENDING", CreatedAt = Start };
             run.Known[attempt.Id] = "attempt";
             db.ShipmentDocumentAttempts.Add(attempt);

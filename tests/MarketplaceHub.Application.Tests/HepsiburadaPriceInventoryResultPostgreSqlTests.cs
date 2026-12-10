@@ -171,7 +171,7 @@ public sealed class HepsiburadaPriceInventoryResultPostgreSqlTests(PostgreSqlTen
         var payloadJson = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, seed.Connection.Id, "POLL", "hash", "{}", seed.Lines, operation.ExternalOperationId, DateTimeOffset.UtcNow.AddMinutes(-1)));
         await using (var setup = fixture.CreateContext())
         {
-            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pi", CreatedAt = DateTimeOffset.UtcNow, Version = 1 });
+            setup.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pi:{jobId:N}", EffectIdempotencyKey = $"pi:{jobId:N}", Status = JobStatus.Leased, AvailableAt = DateTimeOffset.UtcNow, CorrelationId = "pi", CreatedAt = DateTimeOffset.UtcNow, Version = 1 }.Stamped());
             await setup.SaveChangesAsync();
         }
         await using var db = fixture.CreateContext();

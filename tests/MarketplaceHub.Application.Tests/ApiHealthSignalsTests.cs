@@ -92,7 +92,7 @@ public sealed class ApiHealthSignalsPostgreSqlTests(PostgreSqlTenantIsolationFix
         var tenantId = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "N11 sinyal testi", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
-        IntegrationJob Job(JobStatus status, DateTimeOffset available) => new()
+        IntegrationJob Job(JobStatus status, DateTimeOffset available) => new IntegrationJob
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
@@ -108,7 +108,7 @@ public sealed class ApiHealthSignalsPostgreSqlTests(PostgreSqlTenantIsolationFix
             CorrelationId = "test",
             CreatedAt = available,
             Version = 1
-        };
+        }.Stamped();
         var finished = Job(JobStatus.Succeeded, now.AddHours(-3));
         var waiting = Job(JobStatus.RetryScheduled, now.AddMinutes(-30));
         waiting.LastErrorCode = "N11_RATE_LIMITED";

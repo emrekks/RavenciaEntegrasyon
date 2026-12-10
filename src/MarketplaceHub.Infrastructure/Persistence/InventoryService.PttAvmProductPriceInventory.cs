@@ -16,14 +16,28 @@ public sealed partial class InventoryService
     {
         if (!price || !stock) return ServiceResult<Guid>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "PttAVM fiyatı ve stoğu aynı istekte alır; ikisini birlikte seçin.", 422);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM" && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
-        if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için aktif veya doğrulanmış PttAVM bağlantısı gerekir.", 422);
-        if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (PanelWritesBlocked(connection) is { } blocked) return blocked;
+        if (connection is null)
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için aktif veya doğrulanmış PttAVM bağlantısı gerekir.", 422);
+        }
+        if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection))
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
+        }
+        if (PanelWritesBlocked(connection) is { } blocked)
+        {
+            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
+            return blocked;
+        }
         var manualPolicy = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Manual)
             .Select(x => (bool?)x.Enabled)
             .SingleOrDefaultAsync(cancellationToken);
-        if (PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, manualPolicy) != PttAvmManualWriteDecision.Allowed)
+        var manualAllowed = PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, manualPolicy) == PttAvmManualWriteDecision.Allowed;
+        await ShadowPanelSend(tenantId, connectionId, manualAllowed, cancellationToken);
+        if (!manualAllowed)
             return ServiceResult<Guid>.Fail(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage, 422);
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);

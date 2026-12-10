@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 // with raw offer deletes, and that it never writes the offer itself. That it cannot change or fail a job is pinned by the
 // price/stock goldens run with a failing shadow (PriceStockJobGoldenPostgreSqlTests).
 [Collection("postgres-integration")]
-public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string Barcode = "8690000000771";
     private static readonly OfferWriteShadow Shadow = new(true, null, TimeSpan.FromSeconds(10));
@@ -352,7 +352,7 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
             db.ChannelOffers.Add(offer);
             var line = new PriceInventoryPushLine(seed.VariantId, seed.OfferId, Barcode, 7m, 150m, 120m, "TRY", 3, 1, "h", PriceOmitted: true);
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(job, seed.ConnectionId, "POLL", "h", "{}", [line], "batch-ows", fixture.Now.AddMinutes(-1), Automatic: true));
-            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows:{job:N}", EffectIdempotencyKey = $"ows:{job:N}", Status = JobStatus.RetryScheduled, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows:{job:N}", EffectIdempotencyKey = $"ows:{job:N}", Status = JobStatus.RetryScheduled, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
         }
         OfferWriteStateSeeder.Outcome first, second;
@@ -441,7 +441,7 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
         await RecordJobAsync(seed, job);
         await using (var db = fixture.CreateContext())
         {
-            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows:{job:N}", EffectIdempotencyKey = $"ows:{job:N}", Status = JobStatus.RetryScheduled, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 });
+            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows:{job:N}", EffectIdempotencyKey = $"ows:{job:N}", Status = JobStatus.RetryScheduled, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 }.Stamped());
             await db.SaveChangesAsync();
             await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.StockInFlightAt, DateTimeOffset.UtcNow.AddHours(-10)));
         }

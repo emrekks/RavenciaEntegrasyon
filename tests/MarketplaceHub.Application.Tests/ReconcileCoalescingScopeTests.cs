@@ -139,7 +139,7 @@ public sealed class ReconcileCoalescingScopePostgreSqlTests(PostgreSqlTenantIsol
 
     private static string Payload(Guid connectionId, int lookbackDays) => JsonSerializer.Serialize(new { connectionId, lookbackDays });
 
-    private static IntegrationJob Job(Guid tenantId, Guid connectionId, string payload, JobStatus status, string dedup) => new()
+    private static IntegrationJob Job(Guid tenantId, Guid connectionId, string payload, JobStatus status, string dedup) => new IntegrationJob
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -159,7 +159,7 @@ public sealed class ReconcileCoalescingScopePostgreSqlTests(PostgreSqlTenantIsol
         CorrelationId = "lj01",
         CreatedAt = DateTimeOffset.UtcNow,
         Version = 1
-    };
+    }.Stamped();
 
     private async Task CleanupAsync(Guid tenantId)
     {

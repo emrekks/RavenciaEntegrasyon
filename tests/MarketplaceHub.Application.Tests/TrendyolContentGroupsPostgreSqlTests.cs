@@ -125,7 +125,7 @@ public sealed class TrendyolContentGroupsPostgreSqlTests(PostgreSqlTenantIsolati
         var payload = new ProductUpdateJobPayload(jobId, product.Id, profile.Id, "SUBMIT_CONTENT", "APPROVED", "H-CONTENT", "{}",
             new JsonObject { ["items"] = contentItems }.ToJsonString(), """{"items":[]}""", """{"items":[]}""", null, null);
         var payloadJson = JsonSerializer.Serialize(payload);
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Leased, AvailableAt = now, CorrelationId = "pu", CreatedAt = now, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = payloadJson, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"pu:{jobId:N}", EffectIdempotencyKey = $"pu:{jobId:N}", Status = JobStatus.Leased, AvailableAt = now, CorrelationId = "pu", CreatedAt = now, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return new(tenant.Id, connection.Id, profile.Id, jobId);
     }

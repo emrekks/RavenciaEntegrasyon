@@ -26,6 +26,7 @@ internal static class StockProjectionOutbox
         // dispatch at all (it would only finish without sending). What changes meanwhile is never sent: switching
         // the writes on marks every offer as sent at its values then (decision B). The worker checks the gate again.
         var open = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
+        await ShadowAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId), open, "StockProjectionOutbox.EnqueueAsync", cancellationToken);
         var targets = StockProjectionOutboxPolicy.FanOut(changes, activeOffers
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => (offer.ConnectionId, offer.VariantId)));
@@ -46,6 +47,7 @@ internal static class StockProjectionOutbox
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
         var open = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, activeConnections, cancellationToken);
+        await ShadowAsync(db, tenantId, activeConnections, open, "StockProjectionOutbox.EnqueuePriceChangesAsync", cancellationToken);
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => new StockProjectionTarget(offer.ConnectionId, offer.VariantId,
@@ -64,7 +66,9 @@ internal static class StockProjectionOutbox
         if (variantIds.Count == 0) return;
         var operational = await db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
-        if (!operational || !await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken)) return;
+        var supersededOpen = operational && await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
+        if (operational) await ShadowAsync(db, tenantId, [connectionId], supersededOpen ? [connectionId] : [], "StockProjectionOutbox.EnqueueSupersededAsync", cancellationToken);
+        if (!supersededOpen) return;
         var ids = variantIds.Distinct().ToArray();
         var active = await db.ChannelOffers.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
@@ -73,6 +77,14 @@ internal static class StockProjectionOutbox
             .Select(variantId => new StockProjectionTarget(connectionId, variantId, StockProjectionOutboxPolicy.SupersededSourceEvent(polledJobId), StockProjectionOutboxPolicy.SupersededDedupKey(connectionId, variantId, polledJobId)))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
+    }
+
+    // Write gates, plan item 6 phase F1: each connection the outbox judged (an operational one with an active offer) and whether it
+    // let it through (decision A), compared with WritePermission's ChangeEnqueue stage. Decides nothing.
+    private static async Task ShadowAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> judged, IReadOnlyCollection<Guid> open, string path, CancellationToken cancellationToken)
+    {
+        foreach (var connectionId in judged.Distinct())
+            await WriteGateShadow.Current.CompareAsync(db, null, path, tenantId, connectionId, open.Contains(connectionId), cancellationToken, WriteGateStage.ChangeEnqueue);
     }
 
     private static async Task AddDispatchesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<StockProjectionTarget> targets, DateTimeOffset now, CancellationToken cancellationToken)

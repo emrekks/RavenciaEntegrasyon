@@ -77,7 +77,7 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         var draft = await new PriceInventoryComposer(db).BuildAsync(run.Tenant.Id, run.Connection.Id, new() { ProductId = productId }, CancellationToken.None);
         Assert.True(draft.Succeeded, draft.Error?.Code);
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(jobId, run.Connection.Id, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, ProductId: productId, Manual: true));
-        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-pi:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 });
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-pi:{jobId:N}", EffectIdempotencyKey = $"price-inventory:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
         await db.SaveChangesAsync();
         return (jobId, payload);
     }
@@ -107,7 +107,9 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
 
     [PostgreSqlTheory]
     [MemberData(nameof(SendScenarios))]
-    public async Task APriceStockSendSendsAndStoresTheSameThings(string platform, string scenario)
+    public async Task APriceStockSendSendsAndStoresTheSameThings(string platform, string scenario) => await SendScenarioAsync(platform, scenario);
+
+    private async Task<GoldenRun> SendScenarioAsync(string platform, string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
         var (run, productId, _) = await SeedAsync(platform, writesOn: true, MarketplaceExternalWritePolicies.Manual);
@@ -157,6 +159,25 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
 
         await RunUntilDoneAsync(run, port, jobId, runs: 5, beforePoll: scenario == "expired" ? TimeSpan.FromHours(9) : null);
         await run.MatchesAsync($"PriceStockJobs/{platform.ToLowerInvariant()}-price_inventory_sync-{scenario}.golden.json");
+        return run;
+    }
+
+    // Offer write model, phase F1 (the mirror): with the mirror on, the same scenarios match the same goldens (what is sent and
+    // stored is the same, the polled answer's save only runs in an explicit transaction), and afterwards the model's confirmed
+    // values equal the pipeline's own record (LastSent*) on every lane: no MIRROR_DIVERGED row, no lane the scan counts as parted.
+    [PostgreSqlTheory]
+    [MemberData(nameof(SendScenarios))]
+    public async Task ThePriceStockGoldensHoldWithTheMirrorOnAndItAgreesWithLastSent(string platform, string scenario)
+    {
+        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
+        GoldenRun run;
+        using (OfferWriteShadow.Use(mirror)) run = await SendScenarioAsync(platform, scenario);
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
+        Assert.All(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, run.Tenant.Id), scan => Assert.Equal((0L, 0L), (scan.StockParted, scan.PriceParted)));
+        Assert.Equal((0L, 0L), (mirror.MirrorFailures, mirror.MirrorDiverged));
+        // A scenario that ends in an accepted poll folded its rows in the polled answer's own transaction.
+        if (scenario == "accepted") Assert.True(mirror.Mirrored > 0, $"mirrored {mirror.Mirrored} rows");
     }
 
     public static TheoryData<string, string> AutomaticScenarios => new()
