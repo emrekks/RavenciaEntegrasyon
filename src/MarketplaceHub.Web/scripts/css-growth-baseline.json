@@ -14,7 +14,7 @@
   "src/app/session-expired.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 4,
+    "classRepeats": 0,
     "unlayered": 4
   },
   "src/features/catalog/catalog-polish.css": {
