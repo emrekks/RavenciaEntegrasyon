@@ -644,7 +644,8 @@ public sealed partial class InvoicingJobProcessor
         // shows why and the owner's Tekrar Gönder (or the Panel setting) sends it again.
         if (providerLinkChosen && MarketplaceInvoiceLinkPolicy.ProviderLinkRejection(platformCode, permanentUrl) is { } rejection)
         {
-            if (InvoiceDeliveryGuardPolicy.BackgroundMayMove(invoice.Status, InvoiceStatus.MarketplaceFailed)) InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, rejection.Code);
+            if (InvoiceDeliveryGuardPolicy.BackgroundMayMove(invoice.Status, InvoiceStatus.MarketplaceFailed)) InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.MarketplaceFailed);
+            InvoiceStatusTransition.SetErrorCode(invoice, rejection.Code);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
