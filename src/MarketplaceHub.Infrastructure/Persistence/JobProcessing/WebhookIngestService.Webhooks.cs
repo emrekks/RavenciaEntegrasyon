@@ -102,7 +102,7 @@ internal sealed partial class WebhookIngestService
         if (address.Count == 0) return;
         var merged = MarketplaceHub.Infrastructure.Imports.ShopifyOrderCsvSnapshotPolicy.MergeRemoteSnapshot(address.ToJsonString(), order.ShipmentAddressSnapshotJson);
         if (string.Equals(merged, order.ShipmentAddressSnapshotJson, StringComparison.Ordinal)) return;
-        OrderSnapshots.Write(order, shipmentAddress: merged);
+        OrderSnapshots.Write(order, shipmentAddress: merged, exactText: true);
         order.UpdatedAt = timeProvider.GetUtcNow();
         order.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);

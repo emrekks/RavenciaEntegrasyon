@@ -4607,11 +4607,16 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Contains("Esenyurt", stored.ShipmentAddressSnapshotJson, StringComparison.Ordinal);
             // The invoice check writes the order without a version (beside the order reads).
             Assert.Equal(1, stored.Version);
+            // The snapshots the check wrote carry their derived columns (the name, the buyer kind and a stamp), as they did when the SaveChanges hooks set them.
+            Assert.Equal("Ada", stored.CustomerSearchName);
+            Assert.Equal("Individual", stored.BuyerType);
+            Assert.NotNull(stored.CustomerSearchStamp);
 
             // A later check keeps the storefront and the mark and rewrites nothing.
             var again = await RunAsync(1);
             Assert.Equal(stored.UpdatedAt, again.UpdatedAt);
             Assert.Equal(stored.CustomerSnapshotJson, again.CustomerSnapshotJson);
+            Assert.Equal(stored.CustomerSearchStamp, again.CustomerSearchStamp);
             Assert.Equal(expectedStorefront, again.StoreFrontCode);
         }
         finally
