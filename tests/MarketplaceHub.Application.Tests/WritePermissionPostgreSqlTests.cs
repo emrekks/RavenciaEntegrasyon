@@ -19,7 +19,7 @@ namespace MarketplaceHub.Application.Tests;
 // Item conditions are kept satisfied (one active, linked offer with a valid price and stock) and the order read off, so the
 // row is about the connection's gates alone; OrderFreshness_HoldsTheDispatch_AndEvaluateSaysCheckedAtSend covers that gate.
 [Collection("postgres-integration")]
-public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
     private const string Barcode = "869300000077";

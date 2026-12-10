@@ -70,6 +70,9 @@ public sealed partial class PostgreSqlInvoicingAuditTests
                 await using (var db = fixture.CreateContext())
                     evaluated = WritePermission.Evaluate((await WriteGateSnapshot.LoadAsync(db, configuration, seed.Tenant.Id, seed.Marketplace.Id, CancellationToken.None))!, WriteResource.InvoiceLink, WriteTrigger.InvoiceLinkDelivery);
 
+                // Plan item 6, phase F1: the queue's own decision is handed to the shadow, which must agree (InvoiceQueue stage).
+                var shadow = new WriteGateShadow(configuration, null, enabled: true, sample: TimeSpan.Zero);
+                WriteGateShadow.Use(shadow);
                 await using (var db = fixture.CreateContext())
                     Assert.True((await NewProcessor(db, new DocumentProvider(), settings).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
                         $$"""{"invoiceId":"{{invoice.Id}}"}""", "wp-invoice", CancellationToken.None)).Succeeded);
@@ -90,6 +93,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests
                 var line = $"{state} invoice: path {(path.Sent ? "sent" : "held")} ({path.Trace}), evaluate {evaluated.State} [{string.Join(",", evaluated.Reasons.Select(x => x.Code))}]";
                 rows.Add(line);
                 Assert.True(path.Sent == evaluated.Allowed, line);
+                Assert.True(shadow.Compared == 1 && shadow.Mismatched == 0 && shadow.Failures == 0, $"{line}: shadow compared {shadow.Compared}, different {shadow.Mismatched} {string.Join(";", shadow.Recent.Select(x => x.Reasons))}, failed {shadow.Failures}");
             }
             finally
             {

@@ -55,7 +55,8 @@ internal sealed record WritePermissionResult(WritePermissionState State, IReadOn
 
 // ARC-012 / O8: whether an external write may go for a connection, with every gate that holds it, in the order the send
 // meets them. A pure function of a WriteGateSnapshot. It decides nothing: every send path keeps its own gates (none was
-// switched to call this, roadmap O8 "kapılar ilk adımda bu fonksiyona bağlanmaz"); each stage below is decided by the very
+// switched to call this, roadmap O8 "kapılar ilk adımda bu fonksiyona bağlanmaz"; since plan item 6 phase F1 the paths only hand
+// their decision to WriteGateShadow, which compares it with EvaluateStage and counts, and still decides nothing); each stage below is decided by the very
 // functions those paths call (ExternalWriteGate, IntegrationRuntimePolicy, AutomaticPriceStockWriteGate,
 // StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, PanelPriceStockSendPolicy, PttAvmManualWritePolicy,
 // FullStockReconcileRuns.SkipReason, InvoiceMarketplaceAutoDeliveryPolicy, CapabilityEvidencePolicy) or by the same
