@@ -40,7 +40,6 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
         ["src/MarketplaceHub.Api/Security/AuthAudit.cs"] = 1,
         ["src/MarketplaceHub.Api/Security/AuthEndpoints.cs"] = 26,
         ["src/MarketplaceHub.Api/Security/SessionAuthMiddleware.cs"] = 2,
-        ["src/MarketplaceHub.Api/Settings/SettingsEndpoints.cs"] = 11,
         ["src/MarketplaceHub.Api/Settings/UserManagementEndpoints.cs"] = 16,
         ["src/MarketplaceHub.Api/Settings/WorkspaceInvitationEndpoints.cs"] = 5,
     };

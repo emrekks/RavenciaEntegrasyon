@@ -144,6 +144,40 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         }
     }
 
+    // The store the settings pages use (new with the move): the loser of two saves at once is told (false) and holds no row of its own any more.
+    [PostgreSqlFact]
+    public async Task TenantSettingStore_TheLoserOfTwoSavesIsToldAndKeepsNoRow()
+    {
+        await using var firstScope = fixture.Host!.Services.CreateAsyncScope();
+        await using var secondScope = fixture.Host.Services.CreateAsyncScope();
+        var first = firstScope.ServiceProvider.GetRequiredService<TenantSettingStore>();
+        var second = secondScope.ServiceProvider.GetRequiredService<TenantSettingStore>();
+        var key = $"store-{Guid.NewGuid():N}";
+
+        // Two first saves: both find nothing and insert; the second hits the primary key.
+        Assert.Null(await first.FindForWriteAsync(fixture.TenantId, key, CancellationToken.None));
+        Assert.Null(await second.FindForWriteAsync(fixture.TenantId, key, CancellationToken.None));
+        Assert.Equal(1, first.Put(null, fixture.TenantId, key, "{\"a\":1}").Version);
+        Assert.Equal(1, second.Put(null, fixture.TenantId, key, "{\"a\":2}").Version);
+        Assert.True(await first.TrySaveAsync(CancellationToken.None));
+        Assert.False(await second.TrySaveAsync(CancellationToken.None));
+        Assert.Empty(secondScope.ServiceProvider.GetRequiredService<AppDbContext>().ChangeTracker.Entries<TenantSetting>());
+
+        // Two updates of one version: the second hits the version token.
+        var a = await first.FindForWriteAsync(fixture.TenantId, key, CancellationToken.None);
+        var b = await second.FindForWriteAsync(fixture.TenantId, key, CancellationToken.None);
+        Assert.Equal(1, a!.Version);
+        Assert.Equal(1, b!.Version);
+        Assert.Equal(2, first.Put(a, fixture.TenantId, key, "{\"a\":3}").Version);
+        second.Put(b, fixture.TenantId, key, "{\"a\":4}");
+        Assert.True(await first.TrySaveAsync(CancellationToken.None));
+        Assert.False(await second.TrySaveAsync(CancellationToken.None));
+
+        var stored = await first.ReadAsync(fixture.TenantId, key, CancellationToken.None);
+        Assert.Equal((2, "{\"a\": 3}"), (stored!.Version, stored.ValueJson)); // jsonb spells its own spacing
+        Assert.Null(await first.ReadAsync(Guid.NewGuid(), key, CancellationToken.None));
+    }
+
     // ---- Genel Bakış › integration matrix
 
     [PostgreSqlFact]

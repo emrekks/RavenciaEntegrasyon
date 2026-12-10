@@ -97,6 +97,7 @@ public static class DependencyInjection
         services.AddScoped<JobAcknowledgementService>();
         services.AddScoped<OrderQuarantineService>();
         services.AddScoped<ReturnQuarantineService>();
+        services.AddScoped<TenantSettingStore>();
         services.AddScoped<IAttentionNoticeService, AttentionNoticeService>();
         services.AddScoped<IPanelNotificationService, PanelNotificationService>();
         // Sistem Ayarları › Google Drive Yedeği: the owner's OAuth client and Drive authorization (API), the copy (worker).
