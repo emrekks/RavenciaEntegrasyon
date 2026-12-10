@@ -252,7 +252,7 @@ public sealed partial class WritePermissionPostgreSqlTests
                 {
                     var policy = shipment ? MarketplaceExternalWritePolicies.Shipment : MarketplaceExternalWritePolicies.Return;
                     var service = (stage || await sales.IsProductionConnection(seed.TenantId, seed.ConnectionId, CancellationToken.None))
-                        && (stage || await sales.WritesEnabled(seed.TenantId, seed.ConnectionId, CancellationToken.None))
+                        && await sales.ManualWriteSwitchesOpen(seed.TenantId, seed.ConnectionId, CancellationToken.None)
                         && (shipment || platform != "HEPSIBURADA" || stage || await sales.Supported(seed.TenantId, seed.ConnectionId, MarketplaceCapabilities.ReturnWrite, CancellationToken.None))
                         && (await sales.ExternalWritePolicyAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None)).Enabled;
                     var job = running && await switches.ExternalWriteAllowedAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None);
@@ -294,11 +294,10 @@ public sealed partial class WritePermissionPostgreSqlTests
         await RetireAsync(seed);
     }
 
-    // The Hepsiburada SIT upload (a STAGE connection, the same endpoint) is a manual Stage operation that skips both switches (the
-    // service, SUBMIT and the adapter), while the PanelSendService stage asks them for every platform: with the writes off it says
-    // closed (GLOBAL_WRITES_OFF) for a send that goes.
+    // The Hepsiburada SIT upload (a STAGE connection, the same endpoint) meets the same write switches as every other send (owner
+    // decision of 10 Dec 2026): with the writes off both the stages and the real service refuse, so path and stages agree.
     [PostgreSqlFact]
-    public async Task HepsiburadaStageUpload_SkipsTheSwitches_WherePanelSendServiceStageAsksThem()
+    public async Task HepsiburadaStageUpload_MeetsTheSwitches_AndStagesAgree()
     {
         var seed = await SeedAsync(new GateState("HEPSIBURADA", Environment: "STAGE", Global: false, Switch: false));
         await using var db = fixture.CreateContext(new FrozenClock(Start));
@@ -306,9 +305,9 @@ public sealed partial class WritePermissionPostgreSqlTests
         var stage = WritePermission.EvaluateStage(snapshot, WriteGateStage.PanelSendService);
         Assert.False(stage.Passes);
         Assert.Contains(stage.Reasons, x => x.Code == "GLOBAL_WRITES_OFF");
-        Assert.True(WritePermission.EvaluateStage(snapshot, WriteGateStage.PanelSendSubmit).Passes, "SUBMIT of a Stage manual upload skips the switches");
+        Assert.False(WritePermission.EvaluateStage(snapshot, WriteGateStage.PanelSendSubmit).Passes, "SUBMIT of the upload meets the switches too");
         var queued = await PanelService(db, seed).EnqueuePriceInventorySyncAsync(seed.TenantId, seed.ConnectionId, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
-        Assert.DoesNotContain(queued.Error?.Code, new[] { "EXTERNAL_WRITES_DISABLED", "ENVIRONMENT_INVALID", "ACTIVE_CONNECTION_REQUIRED", "EXTERNAL_WRITE_POLICY_DISABLED" });
+        Assert.Equal("EXTERNAL_WRITES_DISABLED", queued.Error?.Code);
         await RetireAsync(seed);
     }
 
