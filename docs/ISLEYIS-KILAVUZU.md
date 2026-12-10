@@ -2398,7 +2398,7 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar. Bütün çalışma ağaçları için tek kilit (60 dakikadan
    eski kilit devralınır). Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
-   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout, ui-design, gate.
+   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
 3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
    deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
 4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu
