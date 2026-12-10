@@ -100,6 +100,12 @@ const invalidOffersApi = [
   ['GET /price-stock-monitor', monitorWithOffers],
   ['^/price-stock-monitor/[^/]+/invalid-offers$', { items: [invalidOffer(1, 'CHANNEL_OFFER_INVALID', 'Fiyat girilmemiş'), invalidOffer(2, 'HEPSIBURADA_LISTING_LINK_REQUIRED', 'Bağlantı gerekli'), invalidOffer(3, 'CHANNEL_OFFER_INVALID', 'Liste fiyatı düşük')], page: 1, pageSize: 50, totalCount: 3, filteredCount: 3, reasons: [{ reasonCode: 'CHANNEL_OFFER_INVALID', count: 2 }, { reasonCode: 'HEPSIBURADA_LISTING_LINK_REQUIRED', count: 1 }], reasonCodes: ['CHANNEL_OFFER_INVALID', 'HEPSIBURADA_LISTING_LINK_REQUIRED'] }],
 ]
+const attempt = (index, kind, errorCode, errorSummary) => ({ jobId: `job-0${index}`, jobType: kind, attemptedAt: `2026-10-20T0${index}:10:00Z`, class: index % 2 ? 'marketplace' : 'rateLimited', errorCode, errorSummary })
+const attemptsApi = [['^/api-health-signals/[^/]+/attempts$', {
+  totals: { attempts: 248, failed: 12, remoteSide: 5, ourSide: 2, rateLimited: 5, workflowWait: 0 },
+  items: [attempt(1, 'PRICE_INVENTORY_SYNC', 'RATE_LIMITED', 'Hız sınırına takıldı'), attempt(2, 'ORDER_SYNC', null, null), attempt(3, 'PRICE_INVENTORY_SYNC', 'HTTP_503', 'Pazaryeri geçici olarak hizmet vermiyor, bu çok uzun bir hata özetidir ve satıra sığmayabilir')],
+  page: 1, pageSize: 50, totalCount: 3, classes: ['marketplace', 'ours', 'rateLimited', 'workflowOther'],
+}]]
 const longActivity = { ...fixture('GET /product-activity'), items: Array.from({ length: 4 }, (_, round) => fixture('GET /product-activity').items.map(item => ({ ...item, id: `${item.id}-${round}` }))).flat() }
 longActivity.totalCount = longActivity.items.length
 
@@ -111,8 +117,8 @@ const operations = [
   ...['jobs', 'sorunlar', 'loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => ({ name: `ops-${tab}-light`, path: jobsPath(tab === 'jobs' ? '' : tab), act: light })),
   // Windows the Jobs links open.
   { name: 'ops-health-problems-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal') },
-  { name: 'ops-health-error-rate-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 12, '.md-modal') },
-  { name: 'ops-health-rate-limit-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 13, '.md-modal') },
+  { name: 'ops-health-error-rate-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 12, '.md-modal') },
+  { name: 'ops-health-rate-limit-window', path: jobsPath('api-saglik'), api: attemptsApi, act: openNth(healthOpeners, 13, '.md-modal') },
   { name: 'ops-health-lag-window', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 10, '.rr-modal') },
   { name: 'ops-queue-failures-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 0, '.qf-modal') },
   { name: 'ops-queue-failures-orders-window', path: jobsPath('kuyruk-kota'), act: openNth('.qq-fail-link', 1, '.qf-modal') },
