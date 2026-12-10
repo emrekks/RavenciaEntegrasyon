@@ -88,6 +88,7 @@ internal sealed partial class OfferWriteShadow
         this.configuration = configuration;
         this.logger = logger;
         Timeout = TimeSpan.FromMilliseconds(Math.Clamp(configuration.GetValue(TimeoutKey, (int)DefaultTimeout.TotalMilliseconds), 200, 60_000));
+        MirrorBudget = TimeSpan.FromMilliseconds(Math.Clamp(configuration.GetValue(MirrorBudgetKey, (int)DefaultMirrorBudget.TotalMilliseconds), 100, 30_000));
         Background = true;
     }
 
@@ -967,6 +968,9 @@ internal sealed partial class OfferWriteShadow
     private static async Task<HashSet<Guid>> UpsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<(OfferWriteState Row, long Expected)> writes, DateTimeOffset now, CancellationToken token)
     {
         if (writes.Count == 0) return [];
+        // Row locks are taken in one order (by offer), so two writers of the same offers (the mirror in the pipeline's
+        // transaction, the background fold) wait for each other instead of locking each other out.
+        writes = [.. writes.OrderBy(write => write.Row.OfferId)];
         var columns = Columns.Value;
         await using var batch = new NpgsqlBatch(connection, transaction);
         foreach (var (row, expected) in writes)

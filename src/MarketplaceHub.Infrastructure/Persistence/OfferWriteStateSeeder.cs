@@ -20,7 +20,7 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan ShutdownDrain = TimeSpan.FromSeconds(5);
     private (long Failures, long Conflicts, long Retried, long Cancelled, long Dropped, long Cut) last;
-    private (long Mirrored, long Left, long Skipped, long Failures, long Diverged) lastMirror;
+    private (long Mirrored, long Left, long Skipped, long Failures, long Diverged, long OverBudget) lastMirror;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -57,13 +57,13 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
                 window, now.Failures - last.Failures, now.Conflicts - last.Conflicts, now.Retried - last.Retried, now.Cancelled - last.Cancelled, now.Dropped - last.Dropped, now.CutAtShutdown - last.Cut, shadow.Enabled);
         last = now;
         // F1's mirror (the results folded in the pipeline's own transaction): the gate wants failures and diverged at 0 over the window.
-        var mirror = (shadow.Mirrored, shadow.MirrorLeft, shadow.MirrorSkipped, shadow.MirrorFailures, shadow.MirrorDiverged);
+        var mirror = (shadow.Mirrored, shadow.MirrorLeft, shadow.MirrorSkipped, shadow.MirrorFailures, shadow.MirrorDiverged, shadow.MirrorOverBudget);
         if (always || mirror != lastMirror)
             logger.LogInformation(
                 "Offer write shadow mirror, {Window}: {Folded} send log rows folded in the pipeline's transaction, {Left} left for the background fold, "
-                + "{Skipped} saves without a usable transaction, {Failed} failed, {Diverged} diverged from LastSent* (enabled: {Enabled})",
+                + "{Skipped} saves without a usable transaction, {Failed} failed, {OverBudget} over their time budget, {Diverged} diverged from LastSent* (enabled: {Enabled})",
                 window, mirror.Mirrored - lastMirror.Mirrored, mirror.MirrorLeft - lastMirror.Left, mirror.MirrorSkipped - lastMirror.Skipped,
-                mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
+                mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorOverBudget - lastMirror.OverBudget, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
         lastMirror = mirror;
     }
 }
