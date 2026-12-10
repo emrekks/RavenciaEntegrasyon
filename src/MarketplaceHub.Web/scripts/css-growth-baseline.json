@@ -350,7 +350,7 @@
   "src/features/operations/api-health.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 29,
+    "classRepeats": 0,
     "unlayered": 48
   },
   "src/features/operations/filter-fields.css": {
