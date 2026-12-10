@@ -21,7 +21,7 @@ public sealed class OwnerAcceptsInvoiceLeftoversPostgreSqlTests(PostgreSqlTenant
     public async Task Closes_exactly_the_four_rows_once()
     {
         var tenant = new Tenant { Id = TenantId, Code = $"owner-accept-{Guid.NewGuid():N}", DisplayName = "owner-accept", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
-        IntegrationJob Job(Guid id, JobStatus status, string code) => new()
+        IntegrationJob Job(Guid id, JobStatus status, string code) => new IntegrationJob
         {
             Id = id,
             TenantId = TenantId,
@@ -41,7 +41,7 @@ public sealed class OwnerAcceptsInvoiceLeftoversPostgreSqlTests(PostgreSqlTenant
             LastErrorCode = code,
             LastErrorSummary = "önce",
             Version = 2
-        };
+        }.Stamped();
         var other = Job(Guid.CreateVersion7(), JobStatus.Blocked, "EFATURAM_REQUEST_REJECTED");
 
         await using (var db = fixture.CreateContext())

@@ -717,7 +717,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
                 AttemptCount = attempt,
                 MaxAttempts = maxAttempts,
                 TriggerType = build.Automatic ? "system" : "user"
-            });
+            }.Stamped());
             await db.SaveChangesAsync();
             return jobId;
         }
@@ -748,7 +748,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
                 CreatedAt = Start,
                 Version = 1,
                 TriggerType = "user"
-            });
+            }.Stamped());
             await db.SaveChangesAsync();
             return jobId;
         }

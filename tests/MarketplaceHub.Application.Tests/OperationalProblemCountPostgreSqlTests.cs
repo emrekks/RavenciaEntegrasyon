@@ -630,7 +630,7 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             LastErrorCode = code,
             LastErrorSummary = "Upload refused",
             Version = 1
-        };
+        }.Stamped();
     }
 }
 
