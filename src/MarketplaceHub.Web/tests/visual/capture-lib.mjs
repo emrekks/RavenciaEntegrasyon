@@ -105,6 +105,8 @@ export async function openScenario(browser, server, scenario, width, unhandled) 
     if (scenario.hover) await page.locator(scenario.hover).first().hover({ timeout: scenario.hoverOptional ? 4000 : 30000 }).catch(error => { if (!scenario.hoverOptional) throw error })
     else await page.mouse.move(-10, -10)
     await settle(page)
+    // The top bar hides while the page scrolls down and comes back on a scroll up: it is read in its place, whichever way the last step scrolled.
+    await page.evaluate(() => document.querySelector('.rv-topbar.is-hidden')?.classList.remove('is-hidden'))
     // A busy machine can lose the page (a chunk that failed to load reloads it): that capture is tried again.
     if (scenario.signedIn !== false && !(await page.$('.app-shell main'))) throw new Error('the signed-in shell did not render')
     return { context, page, errors }

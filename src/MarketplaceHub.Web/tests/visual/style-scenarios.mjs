@@ -174,11 +174,21 @@ async function expireSession(page) {
 }
 
 // A state that a width does not have (a table that is cards on a phone has no sort header) is taken as it stands: the step is
-// tried for 4 s, and both snapshots of a comparison see the same page.
+// tried for 12 s, and both snapshots of a comparison see the same page.
+// A panel that takes the focus when it opens, and a tab strip whose edge fade follows its scroll, differ between two runs of one build:
+// the page is put at rest (nothing focused, every strip at its start) before it is read. Focus scenarios keep their focus.
+const calm = async page => {
+  await page.evaluate(() => { document.activeElement?.blur?.(); for (const element of document.querySelectorAll('*')) if (element.scrollLeft) element.scrollLeft = 0 })
+  await page.waitForTimeout(400)
+}
 const soft = scenario => ({
   ...scenario,
   ...(scenario.hover ? { hoverOptional: true } : {}),
-  ...(scenario.act ? { act: async page => { page.setDefaultTimeout(4000); try { await scenario.act(page) } catch { /* the state is not there at this width */ } finally { page.setDefaultTimeout(30000) } } } : {}),
+  act: async page => {
+    page.setDefaultTimeout(12000)
+    try { await scenario.act?.(page) } catch { /* the state is not there at this width */ } finally { page.setDefaultTimeout(30000) }
+    if (!/focus/.test(scenario.name)) await calm(page)
+  },
 })
 
 // Raporlar (features/reports/reports.css): every view in both themes, the period and tip states.
@@ -234,4 +244,98 @@ const dashboard = [
   { name: 'dash-focus', path: '/dashboard', act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 12; index += 1) await page.keyboard.press('Tab'); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) } },
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard].map(soft), ...guard]
+// Ürünler (catalog/products-sade.css, products-responsive.css, products/quick-edit-matrix.css), Siparişler (marketplace/orders-sade.css,
+// orders/order-metrics.css) and Entegrasyonlar (integration-settings-sade.css, integrations-sade.css).
+const emptyPage = { items: [], totalCount: 0, hasMore: false, nextCursor: null, supportedFilters: ['labelPrinted'] }
+const tabbed = (count, name) => async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < count; index += 1) await page.keyboard.press('Tab'); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) }
+const box = index => async page => { await page.locator('input[type="checkbox"]').nth(index).check({ force: true }); await page.waitForTimeout(300) }
+const fromCapture = name => captureScenarios.find(scenario => scenario.name === name)
+const productCaptures = ['products-quick-price', 'products-quick-stock', 'products-quick-edit-confirm-dark', 'products-quick-edit-confirm-light'].map(name => ({ ...fromCapture(name), name: `prod-${name.replace('products-', '')}`, widths: undefined }))
+const products = [
+  { name: 'prod-list', path: '/products' },
+  { name: 'prod-list-light', path: '/products', act: light },
+  { name: 'prod-empty', path: '/products', api: [['GET /products', emptyPage]] },
+  ...['Satışa Açık', 'Taslak', 'Satışa Kapalı'].map((tab, index) => ({ name: `prod-tab-${index}`, path: '/products', act: async page => { await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click(); await page.waitForTimeout(500) } })),
+  { name: 'prod-select-one', path: '/products', act: box(1) },
+  { name: 'prod-select-two-light', path: '/products', act: async page => { await light(page); await box(1)(page); await box(2)(page) } },
+  { name: 'prod-select-all', path: '/products', act: box(0) },
+  { name: 'prod-filter-open', path: '/products', act: async page => { await page.locator('.rr-ftoggle').click(); await page.waitForTimeout(400) } },
+  { name: 'prod-filter-dropdown', path: '/products', act: async page => { await page.locator('.rr-filters .rr-trigger').first().click(); await page.getByRole('option').first().waitFor(); await page.waitForTimeout(300) } },
+  { name: 'prod-column-filter', path: '/products', act: async page => { await page.locator('.rr-fbtn').first().click(); await page.waitForTimeout(400) } },
+  { name: 'prod-sort', path: '/products', act: async page => { await page.locator('.rr-sortbtn').first().click(); await page.waitForTimeout(500) } },
+  { name: 'prod-row-menu', path: '/products', act: async page => { await page.locator('.rr-trigger', { hasText: 'İşlemler' }).first().click(); await page.waitForTimeout(400) } },
+  { name: 'prod-variant-tip', path: '/products', act: async page => { await page.locator('.rr-vhover').first().hover(); await page.waitForTimeout(500) } },
+  { name: 'prod-hover-thumb', path: '/products', hover: '.rr-thumb' },
+  { name: 'prod-hover-qbtn', path: '/products', hover: '.rr-qbtn' },
+  { name: 'prod-hover-sort', path: '/products', hover: '.rr-sortbtn' },
+  { name: 'prod-hover-colfilter', path: '/products', hover: '.rr-fbtn' },
+  { name: 'prod-hover-copy', path: '/products', hover: '.rr-code-copy' },
+  { name: 'prod-hover-metric', path: '/products', hover: '.rr-metric-btn' },
+  { name: 'prod-focus', path: '/products', act: tabbed(16) },
+  { name: 'prod-focus-late', path: '/products', act: tabbed(30) },
+  ...productCaptures,
+  { name: 'prod-quick-stock-typed', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('7'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-stock-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('-9'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-price-invalid', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); const cell = page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first(); await cell.waitFor(); await cell.fill('0'); await cell.blur(); await page.waitForTimeout(300) } },
+  { name: 'prod-quick-hover-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Fiyatı hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().waitFor() }, hover: '.rr-modal.rr-qe-modal .rr-cr-pair' },
+  { name: 'prod-quick-focus-cell', path: '/products', act: async page => { await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in').first().focus() } },
+  { name: 'prod-quick-stock-light', path: '/products', act: async page => { await light(page); await page.locator('.rr-qbtn[title="Stoğu hızlı düzenle"]').first().click(); await page.locator('.rr-modal.rr-qe-modal .rr-cr-pair').first().waitFor() } },
+]
+
+const orders = [
+  { name: 'ord-list', path: '/orders' },
+  { name: 'ord-list-light', path: '/orders', act: light },
+  { name: 'ord-empty', path: '/orders', api: [['GET /orders', emptyPage]] },
+  ...['Kargoda', 'İptal', 'Teslim Edildi', 'Yeni'].map((tab, index) => ({ name: `ord-tab-${index}`, path: '/orders', act: async page => { await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click(); await page.waitForTimeout(500) } })),
+  { name: 'ord-more-tabs', path: '/orders', act: async page => { await page.locator('.rv-view-tabs-more').click(); await page.waitForTimeout(400) } },
+  { name: 'ord-select-one', path: '/orders', act: box(1) },
+  { name: 'ord-select-two-light', path: '/orders', act: async page => { await light(page); await box(1)(page); await box(2)(page) } },
+  { name: 'ord-select-all', path: '/orders', act: box(0) },
+  { name: 'ord-filter-open', path: '/orders', act: async page => { await page.locator('.rr-ftoggle').click(); await page.waitForTimeout(400) } },
+  { name: 'ord-filter-dropdown', path: '/orders', act: async page => { await page.locator('.rr-filters .rr-trigger').first().click(); await page.getByRole('option').first().waitFor(); await page.waitForTimeout(300) } },
+  { name: 'ord-column-filter', path: '/orders', act: async page => { await page.locator('.rr-fbtn').first().click(); await page.waitForTimeout(400) } },
+  { name: 'ord-invoice-menu', path: '/orders', act: async page => { await page.locator('.rr-inv-trig').first().click(); await page.waitForTimeout(400) } },
+  { name: 'ord-row-menu', path: '/orders', act: async page => { await page.locator('.rr-trigger', { hasText: 'İşlemler' }).first().click(); await page.waitForTimeout(400) } },
+  { name: 'ord-detail-window', path: '/orders', act: async page => { await page.locator('.rr-detail-open').first().click(); await page.getByRole('dialog').first().waitFor(); await page.waitForTimeout(400) } },
+  { name: 'ord-metric-open', path: '/orders', act: async page => { await page.locator('.rr-metric-open').first().click(); await page.waitForTimeout(500) } },
+  { name: 'ord-reminder-gear', path: '/orders', act: async page => { await page.locator('.rr-reminder-gear').click(); await page.waitForTimeout(500) } },
+  { name: 'ord-page-size', path: '/orders', act: async page => { await page.locator('.rr-psize-btn').click(); await page.waitForTimeout(400) } },
+  { name: 'ord-hover-tab', path: '/orders', hover: '[role="tab"]:not([aria-selected="true"])' },
+  { name: 'ord-hover-metric', path: '/orders', hover: '.rr-metric-open' },
+  { name: 'ord-hover-chip', path: '/orders', hover: '.rr-metric-chip' },
+  { name: 'ord-hover-row-btn', path: '/orders', hover: '.rr-detail-open' },
+  { name: 'ord-hover-thumb', path: '/orders', hover: '.rr-thumb' },
+  { name: 'ord-hover-colfilter', path: '/orders', hover: '.rr-fbtn' },
+  { name: 'ord-focus', path: '/orders', act: tabbed(18) },
+  { name: 'ord-focus-late', path: '/orders', act: tabbed(34) },
+  { name: 'ord-unreadable', path: '/orders/unreadable' },
+  { name: 'ord-returns', path: '/returns' },
+  { name: 'ord-returns-light', path: '/returns', act: light },
+  { name: 'ord-invoices', path: '/invoices' },
+]
+
+const integrations = [
+  { name: 'int-list', path: '/integrations' },
+  { name: 'int-list-light', path: '/integrations', act: light },
+  { name: 'int-connected', path: '/integrations', act: async page => { await page.getByRole('tab', { name: /^Bağlı/ }).click(); await page.waitForTimeout(400) } },
+  { name: 'int-filter', path: '/integrations', act: async page => { await page.locator('.integration-filter-button').click(); await page.waitForTimeout(400) } },
+  { name: 'int-add', path: '/integrations', act: async page => { await page.locator('.integration-add-button').click(); await page.waitForTimeout(500) } },
+  { name: 'int-card-menu', path: '/integrations', act: async page => { await page.locator('.reference-menu-trigger').first().click(); await page.waitForTimeout(400) } },
+  { name: 'int-hover-manage', path: '/integrations', hover: '.reference-action' },
+  { name: 'int-hover-menu-trigger', path: '/integrations', hover: '.reference-menu-trigger' },
+  { name: 'int-focus', path: '/integrations', act: tabbed(10) },
+  { name: 'int-detail', path: '/integrations/c-ty' },
+  { name: 'int-detail-light', path: '/integrations/c-ty', act: light },
+  ...['akis', 'yaz', 'fatura', 'magaza'].flatMap(tab => [
+    { name: `int-detail-${tab}`, path: `/integrations/c-ty?sekme=${tab}` },
+    { name: `int-detail-${tab}-light`, path: `/integrations/c-ty?sekme=${tab}`, act: light },
+  ]),
+  { name: 'int-n11-tool', path: '/integrations/c-n11?sekme=arac' },
+  { name: 'int-reconcile', path: '/integrations?baglanti=c-ty&sekme=akis&ac=tam-uzlastirma' },
+  { name: 'int-detail-summary', path: '/integrations/c-ty', act: async page => { await page.locator('.cs-summary-toggle').click(); await page.waitForTimeout(400) } },
+  { name: 'int-detail-hover-button', path: '/integrations/c-ty', hover: '.cs-summary-toggle' },
+  { name: 'int-detail-store-picker', path: '/integrations/c-ty', act: async page => { await page.locator('.rr-trigger.pm-trigger').first().click(); await page.getByRole('option').first().waitFor(); await page.waitForTimeout(300) } },
+  { name: 'int-settings-window', path: '/integrations/c-ty', act: async page => { await page.getByRole('button', { name: 'Ayarlar', exact: true }).click(); await page.locator('.integration-settings-modal').waitFor(); await page.waitForTimeout(400) } },
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations].map(soft), ...guard]
