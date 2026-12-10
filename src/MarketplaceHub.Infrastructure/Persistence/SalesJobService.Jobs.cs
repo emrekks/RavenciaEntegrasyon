@@ -189,9 +189,9 @@ internal sealed partial class SalesJobService
         if (!string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
             return ServiceResult<Guid>.Fail("STAGE_TEST_ORDER_SCOPE_REQUIRED", "Test siparişi yalnız test mağazası bağlantılarında oluşturulabilir.", 422);
-        // A Hepsiburada test order is a write to the SIT environment: it needs the write switches like any other send (owner
-        // decision, 10 Dec 2026). Trendyol's test order keeps its own rule.
-        if (connection.PlatformCode == "HEPSIBURADA" && !await sales.WritesEnabled(tenantId, connectionId, cancellationToken))
+        // A test order is a write to the test environment: it needs the write switches like any other send (owner decision,
+        // 10 Dec 2026: with external writes off no call goes to a marketplace, a Trendyol or Hepsiburada test store included).
+        if (!await sales.WritesEnabled(tenantId, connectionId, cancellationToken))
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         var barcode = "9900000000486";
         string? hepsiburadaSku = null;

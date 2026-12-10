@@ -2036,7 +2036,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM") || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<PublicationEnqueued>.Fail("ACTIVE_CONNECTION_REQUIRED", "Yayın için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<PublicationEnqueued>.Fail("ENVIRONMENT_INVALID", "Yayın yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (!ManualWriteSwitchesOpen(connection)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
+        if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         if (connection.PlatformCode == "SHOPIFY")
         {
             if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Shopify ürün yayınlamak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
@@ -2208,8 +2208,8 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "PAZARAMA" or "N11") || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Güncelleme için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Güncelleme yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        // Pazarama writes need both write switches in any environment, as its product create does.
-        if ((!IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection) || connection.PlatformCode == "PAZARAMA") && !WritesEnabled(connection.SettingsJson))
+        // Every platform and environment needs both write switches (the server flag and the connection's own), a STAGE connection too.
+        if (!WritesEnabled(connection.SettingsJson))
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         // n11 has no sandbox: the global and connection write switches are the gate, as for an n11 product create. Its
         // update takes the picked fields one by one (N11ProductUpdateComposer), not the Trendyol request sections.
@@ -2505,8 +2505,6 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         "UNARCHIVE_QUEUED";
 
     private bool WritesEnabled(string settingsJson) => configuration.GetValue<bool>("FeatureFlags:ExternalWrites") && ConnectionSettings.ExternalWritesEnabled(settingsJson);
-    // A manual write goes with both switches on, or on a STAGE connection that skips them (Trendyol's; not Hepsiburada's since 10 Dec 2026).
-    private bool ManualWriteSwitchesOpen(PlatformConnection connection) => IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection) || WritesEnabled(connection.SettingsJson);
 
     private static string? ExternalOperationIdOf(string payloadJson)
     {

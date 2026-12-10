@@ -49,6 +49,9 @@ internal sealed class LabelJobService(
             || !string.Equals(connection.ExternalStoreId, "2738",
                 StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_CONNECTION_REQUIRED",
             "Capability canary yalnız Trendyol STAGE seller 2738 bağlantısında çalışır.");
+        // LABEL_WRITE sends a Picking request and creates a common label: both are writes, so the switches apply to the test store too.
+        if (payload.CapabilityCode == MarketplaceCapabilities.LabelWrite && !writeSwitches.WritesEnabled(connection.SettingsJson))
+            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için etiket yazma canary'si çalıştırılmadı.");
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.PackageId && x.ConnectionId == connectionId, cancellationToken);
         if (package is null || string.IsNullOrWhiteSpace(package.CargoTrackingNumber)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_TARGET_INVALID", "Canary için takip numaralı Stage paketi bulunamadı.");
         var context = Context(tenantId, connectionId, correlationId, $"stage-capability-probe:{payload.JobId:N}") with { IsStageCapabilityProbe = true };
@@ -136,10 +139,10 @@ internal sealed class LabelJobService(
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
             return JobExecutionResult.Blocked("STAGE_TEST_ORDER_SCOPE_REQUIRED", "Stage test siparişi yalnız desteklenen Stage bağlantılarında kullanılabilir.");
-        // A Hepsiburada test order is a write to the SIT environment: it needs the write switches like any other send (owner
-        // decision, 10 Dec 2026). Trendyol's test order keeps its own rule.
-        if (connection.PlatformCode == "HEPSIBURADA" && !writeSwitches.WritesEnabled(connection.SettingsJson))
-            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için Hepsiburada test siparişi oluşturulmadı.");
+        // A test order is a write to the test environment: it needs the write switches like any other send (owner decision,
+        // 10 Dec 2026: with external writes off no call goes to a marketplace, a Trendyol or Hepsiburada test store included).
+        if (!writeSwitches.WritesEnabled(connection.SettingsJson))
+            return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için test siparişi oluşturulmadı.");
         var sku = payload.Barcode;
         var importedHepsiburadaSku = payload.HepsiburadaSku?.Trim();
         if (connection.PlatformCode == "HEPSIBURADA" && !string.IsNullOrEmpty(importedHepsiburadaSku))

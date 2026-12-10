@@ -165,9 +165,6 @@ internal static class WritePermission
         private bool Switch => ConnectionSettings.ExternalWritesEnabled(connection.SettingsJson);
         // JobWriteSwitches.WritesEnabled (and every service's WritesEnabled): the server's flag and the connection's switch.
         private bool Writes => Global && Switch;
-        // IntegrationRuntimePolicy.StageSkipsWriteSwitches: a STAGE connection whose manual writes go with the switches off
-        // (Trendyol's test environment; Hepsiburada's is none, owner decision 10 Dec 2026).
-        private bool StageSkipsSwitches => IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection);
         // The SQL filters every job and queue applies (Status == "ACTIVE" || Status == "VERIFIED").
         private bool Runs => connection.Status is ConnectionStatus.Active or ConnectionStatus.Verified;
         private bool HepsiburadaBasic => string.Equals(snapshot.HepsiburadaAuthenticationMode, "BASIC", StringComparison.OrdinalIgnoreCase);
@@ -229,12 +226,12 @@ internal static class WritePermission
             (!Switch, Reasons.SwitchOff)
         ];
 
-        // IntegrationRuntimePolicy.AllowsManualWrite: an operational STAGE connection (Hepsiburada's also with both switches
-        // on, StageSkipsWriteSwitches), or a live one switched on.
+        // IntegrationRuntimePolicy.AllowsManualWrite: an operational STAGE connection or a live one, both with the two
+        // switches on (owner decision, 10 Dec 2026: no environment skips them).
         private (bool, WritePermissionReason)[] ManualExplanations() =>
             IntegrationRuntimePolicy.IsStage(connection)
                 ? [(!Runs, Reasons.Passive(connection.Status)), (Runs && !string.IsNullOrWhiteSpace(connection.LastErrorCode), Reasons.StageNotReady),
-                    (!StageSkipsSwitches && !Global, Reasons.GlobalOff), (!StageSkipsSwitches && !Switch, Reasons.SwitchOff)]
+                    (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff)]
                 : !IntegrationRuntimePolicy.IsProduction(connection) ? [(true, Reasons.UnsupportedEnvironment(connection.Environment))]
                 : LiveExplanations();
 
@@ -406,8 +403,8 @@ internal static class WritePermission
         {
             var marketplace = MarketplaceDisplayNames.Of(Platform) is not null;
             var ready = IntegrationRuntimePolicy.IsManualProductWriteReady(connection);
-            // The writes are needed on a PRODUCTION connection and on a STAGE one that does not skip the switches (Hepsiburada's).
-            var switchesApply = IntegrationRuntimePolicy.IsProduction(connection) || IntegrationRuntimePolicy.IsStage(connection) && !StageSkipsSwitches;
+            // The writes are needed on a PRODUCTION connection and on a STAGE one alike (owner decision, 10 Dec 2026).
+            var switchesApply = IntegrationRuntimePolicy.IsProduction(connection) || IntegrationRuntimePolicy.IsStage(connection);
             var alwaysWrites = Platform is "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
             var shopifyMissing = Platform == "SHOPIFY" ? Unverified(MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite) : [];
             var hepsiburadaMissing = Platform == "HEPSIBURADA" ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
@@ -432,15 +429,14 @@ internal static class WritePermission
             : IntegrationRuntimePolicy.IsStage(connection) ? Reasons.StageNotReady
             : Reasons.NotActivated;
 
-        // ProductJobService.CreateProductCore, SUBMIT: JobWriteSwitches.ExternalWriteMasterAllowedAsync (the writes on, a Trendyol STAGE connection excepted; or the writes
-        // on), PTT AVM's MANUAL_WRITE, Hepsiburada's BASIC mode and publication evidence.
+        // ProductJobService.CreateProductCore, SUBMIT: JobWriteSwitches.ExternalWriteMasterAllowedAsync (the writes on, in every
+        // environment), PTT AVM's MANUAL_WRITE, Hepsiburada's BASIC mode and publication evidence.
         public void PublicationSubmit(Chain chain)
         {
-            var skips = StageSkipsSwitches;
             var hepsiburadaMissing = Platform == "HEPSIBURADA" ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
-            chain.Stage(Runs && (skips || Writes) && (!PttAvmManualWritePolicy.Applies(Platform) || ManualWriteOn)
+            chain.Stage(Runs && Writes && (!PttAvmManualWritePolicy.Applies(Platform) || ManualWriteOn)
                     && (Platform != "HEPSIBURADA" || HepsiburadaBasic && hepsiburadaMissing.Length == 0), Reasons.Fallback("PUBLICATION_SUBMIT"),
-                (!Runs, Reasons.Passive(connection.Status)), (!skips && !Global, Reasons.GlobalOff), (!skips && !Switch, Reasons.SwitchOff),
+                (!Runs, Reasons.Passive(connection.Status)), (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
                 (PttAvmManualWritePolicy.Applies(Platform) && !ManualWriteOn, Reasons.ManualWriteOff),
                 (Platform == "HEPSIBURADA" && !HepsiburadaBasic, Reasons.HepsiburadaAuthentication),
                 (hepsiburadaMissing.Length > 0, Reasons.CapabilityMissing(hepsiburadaMissing)));
@@ -507,33 +503,31 @@ internal static class WritePermission
 
         // --- Shipment actions and return decisions ------------------------------------------------------------------
 
-        // ShipmentService / ReturnDecisionService: an ACTIVE or VERIFIED STAGE or PRODUCTION connection, the writes on outside Trendyol's
-        // STAGE (Hepsiburada's test environment needs them too), Hepsiburada's RETURN_WRITE record "Supported" outside STAGE (returns), the SHIPMENT_WRITE / RETURN_WRITE row
+        // ShipmentService / ReturnDecisionService: an ACTIVE or VERIFIED STAGE or PRODUCTION connection, the writes on in both
+        // (owner decision, 10 Dec 2026), Hepsiburada's RETURN_WRITE record "Supported" outside STAGE (returns), the SHIPMENT_WRITE / RETURN_WRITE row
         // switched on (SalesContext.ExternalWritePolicyAsync: a missing row is off).
         public void OrderActionService(Chain chain, bool shipment)
         {
             var stage = Runs && connection.Environment == "STAGE";
             var production = Runs && connection.Environment == "PRODUCTION";
-            var skips = stage && StageSkipsSwitches;
             var policy = shipment ? MarketplaceExternalWritePolicies.Shipment : MarketplaceExternalWritePolicies.Return;
             var policyOn = Policy(policy) is { Enabled: true };
             var hepsiburadaReturn = !shipment && Platform == "HEPSIBURADA" && !stage;
             var supported = !hepsiburadaReturn || snapshot.Capabilities.Any(x => x.Code == MarketplaceCapabilities.ReturnWrite && x.SupportLevel == CapabilitySupportLevel.Supported);
-            chain.Stage((stage || production) && (skips || Writes) && supported && policyOn, Reasons.Fallback("ORDER_ACTION_SERVICE"),
+            chain.Stage((stage || production) && Writes && supported && policyOn, Reasons.Fallback("ORDER_ACTION_SERVICE"),
                 (!Runs, Reasons.Passive(connection.Status)),
                 (Runs && !stage && !production, Reasons.UnsupportedEnvironment(connection.Environment)),
-                (!skips && !Global, Reasons.GlobalOff), (!skips && !Switch, Reasons.SwitchOff),
+                (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
                 (!supported, Reasons.CapabilityMissing([MarketplaceCapabilities.ReturnWrite])),
                 (!policyOn, shipment ? Reasons.ShipmentOff : Reasons.ReturnOff));
         }
 
-        // ActionJobService: JobWriteSwitches.ExternalWriteAllowedAsync (the writes on, a Trendyol STAGE connection excepted; the policy not switched off).
+        // ActionJobService: JobWriteSwitches.ExternalWriteAllowedAsync (the writes on, in every environment; the policy not switched off).
         public void OrderActionJob(Chain chain, bool shipment)
         {
             var policy = shipment ? MarketplaceExternalWritePolicies.Shipment : MarketplaceExternalWritePolicies.Return;
-            var skips = StageSkipsSwitches;
-            chain.Stage(Runs && (skips || Writes) && Lenient(policy), Reasons.Fallback("ORDER_ACTION_JOB"),
-                (!Runs, Reasons.Passive(connection.Status)), (!skips && !Global, Reasons.GlobalOff), (!skips && !Switch, Reasons.SwitchOff),
+            chain.Stage(Runs && Writes && Lenient(policy), Reasons.Fallback("ORDER_ACTION_JOB"),
+                (!Runs, Reasons.Passive(connection.Status)), (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
                 (!Lenient(policy), shipment ? Reasons.ShipmentOff : Reasons.ReturnOff));
         }
 

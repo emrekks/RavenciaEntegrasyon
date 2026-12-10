@@ -1847,11 +1847,8 @@ public sealed partial class InvoicingBillingService(
         if (!await WriteGates(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) return CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceSubmit);
         var now = timeProvider.GetUtcNow();
         var previousErrorCode = invoice.LastErrorCode;
-        invoice.Status = InvoiceStatus.Submitting;
-        invoice.LastErrorCode = null;
-        invoice.IssuedAt ??= now;
-        invoice.UpdatedAt = now;
-        invoice.BumpVersion();
+        invoice.Status = InvoiceStatus.Submitting; invoice.LastErrorCode = null;
+        invoice.IssuedAt ??= now; invoice.UpdatedAt = now; invoice.BumpVersion();
         if (safePreProviderRetry)
             db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_PRE_PROVIDER_RETRY_ENQUEUED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"no-external-reference:{previousErrorCode}", CorrelationId = correlationId, CreatedAt = now });
         return await AddJob(invoice, InvoicingJobTypes.InvoiceSubmit, idempotencyKey, correlationId, cancellationToken, bulk: bulk);
@@ -1868,6 +1865,9 @@ public sealed partial class InvoicingBillingService(
         if (invoice.Status != InvoiceStatus.Ready && !safeReplay || invoice.InvoiceType != "EARSIVFATURA" || !string.IsNullOrWhiteSpace(invoice.ExternalReference)) return ServiceResult<Guid>.Fail("STAGE_INVOICE_FIXTURE_INVALID", "Bu test işlemi yalnız gönderilmemiş, hazır bir test faturasında çalışır.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) || !string.Equals(connection.ExternalStoreId, "Ravencia - Ravencia", StringComparison.Ordinal)) return ServiceResult<Guid>.Fail("STAGE_INVOICE_FIXTURE_REQUIRED", "Bu test işlemi yalnız E-Faturam test hesabındaki faturada çalışır.", 422);
+        // The probe submits a test invoice to the provider: both write switches apply to the test account too (owner decision, 10 Dec 2026).
+        if (!configuration.GetValue<bool>("FeatureFlags:ExternalWrites") || !ConnectionWritesEnabled(connection.SettingsJson))
+            return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı; test faturası gönderilmedi.", 422);
         invoice.Status = InvoiceStatus.Submitting; invoice.IssuedAt ??= timeProvider.GetUtcNow(); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_STAGE_CAPABILITY_PROBE_ENQUEUED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = safeReplay ? "no-external-reference-authentication-replay" : "auditli-stage-test-order", CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
         return await AddJob(invoice, InvoicingJobTypes.StageCapabilityProbe, idempotencyKey, correlationId, cancellationToken);

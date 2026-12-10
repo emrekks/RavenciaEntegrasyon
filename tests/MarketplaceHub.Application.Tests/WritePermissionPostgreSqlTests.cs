@@ -45,7 +45,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
         yield return on with { Status = "VERIFIED" };
         yield return on with { Status = "DISABLED" };
         yield return on with { Environment = "STAGE" };
-        // A test environment meets the write switches too, except Trendyol's (owner decision, 10 Dec 2026: Hepsiburada SIT included).
+        // A test environment meets the write switches like a live one, on every marketplace (owner decision, 10 Dec 2026).
         yield return on with { Environment = "STAGE", Global = false };
         yield return on with { Environment = "STAGE", Switch = false };
         if (platform is "HEPSIBURADA" or "SHOPIFY") yield return on with { Capabilities = false };
@@ -469,7 +469,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
     // --- Shipment actions and return decisions ----------------------------------------------------------------------
 
-    // ShipmentService and ReturnDecisionService ask SalesContext in this order (stage, production, the switches unless it is a Trendyol STAGE connection, Hepsiburada's
+    // ShipmentService and ReturnDecisionService ask SalesContext in this order (stage, production, the switches, Hepsiburada's
     // RETURN_WRITE record outside STAGE, the policy row), ActionJobService asks JobWriteSwitches.ExternalWriteAllowedAsync, and
     // the adapter its write gate; PTT AVM has no shipment or return write.
     [PostgreSqlTheory]
@@ -491,7 +491,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
                     var sales = new SalesContext(db, null!, seed.Configuration, null!, null!, null!, null!, new FrozenClock(Start));
                     var stage = await sales.IsStageConnection(seed.TenantId, seed.ConnectionId, CancellationToken.None);
                     service = (stage || await sales.IsProductionConnection(seed.TenantId, seed.ConnectionId, CancellationToken.None))
-                        && await sales.ManualWriteSwitchesOpen(seed.TenantId, seed.ConnectionId, CancellationToken.None)
+                        && await sales.WritesEnabled(seed.TenantId, seed.ConnectionId, CancellationToken.None)
                         && (shipment || platform != "HEPSIBURADA" || stage || await sales.Supported(seed.TenantId, seed.ConnectionId, MarketplaceCapabilities.ReturnWrite, CancellationToken.None))
                         && (await sales.ExternalWritePolicyAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None)).Enabled;
                     job = state.Status is "ACTIVE" or "VERIFIED" && await new JobWriteSwitches(db, seed.Configuration).ExternalWriteAllowedAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None);
@@ -597,7 +597,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
         if (platform != "PTTAVM") Covered(rows);
     }
 
-    // --- A Hepsiburada test environment meets the write switches (owner decision, 10 Dec 2026) -----------------------------
+    // --- A test environment (Hepsiburada SIT, Trendyol test store) meets the write switches (owner decision, 10 Dec 2026) -----
 
     // The order, its package and a return claim waiting for the seller's decision, and a scripted marketplace that would
     // answer every call: a refused path leaves its call list empty.
@@ -635,24 +635,27 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == "7001");
         answers.Add(Answer("shipment action", await sales.EnqueueShipmentActionAsync(seed.TenantId, package.Id, package.Version, ShipmentCommand(seed.State.Platform), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "queued"));
         var claim = await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId);
-        answers.Add(Answer("return decision", await sales.ProcessReturnActionInstantAsync(seed.TenantId, Guid.CreateVersion7(), claim.Id, claim.Version, new ReturnDecisionCommand("APPROVE", null, null, null, FinalizedWith: "Refund"), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "sent"));
+        answers.Add(Answer("return decision", await sales.ProcessReturnActionInstantAsync(seed.TenantId, Guid.CreateVersion7(), claim.Id, claim.Version, new ReturnDecisionCommand("APPROVE", null, null, null, FinalizedWith: seed.State.Platform == "HEPSIBURADA" ? "Refund" : null), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "sent"));
         var inventory = new InventoryService(db, codec, new FrozenClock(Start), seed.Configuration);
         answers.Add(Answer("panel price and stock send", await inventory.EnqueueProductPriceInventorySyncAsync(seed.TenantId, seed.ProductId, seed.ConnectionId, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "queued"));
         return answers;
     }
 
-    // With a write switch off a Hepsiburada STAGE connection is refused exactly as the live one is (same code, same message) on
-    // the shipment action, the return decision and the panel's price and stock send, and nothing goes to the marketplace.
+    // With a write switch off a STAGE connection is refused exactly as the live one is (same code, same message) on the
+    // shipment action, the return decision and the panel's price and stock send, and nothing goes to the marketplace.
     [PostgreSqlTheory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    public async Task HepsiburadaTestEnvironment_WithAWriteSwitchOff_SendsNothingAndIsRefusedAsTheLiveConnectionIs(bool global, bool connectionSwitch)
+    [InlineData("HEPSIBURADA", false, true)]
+    [InlineData("HEPSIBURADA", true, false)]
+    [InlineData("HEPSIBURADA", false, false)]
+    [InlineData("TRENDYOL", false, true)]
+    [InlineData("TRENDYOL", true, false)]
+    [InlineData("TRENDYOL", false, false)]
+    public async Task TestEnvironment_WithAWriteSwitchOff_SendsNothingAndIsRefusedAsTheLiveConnectionIs(string platform, bool global, bool connectionSwitch)
     {
         var answers = new Dictionary<string, List<string>>();
         foreach (var environment in new[] { "STAGE", "PRODUCTION" })
         {
-            var seed = await SeedAsync(new GateState("HEPSIBURADA", Environment: environment, Global: global, Switch: connectionSwitch));
+            var seed = await SeedAsync(new GateState(platform, Environment: environment, Global: global, Switch: connectionSwitch));
             var port = await SeedOrderAndReturnAsync(seed);
             answers[environment] = await ManualPathsAsync(seed, port);
             Assert.Empty(port.Calls);
@@ -667,15 +670,63 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
     // With both switches on the test environment goes as it did: the shipment action and the panel send are queued, the return
     // decision reaches the marketplace.
-    [PostgreSqlFact]
-    public async Task HepsiburadaTestEnvironment_WithBothSwitchesOn_IsLetThroughAsBefore()
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("TRENDYOL")]
+    public async Task TestEnvironment_WithBothSwitchesOn_IsLetThroughAsBefore(string platform)
     {
-        var seed = await SeedAsync(new GateState("HEPSIBURADA", Environment: "STAGE"));
+        var seed = await SeedAsync(new GateState(platform, Environment: "STAGE"));
         var port = await SeedOrderAndReturnAsync(seed);
         var answers = await ManualPathsAsync(seed, port);
         Assert.Equal(["shipment action: queued", "return decision: sent", "panel price and stock send: queued"], answers);
         Assert.Contains(port.Calls, call => call.StartsWith("returns.Execute", StringComparison.Ordinal));
         await RetireAsync(seed);
+    }
+
+    // The Trendyol test store's own write paths that had no switch check at all (owner decision, 10 Dec 2026): the test order and
+    // the LABEL_WRITE probe (a Picking request and a common label) need both switches; the LABEL_READ probe only reads and does not.
+    [PostgreSqlTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task TrendyolTestStore_TestOrderAndLabelWriteProbe_NeedBothSwitches(bool global, bool connectionSwitch)
+    {
+        var run = new GoldenRun(fixture, "TRENDYOL") { Environment = "STAGE", ExternalStoreId = "2738", ConnectionSettingsJson = connectionSwitch ? "{\"ExternalWritesEnabled\":true}" : null };
+        run.Settings["FeatureFlags:ExternalWrites"] = global ? "true" : "false";
+        await run.SeedAsync();
+        await using (var db = fixture.CreateContext(new FrozenClock(Start.AddMinutes(-30))))
+        {
+            var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start.AddMinutes(-30)));
+            await processor.UpsertOrders(run.Tenant.Id, run.Connection.Id, [ActionOrder("TRENDYOL")], CancellationToken.None);
+        }
+        try
+        {
+            var both = global && connectionSwitch;
+            var actor = Guid.CreateVersion7();
+            var port = new GoldenMarketplace();
+            await using var db = fixture.CreateContext(new FrozenClock(Start));
+            var codec = new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(run.Settings).Build();
+            var sales = new MarketplaceSalesService(db, codec, configuration, null!, port, port, null!, new FrozenClock(Start));
+            var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id && x.ConnectionId == run.Connection.Id);
+
+            var order = await sales.EnqueueStageTestOrderAsync(run.Tenant.Id, actor, run.Connection.Id, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+            var write = await sales.EnqueueLabelCapabilityProbeAsync(run.Tenant.Id, actor, package.Id, package.Version, MarketplaceCapabilities.LabelWrite, 1, 10m, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+            var read = await sales.EnqueueLabelCapabilityProbeAsync(run.Tenant.Id, actor, package.Id, package.Version, MarketplaceCapabilities.LabelRead, 1, 10m, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+
+            Assert.Equal(both, order.Succeeded);
+            if (!both) Assert.Equal("EXTERNAL_WRITES_DISABLED", order.Error!.Code);
+            Assert.Equal(!both, write.Error?.Code == "EXTERNAL_WRITES_DISABLED");
+            Assert.True(read.Succeeded, read.Error?.Message);
+            Assert.Equal(both ? 1 : 0, await db.IntegrationJobs.AsNoTracking().CountAsync(x => x.TenantId == run.Tenant.Id && x.JobType == MarketplaceJobTypes.StageTestOrder));
+            Assert.Empty(port.Calls);
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.PlatformConnections.Where(x => x.Id == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "DELETED"));
+        }
     }
 
     // The marketplace call the path made (PTT AVM's adapter refuses every shipment action and return decision), then the
