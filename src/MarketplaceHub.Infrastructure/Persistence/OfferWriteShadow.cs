@@ -120,6 +120,8 @@ internal sealed partial class OfferWriteShadow
     internal Func<AppDbContext, NpgsqlConnection>? ConnectionFactory { get; init; }
     // A test's hook: runs after a fold read its rows and before it writes them (another writer moving a row meanwhile).
     internal Func<Task>? BeforeWrite { get; init; }
+    // The measurement rows of the builds this shadow has seen committed (not asked of the database again while they last).
+    internal OfferWriteDiffMemory DiffMemory { get; init; } = new();
 
     // Waits for the background folds started so far (tests, shutdown).
     internal Task DrainAsync() => Task.WhenAll(running.Keys.ToArray());
@@ -283,6 +285,7 @@ internal sealed partial class OfferWriteShadow
     {
         var moved = new HashSet<Guid>();
         if (items.Length == 0) return moved;
+        List<OfferWriteShadowDiff> written = [];
         await InTransactionAsync(connection, async transaction =>
         {
             var rows = await ReadStatesAsync(connection, transaction, batch.TenantId, items.Select(item => item.OfferId).ToArray(), token);
@@ -328,8 +331,12 @@ internal sealed partial class OfferWriteShadow
             }
             if (BeforeWrite is { } beforeWrite) await beforeWrite();
             moved = await UpsertAsync(connection, transaction, writes, now, token);
-            await InsertDiffsAsync(connection, transaction, diffs.Where(diff => !moved.Contains(diff.OfferId)).ToList(), token);
+            // A lasting condition gives the same row every build: only the rows this process has not seen committed go to the database.
+            written = DiffMemory.Unwritten(diffs.Where(diff => !moved.Contains(diff.OfferId)));
+            await InsertDiffsAsync(connection, transaction, written, token);
         }, token);
+        // Remembered only once the transaction committed (a failed or rolled back fold is tried again).
+        DiffMemory.Remember(written);
         return moved;
     }
 
