@@ -43,7 +43,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "trendyol-repeat-request", "trendyol-poll-outcomes", "trendyol-poll-superseded", "trendyol-poll-version-conflict", "trendyol-unknown-code-twice",
         "trendyol-price-sources", "trendyol-early-exits", "trendyol-full-batch-withdrawn",
         "hepsiburada-listing-pending", "hepsiburada-depot-and-contract", "hepsiburada-stage-manual", "hepsiburada-stage-manual-writes-on", "n11-automatic-stock-and-price", "pazarama-partial",
-        "pttavm-whole-send", "shopify-automatic-price-and-stock"
+        "pttavm-whole-send", "shopify-automatic-price-and-stock", "shopify-stock-only-applied-single-line", "shopify-stock-only-applied-all-lines", "shopify-price-only-applied-single-line"
     ];
 
     public static TheoryData<string> Scenarios => new(ScenarioNames);
@@ -91,6 +91,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         "pazarama-partial" => PazaramaPartial(scenario),
         "pttavm-whole-send" => PttAvmWhole(scenario),
         "shopify-automatic-price-and-stock" => ShopifyAutomatic(scenario),
+        "shopify-stock-only-applied-single-line" => ShopifyStockOnlyApplied(scenario, bothLines: false),
+        "shopify-stock-only-applied-all-lines" => ShopifyStockOnlyApplied(scenario, bothLines: true),
+        "shopify-price-only-applied-single-line" => ShopifyPriceOnlyApplied(scenario),
         _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null)
     };
 
@@ -512,6 +515,29 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         var w = await World.CreateAsync(fixture, scenario, "SHOPIFY", [StockDue(V1()), PriceDue(V2())], Stock, Price);
         var job = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.Automatic);
         await w.ChainAsync("send", job, Script(poll: n => n == 1 ? InProgress() : Completed(Ok("869200000001"), Ok("869200000002"))));
+        return w;
+    }
+
+    // Shopify wrote the stock and refused the price (SHOPIFY_STOCK_ONLY_APPLIED) on every line the job carried: the stock marks move on, the
+    // price marks stay, and the job's result says the stock went through and the price was refused, not that every line was refused.
+    private async Task<World> ShopifyStockOnlyApplied(string scenario, bool bothLines)
+    {
+        static Spec PriceAndStockDue(Spec spec) => Confirmed(spec) with { StockMark = spec.Projection - 1, SentQuantity = spec.Available - 2, PriceMark = "OLD-PRICE-MARK", SentSale = spec.Sale - 20, SentList = spec.List - 20 };
+        var w = await World.CreateAsync(fixture, scenario, "SHOPIFY", bothLines ? [PriceAndStockDue(V1()), PriceAndStockDue(V2())] : [PriceAndStockDue(V1())], Stock, Price);
+        var job = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.Automatic);
+        RemoteOperationLine[] answer = bothLines
+            ? [Refused("869200000001", PriceStockService.StockOnlyAppliedCode, "Price must be greater than 0"), Refused("869200000002", PriceStockService.StockOnlyAppliedCode, "Price must be greater than 0")]
+            : [Refused("869200000001", PriceStockService.StockOnlyAppliedCode, "Price must be greater than 0")];
+        await w.ChainAsync("send", job, Script(poll: n => n == 1 ? InProgress() : Completed(answer)));
+        return w;
+    }
+
+    // Shopify wrote the price and did not get to the stock (SHOPIFY_PRICE_ONLY_APPLIED) on the only line of the job.
+    private async Task<World> ShopifyPriceOnlyApplied(string scenario)
+    {
+        var w = await World.CreateAsync(fixture, scenario, "SHOPIFY", [Confirmed(V1()) with { StockMark = 0, SentQuantity = 3, PriceMark = "OLD-PRICE-MARK", SentSale = 100, SentList = 130 }], Stock, Price);
+        var job = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.Automatic);
+        await w.ChainAsync("send", job, Script(poll: n => n == 1 ? InProgress() : Completed(Refused("869200000001", PriceStockService.PriceOnlyAppliedCode, retryable: true))));
         return w;
     }
 

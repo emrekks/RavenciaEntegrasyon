@@ -28,6 +28,7 @@ internal sealed class JobRunServices(
     IPrivateFileStorage files,
     ExternalEffectGuard effectGuard,
     JobWriteSwitches writeSwitches,
+    JobErrorMask? errorMask,
     JobRunContext run)
 {
     private OrderIngestionService? orderIngestion;
@@ -81,7 +82,7 @@ internal sealed class JobRunServices(
 
     private ProductJobService? productJobs;
 
-    public ProductJobService ProductJobs => productJobs ??= new(db, issues, products, references, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, variantLinks, run);
+    public ProductJobService ProductJobs => productJobs ??= new(db, issues, products, references, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, variantLinks, errorMask, run);
 
     private PriceStockService? priceStock;
 

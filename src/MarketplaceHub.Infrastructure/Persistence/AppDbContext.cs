@@ -197,18 +197,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        await ResetReaddressedOfferMarksAsync(cancellationToken); TrackSyncCursorProgress(); ApplyIntegrationJobMetadata();
-        OrderBuyerTypes.Apply(ChangeTracker); OrderCustomerSearchNames.Apply(ChangeTracker); AppendDataChangeOutboxEvents();
-        GuardAppendOnlyAudit();
+        // ARC-002: every step below is named and ordered in SaveHooks.Pipeline (what it reads, what it does, why in this order);
+        // SaveHooksArchitectureTests fails when this method and that list disagree.
+        using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
+        using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) TrackSyncCursorProgress();
+        using (SaveHooks.Time(SaveHooks.IntegrationJobMetadata, this)) ApplyIntegrationJobMetadata();
+        using (SaveHooks.Time(SaveHooks.OrderBuyerType, this)) OrderBuyerTypes.Apply(ChangeTracker);
+        using (SaveHooks.Time(SaveHooks.OrderCustomerSearchName, this)) OrderCustomerSearchNames.Apply(ChangeTracker);
+        using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
+        using (SaveHooks.Time(SaveHooks.AppendOnlyGuard, this)) GuardAppendOnlyAudit();
         // SIPARIS-STOK-9: the Returns page's card columns of every return claim this save touches: the claims it changes in
         // the save itself (after the outbox events, so the columns raise none), the others right after it, outside the
         // tracker (ReturnCardColumns).
-        var returnClaims = await ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, cancellationToken), []);
-        var models = ProductModelLinks.Capture(this);
+        IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> returnClaims;
+        using (SaveHooks.Time(SaveHooks.ReturnCardColumnsBefore, this))
+            returnClaims = await ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, cancellationToken), []);
+        ProductModelLinks.Pending? models;
+        using (SaveHooks.Time(SaveHooks.ProductModelLinkCapture, this)) models = ProductModelLinks.Capture(this);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
-        var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
+        IReadOnlyList<Guid> catalogTenants;
+        using (SaveHooks.Time(SaveHooks.CatalogListGenerationBump, this)) catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
         // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
-        var invoiceProblems = CaptureInvoiceProblems();
+        List<InvoiceProblemNotices.Change>? invoiceProblems;
+        using (SaveHooks.Time(SaveHooks.InvoiceProblemCapture, this)) invoiceProblems = CaptureInvoiceProblems();
         // KATALOG-14 phase D5a: a save that adds or changes a card links it to its model and writes the model's values in
         // the same transaction (the caller's, else one opened here), so no reader ever sees a card without its model or a
         // model behind its cards.
@@ -219,34 +230,44 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             int saved;
             // KATALOG-14 phase D5b review 3: the models the save gives a field to are locked before any card row is written.
-            if (models is not null) await ProductModelLinks.LockPendingModelsAsync(this, models, cancellationToken);
+            if (models is not null)
+                using (SaveHooks.Time(SaveHooks.ProductModelLock, this)) await ProductModelLinks.LockPendingModelsAsync(this, models, cancellationToken);
             // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
-            if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
+            if (models is not null)
+                using (SaveHooks.Time(SaveHooks.ProductModelGiveNewCards, this)) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
             _saving = true;
             // In its own transaction the changes are accepted only after the commit: a link or model write that fails rolls
             // the save back and leaves the tracked entities as they were (the model fields the save gives are
             // kept for the caller's next save: GivenModelFields is cleared only by a save that succeeds), so a retry applies them.
-            try { saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess && owned is null, cancellationToken); }
-            finally { _saving = false; }
-            CatalogListGenerations.Bump(catalogTenants);
-            await ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, cancellationToken); return 0; }, 0);
-            if (models is not null) await LinkProductModelsAsync(models);
+            using (SaveHooks.Time(SaveHooks.EntityFrameworkWrite, this))
+            {
+                try { saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess && owned is null, cancellationToken); }
+                finally { _saving = false; }
+            }
+            using (SaveHooks.Time(SaveHooks.CatalogListGenerationBumpAfter, this)) CatalogListGenerations.Bump(catalogTenants);
+            using (SaveHooks.Time(SaveHooks.ReturnCardColumnsAfter, this))
+                await ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, cancellationToken); return 0; }, 0);
+            if (models is not null)
+                using (SaveHooks.Time(SaveHooks.ProductModelLinkAfterSave, this)) await LinkProductModelsAsync(models);
             if (owned is not null)
             {
                 OwnsModelLinkTransaction = false;
                 await owned.CommitAsync(cancellationToken);
                 if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
             }
-            if (models is not null) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
-            await RefreshDeferredModelValuesAsync();
-            if (invoiceProblems is not null) await AfterInvoiceSaveAsync(invoiceProblems);
-            ForgetGivenModelFields();
+            if (models is not null)
+                using (SaveHooks.Time(SaveHooks.ProductModelSettleFresh, this)) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
+            using (SaveHooks.Time(SaveHooks.DeferredModelValuesRefresh, this)) await RefreshDeferredModelValuesAsync();
+            if (invoiceProblems is not null)
+                using (SaveHooks.Time(SaveHooks.InvoiceProblemRecord, this)) await AfterInvoiceSaveAsync(invoiceProblems);
+            using (SaveHooks.Time(SaveHooks.GivenModelFieldsForget, this)) ForgetGivenModelFields();
             return saved;
         }
         catch
         {
-            if (models is not null) ProductModelLinks.ForgetFreshModels(this, models);
-            ForgetModelMirrorReport(reported);
+            if (models is not null)
+                using (SaveHooks.Time(SaveHooks.ProductModelFreshForget, this)) ProductModelLinks.ForgetFreshModels(this, models);
+            using (SaveHooks.Time(SaveHooks.ModelMirrorReportForget, this)) ForgetModelMirrorReport(reported);
             throw;
         }
         finally
@@ -312,6 +333,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     private readonly Dictionary<Guid, (Product Card, ModelMirror.FieldChange Change)> _givenFields = [];
     private readonly Dictionary<Guid, (ProductVariant Variant, decimal? Desi)> _givenDesis = [];
     private bool _givenHooked;
+
+    // ARC-002: the steps a save runs, in order, when a test sets it (SaveHooks.Time adds each step as it starts); null in production.
+    internal List<string>? SaveHookTrace { get; set; }
 
     private void HookGiven()
     {
@@ -481,8 +505,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             committed = true;
             if (Connection.Context is AppDbContext db)
             {
-                db.RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
-                db.FlushInvoiceProblemsAsync().GetAwaiter().GetResult();
+                using (SaveHooks.Time(SaveHooks.CommitDeferredModelValuesRefresh, db)) db.RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
+                using (SaveHooks.Time(SaveHooks.CommitInvoiceProblemFlush, db)) db.FlushInvoiceProblemsAsync().GetAwaiter().GetResult();
             }
         }
 
@@ -492,8 +516,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             committed = true;
             if (Connection.Context is AppDbContext db)
             {
-                await db.RefreshDeferredModelValuesAsync();
-                await db.FlushInvoiceProblemsAsync();
+                using (SaveHooks.Time(SaveHooks.CommitDeferredModelValuesRefresh, db)) await db.RefreshDeferredModelValuesAsync();
+                using (SaveHooks.Time(SaveHooks.CommitInvoiceProblemFlush, db)) await db.FlushInvoiceProblemsAsync();
             }
         }
 

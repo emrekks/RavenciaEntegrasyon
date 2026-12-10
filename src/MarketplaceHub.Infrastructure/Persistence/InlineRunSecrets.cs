@@ -22,15 +22,26 @@ internal static class InlineRunSecrets
     private const int MinimumLength = 4;
 
     // The secret forms of one run: the keys of the credential form (when it is a credential save) and the connection's saved ones.
-    public static async Task<IReadOnlyCollection<string>> ForRunAsync(AppDbContext db, IDataProtectionProvider protection, ILogger logger, Guid tenantId, Guid connectionId, CredentialCommand? typed, CancellationToken cancellationToken)
+    public static async Task<RunSecrets> ForRunAsync(
+        AppDbContext db, IDataProtectionProvider protection, ILogger logger, Guid tenantId, Guid connectionId, CredentialCommand? typed, CancellationToken cancellationToken)
     {
         var values = new List<string?>();
         var pairs = new List<(string? First, string? Second)>();
         var storeId = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ExternalStoreId).FirstOrDefaultAsync(cancellationToken);
         if (typed is not null) AddTyped(typed, values, pairs);
-        await AddSavedAsync(db, protection, logger, tenantId, connectionId, values, pairs, cancellationToken);
-        return Forms(values, pairs, storeId);
+        var unreadable = await AddSavedAsync(db, protection, logger, tenantId, connectionId, values, pairs, cancellationToken);
+        return new RunSecrets(Forms(values, pairs, storeId), unreadable);
     }
+
+    // The secret forms of a run, and whether the connection has a saved credential that could not be read (the query failed, or its key ring
+    // is broken). A connection without any saved credential is not unreadable: there is nothing to mask. When it is unreadable the keys are
+    // unknown, so the text cannot be masked and is not written as it came (Masked).
+    internal sealed record RunSecrets(IReadOnlyCollection<string> Forms, bool SavedUnreadable);
+
+    // The error text a run writes into the queue: the text with every known secret masked, or, when the saved credential could not be read,
+    // a fixed sentence (the error code stays with the caller).
+    public static string? Masked(string? text, RunSecrets secrets) =>
+        string.IsNullOrEmpty(text) ? text : secrets.SavedUnreadable ? JobErrorMask.Hidden : Masked(text, secrets.Forms);
 
     // The text with every secret replaced by the mask (longest first, so a key inside a longer key is masked whole).
     public static string? Masked(string? text, IReadOnlyCollection<string> secrets)
@@ -70,9 +81,11 @@ internal static class InlineRunSecrets
     }
 
     // Every text value of the connection's saved credential, read the way the adapters read it; its first two values are the Basic pair.
-    // A credential that cannot be read is no reason to stop: the run goes on masking only the form's values, and one warning says so
-    // (the connection and the kind of failure, never its message).
-    private static async Task AddSavedAsync(AppDbContext db, IDataProtectionProvider protection, ILogger logger, Guid tenantId, Guid connectionId, List<string?> values, List<(string? First, string? Second)> pairs, CancellationToken cancellationToken)
+    // A credential that cannot be read is no reason to stop the run, but its keys are then unknown: true is returned (the text is not
+    // written as it came), and one warning says so (the connection and the kind of failure, never its message).
+    private static async Task<bool> AddSavedAsync(
+        AppDbContext db, IDataProtectionProvider protection, ILogger logger, Guid tenantId, Guid connectionId,
+        List<string?> values, List<(string? First, string? Second)> pairs, CancellationToken cancellationToken)
     {
         string? stored;
         try
@@ -83,8 +96,8 @@ internal static class InlineRunSecrets
                 .Select(x => x.ProtectedPayload)
                 .FirstOrDefaultAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); return; }
-        if (stored is null) return;
+        catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); return true; }
+        if (stored is null) return false;
         try
         {
             var json = BoundSecret.UnprotectForConnection(protection.CreateProtector(BoundSecret.CredentialPurpose), tenantId, connectionId, stored);
@@ -93,12 +106,26 @@ internal static class InlineRunSecrets
             Collect(document.RootElement, leaves);
             values.AddRange(leaves);
             if (leaves.Count >= 2) pairs.Add((leaves[0], leaves[1]));
+            return false;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); }
+        catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); return true; }
     }
 
-    private static void Warn(ILogger logger, Guid connectionId, Exception exception) =>
-        logger.LogWarning("The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); an inline run masks only the keys of its own form in the queue's error text.", connectionId, exception.GetType().Name);
+    // A failing connection's every job would warn: at most one warning per connection and minute (the table holds one tick count per
+    // connection that warned, so it stays as small as the number of connections).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, long> LastWarnedAt = new();
+    private const long WarnIntervalMilliseconds = 60_000;
+
+    internal static void Warn(ILogger logger, Guid connectionId, Exception exception)
+    {
+        var now = Environment.TickCount64;
+        var last = LastWarnedAt.GetOrAdd(connectionId, now - WarnIntervalMilliseconds - 1);
+        if (now - last < WarnIntervalMilliseconds || !LastWarnedAt.TryUpdate(connectionId, now, last)) return;
+        logger.LogWarning(
+            "The saved credential of connection {ConnectionId} could not be read ({ExceptionType}); the error text a run writes into the queue is not "
+            + "written as it came. Further warnings for this connection are held back for a minute.",
+            connectionId, exception.GetType().Name);
+    }
 
     private static void Collect(JsonElement element, List<string?> values)
     {
