@@ -6165,7 +6165,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 var processor = new MarketplaceJobProcessor(
                     processorDb,
                     null!, null!, null!, null!, port, null!, null!, null!, null!, null!,
-                    new ConfigurationBuilder().Build(), fixture.TimeProvider);
+                    new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
                 return await processor.ProcessAsync(tenant.Id, connection.Id, jobType, payload, "shipment-unresolved-effect", CancellationToken.None);
             }
             async Task<(string Payload, Guid EffectId)> ReviewedActionAsync(string action, string? effectAction)
@@ -6245,7 +6245,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 await using var db = fixture.CreateContext();
                 var processor = new MarketplaceJobProcessor(
                     db, null!, null!, null!, null!, null!, null!, null!, port, null!, null!,
-                    new ConfigurationBuilder().Build(), fixture.TimeProvider);
+                    new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
                 return await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnAction, $$"""{"decisionId":"{{decision.Id}}"}""", "return-unresolved-effect", CancellationToken.None);
             }
             async Task<ReturnDecision> DecisionAsync()
@@ -6325,7 +6325,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         try
         {
             await using var db = fixture.CreateContext();
-            var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, fixture.TimeProvider);
+            var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), null!, port, null!, null!, fixture.TimeProvider);
             var result = await service.ProcessShipmentInstantAsync(tenant.Id, package.Id, package.Version, "instant-picking:pazarama:v1", "pazarama-instant-picking", CancellationToken.None);
 
             Assert.Null(result.Error);
@@ -10084,7 +10084,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         DisplayName = "Soru cevap test mağazası",
         ExternalStoreId = "seller-17",
         Status = "ACTIVE",
-        ApiVersion = "V1"
+        ApiVersion = "V1",
+        // A test store meets the write switches like a live one (owner decision, 10 Dec 2026): its own switch is on here.
+        SettingsJson = "{\"ExternalWritesEnabled\":true}"
     };
 
     // The submission is stamped from fixture.Now, which is fixed when the fixture is built: the service under test needs

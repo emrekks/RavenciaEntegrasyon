@@ -28,8 +28,6 @@ public sealed partial class CatalogService
 
     private bool WritesEnabled(string settingsJson) => configuration.GetValue<bool>("FeatureFlags:ExternalWrites") && ConnectionSettings.ExternalWritesEnabled(settingsJson);
 
-    // A manual write goes with both switches on, or on a STAGE connection that skips them (Trendyol's; not Hepsiburada's since 10 Dec 2026).
-    private bool ManualWriteSwitchesOpen(PlatformConnection connection) => IntegrationRuntimePolicy.StageSkipsWriteSwitches(connection) || WritesEnabled(connection.SettingsJson);
 
     private static string? ExternalOperationIdOf(string payloadJson)
     {

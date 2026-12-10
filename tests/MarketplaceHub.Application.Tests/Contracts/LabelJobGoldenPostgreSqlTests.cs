@@ -24,9 +24,9 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
             [new RemoteOrderLine("31000001", "SKU-1", "8690000000001", "Ürün", 1m, 100m, 20m, "Created")],
             [new RemotePackage($"P{externalId}", null, "Created", Start.AddHours(-3), cargoProvider, tracking, [new RemotePackageAllocation("31000001", 1m, 0, 0, 0, 0)], 100m, 0m, 100m)], "{}");
 
-    private async Task<(GoldenRun Run, Guid PackageId)> SeedAsync(string platform, string cargoProvider, string environment = "PRODUCTION", string store = "store-golden")
+    private async Task<(GoldenRun Run, Guid PackageId)> SeedAsync(string platform, string cargoProvider, string environment = "PRODUCTION", string store = "store-golden", bool connectionWritesOn = true)
     {
-        var run = new GoldenRun(fixture, platform) { Environment = environment, ExternalStoreId = store, ConnectionSettingsJson = "{\"ExternalWritesEnabled\":true}" };
+        var run = new GoldenRun(fixture, platform) { Environment = environment, ExternalStoreId = store, ConnectionSettingsJson = connectionWritesOn ? "{\"ExternalWritesEnabled\":true}" : null };
         run.Settings["FeatureFlags:ExternalWrites"] = "true";
         await run.SeedAsync();
         await using (var db = fixture.CreateContext(new FrozenClock(Start.AddMinutes(-30))))
@@ -97,14 +97,14 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
 
     // ---- Stage capability probe and stage test order ----------------------------------------------------------------------
 
-    public static TheoryData<string> ProbeScenarios => new() { "label-read", "label-write", "label-write-stale-fixture", "read-refused", "not-stage" };
+    public static TheoryData<string> ProbeScenarios => new() { "label-read", "label-write", "label-write-stale-fixture", "read-refused", "not-stage", "label-write-writes-off" };
 
     [PostgreSqlTheory]
     [MemberData(nameof(ProbeScenarios))]
     public async Task AStageCapabilityProbeAsksAndStoresTheSameThings(string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        var (run, packageId) = await SeedAsync("TRENDYOL", "ARAS Kargo", environment: scenario == "not-stage" ? "PRODUCTION" : "STAGE", store: "2738");
+        var (run, packageId) = await SeedAsync("TRENDYOL", "ARAS Kargo", environment: scenario == "not-stage" ? "PRODUCTION" : "STAGE", store: "2738", connectionWritesOn: scenario != "label-write-writes-off");
         var actor = run.NewId();
         run.Known[actor] = "actor";
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
@@ -132,16 +132,16 @@ public sealed class LabelJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await run.MatchesAsync($"LabelJobs/trendyol-capability_probe-{scenario}.golden.json");
     }
 
-    public static TheoryData<string, string> StageOrderScenarios => new() { { "TRENDYOL", "created" }, { "TRENDYOL", "refused" }, { "TRENDYOL", "wrong-store" }, { "HEPSIBURADA", "sku-not-linked" }, { "HEPSIBURADA", "listing-ambiguous" }, { "HEPSIBURADA", "writes-off" } };
+    public static TheoryData<string, string> StageOrderScenarios => new() { { "TRENDYOL", "created" }, { "TRENDYOL", "refused" }, { "TRENDYOL", "wrong-store" }, { "HEPSIBURADA", "sku-not-linked" }, { "HEPSIBURADA", "listing-ambiguous" }, { "HEPSIBURADA", "writes-off" }, { "TRENDYOL", "writes-off" } };
 
     [PostgreSqlTheory]
     [MemberData(nameof(StageOrderScenarios))]
     public async Task AStageTestOrderAsksAndStoresTheSameThings(string platform, string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
-        // A Hepsiburada test order is a write like any other (owner decision, 10 Dec 2026): its scenarios run with the switches on, "writes-off" with the connection's off.
-        var run = new GoldenRun(fixture, platform) { Environment = "STAGE", ExternalStoreId = scenario == "wrong-store" ? "1234" : "2738", ConnectionSettingsJson = platform == "HEPSIBURADA" && scenario != "writes-off" ? "{\"ExternalWritesEnabled\":true}" : null };
-        if (platform == "HEPSIBURADA") run.Settings["FeatureFlags:ExternalWrites"] = "true";
+        // A test order is a write like any other (owner decision, 10 Dec 2026): every scenario runs with the switches on, "writes-off" with the connection's off.
+        var run = new GoldenRun(fixture, platform) { Environment = "STAGE", ExternalStoreId = scenario == "wrong-store" ? "1234" : "2738", ConnectionSettingsJson = scenario != "writes-off" ? "{\"ExternalWritesEnabled\":true}" : null };
+        run.Settings["FeatureFlags:ExternalWrites"] = "true";
         await run.SeedAsync();
         var actor = run.NewId();
         run.Known[actor] = "actor";

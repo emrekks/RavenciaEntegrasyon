@@ -26,13 +26,66 @@ public sealed class IntegrationRuntimePolicyTests
         Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, globalWritesEnabled: true, connectionWritesEnabled: true));
     }
 
+    // Owner decision, 10 Dec 2026: with external writes off no call goes to a marketplace, a test environment included. The
+    // whole table, on every platform: a manual write passes on an operational STAGE connection or an ACTIVE PRODUCTION one,
+    // an automatic one on an ACTIVE PRODUCTION one only, and each of them only with both switches on.
+    [Theory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("SHOPIFY")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    [InlineData("TRENDYOL_EFATURAM")]
+    public void EveryEnvironmentNeedsBothWriteSwitchesForEveryWrite(string platformCode)
+    {
+        foreach (var environment in new[] { "STAGE", "PRODUCTION" })
+            foreach (var operation in new[] { IntegrationOperation.Manual, IntegrationOperation.Automatic })
+                foreach (var global in new[] { false, true })
+                    foreach (var connectionSwitch in new[] { false, true })
+                    {
+                        var expected = global && connectionSwitch && (environment == "PRODUCTION" || operation == IntegrationOperation.Manual);
+                        Assert.True(expected == IntegrationRuntimePolicy.AllowsExternalWrite(Connection(environment, platformCode), Context(operation), global, connectionSwitch),
+                            $"{platformCode} {environment} {operation} global={global} connection={connectionSwitch}: expected {expected}");
+                        Assert.True(expected == (operation == IntegrationOperation.Manual
+                            ? IntegrationRuntimePolicy.AllowsManualWrite(Connection(environment, platformCode), Context(operation), global, connectionSwitch)
+                            : IntegrationRuntimePolicy.AllowsExternalWrite(Connection(environment, platformCode), Context(operation), global, connectionSwitch)),
+                            $"{platformCode} {environment} {operation} global={global} connection={connectionSwitch}: manual and general gate disagree");
+                    }
+    }
+
+    // The PRODUCTION rows are what they were before the STAGE exception went: both switches and an ACTIVE connection.
     [Fact]
-    public void ManualStageWriteKeepsItsExistingExplicitTestPath()
+    public void ProductionWritesAreUnchanged()
+    {
+        foreach (var operation in new[] { IntegrationOperation.Manual, IntegrationOperation.Automatic })
+            foreach (var status in new[] { "ACTIVE", "VERIFIED", "DRAFT" })
+                foreach (var global in new[] { false, true })
+                    foreach (var connectionSwitch in new[] { false, true })
+                    {
+                        var connection = Connection("PRODUCTION");
+                        connection.Status = status;
+                        var before = status == "ACTIVE" && global && connectionSwitch;
+                        Assert.True(before == IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(operation), global, connectionSwitch),
+                            $"PRODUCTION {status} {operation} global={global} connection={connectionSwitch}");
+                    }
+    }
+
+    // STAGE keeps its own readiness rule (an operational connection: no last error, ACTIVE or VERIFIED); the switches come on top.
+    [Theory]
+    [InlineData("ACTIVE", null, true)]
+    [InlineData("VERIFIED", null, true)]
+    [InlineData("DRAFT", null, false)]
+    [InlineData("ACTIVE", "CONNECTION_TEST_FAILED", false)]
+    public void ARunningStageWriteStillNeedsAnOperationalConnectionAndBothSwitches(string status, string? lastErrorCode, bool operational)
     {
         var connection = Connection("STAGE");
-        var context = Context(IntegrationOperation.Manual);
+        connection.Status = status;
+        connection.LastErrorCode = lastErrorCode;
 
-        Assert.True(IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, globalWritesEnabled: false, connectionWritesEnabled: false));
+        Assert.Equal(operational, IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: true, connectionWritesEnabled: true));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: false, connectionWritesEnabled: true));
+        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: true, connectionWritesEnabled: false));
     }
 
     [Fact]

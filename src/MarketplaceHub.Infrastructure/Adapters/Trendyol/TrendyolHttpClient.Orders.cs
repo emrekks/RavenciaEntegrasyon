@@ -207,8 +207,10 @@ public sealed partial class TrendyolHttpClient
     {
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (authorized is null) return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Configuration());
+        // The test order is a write to the test store: both write switches apply (CanWrite), as to every other send.
         if (!context.IsStageCapabilityProbe || !string.Equals(authorized.Connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(authorized.Connection.ExternalStoreId, "2738", StringComparison.Ordinal)) return AdapterResult<StageTestOrderResult>
+            || !string.Equals(authorized.Connection.ExternalStoreId, "2738", StringComparison.Ordinal)
+            || !CanWrite(authorized, context)) return AdapterResult<StageTestOrderResult>
             .Failure(TrendyolErrorMapper.WriteClosed());
         if (string.IsNullOrWhiteSpace(barcode)) return AdapterResult<StageTestOrderResult>.Failure(TrendyolErrorMapper.Contract());
         var address = new
