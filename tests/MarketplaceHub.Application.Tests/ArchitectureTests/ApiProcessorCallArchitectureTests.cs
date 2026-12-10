@@ -37,7 +37,7 @@ public sealed partial class ApiProcessorCallArchitectureTests(Xunit.Abstractions
     private static readonly Dictionary<string, int> AllowedInterfaceUses = new(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Application/InvoicingContracts.cs"] = 1,
-        ["src/MarketplaceHub.Application/MarketplaceContracts.cs"] = 1,
+        ["src/MarketplaceHub.Application/MarketplaceSalesContracts.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/DependencyInjection.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialSave.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionTestInlineRunner.cs"] = 2,
