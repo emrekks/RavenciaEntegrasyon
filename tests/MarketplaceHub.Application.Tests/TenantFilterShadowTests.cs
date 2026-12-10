@@ -208,12 +208,14 @@ public sealed class TenantFilterShadowTests
         var (db, shadow) = Context();
         // The test assembly's own queries are not judged by the real list, so this audit judges every unnamed entry.
         var audit = new TenantFilterShadowAudit(shadow, s => s.UnnamedEntries);
+        // The two queries carry shapes no other test here compiles: EF keeps one query cache for these tests, and a shape another test
+        // compiled first is a cache hit that never reaches the shadow (the result would depend on the order the tests run in).
         using (db)
         {
             audit.AssertNoNewUnknownPaths();
-            Compile(db.Products.Where(x => x.Title != ""));
+            Compile(db.Products.Where(x => x.Title != "audit-probe-1"));
             audit.NoteSeenDuring("Some.Class.The_test_that_ran");
-            Compile(db.Brands.Where(x => x.Name != ""));
+            Compile(db.Brands.Where(x => x.Name != "audit-probe-2"));
             audit.NoteSeenDuring("Some.Class.A_later_test");
         }
 
