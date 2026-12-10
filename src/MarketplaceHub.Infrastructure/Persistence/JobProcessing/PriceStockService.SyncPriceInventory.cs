@@ -309,7 +309,7 @@ internal sealed partial class PriceStockService
                         Short(unknown, 500), cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                 }
-                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, UnclearAnswerRetryDelay(connection.PlatformCode), submit.Error!.RemoteRequestId);
             }
             effectGuard.Release(effect);
             // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.

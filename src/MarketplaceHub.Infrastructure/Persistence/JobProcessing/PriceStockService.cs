@@ -193,6 +193,10 @@ internal sealed partial class PriceStockService(
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
+    // The wait before an unclear answer's values are sent again: PTT AVM refuses the same request within five minutes.
+    internal static TimeSpan UnclearAnswerRetryDelay(string platformCode) =>
+        string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30);
+
     internal const string StockWrittenPriceRefusedSummary = "Pazar yeri stoğu yazdı, fiyatı reddetti; fiyat sonraki gönderimde yeniden denenecek.";
 
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
