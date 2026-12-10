@@ -10660,6 +10660,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
     private ServiceProvider CreateOutboxDispatcherServices() => new ServiceCollection()
         .AddScoped(_ => fixture.CreateContext())
+        .AddScoped<OperationsRealtimeOutbox>()
         .AddScoped<IDashboardReadService>(_ => new NoopDashboardReadService())
         .BuildServiceProvider();
 

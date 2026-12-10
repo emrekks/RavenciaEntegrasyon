@@ -38,7 +38,7 @@ public sealed class OperationsHubSessionTests
     public void The_session_check_matches_the_request_check()
     {
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
-        var sql = OperationsHubSessionWatcher.ValidSessions(db, [Guid.NewGuid()], DateTimeOffset.UtcNow).ToQueryString();
+        var sql = MarketplaceHub.Infrastructure.Persistence.OperationsSessionCheck.ValidSessions(db, [Guid.NewGuid()], DateTimeOffset.UtcNow).ToQueryString();
 
         Assert.Contains("ExpiresAt", sql, StringComparison.Ordinal);
         Assert.Contains("AbsoluteExpiresAt", sql, StringComparison.Ordinal);

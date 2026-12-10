@@ -24,21 +24,16 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                await db.Database.OpenConnectionAsync(stoppingToken);
+                var outbox = scope.ServiceProvider.GetRequiredService<OperationsRealtimeOutbox>();
+                await outbox.OpenConnectionAsync(stoppingToken);
                 var ownsDispatchLease = false;
                 try
                 {
-                    ownsDispatchLease = await OperationsRealtimeDispatchLease.TryAcquireAsync(db.Database.GetDbConnection(), stoppingToken);
+                    ownsDispatchLease = await outbox.TryAcquireDispatchLeaseAsync(stoppingToken);
                     if (!ownsDispatchLease) continue;
 
                     var now = timeProvider.GetUtcNow();
-                    var events = await db.IntegrationOutboxEvents.AsNoTracking()
-                        .Where(x => x.PublishedAt == null && x.NextAttemptAt <= now)
-                        .OrderBy(x => x.CreatedAt)
-                        .ThenBy(x => x.Id)
-                        .Take(250)
-                        .ToListAsync(stoppingToken);
+                    var events = await outbox.ReadDueEventsAsync(now, stoppingToken);
 
                     foreach (var tenantEvents in events.GroupBy(x => x.TenantId))
                     {
@@ -62,17 +57,13 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
                                 .SendAsync("operationsChanged", new { resources, events = resourceEvents, occurredAt = now }, stoppingToken);
 
                             var ids = tenantEvents.Select(x => x.Id).ToArray();
-                            await db.IntegrationOutboxEvents.Where(x => ids.Contains(x.Id)).ExecuteUpdateAsync(update => update
-                                .SetProperty(x => x.PublishedAt, now)
-                                .SetProperty(x => x.DispatchAttempts, x => x.DispatchAttempts + 1)
-                                .SetProperty(x => x.LastDispatchError, (string?)null), stoppingToken);
+                            await outbox.MarkPublishedAsync(ids, now, stoppingToken);
                         }
                         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
                         catch (Exception exception)
                         {
-                            // Nothing half-written for this tenant may ride along with the next save.
-                            db.ChangeTracker.Clear();
-                            await MarkFailedAsync(db, tenantEvents.Select(x => x.Id).ToArray(), now, exception, stoppingToken);
+                            // Nothing half-written for this tenant may ride along with the next save (the context is cleared first).
+                            await outbox.RecordFailureAsync(tenantEvents.Select(x => x.Id).ToArray(), now, exception, stoppingToken);
                             logger.LogWarning(exception, "Realtime outbox olayı yayınlanamadı; tekrar denenecek. TenantId: {TenantId}", tenantEvents.Key);
                         }
                     }
@@ -83,14 +74,14 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
                     {
                         try
                         {
-                            await OperationsRealtimeDispatchLease.ReleaseAsync(db.Database.GetDbConnection(), CancellationToken.None);
+                            await outbox.ReleaseDispatchLeaseAsync();
                         }
                         catch (Exception exception)
                         {
                             logger.LogWarning(exception, "Realtime outbox advisory lease bırakılamadı; bağlantı kapanınca serbest kalacak");
                         }
                     }
-                    await db.Database.CloseConnectionAsync();
+                    await outbox.CloseConnectionAsync();
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -114,19 +105,4 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
         }
         catch (System.Text.Json.JsonException) { return null; }
     }
-
-    private static async Task MarkFailedAsync(AppDbContext db, Guid[] ids, DateTimeOffset now, Exception exception, CancellationToken cancellationToken)
-    {
-        var safeError = exception.Message.Length > 512 ? exception.Message[..512] : exception.Message;
-        var events = await db.IntegrationOutboxEvents.Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
-        foreach (var item in events)
-        {
-            item.DispatchAttempts++;
-            item.LastDispatchError = safeError;
-            item.NextAttemptAt = now.AddSeconds(BackoffSeconds(item.DispatchAttempts));
-        }
-        await db.SaveChangesAsync(cancellationToken);
-    }
-
-    private static double BackoffSeconds(int attempts) => Math.Min(60, Math.Pow(2, Math.Min(attempts + 1, 6)));
 }

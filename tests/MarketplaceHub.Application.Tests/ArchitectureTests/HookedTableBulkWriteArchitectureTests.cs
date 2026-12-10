@@ -155,7 +155,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     // the tracker and SaveChanges, or is reviewed and listed here with its reason.
     private static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaWrites.cs|ProductMedia"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ProductMediaWriteService.Reconcile.cs|ProductMedia"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/CancelledReturnClaimCleanup.cs|ReturnClaim"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/CancelledReturnClaimCleanup.cs|ReturnDecision"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/CancelledReturnClaimCleanup.cs|ReturnLine"] = 1,

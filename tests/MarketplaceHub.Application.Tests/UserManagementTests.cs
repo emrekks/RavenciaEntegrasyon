@@ -492,7 +492,7 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 sessionId = await db.UserSessions.Where(x => x.UserId == invitedId && x.TenantId == homeTenantId && x.State == SessionState.Active).OrderByDescending(x => x.IssuedAt).Select(x => x.Id).FirstAsync();
                 await db.UserSessions.Where(x => x.Id == sessionId).ExecuteUpdateAsync(x => x.SetProperty(s => s.TenantId, fixture.TenantId));
-                Assert.Empty(await MarketplaceHub.Api.Realtime.OperationsHubSessionWatcher.ValidSessions(db, [sessionId], DateTimeOffset.UtcNow).ToListAsync());
+                Assert.Empty(await MarketplaceHub.Infrastructure.Persistence.OperationsSessionCheck.ValidSessions(db, [sessionId], DateTimeOffset.UtcNow).ToListAsync());
             }
             using (var me = await invitee.GetAsync("/api/v1/auth/me"))
             {

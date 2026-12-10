@@ -59,7 +59,7 @@ internal sealed partial class ProductJobService
                 return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", PttAvmManualWritePolicy.DisabledCode,
                     JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage), cancellationToken,
                     payload.PayloadHash);
-            if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
             {
                 if (!await ShadowPublicationSubmit(tenantId, connectionId, string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
                     StringComparison.OrdinalIgnoreCase), cancellationToken)) return await MarkPublicationResult(tenantId,
@@ -77,12 +77,12 @@ internal sealed partial class ProductJobService
             else await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true);
             // Pazarama shows a family's colours in the order it created them: the cards of one round go out one by one
             // in the panel's colour order, each after the earlier cards have their answer.
-            if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)
                 && await PazaramaFamilyOrder.WaitAsync(db, tenantId, connectionId, job, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familyOrderWait)
                 return familyOrderWait;
             // A Shopify product carries the whole model family and productSet deletes the variants it is not sent, so a
             // job composed before the family's variants changed must not write its older variant list.
-            if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             {
                 var current = await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
                 if (!current.Succeeded || !ShopifyProductPublicationComposer.SameVariantSkus(payload.PayloadJson, current.Value!.PayloadJson))
@@ -105,7 +105,7 @@ internal sealed partial class ProductJobService
                 }
             }
             // A PTT AVM model product carries the whole family too, and UpdateProductsV3 deletes the variants it is not sent.
-            var isPttAvmFamily = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) && PttAvmProductPayloadRules.IsVariantPayload(payload.PayloadJson);
+            var isPttAvmFamily = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) && PttAvmProductPayloadRules.IsVariantPayload(payload.PayloadJson);
             if (isPttAvmFamily)
             {
                 var current = await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
@@ -130,7 +130,7 @@ internal sealed partial class ProductJobService
             }
             // A Shopify job whose earlier attempt wrote the product and stopped at its Online Store publication only
             // publishes it now: the product is never written or created again (ShopifyPublishOnlyFailure).
-            var shopifyPublishOnlyResend = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+            var shopifyPublishOnlyResend = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
                 && await ShopifyPublishOnlyFailure.EarlierAttemptWroteProductAsync(db, tenantId, job.Id, cancellationToken);
             // Any record stops the send (open, unresolved or done), except an open one a Shopify publish-only resend continues.
             var existingEffect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey, cancellationToken);
@@ -155,7 +155,7 @@ internal sealed partial class ProductJobService
                 var error = send.Error;
                 // Shopify wrote the product and only its Online Store publication failed: the outcome is known, and a
                 // retry or resend repeats only the publication.
-                var shopifyPublishOnly = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) && ShopifyFamilySend.IsPublishOnlyFailure(error.Code);
+                var shopifyPublishOnly = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && ShopifyFamilySend.IsPublishOnlyFailure(error.Code);
                 if (!shopifyPublishOnly && send.Outcome == ExternalEffectSendOutcome.Uncertain)
                     return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
                         JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", AmbiguousCreateSummary(error), error.RemoteRequestId),
@@ -164,7 +164,7 @@ internal sealed partial class ProductJobService
                 // "Platformlarda Güncelle" found no product under the card's handle: it was deleted in Shopify. The card's links
                 // are dropped and its publication reset, as a status check that finds none of its SKUs does, so the card can be
                 // published again at once instead of reading live until the nightly verification.
-                if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
+                if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
                 {
                     var missingListings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
                     var missingVariantIds = missingListings.Select(x => x.VariantId).ToArray();
@@ -190,19 +190,19 @@ internal sealed partial class ProductJobService
             var next = payload with { Phase = "POLL", ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt };
             job.PayloadJson = JsonSerializer.Serialize(next);
             job.PayloadHash = Hash(job.PayloadJson);
-            profile.ActualStatus = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            profile.ActualStatus = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
                 ? "IMPORT_SUBMITTED"
-                : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_SUBMITTED" : "BATCH_SUBMITTED";
+                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_SUBMITTED" : "BATCH_SUBMITTED";
             profile.LastRejectionCode = null;
             profile.BumpVersion();
             await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
             await db.SaveChangesAsync(cancellationToken);
-            var waitingMessage = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            var waitingMessage = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
                 ? "Hepsiburada ürün import sonucu bekleniyor."
-                : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "Shopify ürün ve Online Store yayın sonucu kaydediliyor."
-                : string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevinin sonucu bekleniyor."
-                    : string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma sonucu bekleniyor."
-                    : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi sonucu bekleniyor."
+                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "Shopify ürün ve Online Store yayın sonucu kaydediliyor."
+                : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevinin sonucu bekleniyor."
+                    : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma sonucu bekleniyor."
+                    : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi sonucu bekleniyor."
                     : "Trendyol create batch sonucu bekleniyor.";
             return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", waitingMessage, TimeSpan.FromSeconds(15), operation.ExternalOperationId);
         }
@@ -225,18 +225,18 @@ internal sealed partial class ProductJobService
         var operationStatus = operationResult.Value!;
         if (string.Equals(operationStatus.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase))
         {
-            profile.ActualStatus = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            profile.ActualStatus = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
                 ? "IMPORT_IN_PROGRESS"
-                : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_IN_PROGRESS" : "BATCH_IN_PROGRESS";
+                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_IN_PROGRESS" : "BATCH_IN_PROGRESS";
             profile.BumpVersion();
             await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
             await db.SaveChangesAsync(cancellationToken);
-            var runningMessage = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            var runningMessage = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
                 ? "Hepsiburada ürün import işlemi sürüyor."
-                : string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) ? "Shopify ürün yayın işlemi sürüyor."
-                : string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevi işleniyor."
-                    : string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma işlemi sürüyor."
-                    : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi işleniyor."
+                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "Shopify ürün yayın işlemi sürüyor."
+                : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevi işleniyor."
+                    : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma işlemi sürüyor."
+                    : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi işleniyor."
                     : "Trendyol create batch işlemi sürüyor.";
             return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", runningMessage, TimeSpan.FromSeconds(15), payload.ExternalOperationId);
         }
@@ -253,10 +253,10 @@ internal sealed partial class ProductJobService
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
         // Only this job's variants answer: a resend of a card's refused variants leaves its live ones out of the result.
         listings = listings.Where(listing => !states.TryGetValue(listing.VariantId, out var sent) || string.Equals(sent.PayloadHash, payload.PayloadHash, StringComparison.Ordinal)).ToList();
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
-        var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
+        var isShopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         // n11 task lines carry the stock code (the listing SKU) as their key.
-        var isN11 = string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase);
+        var isN11 = string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase);
         var keyedBySku = isHepsiburada || isShopify || isN11;
         var lines = operationStatus.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
         var remoteKeyLabel = isN11 ? "stok kodu" : isShopify || isHepsiburada ? "merchantSku" : "barkod";
@@ -280,7 +280,7 @@ internal sealed partial class ProductJobService
         var resultByKey = lines.ToDictionary(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase);
         // A Shopify product, and a PTT AVM model product, carries the whole model family; this card's job records only
         // this card's SKUs/barcodes.
-        var pttAvmParentBarcode = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? PttAvmProductPayloadRules.VariantParentBarcode(payload.PayloadJson) : null;
+        var pttAvmParentBarcode = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? PttAvmProductPayloadRules.VariantParentBarcode(payload.PayloadJson) : null;
         if (pttAvmParentBarcode is not null) resultByKey = PttAvmProductPayloadRules.FamilyResultLines(pttAvmParentBarcode, resultByKey, resultKeyByListing.Keys);
         else if (isShopify) resultByKey = resultByKey.Where(x => resultKeyByListing.ContainsKey(x.Key)).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         if (resultByKey.Keys.Any(key => !resultKeyByListing.ContainsKey(key))) return await MarkPublicationResult(tenantId, connectionId, profile,
@@ -405,9 +405,9 @@ internal sealed partial class ProductJobService
         if (!string.Equals(operationStatus, "REJECTED", StringComparison.OrdinalIgnoreCase)) return null;
         return platformCode?.ToUpperInvariant() switch
         {
-            "N11" => ("N11_TASK_REJECTED", "N11 ürün açma görevini reddetti; ürün açılmadı. Nedeni N11 satıcı panelindeki görev sonucunda görülebilir."),
-            "PTTAVM" => ("PTTAVM_PRODUCT_REJECTED", "PttAVM ürün gönderimini iptal etti; ürün açılmadı. Nedeni PttAVM satıcı panelinde görülebilir."),
-            "PAZARAMA" => ("PAZARAMA_BATCH_REJECTED", "Pazarama ürün açma partisini hata durumuyla bitirdi ve hiçbir ürün için sonuç vermedi; ürün açılmış sayılmadı. Nedeni Pazarama satıcı panelindeki parti sonucunda görülebilir."),
+            PlatformCodes.N11 => ("N11_TASK_REJECTED", "N11 ürün açma görevini reddetti; ürün açılmadı. Nedeni N11 satıcı panelindeki görev sonucunda görülebilir."),
+            PlatformCodes.PttAvm => ("PTTAVM_PRODUCT_REJECTED", "PttAVM ürün gönderimini iptal etti; ürün açılmadı. Nedeni PttAVM satıcı panelinde görülebilir."),
+            PlatformCodes.Pazarama => ("PAZARAMA_BATCH_REJECTED", "Pazarama ürün açma partisini hata durumuyla bitirdi ve hiçbir ürün için sonuç vermedi; ürün açılmış sayılmadı. Nedeni Pazarama satıcı panelindeki parti sonucunda görülebilir."),
             _ => null
         };
     }
@@ -423,7 +423,7 @@ internal sealed partial class ProductJobService
         // Pazarama lists every product's approval state on two lists: one walk of them answers all of the connection's
         // waiting cards at once, instead of each card's job asking per barcode.
         var connectionPlatform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        if (string.Equals(connectionPlatform, "PAZARAMA", StringComparison.OrdinalIgnoreCase) && products is IProductApprovalSnapshotPort snapshotPort)
+        if (string.Equals(connectionPlatform, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) && products is IProductApprovalSnapshotPort snapshotPort)
             return await ReconcileConnectionApprovals(tenantId, connectionId, payload, correlationId, snapshotPort, cancellationToken);
         return await ReconcileProductApprovalCore(tenantId, connectionId, payload, correlationId, null, cancellationToken);
     }
@@ -440,14 +440,14 @@ internal sealed partial class ProductJobService
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         // n11 follows the same status-query flow, keyed by stock code (the listing SKU)
         // instead of barcode; an approved stock code becomes the variant's n11 link.
-        var isN11 = string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase);
-        var isPazarama = string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase);
-        var isPttAvm = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
-        var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var isN11 = string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase);
+        var isPazarama = string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase);
+        var isPttAvm = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
+        var isShopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         var marketplaceName = isN11 || isPazarama || isPttAvm || isShopify ? MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Trendyol") : "Trendyol";
         // Hepsiburada answers by merchantSku (the listing stock code; ReconcileHepsiburadaProductApproval): its check needs stock
         // codes, not barcodes (live 1 Dec 2026: an imported card's listing rows carry no barcode, 5 checks fell to review).
-        var isHepsiburadaCheck = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburadaCheck = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         var keyLabel = isN11 || isShopify || isHepsiburadaCheck ? "stok kodu" : "barkod";
         Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify || isHepsiburadaCheck ? item.ExternalSku : item.ExternalBarcode;
 
@@ -481,7 +481,7 @@ internal sealed partial class ProductJobService
                     $"Onay uzlaştırması için kabul edilmiş ve benzersiz {keyLabel} listesi bulunamadı."),
                 cancellationToken, payload.NotSentVariantIds);
 
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
             return await ReconcileHepsiburadaProductApproval(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
         if (isShopify)
             return await ReconcileShopifyPublication(tenantId, connectionId, payload, profile, listings, candidates, states, correlationId, cancellationToken);
@@ -491,7 +491,7 @@ internal sealed partial class ProductJobService
         var candidateVariantIds = candidates.Select(x => x.VariantId).ToArray();
         // A Trendyol link made from the unapproved list holds the model code and barcodes, not Trendyol's ids: it settles
         // nothing and gives way to the ids the approval answers.
-        var isTrendyol = string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
+        var isTrendyol = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
         bool IsPlaceholder(string? externalId) => isTrendyol && ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(externalId);
         var settledProductId = await db.MarketplaceProductLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == payload.ProductId)
@@ -1334,7 +1334,7 @@ internal sealed partial class ProductJobService
     // 2 Dec 2026, UK-4); the job stays in review with its code until a later success closes it (PublicationJobSupersession).
     private async Task<JobExecutionResult> ExpiredBatchResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, ProductPublicationJobPayload payload, string? platformCode, string correlationId, CancellationToken cancellationToken)
     {
-        var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var isShopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         var listingVariantIds = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.VariantId).ToListAsync(cancellationToken);
         var notSentByThisFile = await db.MarketplaceListingStates
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId) && x.PayloadHash != payload.PayloadHash)

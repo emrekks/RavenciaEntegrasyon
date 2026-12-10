@@ -33,7 +33,7 @@ public static class FullStockReconcileModes
     public const string PttAvmDiffRefused = "PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; PttAVM her zaman bütün ürün ve fiyatıyla gönderilir (Tam Gönderim ya da Gölge).";
 
     public static bool Allowed(string platformCode, string mode) =>
-        !(mode == Diff && string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase));
+        !(mode == Diff && PlatformProfile.TryOfIgnoreCase(platformCode) is { ReadsStockPerVariant: false });
 
     // The mode a run of this connection really takes: a DIFF stored before the rule runs as SHADOW on PTT AVM (full send).
     public static string Effective(string platformCode, string mode) => Allowed(platformCode, mode) ? mode : Shadow;
@@ -111,7 +111,7 @@ public static class FullStockReconcilePolicy
     // Whether a sub-daily frequency may be stored for this connection with this hourly method (null: yes), checked by the server.
     public static string? SubDailyRefusal(string platformCode, string frequency, string? cycleMode) =>
         !SubDaily(frequency) ? null
-        : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? SubDailyPttAvmRefused
+        : PlatformProfile.TryOfIgnoreCase(platformCode) is { ReadsStockPerVariant: false } ? SubDailyPttAvmRefused
         : FullStockReconcileModes.ParseCycle(cycleMode) is null ? SubDailyFullRefused
         : null;
 
@@ -165,17 +165,11 @@ public static class FullStockReconcilePolicy
     // The batch of a round is at most this many offers (PTT AVM: products, each with all its variants). Every marketplace
     // takes 1,000 lines in one request (Trendyol, Hepsiburada, n11, PTT AVM items), Pazarama 3,000; half of it leaves room
     // for the incremental sends of the same connection. Shopify writes variant by variant.
-    public static int DefaultBatchSize(string platformCode) => platformCode.ToUpperInvariant() switch
-    {
-        // Shopify writes variant by variant against its cost bucket; 250 left the bucket free on the live run of 2 Dec 2026.
-        "SHOPIFY" => 250,
-        // PTT AVM: products, at most 1,000 a request; 100 products (1,976 lines) were answered in under a minute on 2 Dec.
-        "PTTAVM" => 200,
-        // Pazarama takes 3,000 items a request (documented); a third of it. 500 were applied in under two minutes on 2 Dec.
-        "PAZARAMA" => 1000,
-        // Trendyol, Hepsiburada and n11 take 1,000 lines a request; half of it.
-        _ => 500
-    };
+    // The per-platform numbers are in PlatformProfile (Shopify 250: it writes variant by variant against its cost bucket and
+    // 250 left the bucket free on the live run of 2 Dec 2026; PTT AVM 200 products, 100 products (1,976 lines) were answered
+    // in under a minute on 2 Dec; Pazarama 1,000, a third of its 3,000 items a request, 500 were applied in under two minutes;
+    // Trendyol, Hepsiburada and n11 take 1,000 lines a request, half of it). An unknown code takes the half.
+    public static int DefaultBatchSize(string platformCode) => PlatformProfile.TryOf(platformCode.ToUpperInvariant())?.ReconcileBatchSize ?? 500;
 
     // Pace (owner, 2 Dec 2026: "1,30 saat neden, hızlandıramıyor muyuz?" and "Hızlandır bunu, pazaryerine göre biraz daha
     // pay bırakıp güvenli yap"): the next batch is queued once the previous one's answer is recorded, never sooner than the
@@ -184,29 +178,14 @@ public static class FullStockReconcilePolicy
     // the next order read, every 3 minutes) and the answer usually set the real pace below these bounds. A run that meets a
     // rate-limit answer halves its pace for the rest of the run (PaceHalved).
     public const int DefaultMinGapSeconds = 60;
-    public static int DefaultMinGapSecondsFor(string platformCode) => platformCode.ToUpperInvariant() switch
-    {
-        "TRENDYOL" => 30,
-        "PTTAVM" => 120,
-        "SHOPIFY" => 180,
-        _ => DefaultMinGapSeconds
-    };
-    public static int DefaultMaxBatchesPerHour(string platformCode) => platformCode.ToUpperInvariant() switch
-    {
-        // Documented Inventory & Price Write 350-2000/min: 120 one-request batches an hour is far under 60 % of it.
-        "TRENDYOL" => 120,
-        // No documented limit; the code's listing bucket is 100/min (assumed): 60 one-upload batches an hour.
-        "HEPSIBURADA" => 60,
-        // No documented limit; the code's task bucket is 120/min (assumed): 60 one-task batches an hour.
-        "N11" => 60,
-        // Documented one price/stock request per 10 s per seller (360/h, code 12.5 s): 60 batches of two requests use a third.
-        "PAZARAMA" => 60,
-        // No documented limit; the code spaces product writes 15 s (240/h, assumed): 30 one-request batches an hour, an eighth.
-        "PTTAVM" => 30,
-        // GraphQL cost bucket, no request limit: 20 batches an hour leaves well over 40 % of the bucket to orders and stock.
-        "SHOPIFY" => 20,
-        _ => 12
-    };
+    public static int DefaultMinGapSecondsFor(string platformCode) => PlatformProfile.TryOf(platformCode.ToUpperInvariant())?.ReconcileMinGapSeconds ?? DefaultMinGapSeconds;
+    // The hourly caps are in PlatformProfile. Trendyol 120: documented Inventory & Price Write 350-2000/min, far under 60 % of
+    // it. Hepsiburada 60: no documented limit, the code's listing bucket is 100/min (assumed). N11 60: no documented limit, the
+    // task bucket is 120/min (assumed). Pazarama 60: documented one price/stock request per 10 s per seller (360/h, code
+    // 12.5 s), 60 batches of two requests use a third. PTT AVM 30: no documented limit, product writes are spaced 15 s
+    // (240/h, assumed), an eighth. Shopify 20: GraphQL cost bucket, no request limit, well over 40 % left to orders and stock.
+    // An unknown code takes 12.
+    public static int DefaultMaxBatchesPerHour(string platformCode) => PlatformProfile.TryOf(platformCode.ToUpperInvariant())?.ReconcileMaxBatchesPerHour ?? 12;
     public const string PaceHalvedNote = "Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.";
     // The gap a batch keeps after the previous one: the minimum gap or the hourly cap's spacing, whichever is longer.
     public static TimeSpan BatchGap(int minGapSeconds, int maxBatchesPerHour) =>
@@ -229,8 +208,8 @@ public static class FullStockReconcilePolicy
     public const string PazaramaPriceNote = "Stokla birlikte geçerli fiyat da gönderilir; Pazarama’nın elindeki fiyatla aynı olan fiyat, Pazarama aynısını reddettiği için gönderilmez.";
     public static string PriceNoteFor(string platformCode) => platformCode.ToUpperInvariant() switch
     {
-        "PTTAVM" => PttAvmPriceNote,
-        "PAZARAMA" => PazaramaPriceNote,
+        PlatformCodes.PttAvm => PttAvmPriceNote,
+        PlatformCodes.Pazarama => PazaramaPriceNote,
         _ => PriceNote
     };
 
@@ -342,16 +321,8 @@ public static class FullStockReconcilePolicy
     // connection runs daily by default, staggered in the quiet hours before the nightly listing check (03:00-06:00 Istanbul)
     // and clear of the backups (23:59 and 05:30 Istanbul). The hour stays editable.
     public static readonly TimeSpan SlotGrace = TimeSpan.FromHours(2);
-    public static (int Hour, int Minute) DefaultTime(string platformCode) => platformCode.ToUpperInvariant() switch
-    {
-        "TRENDYOL" => (1, 10),
-        "HEPSIBURADA" => (1, 25),
-        "N11" => (1, 40),
-        "PAZARAMA" => (1, 55),
-        "PTTAVM" => (2, 10),
-        "SHOPIFY" => (2, 25),
-        _ => (1, 10)
-    };
+    public static (int Hour, int Minute) DefaultTime(string platformCode) =>
+        PlatformProfile.TryOf(platformCode.ToUpperInvariant()) is { } profile ? (profile.ReconcileStartHour, profile.ReconcileStartMinute) : (1, 10);
     public const string DefaultedAuditAction = "FULL_STOCK_SCHEDULE_DEFAULTED";
     public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir stok ve fiyat kontrolü vardı; zamanlanmış çalışma atlandı.";
     public const string SkippedNothingReason = "Gönderilecek bağlı teklif yoktu.";

@@ -16,7 +16,7 @@ namespace MarketplaceHub.Api.Catalog;
 
 public static partial class CatalogEndpoints
 {
-    private const long MaxUploadBytes = 6 * 1024 * 1024;
+    private const long MaxUploadBytes = ProductMediaWriteService.MaxUploadBytes;
 
     // The products list leaves out its empty (null) fields: a 20-family page carried ~29,500 of them. The list screens
     // read every optional field with ?? / ?. / != null, so a missing one reads as null there; GET /products/{id} keeps
