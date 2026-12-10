@@ -45,7 +45,7 @@ public sealed partial class ApiProcessorCallArchitectureTests(Xunit.Abstractions
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceInlineRunner.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceJobProcessor.cs"] = 1,
-        ["src/MarketplaceHub.Worker/Worker.cs"] = 2
+        ["src/MarketplaceHub.Worker/Worker.Dispatch.cs"] = 2
     };
 
     [Fact]
