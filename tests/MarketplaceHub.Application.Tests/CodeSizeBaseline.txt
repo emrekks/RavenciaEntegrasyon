@@ -4,7 +4,7 @@ file|src/MarketplaceHub.Application/SynchronizationPolicies.cs|1782
 file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3463
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|2363
-file|src/MarketplaceHub.Worker/Worker.cs|1699
+file|src/MarketplaceHub.Worker/Worker.cs|1689
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|14
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|32
