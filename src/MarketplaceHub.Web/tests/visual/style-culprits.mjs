@@ -2,14 +2,14 @@
 // (its text BEFORE the change) that match that element in the page of the BEFORE build and declare that property. Those are the
 // rules whose old specificity, order or `!important` the difference depends on: the ones to leave as they were.
 //
-//   node tests/visual/style-culprits.mjs --before <snapshots> --after <snapshots> --dist <before build> --css <old stylesheet> [--only ops-health] [--width 1440]
+//   node tests/visual/style-culprits.mjs --before <snapshots> --after <snapshots> --dist <before build> --css <old stylesheet>[,<another>] [--only ops-health] [--width 1440]
 //
-// The stylesheet is the file's text from git (`git show HEAD:<path> > old.css`). A property that no rule of it declares (a size
+// The stylesheets are the files' text from git, several comma separated, each rule reported as `<file name>:<line>` (`git show HEAD:<path> > old.css`). A property that no rule of it declares (a size
 // that follows from another change, a box) is listed as "no rule" and is a consequence, not a cause. Only the first width
 // of --width (default: every width of the differing snapshots) is opened.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { openScenario } from './capture-lib.mjs'
@@ -27,13 +27,13 @@ const only = args.only ? args.only.split(',') : null
 
 // The rules of the stylesheet: selector text, declared properties, media conditions, line.
 const rules = []
-postcss.parse(readFileSync(args.css, 'utf8')).walkRules(rule => {
+for (const cssFile of args.css.split(',')) postcss.parse(readFileSync(cssFile, 'utf8')).walkRules(rule => {
   if (rule.parent?.type === 'atrule' && /keyframes/.test(rule.parent.name)) return
   const media = []
   for (let parent = rule.parent; parent && parent.type !== 'root'; parent = parent.parent) if (parent.type === 'atrule' && parent.name === 'media') media.push(parent.params)
   const properties = []
   rule.walkDecls(declaration => properties.push(declaration.prop))
-  rules.push({ line: rule.source.start.line, selector: rule.selector, properties, media })
+  rules.push({ key: `${basename(cssFile)}:${rule.source.start.line}`, selector: rule.selector, properties, media })
 })
 
 // A declared property explains a differing one when it is the same, its shorthand, or its logical twin.
@@ -76,16 +76,16 @@ for (const file of names) {
           if (pseudo) { if (!/::(before|after)/.test(selector)) return false; selector = selector.replace(/::(before|after)/g, '') } else if (/::(before|after)|::[a-z-]+/.test(selector)) return false
           try { return element.matches(selector) } catch { return false }
         })
-        return { change, hits: hits.map(rule => ({ line: rule.line, properties: rule.properties })) }
+        return { change, hits: hits.map(rule => ({ key: rule.key, properties: rule.properties })) }
       })
     }, { changes, rules })
     for (const { change, hits, missing } of answers) {
       const causes = hits.filter(hit => hit.properties.some(declared => explains(declared, change.property)))
       if (missing || !causes.length) { unexplained.set(change.property, (unexplained.get(change.property) ?? 0) + 1); continue }
       for (const cause of causes) {
-        const entry = found.get(cause.line) ?? { count: 0, properties: new Set(), snapshots: new Set() }
+        const entry = found.get(cause.key) ?? { count: 0, properties: new Set(), snapshots: new Set() }
         entry.count += 1; entry.properties.add(change.property); entry.snapshots.add(label)
-        found.set(cause.line, entry)
+        found.set(cause.key, entry)
       }
     }
   } finally {
@@ -94,8 +94,8 @@ for (const file of names) {
 }
 await browser.close()
 await server.close()
-const byLine = new Map(rules.map(rule => [rule.line, rule]))
-for (const [line, entry] of [...found].sort((a, b) => a[0] - b[0])) {
+const byLine = new Map(rules.map(rule => [rule.key, rule]))
+for (const [line, entry] of [...found].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
   console.log(`line ${line}: ${entry.count} differing values (${[...entry.properties].slice(0, 6).join(', ')}), e.g. ${[...entry.snapshots][0]}\n    ${byLine.get(line).selector.replace(/\s+/g, ' ').slice(0, 150)}`)
 }
 console.log(`${found.size} rules named; ${[...unexplained.values()].reduce((sum, count) => sum + count, 0)} differing values no rule of the file declares (consequences, or another file): ${[...unexplained].slice(0, 12).map(([property, count]) => `${property} x${count}`).join(', ')}`)

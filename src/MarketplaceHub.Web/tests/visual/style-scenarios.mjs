@@ -93,6 +93,8 @@ const openNth = (selector, index, waitFor) => async page => {
   await page.locator(selector).nth(index).click()
   await page.locator(waitFor).first().waitFor()
 }
+// Tab moves the page; the top bar hides and shows with the scroll direction, so the page is put back at its top before it is read.
+const settleScroll = async page => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400) }
 const healthOpeners = '.rr-mx-open, a.rr-link, .rr-mx-foot-link, .psm-stop'
 const monitorWithOffers = { ...fixture('GET /price-stock-monitor'), connections: fixture('GET /price-stock-monitor').connections.map(row => (row.platformCode === 'HEPSIBURADA' ? { ...row, invalidOffers: 3 } : row)) }
 const invalidOffer = (index, reasonCode, reasonSummary) => ({ offerId: `o-${index}`, variantId: `v-${index}`, productId: `p-${index}`, sku: `SKU-${index}`, barcode: `869000000${index}`, productTitle: index === 2 ? 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise Çok Uzun Bir Ürün Adı' : `Ürün ${index}`, variantLabel: 'Bej / 38', reasonCode, reasonSummary, panelListPrice: 1299, panelSalePrice: 999, offerListPrice: 899, offerSalePrice: null, currency: 'TRY', lastSeenAt: '2026-10-20T06:10:00Z' })
@@ -142,8 +144,8 @@ const operations = [
   { name: 'ops-comparison-hover-open', path: jobsPath('pazaryeri-karsilastirma'), hover: '.mpc-card-open' },
   { name: 'ops-health-problems-hover-tab', path: jobsPath('api-saglik'), act: openNth(healthOpeners, 1, '.md-modal'), hover: '.md-tabs button:not(.md-on)' },
   { name: 'ops-health-hover-open', path: jobsPath('api-saglik'), hover: '.rr-mx-open' },
-  { name: 'ops-notifications-focus', path: jobsPath('bildirimler'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 22; index += 1) await page.keyboard.press('Tab') } },
-  { name: 'ops-loglar-focus', path: jobsPath('loglar'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 20; index += 1) await page.keyboard.press('Tab') } },
+  { name: 'ops-notifications-focus', path: jobsPath('bildirimler'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 22; index += 1) await page.keyboard.press('Tab'); await settleScroll(page) } },
+  { name: 'ops-loglar-focus', path: jobsPath('loglar'), act: async page => { await page.locator('body').click({ position: { x: 1, y: 1 } }); for (let index = 0; index < 20; index += 1) await page.keyboard.press('Tab'); await settleScroll(page) } },
   // Empty, failing and long answers.
   { name: 'ops-notifications-empty', path: jobsPath('bildirimler'), api: [['GET /notifications', emptyList], ['GET /notifications/summary', { total: 0, unread: 0, errors: 0 }]] },
   { name: 'ops-notifications-error', path: jobsPath('bildirimler'), before: failing('**/api/v1/notifications?**') },
