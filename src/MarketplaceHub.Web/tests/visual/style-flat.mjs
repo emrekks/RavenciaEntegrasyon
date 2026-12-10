@@ -10,7 +10,10 @@
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 
-const clean = value => String(value).replace(/[\t\r\n]+/g, ' ')
+// React's useId() names (`:r1:`, written `_r_1_` in a CSS url(#...) or an id) depend on how many components rendered before: the
+// same build gives `cbi-_r_v_` in one run and `cbi-_r_15_` in the next, so they are masked (`_r_*_`) when written and when read.
+const maskVolatile = text => text.replace(/_r_[0-9a-z]+_/g, '_r_*_')
+const clean = value => maskVolatile(String(value).replace(/[\t\r\n]+/g, ' '))
 
 /** The sorted lines of one capture.mjs-style snapshot (`snapshot()` of capture-lib.mjs). */
 export function flatten(data) {
@@ -48,7 +51,7 @@ export function writeFlat(file, lines) {
 }
 
 export function readFlat(file) {
-  return gunzipSync(readFileSync(file)).toString('utf8').split('\n').filter(Boolean)
+  return maskVolatile(gunzipSync(readFileSync(file)).toString('utf8')).split('\n').filter(Boolean)
 }
 
 /**

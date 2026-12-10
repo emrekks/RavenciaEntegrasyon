@@ -26,6 +26,11 @@ describe('flat computed-style snapshot', () => {
     expect(lines).toContain('#page\t@scroll\t1280,800')
   })
 
+  it('masks React useId names, which differ between two runs of the same build', () => {
+    const run = id => flatten({ ...snapshot(), values: ['red', 'block', 'blue', 'inline', `url("#cbi-_r_${id}_")`], vectors: ['0,1', '2,3', '4,1'] })
+    expect(compareLines(run('v'), run('15'))).toEqual([])
+  })
+
   it('finds nothing between two identical snapshots', () => {
     expect(compareLines(flatten(snapshot()), flatten(snapshot()))).toEqual([])
   })
