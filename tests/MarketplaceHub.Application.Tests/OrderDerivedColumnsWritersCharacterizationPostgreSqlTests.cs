@@ -54,7 +54,7 @@ public sealed class OrderDerivedColumnsWritersCharacterizationPostgreSqlTests(Po
             CreatedAt = Modified.AddDays(-2),
             UpdatedAt = Modified,
             Version = 4
-        };
+        }.Derived();
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);

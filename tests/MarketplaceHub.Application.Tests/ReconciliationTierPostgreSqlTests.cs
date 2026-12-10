@@ -135,7 +135,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         await using (var db = fixture.CreateContext())
         {
             var placed = Start.AddDays(1);
-            db.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = "TIER-N11-0001", OrderNumber = "TIER-N11-0001", Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 });
+            db.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = "TIER-N11-0001", OrderNumber = "TIER-N11-0001", Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 }.Derived());
             await db.SaveChangesAsync();
         }
         clock.Advance(TimeSpan.FromDays(3));
@@ -308,7 +308,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
     }
 
     private static Order StoredOrder(Guid tenantId, Guid connectionId, string number, DateTimeOffset placed) =>
-        new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 };
+        new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 }.Derived();
 
     internal async Task<DateTimeOffset?> CoveredAsync(Guid tenantId, string resource)
     {

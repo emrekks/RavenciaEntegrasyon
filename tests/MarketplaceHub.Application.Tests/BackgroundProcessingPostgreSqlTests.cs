@@ -451,7 +451,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalClaimId = "bg-claim", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = now, CreatedAt = now, UpdatedAt = now };
         // Blocked once while the connection was passive; the connection is active again.
         var blockedEffect = new ExternalEffectRecord { Id = Guid.CreateVersion7(), TenantId = tenant.Id, EffectType = "SHIPMENT", IdempotencyKey = $"bg-{Guid.NewGuid():N}", CreatedAt = now.AddMinutes(-20), ConnectionId = connection.Id, Action = "PICKING", TargetId = Guid.CreateVersion7() };

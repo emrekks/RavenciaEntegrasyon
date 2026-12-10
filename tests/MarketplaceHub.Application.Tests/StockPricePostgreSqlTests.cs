@@ -1896,7 +1896,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var other = NewConnection(tenant, "PAZARAMA");
         var (product, linked) = NewVariant(tenant, "PANEL-1", "8690000000134");
         var panelMatch = NewVariant(tenant, "N11-STOK-9", "8690000000141", product.Id).Variant;
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ExternalOrderId = "n11-link-codes", OrderNumber = "n11-link-codes", Currency = "TRY", OrderedAt = fixture.Now, LastRemoteModifiedAt = fixture.Now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ExternalOrderId = "n11-link-codes", OrderNumber = "n11-link-codes", Currency = "TRY", OrderedAt = fixture.Now, LastRemoteModifiedAt = fixture.Now, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = fixture.Now, UpdatedAt = fixture.Now }.Derived();
         OrderLine Line(string externalLineId, string sku, string barcode) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = externalLineId, Sku = sku, Barcode = barcode, TitleSnapshot = "Ürün", OrderedQuantity = 1m, UnitPrice = 100m, VatRate = 20m, RawStatus = "Created" };
         var linkedLine = Line("line-1", "N11-STOK-9", "N11-BARKOD-9");
         var panelLine = Line("line-2", "PANEL-ONLY", "8690000000141");

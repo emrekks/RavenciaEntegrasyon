@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The order's stored buyer kind (Order.BuyerType), always the invoice's own rule
 // (TrendyolEFaturamCanonicalPayload.ResolveBuyerType) applied to the order's customer and invoice address snapshots.
 // The order list's "Fatura Türü" filter reads the column and the row label reads the same value, so the two never
-// disagree. Every tracked save of a new order or of a changed snapshot sets it (AppDbContext), the order-snapshot
+// disagree. Every writer of an order's snapshots sets it with them (OrderSnapshots; AppDbContext only checks it), the order-snapshot
 // write outside the change tracker sets it too (MarketplaceJobProcessor), and older orders are filled in by
 // BackfillAsync with the hourly maintenance pass. A change to the rule must clear the column (a migration
 // `UPDATE sales.orders SET "BuyerType" = NULL`) so the backfill recomputes every order by the new rule.
@@ -24,18 +24,27 @@ internal static class OrderBuyerTypes
     public static string Resolve(string? customerSnapshotJson, string? invoiceAddressSnapshotJson) =>
         TrendyolEFaturamCanonicalPayload.ResolveBuyerType(customerSnapshotJson, invoiceAddressSnapshotJson).Kind;
 
-    // Before a save: a new order, or one whose customer or invoice address snapshot changed (or that has no kind yet),
-    // gets its kind from the snapshots it is saved with.
-    public static void Apply(ChangeTracker changeTracker)
+    // The kind from the snapshots the order carries now. Called where the snapshots are written (OrderSnapshots: a new order, or a
+    // changed customer or invoice address snapshot); AppDbContext no longer fills it in on save, it only checks (Check).
+    public static void Apply(Order order)
+    {
+        var kind = Resolve(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
+        if (!string.Equals(order.BuyerType, kind, StringComparison.Ordinal)) order.BuyerType = kind;
+    }
+
+    // Before a save (the check step OrderBuyerTypeCheck): a new order, or one whose customer or invoice address snapshot changed, must
+    // carry the kind its snapshots give. Throws when it does not: its snapshots were written without OrderSnapshots. An order saved
+    // with no snapshot change is not looked at; one that has no kind yet is filled in by BackfillAsync.
+    public static void Check(ChangeTracker changeTracker)
     {
         foreach (var entry in changeTracker.Entries<Order>())
         {
-            if (entry.State == EntityState.Added
-                || entry.State == EntityState.Modified && (entry.Entity.BuyerType is null || SnapshotColumns.Any(column => entry.Property(column).IsModified)))
-            {
-                var kind = Resolve(entry.Entity.CustomerSnapshotJson, entry.Entity.InvoiceAddressSnapshotJson);
-                if (!string.Equals(entry.Entity.BuyerType, kind, StringComparison.Ordinal)) entry.Entity.BuyerType = kind;
-            }
+            if (entry.State != EntityState.Added && !(entry.State == EntityState.Modified && SnapshotColumns.Any(column => entry.Property(column).IsModified))) continue;
+            var kind = Resolve(entry.Entity.CustomerSnapshotJson, entry.Entity.InvoiceAddressSnapshotJson);
+            if (!string.Equals(entry.Entity.BuyerType, kind, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    $"Order {entry.Entity.Id} ({entry.Entity.OrderNumber}) was saved with buyer type {entry.Entity.BuyerType ?? "(none)"} but its snapshots give {kind}: "
+                    + "write the snapshots through OrderSnapshots (or call OrderBuyerTypes.Apply) so the derived columns follow.");
         }
     }
 

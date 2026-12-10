@@ -37,7 +37,7 @@ internal static class SaveHooks
     public const string ResetReaddressedOfferMarks = nameof(ResetReaddressedOfferMarks);
     public const string SyncCursorProgress = nameof(SyncCursorProgress);
     public const string IntegrationJobMetadataCheck = nameof(IntegrationJobMetadataCheck);
-    public const string OrderBuyerType = nameof(OrderBuyerType);
+    public const string OrderBuyerTypeCheck = nameof(OrderBuyerTypeCheck);
     public const string OrderCustomerSearchName = nameof(OrderCustomerSearchName);
     public const string DataChangeOutbox = nameof(DataChangeOutbox);
     public const string AppendOnlyGuard = nameof(AppendOnlyGuard);
@@ -69,7 +69,7 @@ internal static class SaveHooks
     // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
     //   - DataChangeOutbox runs before ReturnCardColumnsBefore: the card columns a save writes onto a return claim must raise
     //     no outbox event of their own (a claim changed only by them would look changed to the reports otherwise).
-    //   - AppendOnlyGuard and IntegrationJobMetadataCheck run first, before any step that adds or changes something: a guard that throws
+    //   - AppendOnlyGuard, IntegrationJobMetadataCheck and OrderBuyerTypeCheck run first, before any step that adds or changes something: a guard that throws
     //     leaves no outbox event, order column or cleared sent mark behind in the tracker (the append-only guard ran after DataChangeOutbox
     //     until phase F2 of big job 7; the job metadata, a hook until then, is filled where the job is built and only checked here).
     //   - ProductModelLinkCapture and InvoiceProblemCapture read original values: they must run before the write.
@@ -90,13 +90,15 @@ internal static class SaveHooks
         new(IntegrationJobMetadataCheck, SaveHookPhase.BeforeSave, "AppDbContext.GuardIntegrationJobMetadata, IntegrationJobMetadataPolicy", [typeof(IntegrationJob)], Always,
             "Throws InvalidOperationException when a new job row still has the entity's unset ResourceType \"jobs\" and its job type, trigger or operation type say it needs " +
             "its resource type, operation type or trigger type from IntegrationJobMetadataPolicy (a job built by hand, not by IntegrationJobFactory.New); nothing is filled in"),
+        // Not a hook: a check. The kind is set where the snapshots are written (OrderSnapshots); an order saved without it is refused.
+        new(OrderBuyerTypeCheck, SaveHookPhase.BeforeSave, "OrderBuyerTypes.Check", [typeof(Order)], Always,
+            "Throws InvalidOperationException when a new order, or one whose customer or invoice address snapshot changed, does not carry the BuyerType its snapshots " +
+            "give (its snapshots were written without OrderSnapshots); nothing is filled in"),
         new(ResetReaddressedOfferMarks, SaveHookPhase.BeforeSave, "AppDbContext.ResetReaddressedOfferMarksAsync, ChannelOfferSendMarks", [typeof(MarketplaceVariantLink)], Always,
             "A variant link that now points elsewhere (another marketplace id, barcode or stock code, another variant, or deleted): the offers of that connection " +
             "and variant are loaded (one query) and their sent marks (LastPriceHash, LastStockProjectionVersion, LastSentCode) cleared"),
         new(SyncCursorProgress, SaveHookPhase.BeforeSave, "AppDbContext.TrackSyncCursorProgress, SyncCursorProgressTracker", [typeof(SyncCursor)], Always,
             "SyncCursor.LastCursorAdvancedAt is set when the cursor or watermark moved (new row: when it starts with one)"),
-        new(OrderBuyerType, SaveHookPhase.BeforeSave, "OrderBuyerTypes.Apply", [typeof(Order)], Always,
-            "Order.BuyerType is set from the customer and invoice address snapshots of a new order or one whose snapshots changed (or that has none yet)"),
         new(OrderCustomerSearchName, SaveHookPhase.BeforeSave, "OrderCustomerSearchNames.Apply", [typeof(Order)], Always,
             "Order.CustomerSearchName and CustomerSearchStamp are set from the snapshots of a new order or one whose snapshots changed"),
         new(DataChangeOutbox, SaveHookPhase.BeforeSave, "AppDbContext.AppendDataChangeOutboxEvents, OutboxChange",

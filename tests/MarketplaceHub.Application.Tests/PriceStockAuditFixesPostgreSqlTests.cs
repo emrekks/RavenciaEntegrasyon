@@ -257,7 +257,7 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         CorrelationId = $"order:{line.OrderId:N}"
     };
 
-    private Order NewOrder(Tenant tenant, PlatformConnection connection, string status) => new()
+    private Order NewOrder(Tenant tenant, PlatformConnection connection, string status) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenant.Id,
@@ -276,7 +276,7 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private static OrderLine NewLine(Tenant tenant, Order order, ProductVariant variant, bool shipped) => new()
     {

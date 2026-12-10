@@ -96,7 +96,7 @@ public sealed class InvoiceReturnApprovalSortPostgreSqlTests(PostgreSqlTenantIso
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build(), fixture.TimeProvider, null!);
     }
 
-    private Order NewOrder(Guid tenantId, Guid connectionId, int index) => new()
+    private Order NewOrder(Guid tenantId, Guid connectionId, int index) => new Order
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -116,7 +116,7 @@ public sealed class InvoiceReturnApprovalSortPostgreSqlTests(PostgreSqlTenantIso
         CreatedAt = fixture.Now,
         UpdatedAt = fixture.Now,
         Version = 1
-    };
+    }.Derived();
 
     private ShipmentPackage NewPackage(Order order, int index) => new()
     {

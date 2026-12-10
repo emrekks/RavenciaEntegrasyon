@@ -310,7 +310,7 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
             CreatedAt = ReportNow,
             UpdatedAt = ReportNow,
             Version = 1
-        };
+        }.Derived();
         var line = new OrderLine
         {
             Id = Guid.CreateVersion7(),

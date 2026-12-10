@@ -167,7 +167,7 @@ public sealed class ManualResendPostgreSqlTests(PostgreSqlTenantIsolationFixture
     private async Task<Guid> SeedOrderAsync(Guid tenantId, Guid connectionId, string number, string status = "DELIVERED", DateTimeOffset? orderedAt = null)
     {
         var at = orderedAt ?? fixture.Now.AddDays(-5);
-        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = at, LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = status, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+        var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = at, LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = status, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 }.Derived();
         await using var db = fixture.CreateContext();
         db.Orders.Add(order);
         db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, ExternalLineId = $"{number}-1", Sku = "SKU", TitleSnapshot = "Ürün", RawStatus = "Delivered", OrderedQuantity = 1, ShippedQuantity = 1, DeliveredQuantity = 1, UnitPrice = 100, VatRate = 10, Version = 1 });

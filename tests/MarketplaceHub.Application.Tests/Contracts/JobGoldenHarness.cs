@@ -424,7 +424,7 @@ internal static class GoldenSeeds
             CreatedAt = Start,
             UpdatedAt = Start,
             Version = 1
-        };
+        }.Derived();
         run.Known[order.Id] = $"order-{externalId}";
         return order;
     }

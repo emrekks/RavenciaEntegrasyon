@@ -1034,9 +1034,7 @@ internal sealed partial class InvoiceReconciliationService(
                         || invoiceAddressSnapshot != order.InvoiceAddressSnapshotJson || lastRemoteModifiedAt != order.LastRemoteModifiedAt)
                     {
                         order.StoreFrontCode = storeFrontCode;
-                        order.CustomerSnapshotJson = customerSnapshot;
-                        order.ShipmentAddressSnapshotJson = shipmentAddressSnapshot;
-                        order.InvoiceAddressSnapshotJson = invoiceAddressSnapshot;
+                        OrderSnapshots.Write(order, customerSnapshot, shipmentAddressSnapshot, invoiceAddressSnapshot);
                         order.LastRemoteModifiedAt = lastRemoteModifiedAt;
                         order.UpdatedAt = timeProvider.GetUtcNow();
                         order.BumpVersion();

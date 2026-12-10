@@ -91,7 +91,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             await db.InventoryItems.Where(x => x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 7m).SetProperty(x => x.Available, 7m).SetProperty(x => x.ProjectionVersion, 5));
             var orderId = Guid.CreateVersion7();
             var at = read.AddSeconds(40).ToUniversalTime();
-            db.Orders.Add(new Order { Id = orderId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, ExternalOrderId = "HR-CANCEL", OrderNumber = "HR-CANCEL", Currency = "TRY", GrossAmount = 500m, NetAmount = 500m, OrderedAt = at.AddDays(-1), LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "CANCELLED", CreatedAt = at.AddDays(-1), UpdatedAt = at, Version = 1 });
+            db.Orders.Add(new Order { Id = orderId, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, ExternalOrderId = "HR-CANCEL", OrderNumber = "HR-CANCEL", Currency = "TRY", GrossAmount = 500m, NetAmount = 500m, OrderedAt = at.AddDays(-1), LastRemoteModifiedAt = at, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "CANCELLED", CreatedAt = at.AddDays(-1), UpdatedAt = at, Version = 1 }.Derived());
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, OrderId = orderId, VariantId = seed.Variants["A-M"], ExternalLineId = "line-1", Sku = "A-M", TitleSnapshot = "Kazak", OrderedQuantity = 1m, UnitPrice = 500m, VatRate = 10m, RawStatus = "Cancelled", CancelledAt = at, Version = 1 });
             await db.SaveChangesAsync();
         }

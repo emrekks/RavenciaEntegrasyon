@@ -62,7 +62,7 @@ public sealed class ReturnCountsAsReturnPostgreSqlTests(PostgreSqlTenantIsolatio
                     CreatedAt = now,
                     UpdatedAt = now,
                     Version = 1
-                };
+                }.Derived();
                 db.PlatformConnections.Add(connection);
                 db.Orders.Add(order);
                 foreach (var request in Requests)

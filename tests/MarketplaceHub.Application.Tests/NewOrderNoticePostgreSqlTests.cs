@@ -303,7 +303,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
     {
         var then = DateTimeOffset.UtcNow.AddDays(-3);
         await using var db = fixture.CreateContext();
-        db.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"old-{Guid.NewGuid():N}", OrderNumber = "OLD-0001", Currency = "TRY", OrderedAt = then, LastRemoteModifiedAt = then, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = then, UpdatedAt = then, Version = 1 });
+        db.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"old-{Guid.NewGuid():N}", OrderNumber = "OLD-0001", Currency = "TRY", OrderedAt = then, LastRemoteModifiedAt = then, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = then, UpdatedAt = then, Version = 1 }.Derived());
         await db.SaveChangesAsync();
         await SetHotCursorAsync(tenantId, connectionId, completed: true);
     }

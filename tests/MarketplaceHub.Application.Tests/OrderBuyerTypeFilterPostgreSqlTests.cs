@@ -54,7 +54,7 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         try
         {
             await using (var db = fixture.CreateContext())
@@ -100,8 +100,8 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             await using (var db = fixture.CreateContext())
             {
                 var order = await db.Orders.SingleAsync(x => x.TenantId == tenant.Id && x.Id == moved.Id);
-                order.InvoiceAddressSnapshotJson = """{"company":"Yeni Firma","taxNumber":"1234567890"}""";
-                order.CustomerSnapshotJson = """{"commercial":true}""";
+                order.InvoiceAddressSnapshotJson = """{"company":"Yeni Firma","taxNumber":"1234567890"}"""; order.Derived();
+                order.CustomerSnapshotJson = """{"commercial":true}"""; order.Derived();
                 await db.SaveChangesAsync();
             }
             service.ChangeTracker.Clear();
@@ -154,7 +154,7 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         try
         {
             await using (var db = fixture.CreateContext())
@@ -238,7 +238,7 @@ public sealed class OrderBuyerTypeFilterPostgreSqlTests(PostgreSqlTenantIsolatio
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        }).ToList();
+        }.Derived()).ToList();
         try
         {
             await using (var db = fixture.CreateContext())

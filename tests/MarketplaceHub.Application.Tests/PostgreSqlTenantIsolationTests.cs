@@ -7784,7 +7784,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         var orderId = Guid.CreateVersion7();
         var order = NewInvoiceTestOrder(tenant.Id, connection.Id, orderId, "unknown-invoice-status-order", isReturnClaim: false, fixture.Now);
-        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}";
+        order.CustomerSnapshotJson = "{\"customerFirstName\":\"Test\",\"invoiceStatus\":\"Invoiced\"}"; order.Derived();
         var package = NewInvoiceTestPackage(tenant.Id, connection.Id, orderId, Guid.CreateVersion7(), "unknown-invoice-status-package", fixture.Now);
         package.CreatedBy = "MARKETPLACE_DETAIL";
         package.StatusOccurredAt = fixture.Now.AddDays(-6);
@@ -7880,7 +7880,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                         : MarketplaceInvoiceStatus.NotInvoiced;
                     if (hasUnknownInvoiceStatus)
                     {
-                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}";
+                        order.CustomerSnapshotJson = $"{{\"customerId\":\"synthetic-customer\",\"name\":\"Synthetic Customer\",\"marketplaceInvoiceStatus\":\"NOT_INVOICED\",\"phone\":\"0000000000\",\"city\":\"Synthetic City\",\"metadata\":\"{new string('x', 110)}\"}}"; order.Derived();
                     }
                     return (order, package);
                 }).ToArray();
@@ -9625,7 +9625,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         }
     }
 
-    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new()
+    private static Order NewInvoiceTestOrder(Guid tenantId, Guid connectionId, Guid id, string externalId, bool isReturnClaim, DateTimeOffset now) => new Order
     {
         Id = id,
         TenantId = tenantId,
@@ -9644,7 +9644,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         CreatedAt = now,
         UpdatedAt = now,
         Version = 1
-    };
+    }.Derived();
 
     private static ShipmentPackage NewInvoiceTestPackage(Guid tenantId, Guid connectionId, Guid orderId, Guid id, string externalId, DateTimeOffset now) => new()
     {

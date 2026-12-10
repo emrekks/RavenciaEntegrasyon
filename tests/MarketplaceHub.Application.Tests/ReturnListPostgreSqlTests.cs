@@ -270,7 +270,7 @@ public sealed class ReturnListPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         PlatformConnection Connection(string platform, string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = name, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
         var trendyol = Connection("TRENDYOL", "Trendyol Mağaza");
         var n11 = Connection("N11", "N11 Mağaza");
-        Order NewOrder(PlatformConnection connection, string number, decimal gross, decimal discount, string customer, DateTimeOffset orderedAt) => new()
+        Order NewOrder(PlatformConnection connection, string number, decimal gross, decimal discount, string customer, DateTimeOffset orderedAt) => new Order
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenant.Id,
@@ -290,7 +290,7 @@ public sealed class ReturnListPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
-        };
+        }.Derived();
         OrderLine NewLine(Order order, string sku, decimal quantity, decimal price, string? snapshot = null) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, ExternalLineId = sku, Sku = sku, TitleSnapshot = $"Ürün {sku}", OrderedQuantity = quantity, DeliveredQuantity = quantity, ShippedQuantity = quantity, UnitPrice = price, VatRate = 20m, RawStatus = "Delivered", SourceSnapshotJson = snapshot };
         // Claims made in the same millisecond get random-order ids; one millisecond apart they sort in the order made.
         var claimTick = 0;
