@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { colourFirstOptions, displayVariantOptionEntries, displayVariantOptionEntriesFromSignature, formatColorOptionValue, joinVariantOptionLabels, matchingVariantOptionValues, mergeVariantOptionEntries, mergeVariantOptionValues, normalizeVariantOptionValue, parseVariantOptionSignature } from './variant-option-matching'
+import {
+  colourFirstOptions,
+  displayVariantOptionEntries,
+  displayVariantOptionEntriesFromSignature,
+  formatColorOptionValue,
+  joinVariantOptionLabels,
+  matchingVariantOptionValues,
+  mergeVariantOptionEntries,
+  mergeVariantOptionValues,
+  normalizeVariantOptionValue,
+  parseVariantOptionSignature
+} from './variant-option-matching'
 import { variantOptionParts } from './variant-option-label'
 
 describe('variant option matching', () => {
@@ -136,7 +147,17 @@ describe('variant option matching', () => {
   // Owner, 11 Nov 2026: a variant reads colour first, then size ("Bordo - 2XL"), whatever order its signature has.
   it('puts the colour before the size, then the other options in their own order', () => {
     expect(displayVariantOptionEntriesFromSignature('Beden:2XL_Renk:Bordo')).toEqual([{ name: 'Renk', value: 'Bordo' }, { name: 'Beden', value: '2XL' }])
-    expect(colourFirstOptions([{ name: 'Boy', value: 'Regular' }, { name: 'Beden', value: 'L' }, { name: 'Cinsiyet', value: 'Kadın' }, { name: 'Color', value: 'Red' }])).toEqual([{ name: 'Color', value: 'Red' }, { name: 'Beden', value: 'L' }, { name: 'Boy', value: 'Regular' }, { name: 'Cinsiyet', value: 'Kadın' }])
+    expect(colourFirstOptions([
+      { name: 'Boy', value: 'Regular' },
+      { name: 'Beden', value: 'L' },
+      { name: 'Cinsiyet', value: 'Kadın' },
+      { name: 'Color', value: 'Red' }
+    ])).toEqual([
+      { name: 'Color', value: 'Red' },
+      { name: 'Beden', value: 'L' },
+      { name: 'Boy', value: 'Regular' },
+      { name: 'Cinsiyet', value: 'Kadın' }
+    ])
     expect(variantOptionParts('Beden:2XL_Renk:Bordo').map(part => part.value)).toEqual(['2XL', 'Bordo'])
   })
 })

@@ -30,7 +30,13 @@ export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
 const SYNC_RESOURCES: Record<string, string> = {
   ORDERS_HOT: 'Sipariş Çekimi', ORDERS_RECOVERY: 'Sipariş Geçmişi Taraması', ORDER_LIFECYCLE: 'Açık Sipariş Takibi', ORDER_RECONCILIATION: 'Sipariş Kontrolü',
   ORDER_CARGO_INFO_RECONCILIATION: 'Kargo Bilgisi Takibi', ORDER_INVOICE_RECONCILIATION: 'Fatura Durumu Takibi', RETURNS: 'İade Çekimi', RETURN_LIFECYCLE: 'Açık İade Takibi',
-  RETURN_RECONCILIATION: 'İade Kontrolü', ORDER_RECONCILE_SHORT: 'Güncel Sipariş Kontrolü', ORDER_RECONCILE_DAILY: 'Geniş Sipariş Kontrolü', RETURN_RECONCILE_SHORT: 'Güncel İade Kontrolü', RETURN_RECONCILE_DAILY: 'Geniş İade Kontrolü', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Listeleri'
+  RETURN_RECONCILIATION: 'İade Kontrolü',
+  ORDER_RECONCILE_SHORT: 'Güncel Sipariş Kontrolü',
+  ORDER_RECONCILE_DAILY: 'Geniş Sipariş Kontrolü',
+  RETURN_RECONCILE_SHORT: 'Güncel İade Kontrolü',
+  RETURN_RECONCILE_DAILY: 'Geniş İade Kontrolü',
+  QUESTIONS: 'Müşteri Soruları',
+  REFERENCE_DATA: 'Kategori ve Marka Listeleri'
 }
 
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */
@@ -53,13 +59,34 @@ export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 
   const since = problem.reopenedAt ?? problem.firstSeenAt
   const days = now !== undefined && problem.status !== undefined && problem.status !== 'Resolved' ? Math.floor((now - Date.parse(since)) / 86_400_000) : 0
   const age = days >= PROBLEM_AGE_DAYS ? `${days.toLocaleString('tr-TR')} gündür açık` : null
-  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'RECONCILE_OPEN_DIFF' ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === 'READ_STALLED' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
+  const count =
+    problem.kind === 'SYNC_FAILING'
+    ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
+    : problem.kind === 'RECONCILE_OPEN_DIFF'
+    ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif`
+    : problem.kind === 'LISTING_MISSING'
+    || problem.kind === 'OFFER_UNSENDABLE'
+    || problem.kind === 'READ_STALLED'
+    || problem.kind === OTHER_KIND
+    ? null
+    : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
   return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(' · ')
 }
 
 /** The row's state word: open (new or reopened), seen, or how it closed. */
 export function problemState(problem: Pick<Problem, 'status' | 'acknowledgedAt' | 'reopenedAt' | 'resolutionKind'>): { label: string; tone: 'danger' | 'warning' | 'neutral' | 'success' } {
-  if (problem.status === 'Resolved') return problem.resolutionKind === 'USER' ? { label: 'Çözüldü İşaretlendi', tone: 'success' } : problem.resolutionKind === 'STALE' ? { label: 'Kapandı (Görülmedi)', tone: 'neutral' } : { label: 'Kendiliğinden Kapandı', tone: 'success' }
+  if (
+    problem.status === 'Resolved'
+  ) return problem.resolutionKind === 'USER' ? {
+    label: 'Çözüldü İşaretlendi',
+    tone: 'success'
+  } : problem.resolutionKind === 'STALE' ? {
+    label: 'Kapandı (Görülmedi)',
+    tone: 'neutral'
+  } : {
+    label: 'Kendiliğinden Kapandı',
+    tone: 'success'
+  }
   if (problem.acknowledgedAt) return { label: 'Görüldü', tone: 'neutral' }
   return problem.reopenedAt ? { label: 'Yeniden Açıldı', tone: 'danger' } : { label: 'Açık', tone: 'warning' }
 }

@@ -1,12 +1,14 @@
 /* Rules of the design system that only QuestionsPage.tsx uses, loaded with it (moved out of the main CSS). */
 
 .rv-questions-page { display: grid; gap: var(--rv-space-4); min-width: 0; }
-.rv-questions-sync { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg); background: var(--rv-color-surface); color: var(--rv-color-muted); font-size: 13px; box-shadow: var(--rv-shadow-sm); }
+.rv-questions-sync { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg);
+  background: var(--rv-color-surface); color: var(--rv-color-muted); font-size: 13px; box-shadow: var(--rv-shadow-sm); }
 .rv-questions-sync-item { position: relative; display: grid; gap: 4px; min-width: 0; padding: 11px 12px 11px 48px; border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-md); background: var(--rv-color-surface-raised); }
 .rv-questions-tabs { min-width: 0; overflow-x: auto; margin-bottom: 0; }
 .rv-question-template-editor, .rv-question-template-list { min-width: 0; padding: 16px; border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg); background: var(--rv-color-surface); box-shadow: var(--rv-shadow-sm); }
 .rv-questions-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 4px; }
-.rv-question-card { display: grid; grid-template-columns: minmax(190px, .85fr) minmax(260px, 1.45fr) minmax(160px, .62fr); gap: 16px; align-items: center; min-width: 0; padding: 13px; border: 1px solid var(--rv-color-border); border-radius: 12px; background: var(--rv-color-surface-raised); }
+.rv-question-card { display: grid; grid-template-columns: minmax(190px, .85fr) minmax(260px, 1.45fr) minmax(160px, .62fr); gap: 16px; align-items: center; min-width: 0; padding: 13px; border: 1px solid var(--rv-color-border);
+  border-radius: 12px; background: var(--rv-color-surface-raised); }
 .rv-question-product { display: flex; align-items: flex-start; gap: 11px; min-width: 0; }
 .rv-question-product-placeholder { display: grid; place-items: center; color: var(--rv-color-subtle); }
 .rv-question-product-link { color: inherit; text-decoration: underline; text-decoration-color: var(--rv-color-accent); text-underline-offset: 3px; }

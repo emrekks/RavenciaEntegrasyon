@@ -105,7 +105,15 @@ describe('the same save from every colour row', () => {
     const resolve = (ref: string) => ref.startsWith('file|') ? stored.get(ref.slice(5))! : ref
     return {
       targets: [...targets],
-      plan: familyGalleryPlan({ strip: [...strip, ...stored.values()], cards: liveCards(), rows: rows.map(row => ({ ...row, refs: row.refs.map(resolve) })), uploaded, newUrls: [...stored.values()], removedKeys: new Set(), chart: { url: null, initialUrl: null } })
+      plan: familyGalleryPlan({
+        strip: [...strip, ...stored.values()],
+        cards: liveCards(),
+        rows: rows.map(row => ({ ...row, refs: row.refs.map(resolve) })),
+        uploaded,
+        newUrls: [...stored.values()],
+        removedKeys: new Set(),
+        chart: { url: null, initialUrl: null }
+      })
     }
   }
 

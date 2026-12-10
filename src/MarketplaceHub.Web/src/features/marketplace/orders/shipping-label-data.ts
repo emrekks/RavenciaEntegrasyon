@@ -59,7 +59,19 @@ export function snapshotLabelAddress(address: OrderAddress | null, snapshotJson:
   const city = text('city', 'shippingCity') ?? address?.city ?? null
   const district = town ?? address?.district ?? rawDistrict
   const neighborhood = town && rawDistrict && placeKey(rawDistrict) !== placeKey(town) ? rawDistrict : address?.neighborhood ?? null
-  const base: OrderAddress = address ?? { fullName: text('recipientName', 'name'), fullAddress: null, address1: null, address2: null, neighborhood: null, district: null, city: null, postalCode: text('postalCode'), countryCode: text('countryCode', 'shippingCountryCode'), isDeliveryPoint: false, deliveryPointType: null }
+  const base: OrderAddress = address ?? {
+    fullName: text('recipientName', 'name'),
+    fullAddress: null,
+    address1: null,
+    address2: null,
+    neighborhood: null,
+    district: null,
+    city: null,
+    postalCode: text('postalCode'),
+    countryCode: text('countryCode', 'shippingCountryCode'),
+    isDeliveryPoint: false,
+    deliveryPointType: null
+  }
   return { ...base, address1: streetWithoutPlaces(street, [city, town, rawDistrict]), neighborhood, district, city }
 }
 

@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activityActor, activityChange, activityCountsQueryString, activityFieldValue, activityFilterCount, activityKindCounts, activityLink, activityMovements, activitySourceLabel, activityPanelFilterCount, activityProductLines, activityQueryString, activitySourceText,
+  activityActor,
+  activityChange,
+  activityCountsQueryString,
+  activityFieldValue,
+  activityFilterCount,
+  activityKindCounts,
+  activityLink,
+  activityMovements,
+  activitySourceLabel,
+  activityPanelFilterCount,
+  activityProductLines,
+  activityQueryString,
+  activitySourceText,
   activityTypeLabel, activityVariantText, emptyActivityFilters, toggleActivityKind, type ProductActivityEntry
 } from './product-activity'
 
@@ -119,7 +131,11 @@ describe('product activity movement and first-price filters', () => {
     const labels = new Set([
       activityTypeLabel(entry({ type: 'ORDER_RECEIVED', quantityDelta: -1 })), activityTypeLabel(entry({ type: 'ORDER_RECEIVED', quantityDelta: 1 })), activityTypeLabel(entry({ type: 'ORDER_STOCK_SHORTFALL' })),
       activityTypeLabel(entry({ type: 'MANUAL_ADJUSTMENT' })), activityTypeLabel(entry({ type: 'IMPORT_OPENING' })), activityTypeLabel(entry({ type: 'MARKETPLACE_STOCK_IMPORT' })),
-      activityTypeLabel(entry({ type: 'RETURN_PASS' })), activityTypeLabel(entry({ type: 'RETURN_DAMAGED' })), activityTypeLabel(entry({ type: 'OFFER_PRICE' })), activityTypeLabel(entry({ type: 'DEFAULT_PRICE' })), activityTypeLabel(entry({ type: 'STATUS' }))
+      activityTypeLabel(entry({ type: 'RETURN_PASS' })),
+      activityTypeLabel(entry({ type: 'RETURN_DAMAGED' })),
+      activityTypeLabel(entry({ type: 'OFFER_PRICE' })),
+      activityTypeLabel(entry({ type: 'DEFAULT_PRICE' })),
+      activityTypeLabel(entry({ type: 'STATUS' }))
     ])
     for (const field of ['COST', 'DESI', 'TITLE', 'BARCODE', 'MODEL_CODE', 'SKU', 'BRAND', 'CATEGORY', 'WARRANTY', 'DELIVERY_DAYS', 'DESCRIPTION']) labels.add(activityTypeLabel(entry({ type: 'FIELD', kind: 'INFO', field })))
     // KDV is the one movement of two labels, KDV Oranı and KDV Dahil.

@@ -24,7 +24,13 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/catalog/categories/tunik/attribute-requirements')) return []
     if (path.startsWith('/reference-data/categories/900/attributes/11/values')) return list('b')
     if (path.startsWith('/reference-data/categories/900/attributes/12/values')) { await new Promise<void>(resolve => { state.releaseKalip = resolve }); return list('k') }
-    if (path.startsWith('/reference-data/categories/900/attributes')) return { snapshotId: 'attrs', resourceType: 'CATEGORY_ATTRIBUTES', items: [{ externalId: '11', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }, { externalId: '12', name: 'Kalıp', isActive: true, isRequired: true, allowsCustomValue: false }] }
+    if (
+      path.startsWith('/reference-data/categories/900/attributes')
+    ) return {
+      snapshotId: 'attrs',
+      resourceType: 'CATEGORY_ATTRIBUTES',
+      items: [{ externalId: '11', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }, { externalId: '12', name: 'Kalıp', isActive: true, isRequired: true, allowsCustomValue: false }]
+    }
     if (path.startsWith('/reference-data/categories')) return { snapshotId: 'cats', items: [{ externalId: '900', name: 'Tunik', path: 'Giyim / Tunik', isActive: true, isLeaf: true }] }
     if (path.startsWith('/mappings/attribute-value-progress')) return { '11': ['b-1'], '12': ['k-1', 'k-2'] }
     if (path.startsWith('/mappings/attribute-values')) return path.includes('900%2F11') ? [{ id: 'm1', localId: 'b-1', externalId: 'b-x1', version: 1, snapshotId: 'b-values', status: 'VERIFIED', scopeExternalId: '900/11', connectionId: 'n11' }] : []

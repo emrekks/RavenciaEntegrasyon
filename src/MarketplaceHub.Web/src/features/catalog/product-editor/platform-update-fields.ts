@@ -96,7 +96,11 @@ const profiles: Record<string, PlatformUpdateProfile> = {
   },
   HEPSIBURADA: {
     requests: [
-      { fields: ['TITLE', 'DESCRIPTION', 'IMAGES', 'ATTRIBUTES', 'WARRANTY', 'DESI', 'VAT_RATE'], sends: ['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı'], extra: ['Renk / Beden', 'Menşei', 'Barkod'] },
+      {
+        fields: ['TITLE', 'DESCRIPTION', 'IMAGES', 'ATTRIBUTES', 'WARRANTY', 'DESI', 'VAT_RATE'],
+        sends: ['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı'],
+        extra: ['Renk / Beden', 'Menşei', 'Barkod']
+      },
       { fields: ['DELIVERY'], sends: ['Teslimat Süresi'] },
       { fields: ['PRICE'], sends: ['Satış Fiyatı'] },
       { fields: ['STOCK'], sends: ['Stok'] }

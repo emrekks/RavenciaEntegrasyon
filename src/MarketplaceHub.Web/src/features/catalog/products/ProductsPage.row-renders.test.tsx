@@ -10,7 +10,19 @@ const colors = ['Bej', 'Bordo', 'Ekru', 'Gri']
 const sizes = ['S', 'M', 'L', 'XL']
 const items = Array.from({ length: 20 }, (_, model) => colors.map(color => testProduct({
   id: `p-${model}-${color}`, title: `Gömlek ${model}`, modelCode: `M${model}`, brandId: 'b1', familyKey: `b1|M${model}`, totalStock: 12, activePlatforms: [],
-  variants: sizes.map(size => testVariant({ id: `${model}-${color}-${size}`, sku: `SKU-${model}-${color}-${size}`, modelCode: `M${model}`, productId: `p-${model}-${color}`, optionSignature: `Renk: ${color} | Beden: ${size}`, onHand: 3, available: 3, salePrice: 100, listPrice: 120, currency: 'TRY', options: { Renk: color, Beden: size } }))
+  variants: sizes.map(size => testVariant({
+    id: `${model}-${color}-${size}`,
+    sku: `SKU-${model}-${color}-${size}`,
+    modelCode: `M${model}`,
+    productId: `p-${model}-${color}`,
+    optionSignature: `Renk: ${color} | Beden: ${size}`,
+    onHand: 3,
+    available: 3,
+    salePrice: 100,
+    listPrice: 120,
+    currency: 'TRY',
+    options: { Renk: color, Beden: size }
+  }))
 }))).flat()
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()

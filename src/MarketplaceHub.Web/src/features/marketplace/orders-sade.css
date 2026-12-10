@@ -45,7 +45,8 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard input { position: absolute; top: 8px; left: 8px; margin: 0; accent-color: var(--rr-primary); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard .rr-ci { display: grid; place-items: center; height: 30px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard .rr-ci .rr-cargo-img { max-width: 96px; height: 26px; object-position: center; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard .rr-cmono { display: grid; place-items: center; width: 30px; height: 30px; color: var(--rr-muted); background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 7px; font-size: 11px; font-weight: 600; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard .rr-cmono { display: grid; place-items: center; width: 30px; height: 30px; color: var(--rr-muted); background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 7px;
+  font-size: 11px; font-weight: 600; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard b { font-size: 12.5px; font-weight: 500; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ccard small { color: var(--rr-subtle); font-size: 11.5px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ltbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--rr-line); border-radius: 12px; overflow: hidden; font-size: 13px; }
@@ -68,8 +69,10 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-two-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-two-cards .rr-kv { grid-template-columns: 110px minmax(0, 1fr); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-rlabel.rr-sticker { width: min(380px, 100%); }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); width: min(375px, 100%); height: 640px; overflow: hidden; background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 14px; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-h { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; gap: 8px; height: 52px; padding: 0 12px; text-align: center; background: var(--rr-surface); border-bottom: 1px solid var(--rr-line); }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); width: min(375px, 100%); height: 640px; overflow: hidden; background: var(--rr-bg);
+  border: 1px solid var(--rr-line-strong); border-radius: 14px; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-h { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; gap: 8px; height: 52px; padding: 0 12px; text-align: center; background: var(--rr-surface);
+  border-bottom: 1px solid var(--rr-line); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-b { display: grid; align-content: start; gap: 12px; padding: 12px; overflow: auto; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-scard { display: grid; gap: 10px; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-scard > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -125,7 +128,8 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 }
 @media (max-width: 760px) {
 /* the window dims the page like every other window; a press on it closes the sheet */
-:is(main .rr.rr-orders, .rr-layer.rr-layer).rr-sheet-layer { position: fixed; inset: 0; z-index: 100; background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur)); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); cursor: pointer; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer).rr-sheet-layer { position: fixed; inset: 0; z-index: 100; background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur));
+  backdrop-filter: blur(var(--rv-motion-backdrop-blur)); cursor: pointer; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer).rr-sheet-layer > .rr-sheet { cursor: auto; }
 }
 /* the body keeps its scroll to itself (the page behind is not pinned for this sheet, shared/overlay-scroll-lock.ts). */
@@ -245,7 +249,8 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
    stay unstruck. Partly cancelled orders keep their per-line treatment. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) tr.is-cancelled :is(td, small, small b, .rr-cust b, .rr-on-no, .rr-invcell .rr-m > span) { color: var(--rr-muted); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) tr.is-cancelled :is(.rr-thumb, .rr-cargo-img) { opacity: .55; filter: grayscale(1); }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) tr.is-cancelled :is(.rr-on-cut, .rr-ordercell small.rr-num, .rr-cust b, .rr-cargocell small.rr-num, .rr-pline-off > div > b, .rr-pr-off > b, .rr-invcell .rr-m b) { color: var(--rr-muted); text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) tr.is-cancelled :is(.rr-on-cut, .rr-ordercell small.rr-num, .rr-cust b, .rr-cargocell small.rr-num, .rr-pline-off > div > b, .rr-pr-off > b, .rr-invcell .rr-m b) { color: var(--rr-muted);
+  text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline .rr-pline-cut { color: var(--rr-bad); }
 /* The rest of a partly cancelled order, under its number and date in the İptal tab (and on the phone card). */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-order-part { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--rr-muted); }
@@ -258,12 +263,14 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
    İşlemler, three even columns), not from a tap anywhere on the card. Wider screens do not show the button. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-actcell .rr-btn.rr-detail-open { display: none; }
 @media (max-width: 760px) {
-  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-actcell .rr-btn.rr-detail-open { display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 36px; min-height: 0; padding: 0 8px; font-size: 12.5px; white-space: nowrap; }
+  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-actcell .rr-btn.rr-detail-open { display: inline-flex; align-items: center; justify-content: center; min-width: 0; height: 36px; min-height: 0; padding: 0 8px; font-size: 12.5px;
+    white-space: nowrap; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-actcell.rr-actcell:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* The order detail sheet's İşlemler opens a menu: drawn as the app's other dropdown triggers (.rr-trigger, framed, with
    its chevron), sized to its word beside the sheet's other buttons. */
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f.rr-sheet-f > .rr-trigger.rr-sheet-trigger { flex: 1 1 auto; justify-content: space-between; width: auto; box-sizing: border-box; height: 36px; min-height: 0; padding: 0 10px 0 12px; gap: 6px; font-size: 13px; font-weight: 500; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f.rr-sheet-f > .rr-trigger.rr-sheet-trigger { flex: 1 1 auto; justify-content: space-between; width: auto; box-sizing: border-box; height: 36px; min-height: 0; padding: 0 10px 0 12px;
+  gap: 6px; font-size: 13px; font-weight: 500; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f.rr-sheet-f > .rr-trigger.rr-sheet-trigger > .rr-ico { display: block; flex: none; transition: transform .15s; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f.rr-sheet-f > .rr-trigger.rr-sheet-trigger.rr-on > .rr-ico { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f.rr-sheet-f > .rr-trigger.rr-sheet-trigger > .rr-ico { transition: none; } }
@@ -281,11 +288,13 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk.rr-bulk { flex-wrap: nowrap; gap: 8px; padding: 10px 12px; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-grow { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-grow > .rr-bulk-note { overflow: hidden; text-overflow: ellipsis; }
-  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > :is(.rr-bulk-clear, .rr-bulk-act) { position: relative; display: inline-grid; flex: none; place-items: center; box-sizing: border-box; width: 36px; min-width: 36px; height: 36px; min-height: 0; padding: 0; }
+  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > :is(.rr-bulk-clear, .rr-bulk-act) { position: relative; display: inline-grid; flex: none; place-items: center; box-sizing: border-box; width: 36px; min-width: 36px; height: 36px;
+    min-height: 0; padding: 0; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > :is(.rr-bulk-clear, .rr-bulk-act) > .rr-bulk-lbl { display: none; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-bulk-clear > .rr-ico { display: block; }
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-bulk-act > .rr-ico { margin: 0; }
-  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-bulk-act > .rr-bulk-badge { position: absolute; top: -6px; right: -6px; display: inline-grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; color: #fff; background: var(--rr-primary); border: 2px solid var(--rr-surface); border-radius: 12px; font-size: 10.5px; font-weight: 700; line-height: 1; }
+  :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-bulk > .rr-bulk-act > .rr-bulk-badge { position: absolute; top: -6px; right: -6px; display: inline-grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px;
+    padding: 0 5px; color: #fff; background: var(--rr-primary); border: 2px solid var(--rr-surface); border-radius: 12px; font-size: 10.5px; font-weight: 700; line-height: 1; }
 }
 /* Order cards: every platform's wordmark sits in one 96px column, centred on the order number's line (its 6px bottom
    margin lifted the mark above the number), so the numbers of all platforms start at the same place. */

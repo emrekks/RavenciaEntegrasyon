@@ -1,9 +1,54 @@
 import { useId, useState } from 'react'
 import { EmptyState, UiIcon } from '../../../shared/components'
-import { change, downloadCsv, variantColourAndSize, formatCount, formatHours, formatNumber, formatPercent, formatTl, moneyOrMissing, platformName, toCsv, unknownLabel, type CsvColumn, type ReportCosts, type ReportGroup, type ReportProduct, type ReportReason, type ReportSales, type ReportStockRow } from '../report-format'
+import {
+  change,
+  downloadCsv,
+  variantColourAndSize,
+  formatCount,
+  formatHours,
+  formatNumber,
+  formatPercent,
+  formatTl,
+  moneyOrMissing,
+  platformName,
+  toCsv,
+  unknownLabel,
+  type CsvColumn,
+  type ReportCosts,
+  type ReportGroup,
+  type ReportProduct,
+  type ReportReason,
+  type ReportSales,
+  type ReportStockRow
+} from '../report-format'
 import { Columns, StackedBar, useReveal, type ColumnPoint, type Part } from '../report-visuals'
 import { thumbnailImage } from '../../../shared/product-thumbnail'
-import { Delta, Panel, RevealPanel, type Column, DataTable, Bars, TipMark, TipText, moneyBreakdown, type Kpi, KpiStrip, previousText, percent, unlinkedLabels, returnRateTip, financeCosts, trendyolRead, profitSteps, weightedHours, type BarItem, topGroups, NoAmountNote, TotalRow, weekdays } from './report-parts'
+import {
+  Delta,
+  Panel,
+  RevealPanel,
+  type Column,
+  DataTable,
+  Bars,
+  TipMark,
+  TipText,
+  moneyBreakdown,
+  type Kpi,
+  KpiStrip,
+  previousText,
+  percent,
+  unlinkedLabels,
+  returnRateTip,
+  financeCosts,
+  trendyolRead,
+  profitSteps,
+  weightedHours,
+  type BarItem,
+  topGroups,
+  NoAmountNote,
+  TotalRow,
+  weekdays
+} from './report-parts'
 import { Deferred } from './Deferred'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { tableEstimate } from './deferred-estimates'
@@ -47,7 +92,12 @@ function groupColumns(first: Column<ReportGroup>, options: { commission?: boolea
   return columns
 }
 
-const labelColumn = (header: string, label: (row: ReportGroup) => string = row => row.label): Column<ReportGroup> => ({ key: 'label', header, value: label, render: row => <span className="reports-cell-label">{label(row)}{row.isTest && <em className="reports-tag">Test</em>}</span> })
+const labelColumn = (
+  header: string,
+  label: (row: ReportGroup) => string = row => row.label
+): Column<ReportGroup> => (
+  { key: 'label', header, value: label, render: row => <span className="reports-cell-label">{label(row)}{row.isTest && <em className="reports-tag">Test</em>}</span> }
+)
 
 // The marketplaces' account statements (one picked at a time), then the platforms' summary, each across the tab.
 export function Platforms({ data }: { data: ReportSales }) {
@@ -77,11 +127,31 @@ export function Cities({ data }: { data: ReportSales }) {
     </Panel>
     <div className="is-wide">
       <DataTable title="İllere Göre Satış ve İade" empty={term ? 'Aramaya uyan il yok.' : undefined}
-        tools={<label className="reports-search"><UiIcon name="search" size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="İl ara" aria-label="İl ara" /></label>} description={`Toplam ${formatNumber(total)} adet; ili okunamayan siparişler Bilinmiyor satırında. Satırı açınca ilçeler ve platformlar görünür.`}
+        tools={
+          <label className="reports-search"><UiIcon name="search" size={16} /><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="İl ara" aria-label="İl ara" /></label>
+        }
+          description={
+          `Toplam ${formatNumber(total)} adet; ili okunamayan siparişler Bilinmiyor satırında. Satırı açınca ilçeler ve platformlar görünür.`
+        }
         csvName="rapor-sehirler" rows={rows} rowKey={row => row.key} unknown={row => !row.known} initialSort="sold" columns={groupColumns(labelColumn('İl'))}
         expand={row => <div className="reports-split">
           <DataTable title={`${row.label} İlçeleri`} csvName={`rapor-${row.key.toLowerCase()}-ilceler`} rows={row.children} rowKey={child => child.key} unknown={child => !child.known} initialSort="sold" columns={groupColumns(labelColumn('İlçe'))} />
-          <DataTable title={`${row.label} Platformları`} csvName={`rapor-${row.key.toLowerCase()}-platformlar`} rows={row.split} rowKey={child => child.key} initialSort="sold" columns={groupColumns(labelColumn('Platform', child => platformName(child.label)))} />
+          <DataTable title={
+            `${row.label} Platformları`
+          }
+            csvName={
+            `rapor-${row.key.toLowerCase()}-platformlar`
+          }
+            rows={
+            row.split
+          }
+            rowKey={
+            child => child.key
+          }
+            initialSort="sold"
+            columns={
+            groupColumns(labelColumn('Platform', child => platformName(child.label)))
+          } />
         </div>} />
     </div>
   </div>
@@ -92,7 +162,22 @@ function variantText(product: ReportProduct) { const { colour, size } = variantC
 
 // The product's picture, or a placeholder of its first letter.
 function ProductImage({ product }: { product: ReportProduct }) {
-  return product.imageUrl ? <img {...thumbnailImage(product.imageUrl, 40)} alt="" width={40} height={60} loading="lazy" decoding="async" className="reports-product-image" /> : <i className="reports-product-image" aria-hidden="true">{product.title.slice(0, 1)}</i>
+  return product.imageUrl ? <img {
+    ...thumbnailImage(product.imageUrl, 40)
+  }
+    alt=""
+    width={
+    40
+  }
+    height={
+    60
+  }
+    loading="lazy"
+    decoding="async"
+    className="reports-product-image" /> : <i className="reports-product-image"
+    aria-hidden="true">
+    {product.title.slice(0, 1)}
+  </i>
 }
 
 // The product's picture beside its name.
@@ -145,22 +230,62 @@ function productColumns(): Column<ReportProduct>[] {
     { key: 'commission', header: 'Tahmini Komisyon', value: row => row.commissionCoveredAmount > 0 ? row.estimatedCommission : null, render: row => row.commissionCoveredAmount > 0 ? formatTl(row.estimatedCommission) : unknownLabel, numeric: true },
     { key: 'commissionRate', header: 'Komisyon Oranı', value: commissionRate, render: row => formatPercent(commissionRate(row)), numeric: true },
     { key: 'change', header: 'Önceki Döneme Göre', value: row => row.previousSoldQuantity === undefined ? null : row.soldQuantity - (row.previousSoldQuantity ?? 0),
-      render: row => <span className="reports-cell-change">{formatNumber(row.previousSoldQuantity)} → {formatNumber(row.soldQuantity)}{row.previousSoldQuantity === 0 && row.soldQuantity > 0 ? <em className="reports-delta is-good">Yeni</em> : <Delta delta={soldChange(row)} />}</span>, csv: row => row.previousSoldQuantity ?? null },
+      render: row => <span className="reports-cell-change">
+        {formatNumber(row.previousSoldQuantity)} → {formatNumber(row.soldQuantity)}
+        {row.previousSoldQuantity === 0 && row.soldQuantity > 0 ? <em className="reports-delta is-good">Yeni</em> : <Delta delta={soldChange(row)} />}
+      </span>,
+      csv: row => row.previousSoldQuantity ?? null
+      },
     { key: 'available', header: 'Güncel Stok', value: row => row.available ?? null, render: row => formatNumber(row.available), numeric: true }
   ]
 }
 
 export function Products({ data }: { data: ReportSales }) {
   return <div className="reports-grid">
-    <div className="is-wide"><DataTable title="En Çok Satan 20 Ürün" description="Varyant bazında; satış tutarı, sipariş tutarının satıra düşen payıdır." csvName="rapor-en-cok-satanlar" rows={data.topProducts} rowKey={row => row.variantId ?? row.sku} initialSort="sold" columns={productColumns()} /></div>
-    <div className="is-wide"><DataTable title="En Çok İade Edilen 20 Ürün" csvName="rapor-en-cok-iade" rows={data.topReturned} rowKey={row => row.variantId ?? row.sku} initialSort="returned" columns={productColumns()} empty="Bu dönemde iade yok." /></div>
+    <div className="is-wide">
+      <DataTable title="En Çok Satan 20 Ürün"
+        description="Varyant bazında; satış tutarı, sipariş tutarının satıra düşen payıdır."
+        csvName="rapor-en-cok-satanlar"
+        rows={
+        data.topProducts
+      }
+        rowKey={
+        row => row.variantId ?? row.sku
+      }
+        initialSort="sold"
+        columns={
+        productColumns()
+      } />
+    </div>
+    <div className="is-wide">
+      <DataTable title="En Çok İade Edilen 20 Ürün" csvName="rapor-en-cok-iade" rows={data.topReturned} rowKey={row => row.variantId ?? row.sku} initialSort="returned" columns={productColumns()} empty="Bu dönemde iade yok." />
+    </div>
   </div>
 }
 
 export function BrandsAndCategories({ data }: { data: ReportSales }) {
   return <div className="reports-grid">
-    <div className="is-wide"><DataTable title="Markalar" description="Ürün kartındaki markaya göre; eşleşmeyen satırlar Bilinmiyor." csvName="rapor-markalar" rows={data.brands} rowKey={row => row.key} unknown={row => !row.known} initialSort="sold" columns={groupColumns(labelColumn('Marka'), { commission: true })} /></div>
-    <div className="is-wide"><DataTable title="Kategoriler" csvName="rapor-kategoriler" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort="sold" columns={groupColumns(labelColumn('Kategori'), { commission: true })} /></div>
+    <div className="is-wide">
+      <DataTable title="Markalar"
+        description="Ürün kartındaki markaya göre; eşleşmeyen satırlar Bilinmiyor."
+        csvName="rapor-markalar"
+        rows={
+        data.brands
+      }
+        rowKey={
+        row => row.key
+      }
+        unknown={
+        row => !row.known
+      }
+        initialSort="sold"
+        columns={
+        groupColumns(labelColumn('Marka'), { commission: true })
+      } />
+    </div>
+    <div className="is-wide">
+      <DataTable title="Kategoriler" csvName="rapor-kategoriler" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort="sold" columns={groupColumns(labelColumn('Kategori'), { commission: true })} />
+    </div>
   </div>
 }
 
@@ -206,7 +331,9 @@ export function Returns({ data }: { data: ReportSales }) {
     <Panel title="İade Gelen İller" description="İade adedine göre; yanında iade oranı." className="reports-list">
       <Bars label="İllere göre iade" format={formatNumber} items={topGroups(data.cities, group => group.returnedQuantity, group => formatPercent(group.returnRate))} />
     </Panel>
-    <div className="is-wide"><DataTable title="İllere Göre İadeler" csvName="rapor-iade-sehirler" rows={byCity} rowKey={row => row.key} unknown={row => !row.known} initialSort="returned" columns={groupColumns(labelColumn('İl'))} empty="Bu dönemde iade yok." /></div>
+    <div className="is-wide">
+      <DataTable title="İllere Göre İadeler" csvName="rapor-iade-sehirler" rows={byCity} rowKey={row => row.key} unknown={row => !row.known} initialSort="returned" columns={groupColumns(labelColumn('İl'))} empty="Bu dönemde iade yok." />
+    </div>
   </div>
 }
 
@@ -314,7 +441,24 @@ export function TimeOfDay({ data }: { data: ReportSales }) {
           </button>)}
         </div>
         <p className="reports-time-summary"><span>{scope}</span><b>{formatCount(total)} sipariş</b>{total > 0 && <em>En yoğun saat {hourRange(busiestHour)} · {formatCount(byHour[busiestHour])} sipariş</em>}</p>
-        {total > 0 ? <Columns points={hours} format={value => `${formatCount(value)} sipariş`} axisFormat={formatCount} shown={shown} label={`${scope}: saatlere göre siparişler`} /> : <EmptyState icon="chart" title="Veri Yok">Bu seçimde sipariş yok.</EmptyState>}
+        {
+          total > 0 ? <Columns points={
+            hours
+          }
+            format={
+            value => `${formatCount(value)} sipariş`
+          }
+            axisFormat={
+            formatCount
+          }
+            shown={
+            shown
+          }
+            label={
+            `${scope}: saatlere göre siparişler`
+          } /> : <EmptyState icon="chart"
+            title="Veri Yok">Bu seçimde sipariş yok.</EmptyState>
+        }
       </>}
     </RevealPanel>
   </div>
@@ -325,7 +469,14 @@ export function Customers({ data }: { data: ReportSales }) {
   const customers = data.customers
   return <div className="reports-grid">
     <div className="is-wide"><KpiStrip label="Müşterilerin göstergeleri" stack items={[
-      { key: 'unique', label: 'Müşteri', value: customers.uniqueCustomers, format: formatCount, note: `${formatCount(customers.identifiedOrders)} siparişten`, tip: 'Dönemde sipariş veren farklı müşteri sayısı; müşteri numarası, e-posta ya da telefondan tanınır.' },
+      {
+        key: 'unique',
+        label: 'Müşteri',
+        value: customers.uniqueCustomers,
+        format: formatCount,
+        note: `${formatCount(customers.identifiedOrders)} siparişten`,
+        tip: 'Dönemde sipariş veren farklı müşteri sayısı; müşteri numarası, e-posta ya da telefondan tanınır.'
+      },
       { key: 'repeat', label: 'Tekrar Gelen Müşteri', value: customers.repeatCustomers, format: formatCount, note: 'birden çok sipariş verdi' },
       { key: 'rate', label: 'Tekrar Gelme Oranı', value: customers.repeatRate, format: percent, note: 'tekrar gelen ÷ müşteri', tip: 'Müşterilerin yüzde kaçının birden fazla sipariş verdiği.' },
       { key: 'orders', label: 'Kişi Başı Sipariş', value: customers.ordersPerCustomer, note: 'ortalama', tip: 'Bir müşterinin dönemdeki ortalama sipariş sayısı.' },
@@ -356,8 +507,48 @@ function stockColumns(days: number): Column<ReportStockRow>[] {
 
 export function BestSellerTables({ data }: { data: ReportSales }) {
   return <>
-    <Deferred name="stockBestSellers" className="is-wide" estimate={tableEstimate(data.stock.bestSellers.length, 61)}><div className="is-wide"><DataTable title="En Çok Satanların Stoğu" description="Ana depodaki güncel kullanılabilir stok ve dönemin satış hızıyla kalan gün; 7 günden azı işaretli." csvName="rapor-stok" rows={data.stock.bestSellers} rowKey={row => row.variantId ?? row.sku} initialSort="sold" columns={stockColumns(data.stock.periodDays)} /></div></Deferred>
-    <Deferred name="stockSoldOut" className="is-wide" estimate={tableEstimate(data.stock.soldOut.length, 61)}><div className="is-wide"><DataTable title="Satıp Stoğu Biten Ürünler" csvName="rapor-stok-biten" rows={data.stock.soldOut} rowKey={row => row.variantId ?? row.sku} initialSort="sold" columns={stockColumns(data.stock.periodDays)} empty="Dönemde satılıp stoğu sıfır olan ürün yok." /></div></Deferred>
+    <Deferred name="stockBestSellers"
+      className="is-wide"
+      estimate={
+      tableEstimate(data.stock.bestSellers.length, 61)
+    }>
+      <div className="is-wide">
+        <DataTable title="En Çok Satanların Stoğu"
+          description="Ana depodaki güncel kullanılabilir stok ve dönemin satış hızıyla kalan gün; 7 günden azı işaretli."
+          csvName="rapor-stok"
+          rows={
+          data.stock.bestSellers
+        }
+          rowKey={
+          row => row.variantId ?? row.sku
+        }
+          initialSort="sold"
+          columns={
+          stockColumns(data.stock.periodDays)
+        } />
+      </div>
+    </Deferred>
+    <Deferred name="stockSoldOut"
+      className="is-wide"
+      estimate={
+      tableEstimate(data.stock.soldOut.length, 61)
+    }>
+      <div className="is-wide">
+        <DataTable title="Satıp Stoğu Biten Ürünler"
+          csvName="rapor-stok-biten"
+          rows={
+          data.stock.soldOut
+        }
+          rowKey={
+          row => row.variantId ?? row.sku
+        }
+          initialSort="sold"
+          columns={
+          stockColumns(data.stock.periodDays)
+        }
+          empty="Dönemde satılıp stoğu sıfır olan ürün yok." />
+      </div>
+    </Deferred>
   </>
 }
 
@@ -400,7 +591,12 @@ type LedgerRow = { label: string; value: string; hint?: string; kind?: 'minus' |
 function Ledger({ title, description, rows, empty }: { title: string; description: string; rows: LedgerRow[]; empty: string }) {
   const tip = useId()
   return <Panel title={title} description={description} className="reports-ledger-panel">
-    {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <dl className="reports-ledger">{rows.map((row, index) => <div key={row.label} className={['reports-tip-host', row.kind && `is-${row.kind}`, row.tone && `is-${row.tone}`].filter(Boolean).join(' ')}>
+    {
+      rows.length === 0 ? <EmptyState icon="chart"
+        title="Veri Yok">
+        {empty}
+      </EmptyState> : <dl className="reports-ledger">
+        {rows.map((row, index) => <div key={row.label} className={['reports-tip-host', row.kind && `is-${row.kind}`, row.tone && `is-${row.tone}`].filter(Boolean).join(' ')}>
       <dt>{row.hint ? <button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${index}`}>{row.label}<TipMark /></button> : row.label}</dt>
       <dd>{row.kind === 'minus' ? `− ${row.value}` : row.value}</dd>
       {row.hint && <span role="tooltip" id={`${tip}-${index}`} className="reports-hover-tip"><TipText title={row.label} text={row.hint} /></span>}
@@ -415,10 +611,17 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
   const { commission, cargo } = finance
   return [
     // One short line under each; the full account of each is on the overview's rows under the pointer.
-    { label: 'Gerçek Komisyon', value: formatTl(commission.real), hint: commission.realOrders > 0 ? `${formatCount(commission.realOrders)} siparişte pazaryerinin kendi kaydından okunan komisyon; aynı siparişlerin tahmini ${formatTl(commission.estimatedForSettled)}.` : 'Pazaryeri kaydı olan sipariş yok.' },
+    {
+      label: 'Gerçek Komisyon',
+      value: formatTl(commission.real),
+      hint: commission.realOrders > 0 ? `${formatCount(commission.realOrders)} siparişte pazaryerinin kendi kaydından okunan komisyon; aynı siparişlerin tahmini ${formatTl(commission.estimatedForSettled)}.` : 'Pazaryeri kaydı olan sipariş yok.'
+    },
     { label: 'Tahmini Komisyon', value: formatTl(commission.estimatedForUnsettled), hint: 'Pazaryeri kaydı olmayan siparişlerde, siparişteki komisyon oranından.' },
     { label: 'Hesap Kesimi Olan Sipariş', value: `${formatCount(finance.settledOrders)} / ${formatCount(finance.financeOrders)}`, hint: 'Trendyol siparişlerinden hesap kesimi gelenler.' },
-    { label: 'Trendyol Kargo', value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0)), hint: `Trendyol siparişlerinin kargosu: ${[`${formatCount(cargo.billedOrders)} sipariş faturalı`, cargo.unbilledOrders > 0 ? `${formatCount(cargo.unbilledOrders)} sipariş tahmini` : '',
+    {
+      label: 'Trendyol Kargo',
+      value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0)),
+      hint: `Trendyol siparişlerinin kargosu: ${[`${formatCount(cargo.billedOrders)} sipariş faturalı`, cargo.unbilledOrders > 0 ? `${formatCount(cargo.unbilledOrders)} sipariş tahmini` : '',
       (cargo.unbilledReturns ?? 0) > 0 ? `${formatCount(cargo.unbilledReturns ?? 0)} iade dönüşü tahmini` : '',
       (cargo.unestimatedOrders ?? 0) > 0 ? `${formatCount(cargo.unestimatedOrders ?? 0)} sipariş tahmin edilemedi` : ''].filter(Boolean).join(', ')}.` },
     { label: 'Sipariş Başına Kargo', value: cargo.averagePerOrder === null ? '—' : formatTl(cargo.averagePerOrder), hint: 'Son 30 günde en sık kesilen kargo tutarı.' }
@@ -441,7 +644,11 @@ function StatementLines({ data }: { data: ReportSales }) {
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
     empty={`${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
-    description={costHidden ? 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda. Eksi tutar satıcıya ödenendir.' : 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda; ikisi de kâra dahil. Eksi tutar satıcıya ödenendir.'}
+    description={
+      costHidden
+        ? 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda. Eksi tutar satıcıya ödenendir.'
+        : 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda; ikisi de kâra dahil. Eksi tutar satıcıya ödenendir.'
+    }
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },
       { key: 'amount', header: 'Siparişlere Ait', value: row => row.amount, render: row => formatTl(row.amount), numeric: true },
@@ -456,7 +663,11 @@ function StatementLines({ data }: { data: ReportSales }) {
 // period but belongs to no order of it (taken off the profit in a line of its own).
 type CostLine = { category: string; label: string; isCost: boolean; amount: number; orderLinked: number; estimated: number; unlinked: number; records: number }
 function statementRows(costs: ReportCosts): CostLine[] {
-  const rows = new Map<string, CostLine>(costs.lines.map(line => [line.category, { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: line.amount, orderLinked: line.orderLinked, estimated: line.estimated ?? 0, unlinked: 0, records: line.records }]))
+  const rows = new Map<string,
+  CostLine>(costs.lines.map(line => [
+    line.category,
+    { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: line.amount, orderLinked: line.orderLinked, estimated: line.estimated ?? 0, unlinked: 0, records: line.records }
+  ]))
   for (const line of costs.unlinked ?? []) {
     const row = rows.get(line.category) ?? { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: 0, orderLinked: 0, estimated: 0, unlinked: 0, records: 0 }
     rows.set(line.category, { ...row, unlinked: row.unlinked + line.amount, records: row.records + line.records })
@@ -475,7 +686,13 @@ export function Invoices({ data }: { data: ReportSales }) {
   const parts: Part[] = data.invoices.buckets.map(bucket => ({ key: bucket.key, label: invoiceLabel(bucket), value: bucket.packages, tone: tone(bucket.key) }))
   return <div className="reports-grid">
     <div className="is-wide"><KpiStrip label="Faturanın göstergeleri" items={data.invoices.buckets.map(bucket => ({ key: bucket.key, label: invoiceLabel(bucket), value: bucket.packages, format: formatCount,
-      note: `Paketlerin ${formatPercent(total > 0 ? bucket.packages / total : null)} kadarı`, tip: `${bucket.key === 'RETURNED' ? 'İade edilen, fatura gerekmeyen paketler' : 'Bu fatura durumundaki paketler'}; toplam tutarları ${formatTl(bucket.amount)}.\nTutar müşterinin ödediğidir: pazaryerinin kendi indirimi Net Ciro'ya eklenir, buraya eklenmez.`, tone: bucket.key === 'NOT_INVOICED' && bucket.packages > 0 ? 'warn' as const : undefined }))} /></div>
+      note: `Paketlerin ${formatPercent(total > 0 ? bucket.packages / total : null)} kadarı`,
+      tip: `${bucket.key === 'RETURNED' ? 'İade edilen, fatura gerekmeyen paketler' : 'Bu fatura durumundaki paketler'}; toplam tutarları ${formatTl(bucket.amount)}.\nTutar müşterinin ödediğidir: pazaryerinin kendi indirimi Net Ciro'ya eklenir, buraya eklenmez.`,
+      tone: bucket.key === 'NOT_INVOICED' && bucket.packages > 0 ? 'warn' as const : undefined
+      }
+      ))
+      } />
+      </div>
     <RevealPanel title="Fatura Durumu" description="Panelde kesilen fatura, elle seçilen ya da pazaryerinin bildirdiği duruma göre; hiçbiri yoksa Bilinmiyor. Ayrıntı Faturalar sayfasında.">
       {shown => total > 0 ? <>
         <StackedBar parts={parts} total={total} shown={shown} label={`Fatura durumu: ${parts.map(part => `${part.label} ${formatCount(part.value)}`).join(', ')}`} />
@@ -483,7 +700,12 @@ export function Invoices({ data }: { data: ReportSales }) {
       </> : <EmptyState icon="chart" title="Veri Yok">Bu dönemde paket yok.</EmptyState>}
     </RevealPanel>
     <div className="is-wide"><DataTable title="Platformlara Göre Fatura Durumu" csvName="rapor-fatura" rows={data.invoices.platforms} rowKey={row => row.platformCode} initialSort="invoiced"
-      footer={data.invoices.platforms.length > 1 && <tr><td>Toplam</td>{(['invoiced', 'notInvoiced', 'returned', 'unknown'] as const).map(key => <td key={key} className="is-num">{formatCount(data.invoices.platforms.reduce((sum, row) => sum + row[key], 0))}</td>)}</tr>}
+      footer={
+        data.invoices.platforms.length > 1 && <tr>
+          <td>Toplam</td>
+          {(['invoiced', 'notInvoiced', 'returned', 'unknown'] as const).map(key => <td key={key} className="is-num">{formatCount(data.invoices.platforms.reduce((sum, row) => sum + row[key], 0))}</td>)}
+        </tr>
+      }
       columns={[
       { key: 'platform', header: 'Platform', value: row => platformName(row.platformCode) },
       { key: 'invoiced', header: 'Faturalı', value: row => row.invoiced, render: row => formatCount(row.invoiced), numeric: true },

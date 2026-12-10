@@ -3,7 +3,26 @@ import type { InstantNotificationStatus } from '../marketplace/instant-notificat
 import { webhookCell } from './integration-health'
 
 const status = (state: InstantNotificationStatus['state'], extra: Partial<InstantNotificationStatus> = {}): InstantNotificationStatus =>
-  ({ state, endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null, setup: null, lastRejectedAt: null, lastRejectedReason: null, previousPreparedAt: null, previousLastReceivedAt: null, previousLastRefusedAt: null, previousClosedByHandAt: null, adoptableFrom: null, routeOnly: false, ...extra })
+  (
+    {
+      state,
+      endpoint: null,
+      registeredAt: null,
+      lastReceivedAt: null,
+      receivedLast24Hours: 0,
+      message: null,
+      setup: null,
+      lastRejectedAt: null,
+      lastRejectedReason: null,
+      previousPreparedAt: null,
+      previousLastReceivedAt: null,
+      previousLastRefusedAt: null,
+      previousClosedByHandAt: null,
+      adoptableFrom: null,
+      routeOnly: false,
+      ...extra
+    }
+  )
 const since = (value: string | null) => value ? '3 dk önce' : null
 
 describe('webhookCell', () => {
@@ -61,7 +80,12 @@ describe('webhookCell', () => {
 describe('nightly check line on Genel Bakış (phase A4)', () => {
   it('counts the open lines of the stores that ran a nightly check and lists their lines in the title', async () => {
     const { nightlyCheckLine } = await import('./IntegrationStatusPanel')
-    const store = (name: string, open: number | null, line: string | null) => ({ connectionId: name, platformCode: 'TRENDYOL', displayName: name, mode: 'SHADOW', diffAllowed: true, diffRefusedReason: null, line, gate: { nights: 1, missedByDiff: 0, unreadableShare: 0, fallbacks: 0, ready: false, reasons: [] },
+    const store = (
+      name: string,
+      open: number | null,
+      line: string | null
+    ) => (
+      { connectionId: name, platformCode: 'TRENDYOL', displayName: name, mode: 'SHADOW', diffAllowed: true, diffRefusedReason: null, line, gate: { nights: 1, missedByDiff: 0, unreadableShare: 0, fallbacks: 0, ready: false, reasons: [] },
       openDiffProblem: open === null ? 0 : open + 2, lastRun: open === null ? null : { nightly: { openDiff: open, notProven: 1 } } }) as never
     expect(nightlyCheckLine([])).toBeNull()
     // The open records' own counts and, apart, the lines not proven: never one sum.

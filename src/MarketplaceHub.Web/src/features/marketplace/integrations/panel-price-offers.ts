@@ -16,7 +16,9 @@ export function panelPriceOfferNotice(preview: PanelPriceOfferPreview | null | u
   if (!preview) return ['Panel fiyatıyla açılacak teklif sayısı okunamadı.']
   const lines: string[] = []
   // Every stock send carries the price in force (owner, 18 Nov 2026): the first send of an opened offer carries its panel price.
-  if (preview.opensOffers && preview.openable > 0) lines.push(`${count(preview.openable)} beden için panel fiyatıyla teklif açılacak; şimdi pazaryerine bir şey gönderilmeyecek; bedenin bir sonraki stok gönderiminde stokla birlikte geçerli fiyat da gider.`)
+  if (
+    preview.opensOffers && preview.openable > 0
+  ) lines.push(`${count(preview.openable)} beden için panel fiyatıyla teklif açılacak; şimdi pazaryerine bir şey gönderilmeyecek; bedenin bir sonraki stok gönderiminde stokla birlikte geçerli fiyat da gider.`)
   if (!preview.opensOffers && preview.linkedWithoutOffer > 0) lines.push(`${count(preview.linkedWithoutOffer)} bağlı bedenin bu bağlantıda teklifi yok; bu bağlantıda panel fiyatıyla teklif açılmaz.`)
   if (preview.opensOffers && preview.missingPanelPrice > 0) lines.push(`Panel fiyatı olmayan ${count(preview.missingPanelPrice)} beden gönderime alınmadı.`)
   if (preview.priceChangesOnFirstStockSend > 0) lines.push(`Kapalıyken fiyatı değişmiş ${count(preview.priceChangesOnFirstStockSend)} teklifin yeni fiyatı, bedenin ilk stok hareketinde gidecek.`)

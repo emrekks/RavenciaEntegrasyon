@@ -4,7 +4,16 @@ import { shippingLabelAddressLines, spacedAddressText } from './shipping-label-a
 // Made-up addresses only.
 describe('label address lines', () => {
   it('prints street, neighbourhood and district / city on lines of their own, as the Trendyol sticker does', () => {
-    expect(shippingLabelAddressLines({ address1: 'Deneme Caddesi Örnek Sitesi Dış Kapı: D-12 Daire: 4', neighborhood: 'Örnek Mah', district: 'Merkez', city: 'İzmir' })).toEqual(['Deneme Caddesi Örnek Sitesi Dış Kapı: D-12 Daire: 4', 'Örnek Mah', 'Merkez / İzmir'])
+    expect(shippingLabelAddressLines({
+      address1: 'Deneme Caddesi Örnek Sitesi Dış Kapı: D-12 Daire: 4',
+      neighborhood: 'Örnek Mah',
+      district: 'Merkez',
+      city: 'İzmir'
+    })).toEqual([
+      'Deneme Caddesi Örnek Sitesi Dış Kapı: D-12 Daire: 4',
+      'Örnek Mah',
+      'Merkez / İzmir'
+    ])
   })
 
   it('takes the street part of a Trendyol fullAddress (address1, a run of spaces, district and city) when address1 is missing', () => {

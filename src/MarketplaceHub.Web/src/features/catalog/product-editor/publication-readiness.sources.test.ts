@@ -15,8 +15,19 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', items: path.includes('externalId=411') ? [{ externalId: '411', name: 'Elbise', isActive: true, isLeaf: true }] : [] }
     // Kumaş (21) has no value list yet: the batch leaves it out.
     if (path.startsWith('/reference-data/categories/411/attribute-values?')) return { 20: { snapshotId: 'v1', items: [{ externalId: '301', isActive: true }] }, 22: { snapshotId: 'v3', items: [{ externalId: '501', isActive: true }] } }
-    if (path.startsWith('/reference-data/categories/411/attributes')) return { snapshotId: 'a1', items: [{ externalId: '20', name: 'Renk', isActive: true, isRequired: false }, { externalId: '21', name: 'Kumaş', isActive: true, isRequired: false }, { externalId: '22', name: 'Beden', isActive: true, isRequired: true }] }
-    if (path.startsWith('/mappings/attributes?')) return [{ localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' }, { localId: 'a-kumas', externalId: '21', snapshotId: 'a1', status: 'VERIFIED' }, { localId: 'a-beden', externalId: '22', snapshotId: 'a1', status: 'VERIFIED' }]
+    if (
+      path.startsWith('/reference-data/categories/411/attributes')
+    ) return {
+      snapshotId: 'a1',
+      items: [{ externalId: '20', name: 'Renk', isActive: true, isRequired: false }, { externalId: '21', name: 'Kumaş', isActive: true, isRequired: false }, { externalId: '22', name: 'Beden', isActive: true, isRequired: true }]
+    }
+    if (
+      path.startsWith('/mappings/attributes?')
+    ) return [
+      { localId: 'a-renk', externalId: '20', snapshotId: 'a1', status: 'VERIFIED' },
+      { localId: 'a-kumas', externalId: '21', snapshotId: 'a1', status: 'VERIFIED' },
+      { localId: 'a-beden', externalId: '22', snapshotId: 'a1', status: 'VERIFIED' }
+    ]
     if (path.startsWith('/mappings/attribute-values/batch?')) return { 20: [], 21: [], 22: [{ localId: 's', externalId: '501', snapshotId: 'v3', status: 'VERIFIED' }] }
     if (path.endsWith('/attribute-defaults')) return []
     return null

@@ -8,7 +8,8 @@
    min-height: 44px; it is reset on these. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-metric-link { align-content: start; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-metric-link:not(.rr-metric-idle):hover { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open { display: grid; gap: 2px; width: 100%; min-height: 0; height: auto; padding: 0; margin: 0; color: inherit; text-align: left; font: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; justify-content: normal; justify-items: start; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open { display: grid; gap: 2px; width: 100%; min-height: 0; height: auto; padding: 0; margin: 0; color: inherit; text-align: left; font: inherit; background: none; border: 0;
+  border-radius: 0; box-shadow: none; cursor: pointer; justify-content: normal; justify-items: start; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open strong { font-size: 24px; font-weight: 600; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open:disabled { cursor: default; opacity: 1; }
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics :is(.rr-metric-open, .rr-metric-chip, .rr-metric-tipped):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 7px; }
@@ -20,13 +21,15 @@
    that opens them: 24 px high, centred on the count's line, its numbers bold and its words in the card's "Paket | N Adet
    Ürün" type (it was 11 px, 22 px high and sat on the line's foot). */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-metric-chipped { grid-template-columns: auto minmax(0, 1fr); align-items: end; column-gap: 10px; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip { display: inline-flex; align-items: center; gap: 0; justify-self: start; min-height: 0; height: 24px; margin: 0 0 4px; padding: 0 10px; color: var(--rr-ink); background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; box-shadow: none; font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip { display: inline-flex; align-items: center; gap: 0; justify-self: start; min-height: 0; height: 24px; margin: 0 0 4px; padding: 0 10px; color: var(--rr-ink);
+  background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; box-shadow: none; font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip:hover { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip .rr-metric-sep { margin: 0 7px; }
 /* Something to warn about: Geciken above 0 (rr-alert) and the Kısmi İptal chip. Both turn red and their tint and border
    fade slowly in and out over 2.4 s, one keyframe for both (the text stays still); at 0 the card is as plain as the
    others and the chip is not drawn. Reduced motion keeps the red at rest. */
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics :is(article.rr-alert, .rr-metric-chip.rr-metric-chip-alert) { background-color: color-mix(in srgb, var(--rr-bad) 5%, var(--rr-surface)); border-color: color-mix(in srgb, var(--rr-bad) 38%, var(--rr-surface)); animation: rr-alert-pulse 2.4s ease-in-out infinite; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics :is(article.rr-alert, .rr-metric-chip.rr-metric-chip-alert) { background-color: color-mix(in srgb, var(--rr-bad) 5%, var(--rr-surface));
+  border-color: color-mix(in srgb, var(--rr-bad) 38%, var(--rr-surface)); animation: rr-alert-pulse 2.4s ease-in-out infinite; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip.rr-metric-chip-alert { color: var(--rr-bad); font-weight: 500; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip b { margin-right: 3px; font-weight: 700; font-variant-numeric: tabular-nums; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-chip.rr-metric-chip-alert .rr-metric-sep { color: color-mix(in srgb, var(--rr-bad) 45%, var(--rr-surface)); }
@@ -44,11 +47,14 @@
 /* Each card sits on its own layer (it lifts on hover), so a later card paints over an earlier one's panel: the card
    whose panel is open is raised above its neighbours. */
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics article.rr-metric-tipped:is(:hover, :focus-visible, :has(:focus-visible)) { z-index: 3; }
-:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: none; gap: 6px; box-sizing: border-box; width: max-content; min-width: 240px; max-width: calc(100vw - 24px); padding: 8px 10px; text-align: left; white-space: nowrap; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); }
+:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: none; gap: 6px; box-sizing: border-box; width: max-content; min-width: 240px;
+  max-width: calc(100vw - 24px); padding: 8px 10px; text-align: left; white-space: nowrap; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px;
+  box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); }
 /* Only the pointer or a keyboard focus opens a panel: a mouse click leaves focus on the card, and a panel kept open by
    it would stay under the next card the pointer moves onto. */
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tipped:is(:hover, :focus-visible, :has(:focus-visible)) .rr-metric-tip { display: grid; gap: 6px; }
-:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 32px; font-size: 13px; color: var(--rr-ink); }
+:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-r { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 32px; font-size: 13px;
+  color: var(--rr-ink); }
 /* The cargo companies under the stores, in words, after a thin line (owner, 5 Nov 2026). */
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-sep { height: 1px; margin: 0; background: var(--rr-line); }
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics .rr-metric-tip-r.rr-metric-tip-cargo { grid-template-columns: minmax(0, 1fr) auto; min-height: 24px; }
@@ -88,7 +94,8 @@
 /* Kısmi İptal (owner, 9 Nov 2026): plain text on the number's line ("1 Paket | 1 Kısmi İptal | 1 Adet Ürün"), like the
    other cards' "Paket | Adet Ürün" line, not a red pill; it still filters the list when pressed. */
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics article.rr-metric-chipped { align-items: end; column-gap: 0; }
-:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip { height: auto; min-height: 0; padding: 0 0 4px 8px; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--rr-bad); font-size: 13px; font-weight: 500; line-height: 1.3; animation: none; cursor: pointer; white-space: nowrap; }
+:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip { height: auto; min-height: 0; padding: 0 0 4px 8px; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--rr-bad); font-size: 13px; font-weight: 500; line-height: 1.3; animation: none; cursor: pointer; white-space: nowrap; }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip::before { content: "|"; margin-right: 8px; color: var(--rr-line-strong); }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip b { color: var(--rr-bad); font-weight: 700; }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip .rr-metric-sep { margin: 0 5px; color: var(--rr-line-strong); }
@@ -107,12 +114,15 @@
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder { position: absolute; z-index: 4; top: 8px; right: 8px; display: flex; width: 28px; height: 28px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article:has(> .rr-reminder) .rr-metric-open > small { padding-right: 30px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article:has(> .rr-reminder) { position: relative; z-index: 1; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; color: var(--rr-muted); background: transparent; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; color: var(--rr-muted);
+  background: transparent; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear:is(:hover, [aria-expanded="true"]) { color: var(--rr-ink); background: transparent; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; gap: 8px; width: 232px; max-width: calc(100vw - 32px); padding: 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); text-align: left; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; gap: 8px; width: 232px; max-width: calc(100vw - 32px); padding: 12px;
+  color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); text-align: left; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop label { color: var(--rr-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input { width: 100%; height: 36px; min-height: 0; padding: 0 10px; color: var(--rr-ink); background: var(--rr-bg, var(--rr-surface)); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 14px; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input { width: 100%; height: 36px; min-height: 0; padding: 0 10px; color: var(--rr-ink); background: var(--rr-bg, var(--rr-surface));
+  border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 14px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop .rr-reminder-error { margin: 0; color: var(--rr-bad); font-size: 12px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-actions { display: flex; justify-content: space-between; gap: 8px; }
@@ -128,7 +138,8 @@
    leading bar, and the line may wrap rather than be cut. */
 @media (min-width: 761px) and (max-width: 1099px) {
   :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article.rr-metric-chipped { grid-template-columns: minmax(0, 1fr); }
-  html body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics article.rr-metric-chipped .rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip { --rr-chip-fs: 12px; justify-content: flex-start; max-width: 100%; padding: 0 0 4px; flex-wrap: wrap; white-space: normal; }
+  html body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics article.rr-metric-chipped .rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip { --rr-chip-fs: 12px; justify-content: flex-start; max-width: 100%;
+    padding: 0 0 4px; flex-wrap: wrap; white-space: normal; }
   html body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics article.rr-metric-chipped .rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip::before { content: none; }
   html body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics article.rr-metric-chipped .rr-metric-chip.rr-metric-chip.rr-metric-chip.rr-metric-chip .rr-metric-sep { margin: 0 4px; }
 }

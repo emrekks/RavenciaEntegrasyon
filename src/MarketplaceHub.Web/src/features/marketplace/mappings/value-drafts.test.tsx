@@ -112,7 +112,14 @@ describe('Web Color choices as the window draft', () => {
     const draft = webColorDraftSelections(editor)
     expect(draft).toEqual({ 6999: ['fume', 'gri'], 7014: ['ekru'] })
     expect(webColorSelectionsFromDraft(draft)).toEqual({ fume: '6999', gri: '6999', ekru: '7014' })
-    const operations = valueDraftOperations({ valueScope: '598/348', fieldName: 'Web Color', selections: draft, saved: [{ localId: 'fume', externalId: '7009', version: 3, snapshotId: 's1' }], snapshotId: 's1', knownExternalIds: ['6999', '7014', '7009'] })
+    const operations = valueDraftOperations({
+      valueScope: '598/348',
+      fieldName: 'Web Color',
+      selections: draft,
+      saved: [{ localId: 'fume', externalId: '7009', version: 3, snapshotId: 's1' }],
+      snapshotId: 's1',
+      knownExternalIds: ['6999', '7014', '7009']
+    })
     expect(operations.map(item => `${item.kind}:${item.localId}:${item.externalId}`)).toEqual(['DELETE:fume:7009', 'PUT:fume:6999', 'PUT:gri:6999', 'PUT:ekru:7014'])
   })
 })

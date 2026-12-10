@@ -2,7 +2,22 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { EmptyState, ErrorBox } from '../../../shared/components'
-import { formatCount, formatNumber, formatPercent, formatTl, formatTlShort, formatTlWhole, platformName, profitRateQuery, stockQuery, type ReportProfitRate, type ReportSales, type ReportStockGroup, type ReportStockItem, type ReportStockPlatform } from '../report-format'
+import {
+  formatCount,
+  formatNumber,
+  formatPercent,
+  formatTl,
+  formatTlShort,
+  formatTlWhole,
+  platformName,
+  profitRateQuery,
+  stockQuery,
+  type ReportProfitRate,
+  type ReportSales,
+  type ReportStockGroup,
+  type ReportStockItem,
+  type ReportStockPlatform
+} from '../report-format'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { thumbnailImage } from '../../../shared/product-thumbnail'
 import { queryKeys } from '../../../shared/api/query-keys'
@@ -17,8 +32,24 @@ function bestSellerKpis(data: ReportSales): Kpi[] {
   const low = data.stock.bestSellers.filter(row => row.daysLeft !== null && row.daysLeft < 7).length
   const unknownStock = data.stock.bestSellers.filter(row => row.available === null).length
   return [
-      { key: 'lowDays', label: "Kalan Günü 7'den Az", value: low, format: formatCount, note: `En çok satan ${formatCount(data.stock.bestSellers.length)} ürün içinde`, tip: 'Stoğu, dönemin satış hızıyla bir haftadan az yetecek çok satan ürünler.', tone: low > 0 ? 'warn' : undefined },
-      { key: 'out', label: 'Satıp Stoğu Biten', value: data.stock.soldOut.length, format: formatCount, note: 'Mevcut stoğu sıfır', tip: 'Dönemde satılıp ana depoda kullanılabilir stoğu kalmayan ürünler.', tone: data.stock.soldOut.length > 0 ? 'warn' : undefined },
+      {
+        key: 'lowDays',
+        label: "Kalan Günü 7'den Az",
+        value: low,
+        format: formatCount,
+        note: `En çok satan ${formatCount(data.stock.bestSellers.length)} ürün içinde`,
+        tip: 'Stoğu, dönemin satış hızıyla bir haftadan az yetecek çok satan ürünler.',
+        tone: low > 0 ? 'warn' : undefined
+      },
+      {
+        key: 'out',
+        label: 'Satıp Stoğu Biten',
+        value: data.stock.soldOut.length,
+        format: formatCount,
+        note: 'Mevcut stoğu sıfır',
+        tip: 'Dönemde satılıp ana depoda kullanılabilir stoğu kalmayan ürünler.',
+        tone: data.stock.soldOut.length > 0 ? 'warn' : undefined
+      },
       { key: 'unknown', label: 'Stoğu Bilinmeyen', value: unknownStock, format: formatCount, note: 'En çok satanlar içinde', tip: 'Panelde stok kaydı olmayan çok satan ürünler.' }
   ]
 }
@@ -78,7 +109,8 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   // The cards show their label and value only; what the notes said is in each card's explanation.
   const money: Kpi[] = ([
     { key: 'capital', label: 'Stoktaki Sermaye', value: summary.capital, format: formatTl,
-      tip: `Stoktaki ürünlere bağlı para, girdiğiniz maliyetle (KDV dahil)${summary.capitalExVat === null ? '' : `; KDV hariç ${formatTlWhole(summary.capitalExVat)}`}.${summary.missingCostVariants > 0 ? ` Maliyeti girilmemiş ${formatCount(summary.missingCostVariants)} varyant dahil değil.` : ''}` },
+      tip: `Stoktaki ürünlere bağlı para, girdiğiniz maliyetle (KDV dahil)${summary.capitalExVat === null ? '' : `; KDV hariç ${formatTlWhole(summary.capitalExVat)}`}.${summary.missingCostVariants > 0 ? ` Maliyeti girilmemiş ${formatCount(summary.missingCostVariants)} varyant dahil değil.` : ''}`
+      },
     { key: 'value', label: 'Envanter Satış Değeri', value: summary.value, format: formatTl,
       tip: `Stoğun ürün kartındaki satış fiyatıyla tutarı (KDV dahil).${summary.missingPriceUnits > 0 ? ` Fiyatı olmayan ${formatNumber(summary.missingPriceUnits)} adet dahil değil.` : ''}` },
     stockProfitKpi(summary.capital, rate),
@@ -104,22 +136,54 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
     <KpiStrip label="Stok özeti" items={[...money, ...counts, ...bestSellerKpis(sales)]} />
     <div className="reports-grid">
       <BestSellerTables data={sales} />
-      <Deferred name="stockCategories" className="is-wide" estimate={tableEstimate(data.categories.length, 43)}><div className="is-wide"><DataTable title="Kategori Bazlı Stok" csvName="rapor-stok-kategori" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort={costHidden ? 'units' : 'capital'}
+      <Deferred name="stockCategories"
+        className="is-wide"
+        estimate={
+        tableEstimate(data.categories.length, 43)
+      }>
+        <div className="is-wide"><DataTable title="Kategori Bazlı Stok" csvName="rapor-stok-kategori" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort={costHidden ? 'units' : 'capital'}
         description="Stoklu varyantlar kategorisine göre; satış, dönemin net satışıdır." columns={stockGroupColumns('Kategori', true, costHidden)} /></div></Deferred>
       <Deferred name="stockColors" estimate={barsEstimate(Math.min(12, data.colors.length))}><RevealPanel title="Renge Göre Adet" description="Stoklu varyantların rengine göre stok adedi.">{() =>
         <Bars label="Renge göre adet" items={bars(data.colors, group => group.units, 12)} format={adet} />}</RevealPanel></Deferred>
       <Deferred name="stockSizes" estimate={barsEstimate(Math.min(12, data.sizes.length))}><RevealPanel title="Bedene Göre Adet" description="Stoklu varyantların bedenine göre stok adedi.">{() =>
         <Bars label="Bedene göre adet" items={bars(data.sizes, group => group.units, 12)} format={adet} />}</RevealPanel></Deferred>
-      {!costHidden && <Deferred name="stockCover" className="is-wide" estimate={barsEstimate(Math.min(10, data.cover.length))}><div className="is-wide"><RevealPanel title="Stok Gün Dağılımı" description="Sermayenin, stoğun kaç gün yeteceğine göre dağılımı; dönemde satmayanlar en sonda.">{() =>
+      {
+        !costHidden && <Deferred name="stockCover"
+          className="is-wide"
+          estimate={
+          barsEstimate(Math.min(10, data.cover.length))
+        }>
+          <div className="is-wide"><RevealPanel title="Stok Gün Dağılımı" description="Sermayenin, stoğun kaç gün yeteceğine göre dağılımı; dönemde satmayanlar en sonda.">{() =>
         <Bars label="Stok gününe göre sermaye" items={bars(data.cover, group => group.capital)} format={formatTlShort} />}</RevealPanel></div></Deferred>}
-      <Deferred name="stockPlatforms" className="is-wide" estimate={tableEstimate(data.platforms.length, [64, 64, 62], 216)}><div className="is-wide"><DataTable title="Platformlara Göre Stok" csvName="rapor-stok-platform" rows={data.platforms} rowKey={row => row.connectionId} initialSort="listed"
+      <Deferred name="stockPlatforms"
+        className="is-wide"
+        estimate={
+        tableEstimate(data.platforms.length, [64, 64, 62], 216)
+      }>
+        <div className="is-wide"><DataTable title="Platformlara Göre Stok" csvName="rapor-stok-platform" rows={data.platforms} rowKey={row => row.connectionId} initialSort="listed"
         description="Mağazada aktif teklifi olan varyantların stoğu; değer mağazanın kendi fiyatıyla."
         empty="Seçilen mağazalarda teklif yok." columns={stockPlatformColumns} /></div></Deferred>
-      <Deferred name="stockPriceBands" className="is-wide" estimate={tableEstimate(data.priceBands.length, [52, 52, 43])}><div className="is-wide"><DataTable title="Fiyat Bantları" csvName="rapor-stok-fiyat-bandi" rows={data.priceBands} rowKey={row => row.key} unknown={row => !row.known}
+      <Deferred name="stockPriceBands"
+        className="is-wide"
+        estimate={
+        tableEstimate(data.priceBands.length, [52, 52, 43])
+      }>
+        <div className="is-wide"><DataTable title="Fiyat Bantları" csvName="rapor-stok-fiyat-bandi" rows={data.priceBands} rowKey={row => row.key} unknown={row => !row.known}
         description="Panel satış fiyatına göre; alt sınır dahil, üst sınır hariç." columns={stockGroupColumns('Fiyat Bandı', false, costHidden)} /></div></Deferred>
-      {!costHidden && <Deferred name="stockTopCapital" className="is-wide" estimate={tableEstimate(data.topCapital.length, 83)}><div className="is-wide"><DataTable title="En Çok Sermaye Bağlayan Ürünler" csvName="rapor-stok-sermaye" rows={data.topCapital} rowKey={row => row.key} initialSort="capital"
+      {
+        !costHidden && <Deferred name="stockTopCapital"
+          className="is-wide"
+          estimate={
+          tableEstimate(data.topCapital.length, 83)
+        }>
+          <div className="is-wide"><DataTable title="En Çok Sermaye Bağlayan Ürünler" csvName="rapor-stok-sermaye" rows={data.topCapital} rowKey={row => row.key} initialSort="capital"
         description="Stoğuna en çok para bağlanan 20 ürün; stok gün, dönemin satış hızıyla." columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>}
-      <Deferred name="stockDead" className="is-wide" estimate={tableEstimate(data.dead.length, 83)}><div className="is-wide"><DataTable title="Ölü Stok" csvName="rapor-stok-olu" rows={data.dead} rowKey={row => row.key} initialSort={costHidden ? 'units' : 'capital'}
+      <Deferred name="stockDead"
+        className="is-wide"
+        estimate={
+        tableEstimate(data.dead.length, 83)
+      }>
+        <div className="is-wide"><DataTable title="Ölü Stok" csvName="rapor-stok-olu" rows={data.dead} rowKey={row => row.key} initialSort={costHidden ? 'units' : 'capital'}
         description={costHidden ? `Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar.` : `Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar; sermayeye göre ilk 50.`}
         empty={`Son ${data.deadDays} günde satmayan stoklu varyant yok.`} columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>
     </div>

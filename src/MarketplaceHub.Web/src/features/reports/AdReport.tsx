@@ -116,12 +116,25 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
         </tr>))}</tbody>
       </table></div>}
       <div className="reports-ad-upload">
-        {stores.length > 1 && <label htmlFor="ad-report-store">Mağaza<PanelSelect id="ad-report-store" ariaLabel="Mağaza" value={target} onChange={setStore} options={stores.map(item => ({ value: item.connectionId, label: item.storeName }))} /></label>}
+        {
+          stores.length > 1 && <label htmlFor="ad-report-store">Mağaza<PanelSelect id="ad-report-store" ariaLabel="Mağaza" value={target} onChange={setStore} options={stores.map(item => ({ value: item.connectionId, label: item.storeName }))} />
+          </label>
+        }
         <button type="button" className="secondary" disabled={upload.isPending || !target} onClick={() => input.current?.click()}>{upload.isPending ? 'Dosya Okunuyor…' : 'Rapor Yükle'}</button>
         <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={event => { choose(event.target.files?.[0]); event.target.value = '' }} />
         <small>Trendyol satıcı panelinde Reklam Yönetimi'nden indirilen "Ürün Reklamları Raporum" .xlsx dosyası; dosya adındaki saat rapor zamanı sayılır. Her yükleme ayrı saklanır, en yenisi gösterilir.</small>
       </div>
-      {message && <div className={`reports-ad-message is-${message.kind}`} role={message.kind === 'error' ? 'alert' : 'status'}><p>{message.text}</p>{message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}</div>}
+      {
+        message && <div className={
+          `reports-ad-message is-${message.kind}`
+        }
+          role={
+          message.kind === 'error' ? 'alert' : 'status'
+        }>
+          <p>{message.text}</p>
+          {message.warnings?.length ? <ul>{message.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul> : null}
+        </div>
+      }
     </div>
   </Modal>
 }

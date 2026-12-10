@@ -39,7 +39,13 @@ describe('useProgressiveRows', () => {
 
   it('keeps the page as long as before with a spacer of the rows still to come', async () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length })
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { const height = this.tagName === 'TBODY' ? this.querySelectorAll('tr.row').length * 40 : 0; return { height, width: 0, top: 0, left: 0, right: 0, bottom: height, x: 0, y: 0, toJSON: () => ({}) } })
+    vi.spyOn(
+      HTMLElement.prototype,
+      'getBoundingClientRect'
+    ).mockImplementation(function (this: HTMLElement) {
+      const height = this.tagName === 'TBODY' ? this.querySelectorAll('tr.row').length * 40 : 0;
+      return { height, width: 0, top: 0, left: 0, right: 0, bottom: height, x: 0, y: 0, toJSON: () => ({}) }
+    })
     const view = render(<List items={rows('a')} />)
     await afterPaint()
     await afterPaint()

@@ -23,7 +23,27 @@ function DesiCalculatorWindow({ editor }: { editor: EditorContext }) {
   return <RrModal title="Desi Hesapla" hint="En × Boy × Yükseklik / 3000 formülü kullanılır." size="lg" modalClass="desi-calculator-modal" onClose={() => setDesiCalculatorOpen(false)}
     foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={() => setDesiCalculatorOpen(false)}>İptal</button><button type="button" className="rr-btn rr-primary" disabled={!desi} onClick={apply}>Uygula</button></>}>
     <div className="desi-calculator-grid">
-      {MEASURE_FIELDS.map(field => <label className="rr-fld" key={field.key}><small>{field.label}</small><input className="rr-in" value={measures[field.key]} aria-invalid={unreadable.includes(field.key) || undefined} onChange={event => { const value = event.target.value; setMeasures(current => ({ ...current, [field.key]: value })) }} type="text" inputMode="decimal" autoComplete="off" /></label>)}
+      {
+        MEASURE_FIELDS.map(field => <label className="rr-fld"
+          key={
+          field.key
+        }>
+          <small>{field.label}</small>
+          <input className="rr-in"
+            value={
+            measures[field.key]
+          }
+            aria-invalid={
+            unreadable.includes(field.key) || undefined
+          }
+            onChange={
+            event => { const value = event.target.value; setMeasures(current => ({ ...current, [field.key]: value })) }
+          }
+            type="text"
+            inputMode="decimal"
+            autoComplete="off" />
+        </label>)
+      }
     </div>
     {unreadable.length > 0 && <p className="rr-callout rr-danger" role="alert">{unreadableMeasureMessage}</p>}
     <div className="calculated-field"><small>Hesaplanan desi</small><strong>{desi ? desi.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) : 'Ölçüleri girin'}</strong></div>

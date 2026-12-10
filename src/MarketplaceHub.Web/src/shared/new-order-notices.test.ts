@@ -22,7 +22,18 @@ describe('new orders in the bell', () => {
   it('adds one unread entry per server notification, newest first, leading to the orders', () => {
     expect(syncNewOrderNotices([many, single])).toBe(true)
     const [latest, earlier] = orders()
-    expect(latest).toMatchObject({ id: single.clientKey, title: 'Yeni Sipariş', message: "Pazarama'dan 1 yeni sipariş geldi.", kind: 'info', read: false, href: '/orders?search=TST-0100', actionLabel: 'Siparişe Git', platformCode: 'PAZARAMA', storeName: 'İkinci Mağaza', source: 'Otomatik' })
+    expect(latest).toMatchObject({
+      id: single.clientKey,
+      title: 'Yeni Sipariş',
+      message: "Pazarama'dan 1 yeni sipariş geldi.",
+      kind: 'info',
+      read: false,
+      href: '/orders?search=TST-0100',
+      actionLabel: 'Siparişe Git',
+      platformCode: 'PAZARAMA',
+      storeName: 'İkinci Mağaza',
+      source: 'Otomatik'
+    })
     expect(latest.subject).toMatchObject({ kind: 'order', label: 'TST-0100' })
     expect(earlier).toMatchObject({ id: many.clientKey, href: '/orders?status=NEW', connectionId: 'c1' })
     expect(earlier.items?.map(item => item.label)).toEqual(['TST-0001', 'TST-0002', 'TST-0003'])
@@ -101,7 +112,12 @@ describe('job alerts in the bell', () => {
     message: 'Yeni İadeler işi denemeleri bittiği için durdu. Neden: Pazaryeri yanıt vermedi.',
     href: '/jobs?ara=00000000-0000-0000-0000-0000000000a1', actionLabel: 'İşe Git', platformCode: 'PTTAVM', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-27T11:00:00Z', updatedAt: '2026-11-27T11:00:00Z', readAt: null,
-    payload: JSON.stringify({ connectionId: 'c3', operation: 'İş Takibi', code: 'PTTAVM_NETWORK_ERROR', subject: { kind: 'job', id: '00000000-0000-0000-0000-0000000000a1', label: 'Yeni İadeler', href: '/jobs?ara=00000000-0000-0000-0000-0000000000a1' } })
+    payload: JSON.stringify({
+      connectionId: 'c3',
+      operation: 'İş Takibi',
+      code: 'PTTAVM_NETWORK_ERROR',
+      subject: { kind: 'job', id: '00000000-0000-0000-0000-0000000000a1', label: 'Yeni İadeler', href: '/jobs?ara=00000000-0000-0000-0000-0000000000a1' }
+    })
   }
   const alerts = () => readNotificationHistory().filter(item => item.id.startsWith('job-alert:'))
 
@@ -155,7 +171,9 @@ describe('cancelled orders in the bell', () => {
   })
 
   it('brings the cancelled products and the outcome from the server card, and keeps them in the history', () => {
-    const stockReturns = [{ orderNumber: 'TST-0200', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869' }, { quantity: 1, returned: 0, name: 'Eşleşmemiş', note: 'Ürün eşleşmemiş' }, { name: 'bozuk' }] }]
+    const stockReturns = [
+      { orderNumber: 'TST-0200', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869' }, { quantity: 1, returned: 0, name: 'Eşleşmemiş', note: 'Ürün eşleşmemiş' }, { name: 'bozuk' }] }
+    ]
     syncNewOrderNotices([{ ...cancellation, payload: JSON.stringify({ connectionId: 'c1', outcome: { value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' }, stockReturns }) }])
     const [entry] = byPrefix('cancelled-orders:')
     expect(entry.outcome).toEqual({ value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' })
@@ -203,7 +221,18 @@ describe('cancelled orders in the bell', () => {
       createdAt: '2026-11-29T09:00:00Z', updatedAt: '2026-11-29T09:00:00Z', readAt: null, payload: null
     }
     expect(syncNewOrderNotices([note])).toBe(true)
-    expect(byPrefix('connection-catchup:')[0]).toMatchObject({ kind: 'warning', title: 'Pasif Dönem Okuması Tamamlandı', href: note.href, actionLabel: 'İşlem Takibine Git', operation: 'Bağlantı', platformCode: 'TRENDYOL', read: false, source: 'Otomatik' })
+    expect(byPrefix('connection-catchup:')[
+      0
+    ]).toMatchObject({
+      kind: 'warning',
+      title: 'Pasif Dönem Okuması Tamamlandı',
+      href: note.href,
+      actionLabel: 'İşlem Takibine Git',
+      operation: 'Bağlantı',
+      platformCode: 'TRENDYOL',
+      read: false,
+      source: 'Otomatik'
+    })
     localStorage.clear()
     syncNewOrderNotices([{ ...note, severity: 'INFO', href: null, actionLabel: null }])
     expect(byPrefix('connection-catchup:')[0]).toMatchObject({ kind: 'info', href: '/integrations', actionLabel: 'Entegrasyona Git' })
@@ -239,12 +268,24 @@ describe('invoice problems in the bell', () => {
   it('adds a refused delivery as an error leading to its order on Faturalar, and its closing as a success', () => {
     expect(syncNewOrderNotices([refused, { ...refused, clientKey: 'invoice-problem:fedcba9876543210fedcba9876543210:result-unknown:1', severity: 'WARNING', title: 'Fatura Sonucu Belirsiz', createdAt: '2026-11-29T09:05:00Z' }])).toBe(true)
     const [unknown, error] = invoices()
-    expect(error).toMatchObject({ id: refused.clientKey, kind: 'error', title: 'Fatura İletilemedi', href: '/invoices?tab=ALL&q=TST-0300', actionLabel: 'Faturaya Git', operation: 'Fatura takibi', code: 'HEPSIBURADA_REMOTE_ERROR', read: false, source: 'Otomatik' })
+    expect(error).toMatchObject({
+      id: refused.clientKey,
+      kind: 'error',
+      title: 'Fatura İletilemedi',
+      href: '/invoices?tab=ALL&q=TST-0300',
+      actionLabel: 'Faturaya Git',
+      operation: 'Fatura takibi',
+      code: 'HEPSIBURADA_REMOTE_ERROR',
+      read: false,
+      source: 'Otomatik'
+    })
     expect(error.subject).toMatchObject({ kind: 'invoice', label: '#TST-0300' })
     expect(unknown).toMatchObject({ kind: 'warning', title: 'Fatura Sonucu Belirsiz' })
     markNotificationRead(refused.clientKey, { local: true })
     // Closed by the server: the same entry, now a success, unread again with its new text.
-    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
+    expect(syncNewOrderNotices([
+      { ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }
+    ])).toBe(true)
     expect(invoices().find(item => item.id === refused.clientKey)).toMatchObject({ kind: 'success', title: 'Fatura Sorunu Çözüldü', read: false })
   })
 

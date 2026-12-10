@@ -125,11 +125,100 @@ const noProducts: Product[] = []
 
 // A closed card renders only when its own model, its open state or its open colour changes (React.memo): opening one
 // model no longer renders the other cards of the list again.
-const LowStockModelCard = memo(function LowStockModelCard({ group, modelCode, missing, open, openColorId, onToggle, onToggleColor, onImageClick }: { group: LowStockGroup; modelCode: string; missing: number; open: boolean; openColorId: string | null; onToggle: (id: string) => void; onToggleColor: (id: string) => void; onImageClick: ImageClick }) {
+const LowStockModelCard = memo(function LowStockModelCard({
+  group,
+  modelCode,
+  missing,
+  open,
+  openColorId,
+  onToggle,
+  onToggleColor,
+  onImageClick
+}: {
+  group: LowStockGroup;
+  modelCode: string;
+  missing: number;
+  open: boolean;
+  openColorId: string | null;
+  onToggle: (id: string) => void;
+  onToggleColor: (id: string) => void;
+  onImageClick: ImageClick
+}) {
   const image = productGroupImage(group) ?? lowStockProductImage(group.primary)
   return <article className={`rr-lowf${open ? ' rr-open rr-lowf-full' : ''}`} data-low-model={group.id}>
-    <div className="rr-lowf-h"><RrThumb src={image} frame={40} alt={group.primary.title} onOpen={image ? () => onImageClick(image, group.primary.title, group.products.map(item => item.modelCode).find(value => value?.trim()) ?? undefined) : undefined} /><button type="button" className="rr-lowf-t" aria-expanded={open} onClick={() => onToggle(group.id)}><span><small>Model Kodu</small><b className="rr-num">{modelCode}</b><em title={group.primary.title}>{group.primary.title}</em></span><span className="rr-lowf-c" title={`${missing} eksik · ${group.products.length} renk`}><b className="rr-num">{missing}</b></span><RrIcon name="chev" /></button></div>
-    {open && <section>{[...group.products].sort((left, right) => trBase.compare(lowStockProductColor(left), lowStockProductColor(right))).map(product => { const lowVariants = product.variants.filter(variant => variant.onHand <= 0).sort((left, right) => trNumeric.compare(lowStockSizeLabel(left), lowStockSizeLabel(right))); const colorOpen = openColorId === product.id; const color = lowStockProductColor(product); const colorImage = lowStockProductImage(product); return <div className={`rr-lowc${colorOpen ? ' rr-open' : ''}`} key={product.id}>{colorImage ? <RrThumb src={colorImage} frame={24} alt={color} onOpen={() => onImageClick(colorImage, product.title, product.modelCode?.trim() || undefined, color)} /> : null}<button type="button" className={`rr-lowc-h${colorImage ? ' rr-lowc-pic' : ''}`} aria-expanded={colorOpen} onClick={() => onToggleColor(product.id)}>{colorImage ? null : <RrThumb src={null} frame={24} alt="" />}<b>{color}</b><span className="rr-lowc-n">{lowVariants.length} eksik varyant</span><RrIcon name="chev" /></button>{colorOpen && (lowVariants.length ? <div className="rr-lowvs">{lowVariants.map(variant => <div className="rr-lowv" key={variant.id}><span><b>{lowStockSizeLabel(variant)}</b><small>Stok Kodu: {variant.sku}{variant.barcode ? ` · Barkod: ${variant.barcode}` : ''}</small></span><span className={variant.onHand === 0 ? 'rr-zero' : 'rr-low'}>{variant.onHand === 0 ? 'Stoksuz' : <>Kalan <b className="rr-num">{variant.onHand}</b></>}</span></div>)}</div> : <p className="rr-lead">Bu renkte kritik stok varyantı bulunamadı.</p>)}</div> })}</section>}
+    <div className="rr-lowf-h">
+      <RrThumb src={image} frame={40} alt={group.primary.title} onOpen={image ? () => onImageClick(image, group.primary.title, group.products.map(item => item.modelCode).find(value => value?.trim()) ?? undefined) : undefined} />
+      <button type="button"
+        className="rr-lowf-t"
+        aria-expanded={
+        open
+      }
+        onClick={
+        () => onToggle(group.id)
+      }>
+        <span><small>Model Kodu</small><b className="rr-num">{modelCode}</b><em title={group.primary.title}>{group.primary.title}</em></span>
+        <span className="rr-lowf-c" title={`${missing} eksik · ${group.products.length} renk`}><b className="rr-num">{missing}</b></span>
+        <RrIcon name="chev" />
+      </button>
+    </div>
+    {
+      open && <section>
+        {
+          [
+            ...group.products
+          ].sort((
+            left,
+            right
+          ) => trBase.compare(
+            lowStockProductColor(left),
+            lowStockProductColor(right)
+          )).map(product => {
+            const lowVariants = product.variants.filter(variant => variant.onHand <= 0).sort((left, right) => trNumeric.compare(lowStockSizeLabel(left), lowStockSizeLabel(right)));
+            const colorOpen = openColorId === product.id;
+            const color = lowStockProductColor(product);
+            const colorImage = lowStockProductImage(product);
+            return <div className={
+              `rr-lowc${colorOpen ? ' rr-open' : ''}`
+            }
+              key={
+              product.id
+            }>
+              {colorImage ? <RrThumb src={colorImage} frame={24} alt={color} onOpen={() => onImageClick(colorImage, product.title, product.modelCode?.trim() || undefined, color)} /> : null}
+              <button type="button"
+                className={
+                `rr-lowc-h${colorImage ? ' rr-lowc-pic' : ''}`
+              }
+                aria-expanded={
+                colorOpen
+              }
+                onClick={
+                () => onToggleColor(product.id)
+              }>
+                {colorImage ? null : <RrThumb src={null} frame={24} alt="" />}
+                <b>{color}</b>
+                <span className="rr-lowc-n">{lowVariants.length} eksik varyant</span>
+                <RrIcon name="chev" />
+              </button>
+              {
+                colorOpen && (
+                  lowVariants.length ? <div className="rr-lowvs">
+                    {
+                      lowVariants.map(variant => <div className="rr-lowv"
+                        key={
+                        variant.id
+                      }>
+                        <span><b>{lowStockSizeLabel(variant)}</b><small>Stok Kodu: {variant.sku}{variant.barcode ? ` · Barkod: ${variant.barcode}` : ''}</small></span>
+                        <span className={variant.onHand === 0 ? 'rr-zero' : 'rr-low'}>{variant.onHand === 0 ? 'Stoksuz' : <>Kalan <b className="rr-num">{variant.onHand}</b></>}</span>
+                      </div>)
+                    }
+                  </div> : <p className="rr-lead">Bu renkte kritik stok varyantı bulunamadı.</p>
+                )
+              }
+            </div>
+          })
+        }
+      </section>
+    }
   </article>
 })
 
@@ -138,7 +227,12 @@ const LowStockModelCard = memo(function LowStockModelCard({ group, modelCode, mi
 // and Tükenen Varyantlar (any variant sold out, a whole colour too, while the model still has stock, read when its tab is opened).
 export function LowStockDetailsModal({ products: lowProducts, loading: lowLoading, error: lowError, onClose, onImageClick }: { products: Product[]; loading: boolean; error: unknown; onClose: () => void; onImageClick: ImageClick }) {
   const [mode, setMode] = useState<'LOW' | 'GAP'>('LOW')
-  const gapQuery = useQuery({ queryKey: queryKeys.products('sold-out-variant-details'), queryFn: ({ signal }) => loadAllPages<ProductListItem>('/products?stock=GAP', { limit: 200, signal }).then(readProductListPage), enabled: mode === 'GAP', staleTime: 15_000 })
+  const gapQuery = useQuery({
+    queryKey: queryKeys.products('sold-out-variant-details'),
+    queryFn: ({ signal }) => loadAllPages<ProductListItem>('/products?stock=GAP', { limit: 200, signal }).then(readProductListPage),
+    enabled: mode === 'GAP',
+    staleTime: 15_000
+  })
   const gapProducts = gapQuery.data?.items
   // Each tab's models are grouped and indexed once per answer, so switching back to a tab reuses them.
   const lowIndex = useMemo(() => indexGroups(lowProducts), [lowProducts])
@@ -181,13 +275,104 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
   useLayoutEffect(() => { imageClickRef.current = onImageClick })
   const imageClick = useCallback<ImageClick>((url, title, modelCode, color) => imageClickRef.current(url, title, modelCode, color), [])
 
-  return <RrModal crumb="Stok Takibi" label="Düşük Stok" modalClass="rr-lowstock-modal" title={<>Düşük Stok<TitleHint label="Düşük Stok">Model koduna göre gruplanmış, tükenen varyantı olan ürünler. <b>Düşük stok:</b> stoğu süren modelde bir rengin varyantlarının en az yarısı tükenmiş; tamamen biten renkler de dahil. <b>Tükenen varyant:</b> stoğu süren modelde en az bir beden, seçenek ya da renk bitmiş.</TitleHint></>} size="lg" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>}>
-    <ViewTabsWithMore className="rr-low-tabs" ariaLabel="Düşük stok" value={mode} onChange={value => { setMode(value as typeof mode); closeOpen() }} items={[{ value: 'LOW', label: 'Düşük Stok Renkleri' }, { value: 'GAP', label: 'Tükenen Varyantlar' }]} />
-    {loading ? <RrLoading text={low ? 'Düşük stok ürünleri yükleniyor…' : 'Tükenen varyantlar yükleniyor…'} /> : error ? <RrError error={error} /> : !indexed.length ? <EmptyState icon="stock" title={low ? 'Düşük Stok Ürün Yok' : 'Tükenen Varyant Yok'}>Tüm ürünlerin stoğu yeterli.</EmptyState> : <>
-      <div className="rr-low-tools"><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Model kodu, ürün veya renk ara" aria-label="Stok eksiklerinde ara" /></span><PanelSelect ariaLabel="Kategori" value={categoryFilter} onChange={setCategoryFilter} width={220} options={[{ value: '', label: 'Tüm Kategoriler' }, ...categoryOptions.map(category => ({ value: category, label: category }))]} /><PanelSelect ariaLabel="Sıralama" value={sort} onChange={setSort} width={260} options={[{ value: 'NEWEST', label: 'Eklenme Sırası (Yeniden Eskiye)' }, { value: 'MODEL_ASC', label: 'Model Kodu (A-Z)' }, { value: 'MODEL_DESC', label: 'Model Kodu (Z-A)' }, { value: 'MISSING_DESC', label: 'Eksik Varyant (Çoktan Aza)' }, { value: 'MISSING_ASC', label: 'Eksik Varyant (Azdan Çoğa)' }]} /></div>
+  return <RrModal crumb="Stok Takibi"
+    label="Düşük Stok"
+    modalClass="rr-lowstock-modal"
+    title={
+    <>Düşük Stok<TitleHint label="Düşük Stok">Model koduna göre gruplanmış, tükenen varyantı olan ürünler. <b>Düşük stok:</b> stoğu süren modelde bir rengin varyantlarının en az yarısı tükenmiş; tamamen biten renkler de dahil. <b>Tükenen varyant:</b> stoğu süren modelde en az bir beden, seçenek ya da renk bitmiş.</TitleHint>
+    </>
+  }
+    size="lg"
+    onClose={
+    onClose
+  }
+    foot={
+    <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>
+  }>
+    <ViewTabsWithMore className="rr-low-tabs"
+      ariaLabel="Düşük stok"
+      value={
+      mode
+    }
+      onChange={
+      value => { setMode(value as typeof mode); closeOpen() }
+    }
+      items={
+      [{ value: 'LOW', label: 'Düşük Stok Renkleri' }, { value: 'GAP', label: 'Tükenen Varyantlar' }]
+    } />
+    {
+      loading ? <RrLoading text={
+        low ? 'Düşük stok ürünleri yükleniyor…' : 'Tükenen varyantlar yükleniyor…'
+      } /> : error ? <RrError error={
+        error
+      } /> : !indexed.length ? <EmptyState icon="stock"
+        title={
+        low ? 'Düşük Stok Ürün Yok' : 'Tükenen Varyant Yok'
+      }>Tüm ürünlerin stoğu yeterli.</EmptyState> : <>
+      <div className="rr-low-tools">
+        <span style={
+          { position: 'relative' }
+        }>
+          <RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} />
+          <input className="rr-in" style={{ paddingLeft: 34 }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Model kodu, ürün veya renk ara" aria-label="Stok eksiklerinde ara" />
+        </span>
+        <PanelSelect ariaLabel="Kategori" value={categoryFilter} onChange={setCategoryFilter} width={220} options={[{ value: '', label: 'Tüm Kategoriler' }, ...categoryOptions.map(category => ({ value: category, label: category }))]} />
+        <PanelSelect ariaLabel="Sıralama"
+          value={
+          sort
+        }
+          onChange={
+          setSort
+        }
+          width={
+          260
+        }
+          options={
+          [
+            { value: 'NEWEST', label: 'Eklenme Sırası (Yeniden Eskiye)' },
+            { value: 'MODEL_ASC', label: 'Model Kodu (A-Z)' },
+            { value: 'MODEL_DESC', label: 'Model Kodu (Z-A)' },
+            { value: 'MISSING_DESC', label: 'Eksik Varyant (Çoktan Aza)' },
+            { value: 'MISSING_ASC', label: 'Eksik Varyant (Azdan Çoğa)' }
+          ]
+        } />
+      </div>
       <p className="rr-lead">{filteredGroups.length} model · {catalogRecordCount} katalog kaydı · {lowVariantCount} eksik varyant</p>
       {!filteredGroups.length && <p className="rr-lead">Arama veya filtreye uyan ürün bulunamadı.</p>}
-      <div className="rr-lowgrid">{filteredGroups.map(entry => { const open = openFamily === entry.group.id; return <LowStockModelCard key={entry.group.id} group={entry.group} modelCode={entry.modelCode} missing={entry.missing} open={open} openColorId={open ? openColor : null} onToggle={toggleFamily} onToggleColor={toggleColor} onImageClick={imageClick} /> })}</div>
+      <div className="rr-lowgrid">
+        {
+          filteredGroups.map(entry => {
+            const open = openFamily === entry.group.id;
+            return <LowStockModelCard key={
+              entry.group.id
+            }
+              group={
+              entry.group
+            }
+              modelCode={
+              entry.modelCode
+            }
+              missing={
+              entry.missing
+            }
+              open={
+              open
+            }
+              openColorId={
+              open ? openColor : null
+            }
+              onToggle={
+              toggleFamily
+            }
+              onToggleColor={
+              toggleColor
+            }
+              onImageClick={
+              imageClick
+            } />
+          })
+        }
+      </div>
     </>}
   </RrModal>
 }

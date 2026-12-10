@@ -34,7 +34,37 @@ afterEach(() => {
 
 function render(onSave = vi.fn(), title = 'Elbise') {
   act(() => {
-    root.render(<BulkVariantPlatformPricingModal row={row} rows={rows} platforms={platforms()} savedDrafts={savedDrafts} productName={title} modelCode="RYP" filterGroups={[]} matchesFilterValue={() => true} saving={false} onClose={vi.fn()} onSave={onSave} />)
+    root.render(<BulkVariantPlatformPricingModal row={
+      row
+    }
+      rows={
+      rows
+    }
+      platforms={
+      platforms()
+    }
+      savedDrafts={
+      savedDrafts
+    }
+      productName={
+      title
+    }
+      modelCode="RYP"
+      filterGroups={
+      []
+    }
+      matchesFilterValue={
+      () => true
+    }
+      saving={
+      false
+    }
+      onClose={
+      vi.fn()
+    }
+      onSave={
+      onSave
+    } />)
   })
 }
 
@@ -69,7 +99,35 @@ describe('BulkVariantPlatformPricingModal', () => {
     const onSave = vi.fn()
     const twoPlatforms = platforms()
     const draw = (currentRows: Props['rows']) => act(() => {
-      root.render(<BulkVariantPlatformPricingModal row={currentRows[0]} rows={currentRows} platforms={twoPlatforms} savedDrafts={savedDrafts} productName="Elbise" modelCode="RYP" filterGroups={[]} matchesFilterValue={() => true} saving={false} onClose={vi.fn()} onSave={onSave} />)
+      root.render(<BulkVariantPlatformPricingModal row={
+        currentRows[0]
+      }
+        rows={
+        currentRows
+      }
+        platforms={
+        twoPlatforms
+      }
+        savedDrafts={
+        savedDrafts
+      }
+        productName="Elbise"
+        modelCode="RYP"
+        filterGroups={
+        []
+      }
+        matchesFilterValue={
+        () => true
+      }
+        saving={
+        false
+      }
+        onClose={
+        vi.fn()
+      }
+        onSave={
+        onSave
+      } />)
     })
     const withStatuses = (shopifySale: number) => [{ ...row, platformStatuses: [{ ...twoPlatforms[0], salePrice: shopifySale }, { ...twoPlatforms[1] }] }] as Props['rows']
     draw(withStatuses(90))
@@ -91,7 +149,35 @@ describe('BulkVariantPlatformPricingModal', () => {
     const onSave = vi.fn()
     const twoPlatforms = platforms()
     const draw = (currentRows: Props['rows']) => act(() => {
-      root.render(<BulkVariantPlatformPricingModal row={currentRows[0]} rows={currentRows} platforms={twoPlatforms} savedDrafts={savedDrafts} productName="Elbise" modelCode="RYP" filterGroups={[]} matchesFilterValue={() => true} saving={false} onClose={vi.fn()} onSave={onSave} />)
+      root.render(<BulkVariantPlatformPricingModal row={
+        currentRows[0]
+      }
+        rows={
+        currentRows
+      }
+        platforms={
+        twoPlatforms
+      }
+        savedDrafts={
+        savedDrafts
+      }
+        productName="Elbise"
+        modelCode="RYP"
+        filterGroups={
+        []
+      }
+        matchesFilterValue={
+        () => true
+      }
+        saving={
+        false
+      }
+        onClose={
+        vi.fn()
+      }
+        onSave={
+        onSave
+      } />)
     })
     const withTrendyolSale = (sale: number) => [{ ...row, platformStatuses: [{ ...twoPlatforms[0] }, { ...twoPlatforms[1], salePrice: sale }] }] as Props['rows']
     draw(withTrendyolSale(90))
@@ -132,7 +218,36 @@ describe('BulkVariantPlatformPricingModal', () => {
     const stored = () => [{ platform: 'Trendyol', platformCode: 'TRENDYOL', isLinked: true, connectionId: 'ty', offerId: 'o1', offerVersion: 3, listPrice: 631.104, salePrice: 631.104 }] as Props['platforms']
     const draw = (onSave: Props['onSave']) => act(() => {
       const storedRows = [{ ...row, platformStatuses: stored() }] as Props['rows']
-      root.render(<BulkVariantPlatformPricingModal row={storedRows[0]} rows={storedRows} platforms={stored()} savedDrafts={{}} productName="Elbise" modelCode="RYP" filterGroups={[]} matchesFilterValue={() => true} saving={false} onClose={vi.fn()} onSave={onSave} confirmWrites />)
+      root.render(<BulkVariantPlatformPricingModal row={
+        storedRows[0]
+      }
+        rows={
+        storedRows
+      }
+        platforms={
+        stored()
+      }
+        savedDrafts={
+        {}
+      }
+        productName="Elbise"
+        modelCode="RYP"
+        filterGroups={
+        []
+      }
+        matchesFilterValue={
+        () => true
+      }
+        saving={
+        false
+      }
+        onClose={
+        vi.fn()
+      }
+        onSave={
+        onSave
+      }
+        confirmWrites />)
     })
     const cell = (field: 'liste' | 'satış') => document.querySelector<HTMLInputElement>(`input[aria-label="Renk: Kırmızı Trendyol ${field} fiyatı"]`)!
     const confirmButton = () => [...document.querySelectorAll<HTMLButtonElement>('.price-jump-confirm-modal button')].find(button => button.textContent === 'Onayla ve Kaydet')

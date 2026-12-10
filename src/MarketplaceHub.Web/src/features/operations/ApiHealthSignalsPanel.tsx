@@ -33,7 +33,13 @@ export function ApiHealthSignalsPanel({ onOpenJob }: { onOpenJob?: (jobId: strin
             : <span className={`rr-mx rr-${cell.tone === 'ok' ? 'ok' : cell.tone}`} title={cell.title}><i />{cell.text}</span>}</td>)}</tr>
       })}
     </tbody></table></div>
-    {attempts && <Suspense fallback={null}><ApiHealthAttemptsDialog key={`${attempts.row.connectionId}-${attempts.kind}`} connectionId={attempts.row.connectionId} displayName={attempts.row.displayName} kind={attempts.kind} onClose={() => setOpen(null)} onOpenJob={onOpenJob} /></Suspense>}
+    {
+      attempts && <Suspense fallback={
+        null
+      }>
+        <ApiHealthAttemptsDialog key={`${attempts.row.connectionId}-${attempts.kind}`} connectionId={attempts.row.connectionId} displayName={attempts.row.displayName} kind={attempts.kind} onClose={() => setOpen(null)} onOpenJob={onOpenJob} />
+      </Suspense>
+    }
     {detail && <RrModal crumb="API Sağlığı" title={detail.title} size="sm" onClose={() => setOpen(null)} foot={<button type="button" className="rr-btn" onClick={() => setOpen(null)}>Kapat</button>}>
       {detail.lead && <p className="rr-lead">{detail.lead}</p>}
       <dl className="rr-kv">{detail.facts.map(([label, value]) => <Fact key={label} label={label} value={value} />)}</dl>

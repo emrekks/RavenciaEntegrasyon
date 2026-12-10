@@ -7,7 +7,24 @@ import { RrModal } from '../../../shared/ui/rr-components'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { copyText } from '../../../shared/copy-text'
-import { addAlreadyDoneMessage, assignableRoles, availableUserActions, canWithdrawInvitation, invitationSentMessage, isEmailAddress, reauthBody, userLockReason, userRoleHints, userRoleLabel, userRoleLabels, type ManagedUser, type ManagedUserList, type PendingInvitation, type UserAction, type UserRole } from '../user-management'
+import {
+  addAlreadyDoneMessage,
+  assignableRoles,
+  availableUserActions,
+  canWithdrawInvitation,
+  invitationSentMessage,
+  isEmailAddress,
+  reauthBody,
+  userLockReason,
+  userRoleHints,
+  userRoleLabel,
+  userRoleLabels,
+  type ManagedUser,
+  type ManagedUserList,
+  type PendingInvitation,
+  type UserAction,
+  type UserRole
+} from '../user-management'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { type SettingsIconName, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, ReauthFields } from '../settings-ui'
@@ -17,10 +34,31 @@ type OneTimePassword = { title: string; email: string | null; password: string }
 
 const userActionCopy: Record<UserAction, { label: string; hint: string; icon: SettingsIconName; confirm: string; danger?: boolean; warning?: string }> = {
   role: { label: 'Rol Değiştir', hint: 'Bu çalışma alanındaki yetkisini değiştirir.', icon: 'user', confirm: 'Rolü Kaydet' },
-  'password-reset': { label: 'Şifre Sıfırla', hint: 'Tek kullanımlık yeni parola üretir; ilk girişte değiştirilir.', icon: 'lock', confirm: 'Şifreyi Sıfırla', danger: true, warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Yeni parola yalnız bir kez gösterilir.' },
-  'mfa-reset': { label: 'İki Adımlı Doğrulamayı Sıfırla', hint: 'Authenticator ve kurtarma kodlarını kaldırır.', icon: 'shield', confirm: 'Doğrulamayı Sıfırla', danger: true, warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Kullanıcı girişten sonra yeniden kurabilir.' },
+  'password-reset': {
+    label: 'Şifre Sıfırla',
+    hint: 'Tek kullanımlık yeni parola üretir; ilk girişte değiştirilir.',
+    icon: 'lock',
+    confirm: 'Şifreyi Sıfırla',
+    danger: true,
+    warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Yeni parola yalnız bir kez gösterilir.'
+  },
+  'mfa-reset': {
+    label: 'İki Adımlı Doğrulamayı Sıfırla',
+    hint: 'Authenticator ve kurtarma kodlarını kaldırır.',
+    icon: 'shield',
+    confirm: 'Doğrulamayı Sıfırla',
+    danger: true,
+    warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Kullanıcı girişten sonra yeniden kurabilir.'
+  },
   sessions: { label: 'Oturumları Kapat', hint: 'Bu çalışma alanındaki açık oturumlarını sonlandırır.', icon: 'logout', confirm: 'Oturumları Kapat', danger: true, warning: 'Kullanıcının açık oturumları kapanır; yeniden giriş yapması gerekir.' },
-  disable: { label: 'Pasife Al', hint: 'Bu çalışma alanına girişini durdurur.', icon: 'logout', confirm: 'Pasife Al', danger: true, warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.' },
+  disable: {
+    label: 'Pasife Al',
+    hint: 'Bu çalışma alanına girişini durdurur.',
+    icon: 'logout',
+    confirm: 'Pasife Al',
+    danger: true,
+    warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.'
+  },
   enable: { label: 'Etkinleştir', hint: 'Bu çalışma alanına yeniden girebilir.', icon: 'reset', confirm: 'Etkinleştir' }
 }
 
@@ -73,7 +111,10 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
     // The key's fingerprint covers who is added, never the password typed to confirm it.
     const versionedKey = versionedIdempotencyKey('user-add', addKey, 0, JSON.stringify(person))
     try {
-      const result = await sendWithVersionedIdempotencyKey(versionedKey, key => hubApi<ApiAnswer<'postSettingsUsers'>>('/settings/users', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ ...person, ...reauthBody(password, factor) }) }))
+      const result = await sendWithVersionedIdempotencyKey(
+        versionedKey,
+        key => hubApi<ApiAnswer<'postSettingsUsers'>>('/settings/users', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ ...person, ...reauthBody(password, factor) }) })
+      )
       await client.invalidateQueries({ queryKey: queryKeys.managedUsers() })
       setDialog(null)
       if (result.temporaryPassword) setOneTime({ title: 'Kullanıcı Eklendi', email: person.email, password: result.temporaryPassword })
@@ -118,7 +159,15 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         setOneTime({ title: 'Şifre Sıfırlandı', email: managed.email, password: result.temporaryPassword })
       }
       await client.invalidateQueries({ queryKey: queryKeys.managedUsers() })
-      const done: Record<UserAction, string> = { role: `${managed.displayName} artık ${userRoleLabel(role)}.`, 'password-reset': '', 'mfa-reset': `${managed.displayName} için iki adımlı doğrulama sıfırlandı.`, sessions: `${managed.displayName} için açık oturumlar kapatıldı.`, disable: `${managed.displayName} pasife alındı.`, enable: `${managed.displayName} etkinleştirildi.` }
+      const done: Record<UserAction,
+      string> = {
+        role: `${managed.displayName} artık ${userRoleLabel(role)}.`,
+        'password-reset': '',
+        'mfa-reset': `${managed.displayName} için iki adımlı doğrulama sıfırlandı.`,
+        sessions: `${managed.displayName} için açık oturumlar kapatıldı.`,
+        disable: `${managed.displayName} pasife alındı.`,
+        enable: `${managed.displayName} etkinleştirildi.`
+      }
       if (done[step]) setNotice({ kind: 'success', message: done[step] })
       setDialog(null); setStep(null); setPassword(''); setFactor('')
     } catch (reason) {
@@ -138,11 +187,19 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
 
   return <>
     {notice && <SettingsNotice {...notice} />}
-    <SettingsPaneHead section="users" description="Bu çalışma alanının kullanıcıları. Yalnız hesap sahibi ve yöneticiler görür; her değişiklik parolanızla onaylanır ve kayda geçer." actions={list && !forbidden ? <button type="button" className="ss-btn is-primary" onClick={() => open({ kind: 'add' })}><SettingsIcon name="plus" />Kullanıcı Ekle</button> : undefined} />
+    <SettingsPaneHead section="users"
+      description="Bu çalışma alanının kullanıcıları. Yalnız hesap sahibi ve yöneticiler görür; her değişiklik parolanızla onaylanır ve kayda geçer."
+      actions={
+      list && !forbidden ? <button type="button" className="ss-btn is-primary" onClick={() => open({ kind: 'add' })}><SettingsIcon name="plus" />Kullanıcı Ekle</button> : undefined
+    } />
     {query.isPending ? <div className="ss-body"><LoadingState>Kullanıcılar yükleniyor…</LoadingState></div>
       : forbidden ? <div className="ss-body"><div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Kullanıcıları yalnız hesap sahibi ve yöneticiler görür ve yönetir.</span></div></div>
         : query.isError || !list ? <div className="ss-body"><div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Kullanıcılar alınamadı.</span></div></div>
-          : <div className="ss-body is-flush"><div className="ss-sess-sub">Etkin <span className="ss-count">{activeCount}</span>{list.items.length > activeCount ? <> · Pasif <span className="ss-count">{list.items.length - activeCount}</span></> : null}{list.invitations.length ? <> · Davet Bekliyor <span className="ss-count">{list.invitations.length}</span></> : null}</div>
+          : <div className="ss-body is-flush">
+            <div className="ss-sess-sub">Etkin <span className="ss-count">{activeCount}</span>
+              {list.items.length > activeCount ? <> · Pasif <span className="ss-count">{list.items.length - activeCount}</span></> : null}
+              {list.invitations.length ? <> · Davet Bekliyor <span className="ss-count">{list.invitations.length}</span></> : null}
+            </div>
             <table className="ss-users">
               <thead><tr><th scope="col">Ad Soyad ve E-posta</th><th scope="col">Rol</th><th scope="col">2FA</th><th scope="col">Son Giriş</th><th scope="col">Durum</th><th scope="col" aria-label="İşlemler" /></tr></thead>
               <tbody>{list.items.map(user => <tr key={user.id} className={user.active ? undefined : 'is-off'}>
@@ -162,16 +219,52 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
                 <td data-label="Durum">{invitation.expired
                   ? <span className="ss-tag" title="Kabul süresi doldu; yeniden ekleyerek daveti yenileyebilirsiniz."><SettingsGlyph state="none" />Süresi Doldu</span>
                   : <span className="ss-tag" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}</td>
-                <td className="ss-users-act">{canWithdrawInvitation(invitation, actorRole) && <button type="button" className="ss-btn is-xs" disabled={withdrawing === invitation.id} onClick={() => void withdraw(invitation)} aria-label={`${invitation.email} davetini geri çek`}>{withdrawing === invitation.id ? 'Çekiliyor…' : 'Geri Çek'}</button>}</td>
+                <td className="ss-users-act">
+                  {
+                    canWithdrawInvitation(
+                      invitation,
+                      actorRole
+                    ) && <button type="button"
+                      className="ss-btn is-xs"
+                      disabled={
+                      withdrawing === invitation.id
+                    }
+                      onClick={
+                      () => void withdraw(invitation)
+                    }
+                      aria-label={
+                      `${invitation.email} davetini geri çek`
+                    }>
+                      {withdrawing === invitation.id ? 'Çekiliyor…' : 'Geri Çek'}
+                    </button>
+                  }
+                </td>
               </tr>)}</tbody>
             </table>
           </div>}
 
-    <Modal open={dialog?.kind === 'add'} title="Kullanıcı Ekle" hint="Panel e-posta göndermez. Bu e-postayla hesap yoksa yeni hesaba tek kullanımlık bir parola üretilir, yalnız size bir kez gösterilir; kullanıcı ilk girişte kendi parolasını belirler. Hesap zaten varsa kişi davet edilir: kendi hesabıyla girdiğinde daveti görür ve kabul edene kadar bu çalışma alanına erişemez. Davet 14 gün geçerlidir." className="ss-modal is-md" onClose={close} footer={<><button type="button" className="ss-btn" disabled={busy} onClick={close}>Vazgeç</button><button type="submit" form="ss-user-add" className="ss-btn is-primary" disabled={busy}><SettingsIcon name="plus" />{busy ? 'Ekleniyor…' : 'Kullanıcı Ekle'}</button></>}>
+    <Modal open={
+      dialog?.kind === 'add'
+    }
+      title="Kullanıcı Ekle"
+      hint="Panel e-posta göndermez. Bu e-postayla hesap yoksa yeni hesaba tek kullanımlık bir parola üretilir, yalnız size bir kez gösterilir; kullanıcı ilk girişte kendi parolasını belirler. Hesap zaten varsa kişi davet edilir: kendi hesabıyla girdiğinde daveti görür ve kabul edene kadar bu çalışma alanına erişemez. Davet 14 gün geçerlidir."
+      className="ss-modal is-md"
+      onClose={
+      close
+    }
+      footer={
+      <>
+        <button type="button" className="ss-btn" disabled={busy} onClick={close}>Vazgeç</button>
+        <button type="submit" form="ss-user-add" className="ss-btn is-primary" disabled={busy}><SettingsIcon name="plus" />{busy ? 'Ekleniyor…' : 'Kullanıcı Ekle'}</button>
+      </>
+    }>
       <form id="ss-user-add" className="ss-stack" onSubmit={event => void submitAdd(event)}>
         <div className="ss-pair">
           <label className="ss-fld"><small>Ad Soyad</small><input className="ss-in" required maxLength={160} autoComplete="off" value={displayName} onChange={event => setDisplayName(event.target.value)} data-autofocus /></label>
-          <label className="ss-fld"><small>E-posta</small><input className="ss-in" type="email" inputMode="email" required maxLength={256} autoComplete="off" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="ad@ravencia.com" /></label>
+          <label className="ss-fld">
+            <small>E-posta</small>
+            <input className="ss-in" type="email" inputMode="email" required maxLength={256} autoComplete="off" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="ad@ravencia.com" />
+          </label>
         </div>
         <div className="ss-fld"><small>Rol</small><PanelSelect ariaLabel="Rol" value={role} onChange={setRole} options={roles.map(value => ({ value, label: userRoleLabels[value] }))} /><span className="ss-help">{userRoleHints[role]}</span></div>
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
@@ -180,7 +273,25 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
     </Modal>
 
     {dialog?.kind === 'manage' && managed && <RrModal title={managed.displayName} desc={`${managed.email ?? ''} · ${userRoleLabel(managed.role)}`} size="md" locked={busy} container={document.querySelector('main')} layerClass="ss-page" onClose={close}
-      foot={step ? <><span className="rr-note" /><button type="button" className="ss-btn" disabled={busy} onClick={() => chooseStep(null)}><SettingsIcon name="back" />Geri</button><button type="submit" form="ss-user-action" className={`ss-btn${actionCopy?.danger ? ' is-danger is-solid' : ' is-primary'}`} disabled={busy || (step === 'role' && role === managed?.role)}>{busy ? 'İşlem Yapılıyor…' : actionCopy?.confirm}</button></> : <><span className="rr-note" /><button type="button" className="ss-btn" onClick={close}>Kapat</button></>}>
+      foot={
+        step ? <>
+          <span className="rr-note" />
+          <button type="button" className="ss-btn" disabled={busy} onClick={() => chooseStep(null)}><SettingsIcon name="back" />Geri</button>
+          <button type="submit"
+            form="ss-user-action"
+            className={
+            `ss-btn${actionCopy?.danger ? ' is-danger is-solid' : ' is-primary'}`
+          }
+            disabled={
+            busy || (step === 'role' && role === managed?.role)
+          }>
+            {busy ? 'İşlem Yapılıyor…' : actionCopy?.confirm}
+          </button>
+        </> : <>
+          <span className="rr-note" />
+          <button type="button" className="ss-btn" onClick={close}>Kapat</button>
+        </>
+      }>
       {managed && !step && <>
         <div className="ss-sum">
           <div><SettingsGlyph state={managed.mfaEnabled ? 'done' : 'none'} /><span>İki Adımlı Doğrulama</span><span className="ss-sum-r">{managed.mfaEnabled ? 'Açık' : 'Kapalı'}</span></div>
@@ -188,11 +299,37 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
           <div><SettingsGlyph state={managed.lastLoginAt ? 'done' : 'none'} /><span>Son Giriş</span><span className="ss-sum-r">{managed.lastLoginAt ? formatSettingsDate(managed.lastLoginAt) : 'Hiç Girmedi'}</span></div>
         </div>
         {lockReason ? <div className="ss-callout" role="note"><SettingsIcon name="lock" /><span>{lockReason}</span></div>
-          : <div className="ss-users-actions" role="group" aria-label="Kullanıcı işlemleri">{actions.map(action => <button type="button" key={action} className={`ss-users-action${userActionCopy[action].danger ? ' is-danger' : ''}`} onClick={() => chooseStep(action)}><span className="ss-tile is-sm"><SettingsIcon name={userActionCopy[action].icon} /></span><span><b>{userActionCopy[action].label}</b><small>{userActionCopy[action].hint}</small></span><SettingsIcon name="chev" /></button>)}</div>}
+          : <div className="ss-users-actions"
+            role="group"
+            aria-label="Kullanıcı işlemleri">
+            {
+              actions.map(action => <button type="button"
+                key={
+                action
+              }
+                className={
+                `ss-users-action${userActionCopy[action].danger ? ' is-danger' : ''}`
+              }
+                onClick={
+                () => chooseStep(action)
+              }>
+                <span className="ss-tile is-sm"><SettingsIcon name={userActionCopy[action].icon} /></span>
+                <span><b>{userActionCopy[action].label}</b><small>{userActionCopy[action].hint}</small></span>
+                <SettingsIcon name="chev" />
+              </button>)
+            }
+          </div>
+          }
       </>}
       {managed && step && actionCopy && <form id="ss-user-action" className="ss-stack" onSubmit={event => void submitAction(event)}>
         <h3 className="ss-users-step">{actionCopy.label}</h3>
-        {step === 'role' && <div className="ss-fld"><small>Yeni Rol</small><PanelSelect ariaLabel="Yeni Rol" value={role} onChange={setRole} options={roles.map(value => ({ value, label: userRoleLabels[value] }))} /><span className="ss-help">{userRoleHints[role]}</span></div>}
+        {
+          step === 'role' && <div className="ss-fld">
+            <small>Yeni Rol</small>
+            <PanelSelect ariaLabel="Yeni Rol" value={role} onChange={setRole} options={roles.map(value => ({ value, label: userRoleLabels[value] }))} />
+            <span className="ss-help">{userRoleHints[role]}</span>
+          </div>
+        }
         {actionCopy.warning && <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span>{actionCopy.warning}</span></div>}
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
         {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
@@ -207,7 +344,32 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
 // (scan 25 Nov 2026, D-5; as the MFA recovery codes' “Kodları Sakladım”).
 export function OneTimePasswordModal({ oneTime, onCopy, onClose }: { oneTime: OneTimePassword | null; onCopy: () => void; onClose: () => void }) {
   const [note, setNote] = useState('')
-  return <Modal open={!!oneTime} title={oneTime?.title ?? ''} description={oneTime?.email ?? undefined} className="ss-modal is-sm" onClose={() => setNote('Parolayı not aldıktan sonra “Parolayı Not Aldım” ile kapatın; bu parola yeniden gösterilmez.')} footer={<><button type="button" className="ss-btn is-quiet" onClick={onCopy}><SettingsIcon name="copy" />Kopyala</button><span className="ss-modal-note" /><button type="button" className="ss-btn is-primary" onClick={() => { setNote(''); onClose() }}>Parolayı Not Aldım</button></>}>
-    {oneTime && <><div className="ss-codes ss-users-otp"><code>{oneTime.password}</code></div><div className="ss-callout is-warn"><SettingsIcon name="alert" /><span><b>Bu parola yalnız şimdi gösterilir.</b> Kullanıcıya güvenli bir yoldan iletin; ilk girişte kendi parolasını belirlemesi istenir.</span></div>{note && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{note}</span>}</>}
+  return <Modal open={
+    !!oneTime
+  }
+    title={
+    oneTime?.title ?? ''
+  }
+    description={
+    oneTime?.email ?? undefined
+  }
+    className="ss-modal is-sm"
+    onClose={
+    () => setNote('Parolayı not aldıktan sonra “Parolayı Not Aldım” ile kapatın; bu parola yeniden gösterilmez.')
+  }
+    footer={
+    <>
+      <button type="button" className="ss-btn is-quiet" onClick={onCopy}><SettingsIcon name="copy" />Kopyala</button>
+      <span className="ss-modal-note" />
+      <button type="button" className="ss-btn is-primary" onClick={() => { setNote(''); onClose() }}>Parolayı Not Aldım</button>
+    </>
+  }>
+    {
+      oneTime && <>
+        <div className="ss-codes ss-users-otp"><code>{oneTime.password}</code></div>
+        <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span><b>Bu parola yalnız şimdi gösterilir.</b> Kullanıcıya güvenli bir yoldan iletin; ilk girişte kendi parolasını belirlemesi istenir.</span></div>
+        {note && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{note}</span>}
+      </>
+    }
   </Modal>
 }

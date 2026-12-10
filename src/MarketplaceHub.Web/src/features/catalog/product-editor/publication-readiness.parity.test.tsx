@@ -7,8 +7,58 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // One saved record with gaps the editor's publish card lists: no description, no image, no Web Color mapping in its
 // category and no category mapping on the store.
 const fixture = vi.hoisted(() => {
-  const variant = { id: 'v1', version: 1, sku: 'RYP006-S', barcode: 'RYP0060001', modelCode: 'RYP006', optionSignature: '-', status: 'ACTIVE', weight: null, width: null, height: null, length: null, desi: 1, costPrice: null, onHand: 3, available: 3, inventoryVersion: 1, offerId: null, listPrice: 100, salePrice: 90, currency: 'TRY', offerStatus: null, priceVersion: null, offerVersion: null, vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: null, safetyStock: 0, mediaUrls: [], options: {}, attributes: [] }
-  const product = { id: 'p1', version: 1, title: 'Yonca Desen Elbise', description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T10:00:00Z', variants: [variant], primaryImageUrl: null, totalStock: 3, startingPrice: 90, currency: 'TRY', modelCode: 'RYP006', activePlatforms: [], mediaUrls: [], attributes: [], familyProductIds: ['p1'] }
+  const variant = {
+    id: 'v1',
+    version: 1,
+    sku: 'RYP006-S',
+    barcode: 'RYP0060001',
+    modelCode: 'RYP006',
+    optionSignature: '-',
+    status: 'ACTIVE',
+    weight: null,
+    width: null,
+    height: null,
+    length: null,
+    desi: 1,
+    costPrice: null,
+    onHand: 3,
+    available: 3,
+    inventoryVersion: 1,
+    offerId: null,
+    listPrice: 100,
+    salePrice: 90,
+    currency: 'TRY',
+    offerStatus: null,
+    priceVersion: null,
+    offerVersion: null,
+    vatRate: 20,
+    vatInclusion: 'INCLUDED',
+    roundingMode: null,
+    safetyStock: 0,
+    mediaUrls: [],
+    options: {},
+    attributes: []
+  }
+  const product = {
+    id: 'p1',
+    version: 1,
+    title: 'Yonca Desen Elbise',
+    description: '',
+    brandId: 'b1',
+    categoryId: 'c1',
+    status: 'ACTIVE',
+    updatedAt: '2026-11-01T10:00:00Z',
+    variants: [variant],
+    primaryImageUrl: null,
+    totalStock: 3,
+    startingPrice: 90,
+    currency: 'TRY',
+    modelCode: 'RYP006',
+    activePlatforms: [],
+    mediaUrls: [],
+    attributes: [],
+    familyProductIds: ['p1']
+  }
   const connection = { id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağaza', externalStoreId: '930112', status: 'ACTIVE', externalWritesEnabled: true }
   return { product, connection }
 })

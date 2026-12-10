@@ -23,7 +23,13 @@ describe('the publish check on Web Color values', () => {
       remoteAttributes: [{ externalId: '47', name: 'Renk', isActive: true, isRequired: true, allowsCustomValue: true }, { externalId: '348', name: 'Web Color', isActive: true, isRequired: true }],
       attributeSnapshotId: 'a1',
       attributeMappings: [{ localId: 'renk', externalId: '47', snapshotId: 'a1', status: 'VERIFIED' }, { localId: 'renk', externalId: '348', snapshotId: 'a1', status: 'VERIFIED' }],
-      valueReferencesByAttribute: { 348: { snapshotId: 'v2', items: [{ externalId: '7009', isActive: true }, { externalId: '7006', isActive: true }], mappings: [{ localId: 'siyah', externalId: '7009', snapshotId: 'v2', status: 'VERIFIED' }, { localId: 'kiremit', externalId: '7006', snapshotId: 'v1', status: 'VERIFIED' }] } }
+      valueReferencesByAttribute: {
+        348: {
+          snapshotId: 'v2',
+          items: [{ externalId: '7009', isActive: true }, { externalId: '7006', isActive: true }],
+          mappings: [{ localId: 'siyah', externalId: '7009', snapshotId: 'v2', status: 'VERIFIED' }, { localId: 'kiremit', externalId: '7006', snapshotId: 'v1', status: 'VERIFIED' }]
+        }
+      }
     })
     expect(result.requiredIssues.map(issue => [issue.attribute, issue.fix?.valueLabel, issue.state])).toEqual([['Web Color', 'Mürdüm', 'values'], ['Web Color', 'Kiremit', 'stale']])
   })

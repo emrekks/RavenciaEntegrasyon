@@ -213,7 +213,15 @@ export function describeNotification(notification: AppNotification): Notificatio
   const outcome = notification.outcome ?? cancellationOutcome(notification)
   facts.push(outcome ? { label: 'Sonuç', value: outcome.value, tone: outcome.tone } : {
     label: 'Sonuç',
-    value: notification.kind === 'error' ? 'Başarısız · İnceleme gerekiyor' : notification.kind === 'warning' ? 'Kısmen tamamlandı · Dikkat gerekiyor' : queued ? 'Kuyruğa alındı · İşlem Takibi’nden izlenebilir' : notification.kind === 'success' ? 'Tamamlandı' : 'Bilgi',
+    value: notification.kind === 'error'
+      ? 'Başarısız · İnceleme gerekiyor'
+      : notification.kind === 'warning'
+      ? 'Kısmen tamamlandı · Dikkat gerekiyor'
+      : queued
+      ? 'Kuyruğa alındı · İşlem Takibi’nden izlenebilir'
+      : notification.kind === 'success'
+      ? 'Tamamlandı'
+      : 'Bilgi',
     tone: notification.kind === 'error' ? 'error' : notification.kind === 'success' ? 'success' : undefined
   })
   if (notification.code) facts.push({ label: 'Kod', value: notification.code })

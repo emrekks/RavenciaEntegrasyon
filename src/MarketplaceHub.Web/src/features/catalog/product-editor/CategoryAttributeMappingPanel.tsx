@@ -65,7 +65,23 @@ export function CategoryAttributeValueDropdown({
       <div className="category-attribute-dropdown-options">
         {filteredValues.length ? filteredValues.map(value => {
           const isSelected = selectedValues.includes(value.id)
-          return <button type="button" role="option" aria-selected={isSelected} className={isSelected ? 'active' : ''} key={value.id} onClick={() => { onToggleValue(value.id); if (isSingle) setOpen(false) }}><span className={isSingle ? 'pm-mark-radio' : 'pm-mark-check'} aria-hidden="true" /><span>{value.value}</span></button>
+          return <button type="button"
+            role="option"
+            aria-selected={
+            isSelected
+          }
+            className={
+            isSelected ? 'active' : ''
+          }
+            key={
+            value.id
+          }
+            onClick={
+            () => { onToggleValue(value.id); if (isSingle) setOpen(false) }
+          }>
+            <span className={isSingle ? 'pm-mark-radio' : 'pm-mark-check'} aria-hidden="true" />
+            <span>{value.value}</span>
+          </button>
         }) : <span className="category-attribute-dropdown-empty">Aramaya uygun değer yok.</span>}
       </div>
     </div>}
@@ -132,10 +148,26 @@ export function CategoryAttributeMappingPanel({
           <div className={`attribute-builder-web-color-mode${webColorAutoEnabled ? ' is-auto' : ' is-manual'}`}>
             <label className="attribute-builder-web-color-toggle">
               <input type="checkbox" checked={webColorAutoEnabled} onChange={event => onToggleWebColorAuto(event.target.checked)} />
-              <span><strong>Varyant Renklerini Otomatik Aktar<TitleHint label="Varyant Renklerini Otomatik Aktar">{webColorAutoEnabled ? 'Açık · Her varyant kendi rengiyle Trendyol Web Color olarak gider.' : 'Kapalı · Seçilen renk tüm varyantlara Trendyol Web Color olarak gider; diğer pazaryerleri etkilenmez.'}</TitleHint></strong></span>
+              <span>
+                <strong>Varyant Renklerini Otomatik Aktar<TitleHint label="Varyant Renklerini Otomatik Aktar">
+                    {webColorAutoEnabled ? 'Açık · Her varyant kendi rengiyle Trendyol Web Color olarak gider.' : 'Kapalı · Seçilen renk tüm varyantlara Trendyol Web Color olarak gider; diğer pazaryerleri etkilenmez.'}
+                  </TitleHint>
+                </strong>
+              </span>
             </label>
             {webColorAutoEnabled ? null : (
-              <label className="attribute-builder-web-color-manual">Trendyol Katalog Rengi<PanelSelect ariaLabel="Manuel Trendyol katalog rengi" value={manualWebColorValueId} placeholder="Trendyol Katalog Rengi Seçin" onChange={onManualWebColorValueChange} options={[{ value: '', label: 'Trendyol Katalog Rengi Seçin' }, ...sortOptionValues('Renk', webColorRequirement.attribute.values).map(value => ({ value: String(value.id), label: cleanOptionValue(value.value) }))]} /></label>
+              <label className="attribute-builder-web-color-manual">Trendyol Katalog Rengi<PanelSelect ariaLabel="Manuel Trendyol katalog rengi"
+                  value={
+                  manualWebColorValueId
+                }
+                  placeholder="Trendyol Katalog Rengi Seçin"
+                  onChange={
+                  onManualWebColorValueChange
+                }
+                  options={
+                  [{ value: '', label: 'Trendyol Katalog Rengi Seçin' }, ...sortOptionValues('Renk', webColorRequirement.attribute.values).map(value => ({ value: String(value.id), label: cleanOptionValue(value.value) }))]
+                } />
+              </label>
             )}
           </div>
         </article>}
@@ -153,9 +185,34 @@ export function CategoryAttributeMappingPanel({
             {item.attribute.values.length ? (
               <CategoryAttributeValueDropdown attributeName={displayName} required={item.isRequired} values={item.attribute.values} selectedValues={selectedValues} onToggleValue={valueId => onToggleValue(item.attributeId, valueId)} />
             ) : item.attribute.dataType === 'BOOLEAN' ? (
-              <PanelSelect ariaLabel={`${displayName} değeri`} value={attributeTextValues[item.attributeId] ?? ''} onChange={next => onTextChange(item.attributeId, next)} options={[{ value: '', label: 'Değer Seçin' }, { value: 'evet', label: 'Evet' }, { value: 'hayır', label: 'Hayır' }]} />
+              <PanelSelect ariaLabel={
+                `${displayName} değeri`
+              }
+                value={
+                attributeTextValues[item.attributeId] ?? ''
+              }
+                onChange={
+                next => onTextChange(item.attributeId, next)
+              }
+                options={
+                [{ value: '', label: 'Değer Seçin' }, { value: 'evet', label: 'Evet' }, { value: 'hayır', label: 'Hayır' }]
+              } />
             ) : (
-              <AttributeTextValueInput numeric={item.attribute.dataType === 'NUMBER'} ariaLabel={`${displayName} değeri`} value={typedValue} onChange={next => onTextChange(item.attributeId, next)} placeholder={item.allowsCustomValue ? 'Değer girin' : 'Özellik değerini girin'} />
+              <AttributeTextValueInput numeric={
+                item.attribute.dataType === 'NUMBER'
+              }
+                ariaLabel={
+                `${displayName} değeri`
+              }
+                value={
+                typedValue
+              }
+                onChange={
+                next => onTextChange(item.attributeId, next)
+              }
+                placeholder={
+                item.allowsCustomValue ? 'Değer girin' : 'Özellik değerini girin'
+              } />
             )}
           </article>
         })}

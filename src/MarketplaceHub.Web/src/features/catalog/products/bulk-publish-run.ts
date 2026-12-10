@@ -64,7 +64,14 @@ export function bulkPublishResultMessage(result: BulkPublicationResult, interrup
 
 // One row per refused record and reason: the record (with its model code when the list holds it) and the stores that
 // refused it for that reason. A reason shared by every store reads once, so six refusals of one card are one row.
-export function bulkPublishFailureDetails(failed: readonly BulkPublicationFailure[], connections: ReadonlyArray<Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>>, records: ReadonlyArray<Pick<Product, 'id' | 'title' | 'modelCode'>> = [], limit = 40): NotificationDetail[] {
+export function bulkPublishFailureDetails(
+  failed: readonly BulkPublicationFailure[],
+  connections: ReadonlyArray<Pick<MarketplaceConnection,
+  'id' | 'platformCode' | 'displayName'>>,
+  records: ReadonlyArray<Pick<Product,
+  'id' | 'title' | 'modelCode'>> = [],
+  limit = 40
+): NotificationDetail[] {
   const connectionName = (id: string) => {
     const connection = connections.find(item => item.id === id)
     return connection ? connection.displayName?.trim() || bulkPublishPlatformName(connection.platformCode) : 'Bilinmeyen Mağaza'

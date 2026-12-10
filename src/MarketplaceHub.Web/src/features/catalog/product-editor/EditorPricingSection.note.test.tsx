@@ -28,7 +28,10 @@ function editor(rows: Array<Record<string, unknown>>, edited: boolean, salePrice
 }
 const status = (salePrice: number) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', platform: 'Trendyol', isLinked: true, salePrice }]
 // The note is in the Özel Fiyat window (29 Nov 2026), the hint stays on the price card's row.
-async function render(context: EditorContext) { root = createRoot(container); await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><EditorPricingSection editor={{ ...context, marketplacePricingOpen: false } as EditorContext} /><ChannelPricingDialog editor={context} /></QueryClientProvider>) }) }
+async function render(context: EditorContext) {
+  root = createRoot(container);
+  await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><EditorPricingSection editor={{ ...context, marketplacePricingOpen: false } as EditorContext} /><ChannelPricingDialog editor={context} /></QueryClientProvider>) })
+}
 
 describe('Pazaryerlerine Özel Fiyat note', () => {
   it('says every variant gets the card price once it was changed, and warns when the variants differ today', async () => {

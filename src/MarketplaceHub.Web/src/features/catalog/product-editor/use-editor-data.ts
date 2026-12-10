@@ -38,10 +38,20 @@ export function useEditorData(c: EditorProps & EditorStateResult & EditorMediaPo
   // are in: the empty defaults and the single-product SKU, barcode and price fields must not show before the variant
   // rows turn them into the varyantlı state.
   const editorHydrating = editorAwaitingSeed({ seeding: Boolean(editProductId || duplicateProductId), productPending: editProductId ? productToEdit.isPending : productToCopy.isPending, listsPending: categories.isPending || brands.isPending })
-  const requirements = useQuery({ queryKey: queryKeys.categoryRequirements(form.categoryId), queryFn: async ({ signal }) => readCategoryRequirements(await hubApi<ApiAnswer<'getCatalogCategoriesByIdAttributeRequirements'>>(`/catalog/categories/${form.categoryId}/attribute-requirements`, { signal })), enabled: !!form.categoryId, retry: false, staleTime: categoryRequirementsStaleTimeMs })
+  const requirements = useQuery({
+    queryKey: queryKeys.categoryRequirements(form.categoryId),
+    queryFn: async ({ signal }) => readCategoryRequirements(await hubApi<ApiAnswer<'getCatalogCategoriesByIdAttributeRequirements'>>(`/catalog/categories/${form.categoryId}/attribute-requirements`, { signal })),
+    enabled: !!form.categoryId,
+    retry: false,
+    staleTime: categoryRequirementsStaleTimeMs
+  })
   const leafCategories = (categories.data?.items ?? []).filter(item => item.isLeaf && item.isActive); const activeBrands = (brands.data?.items ?? []).filter(item => item.isActive)
   // The card's Liste/Satış (decimal comma read): a new variant row's first prices (buildVariantGenerationDefaults).
-  const cardPriceDefaults = cardPrices(form.listPrice, form.salePrice); const fallbackListPrice = cardPriceDefaults.listPrice; const fallbackSalePrice = cardPriceDefaults.salePrice; const fallbackCostPrice = form.costPrice.trim() === '' ? null : readMoneyField('costPrice', form.costPrice); const initialStock = readCountField('initialStock', form.initialStock || 0)
+  const cardPriceDefaults = cardPrices(form.listPrice, form.salePrice);
+  const fallbackListPrice = cardPriceDefaults.listPrice;
+  const fallbackSalePrice = cardPriceDefaults.salePrice;
+  const fallbackCostPrice = form.costPrice.trim() === '' ? null : readMoneyField('costPrice', form.costPrice);
+  const initialStock = readCountField('initialStock', form.initialStock || 0)
   // Required fields left empty (required-fields.ts): a save stops on them; a saved card that opens with one is framed red.
   // KDV Oranı is checked beside them (vatRateIssue): required on every card but a draft (validate-editor.ts).
   const { missingRequired: missingRequiredFields, vatRateIssue } = validateEditor({ form, automaticBarcodes: automaticBarcodeGeneration, hasVariants: variantRows.length > 1 }, { kind: 'live' })
@@ -52,7 +62,10 @@ export function useEditorData(c: EditorProps & EditorStateResult & EditorMediaPo
   const editorSeeded = Boolean(editProductId) && seededProductId === editProductId
   const requiredFieldInvalid = (field: RequiredEditorField) => requiredError(field) || (editorSeeded && missingRequiredFields.includes(field)) ? true : undefined
   const variantStockTotal = variantRows.reduce((total, row) => total + parseEditorNumber(row.stock || 0), 0)
-  const desi = useMemo(() => { const width = parseEditorNumber(form.width); const length = parseEditorNumber(form.length); const height = parseEditorNumber(form.height); return width > 0 && length > 0 && height > 0 ? width * length * height / 3000 : 0 }, [form.width, form.length, form.height])
+  const desi = useMemo(
+    () => { const width = parseEditorNumber(form.width); const length = parseEditorNumber(form.length); const height = parseEditorNumber(form.height); return width > 0 && length > 0 && height > 0 ? width * length * height / 3000 : 0 },
+    [form.width, form.length, form.height]
+  )
   // The size chart stays the card's last picture whatever order the draft holds (size-chart-order.ts).
   const mediaUrls = useMemo(() => pinSizeChartLast(form.mediaUrls.split(/\r?\n|[;|]/).map(item => item.trim()).filter(Boolean), chartKey), [form.mediaUrls, chartKey])
   // Picking is asked for on a saved card; it stays on only while the strip shows a saved picture to mark (pickingSizeChart).
@@ -77,6 +90,40 @@ export function useEditorData(c: EditorProps & EditorStateResult & EditorMediaPo
   }, [optionRequirements])
   const visibleOptionRequirements = optionRequirements
 
-  return { productToEdit, productToCopy, seedProduct, categories, brands, connections, pttAvmManualWrites, editorHydrating, requirements, leafCategories, activeBrands, cardPriceDefaults, fallbackListPrice, fallbackSalePrice, fallbackCostPrice, initialStock, missingRequiredFields, vatRateIssue, requiredError, editorSeeded, requiredFieldInvalid, variantStockTotal, desi, mediaUrls, sizeChartPickRequested, allRequirements, requirementSets, mappedRequirements, colorOptionRequirement, webColorRequirement, optionRequirements, webColorValues, visibleOptionRequirements }
+  return {
+    productToEdit,
+    productToCopy,
+    seedProduct,
+    categories,
+    brands,
+    connections,
+    pttAvmManualWrites,
+    editorHydrating,
+    requirements,
+    leafCategories,
+    activeBrands,
+    cardPriceDefaults,
+    fallbackListPrice,
+    fallbackSalePrice,
+    fallbackCostPrice,
+    initialStock,
+    missingRequiredFields,
+    vatRateIssue,
+    requiredError,
+    editorSeeded,
+    requiredFieldInvalid,
+    variantStockTotal,
+    desi,
+    mediaUrls,
+    sizeChartPickRequested,
+    allRequirements,
+    requirementSets,
+    mappedRequirements,
+    colorOptionRequirement,
+    webColorRequirement,
+    optionRequirements,
+    webColorValues,
+    visibleOptionRequirements
+  }
 }
 export type EditorDataResult = ReturnType<typeof useEditorData>
