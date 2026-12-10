@@ -371,6 +371,13 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
   aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
   ve aynısı api için; 7 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
+- **Kiracı filtresi gölgesi** (ARC-011 F1; `TenantFilterShadow.cs` › `TenantFilterShadow`): hiçbir sorguyu değiştirmez ya da reddetmez; EF bir sorguyu
+  derlemeye başlarken ifade ağacını okur (`TenantFilterAnalyzer.cs` › `TenantFilterAnalyzer`) ve zincirinde `TenantId` koşulu olmayan kiracılı kök sayar.
+  Sorgu biçimi başına bir kez çalışır (EF biçimi önbelleğe alır; sorgu başına maliyet sıfır, toplam analiz süresi özet satırında). Yalnız varlık adı ve
+  sorguyu yazan yöntem loglanır; yeni (varlık, yöntem) çifti başına bir uyarı ve dakikada en çok 30. Beş dakikada bir (değişmişse) "Tenant filter shadow"
+  özet satırı yazılır. Anahtar `Database:TenantFilterShadow:Enabled` (varsayılan açık; kapalıyken araya hiçbir dinleyici eklenmez, yeniden başlatma ister).
+  Bütün kiracıları gezmesi meşru olan yol `TenantScope.AllTenants("neden")` ile kendini adlandırır. Varlık envanteri `TenantEntityInventory.txt`
+  dosyasında sabittir; bilinen kiracısız yollar testlerde `TenantFilterShadowKnownPaths` içinde gerekçesiyle durur.
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`).

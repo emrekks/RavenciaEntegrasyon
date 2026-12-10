@@ -43,7 +43,23 @@ public sealed class TenantFilterShadowTests
         var (db, shadow) = Context();
         using (db) Compile(db.Products.Where(x => x.Title != ""));
         var entry = Assert.Single(shadow.Entries);
-        Assert.Equal(("Product", "TenantFilterShadowTests.Compile", null, 1L), (entry.Entity, entry.Caller, entry.AllTenantsReason, entry.Shapes));
+        Assert.Equal(("Product", "TenantFilterShadowTests.Compile", "MarketplaceHub.Application.Tests", null, 1L), (entry.Entity, entry.Caller, entry.Origin, entry.AllTenantsReason, entry.Shapes));
+        Assert.Equal(1L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public async Task A_bulk_update_or_delete_is_judged_by_its_own_predicate()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            // The connection is never opened: EF compiles (and the shadow reads) the statement first, then fails to connect.
+            async Task Try(Func<Task> work) { try { await work(); } catch (Exception) { } }
+            await Try(() => db.Brands.Where(x => x.TenantId == Tenant && x.Name == "a").ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, "b")));
+            await Try(() => db.Brands.Where(x => x.TenantId == Tenant).ExecuteDeleteAsync());
+            await Try(() => db.Brands.Where(x => x.Name == "a").ExecuteDeleteAsync());
+        }
+        Assert.Equal(["Brand"], shadow.Entries.Select(x => x.Entity).ToArray());
         Assert.Equal(1L, shadow.UnfilteredQueries);
     }
 

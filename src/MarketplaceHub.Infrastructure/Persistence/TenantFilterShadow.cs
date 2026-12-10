@@ -45,9 +45,9 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
     public const string SwitchKey = "Database:TenantFilterShadow:Enabled";
     private const int MaxWarningsPerMinute = 30;
 
-    public sealed record Entry(string Entity, string Caller, string? AllTenantsReason, long Shapes);
+    public sealed record Entry(string Entity, string Caller, string Origin, string? AllTenantsReason, long Shapes);
 
-    private readonly ConcurrentDictionary<(string Entity, string Caller, string? Reason), long> entries = new();
+    private readonly ConcurrentDictionary<(string Entity, string Caller, string Origin, string? Reason), long> entries = new();
     private long compiled, tenantScoped, unfiltered, named, failures, analysisTicks;
     private long warningWindowStart;
     private int warningsInWindow;
@@ -59,7 +59,7 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
     public long Failures => Interlocked.Read(ref failures);
     public double AnalysisMicroseconds => Interlocked.Read(ref analysisTicks) * 1_000_000.0 / Stopwatch.Frequency;
 
-    public IReadOnlyList<Entry> Entries => [.. entries.Select(x => new Entry(x.Key.Entity, x.Key.Caller, x.Key.Reason, x.Value)).OrderBy(x => x.Entity, StringComparer.Ordinal).ThenBy(x => x.Caller, StringComparer.Ordinal)];
+    public IReadOnlyList<Entry> Entries => [.. entries.Select(x => new Entry(x.Key.Entity, x.Key.Caller, x.Key.Origin, x.Key.Reason, x.Value)).OrderBy(x => x.Entity, StringComparer.Ordinal).ThenBy(x => x.Caller, StringComparer.Ordinal)];
 
     // The shapes that lost their tenant condition and were not named.
     public IReadOnlyList<Entry> UnnamedEntries => [.. Entries.Where(x => x.AllTenantsReason is null)];
@@ -76,11 +76,11 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
             if (roots.Count > 0)
             {
                 var reason = TenantScope.AllTenantsReason;
-                var caller = Caller();
+                var (caller, origin) = Caller();
                 if (reason is null) Interlocked.Increment(ref unfiltered);
                 else Interlocked.Increment(ref named);
                 foreach (var entity in roots.Distinct(StringComparer.Ordinal))
-                    if (entries.AddOrUpdate((entity, caller, reason), 1, (_, count) => count + 1) == 1 && reason is null) Warn(entity, caller);
+                    if (entries.AddOrUpdate((entity, caller, origin, reason), 1, (_, count) => count + 1) == 1 && reason is null) Warn(entity, caller);
             }
         }
         catch (Exception)
@@ -107,21 +107,20 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
         logger.LogWarning("Tenant filter shadow: a query on {Entity} was compiled without a TenantId condition, asked by {Caller}", entity, caller);
     }
 
-    // The method that asked for the query: the first frame of the stack in one of our own assemblies, outside this shadow, with the
+    // The method that asked for the query: the innermost frame of the stack in one of our own assemblies, outside this shadow, with the
     // compiler's names for async state machines and lambdas turned back into the method's own.
-    internal static string Caller()
+    internal static (string Label, string Origin) Caller()
     {
-        var frames = new StackTrace(skipFrames: 1, fNeedFileInfo: false).GetFrames();
-        MethodBase? firstOwn = null;
-        foreach (var frame in frames)
+        // The innermost frame of ours is the code that wrote the query. (A continuation can run inside the frame of the async method it
+        // awaited; so the innermost frame, not the first one outside the tests, is the right one.)
+        foreach (var frame in new StackTrace(skipFrames: 1, fNeedFileInfo: false).GetFrames())
         {
             var method = frame.GetMethod();
             var type = method?.DeclaringType;
             if (method is null || type is null || type.Namespace is null || !type.Namespace.StartsWith("MarketplaceHub.", StringComparison.Ordinal) || type == typeof(TenantFilterShadow)) continue;
-            if (type.Namespace.StartsWith("MarketplaceHub.Application.Tests", StringComparison.Ordinal)) { firstOwn ??= method; continue; }
-            return Label(method);
+            return (Label(method), type.Assembly.GetName().Name ?? "");
         }
-        return firstOwn is null ? "(unknown)" : Label(firstOwn);
+        return ("(unknown)", "");
     }
 
     internal static string Label(MethodBase method)

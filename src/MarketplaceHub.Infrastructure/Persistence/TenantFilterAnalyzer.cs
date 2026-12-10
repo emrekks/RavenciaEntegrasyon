@@ -27,6 +27,10 @@ internal static class TenantFilterAnalyzer
         public bool Filtered { get; set; }
     }
 
+    // The SQL text of a raw SQL root (FromSql / SqlQuery); null for an ordinary entity root.
+    private static string? RawSql(EntityQueryRootExpression root) =>
+        root.GetType().Name == "FromSqlQueryRootExpression" ? root.GetType().GetProperty("Sql")?.GetValue(root) as string : null;
+
     public static bool IsTenantScoped(IEntityType entityType) => entityType.FindProperty(TenantIdName) is not null;
 
     public sealed record Result(int TenantScopedRoots, IReadOnlyList<string> Unfiltered);
@@ -54,7 +58,9 @@ internal static class TenantFilterAnalyzer
         switch (expression)
         {
             case EntityQueryRootExpression root:
-                var created = new Root(root.EntityType);
+                // A raw SQL root is read by its text: it is filtered when the statement names TenantId (a statement that only
+                // selects the column is taken as filtered too; raw SQL is counted by source, not judged by tree).
+                var created = new Root(root.EntityType) { Filtered = RawSql(root)?.Contains(TenantIdName, StringComparison.Ordinal) == true };
                 if (IsTenantScoped(root.EntityType)) all.Add(created);
                 return IsTenantScoped(root.EntityType) ? [created] : [];
             case MethodCallExpression call when call.Arguments.Count > 0 && IsQueryable(call.Arguments[0].Type):

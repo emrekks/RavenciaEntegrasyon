@@ -29,7 +29,7 @@ using Xunit.Abstractions;
 namespace MarketplaceHub.Application.Tests;
 
 [Collection("postgres-integration")]
-public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsolationFixture fixture, ITestOutputHelper output) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsolationShadowFixture fixture, ITestOutputHelper output) : IClassFixture<PostgreSqlTenantIsolationShadowFixture>
 {
     // Products imported before desi was read are preserved on the next import (updateExistingProducts off). KATALOG-14
     // phase D5b: the desi is the model's, so the desi entered locally on one variant is every variant's (the empty one takes
@@ -10778,7 +10778,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     }
 }
 
-public sealed class PostgreSqlTenantIsolationFixture : IAsyncLifetime
+public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
 {
     private static readonly SemaphoreSlim MigrationGate = new(1, 1);
     private readonly bool shouldMigrate = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
@@ -10804,18 +10804,37 @@ public sealed class PostgreSqlTenantIsolationFixture : IAsyncLifetime
         }
     }
 
-    public AppDbContext CreateContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).Options);
+    // ARC-011 F1: every context of the fixture carries the tenant filter shadow (counts only; the queries run as before).
+    public TenantFilterShadow Shadow { get; } = new();
+
+    // Each fixture has a shadow of its own, so each has an internal service provider (and query cache) of its own: the test process makes
+    // more than EF's twenty, which is no misconfiguration here.
+    private static void Quiet(Microsoft.EntityFrameworkCore.Diagnostics.WarningsConfigurationBuilder warnings) => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning);
+
+    public AppDbContext CreateContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).AddInterceptors(Shadow).ConfigureWarnings(Quiet).Options);
 
     // KUYRUK-10 follow-up (16 Nov 2026): a context on which EF's "row limit without OrderBy" warning (10102) throws, for
     // the scheduler tests: a Take/First without an ordering EF keeps reads an arbitrary row.
     public AppDbContext CreateStrictContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)
-        .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).Options);
+        .AddInterceptors(Shadow).ConfigureWarnings(Quiet).ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).Options);
 
-    public AppDbContext CreateContextWith(IInterceptor interceptor) => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).AddInterceptors(interceptor).Options);
+    public AppDbContext CreateContextWith(IInterceptor interceptor) => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).AddInterceptors(Shadow, interceptor).ConfigureWarnings(Quiet).Options);
 
-    public AppDbContext CreateContext(TimeProvider clock) => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).Options, clock);
+    public AppDbContext CreateContext(TimeProvider clock) => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString).AddInterceptors(Shadow).ConfigureWarnings(Quiet).Options, clock);
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public virtual Task DisposeAsync() => Task.CompletedTask;
+}
+
+// The fixture of the tenant isolation tests: at the end of the class it fails when the shadow saw a query of our own production code that lost
+// its TenantId condition and is not a named path (TenantFilterShadowKnownPaths). Other classes use the plain fixture and are only counted.
+public sealed class PostgreSqlTenantIsolationShadowFixture : PostgreSqlTenantIsolationFixture
+{
+    public override Task DisposeAsync()
+    {
+        var unknown = TenantFilterShadowKnownPaths.Unknown(Shadow);
+        Assert.True(unknown.Count == 0, "Queries without a TenantId condition that no TenantFilterShadowKnownPaths entry names (ARC-011):\n    " + string.Join("\n    ", unknown));
+        return base.DisposeAsync();
+    }
 }
 
 // Every PostgreSQL test carries the trait Category=PostgreSql through its attribute, and a test that

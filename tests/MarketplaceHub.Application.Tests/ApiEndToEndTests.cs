@@ -46,6 +46,8 @@ public class ApiTestHost(string connectionString) : WebApplicationFactory<Sessio
                     || descriptor.ImplementationType == typeof(MarketplaceHub.Api.Operations.PurgedFileRetentionService))).ToList())
                 services.Remove(hosted);
             services.AddTransient<IStartupFilter, ClientAddressStartupFilter>();
+            // Every host has its own tenant filter shadow (a singleton), so its own internal EF service provider: a test process makes more than the twenty EF warns about.
+            services.ConfigureDbContext<AppDbContext>(options => options.ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)));
         });
     }
 
@@ -286,7 +288,11 @@ public sealed class ApiEndToEndFixture : IAsyncLifetime
 
     public Task DisposeAsync()
     {
+        // ARC-011 F1: the host runs with the tenant filter shadow (the default of AddMarketplaceInfrastructure); no query of our own production
+        // code may have lost its TenantId condition unless a TenantFilterShadowKnownPaths entry names it.
+        var unknown = Host is null ? [] : TenantFilterShadowKnownPaths.Unknown(Host.Services.GetRequiredService<MarketplaceHub.Infrastructure.Persistence.TenantFilterShadow>());
         Host?.Dispose();
+        Assert.True(unknown.Count == 0, "Queries without a TenantId condition that no TenantFilterShadowKnownPaths entry names (ARC-011):\n    " + string.Join("\n    ", unknown));
         return Task.CompletedTask;
     }
 }
