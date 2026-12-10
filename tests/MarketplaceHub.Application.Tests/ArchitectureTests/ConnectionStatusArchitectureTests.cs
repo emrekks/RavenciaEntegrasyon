@@ -32,8 +32,6 @@ public sealed partial class ConnectionStatusArchitectureTests(Xunit.Abstractions
     {
         ["src/MarketplaceHub.Api/Catalog/CatalogEndpoints.ProductMediaOrder.cs"] = 2,
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs"] = 1,
-        ["src/MarketplaceHub.Api/Marketplace/QuestionEndpoints.cs"] = 2,
-        ["src/MarketplaceHub.Api/Marketplace/WebhookRouteGate.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/AdReportService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/AttentionNoticeService.cs"] = 2,

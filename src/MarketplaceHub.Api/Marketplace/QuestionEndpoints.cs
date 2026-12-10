@@ -64,13 +64,9 @@ public static class QuestionEndpoints
             if (!HasIdempotencyKey(http)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key başlığı zorunludur.", 400);
             if (!string.IsNullOrWhiteSpace(request.PlatformCode) && !QuestionPlatforms.Contains(request.PlatformCode))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "QUESTION_SYNC_PLATFORM_INVALID", "Soru çekimi için desteklenen platformu seçin.", 400);
-            var db = http.RequestServices.GetRequiredService<AppDbContext>();
+            var lookups = http.RequestServices.GetRequiredService<MarketplaceLookupQueryService>();
             var sales = http.RequestServices.GetRequiredService<IMarketplaceSalesService>();
-            var connections = await db.PlatformConnections.AsNoTracking().Where(row => row.TenantId == tenant.TenantId
-                && QuestionPlatforms.Contains(row.PlatformCode)
-                && (request.PlatformCode == null || row.PlatformCode == request.PlatformCode)
-                && (row.Status == "ACTIVE" || row.Status == "VERIFIED"))
-                .Select(row => row.Id).ToListAsync(http.RequestAborted);
+            var connections = await lookups.QuestionSyncConnectionIdsAsync(tenant.TenantId, QuestionPlatforms, request.PlatformCode, http.RequestAborted);
             var jobs = new List<Guid>();
             ServiceError? firstError = null;
             // One store that cannot read questions right now does not keep the others from refreshing.

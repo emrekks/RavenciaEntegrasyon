@@ -459,7 +459,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
 
             await using var db = fixture.CreateContext();
             using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 });
-            var gate = new WebhookRouteGate(db, cache, fixture.TokenHasher);
+            var gate = new WebhookRouteGate(new WebhookRouteLookup(db), cache, fixture.TokenHasher);
 
             Assert.True(await gate.IsKnownAsync(seed.Marketplace.PublicId, "route-token-1", CancellationToken.None));
             Assert.False(await gate.IsKnownAsync(seed.Marketplace.PublicId, "guessed-token", CancellationToken.None));
