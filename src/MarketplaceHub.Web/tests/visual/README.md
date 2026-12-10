@@ -181,10 +181,10 @@ node tests/visual/css-contracts.mjs --self-test-only
   number written in a rule: a fraction that changes with the table still fitting passes, a cascade winner that changes fails. Where
   the page needs a state the fixtures lack (a very long tracking number, a read error record), the probe puts the same class or
   text the app would into the real DOM and says so in a comment.
-- **Retirement rule.** The contracts run as a step of the advisory `ui-layout` job, so they are an ADDITION: every old
-  source-text vitest test a contract replaces (`replaces` field) stays and keeps blocking Validate. An old test is deleted only
-  after its contract has been green on the Linux runner (fonts and metrics differ from Windows) in 5 consecutive main runs AND the
-  step is part of the gate (`ui-layout` in the gate's `needs`). Until then QA-009 stands as partly done.
+- **Retirement rule.** The contracts run as a step of the `ui-layout` job, which is part of the gate since 11 Dec 2026, but they
+  are still an ADDITION: every old source-text vitest test a contract replaces (`replaces` field) stays and keeps blocking
+  Validate. An old test is deleted only after its contract has been green on the Linux runner (fonts and metrics differ from
+  Windows) in 5 consecutive main runs with the job in the gate. Until then QA-009 stands as partly done.
 - A contract with `known: '<reason>'` measures what the design intends but the panel does not do yet (`hit-areas-desktop`:
   `phone-spacing.css` is linked for phones only, so its `@media (min-width: 761px)` hit areas are applied by no browser). Its
   findings print as `BİLİNEN` and never fail the run; when it finds nothing the run says so and the mark comes off.
