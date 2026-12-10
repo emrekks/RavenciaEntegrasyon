@@ -2743,7 +2743,10 @@ türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bi
 tetikleyen varlık türleri ve yan etkileri kodda `src/MarketplaceHub.Infrastructure/Persistence/SaveHooks.cs` › `Pipeline`'dadır;
 `SaveChangesAsync` o listedeki adımları **tam bu sırayla** çağırır ve `SaveHooksArchitectureTests` listeyle yöntemin, listeyle
 kancaların okuduğu varlık türlerinin ve listeyle bu tablonun uyuşmasını sabitler (yeni kanca, silinen kanca ya da değişen sıra
-testi düşürür). Senkron `SaveChanges` aynı tek yolu çalıştırır. Kancalar bu fazda yerinden **taşınmadı**; ham SQL ve
+testi düşürür); `SaveHookScopeArchitectureTests` ayrıca gövdeleri ifade ifade okur: adımın kapsamı (`using (SaveHooks.Time(…))`)
+dışında kalan çağrı, kanca olmayanların kısa listesinde değilse ve bir adımın sarmaladığı çağrı kaydın `Source`'unun adıyla
+uyuşmuyorsa testi düşürür. Senkron `SaveChanges` aynı tek yolu çalıştırır. Birden çok SQL ifadesi yazan kayıtta EF kendi işlemini
+`EntityFrameworkWrite` içinde commit eder; `CommitDeferredModelValuesRefresh` ve `CommitInvoiceProblemFlush` o kayıtlarda orada çalışır. Kancalar bu fazda yerinden **taşınmadı**; ham SQL ve
 `ExecuteUpdate` yazarları kancaları atlar (`HookedTableBulkWriteArchitectureTests` bu atlamaları sayar ve artmasına izin vermez).
 
 Her adımın süresi `marketplacehub.persistence.save_hook.duration` ölçümüne (saniye; tek etiket `hook` = adım adı; çağrı sayısı =
