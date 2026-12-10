@@ -2918,6 +2918,16 @@ sakin bir sunucunun çok üstünde başlangıç değerleridir; bir haftalık can
 adımın boru hattından türetilebilmesini (adı elle yazılmaz) sınar. Yeni bir atlama hem tabana hem bu envantere nedeniyle eklenir
 ya da izleyiciden geçer.
 
+**Fatura durumu tek kapıdan yazılır.** Faturanın durumu (`Status`, `LastErrorCode`, `ExternalReference`) ve teslim yeniden deneme sayaçları
+(`DeliveryRetryAttempts`, `DeliveryRetryNextAt`) yalnız `InvoiceStatusTransition` (`InvoiceStatusTransition.cs`) üzerinden yazılır: tek alanlı
+yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `SetDeliveryRetryAttempts`, `CountDeliveryAttempt`,
+`SetDeliveryRetryNextAt`) ve eski kodun iki alanı art arda yazdığı yerlerde bileşik yöntemler (`Move`: durum sonra hata kodu,
+`SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
+çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).
+`InvoiceStatusWriterArchitectureTests` derlenmiş derlemelerdeki `Invoice` ayarlayıcı çağrılarını okur (tür bazlıdır, değişken adı
+gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoicingBillingService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
+`SetProperty`, `Property(...).CurrentValue` ve `UPDATE billing.invoices` yazımları kaynak metinde taranır.
+
 ---
 
 ## 7. Sistem Ayarları, Kullanıcılar, Bildirimler ve Veri Temizliği

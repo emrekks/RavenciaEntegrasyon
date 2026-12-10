@@ -260,9 +260,8 @@ public sealed partial class InvoicingJobProcessor
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal))) continue;
             var exhausted = await db.Invoices.SingleOrDefaultAsync(invoice => invoice.TenantId == tenantId && invoice.Id == invoiceId, cancellationToken);
             if (exhausted is null || exhausted.Status is not (InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed)) continue;
-            exhausted.Status = InvoiceStatus.ManualReview;
-            exhausted.LastErrorCode = InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted;
-            exhausted.DeliveryRetryNextAt = null;
+            InvoiceStatusTransition.Move(exhausted, InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted);
+            InvoiceStatusTransition.SetDeliveryRetryNextAt(exhausted, null);
             exhausted.UpdatedAt = now;
             exhausted.BumpVersion();
         }
@@ -366,7 +365,7 @@ public sealed partial class InvoicingJobProcessor
             // no automatic attempt after it; the owner's "Tekrar Gönder" sends it).
             if (invoice.LastErrorCode == InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode
                 && !db.IntegrationJobs.Local.Any(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery && job.PayloadJson.Contains(invoice.Id.ToString())))
-                (invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt) = (attemptsBefore, nextBefore);
+                InvoiceStatusTransition.SetDeliveryRetry(invoice, attemptsBefore, nextBefore);
         }
     }
 

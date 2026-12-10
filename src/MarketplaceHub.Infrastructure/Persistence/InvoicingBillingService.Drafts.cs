@@ -306,14 +306,14 @@ public sealed partial class InvoicingBillingService
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
             return ServiceResult<InvoiceDetailView>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify belge kayıtları mali taslak olarak doğrulanamaz; panelde yalnızca yüklenen belge ve manuel durum izlenir.", 422);
         if (!InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.Validating)) return ServiceResult<InvoiceDetailView>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan doğrulanamaz.", 409);
-        invoice.Status = InvoiceStatus.Validating; invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
+        InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.Validating); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
         var issueRefusal = invoice.OriginalInvoiceId is not null
             ? InvoiceIssuePolicy.AdjustmentFlowUnavailable
             : await SaleIssueRefusalAsync(tenantId, invoice, cancellationToken);
         if (issueRefusal is not null)
         {
             // The draft keeps the reason so the workspace shows it; nothing reaches the provider.
-            invoice.Status = InvoiceStatus.ValidationFailed; invoice.LastErrorCode = issueRefusal.Code; invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ValidationFailed, issueRefusal.Code); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
             await db.SaveChangesAsync(cancellationToken);
             return Refuse<InvoiceDetailView>(issueRefusal);
         }
@@ -395,7 +395,7 @@ public sealed partial class InvoicingBillingService
             else if (!IsValidFiscalDeliveryPackage(deliveryPackage))
                 failures.Add("EFATURAM_CARRIER_CATALOG_MISS");
         }
-        invoice.Status = failures.Count == 0 ? InvoiceStatus.Ready : InvoiceStatus.ValidationFailed; invoice.LastErrorCode = failures.FirstOrDefault(); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
+        InvoiceStatusTransition.Move(invoice, failures.Count == 0 ? InvoiceStatus.Ready : InvoiceStatus.ValidationFailed, failures.FirstOrDefault()); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(tenantId, id, cancellationToken);
     }

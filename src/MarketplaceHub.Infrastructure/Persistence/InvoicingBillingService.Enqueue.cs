@@ -43,8 +43,7 @@ public sealed partial class InvoicingBillingService
         if (!await WriteGates(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) return CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceSubmit);
         var now = timeProvider.GetUtcNow();
         var previousErrorCode = invoice.LastErrorCode;
-        invoice.Status = InvoiceStatus.Submitting;
-        invoice.LastErrorCode = null;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.Submitting, null);
         invoice.IssuedAt ??= now;
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
@@ -68,7 +67,7 @@ public sealed partial class InvoicingBillingService
         // The probe submits a test invoice to the provider: both write switches apply to the test account too (owner decision, 10 Dec 2026).
         if (!configuration.GetValue<bool>("FeatureFlags:ExternalWrites") || !ConnectionWritesEnabled(connection.SettingsJson))
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı; test faturası gönderilmedi.", 422);
-        invoice.Status = InvoiceStatus.Submitting; invoice.IssuedAt ??= timeProvider.GetUtcNow(); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
+        InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.Submitting); invoice.IssuedAt ??= timeProvider.GetUtcNow(); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "EFATURAM_STAGE_CAPABILITY_PROBE_ENQUEUED", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = safeReplay ? "no-external-reference-authentication-replay" : "auditli-stage-test-order", CorrelationId = correlationId, CreatedAt = timeProvider.GetUtcNow() });
         return await AddJob(invoice, InvoicingJobTypes.StageCapabilityProbe, idempotencyKey, correlationId, cancellationToken);
     }
@@ -214,11 +213,11 @@ public sealed partial class InvoicingBillingService
         if (invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted)
         {
             InvoiceDeliveryRetryReader.RecordManualAttempt(invoice, timeProvider.GetUtcNow());
-            invoice.LastErrorCode = null;
+            InvoiceStatusTransition.ClearError(invoice);
         }
-        invoice.Status = InvoiceStatus.MarketplacePending; invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
+        InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.MarketplacePending); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
         // The reason the automatic delivery was skipped no longer holds once the user sends it.
-        if (InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(invoice.LastErrorCode)) invoice.LastErrorCode = null;
+        if (InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(invoice.LastErrorCode)) InvoiceStatusTransition.ClearError(invoice);
         return await AddJob(invoice, InvoicingJobTypes.MarketplaceDelivery, idempotencyKey, correlationId, cancellationToken, packages[0].ConnectionId, manualDeliveryRetry, bulk);
     }
 
@@ -294,7 +293,7 @@ public sealed partial class InvoicingBillingService
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtlarında dış fatura işlemi yapılamaz.", 422);
         if (!states.Contains(invoice.Status) || !InvoiceStateMachine.CanTransition(invoice.Status, next)) return ServiceResult<Guid>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan bu işleme geçemez.", 409);
         if (!await WriteGates(tenantId, invoice.ProviderConnectionId, capability, cancellationToken)) return CapabilityUnknown<Guid>(capability);
-        invoice.Status = next; invoice.UpdatedAt = timeProvider.GetUtcNow(); if (jobType == InvoicingJobTypes.InvoiceSubmit) invoice.IssuedAt ??= invoice.UpdatedAt; invoice.BumpVersion(); return await AddJob(invoice, jobType, idempotencyKey, correlationId, cancellationToken);
+        InvoiceStatusTransition.SetStatus(invoice, next); invoice.UpdatedAt = timeProvider.GetUtcNow(); if (jobType == InvoicingJobTypes.InvoiceSubmit) invoice.IssuedAt ??= invoice.UpdatedAt; invoice.BumpVersion(); return await AddJob(invoice, jobType, idempotencyKey, correlationId, cancellationToken);
     }
 
     private async Task<ServiceResult<Guid>> AddJob(Invoice invoice, string jobType, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? connectionId = null, bool manualDeliveryRetry = false, bool bulk = false)

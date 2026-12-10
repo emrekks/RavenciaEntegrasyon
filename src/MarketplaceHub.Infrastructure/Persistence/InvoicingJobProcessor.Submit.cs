@@ -29,8 +29,7 @@ public sealed partial class InvoicingJobProcessor
             staleAttempt.Outcome = "UNKNOWN";
             staleAttempt.ErrorCode = "INVOICE_SUBMISSION_OUTCOME_UNKNOWN";
             staleAttempt.CompletedAt = uncertainNow;
-            invoice.Status = InvoiceStatus.UnknownResult;
-            invoice.LastErrorCode = staleAttempt.ErrorCode;
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.UnknownResult, staleAttempt.ErrorCode);
             invoice.UpdatedAt = uncertainNow;
             invoice.BumpVersion();
             await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, staleAttempt, correlationId);
@@ -43,7 +42,7 @@ public sealed partial class InvoicingJobProcessor
             && ActiveIntegrationScope.IsMarketplace(orderConnection.PlatformCode)
             && !MarketplaceInvoiceCreationPolicy.IsEnabled(orderConnection.PlatformCode, orderConnection.SettingsJson))
         {
-            invoice.LastErrorCode = MarketplaceInvoiceCreationPolicy.DisabledErrorCode;
+            InvoiceStatusTransition.SetErrorCode(invoice, MarketplaceInvoiceCreationPolicy.DisabledErrorCode);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -215,7 +214,7 @@ public sealed partial class InvoicingJobProcessor
             var attempt = new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, AttemptNumber = await NextAttempt(tenantId, invoice.Id, cancellationToken), RequestHash = hash, Outcome = "STARTED", ExternalReference = providerUuid, StartedAt = started };
             // A Submitting invoice with an error code means "refused, nothing in flight" (retryable in the
             // workspace); an automatic retry that reaches this point is in flight again, so the code goes.
-            invoice.LastErrorCode = null;
+            InvoiceStatusTransition.ClearError(invoice);
             db.InvoiceSubmissionAttempts.Add(attempt);
             await db.SaveChangesAsync(cancellationToken);
             var context = Context(tenantId, connectionId, correlationId, invoice.IdempotencyKey) with { IsStageCapabilityProbe = isStageCapabilityProbe };
@@ -267,7 +266,7 @@ public sealed partial class InvoicingJobProcessor
                     {
                         await RecordUuidMismatchAsync(tenantId, connectionId, partial.InvoiceNumber, providerUuid, partial.ExternalReference, saveNow: false);
                         attempt.ExternalReference = partial.ExternalReference;
-                        invoice.ExternalReference = partial.ExternalReference;
+                        InvoiceStatusTransition.SetExternalReference(invoice, partial.ExternalReference);
                         invoice.EttnUuid ??= partial.EttnUuid;
                         invoice.InvoiceNumber ??= partial.InvoiceNumber;
                         await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
@@ -281,13 +280,12 @@ public sealed partial class InvoicingJobProcessor
                 attempt.ErrorClass = error.Class.ToString();
                 attempt.ErrorCode = error.Code;
                 attempt.RemoteRequestId = error.RemoteRequestId;
-                invoice.Status = error.Class switch
+                InvoiceStatusTransition.Move(invoice, error.Class switch
                 {
                     AdapterErrorClass.Validation => InvoiceStatus.Rejected,
                     AdapterErrorClass.ContractViolation or AdapterErrorClass.InternalBug => InvoiceStatus.ManualReview,
                     _ => InvoiceStatus.Submitting
-                };
-                invoice.LastErrorCode = error.Code;
+                }, error.Code);
             }
             invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -309,7 +307,7 @@ public sealed partial class InvoicingJobProcessor
 
     private void ApplySubmissionSuccess(Invoice invoice, InvoiceSubmissionResult submitted, DateTimeOffset started)
     {
-        invoice.ExternalReference = submitted.ExternalReference; invoice.InvoiceNumber = submitted.InvoiceNumber; invoice.EttnUuid = submitted.EttnUuid; invoice.IssuedAt ??= started; invoice.Status = InvoiceStatus.Submitted; invoice.LastErrorCode = null;
+        InvoiceStatusTransition.SetExternalReference(invoice, submitted.ExternalReference); invoice.InvoiceNumber = submitted.InvoiceNumber; invoice.EttnUuid = submitted.EttnUuid; invoice.IssuedAt ??= started; InvoiceStatusTransition.Move(invoice, InvoiceStatus.Submitted, null);
         invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
     }
 
@@ -370,9 +368,8 @@ public sealed partial class InvoicingJobProcessor
         var entry = db.Entry(invoice);
         await entry.ReloadAsync(CancellationToken.None);
         if (entry.State == EntityState.Detached) return;
-        if (string.IsNullOrWhiteSpace(invoice.ExternalReference)) invoice.ExternalReference = submitted.ExternalReference;
-        invoice.Status = InvoiceStatus.ManualReview;
-        invoice.LastErrorCode = InvoiceProviderIdentityConflict.Code;
+        if (string.IsNullOrWhiteSpace(invoice.ExternalReference)) InvoiceStatusTransition.SetExternalReference(invoice, submitted.ExternalReference);
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceProviderIdentityConflict.Code);
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(CancellationToken.None);
@@ -422,14 +419,14 @@ public sealed partial class InvoicingJobProcessor
                 : InvoiceProviderIdentityPolicy.NotFoundAtProviderCode;
             if (invoice.LastErrorCode != notFoundCode)
             {
-                invoice.LastErrorCode = notFoundCode;
+                InvoiceStatusTransition.SetErrorCode(invoice, notFoundCode);
                 invoice.UpdatedAt = now;
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
             }
             return true;
         }
-        invoice.ExternalReference = uuid;
+        InvoiceStatusTransition.SetExternalReference(invoice, uuid);
         invoice.EttnUuid ??= result.Value!.EttnUuid ?? uuid;
         invoice.InvoiceNumber ??= result.Value!.InvoiceNumber;
         invoice.UpdatedAt = now;
@@ -445,8 +442,7 @@ public sealed partial class InvoicingJobProcessor
             .ToListAsync(cancellationToken);
         if (invoice.IssuedAt is { } stamp && earlierStarts.Any(started => !InvoiceIssueDatePolicy.SameDay(started, stamp)))
         {
-            invoice.Status = InvoiceStatus.ManualReview;
-            invoice.LastErrorCode = InvoiceIssueDatePolicy.IssueDateUnverifiedCode;
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceIssueDatePolicy.IssueDateUnverifiedCode);
             await db.SaveChangesAsync(cancellationToken);
             throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceIssueDatePolicy.IssueDateUnverifiedCode, InvoiceIssueDatePolicy.IssueDateUnverifiedMessage));
         }
@@ -486,16 +482,14 @@ public sealed partial class InvoicingJobProcessor
         attempt.Outcome = "UNKNOWN";
         attempt.ErrorCode = errorCode;
         attempt.CompletedAt = now;
-        invoice.Status = InvoiceStatus.UnknownResult;
-        invoice.LastErrorCode = errorCode;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.UnknownResult, errorCode);
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
     }
 
     private async Task BlockFiscalSubmission(Invoice invoice, string errorCode, string message, CancellationToken cancellationToken)
     {
-        invoice.Status = InvoiceStatus.ManualReview;
-        invoice.LastErrorCode = errorCode;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, errorCode);
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
