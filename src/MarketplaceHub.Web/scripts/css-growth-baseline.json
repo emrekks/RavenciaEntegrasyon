@@ -199,8 +199,8 @@
   },
   "src/features/marketplace/commission-tariffs.css": {
     "important": 0,
-    "rootBumps": 25,
-    "classRepeats": 27,
+    "rootBumps": 5,
+    "classRepeats": 0,
     "unlayered": 347
   },
   "src/features/marketplace/integration-settings-sade.css": {

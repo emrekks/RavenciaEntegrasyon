@@ -171,7 +171,7 @@
 .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-model { background: color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent); }
 /* The row under the pointer takes the orders table's hover, the same fill on every cell, so a plain row lights to an
    order's tone and a model's band or a picked row lights by the same step; the fill stays under the dividers' colour. */
-.app-shell.stitch-shell main .commission-tariffs .commission-table.commission-table tbody tr:hover > :is(th, td) { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)); }
+.app-shell.stitch-shell main .commission-tariffs .commission-table tbody tr:hover > :is(th, td) { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)); }
 /* The column left of the picture: a model's button that opens its sizes. */
 .app-shell.stitch-shell main .commission-tariffs .commission-table :is(th, td).commission-expand { width: 52px; min-width: 52px; padding: 0; text-align: center; vertical-align: middle; }
 /* The expand cell takes the row's own colour (and its hover), not a tint of its own. */
@@ -270,29 +270,29 @@
 .app-shell.stitch-shell main .commission-tariffs .unit-profit-badge.is-unknown { color: var(--rv-color-muted); background: var(--rv-color-surface-soft); font-weight: 500; }
 .app-shell.stitch-shell main .commission-tariffs .commission-own small .unit-profit-badge { display: flex; width: max-content; }
 /* The heading: the product on at most two lines, then the price's chip and its note. */
-.rr-layer.rr-layer .unit-profit-modal > .rr-m-head p { display: grid; gap: 6px; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-tag { padding: 1px 8px; color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border-radius: 999px; font-weight: 600; white-space: nowrap; }
+.rr-layer .unit-profit-modal > .rr-m-head p { display: grid; gap: 6px; }
+.rr-layer .unit-profit-modal .unit-profit-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.rr-layer .unit-profit-modal .unit-profit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.rr-layer .unit-profit-modal .unit-profit-tag { padding: 1px 8px; color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border-radius: 999px; font-weight: 600; white-space: nowrap; }
 /* The charges and the total share one 8 px rhythm and one right edge (12 px padding inside a 1 px border). */
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
+.rr-layer .unit-profit-modal .unit-profit-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rr-layer .unit-profit-modal .unit-profit-rows li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
   border-radius: 12px; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows span { display: grid; gap: 2px; min-width: 0; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows b { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows small { color: var(--rv-color-muted); font-size: 12px; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows strong { flex: none; color: var(--rv-color-ink); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-rows strong.is-gain { color: var(--rv-color-accent); }
+.rr-layer .unit-profit-modal .unit-profit-rows span { display: grid; gap: 2px; min-width: 0; }
+.rr-layer .unit-profit-modal .unit-profit-rows b { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; }
+.rr-layer .unit-profit-modal .unit-profit-rows small { color: var(--rv-color-muted); font-size: 12px; }
+.rr-layer .unit-profit-modal .unit-profit-rows strong { flex: none; color: var(--rv-color-ink); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.rr-layer .unit-profit-modal .unit-profit-rows strong.is-gain { color: var(--rv-color-accent); }
 /* Both blocks start on one line: the labels on one row (the rate's "maliyete göre" beside its label), the values on
    one baseline under them. */
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; margin: 8px 0 0; padding: 10px 12px; color: var(--rv-color-accent);
+.rr-layer .unit-profit-modal .unit-profit-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; margin: 8px 0 0; padding: 10px 12px; color: var(--rv-color-accent);
   background: var(--rv-color-accent-soft); border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 12px; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total > span { display: grid; gap: 2px; min-width: 0; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total > span + span { justify-items: end; text-align: right; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total > span > span { display: flex; align-items: baseline; gap: 4px; height: 16px; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total strong { font-size: 18px; font-weight: 700; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total small { font-size: 11px; font-weight: 500; opacity: .8; }
-.rr-layer.rr-layer .unit-profit-modal .unit-profit-total.is-loss { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
+.rr-layer .unit-profit-modal .unit-profit-total > span { display: grid; gap: 2px; min-width: 0; }
+.rr-layer .unit-profit-modal .unit-profit-total > span + span { justify-items: end; text-align: right; }
+.rr-layer .unit-profit-modal .unit-profit-total > span > span { display: flex; align-items: baseline; gap: 4px; height: 16px; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.rr-layer .unit-profit-modal .unit-profit-total strong { font-size: 18px; font-weight: 700; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rr-layer .unit-profit-modal .unit-profit-total small { font-size: 11px; font-weight: 500; opacity: .8; }
+.rr-layer .unit-profit-modal .unit-profit-total.is-loss { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
 /* The whole left cell opens and closes the model's sizes, not only the round button: the button's hit area is
    stretched over the cell while it keeps its round look. */
 .app-shell.stitch-shell main .commission-tariffs .commission-table td.commission-expand:has(> .commission-model-toggle) { position: relative; cursor: pointer; }
@@ -346,7 +346,7 @@
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) { min-width: 0; }
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table):not(.is-week) td { padding: 8px 7px; }
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) thead th { white-space: normal; line-height: 1.2; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) :is(th, td).commission-expand.commission-expand { box-sizing: border-box; width: 34px; min-width: 34px; padding: 0; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) :is(th, td).commission-expand { box-sizing: border-box; width: 34px; min-width: 34px; padding: 0; }
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) tbody th { box-sizing: border-box; width: 176px; min-width: 176px; max-width: 176px; padding-inline: 8px; }
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) tbody tr.is-variant > th { padding-left: 34px; }
   .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) tbody tr.is-variant > th::before { left: 10px; width: 16px; }
@@ -478,11 +478,11 @@
 
   /* The bar: as wide as the cards, square on the bottom edge while the list goes on under it, joining the last card at
      the list's end (the card's bottom corners go square and its edge is the bar's top rule). */
-  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.rv-action-bar.commission-phone-bar { --rv-bar-bottom-r: 0px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
+  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.commission-phone-bar { --rv-bar-bottom-r: 0px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border: 1px solid var(--rv-color-border); border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
-  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .commission-cards + .rv-action-bar.rv-action-bar.commission-phone-bar { margin-top: calc(-1 * var(--m-gap, 10px)); }
-  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.rv-action-bar.commission-phone-bar[data-stuck='false'] { --rv-bar-bottom-r: 12px; padding-bottom: 10px; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.rv-action-bar.commission-phone-bar[data-docked='true'] { box-shadow: none; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .commission-cards + .rv-action-bar.commission-phone-bar { margin-top: calc(-1 * var(--m-gap, 10px)); }
+  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.commission-phone-bar[data-stuck='false'] { --rv-bar-bottom-r: 12px; padding-bottom: 10px; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-rows > .rv-action-bar.commission-phone-bar[data-docked='true'] { box-shadow: none; }
   .app-shell.stitch-shell main .commission-tariffs .commission-cards:has(+ .rv-action-bar[data-docked='true']:not(.is-leaving)) > .commission-card:last-child { border-bottom-color: transparent; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .app-shell.stitch-shell main .commission-tariffs .commission-phone-bar .commission-plan-count { display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; line-height: 1.35;
     -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
@@ -504,10 +504,10 @@
   .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge { flex-wrap: wrap; padding-block: 3px; }
   /* Two lines at most at 375px (they were three): the badge flows as text so its "›" follows the figures, and the band
      card is 5px inside so "Tüm Varyantlarını" fits beside its switch. */
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler > .commission-choice.commission-choice { padding-inline: 4px; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge.unit-profit-badge { display: block; padding-inline: 4px; font-size: 11px; white-space: nowrap; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler > .commission-choice { padding-inline: 4px; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge { display: block; padding-inline: 4px; font-size: 11px; white-space: nowrap; }
   .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge > span { display: inline; margin-left: 3px; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .commission-switch.commission-switch { gap: 5px; font-size: 10.5px; white-space: nowrap; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .commission-switch { gap: 5px; font-size: 10.5px; white-space: nowrap; }
 }
 
 /* Owner, 8 Nov 2026: "iç gapleri düzenle, çok sıkışık". Desktop plan table: band cards 12 px inside with 6 px between
@@ -515,10 +515,10 @@
 @media (min-width: 761px) {
   :root:root body .app-shell.stitch-shell main .commission-table.is-plan tbody td:not(.commission-expand) { padding: 10px 8px; }
   :root:root body .app-shell.stitch-shell main .commission-table.is-plan tbody th[scope="row"] { padding: 12px 10px; }
-  :root:root body .app-shell.stitch-shell main .commission-table.is-plan .commission-choice { padding: 12px; gap: 6px; }
-  :root:root body .app-shell.stitch-shell main .commission-table.is-plan thead th { padding-inline: 12px; }
-  :root:root body .app-shell.stitch-shell main .commission-table.is-plan thead th.commission-now-col { padding-inline: 8px; }
-  :root:root body .app-shell.stitch-shell main .commission-table.is-plan .commission-now-col .commission-sort { white-space: nowrap; }
+  :root body .app-shell.stitch-shell main .commission-table.is-plan .commission-choice { padding: 12px; gap: 6px; }
+  :root body .app-shell.stitch-shell main .commission-table.is-plan thead th { padding-inline: 12px; }
+  :root body .app-shell.stitch-shell main .commission-table.is-plan thead th.commission-now-col { padding-inline: 8px; }
+  :root body .app-shell.stitch-shell main .commission-table.is-plan .commission-now-col .commission-sort { white-space: nowrap; }
   :root:root body .app-shell.stitch-shell main .commission-table.is-plan .commission-product-cell { gap: 12px; }
 }
 
@@ -527,15 +527,15 @@
    solid tree line runs down the picture's middle with a short arm to each variant's text (the last one ends in an
    "└"), and the size, code, cost and stock lines sit 3 px apart; the cell stays centred like Güncel Fiyat. */
 @media (min-width: 761px) {
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan { --commission-variant-inset: 86px; --commission-variant-trunk: 42px; }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) { --commission-variant-inset: 74px; --commission-variant-trunk: 36px; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan { --commission-variant-inset: 86px; --commission-variant-trunk: 42px; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan:not(.promotion-table) { --commission-variant-inset: 74px; --commission-variant-trunk: 36px; }
   :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant > th[scope="row"] { position: relative; padding-left: var(--commission-variant-inset); vertical-align: middle; }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant > th[scope="row"]::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--commission-variant-trunk); width: 0; border: 0; border-left: 1px solid var(--rv-color-border-strong); }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant:is(:last-child, :has(+ tr:not(.is-variant))) > th[scope="row"]::before { bottom: 50%; }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant > th[scope="row"]::after { content: ''; position: absolute; top: 50%; left: var(--commission-variant-trunk); width: calc(var(--commission-variant-inset) - var(--commission-variant-trunk) - 8px); border-top: 1px solid var(--rv-color-border-strong); }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell { display: grid; gap: 3px; min-width: 0; }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell > * { margin: 0; line-height: 17px; }
-  :root:root:root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell > .commission-product { line-height: 18px; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant > th[scope="row"]::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--commission-variant-trunk); width: 0; border: 0; border-left: 1px solid var(--rv-color-border-strong); }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant:is(:last-child, :has(+ tr:not(.is-variant))) > th[scope="row"]::before { bottom: 50%; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant > th[scope="row"]::after { content: ''; position: absolute; top: 50%; left: var(--commission-variant-trunk); width: calc(var(--commission-variant-inset) - var(--commission-variant-trunk) - 8px); border-top: 1px solid var(--rv-color-border-strong); }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell { display: grid; gap: 3px; min-width: 0; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell > * { margin: 0; line-height: 17px; }
+  :root body .app-shell.stitch-shell main .commission-tariffs .commission-table.is-plan tbody tr.is-variant .commission-variant-cell > .commission-product { line-height: 18px; }
 }
 
 /* Phones: the profit badge keeps its look but gets a 36px hit area (design sweep, 6 Dec 2026). */
