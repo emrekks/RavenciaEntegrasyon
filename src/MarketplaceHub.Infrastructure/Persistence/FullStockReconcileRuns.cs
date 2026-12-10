@@ -696,6 +696,9 @@ internal static class FullStockReconcileRuns
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
         // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
         var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+        // Write gates, plan item 6 phase F1: what the connection's own gates said (SkipReason), kept apart from the run-state and
+        // item reasons that overwrite `skipped` below, to be compared with WritePermission's schedule stage once the slot is saved.
+        var gateClosed = skipped is not null;
         // A sub-daily schedule (plan of 5 Dec 2026, S1): its slot at the schedule's hour is the day's deep run, exactly as a
         // DAILY slot with its Mode; every other slot is an hourly cycle with the schedule's own CycleMode (SHADOW when none is
         // stored: never more than measuring by default). A PTT AVM row (stored by hand) still runs its deep slot as today and
@@ -715,12 +718,17 @@ internal static class FullStockReconcileRuns
             await CancelRunAsync(db, openRun, connection, FullStockReconcilePolicy.HourlyClosedForDeepRun, now, cancellationToken);
             openRun = null;
         }
+        // A paused deep run is a lasting hold (WritePermission's PausedRun); a running run or a paused hourly cycle is only a moment's.
+        var pausedDeepRun = openRun is { Status: FullStockReconcilePolicy.Paused, Cycle: null };
         if (openRun is not null) skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
         var mode = FullStockReconcileModes.Parse(schedule.Mode) ?? FullStockReconcileModes.Full;
         if (connection is not null) mode = FullStockReconcileModes.Effective(connection.PlatformCode, mode);
+        var cycleSends = true;
         if (cycle is not null)
         {
             mode = FullStockReconcileModes.ParseCycle(schedule.CycleMode) ?? FullStockReconcileModes.DefaultCycle;
+            // An hourly cycle sends only in DIFF (SHADOW measures), and not where the schedule's frequency refuses it (PTT AVM).
+            cycleSends = mode == FullStockReconcileModes.Diff && (connection is null || FullStockReconcilePolicy.SubDailyRefusal(connection.PlatformCode, schedule.Frequency, mode) is null);
             if (skipped is null) skipped = FullStockReconcilePolicy.SubDailyRefusal(connection!.PlatformCode, schedule.Frequency, mode);
             // K8: a cycle never starts while the connection's catalogue read quota is full right now (the worker's own record
             // of its buckets, QuotaPressure: a read waiting for a token past the saturation time). No percentage of the quota
@@ -759,6 +767,10 @@ internal static class FullStockReconcileRuns
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         db.ChangeTracker.Clear();
+        // After the commit, so the shadow never reads inside the slot's transaction. Decides nothing.
+        await WriteGateShadow.Current.CompareAsync(db, configuration, cycle is null ? "FullStockReconcileRuns.StartScheduleAsync (deep run)" : "FullStockReconcileRuns.StartScheduleAsync (hourly cycle)",
+            schedule.TenantId, schedule.ConnectionId, !gateClosed && !pausedDeepRun && cycleSends, cancellationToken,
+            cycle is null ? WriteGateStage.NightlyScheduleSlot : WriteGateStage.HourlyScheduleSlot);
         return true;
     }
 

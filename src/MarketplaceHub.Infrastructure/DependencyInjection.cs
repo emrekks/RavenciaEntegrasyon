@@ -36,6 +36,9 @@ public static class DependencyInjection
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
         OfferWriteShadow.Configure(configuration, null);
         services.AddHostedService<OfferWriteShadowStartup>();
+        // Write gates, plan item 6 phase F1: the shadow comparison with WritePermission (decides nothing; MarketplaceSync:WriteGateShadow:Enabled).
+        WriteGateShadow.Configure(configuration, null);
+        services.AddHostedService<WriteGateShadowStartup>();
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;

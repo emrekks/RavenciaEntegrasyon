@@ -90,7 +90,10 @@ internal sealed partial class PriceStockService
         // write with PRICE_WRITE/INVENTORY_WRITE evidence) and it is built from the imported offers.
         var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsManualStagePriceInventory(connection, payload.Manual);
         if (!hepsiburadaStageManual && !WritesEnabled(connection.SettingsJson))
+        {
+            await ShadowSubmitGate(sync, connection, false, cancellationToken);
             return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.");
+        }
         // Every platform's request carries price and stock together (Trendyol's too), so an
         // automatic send needs both policies; a manual send is guarded by the connection switch alone.
         foreach (var writePolicy in PriceInventoryOutboxPolicy.RequiredWritePolicies(payload.Manual, connection.PlatformCode))
@@ -98,7 +101,10 @@ internal sealed partial class PriceStockService
             if (writePolicy == MarketplaceExternalWritePolicies.Manual)
             {
                 if (!await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken))
+                {
+                    await ShadowSubmitGate(sync, connection, false, cancellationToken);
                     return JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage);
+                }
                 continue;
             }
             // An automatic send needs a policy someone switched on; a missing row is off (owner decision A).
@@ -106,12 +112,28 @@ internal sealed partial class PriceStockService
                 ? await StrictWritePolicyEnabledAsync(tenantId, connectionId, writePolicy, cancellationToken)
                 : await ExternalWritePolicyEnabledAsync(tenantId, connectionId, writePolicy, cancellationToken);
             if (!policyOpen)
+            {
+                await ShadowSubmitGate(sync, connection, false, cancellationToken);
                 return JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", writePolicy == MarketplaceExternalWritePolicies.Stock ? "Stok dış yazma akışı kapalı; pazar yeri isteği gönderilmedi." :
                     "Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.");
+            }
         }
+        await ShadowSubmitGate(sync, connection, true, cancellationToken);
         sync.Connection = connection;
         sync.HepsiburadaStageManual = hepsiburadaStageManual;
         return null;
+    }
+
+    // Write gates, plan item 6 phase F1: this SUBMIT's gate decision, compared with WritePermission's SUBMIT stage of its kind (the
+    // owner's send is Manual, the system's own is Automatic). A job that is neither (the connection-wide send of
+    // POST /connections/{id}/price-inventory-sync-jobs: no automatic policy strict, no manual switch) has no stage in
+    // WritePermission yet and is left out. Decides nothing.
+    private Task ShadowSubmitGate(PriceSync sync, PlatformConnection connection, bool allowed, CancellationToken cancellationToken)
+    {
+        var payload = sync.Payload;
+        if (!payload.Manual && !payload.Automatic) return Task.CompletedTask;
+        return ShadowGate(payload.Manual ? "PriceStockService.SubmitGate (manual)" : "PriceStockService.SubmitGate (automatic)", sync.TenantId, connection.Id, allowed, cancellationToken,
+            payload.Manual ? WriteGateStage.PanelSendSubmit : WriteGateStage.AutomaticSubmit);
     }
 
     // The request as it is built now: an owner's resend waits for the order read, then the composer builds it; a scheduled batch checks its prices again at the send.

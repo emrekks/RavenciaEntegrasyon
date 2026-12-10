@@ -2417,7 +2417,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
                 !string.IsNullOrWhiteSpace(permanentUrl),
                 await ShopifyWriteScopeVerifiedAsync(tenantId, marketplaceConnection, cancellationToken));
-        if (skip is not null)
+        if ((skip = await WriteGateShadowHooks.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken)) is not null)
         {
             RecordAutomaticDeliverySkip(invoice, skip);
             return;
