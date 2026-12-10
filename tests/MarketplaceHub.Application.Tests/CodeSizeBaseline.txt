@@ -1,10 +1,8 @@
 # Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.
-file|src/MarketplaceHub.Application/MarketplaceContracts.cs|2173
-file|src/MarketplaceHub.Application/SynchronizationPolicies.cs|1782
 file|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|3463
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2581
 file|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|3059
-file|src/MarketplaceHub.Worker/Worker.cs|1699
+file|src/MarketplaceHub.Worker/Worker.cs|1689
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|14
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|32
@@ -19,12 +17,19 @@ long-lines|src/MarketplaceHub.Application/InvoiceSubmissionOutcomePolicy.cs|3
 long-lines|src/MarketplaceHub.Application/InvoicingContracts.cs|3
 long-lines|src/MarketplaceHub.Application/JobErrorMessages.cs|1
 long-lines|src/MarketplaceHub.Application/MarketplaceComparisonPolicy.cs|1
-long-lines|src/MarketplaceHub.Application/MarketplaceContracts.cs|28
+long-lines|src/MarketplaceHub.Application/MarketplaceConnectionContracts.cs|4
+long-lines|src/MarketplaceHub.Application/MarketplaceContracts.cs|1
 long-lines|src/MarketplaceHub.Application/MarketplaceInvoiceReopenPolicy.cs|1
+long-lines|src/MarketplaceHub.Application/MarketplaceOrderContracts.cs|8
+long-lines|src/MarketplaceHub.Application/MarketplacePortContracts.cs|4
+long-lines|src/MarketplaceHub.Application/MarketplaceProductContracts.cs|6
+long-lines|src/MarketplaceHub.Application/MarketplaceSalesContracts.cs|5
+long-lines|src/MarketplaceHub.Application/PriceStockSendPolicies.cs|1
 long-lines|src/MarketplaceHub.Application/ProductTransferContracts.cs|1
 long-lines|src/MarketplaceHub.Application/PttAvmPartialVariantPolicy.cs|2
+long-lines|src/MarketplaceHub.Application/ScheduleCadencePolicies.cs|1
 long-lines|src/MarketplaceHub.Application/ShopifyOrderHistoryPolicy.cs|1
-long-lines|src/MarketplaceHub.Application/SynchronizationPolicies.cs|3
+long-lines|src/MarketplaceHub.Application/TrendyolAndConnectionPolicies.cs|1
 long-lines|src/MarketplaceHub.Domain/DashboardModels.cs|2
 long-lines|src/MarketplaceHub.Domain/OrderLineReturnPolicy.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Adapters/Hepsiburada/HepsiburadaHttpClient.Transport.cs|1

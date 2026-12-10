@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Worker;
 
-public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime) : BackgroundService
+public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
@@ -75,7 +75,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         if (singleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
-        if (schedulerEnabled) await RecoverAtStartupAsync(stoppingToken);
+        if (schedulerEnabled) await RecoverAtStartupAsLeaderAsync(stoppingToken);
         else TouchHealthFile();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         // Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
@@ -150,18 +150,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         loops.Add(RunLeaseReaperAsync(stoppingToken));
         loops.Add(RunJobNotificationListenerAsync(stoppingToken));
         loops.Add(RunDueJobWakeAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunSchedulerAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunPolicyMaintenanceAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:JobRetention:Enabled", true)) loops.Add(RunJobRetentionAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:IssueRetention:Enabled", true)) loops.Add(RunIssueRetentionAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:IssueSync:Enabled", true)) loops.Add(RunIssueSyncAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunWebhookUpkeepAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunLaneWaitAlertsAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunExternalEffectSweepAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) loops.Add(RunJobFailureAlertsAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:ProductModelScan:Enabled", true)) loops.Add(RunProductModelScanAsync(stoppingToken));
-        if (schedulerEnabled && configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) loops.Add(RunReturnCardColumnsRepairAsync(stoppingToken));
-        if (schedulerEnabled) loops.Add(RunProductWarrantyRepairAsync(stoppingToken));
+        AddSchedulerLoops(loops, stoppingToken);
     }
 
     // Queue phase 2 (Worker:LaneModel=dispatcher): one dispatcher over the work-type lanes (DispatcherLanes) instead of the
@@ -456,7 +445,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             logger.LogInformation("Lane wait alerts are off (Worker:LaneAlerts:Enabled): open lane alerts are resolved");
             return ResolveLaneWaitAlertsAsync(stoppingToken);
         }
-        logger.LogInformation("Lane wait alerts are on: every {EvaluateSeconds} s, p95 of the last {WindowMinutes} min against each lane's target, opened after {SustainMinutes} min, closed after {ClearMinutes} min",
+        LogOnce("Lane wait alerts are on: every {EvaluateSeconds} s, p95 of the last {WindowMinutes} min against each lane's target, opened after {SustainMinutes} min, closed after {ClearMinutes} min",
             settings.Evaluate.TotalSeconds, settings.Window.TotalMinutes, settings.Sustain.TotalMinutes, settings.Clear.TotalMinutes);
         // A lane not looked at for two passes starts its count again (LaneWaitAlarm.StaleAfter).
         var alarm = new MarketplaceHub.Infrastructure.Jobs.LaneWaitAlarm(settings.Sustain, settings.Clear, 2 * settings.Evaluate);
@@ -490,14 +479,13 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     // recovery runs them all once before the first scheduling pass.
     private Task RunPolicyMaintenanceAsync(CancellationToken stoppingToken)
     {
-        var lastDefaultsPass = DateTimeOffset.UtcNow;
         return RunPeriodicAsync(null, TimeSpan.FromMinutes(5), async token =>
         {
-            var includeDefaults = DateTimeOffset.UtcNow - lastDefaultsPass >= TimeSpan.FromHours(1);
+            var includeDefaults = DateTimeOffset.UtcNow - policyDefaultsPassAt >= TimeSpan.FromHours(1);
             await using var scope = scopeFactory.CreateAsyncScope();
             if (scope.ServiceProvider.GetRequiredService<IScheduledJobProducer>() is ScheduledJobProducer producer)
                 await producer.MaintainPoliciesAsync(includeDefaults, token);
-            if (includeDefaults) lastDefaultsPass = DateTimeOffset.UtcNow;
+            if (includeDefaults) policyDefaultsPassAt = DateTimeOffset.UtcNow;
         }, exception => logger.LogError(exception, "Sync policy maintenance pass failed"), stoppingToken, "policy-maintenance");
     }
 
@@ -511,6 +499,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     {
         try
         {
+            firstPassAfter = PeriodicMemory.FirstDelay(loop, firstPassAfter, period, DateTimeOffset.UtcNow);
             if (firstPassAfter is { } delay) await Task.Delay(delay, stoppingToken);
             using var timer = new PeriodicTimer(period);
             if (firstPassAfter is not null) await RunPassAsync(loop, pass, onFailure, stoppingToken);
@@ -541,6 +530,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         }
         finally
         {
+            if (outcome != "cancelled") PeriodicMemory.Passed(loop, DateTimeOffset.UtcNow);
             MarketplaceHub.Infrastructure.Telemetry.MarketplaceHubTelemetry.MaintenancePassDuration.Record(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
                 new System.Diagnostics.TagList { { "loop", loop }, { "outcome", outcome } });
         }
