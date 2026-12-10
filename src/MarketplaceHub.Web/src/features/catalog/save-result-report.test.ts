@@ -34,7 +34,7 @@ describe('result report of a save', () => {
       name: 'Hepsiburada',
       status: 'partial',
       rows: [
-        { text: '19 varyant, görseller gönderiliyor', detail: 'Görseller (7 rengin tamamı, 19 varyant) gönderiliyor.' },
+        { text: '19 varyant, görseller gönderiliyor' },
         {
           text: "6 varyant atlandı: Hepsiburada'da henüz yok",
           hint: 'Önce Yayınla ile gönderin',
@@ -65,7 +65,7 @@ describe('result report of a save', () => {
 
   it('says how many colours went only when not all of them did, and joins price and stock to the same row', () => {
     const feedback = productSaveFeedback(save([{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: true }, family: family(12, { queuedCards: 4 }) }]))
-    expect(feedback.report?.blocks[0].rows).toEqual([{ text: 'Ürün bilgisi (4/7 renk, 12 varyant) ve fiyat-stok gönderiliyor', detail: 'Ürün bilgisi (7 renkten 4 renk, 12 varyant) ve fiyat-stok gönderiliyor.' }])
+    expect(feedback.report?.blocks[0].rows).toEqual([{ text: 'Ürün bilgisi (4/7 renk, 12 varyant) ve fiyat-stok gönderiliyor' }])
   })
 
   it('names the colours not on the marketplace as a row of their own with the action', () => {

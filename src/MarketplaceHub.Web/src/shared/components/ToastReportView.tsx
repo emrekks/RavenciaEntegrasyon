@@ -7,15 +7,13 @@ function ReportRow({ row, onToggle }: { row: ToastReportRow; onToggle: (open: bo
   const detailId = useId()
   const more = rowHasMore(row)
   return <li className="rv-toast-row">
-    <div className="rv-toast-row-line">
-      <span className="rv-toast-row-text">{row.text}</span>
-      {more && <button
-        type="button"
-        className="app-toast-more rv-toast-row-more"
-        aria-expanded={open}
-        aria-controls={detailId}
-        onClick={() => { setOpen(!open); onToggle(!open) }}>{rowToggleLabel(row, open)}</button>}
-    </div>
+    <span className="rv-toast-row-text">{row.text}</span>
+    {more && <button
+      type="button"
+      className="app-toast-more rv-toast-row-more"
+      aria-expanded={open}
+      aria-controls={detailId}
+      onClick={() => { setOpen(!open); onToggle(!open) }}>{rowToggleLabel(row, open)}</button>}
     {row.hint && <span className="rv-toast-row-hint">{row.hint}</span>}
     {more && <div id={detailId} className="rv-toast-row-detail" hidden={!open}>
       {row.items?.length ? <p>{row.items.join(', ')}</p> : null}

@@ -58,13 +58,12 @@ export function NoticeToast({ kind, message, lines, report, title, onClose, onEx
     </span>
     <div className="app-toast-content">
       <strong>{copy.title}</strong>
-      {report
-        ? <ToastReportView report={report} onExpandedChange={onExpandedChange} />
-        : several
+      {several && !report
         ? <ul className="app-toast-lines">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
-        : copy.body && <p>{copy.body}</p>}
+        : !report && copy.body && <p>{copy.body}</p>}
     </div>
     {onClose && <button type="button" className="app-toast-close" onClick={onClose} aria-label="Bildirimi kapat"><UiIcon name="close" size={16} /></button>}
+    {report && <ToastReportView report={report} onExpandedChange={onExpandedChange} />}
     {(durationMs || kind === 'pending') && <span className="app-toast-track" aria-hidden="true"><span className="app-toast-progress" /></span>}
   </div>
   return viewport ? createPortal(toast, viewport) : toast

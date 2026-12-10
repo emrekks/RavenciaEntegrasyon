@@ -1,6 +1,6 @@
 import type { ToastReport, ToastReportBlock, ToastReportRow, ToastReportStatus } from '../../shared/toast-report'
 import {
-  cardsNote, cardsScope, enqueuedPhraseParts, familyUpdateFailed, groupRefusals, holdsFamilyAsOneProduct, mappingFixHint, mappingGapText, productInformationText, skippedPhrase, type Refusal
+  cardsNote, cardsScope, enqueuedPhraseParts, familyUpdateFailed, groupRefusals, holdsFamilyAsOneProduct, mappingFixHint, mappingGapText, skippedPhrase, type Refusal
 } from './publication-phrases'
 import type { MarketplacePublishOutcome, MarketplaceUpdateOutcome, ProductSaveOutcome, ProductUpdateSkippedVariant, PublicationSkippedVariant } from './product-publication-submit'
 
@@ -97,8 +97,8 @@ function addUpdateBlock(blocks: ReportBlocks, outcome: MarketplaceUpdateOutcome)
     const sentPriceInventory = outcome.queued.priceInventory ? priceInventory : ''
     const said = (information: string) => `${[information, sentPriceInventory].filter(Boolean).join(' ve ')} gönderiliyor`
     const text = info && !sentPriceInventory && manyColours ? `${variants}, ${label} gönderiliyor` : said(info ? (manyColours ? `${label} (${variants})` : label) : '')
-    // How many colours went ("7 rengin tamamı") stays in the detail, as the full sentence says it.
-    rows.push(row(text, { detail: info && manyColours ? capitalise(`${said(productInformationText(family, label))}.`) : undefined }))
+    // Every colour went unless the row says "4/7 renk"; a colour that did not go has a row of its own below.
+    rows.push(row(text))
   }
   const unchanged = outcome.priceInventoryUnchanged
   if (unchanged) rows.push(row(`${unchanged.price && unchanged.stock ? 'fiyat ve stok' : unchanged.price ? 'fiyat' : 'stok'} zaten güncel`, { hint: 'Gönderilecek değişiklik yok' }))
