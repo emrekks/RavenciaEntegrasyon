@@ -9,9 +9,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // it has. SaveChangesAsync calls each step as `using (SaveHooks.Time(SaveHooks.<Name>, this))` in exactly the order of
 // Pipeline (SaveHooksArchitectureTests reads the method and fails when a step is added, removed or moved without this
 // list changing, and when a hook starts reading a type this list does not name). The timing feeds the histogram
-// marketplacehub.persistence.save_hook.duration (one tag, the step name; its count is the number of calls); with no
-// listener attached it costs one flag check per step. Nothing here changes what a save does: moving a step out of
-// SaveChanges is a later phase, and the table in docs/ISLEYIS-KILAVUZU.md follows this list.
+// marketplacehub.persistence.save_hook.duration (one tag, the step name; its count is the number of calls) and is compared with the
+// step's budget (SaveHookPolicies: a rate-limited warning and the counter save_hook.over_budget); it costs two clock reads per step.
+// Steps have been moved out of SaveChanges one by one (big job 7, F2 to F4: the job metadata, the buyer type, the customer search
+// name now follow where they are written and a check remains here); the table in docs/ISLEYIS-KILAVUZU.md follows this list, and
+// SaveHookPolicies has each step's failure policy and time budget.
 internal enum SaveHookPhase
 {
     // Before the save, outside its transaction: reads or changes the tracked entries (the order below is the order they run in).
@@ -160,26 +162,31 @@ internal static class SaveHooks
     // The steps SaveChangesAsync itself runs, in its order (what SaveHooksArchitectureTests compares the method with).
     public static IEnumerable<SaveHookStep> SaveSteps => Pipeline.Where(x => x.Phase != SaveHookPhase.OnCommit);
 
-    // `using (SaveHooks.Time(SaveHooks.<Step>, this)) …;` around a step: records the call in the context's trace (tests) and,
-    // when a metrics listener is attached, its duration. No allocation either way.
-    public static SaveHookTiming Time(string step, AppDbContext db) => new(step, db.SaveHookTrace);
+    // `using (SaveHooks.Time(SaveHooks.<Step>, this)) …;` around a step: records the call in the context's trace (tests), its duration
+    // in the histogram when a metrics listener is attached, and a warning when it ran over its budget. No allocation.
+    public static SaveHookTiming Time(string step, AppDbContext db) => new(step, db.SaveHookTrace, db);
 }
 
 internal readonly struct SaveHookTiming : IDisposable
 {
     private readonly string _step;
     private readonly long _started;
+    private readonly AppDbContext? _db;
 
-    public SaveHookTiming(string step, List<string>? trace)
+    public SaveHookTiming(string step, List<string>? trace, AppDbContext? db = null)
     {
         _step = step;
+        _db = db;
         trace?.Add(step);
-        _started = MarketplaceHubTelemetry.SaveHookDuration.Enabled ? Stopwatch.GetTimestamp() : 0;
+        _started = Stopwatch.GetTimestamp();
     }
 
     public void Dispose()
     {
-        if (_started != 0)
-            MarketplaceHubTelemetry.SaveHookDuration.Record(Stopwatch.GetElapsedTime(_started).TotalSeconds, new KeyValuePair<string, object?>("hook", _step));
+        var elapsed = Stopwatch.GetElapsedTime(_started);
+        if (MarketplaceHubTelemetry.SaveHookDuration.Enabled)
+            MarketplaceHubTelemetry.SaveHookDuration.Record(elapsed.TotalSeconds, new KeyValuePair<string, object?>("hook", _step));
+        var budgetMs = SaveHookPolicies.Of(_step).BudgetMs;
+        if (elapsed.TotalMilliseconds > budgetMs) SaveHookBudget.Exceeded(_step, elapsed, budgetMs, _db);
     }
 }

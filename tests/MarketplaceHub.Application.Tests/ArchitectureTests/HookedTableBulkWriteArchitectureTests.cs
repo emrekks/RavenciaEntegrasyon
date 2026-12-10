@@ -153,7 +153,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
     // link's health and last-seen times, a telemetry time, a pause or partial-send state kept in a cursor row), deletes that
     // announce themselves (CancelledReturnClaimCleanup), and the resets' and maintenance passes' SQL. A new one goes through
     // the tracker and SaveChanges, or is reviewed and listed here with its reason.
-    private static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductMediaWriteService.Reconcile.cs|ProductMedia"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/CancelledReturnClaimCleanup.cs|ReturnClaim"] = 1,
