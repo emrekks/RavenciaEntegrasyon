@@ -122,8 +122,10 @@ Yedekler `marketplacehub_backup_staging` volume'ündedir (`<UTC zaman damgası>/
 `private-volumes.tar.gz`, `SHA256SUMS`). Her deploy ve geri alma öncesinde taze set alınır; saklama:
 son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve 6 ayın
 her birinin en yeni seti; en yeni set her durumda kalır (`deploy/backup/backup.sh`, `BACKUP_KEEP_*`). Disk
-%85'i geçecekse en eski haftalık setler önce
-silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+%85'i geçecekse en eski haftalık setler önce silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+Drive kopyasının en son yüklediği set bunların hiçbirinde silinmez: deploy betikleri adını worker'ın yükleme kaydından
+okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayıt denetimi o seti yerelde arar. Bir gün
+çok deploy olsa da set yerinde kalır; sonraki Drive yüklemesinde koruma yeni sete geçer.
 
 1. **Hangi set?** Bozan deploy'un hemen öncesindeki set: `releases.tsv`'deki deploy zamanından hemen
    önceki zaman damgası (deploy logunda "Backup set created at /backup/<set>" satırı).

@@ -81,6 +81,44 @@ for name in "${busy_kept[@]}"; do assert_dir "$work/$name" "keeps recent set $na
 for name in "${busy_removed[@]}"; do assert_no_dir "$work/$name" "removes recent set $name beyond the recent limit"; done
 assert_dir "$work/20261020T200000Z" "keeps the newest set of an earlier day through the daily rule"
 
+# --- the set the Drive copy holds is never pruned, however many deploys follow ---------------
+# 20 Oct 09:12 is the set the Drive copy (09:30) uploaded; ten more sets of the same half day follow (deploys and manual
+# sets), so by the half-day rule it is no longer the one kept. The deploy scripts name it in BACKUP_PROTECT_SETS.
+rm -rf -- "${work:?}"/*
+drive_set=20261020T091200Z
+later_sets=(20261020T092000Z 20261020T093000Z 20261020T094000Z 20261020T095000Z 20261020T100000Z 20261020T101000Z 20261020T102000Z 20261020T103000Z 20261020T104000Z 20261020T105000Z)
+make_sets "$drive_set" "${later_sets[@]}" 20261021T110000Z
+run_prune >/dev/null
+assert_no_dir "$work/$drive_set" "without protection the Drive set is replaced by the newer sets of its half day (the cause)"
+rm -rf -- "${work:?}"/*
+make_sets "$drive_set" "${later_sets[@]}" 20261021T110000Z
+(
+  BACKUP_PROTECT_SETS="$drive_set"
+  export BACKUP_PROTECT_SETS
+  run_prune >/dev/null
+)
+assert_dir "$work/$drive_set" "a protected set survives the retention run"
+assert_dir "$work/20261021T110000Z" "the newest set stays"
+(
+  BACKUP_PROTECT_SETS="20250101T000000Z $drive_set"
+  export BACKUP_PROTECT_SETS
+  run_prune >/dev/null
+  run_prune >/dev/null
+)
+assert_dir "$work/$drive_set" "a protected set survives repeated runs"
+# Ten successive backups on top of an off-site set: the protected one is still there afterwards (the monthly drill checks it).
+rm -rf -- "${work:?}"/*
+make_sets "$drive_set"
+(
+  BACKUP_PROTECT_SETS="$drive_set"
+  export BACKUP_PROTECT_SETS
+  for minute in 10 11 12 13 14 15 16 17 18 19; do
+    make_sets "20261021T09${minute}00Z"
+    run_prune >/dev/null
+  done
+)
+assert_dir "$work/$drive_set" "the set the off-site record names is in place after ten successive backups"
+
 # --- running twice changes nothing ---------------------------------------
 rm -rf -- "${work:?}"/*
 make_sets "${kept[@]}"
@@ -193,6 +231,18 @@ output="$(
 assert_no_dir "$work/20260815T000000Z" "with no weekly set left the monthly set goes"
 assert_contains "$output" "Disk guard removed monthly backup set 20260815T000000Z" "reports the monthly removal"
 assert_dir "$work/20261021T110000Z" "the newest set always stays"
+
+# A protected set is not given up for space either.
+rm -rf -- "${work:?}"/*
+make_sets 20261021T110000Z 20261001T203000Z 20260815T000000Z
+(
+  # shellcheck source=deploy/backup/backup.sh
+  source "$repository_root/deploy/backup/backup.sh"
+  projected_disk_percent() { find "$work" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' | wc -l | awk '{ print $1 * 10 }'; }
+  BACKUP_PROTECT_SETS=20261001T203000Z BACKUP_DISK_LIMIT_PERCENT=15 BACKUP_DISK_HARD_LIMIT_PERCENT=100 guard_disk_space
+) >/dev/null
+assert_dir "$work/20261001T203000Z" "the disk guard leaves a protected set alone"
+assert_no_dir "$work/20260815T000000Z" "the disk guard still gives up the unprotected monthly set"
 
 # --- backup_set_epoch accepts only set names ------------------------------
 epoch_of() {
