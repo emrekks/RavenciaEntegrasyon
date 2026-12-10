@@ -270,7 +270,8 @@ internal sealed class WriteGateShadowStartup(IConfiguration configuration, ILogg
     {
         var now = (shadow.Compared, shadow.Mismatched, shadow.Throttled, shadow.Skipped, shadow.Failures, shadow.TimedOut);
         if (always || now != last)
-            logger.LogInformation("Write gate shadow, {Window}: {Compared} decisions compared, {Mismatched} different, {Throttled} left out by the sample, {Skipped} skipped, {Failed} failed, {TimedOut} timed out (enabled: {Enabled}); paths since start: {Paths}",
+            logger.LogInformation("Write gate shadow, {Window}: {Compared} decisions compared, {Mismatched} different, {Throttled} left out by the sample, "
+                + "{Skipped} skipped, {Failed} failed, {TimedOut} timed out (enabled: {Enabled}); paths since start: {Paths}",
                 window, now.Compared - last.Compared, now.Mismatched - last.Mismatched, now.Throttled - last.Throttled, now.Skipped - last.Skipped, now.Failures - last.Failures, now.TimedOut - last.TimedOut, shadow.Enabled,
                 string.Join(", ", shadow.Paths.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key} {x.Value.Compared}/{x.Value.Mismatched}")));
         last = now;
