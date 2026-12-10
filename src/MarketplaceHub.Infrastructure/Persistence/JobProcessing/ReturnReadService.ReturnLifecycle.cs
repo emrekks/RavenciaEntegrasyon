@@ -93,7 +93,7 @@ internal sealed partial class ReturnReadService
         cursor.LastAttemptAt = now;
         if (open.Count == 0)
         {
-            cursor.LastSuccessAt = now;
+            SyncCursorWrites.MarkSuccess(cursor, now);
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             return true;
@@ -138,8 +138,8 @@ internal sealed partial class ReturnReadService
             }
         }
         // What Hepsiburada listed per status in this pass, kept for diagnosis; the follow-up itself keeps no cursor.
-        cursor.OpaqueCursor = JsonSerializer.Serialize(new { at = now, open = open.Select(claim => claim.ExternalClaimId), seen, unresolved = pending.Keys });
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.SetCursor(cursor, JsonSerializer.Serialize(new { at = now, open = open.Select(claim => claim.ExternalClaimId), seen, unresolved = pending.Keys }));
+        SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
         cursor.LastError = null;
         cursor.LastErrorAt = null;
         cursor.ConsecutiveFailureCount = 0;
@@ -259,9 +259,7 @@ internal sealed partial class ReturnReadService
             }
             else
             {
-                cursor.OpaqueCursor = null;
-                cursor.LastModifiedWatermark = state.AnchorEnd;
-                cursor.LastSuccessAt = timeProvider.GetUtcNow();
+                SyncCursorWrites.Complete(cursor, state.AnchorEnd, timeProvider.GetUtcNow());
                 cursor.LastError = null;
                 cursor.LastErrorAt = null;
                 cursor.ConsecutiveFailureCount = 0;
@@ -332,7 +330,7 @@ internal sealed partial class ReturnReadService
 
         foreach (var (claimId, externalClaimId, cursor) in openClaims)
         {
-            cursor.OpaqueCursor = claimId.ToString("D");
+            SyncCursorWrites.SetCursor(cursor, claimId.ToString("D"));
             cursor.LastAttemptAt = timeProvider.GetUtcNow();
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -363,8 +361,8 @@ internal sealed partial class ReturnReadService
             await ResolveIssue(tenantId, $"return-lifecycle:{connectionId}:{externalClaimId}", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
-        incompleteCargoCursor.LastSuccessAt = timeProvider.GetUtcNow();
-        completeCargoCursor.LastSuccessAt = incompleteCargoCursor.LastSuccessAt;
+        SyncCursorWrites.MarkSuccess(incompleteCargoCursor, timeProvider.GetUtcNow());
+        SyncCursorWrites.MarkSuccess(completeCargoCursor, incompleteCargoCursor.LastSuccessAt);
         await db.SaveChangesAsync(cancellationToken);
         if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
             await DateTrendyolReturnDecisionsAsync(tenantId, connectionId, correlationId, cancellationToken);
@@ -388,7 +386,7 @@ internal sealed partial class ReturnReadService
         if (batch.Count == 0)
             batch = await undated.OrderBy(x => x.Id).Select(x => new { x.Id, x.ExternalClaimId }).Take(ReturnRequestDatesPerRun).ToListAsync(cancellationToken);
         if (batch.Count == 0) return;
-        cursor.OpaqueCursor = batch[^1].Id.ToString("D");
+        SyncCursorWrites.SetCursor(cursor, batch[^1].Id.ToString("D"));
         cursor.LastAttemptAt = timeProvider.GetUtcNow();
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -403,7 +401,7 @@ internal sealed partial class ReturnReadService
             await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -446,7 +444,7 @@ internal sealed partial class ReturnReadService
         }
         var ids = batch.Select(x => x.ExternalClaimId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
         if (ids.Count == 0) return;
-        cursor.OpaqueCursor = batch[^1].Id.ToString("D");
+        SyncCursorWrites.SetCursor(cursor, batch[^1].Id.ToString("D"));
         cursor.LastAttemptAt = now;
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -466,7 +464,7 @@ internal sealed partial class ReturnReadService
             await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
-        cursor.LastSuccessAt = timeProvider.GetUtcNow();
+        SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
         cursor.LastError = null;
         await db.SaveChangesAsync(cancellationToken);
     }

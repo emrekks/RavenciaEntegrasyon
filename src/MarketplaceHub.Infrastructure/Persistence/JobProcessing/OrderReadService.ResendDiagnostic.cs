@@ -66,7 +66,7 @@ internal sealed partial class OrderReadService
             issue.LastSeenAt = now;
             issue.OccurrenceCount++;
         }
-        cursor.LastSuccessAt = now;
+        SyncCursorWrites.MarkSuccess(cursor, now);
         cursor.LastError = null;
         await db.SaveChangesAsync(cancellationToken);
     }
