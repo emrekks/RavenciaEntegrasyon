@@ -59,6 +59,24 @@ public sealed class BackupChainEndToEndTests(BackupChainFixture chain) : IClassF
     }
 
     [BackupChainFact]
+    public async Task Chain_RolesTheDumpRefersTo_AreMissingInTheNewClusterAndTheRestoreCreatesThemWithTheirGrants()
+    {
+        if (!chain.RolesScenario) return; // the server already had such roles: renaming them would touch someone else's
+        var restored = await chain.NewRestoreDatabaseAsync();
+        var (exit, output) = chain.RunDrill(chain.CopyFile, chain.Identity, restored, withRecord: false);
+        Assert.True(exit == 0, output);
+        // The dump carried column-level GRANTs for the read-only role (secret columns left out) and table GRANTs for the app role.
+        var grants = await chain.QueryAsync(restored, """
+            SELECT has_column_privilege('ravencia_ro', 'iam.tenants', 'name', 'SELECT')::text || ' '
+                || has_column_privilege('ravencia_ro', 'iam.tenants', 'created_at', 'SELECT')::text || ' '
+                || has_table_privilege('marketplacehub_app', 'catalog.products', 'INSERT')::text || ' '
+                || (SELECT string_agg(rolcanlogin::text, ',' ORDER BY rolname) FROM pg_roles
+                    WHERE rolname IN ('marketplacehub_owner', 'marketplacehub_app', 'ravencia_ro'))
+            """);
+        Assert.Equal("true false true false,false,false", grants);
+    }
+
+    [BackupChainFact]
     public async Task Chain_WrongPrivateKey_FailsAndRestoresNothing()
     {
         var restored = await chain.NewRestoreDatabaseAsync();
@@ -176,7 +194,7 @@ public sealed class BackupChainFixture : IAsyncLifetime
 {
     public const int ProductRows = 3000;
     private const string DrillAppImage = "sha256:0000000000000000000000000000000000000000000000000000000000000001";
-    private static readonly string[] Tools = ["bash", "sh", "age", "age-keygen", "pg_dump", "pg_restore", "tar", "sha256sum", "md5sum"];
+    private static readonly string[] Tools = ["bash", "sh", "age", "age-keygen", "pg_dump", "pg_restore", "psql", "tar", "sha256sum", "md5sum"];
 
     private readonly List<string> databases = [];
     private NpgsqlConnectionStringBuilder admin = new();
@@ -188,6 +206,10 @@ public sealed class BackupChainFixture : IAsyncLifetime
     public string SetName { get; private set; } = string.Empty;
     public string BackupOutput { get; private set; } = string.Empty;
     public string SourceDatabase { get; private set; } = string.Empty;
+    // True when the source database carries GRANTs for the production roles and those roles are gone from the cluster
+    // before every restore, as in a new cluster.
+    public bool RolesScenario { get; private set; }
+    private static readonly string[] DumpRoles = ["marketplacehub_owner", "marketplacehub_app", "ravencia_ro"];
     public string AgeExecutable { get; private set; } = "age";
     public string Identity { get; private set; } = string.Empty;
     public string WrongIdentity { get; private set; } = string.Empty;
@@ -235,11 +257,13 @@ public sealed class BackupChainFixture : IAsyncLifetime
 
         SourceDatabase = await CreateDatabaseAsync("chain_src");
         await SeedAsync(SourceDatabase);
+        await SeedRolesAsync(SourceDatabase);
 
         var (exit, output) = RunBackup(BackupRoot, SourceDatabase);
         BackupOutput = output;
         if (exit != 0) throw new InvalidOperationException("backup.sh failed:\n" + output);
         SetName = Directory.GetDirectories(BackupRoot, "20*").Select(Path.GetFileName).Single()!;
+        await HideRolesFromTheRestoreClusterAsync();
 
         // The worker's own steps: the verified set, streamed as tar through age to the (fake) Drive.
         var (set, notes) = await new BackupSetDirectory(BackupRoot).OpenNewestVerifiedAsync(CancellationToken.None);
@@ -285,6 +309,7 @@ public sealed class BackupChainFixture : IAsyncLifetime
             }
             catch (NpgsqlException) { }
         }
+        if (RolesScenario) await DropRolesAsync();
         try { Directory.Delete(WorkDirectory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
@@ -367,6 +392,82 @@ public sealed class BackupChainFixture : IAsyncLifetime
         var recipient = RunProcess(keygen, ["-y", file], null);
         Assert.Equal(0, recipient.Exit);
         return recipient.Output;
+    }
+
+    // ---- roles -----------------------------------------------------------------------------------------------------
+    // The production dump carries GRANTs and default privileges for roles that live in the cluster (RUNBOOK-GERI-ALMA section 7,
+    // install-readonly-db-role.sh). A restore into a new cluster has none of them: after the backup the source's roles are
+    // renamed away, so the restore scripts must create them (deploy/backup/restore-roles.sql) or pg_restore stops.
+    private async Task SeedRolesAsync(string database)
+    {
+        await using var probe = await OpenAsync("postgres");
+        await using (var exists = new NpgsqlCommand("SELECT count(*) FROM pg_roles WHERE rolname = ANY(@names)", probe))
+        {
+            exists.Parameters.AddWithValue("names", DumpRoles);
+            if ((long)(await exists.ExecuteScalarAsync())! > 0) return;
+        }
+        RolesScenario = true;
+        try
+        {
+            foreach (var role in DumpRoles)
+            {
+                await using var create = new NpgsqlCommand($"CREATE ROLE {role} NOLOGIN", probe);
+                await create.ExecuteNonQueryAsync();
+            }
+            await GrantToRolesAsync(database);
+        }
+        catch (PostgresException)
+        {
+            // A role without the right to create roles (a developer's server): the scenario is left out.
+            await DropRolesAsync();
+            RolesScenario = false;
+        }
+    }
+
+    private async Task GrantToRolesAsync(string database)
+    {
+        await using var connection = await OpenAsync(database);
+        await using var grants = new NpgsqlCommand("""
+            GRANT USAGE ON SCHEMA iam, catalog TO ravencia_ro, marketplacehub_app;
+            GRANT SELECT (id, name) ON iam.tenants TO ravencia_ro;
+            GRANT SELECT ON catalog.products TO ravencia_ro;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA catalog TO marketplacehub_app;
+            ALTER DEFAULT PRIVILEGES FOR ROLE marketplacehub_owner GRANT SELECT ON TABLES TO ravencia_ro;
+            ALTER DEFAULT PRIVILEGES FOR ROLE marketplacehub_owner GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO marketplacehub_app;
+            """, connection);
+        await grants.ExecuteNonQueryAsync();
+    }
+
+    private async Task HideRolesFromTheRestoreClusterAsync()
+    {
+        if (!RolesScenario) return;
+        await using var connection = await OpenAsync("postgres");
+        foreach (var role in DumpRoles)
+        {
+            await using var rename = new NpgsqlCommand($"ALTER ROLE {role} RENAME TO {role}_src", connection);
+            await rename.ExecuteNonQueryAsync();
+        }
+    }
+
+    private async Task DropRolesAsync()
+    {
+        try
+        {
+            await using var connection = await OpenAsync("postgres");
+            foreach (var role in DumpRoles.Concat(DumpRoles.Select(role => role + "_src")))
+            {
+                await using var drop = new NpgsqlCommand($"DROP ROLE IF EXISTS {role}", connection);
+                await drop.ExecuteNonQueryAsync();
+            }
+        }
+        catch (NpgsqlException) { }
+    }
+
+    public async Task<string> QueryAsync(string database, string sql)
+    {
+        await using var connection = await OpenAsync(database);
+        await using var command = new NpgsqlCommand(sql, connection);
+        return Convert.ToString(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     // ---- databases -------------------------------------------------------------------------------------------------

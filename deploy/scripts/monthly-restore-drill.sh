@@ -65,7 +65,23 @@ if [[ -n "$postgres_container" ]]; then
   archive_mode="$("${sudo_cmd[@]}" docker exec "$postgres_container" psql -X -U marketplacehub -d marketplacehub -Atc 'show archive_mode' 2>/dev/null || true)"
 fi
 if [[ "$archive_mode" == on ]]; then
-  "${sudo_cmd[@]}" bash "$repository_root/deploy/backup/restore-drill.sh" --pitr "$(date -d '-30 min' '+%F %T%z')" 2>&1 | tee "$pitr_log" || pitr_status="${PIPESTATUS[0]}"
+  # The drill needs a base backup that started before its target (half an hour ago). On the day the archive is switched on
+  # the first base backup may be younger than that: the step is skipped, not failed. With NO base backup at all while
+  # archiving is on, nothing could be recovered: that is a real failure.
+  pitr_target_epoch="$(date -d '-30 min' +%s)"
+  archive_root="$("${sudo_cmd[@]}" docker volume inspect --format '{{.Mountpoint}}' marketplacehub_pg_wal_archive 2>/dev/null || true)"
+  oldest_base=""
+  if [[ -n "$archive_root" ]]; then
+    oldest_base="$("${sudo_cmd[@]}" find "$archive_root/base" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' -printf '%f\n' 2>/dev/null | sort | head -n 1 || true)"
+  fi
+  if [[ ! "$oldest_base" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z$ ]]; then
+    echo "Point-in-time drill FAILED: archive_mode is on but the WAL archive holds no base backup (wal-archive.sh basebackup; docs/RUNBOOK-GERI-ALMA.md section 9a)." >&2
+    pitr_status=1
+  elif (( $(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]} UTC" +%s) >= pitr_target_epoch )); then
+    echo "Point-in-time drill skipped: the oldest base backup ($oldest_base) is younger than the drill's target (30 minutes ago); the next monthly drill covers it."
+  else
+    "${sudo_cmd[@]}" bash "$repository_root/deploy/backup/restore-drill.sh" --pitr "$(date -d '-30 min' '+%F %T%z')" 2>&1 | tee "$pitr_log" || pitr_status="${PIPESTATUS[0]}"
+  fi
 else
   echo "Point-in-time drill skipped: archive_mode is ${archive_mode:-unknown}."
 fi

@@ -128,12 +128,30 @@ require_boolean() {
   [[ "$value" == true || "$value" == false ]] || { echo "$name must be true or false." >&2; exit 1; }
 }
 
+# The set the Google Drive copy last uploaded (the worker's upload record of the host tenant, the one offsite-drill.sh record
+# reads), or nothing when it cannot be read. Local retention (backup.sh) must never remove it: the monthly record check
+# compares that set with its Drive copy, and a day of deploys writes newer sets of the same half day.
+offsite_last_set() {
+  local postgres_id last_set
+  postgres_id="$("${compose[@]}" ps -q postgres 2>/dev/null | head -n 1 || true)"
+  [[ -n "$postgres_id" ]] || return 0
+  last_set="$("${sudo_cmd[@]}" docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "$postgres_id" \
+    psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -Atc "
+      SELECT st.\"ValueJson\"::jsonb ->> 'lastSet'
+      FROM iam.bootstrap_state b
+      JOIN iam.tenants t ON t.\"Id\" = b.\"TenantId\" AND t.\"Status\" = 'ACTIVE'
+      JOIN iam.tenant_settings st ON st.\"TenantId\" = b.\"TenantId\" AND st.\"Key\" = 'offsite-backup-state'
+      WHERE b.\"Key\" = 'initial-owner';" 2>/dev/null | head -n 1 || true)"
+  if [[ "$last_set" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; then printf '%s\n' "$last_set"; fi
+}
+
 # Takes a fresh backup set now and verifies it inside the backup container.
 # BACKUP_FORCE=true: a deploy or rollback must not reuse the set taken earlier
 # today, otherwise a failed migration could cost a whole day of orders.
 run_verified_backup() {
-  local backup_output backup_set backup_status=0 disk_warning
-  backup_output="$("${compose[@]}" --profile operations run --rm -e BACKUP_FORCE=true backup)" || backup_status=$?
+  local backup_output backup_set backup_status=0 disk_warning protected_set
+  protected_set="$(offsite_last_set || true)"
+  backup_output="$("${compose[@]}" --profile operations run --rm -e BACKUP_FORCE=true -e "BACKUP_PROTECT_SETS=$protected_set" backup)" || backup_status=$?
   printf '%s\n' "$backup_output"
   # backup.sh's disk guard reports a nearly full disk on this line; it becomes an operator alert.
   disk_warning="$(printf '%s\n' "$backup_output" | grep -m 1 '^DISK_GUARD_WARNING:' || true)"
