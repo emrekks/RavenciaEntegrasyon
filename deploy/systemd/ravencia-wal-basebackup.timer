@@ -2,7 +2,7 @@
 Description=Daily physical base backup into the Ravencia WAL archive
 
 [Timer]
-# Installed by docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch together with archive_mode=on.
+# Installed by install-backup-timer.sh with every deploy; the WAL archive itself is archive_mode=on in compose.yaml.
 OnCalendar=*-*-* 02:30:00 UTC
 Persistent=true
 RandomizedDelaySec=15m

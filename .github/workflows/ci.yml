@@ -170,7 +170,7 @@ jobs:
           # process cap; API, worker and edge keep a read-only root filesystem and the edge runs as non-root.
           "${compose[@]}" --profile operations config --format json | jq -e '
             .services as $s
-            | (["postgres", "migrate", "api", "worker", "caddy-volumes", "caddy", "backup"] | all(. as $n
+            | (["postgres", "migrate", "api", "worker", "caddy-volumes", "caddy", "backup", "pg-wal-archive-volume"] | all(. as $n
                 | ($s[$n].security_opt // [] | index("no-new-privileges:true")) != null
                 and ($s[$n].cap_drop // [] | index("ALL")) != null
                 and ($s[$n].pids_limit // $s[$n].deploy.resources.limits.pids // 0 | tonumber) > 0))
@@ -191,6 +191,24 @@ jobs:
           # API and worker finish running requests and hand jobs back before SIGKILL (VERITABANI-DAGITIM-4, API-GUVENLIK-1).
           "${compose[@]}" config --format json | jq -e '.services.api.stop_grace_period and .services.worker.stop_grace_period' >/dev/null \
             || { echo "api and worker need a stop_grace_period (Docker's 10 s default cuts running requests and jobs)." >&2; exit 1; }
+          # PostgreSQL safety settings and a clean shutdown (VERITABANI-DAGITIM-6 and -7, docs/RUNBOOK-GERI-ALMA.md section 8).
+          "${compose[@]}" config --format json | jq -e '
+            .services.postgres as $p
+            | $p.stop_grace_period
+            and (["idle_in_transaction_session_timeout=10min", "log_lock_waits=on", "track_io_timing=on",
+                  "shared_preload_libraries=pg_stat_statements", "max_wal_size=4GB", "log_parameter_max_length=0"]
+                 | all(. as $setting | $p.command | index($setting) != null))
+          ' >/dev/null || { echo "postgres lost its stop_grace_period or a safety setting (idle transaction timeout, lock log, pg_stat_statements, no logged parameter values)." >&2; exit 1; }
+          # WAL archiving into its own volume, handed to the postgres user by a one-shot before PostgreSQL starts
+          # (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a). Whether this configuration really starts
+          # PostgreSQL and archives is proved by the postgres-boot job.
+          "${compose[@]}" config --format json | jq -e '
+            (.services.postgres.command | index("archive_mode=on") != null)
+            and (.services.postgres.command | map(select(startswith("archive_command="))) | length == 1)
+            and (.services.postgres.volumes | map(.source) | index("pg_wal_archive") != null)
+            and (.services.postgres.depends_on["pg-wal-archive-volume"].condition == "service_completed_successfully")
+            and (.services["pg-wal-archive-volume"].logging.driver == "journald")
+          ' >/dev/null || { echo "postgres lost its WAL archive settings, the pg_wal_archive volume or the one-shot that hands it over." >&2; exit 1; }
 
       # RFC 9116: an expired security.txt is treated as absent. Fail 30 days ahead so it gets renewed in time.
       - name: security.txt is not about to expire
@@ -559,6 +577,37 @@ jobs:
           set -Eeuo pipefail
           export TMPDIR="$RUNNER_TEMP/chain"
           dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain"
+
+  # PostgreSQL must START with the production command line: a setting it rejects, a missing library or an archive directory
+  # it cannot write leaves the live database down after the deploy that restarts it. This starts the postgres service of
+  # deploy/compose/compose.yaml itself (Compose reads the image digest, command, volumes and the one-shot that hands over
+  # the archive volume from the file; nothing is copied into the job) on a data directory made by the previous command line,
+  # then proves the settings, pg_stat_statements, a WAL switch into the archive and the whole base backup and point-in-time
+  # recovery path with the repository's own scripts (tests/ops/postgres-boot.sh). Not tied to the backend hash, like
+  # backup-chain: a change to the compose file or the backup scripts must run it.
+  postgres-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same Compose release the host runs.
+      - name: Install pinned Docker Compose 5.3.1
+        run: |
+          set -Eeuo pipefail
+          plugin_dir="$HOME/.docker/cli-plugins"
+          mkdir -p "$plugin_dir"
+          curl --fail --silent --show-error --location \
+            https://github.com/docker/compose/releases/download/v5.3.1/docker-compose-linux-x86_64 \
+            --output "$plugin_dir/docker-compose"
+          echo "f9ebc6ebdb19d769b793c245a736caaeb198c62587f13b25c660c13b4987f959  $plugin_dir/docker-compose" | sha256sum -c -
+          chmod 0755 "$plugin_dir/docker-compose"
+          version="$(docker compose version --short)"
+          [[ "$version" == "5.3.1" ]] || { echo "Docker CLI selected Compose $version, not the pinned 5.3.1." >&2; exit 1; }
+
+      - name: PostgreSQL boots with the production command line, archives and recovers
+        run: bash tests/ops/postgres-boot.sh
 
   # Fills main's NuGet cache, which every branch reads, once per lock-file set. Not a check:
   # gate does not wait for it and a failure here cannot hold back Validate or Deploy.
@@ -1082,7 +1131,7 @@ jobs:
   # Single required result for the Deploy workflow: skipped jobs count as passed,
   # failed or cancelled ones do not. Markers are written only for content that passed.
   gate:
-    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, image-app, image-edge, frontend]
+    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

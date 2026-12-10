@@ -299,6 +299,8 @@ rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off
 `monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır.
 Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
 Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
+WAL arşivi açıkken (`archive_mode=on`, bölüm 9a) aynı çalışma ayrıca `restore-drill.sh --pitr` ile 30 dk öncesine
+zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar.
 Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
 (`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
 
@@ -427,122 +429,220 @@ ile yaratılan bir nesnenin sahibi o kalır: `--apply`'ı yeniden çalıştırı
 parolaları değiştirmez); (c) geri yükleme sonrası bölüm 3'teki not; (d) `idle_in_transaction_session_timeout=5min`
 5 dakikadan uzun boşta bekleyen bir uygulama işlemini keser (bugün bilinen yok; kesilen iş hata alıp yeniden dener).
 
-## 8. PostgreSQL ayar paketi (sahibin adımı, VERITABANI-DAGITIM-6 ve -7)
+## 8. PostgreSQL ayar paketi (uygulandı, VERITABANI-DAGITIM-6 ve -7; WAL arşiviyle tek pakette, 10 Aralık 2026)
 
-Canlı (15 Kasım 2026): `log_lock_waits=off`, `track_io_timing=off`, `max_wal_size=1GB`, `pg_stat_statements` yüklü değil;
-uygulama rollerinde `idle_in_transaction_session_timeout` yok (yalnız `ravencia_ro`'da 60 sn); postgres konteynerinin
-kapanma süresi Docker varsayılanı 10 sn. Değişiklik postgres'i **yeniden başlatır** (`shared_preload_libraries`
-yeniden başlatma ister; birkaç saniye kesinti, API/Worker yeniden bağlanır), bu yüzden deploy'a otomatik konmadı.
-Sessiz bir saatte, tek seferde:
+Önceki canlı durum (15 Kasım 2026): `log_lock_waits=off`, `track_io_timing=off`, `max_wal_size=1GB`, `pg_stat_statements` yüklü
+değil, uygulama rollerinde `idle_in_transaction_session_timeout` yok, postgres kapanma süresi Docker varsayılanı 10 sn.
+Ayarlar artık `deploy/compose/compose.yaml` › `postgres` servisinin `command` listesindedir (her `-c` ile değer ayrı satır):
+her deploy ve her felaket kurulumu aynı ayarlarla açılır, sunucuda elle ayar kalmaz. `shared_preload_libraries` ve
+`archive_mode` **yeniden başlatma** ister; paketi taşıyan ilk deploy postgres'i yeniden yaratır (bölüm 9a: beklenen kesinti).
 
-1. Hazır, **uygulanmamış** yama: [`docs/patches/VERITABANI-DAGITIM-6-7-postgres-settings.patch`](patches/VERITABANI-DAGITIM-6-7-postgres-settings.patch).
-   `compose.yaml` postgres servisine `stop_grace_period: 120s` ve `command` listesine (her `-c` ile değer ayrı satır)
-   `idle_in_transaction_session_timeout=10min`, `log_lock_waits=on`, `deadlock_timeout=1s`, `log_autovacuum_min_duration=10s`,
-   `log_temp_files=65536`, `track_io_timing=on`, `shared_preload_libraries=pg_stat_statements`,
-   `pg_stat_statements.track=top`, `max_wal_size=4GB`, `log_parameter_max_length=0` ve
-   `log_parameter_max_length_on_error=0` (bkz. madde 6); `ci.yml` "Validate merged Compose manifests" adımına bu ayarların
-   ve `stop_grace_period`'ın kaybolmadığını denetleyen `jq` kontrolü. Uygulamak: yeni dalda
-   `git apply docs/patches/VERITABANI-DAGITIM-6-7-postgres-settings.patch` (başka bir yama önce uygulandıysa `--3way`),
-   yama dosyasını silip bu maddeyi "uygulandı" diye güncelleyin, Validate'i bekleyip gönderin. Gönderilen ilk deploy
-   postgres'i yeniden yaratır (birkaç saniye kesinti).
-2. Uzantıyı **süper kullanıcıyla** kurun: `pg_stat_statements` "trusted" bir uzantı değildir, `CREATE EXTENSION`
+1. **Ayarlar** (`ad = değer`): `idle_in_transaction_session_timeout = 10min`, `log_lock_waits = on`, `deadlock_timeout = 1s`,
+   `log_autovacuum_min_duration = 10s`, `log_temp_files = 65536` (kB), `track_io_timing = on`,
+   `shared_preload_libraries = pg_stat_statements`, `pg_stat_statements.track = top`, `max_wal_size = 4GB`,
+   `log_parameter_max_length = 0`, `log_parameter_max_length_on_error = 0`; WAL arşivi için `archive_mode = on`,
+   `archive_timeout = 300`, `archive_command` (bölüm 9a); servis için `stop_grace_period: 120s` (1,5 GiB `shared_buffers`
+   kapanışta yazılır; 10 sn'de öldürülürse sonraki açılış çökme kurtarması yapar). `ci.yml` › `Validate merged Compose
+   manifests` adımı bu ayarların, `stop_grace_period`'ın ve arşiv volume'ünün kaybolmadığını denetler.
+2. **Açılış kanıtı (yayından önce, CI):** `ci.yml` › `postgres-boot` işi (betik `tests/ops/postgres-boot.sh`) Compose'un
+   postgres servisini dosyadaki imaj özeti, `command`, volume'ler ve volume sahibi tek seferlik servisiyle (okunur, kopya
+   değil) önce **eski komut satırıyla yapılmış bir veri dizininde** açar, durdurur, **yeni komut satırıyla aynı veri dizinini
+   yeniden açar** (canlıdaki geçişin aynısı: satırlar kalır), her `-c ad=değer`'in `pg_settings`'te `command line` kaynağıyla,
+   yeniden başlatma beklemeden ve dosyadaki değerle uygulandığını, `SHOW shared_preload_libraries` / `archive_mode`'u,
+   `pg_stat_statements`'ın yüklendiğini, `pg_switch_wal()` sonrası arşiv dizininde geçerli (`gzip -t`) dosyanın belirdiğini ve
+   `pg_stat_archiver.failed_count = 0` olduğunu, sonra `wal-archive.sh basebackup` ile `restore-drill.sh --pitr`'in iki
+   işlem arasındaki bir ana dönüp sonrakinden önce durduğunu denetler. Bu iş `gate`'in `needs` listesindedir: kırmızıysa
+   Validate ve Deploy durur; **postgres açılmayacak bir paket canlıya hiç gitmez.**
+3. **Var olan veri dizini ve ayarlar:** `wal_level` değişmez (varsayılan `replica`, arşiv için yeterli); `max_wal_size`
+   1GB → 4GB ve `max_connections` yalnız bellek/kontrol noktası boyutunu etkiler, dizin biçimi değişmez; `shared_preload_libraries`
+   kütüphane dosyası yoksa postgres açılmaz (resmî imajda var, CI kanıtlar); `archive_mode=on` açılışta arşiv dizini yazılamasa
+   bile postgres AÇILIR, yalnız arşiv hata verir (alarm, bölüm 9a): veritabanı bu yüzden düşmez. `ALTER SYSTEM` ile yazılan
+   `postgresql.auto.conf` değerleri (`log_parameter_max_length = 0`, 10 Aralık) `pg_data` içinde kalır; komut satırı `-c`
+   ayarı auto.conf'tan **önceliklidir**, ikisi çelişmez (değerler aynı). İsteğe bağlı temizlik: `ALTER SYSTEM RESET
+   log_parameter_max_length` + `SELECT pg_reload_conf()`.
+4. Uzantıyı **süper kullanıcıyla** kurun: `pg_stat_statements` "trusted" bir uzantı değildir, `CREATE EXTENSION`
    süper kullanıcı ister. Bölüm 7'den sonra migrate `marketplacehub_owner` ile çalışacağından bunu migration'a koymayın
-   (migration orada `permission denied to create extension` ile düşer ve deploy durur). Adım 1 canlıya çıktıktan sonra
+   (migration orada `permission denied to create extension` ile düşer ve deploy durur). Deploy canlıya çıktıktan sonra
    sunucuda bir kez:
    `sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
    (yedek ve geri yükleme `marketplacehub` ile çalıştığı için uzantı yedekten de geri gelir).
-3. Sık güncellenen tabloların autovacuum ayarı **sahip adımı değil, migration ile geliyor**:
-   `20261116090200_HotTableAutovacuum` (`integration.jobs`, `job_attempts`, `rate_limit_usage`, `inbox_messages`,
-   `inventory.inventory_items`, `channel_offers` için `autovacuum_vacuum_scale_factor` ve
-   `autovacuum_analyze_scale_factor` 0.02; yazmaları bloke etmez, postgres yeniden başlamaz). Adım 1'den bağımsızdır.
-   Doğrulama: `/prod-sql "select relname, reloptions from pg_class where relname in ('jobs','channel_offers') and relkind='r'"`.
-4. Salt-okunur rol: `GRANT pg_read_all_stats, pg_read_all_settings TO ravencia_ro` artık
-   `deploy/scripts/install-readonly-db-role.sh` içinde. Sunucuda repo kökünde tek komut
-   `bash deploy/scripts/install-readonly-access.sh` (adım 1'den bağımsız, hemen yapılabilir) hem rolü yeniler hem güncel
-   `ravencia-ro` komutunu kurar; yeni `top-queries` isteği (`/prod-logs top-queries 20`) uzantı yokken bunu söyler,
-   varken en çok süren 20 sorguyu listeler. `pg_read_all_stats` diğer rollerin
-   sorgu metnini `pg_stat_statements`'ta görmek için, `pg_read_all_settings` doğrulamadaki
-   `show shared_preload_libraries` için gerekir (süper kullanıcıya özel ayar; o olmadan "permission denied").
-5. Doğrula: `/prod-sql "show idle_in_transaction_session_timeout"` → `10min`; `/prod-sql "show
-   shared_preload_libraries"` → `pg_stat_statements`; `/prod-sql "select count(*) from pg_stat_statements"` > 0;
-   `docker inspect -f '{{.Config.StopTimeout}}' marketplacehub-postgres-1` → 120;
+5. Sık güncellenen tabloların autovacuum ayarı **migration ile geliyor**: `20261116090200_HotTableAutovacuum`
+   (`integration.jobs`, `job_attempts`, `rate_limit_usage`, `inbox_messages`, `inventory.inventory_items`,
+   `channel_offers` için `autovacuum_vacuum_scale_factor` ve `autovacuum_analyze_scale_factor` 0.02; yazmaları bloke etmez,
+   postgres yeniden başlamaz). Doğrulama: `/prod-sql "select relname, reloptions from pg_class where relname in ('jobs','channel_offers') and relkind='r'"`.
+6. Salt-okunur rol: `GRANT pg_read_all_stats, pg_read_all_settings TO ravencia_ro` `deploy/scripts/install-readonly-db-role.sh`
+   içinde; `bash deploy/scripts/install-readonly-access.sh` hem rolü yeniler hem güncel `ravencia-ro` komutunu kurar.
+   `/prod-logs top-queries 20` uzantı yokken bunu söyler, varken en çok süren 20 sorguyu listeler. `pg_read_all_settings`
+   doğrulamadaki `show shared_preload_libraries` için gerekir (süper kullanıcıya özel ayar; o olmadan "permission denied").
+7. **Doğrula (deploy sonrası):** `/prod-sql "show idle_in_transaction_session_timeout"` → `10min`; `show shared_preload_libraries`
+   → `pg_stat_statements`; `select count(*) from pg_stat_statements` > 0 (uzantıyı kurduktan sonra); `show log_parameter_max_length`
+   → `0`; `show max_wal_size` → `4GB`; `docker inspect -f '{{.Config.StopTimeout}}' marketplacehub-postgres-1` → `120`;
    `/prod-logs logs postgres --grep "shut down"` → bir sonraki yeniden başlatmada "database system is shut down".
-6. **Parametre değerleri loga yazılmasın (denetim OPS-016):** `log_min_duration_statement=2000` 2 sn'den uzun sorgunun
-   metnini yazar; parametreli sorguda PostgreSQL ayrıca `DETAIL: parameters: $1 = '…'` satırını ekler (varsayılan
+8. **Parametre değerleri loga yazılmasın (denetim OPS-016):** `log_min_duration_statement=2000` 2 sn'den uzun sorgunun metnini
+   yazar; parametreli sorguda PostgreSQL ayrıca `DETAIL: parameters: $1 = '…'` satırını ekler (varsayılan
    `log_parameter_max_length=-1`: değerin tamamı) ve müşteri adı, adres, telefon gibi değerler journald'a (30 gün) düşebilir.
-   Yama paketi iki ayarı taşır: `log_parameter_max_length=0` (hiç parametre yazılmaz; ayar yalnız süper kullanıcı
-   bağlamlıdır, **yeniden başlatma istemez**) ve `log_parameter_max_length_on_error=0` (varsayılanı zaten 0, açıkça yazılı).
-   Yama canlıya çıkana kadar beklemeden, yeniden başlatmasız açmak için sunucuda bir kez:
+   Paket iki ayarı komut satırında taşır: `log_parameter_max_length=0` (hiç parametre yazılmaz; yeniden başlatma istemez)
+   ve `log_parameter_max_length_on_error=0` (varsayılanı zaten 0, açıkça yazılı). Paket canlıya çıkmadan önce yeniden
+   başlatmasız açmak için (10 Aralık'ta yapıldı) sunucuda bir kez:
    ```bash
    sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub \
      -c "ALTER SYSTEM SET log_parameter_max_length = 0" -c "SELECT pg_reload_conf()"
-   sudo docker exec marketplacehub-postgres-1 psql -X -At -U marketplacehub -d marketplacehub -c "SHOW log_parameter_max_length"   # 0
    ```
-   `ALTER SYSTEM` değeri veri dizinindeki `postgresql.auto.conf`'a yazar (`pg_data` birimi, deploy'larda kalır; yedek
-   setine girmez). Yama uygulanınca komut satırındaki `-c` ayarı auto.conf'tan önceliklidir; satır gereksiz kalır ve
-   `ALTER SYSTEM RESET log_parameter_max_length` + `SELECT pg_reload_conf()` ile temizlenir. **Geri alma:** aynı iki komut
-   (`RESET` + yeniden yükleme). Doğrulama: 2 sn'den uzun parametreli yeni bir sorgudan sonra
-   `/prod-logs logs postgres --grep "parameters"` yeni satır göstermemeli; önceki satırlar journald saklamasıyla (30 gün)
-   kendiliğinden silinir.
-**Risk:** `idle_in_transaction_session_timeout=10min` 10 dakikadan uzun boşta bekleyen bir uygulama işlemini keser
-(bugün bilinen yok; kesilirse ilgili iş hata alıp yeniden dener). Geri dönüş: satırları silip yeniden deploy.
+   Doğrulama: 2 sn'den uzun parametreli yeni bir sorgudan sonra `/prod-logs logs postgres --grep "parameters"` yeni satır
+   göstermemeli; önceki satırlar journald saklamasıyla (30 gün) kendiliğinden silinir.
+**Risk:** `idle_in_transaction_session_timeout=10min` 10 dakikadan uzun boşta bekleyen bir uygulama işlemini keser (bugün
+bilinen yok; kesilirse ilgili iş hata alıp yeniden dener). Paketin geri alınışı bölüm 9a'nın sonundadır.
 
-## 9. WAL arşivi ve zamana dönük geri yükleme (plan, VERITABANI-DAGITIM-8)
+## 9. WAL arşivi ve zamana dönük geri yükleme (VERITABANI-DAGITIM-8)
 
-Bugün yalnız `pg_dump` var (günde iki kez + her deploy'da): sunucu kaybında son yedekten sonraki siparişler, kesilen
-faturalar ve stok düşümleri kaybolur (RPO ≤ 12 saat); "14:37'den hemen önceki ana dön" yapılamaz. Canlı:
-`archive_mode=off`, `wal_level=replica`. Gerekenler sahibin kararı ve hesabıdır:
+Paketten önce yalnız `pg_dump` vardı (günde iki kez + her deploy'da): sunucu kaybında son yedekten sonraki siparişler,
+kesilen faturalar ve stok düşümleri kaybolurdu (RPO ≤ 12 saat); "14:37'den hemen önceki ana dön" yapılamazdı. Sahibin
+10 Aralık 2026 kararıyla **yerel WAL arşivi açıldı** (bölüm 9a). Sunucu dışına sürekli akış (WAL-G ve S3 uyumlu bir depo) ayrı
+ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır:
 
 1. **Depo:** S3 uyumlu, sunucu dışı (Backblaze B2, Cloudflare R2 ya da Hetzner Storage Box), mümkünse Object Lock;
    erişim anahtarı ve şifreleme anahtarı `deploy/secrets/walg.env` (root 0600) ve bölüm 5'teki emanete girer.
 2. **İmaj:** `deploy/postgres/Dockerfile`, `postgres:18.6@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
    dosyası; `tests/ops/test-postgres-digest-sync.sh` yeni dosyayı da kapsayacak şekilde genişletilir.
-3. **Ayar** (postgres yeniden başlar): `-c archive_mode=on -c archive_timeout=60 -c archive_command='wal-g wal-push %p'`
-   ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push` için `ravencia-basebackup.timer`.
-4. **İzleme:** healthwatch'a `select last_archived_time, failed_count from pg_stat_archiver` (son arşiv 10 dk'dan
-   eskiyse ya da `failed_count` arttıysa alarm).
-5. **Tatbikat:** `restore-drill.sh --pitr <zaman>`: izole konteynerde `wal-g backup-fetch` + `recovery_target_time`,
-   aylık; sonuç `send-alert.sh`. Hedef RPO ≈ 1 dk.
-**Risk:** arşiv komutu başarısız olursa WAL dosyaları diskte birikir (disk dolar): 4. maddedeki alarm olmadan açılmaz.
+3. **Ayar:** `archive_command='wal-g wal-push %p'` ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push`.
+4. **İzleme ve tatbikat:** bölüm 9a'daki healthwatch denetimi ve aylık `--pitr` tatbikatı aynen kalır.
 
-### 9a. Ara çözüm: yerel WAL arşivi + Drive kopyasıyla dışarı (hazır, uygulanmamış)
+### 9a. Yerel WAL arşivi + Drive kopyası (canlı düzenek)
 
-Depo kararı verilene kadar, yukarıdaki planın yerel yarısı tek yamayla açılır:
-[`docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch`](patches/VERITABANI-DAGITIM-8-wal-archive.patch).
+**Uçtan uca:**
 
-- **Yama:** `compose.yaml` postgres'e `archive_mode=on`, `archive_timeout=300` ve gzip'leyen `archive_command`; ayrı
-  volume `pg_wal_archive` (`/var/lib/postgresql/wal-archive`, `wal/` ve `base/`) ve onu postgres kullanıcısına veren
-  tek seferlik `pg-wal-archive-volume` servisi; `install-backup-timer.sh`'a `ravencia-wal-basebackup.timer` (her gün
-  02:30 UTC, `pg_basebackup`, son 2 temel yedek ve onların gerektirdiği WAL kalır) ve `ravencia-wal-ship.timer`
-  (08:45 / 20:45 UTC); `ci.yml`'e arşiv ayarlarının kaybolmadığını denetleyen `jq` satırı.
-- **Zaten canlıya giden ve yama gelene kadar hiçbir şey yapmayan parçalar:** `deploy/backup/wal-archive.sh`
-  (`basebackup | ship | status`), `deploy/backup/restore-drill.sh --pitr '<zaman>'` (`restore-drill-pitr.sh`: izole,
-  ağsız konteynerde temel yedek + WAL ile o ana döner, sonucu ve süreyi yazar), health watch'ta `pg_stat_archiver`
-  denetimi (`archive_mode=on` olunca devreye girer: arşivleme hata veriyorsa ya da 20 dk'dır segment arşivlenmediyse
-  alarm; `RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`).
-- **Dışarı çıkış:** `wal-archive.sh ship` en yeni temel yedeği ve ondan sonraki WAL'ı panelin age açık anahtarına
-  şifreleyip `offsite-extra/wal/wal-archive.tar.age` olarak bırakır; worker'ın Google Drive kopyası onu sete
-  `<set>/extra/wal/` olarak ekler. Sunucuda kurtarma noktası en çok 5 dakika geride; sunucu tamamen kaybolursa son
-  Drive kopyası (günde iki kez). Drive'da her kopya bir temel yedek taşır (bugün veritabanı 1,35 GB; sıkıştırılmış temel
-  yedek bunun bir kısmı): Drive saklama gün sayısını buna göre seçin.
+- **Arşivleme:** `archive_mode=on`, `archive_timeout=300`, `archive_command` her biten WAL parçasını gzip'leyip
+  `/var/lib/postgresql/wal-archive/wal/<parça>.gz` dosyasına yazar (önce `.part`, sonra `mv`; var olan dosyanın üstüne
+  yazmaz, komut hata verir ve PostgreSQL yeniden dener). Hedef ayrı Docker volume'ü `marketplacehub_pg_wal_archive`
+  (`pg_data` içinde değil: `pg_basebackup` ve veri dizini onu içermez). Sahipliği her deploy'da `pg-wal-archive-volume`
+  tek seferlik servisi postgres'ten önce verir (`wal/` ve `base/` oluşturur, `postgres` sahibi, 0700): **sunucuda elle
+  dizin ya da izin adımı yoktur.** Parça en geç 5 dk'da bir arşivlenir (yazma varsa), yani sunucu sağken kurtarma noktası
+  en çok ~5 dk geridedir.
+- **Arşiv hata verirse:** PostgreSQL parçayı `pg_wal`'da tutmaya devam eder, silmez ve **sınırlamaz**: disk dolabilir.
+  Sınırlayan mekanizma yoktur, alarm vardır: `healthwatch.sh` arşivleme hatası (son başarıdan sonra hata) ya da 20 dk'dır
+  arşivlenmeyen parça için alarm verir (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`), ayrıca kök disk ≥ %85 alarmı (disk 193 GB,
+  %21 dolu). Alarm gelince: `sudo bash deploy/backup/wal-archive.sh status` ve `/prod-logs logs postgres --grep archive`.
+- **Taban yedek:** `ravencia-wal-basebackup.timer` her gün 02:30 UTC (+≤15 dk): `pg_basebackup -Ft -z -X none
+  --checkpoint=fast` ile `base/<UTC zaman>/base.tar.gz`. Son 2 taban kalır (`KEEP_BASE`); sonra `pg_archivecleanup -b -x .gz`
+  en eski tutulan tabanın başlangıç parçasından önceki WAL'ı ve eski yedek-geçmiş dosyalarını siler. Yani arşivde en çok
+  ~2 günlük WAL ve 2 taban durur. Başarısız taban yedeği alarm verir (`OnFailure`); o zaman temizlik de olmaz.
+- **Drive'a çıkış:** `ravencia-wal-ship.timer` (08:45 ve 20:45 UTC): en yeni taban + sonrası WAL, panelin age açık anahtarına
+  şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; Drive kopyası (09:30/21:30) onu sete `<set>/extra/wal/` olarak
+  ekler. **Sınır:** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~12 saat; WAL yayını setten yalnız
+  ~15 dk öncedir); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
+  dışına sürekli akış için bölüm 9'daki WAL-G adımı gerekir.
+- **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
+  `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
+  bir taban taşır: saklama gün sayısını buna göre seçin.
+- **Zaman damgalı kurtarma tatbikatı:** `sudo bash deploy/backup/restore-drill.sh --pitr "<zaman>"` izole, ağsız konteynerde
+  hedef zamandan önceki en yeni tabanı açar, arşivdeki WAL'ı hedef zamana kadar oynatır, öne alır ve verileri denetler
+  (`PITR drill passed: ... durationSeconds=`: süre RTO girdisidir). Aylık tatbikat (`monthly-restore-drill.sh`, bölüm 6)
+  arşiv açıkken bunu 30 dk öncesine otomatik koşar ve raporuna ekler; başarısızlığı birimi düşürür. CI de aynısını her
+  Validate'te gerçek postgres'e karşı koşar (`postgres-boot`).
 
-Uygulama (sessiz bir saatte; postgres yeniden başlar, birkaç saniye kesinti):
+**Sunucuda yapılacaklar (bir kerelik).** Deploy kendisi hallerini yapar: volume ve sahipliği, systemd birimleri ve
+zamanlayıcılar (`install-backup-timer.sh`), healthwatch denetimi (`archive_mode=on` olunca devreye girer). Elle yalnız
+şunlar kalır; hepsi `~/RavenciaEntegrasyon` kökünde:
 
-1. Diskte yer: arşiv günde birkaç yüz MB ile birkaç GB arası (yoğunluğa bağlı) ve iki temel yedek. `df -h /` %70'in
-   altında olmalı.
-2. Yeni dalda `git apply docs/patches/VERITABANI-DAGITIM-8-wal-archive.patch` (başka bir yama önce uygulandıysa
-   `--3way`), yama dosyasını silip bu bölümü "uygulandı" diye güncelleyin, Validate'i bekleyip gönderin. Deploy postgres'i
-   yeniden yaratır ve zamanlayıcıları kurar.
-3. Sunucuda: `sudo bash deploy/backup/wal-archive.sh basebackup` (ilk temel yedek), sonra
-   `sudo bash deploy/backup/wal-archive.sh status` (`archive_mode=on`, `archived_count` artıyor, `failed_count` 0).
-4. Tatbikat: 15 dakika sonra `sudo bash deploy/backup/restore-drill.sh --pitr "$(date -d '-10 min' '+%F %T%z')"`
-   → `PITR drill passed`; çıkan `durationSeconds` geri dönüş süresidir. Ayda bir tekrarlayın.
-5. `sudo bash deploy/backup/wal-archive.sh ship` ve bir sonraki Drive kopyasının worker logunda
-   `extras: ... extra/wal/wal-archive.tar.age`.
+*Deploy'dan ÖNCE (salt okunur kontrol, sessiz bir saatte; Drive kopyası 09:30/21:30 ve yedek 08:59/20:59 UTC pencerelerinden uzak):*
+```bash
+df -h /                                           # %70'in altında olmalı (bugün %21)
+sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
+  "show wal_level; show archive_mode; show max_wal_size; show shared_preload_libraries"       # replica, off, 1GB, boş
+sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
+  "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
+sudo systemctl list-timers 'ravencia-*' --no-pager   # yedek ve Drive kopyası pencerelerinin dışında mısın
+```
+Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa gönderme).
 
-**Gerçek bir "ana dön" işi:** önce tatbikatla doğru zamanı bulun (`--pitr` ile birkaç deneme), sonra bölüm 3'teki gibi
-yazmaları durdurup canlı veritabanını o zamana döndürmek ayrı bir karardır (veritabanı yeniden kurulur, sonrası kaybolur).
-**Geri dönüş:** yamanın compose satırlarını geri alıp deploy; `pg_wal_archive` volume'ü elle silinene kadar kalır.
+*Deploy bittikten SONRA (deploy kilidini kendin tutma; sırayla):*
+```bash
+# 1) açıldı mı, ayarlar canlı mı
+sudo docker inspect -f '{{.State.Health.Status}} {{.Config.StopTimeout}} {{.Config.Image}}' marketplacehub-postgres-1   # healthy 120 postgres:18.6@sha256:7493...
+sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
+  "show shared_preload_libraries; show archive_mode; show archive_timeout; show idle_in_transaction_session_timeout; show max_wal_size; show log_parameter_max_length"
+# 2) uzantı (bölüm 8, madde 4)
+sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+# 3) ilk taban yedek: bu olmadan zamana dönük kurtarma yok; sonra arşiv sayaçları (failed_count 0, archived_count artıyor)
+sudo bash deploy/backup/wal-archive.sh basebackup
+sudo bash deploy/backup/wal-archive.sh status
+# 4) zamanlayıcılar kuruldu mu
+systemctl list-timers 'ravencia-wal-*' --no-pager
+# 5) ~15 dk sonra: zamana dönük tatbikat ("PITR drill passed", durationSeconds = RTO)
+sudo bash deploy/backup/restore-drill.sh --pitr "$(date -d '-10 min' '+%F %T%z')"
+# 6) Drive'a çıkış (bir sonraki Drive kopyasının worker logunda: extras: ... extra/wal/wal-archive.tar.age)
+sudo bash deploy/backup/wal-archive.sh ship
+# 7) yedek zinciri (uzantı artık dump'ta): "passed" beklenir
+sudo systemctl start ravencia-restore-drill.service; journalctl -u ravencia-restore-drill -n 30 --no-pager
+# 8) healthwatch alarm üretmedi mi
+journalctl -u ravencia-healthwatch -n 20 --no-pager
+```
+`/prod-sql "select archived_count, failed_count, last_archived_time from pg_stat_archiver"` ve `/prod-logs errors --since 30m`
+de aynı şeyi görmeli. **Beklenen kesinti:** postgres yeniden yaratılır (kapanış `stop_grace_period` ≤ 120 sn, tipik
+birkaç sn; açılış + sağlık ~10-30 sn); api/worker yeniden bağlanır, panel ~20-60 sn yanıt vermeyebilir (ölçülmedi; deploy
+10-20 dk sürer, taze yedek ve gerekirse migration provası dahil).
+
+**Canlıyı bir ana döndürmek** (gerçek olay; veritabanı o ana döner, sonrası kaybolur: bölüm 3'ün karantina ve kontrol
+adımları aynen geçerli). Önce `restore-drill.sh --pitr` ile hedef zamanı deneyin (`PITR drill passed`, `gapToTargetSeconds`
+küçük). Bu adımlar canlı hacimde denenmedi; izole tatbikat aynı `tar` + `restore_command` + `recovery_target_time` düzenini
+sınar. Gerekirse birkaç tatbikat sonrası (BASE: `sudo ls $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_pg_wal_archive)/base`,
+HEDEF: `'2026-12-10 14:37:00+03'`):
+```bash
+IMG=postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+BASE=<taban adı>; HEDEF='<zaman, saat dilimiyle>'; STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+sudo docker stop $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)
+sudo docker stop marketplacehub-postgres-1
+sudo docker run --rm -v marketplacehub_pg_data:/var/lib/postgresql -v marketplacehub_pg_wal_archive:/wal-archive:ro "$IMG" sh -ceu "
+  mv /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker.onceki-$STAMP
+  mkdir -p /var/lib/postgresql/18/docker
+  tar -xzf /wal-archive/base/$BASE/base.tar.gz -C /var/lib/postgresql/18/docker
+  cat >> /var/lib/postgresql/18/docker/postgresql.auto.conf <<'CONF'
+restore_command = 'gunzip -c /var/lib/postgresql/wal-archive/wal/%f.gz > %p'
+recovery_target_time = '$HEDEF'
+recovery_target_action = 'promote'
+CONF
+  touch /var/lib/postgresql/18/docker/recovery.signal
+  chown -R postgres:postgres /var/lib/postgresql/18/docker
+  chmod 0700 /var/lib/postgresql/18/docker"
+sudo docker start marketplacehub-postgres-1 && sudo docker logs -f marketplacehub-postgres-1   # "recovery stopping before ...", sonra "ready to accept connections"
+```
+Açıldıktan sonra: `ALTER SYSTEM RESET restore_command`, `RESET recovery_target_time`, `RESET recovery_target_action` (ayrı
+`-c` ile), hemen `sudo bash deploy/backup/wal-archive.sh basebackup` (yeni zaman çizgisinde taban), sonra bölüm 3, adım 6-7
+(karantina, başlatma). Eski veri `18/docker.onceki-<STAMP>` içinde kalır; her şey doğrulanınca silin. Aynı tabandan ikinci kez
+başka bir ana dönülecekse `recovery_target_timeline = 'current'` da ekleyin (yoksa PostgreSQL en son zaman çizgisini izler).
+
+**Yeni küme, eski arşiv:** `pg_data` volume'ü silinip yeni bir küme kurulursa (aynı sunucuda), eski `pg_wal_archive` içeriği
+yeni kümeyle uyumsuzdur ve parça adları çakışır (`archive_command` var olan dosyanın üstüne yazmaz: arşiv hata verir, alarm
+gelir). O zaman postgres ve tek seferlik servisin konteynerlerini silip volume'ü kaldırın (compose yeniden yaratır):
+`sudo docker rm -f marketplacehub-postgres-1 marketplacehub-pg-wal-archive-volume-1 && sudo docker volume rm marketplacehub_pg_wal_archive`,
+sonra deploy/`up` ve ilk taban yedeğini yeniden alın. Aynı kümede mantıksal geri yükleme (bölüm 3: `drop database` + `pg_restore`) arşivi etkilemez.
+
+**Geri alma (paketi kaldırmak):** paketi getiren commit'i geri alan commit'i ship edin (`git revert <sha>`): postgres eski
+komut satırıyla açılır, aynı veri dizinini sorunsuz okur (`archive_mode=off`; `pg_stat_statements` uzantısı veri tabanında
+kalır ama kütüphane yüklenmediği için yalnız görünümü sorgulanamaz: zararsız; `pg_wal` içindeki `.ready` kalıntıları
+kendiliğinden temizlenir). `pg_wal_archive` volume'ü ve içindeki arşiv elle silinene kadar durur (disk yer kaplar:
+`sudo docker rm marketplacehub-pg-wal-archive-volume-1 && sudo docker volume rm marketplacehub_pg_wal_archive`). Birimler kalır: `sudo systemctl disable --now ravencia-wal-basebackup.timer ravencia-wal-ship.timer`
+(yoksa her gün "archive_mode is off" alarmı gelir). `restore-drill.sh --pitr` ve aylık tatbikattaki PITR adımı arşiv kapalıyken
+kendiliğinden atlanır.
+
+**ACİL (postgres açılmıyor ve bir deploy'u beklemek olmaz):** önce `sudo docker logs marketplacehub-postgres-1 --tail 50`.
+Tek kerelik elle dönüş, paketten önceki sürümün compose dosyalarıyla (`<ÖNCEKİ>` = paketten önceki sha, `releases.tsv`'de
+bir üst satır; compose dosyaları aynı dizinde olmalı, secret yolları buna göredir):
+```bash
+cd ~/RavenciaEntegrasyon
+git show <ÖNCEKİ>:deploy/compose/compose.yaml > deploy/compose/compose.eski.yaml
+git show <ÖNCEKİ>:deploy/compose/compose.production.yaml > deploy/compose/compose.production.eski.yaml
+APP=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-api-1); EDGE=$(sudo docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1)
+sudo env MARKETPLACEHUB_APP_IMAGE="$APP" MARKETPLACEHUB_EDGE_IMAGE="$EDGE" \
+  MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=true MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=true \
+  docker compose --env-file deploy/secrets/production.env -f deploy/compose/compose.eski.yaml \
+  -f deploy/compose/compose.production.eski.yaml up -d --no-deps postgres
+rm -f deploy/compose/compose.eski.yaml deploy/compose/compose.production.eski.yaml
+```
+Veri dizini değişmeden eski ayarlarla açılır. Hemen ardından geri alma commit'ini ship edin (yoksa bir sonraki deploy paketi
+geri getirir); sunucudaki checkout'a başka bir dosya değişikliği bırakmayın (`ci-entrypoint.sh` `git merge --ff-only` yapar).
+Elle yazma anahtarı değerlerini `production.env`'deki gerçek değerlere göre düzeltin; yalnız postgres yeniden yaratılır
+(`--no-deps`), api/worker'a dokunulmaz.
 
 ## 10a. Bekleyen takip işleri
 
