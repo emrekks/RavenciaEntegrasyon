@@ -1,0 +1,366 @@
+{
+  "Runs": [
+    {
+      "Step": "1. writes-closed",
+      "Result": {
+        "Kind": "Blocked",
+        "ErrorCode": "EXTERNAL_WRITES_DISABLED",
+        "ErrorSummary": "golden: EXTERNAL_WRITES_DISABLED",
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [
+        "invoices.QueryDelivery key=delivery-precheck:invoice-o1:package-o1 op=Automatic {\"ExternalReference\":\"PKG-o1\",\"OrderNumber\":\"o1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+        "invoices.Deliver key=delivery:invoice-o1:package-o1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-o1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-o1\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/o1/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}"
+      ],
+      "Saves": [
+        "no-transaction: Added IntegrationOutboxEvent x1, Modified ShipmentPackage x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Added MarketplaceDeliveryState x1",
+        "no-transaction: Added IntegrationOutboxEvent x1, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1"
+      ],
+      "ClockReads": 7
+    },
+    {
+      "Step": "2. writes-closed-again",
+      "Result": {
+        "Kind": "Blocked",
+        "ErrorCode": "DELIVERY_ALREADY_FAILED",
+        "ErrorSummary": "<message:DELIVERY_ALREADY_FAILED>",
+        "RetryAfter": null,
+        "RemoteRequestId": null,
+        "RefundAttempt": false,
+        "BackOffConnection": false,
+        "Succeeded": false,
+        "Continues": false
+      },
+      "Thrown": null,
+      "Calls": [],
+      "Saves": [],
+      "ClockReads": 1
+    }
+  ],
+  "Tables": [
+    {
+      "Table": "FileAsset",
+      "Rows": [
+        {
+          "ArchivedAt": null,
+          "Classification": "INVOICE_DOCUMENT",
+          "CreatedAt": "T+00:00:00",
+          "Id": "asset-o1",
+          "MimeType": "application/pdf",
+          "OriginalNameSafe": null,
+          "RelativePath": "golden/o1.pdf",
+          "Sha256": "<sha256>",
+          "SizeBytes": 10,
+          "Status": "ACTIVE",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "Invoice",
+      "Rows": [
+        {
+          "CreatedAt": "T-03:00:00",
+          "Currency": "TRY",
+          "DeliveryRetryAttempts": 0,
+          "DeliveryRetryNextAt": null,
+          "DiscountTotal": 0.0000,
+          "DueAt": null,
+          "EttnUuid": null,
+          "ExternalReference": "remote-o1",
+          "Id": "invoice-o1",
+          "IdempotencyKey": "golden:o1",
+          "IncludeInternetSalesInfo": false,
+          "InvoiceNumber": "DAP2030000000001",
+          "InvoicePolicyId": "policy",
+          "InvoiceType": "EARSIVFATURA",
+          "IssuedAt": "T-02:00:00",
+          "LastErrorCode": "EXTERNAL_WRITES_DISABLED",
+          "LegalEntityProfileId": "profile",
+          "NoInvoiceDueAcknowledgedAt": null,
+          "Note": "golden",
+          "OrderFiscalGuarded": true,
+          "OrderId": "order-o1",
+          "OriginalInvoiceId": null,
+          "PackageId": null,
+          "PayableTotal": 120.0000,
+          "ProviderConnectionId": "provider-connection",
+          "SequencePurpose": "SALE",
+          "Status": "MarketplaceFailed",
+          "TaxExclusiveTotal": 100.0000,
+          "TaxTotal": 20.0000,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:06",
+          "Version": 2
+        }
+      ]
+    },
+    {
+      "Table": "InvoiceDocument",
+      "Rows": [
+        {
+          "CreatedAt": "T+00:00:00",
+          "DocumentType": "PDF",
+          "ExternalDocumentId": null,
+          "FileAssetId": "asset-o1",
+          "Id": "pdf-o1",
+          "InvoiceId": "invoice-o1",
+          "PermanentUrl": "https://efaturam.example.test/documents/o1/invoice",
+          "Sha256": "<sha256>",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "InvoicePolicy",
+      "Rows": [
+        {
+          "AdjustmentRule": "REJECT_OVER_ONE_KURUS",
+          "AutoSubmit": false,
+          "CreatedAt": "T+00:00:00",
+          "DueRule": "IMMEDIATE",
+          "Id": "policy",
+          "PackageScope": "SHIPMENT_PACKAGE",
+          "ProviderConnectionId": "provider-connection",
+          "RoundingRule": "LINE_HALF_AWAY_FROM_ZERO",
+          "TenantId": "tenant",
+          "TriggerState": "MANUAL_CONFIRMED",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "LegalEntityProfile",
+      "Rows": [
+        {
+          "AddressSnapshotJson": {},
+          "ContactSnapshotJson": {},
+          "CreatedAt": "T+00:00:00",
+          "Id": "profile",
+          "MaskedTaxId": "E-Faturam",
+          "ProtectedTaxId": "protected",
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Title": "profile",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "MarketplaceDelivery",
+      "Rows": [
+        {
+          "AttemptNumber": 1,
+          "CompletedAt": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:03",
+          "DeliveryType": "LINK",
+          "ErrorCode": null,
+          "ExternalIdempotencyKey": "delivery:invoice-o1:package-o1",
+          "ExternalReference": null,
+          "Id": "id1",
+          "IdempotencyKey": "delivery-event:id2:1",
+          "InvoiceId": "invoice-o1",
+          "PackageId": "package-o1",
+          "RequestHash": "<hash>",
+          "Status": "STARTED",
+          "TenantId": "tenant"
+        },
+        {
+          "AttemptNumber": 2,
+          "CompletedAt": "T+00:00:05",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:05",
+          "DeliveryType": "LINK",
+          "ErrorCode": "EXTERNAL_WRITES_DISABLED",
+          "ExternalIdempotencyKey": "delivery:invoice-o1:package-o1",
+          "ExternalReference": null,
+          "Id": "id3",
+          "IdempotencyKey": "delivery-event:id2:2",
+          "InvoiceId": "invoice-o1",
+          "PackageId": "package-o1",
+          "RequestHash": "<hash>",
+          "Status": "FAILED",
+          "TenantId": "tenant"
+        }
+      ]
+    },
+    {
+      "Table": "MarketplaceDeliveryState",
+      "Rows": [
+        {
+          "AttemptNumber": 2,
+          "CompletedAt": "T+00:00:05",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:03",
+          "DeliveryType": "LINK",
+          "ErrorCode": "EXTERNAL_WRITES_DISABLED",
+          "ExternalIdempotencyKey": "delivery:invoice-o1:package-o1",
+          "ExternalReference": null,
+          "Id": "id2",
+          "InvoiceId": "invoice-o1",
+          "InvoiceLink": "https://efaturam.example.test/documents/o1/invoice",
+          "PackageId": "package-o1",
+          "RequestHash": "<hash>",
+          "Status": "FAILED",
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:05",
+          "Version": 3
+        }
+      ]
+    },
+    {
+      "Table": "Order",
+      "Rows": [
+        {
+          "BuyerType": "Individual",
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "Currency": "TRY",
+          "CustomerSearchName": "Golden",
+          "CustomerSearchStamp": "id4",
+          "CustomerSnapshotJson": {
+            "customerFirstName": "Golden"
+          },
+          "DerivedStatus": "DELIVERED",
+          "DiscountAmount": 0.0000,
+          "ExternalOrderId": "o1",
+          "GrossAmount": 100.0000,
+          "Id": "order-o1",
+          "InvoiceAddressSnapshotJson": {},
+          "LabelPrintedAt": null,
+          "LastRemoteModifiedAt": "T-3.00:00:00",
+          "NetAmount": 100.0000,
+          "OrderNumber": "o1",
+          "OrderedAt": "T-3.00:00:00",
+          "ShipmentAddressSnapshotJson": {},
+          "ShipmentDueAt": null,
+          "StoreFrontCode": null,
+          "TenantId": "tenant",
+          "UpdatedAt": "T+00:00:00",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PanelNotification",
+      "Rows": [
+        {
+          "ActionLabel": "Faturaya Git",
+          "Category": "INVOICE",
+          "ClientKey": "invoice-problem:invoice-o1:delivery-failed:1",
+          "Count": 1,
+          "CreatedAt": "<now>",
+          "DismissedAt": null,
+          "Href": "/invoices?tab=ALL&q=o1",
+          "Id": "id5",
+          "Message": "Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Fatura işlemi tamamlanamadı (EXTERNAL_WRITES_DISABLED). Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+          "Payload": "{\"id\":\"invoice-problem:invoice-o1:delivery-failed:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 kesildi ama pazaryerine iletilemedi. Neden: Fatura i\\u015Flemi tamamlanamad\\u0131 (EXTERNAL_WRITES_DISABLED). Faturalar sayfas\\u0131nda inceleyin; gerekirse Tekrar G\\u00F6nder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130letilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=o1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-o1\",\"label\":\"#o1\",\"href\":\"/invoices?tab=ALL\\u0026q=o1\"},\"groupKey\":\"invoice-problem:invoice-o1:delivery-failed:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"EXTERNAL_WRITES_DISABLED\"}",
+          "PlatformCode": "TRENDYOL",
+          "ReadAt": null,
+          "Severity": "ERROR",
+          "StoreName": "TRENDYOL",
+          "TenantId": "tenant",
+          "Title": "Fatura İletilemedi",
+          "UpdatedAt": "<now>",
+          "UserId": null
+        }
+      ]
+    },
+    {
+      "Table": "PlatformConnection",
+      "Rows": [
+        {
+          "ApiVersion": "1.0.0",
+          "DisabledAt": null,
+          "DisplayName": "E-Faturam",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "efaturam-golden",
+          "Id": "provider-connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "TRENDYOL_EFATURAM",
+          "PublicId": "provider-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        },
+        {
+          "ApiVersion": "V1",
+          "DisabledAt": null,
+          "DisplayName": "TRENDYOL",
+          "Environment": "PRODUCTION",
+          "ExternalStoreId": "store-golden",
+          "Id": "connection",
+          "LastErrorClass": null,
+          "LastErrorCode": null,
+          "LastSuccessAt": null,
+          "LastTestedAt": null,
+          "PlatformCode": "TRENDYOL",
+          "PublicId": "connection-public",
+          "SettingsJson": {},
+          "Status": "ACTIVE",
+          "TenantId": "tenant",
+          "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "ShipmentPackage",
+      "Rows": [
+        {
+          "CargoBarcode": null,
+          "CargoProviderExternalId": null,
+          "CargoTrackingNumber": null,
+          "ConnectionId": "connection",
+          "CreatedAt": "T+00:00:00",
+          "CreatedBy": null,
+          "DiscountAmount": 0.0000,
+          "ExternalPackageId": "PKG-o1",
+          "GrossAmount": 100.0000,
+          "Id": "package-o1",
+          "ManualInvoiceStatus": null,
+          "MarketplaceInvoiceNumber": null,
+          "MarketplaceInvoiceObservedAt": "T+00:00:02",
+          "MarketplaceInvoiceRawStatus": "NotInvoiced",
+          "MarketplaceInvoiceSourceUpdatedAt": null,
+          "MarketplaceInvoiceStatus": "NotInvoiced",
+          "MarketplaceInvoiceUrl": null,
+          "NetAmount": 100.0000,
+          "OrderId": "order-o1",
+          "OriginExternalPackageId": null,
+          "RawStatus": "Delivered",
+          "RemoteVersion": null,
+          "Status": "Delivered",
+          "StatusOccurredAt": "T-1.00:00:00",
+          "TenantId": "tenant",
+          "UnreadableLineCount": 0,
+          "UpdatedAt": "T+00:00:02",
+          "Version": 2
+        }
+      ]
+    },
+    {
+      "Table": "IntegrationOutboxEvent (counted)",
+      "Rows": [
+        "connections PlatformConnection created x2",
+        "invoices Invoice created x3",
+        "orders Order created x1",
+        "orders ShipmentPackage created x1",
+        "orders ShipmentPackage updated x1"
+      ]
+    }
+  ]
+}
