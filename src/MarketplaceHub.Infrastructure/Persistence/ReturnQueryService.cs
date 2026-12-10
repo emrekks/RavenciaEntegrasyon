@@ -18,7 +18,7 @@ internal sealed partial class ReturnQueryService(SalesContext sales)
 
     private IQueryable<ShipmentPackage> CurrentShipmentPackages() => sales.CurrentShipmentPackages();
     private Task<Dictionary<Guid, string>> MediaUrls(Guid tenantId, IEnumerable<Guid?> variantIds, CancellationToken cancellationToken) => sales.MediaUrls(tenantId, variantIds, cancellationToken);
-    private Task<bool> IsStageConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.IsStageConnection(tenantId, connectionId, cancellationToken);
+    private Task<bool> ManualWriteSwitchesOpen(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.ManualWriteSwitchesOpen(tenantId, connectionId, cancellationToken);
     private Task<bool> IsProductionConnection(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.IsProductionConnection(tenantId, connectionId, cancellationToken);
     private Task<bool> WritesEnabled(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => sales.WritesEnabled(tenantId, connectionId, cancellationToken);
     private Task<IReadOnlyList<string>> CapabilityValues(Guid tenantId, Guid connectionId, string code, string property, CancellationToken cancellationToken) => sales.CapabilityValues(tenantId, connectionId, code, property, cancellationToken);

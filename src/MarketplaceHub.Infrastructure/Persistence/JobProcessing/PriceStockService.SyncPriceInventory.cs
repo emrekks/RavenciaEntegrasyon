@@ -77,7 +77,7 @@ internal sealed partial class PriceStockService
         return await RecordSubmittedRequest(sync, send, cancellationToken);
     }
 
-    // The job's own gates: a withdrawn full-reconciliation batch, the connection, the write switch (not for a Hepsiburada STAGE manual upload) and the write policies.
+    // The job's own gates: a withdrawn full-reconciliation batch, the connection, the write switch and the write policies.
     private async Task<JobExecutionResult?> CheckSubmitGates(PriceSync sync, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId) = (sync.TenantId, sync.ConnectionId);
@@ -85,11 +85,10 @@ internal sealed partial class PriceStockService
         if (payload.Trigger == PriceStockSendTriggers.FullReconcile && await StoppedFullStockBatchAsync(tenantId, job, cancellationToken) is { } stopped) return stopped;
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null) return JobExecutionResult.Blocked("CONNECTION_NOT_FOUND", "Bağlantı bulunamadı.");
-        // The SIT inventory upload of a STAGE Hepsiburada connection is a manual Stage operation: it is
-        // not gated by the write switches (the adapter allows it only as a manual operational Stage
-        // write with PRICE_WRITE/INVENTORY_WRITE evidence) and it is built from the imported offers.
-        var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsManualStagePriceInventory(connection, payload.Manual);
-        if (!hepsiburadaStageManual && !WritesEnabled(connection.SettingsJson))
+        // The SIT inventory upload of a STAGE Hepsiburada connection is built from the imported offers and goes to the
+        // adapter as a manual operation, but it meets the same write switches as every other send (owner decision, 10 Dec 2026).
+        var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(connection, payload.Manual);
+        if (!WritesEnabled(connection.SettingsJson))
             return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.");
         // Every platform's request carries price and stock together (Trendyol's too), so an
         // automatic send needs both policies; a manual send is guarded by the connection switch alone.

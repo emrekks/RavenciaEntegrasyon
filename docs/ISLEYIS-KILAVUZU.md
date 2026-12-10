@@ -229,6 +229,13 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 - Test ortamı yalnız Trendyol, Hepsiburada ve E-Faturam'da var; N11, Pazarama, PttAVM'nin test ortamı yok, Shopify'da
   kurulmuyor (`MarketplaceConnectionService.cs` › `CreateAsync`). Test bağlantısı en sık 10 dakikada bir okunur
   (`ScheduledOrderPollingCadencePolicy.cs` › `StageMinimumIntervalSeconds`).
+- **Dış yazma kapalıyken pazaryerine hiçbir çağrı gitmez; Hepsiburada test ortamı (SIT) da buna uyar** (sahip kararı, 10 Aralık
+  2026). Hepsiburada test bağlantısında elle fiyat/stok yükleme, kargo ve paket işlemleri, iade kararı, ürün gönderimi ve test
+  siparişi canlı bağlantıdaki aynı kapılardan geçer: sunucudaki genel dış yazma anahtarı ile bağlantının **Dış Yazma Ana
+  Anahtarı** açık olmalıdır, ilgili politika satırı da (Kargo / İade Yazma) kapalı olmamalıdır. Sertifikasyon testi için o
+  bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve Hepsiburada'ya
+  çağrı gitmez. Anahtarlar açıkken test ortamına özgü davranış değişmez (SIT adresleri, ithal edilmiş tekliflerden fiyat-stok
+  yükleme, test siparişi). Trendyol'un test ortamı bu kararın dışında kalır (`IntegrationRuntimePolicy.cs` › `StageSkipsWriteSwitches`).
 
 **Bağlantı durumları** (iç ad → ekranda):
 
@@ -352,7 +359,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
   N11/Pazarama/PttAVM fiyat-stok gönderim paneli, Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
-  Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
+  Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı; Hepsiburada'da ikisi de yalnız yazma anahtarları açıkken gider) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 
 **Akış grupları** (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`):
 
@@ -1430,6 +1437,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   taslak ve zorunlu eksikli ürünler tutulur.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar
   (`PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`; `InventoryService.cs` › `PanelPriceStockSendPolicy`).
+  Hepsiburada test (SIT) bağlantısındaki fiyat-stok yüklemesi de bu kapıdan geçer: iki anahtar kapalıyken reddedilir
+  (`InventoryService.cs` › `EnqueueHepsiburadaStagePriceInventoryAsync`; `PriceStockService.SyncPriceInventory.cs` › `CheckSubmitGates`).
 
 | Platform | Gönderilebilen | Not |
 |---|---|---|
@@ -2586,7 +2595,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, 09:30 ve 21:30 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
-| WAL arşivi ve sır emaneti (isteğe bağlı) | İkisi de sahibin açtığı adımlardır, açılmadıkça sunucuda kurulu değildir. WAL arşivi: `archive_mode=on` yamasıyla birlikte günlük fiziksel temel yedek (02:30 UTC) ve yedek setlerinden önce WAL yayını (08:45 ve 20:45 UTC) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
+| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve yedek setlerinden önce WAL yayını (08:45 ve 20:45 UTC) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
 (canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas

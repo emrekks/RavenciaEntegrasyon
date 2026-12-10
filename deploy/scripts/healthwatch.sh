@@ -118,7 +118,7 @@ if [[ -n "$postgres_id" ]]; then
       problems+=("PostgreSQL connections ${connections}/${max_connections} (limit ${connection_limit_percent}%)")
     fi
   fi
-  # WAL archive (VERITABANI-DAGITIM-8; only once archive_mode is on, docs/RUNBOOK-GERI-ALMA.md section 9): a failing
+  # WAL archive (VERITABANI-DAGITIM-8; only once archive_mode is on, docs/RUNBOOK-GERI-ALMA.md section 9a): a failing
   # archive_command keeps WAL on the data disk until it fills, and the recovery point stops moving.
   # "<archive_mode> <seconds since the last archived segment or -1> <failed_count> <failed after the last success>"
   archiver="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -U marketplacehub -d marketplacehub -AtF ' ' -c \

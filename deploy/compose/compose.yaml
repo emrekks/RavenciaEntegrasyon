@@ -57,19 +57,30 @@ services:
     image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
     restart: unless-stopped
     init: true
+    # PostgreSQL writes its 1.5 GiB of shared buffers out before it stops; Docker's 10 s default kills it mid-way and
+    # the next start runs crash recovery (VERITABANI-DAGITIM-7).
+    stop_grace_period: 120s
     networks: [backend]
     environment:
       POSTGRES_DB: marketplacehub
       POSTGRES_USER: marketplacehub
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets: [postgres_password]
-    volumes: [pg_data:/var/lib/postgresql]
+    # WAL archive (VERITABANI-DAGITIM-8, docs/RUNBOOK-GERI-ALMA.md section 9a): its own volume, so pg_basebackup and the
+    # data directory never contain it; deploy/backup/wal-archive.sh keeps base backups there too.
+    volumes: [pg_data:/var/lib/postgresql, pg_wal_archive:/var/lib/postgresql/wal-archive]
+    depends_on:
+      pg-wal-archive-volume: { condition: service_completed_successfully }
     # Hardening (U3). The official entrypoint starts as root, fixes ownership and modes of the data and socket
     # directories (CHOWN, DAC_OVERRIDE, FOWNER) and then drops to the postgres user with gosu (SETUID, SETGID);
-    # nothing else is kept. The root filesystem stays writable: PostgreSQL keeps its socket and lock files there.
+    # KILL is for the init process (init: true, tini, pid 1, root): `docker stop` sends SIGINT to it and it forwards it to
+    # postgres, which runs as uid 999; without CAP_KILL the forward fails ("tini: Unexpected error when forwarding signal:
+    # Operation not permitted"), tini exits 1, the container dies and PostgreSQL is killed mid-way: crash recovery at every
+    # restart, whatever stop_grace_period says (found by the postgres-boot job). Nothing else is kept.
+    # The root filesystem stays writable: PostgreSQL keeps its socket and lock files there.
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL]
     # Pools: API 25 (app_db_connection.txt), Worker 55 (Database:MaxPoolSize in its
     # appsettings.json overrides the file), each shared rate limiter 5, and one connection outside the pools
     # per worker for the scheduler leadership lock (Worker:Leadership, unpooled). About 93 in
@@ -92,6 +103,45 @@ services:
       - maintenance_work_mem=512MB
       - -c
       - log_min_duration_statement=2000
+      # Safety net (VERITABANI-DAGITIM-6): an open transaction left idle for 10 minutes is ended (it holds locks and
+      # stops vacuum); lock waits over 1 s, autovacuum runs over 10 s and temp files over 64 MB are logged; statement
+      # statistics for `ravencia-ro top-queries`; fewer checkpoints during large data migrations.
+      - -c
+      - idle_in_transaction_session_timeout=10min
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=1s
+      - -c
+      - log_autovacuum_min_duration=10s
+      - -c
+      - log_temp_files=65536
+      - -c
+      - track_io_timing=on
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=top
+      - -c
+      - max_wal_size=4GB
+      # WAL archive (VERITABANI-DAGITIM-8): every finished WAL segment, gzip-compressed, into the archive volume; at the
+      # latest every 5 minutes. A segment already there is never overwritten: identical content counts as archived (PostgreSQL
+      # retries a segment after a crash that came before it marked it done), different content fails and the health watch
+      # alerts. The new file and its directory are fsynced before the segment counts as archived.
+      # archive_mode, like shared_preload_libraries above, needs the restart this release does.
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=if test -f /var/lib/postgresql/wal-archive/wal/%f.gz; then gzip -dc /var/lib/postgresql/wal-archive/wal/%f.gz | cmp -s - %p; else gzip -c %p > /var/lib/postgresql/wal-archive/wal/%f.gz.part && sync /var/lib/postgresql/wal-archive/wal/%f.gz.part && mv /var/lib/postgresql/wal-archive/wal/%f.gz.part /var/lib/postgresql/wal-archive/wal/%f.gz && sync /var/lib/postgresql/wal-archive/wal; fi
+      # Parameter values stay out of the logs (audit OPS-016): a slow statement is logged with its SQL text, and by default
+      # also with a "DETAIL: parameters" line that can hold customer names, addresses and phone numbers (journald keeps
+      # it 30 days). 0 logs no parameter at all; the _on_error setting is 0 by default and written out so it stays.
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
     # Docker's 64 MB /dev/shm breaks parallel hash/sort ("could not resize shared memory").
     shm_size: 1g
     healthcheck:
@@ -105,6 +155,20 @@ services:
       resources:
         # pids: one process per connection (max_connections 150) plus background and parallel workers.
         limits: { memory: 6144M, cpus: "3.00", pids: 512 }
+
+  # One-shot before PostgreSQL: the new archive volume belongs to root; the database server (uid 999) must own it.
+  pg-wal-archive-volume:
+    image: postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    command: ["sh", "-ceu", "mkdir -p /archive/wal /archive/base && chown -R postgres:postgres /archive && chmod 0700 /archive"]
+    volumes: [pg_wal_archive:/archive]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    pids_limit: 32
+    logging: *local_logging
 
   migrate:
     <<: *app
@@ -294,6 +358,7 @@ networks:
     internal: true
 volumes:
   pg_data: {}
+  pg_wal_archive: {}
   app_files: {}
   dp_keys: {}
   caddy_data: {}
