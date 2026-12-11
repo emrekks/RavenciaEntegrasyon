@@ -319,10 +319,10 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         const subject = productNotificationSubject({ id: product.id, name: form.title, modelCode: form.modelCode })
         const operation = platformUpdate ? 'Platformlarda Güncelle' : 'Yayınla'
         void followJobOutcomes(followedJobs, outcomeTarget(followedJobs), (outcome, interim) => operationToasts.showDetached({
-          title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, kind: outcome.kind,
+          title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
           persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false),
           context: { subject, operation, jobId: followedJobs.length === 1 ? followedJobs[0].jobId : undefined }
-        }))
+        }), { report: true })
       }
       // A new product or a copy opens on its own page once created, whichever button saved it: there it saves as an
       // edit and its publication progress shows. A publish opens the publication step; the copy source is dropped.

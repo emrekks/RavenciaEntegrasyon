@@ -113,8 +113,9 @@ export function enqueuedPhraseParts(outcome: MarketplacePublishOutcome, platform
   }
   if (outcome.familyCards <= 1) return [`ürün (${variants}) gönderiliyor`]
   if (platformHoldsFamily && outcome.enqueuedCards === outcome.familyCards) {
-    return [`model ailesi (${outcome.enqueuedCards} renk, ${variants}) tek ürün olarak gönderiliyor`]
+    return [`model ailesi (${outcome.enqueuedCards} rengin tamamı, ${variants}) tek ürün olarak gönderiliyor`]
   }
+  if (outcome.enqueuedCards === outcome.familyCards) return [`${outcome.enqueuedCards} rengin tamamı (${variants}) gönderiliyor`]
   return [`${cardCount(outcome.enqueuedCards)} (${variants}) gönderiliyor`]
 }
 
