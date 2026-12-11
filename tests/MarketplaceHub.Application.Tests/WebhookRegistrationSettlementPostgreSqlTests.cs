@@ -159,7 +159,20 @@ public sealed class WebhookRegistrationSettlementPostgreSqlTests(PostgreSqlTenan
     private async Task<Seed> SeedAsync(string code, string platformCode)
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), DisplayName = "Webhook test mağazası", Environment = "STAGE", ExternalStoreId = "seller-17", Status = "ACTIVE", ApiVersion = "V1", PlatformCode = platformCode, Version = 1, SettingsJson = """{"ExternalWritesEnabled":true}""" };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            DisplayName = "Webhook test mağazası",
+            Environment = "STAGE",
+            ExternalStoreId = "seller-17",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            PlatformCode = platformCode,
+            Version = 1,
+            SettingsJson = """{"ExternalWritesEnabled":true}"""
+        };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);

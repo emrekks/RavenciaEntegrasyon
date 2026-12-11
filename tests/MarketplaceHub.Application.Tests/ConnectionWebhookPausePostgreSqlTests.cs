@@ -660,6 +660,53 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // The upkeep's "not reactivated, writes off" note closes when its webhook is closed by hand (Webhook'u Kapat), with the
+    // connection deleted (Bağlantıyı Sil, switches off) or with the connection set passive (Pasife Al, switches off).
+    [PostgreSqlTheory]
+    [InlineData("close")]
+    [InlineData("delete")]
+    [InlineData("pause")]
+    public async Task WritesOffNote_ClosesWhenTheWebhookOrTheConnectionGoes(string path)
+    {
+        var context = await SeedWebhookPauseAsync($"webhook-writes-off-note-{path}", PlatformCodes.Trendyol);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            if (path != "close") await SetConnectionWritesAsync(context, open: false);
+            var key = InstantNotificationService.WritesOffPendingKey(context.ConnectionId);
+            await using (var db = fixture.CreateContext())
+            {
+                var now = DateTimeOffset.UtcNow;
+                db.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = context.TenantId,
+                    DedupeKey = key,
+                    Code = "EXTERNAL_WRITES_DISABLED",
+                    Summary = "not",
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                    OccurrenceCount = 1
+                });
+                await db.SaveChangesAsync();
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var notifications = context.Notifications(db);
+                if (path == "close") Assert.Null((await notifications.DisableAsync(context.TenantId, context.ConnectionId, "close", CancellationToken.None)).Error);
+                else if (path == "delete") Assert.Null((await notifications.RemoveForDeletedConnectionAsync(context.TenantId, context.ConnectionId, "delete", CancellationToken.None)).Error);
+                else Assert.Equal("DISABLED", (await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), false, CancellationToken.None)).Value!.Status);
+                Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == key)).Status);
+            }
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
     private const string WritesOn = """{"ExternalWritesEnabled":true}""";
 
     // The connection's own external write switch (the server's stays on).

@@ -333,6 +333,7 @@ public sealed class InstantNotificationService(
                 await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken);
                 await ResolvePendingAsync(tenantId, ResumePendingKey(connectionId), cancellationToken);
             }
+            await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
             return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF", null, cancellationToken));
         }
         if (subscription.ExternalSubscriptionId is { } externalId && externalId != ManualRegistration)
@@ -347,6 +348,8 @@ public sealed class InstantNotificationService(
         var paused = connection.Status == "DISABLED" && subscription.ExternalSubscriptionId != ManualRegistration && connection.PlatformCode is "TRENDYOL" or "SHOPIFY";
         await CloseAsync(subscription, paused ? PausedStatus : "DELETED", cancellationToken);
         await ResolvePendingAsync(tenantId, PausePendingKey(connectionId), cancellationToken);
+        // The webhook is closed (Webhook'u Kapat, Bağlantıyı Sil): the upkeep's "not reactivated, writes off" note has no subject.
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF", paused ? PausedMessage(connection) : null, cancellationToken));
     }
 
@@ -374,6 +377,8 @@ public sealed class InstantNotificationService(
         var connection = await ConnectionAsync(tenantId, connectionId, cancellationToken);
         if (connection is null) return null;
         await ResolvePendingAsync(tenantId, ResumePendingKey(connectionId), cancellationToken);
+        // A passive connection's webhook is not reactivated by the upkeep at all, so its "writes off" note closes here.
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         var subscription = await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken, tracked: true);
         // An opening that ended unclear (no marketplace id yet) may still be a live webhook at the marketplace: it is not
         // taken as "nothing to close". The record stays pending; the hourly upkeep settles the registration against the
