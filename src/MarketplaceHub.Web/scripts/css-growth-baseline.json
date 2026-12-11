@@ -162,9 +162,9 @@
     "unlayered": 7
   },
   "src/features/invoicing/invoices-responsive.css": {
-    "important": 68,
+    "important": 67,
     "rootBumps": 0,
-    "classRepeats": 119,
+    "classRepeats": 99,
     "unlayered": 170
   },
   "src/features/invoicing/invoices-sade.css": {
@@ -252,9 +252,9 @@
     "unlayered": 39
   },
   "src/features/marketplace/mapping-workspace.css": {
-    "important": 89,
+    "important": 85,
     "rootBumps": 0,
-    "classRepeats": 46,
+    "classRepeats": 36,
     "unlayered": 445
   },
   "src/features/marketplace/mappings/brand-list-shrink.css": {

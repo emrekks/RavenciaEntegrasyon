@@ -124,7 +124,8 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         if (instantNotifications is null) return $"{platform} webhook kaydı panelden kapatılamadı; {platform} tarafından silin.";
         try
         {
-            var closed = await instantNotifications.DisableAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);
+            // The deletion's own removal: it goes to the marketplace with the external write switches off too.
+            var closed = await instantNotifications.RemoveForDeletedConnectionAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);
             if (closed.Succeeded) return null;
             logger.LogWarning("Order webhook of deleted connection {ConnectionId} could not be removed at {Platform}: {Code}", connection.Id, connection.PlatformCode, closed.Error?.Code);
             return $"{closed.Error?.Message} Bağlantı silindi; webhook kaydını {platform} tarafında silin.";

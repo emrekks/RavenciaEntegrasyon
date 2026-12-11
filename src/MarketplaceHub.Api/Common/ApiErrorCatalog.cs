@@ -2,11 +2,16 @@ using MarketplaceHub.Api.Security;
 
 namespace MarketplaceHub.Api.Common;
 
-/// <summary>An error the API layer answers with: its code, HTTP status and default Turkish title.</summary>
-public sealed record ApiErrorCode(string Code, int Status, string Title)
+/// <summary>An error the API layer answers with: its code, HTTP status and default Turkish title. OtherStatuses lists the
+/// further statuses some route really answers the same code with (owner, 11 Dec 2026: the catalogue follows what the
+/// routes answer; the answers are not changed to fit the catalogue).</summary>
+public sealed record ApiErrorCode(string Code, int Status, string Title, IReadOnlyList<int>? OtherStatuses = null)
 {
     /// <summary>The body's retryable flag for this status (the rule ApiProblems.Body applies).</summary>
     public bool Retryable => ApiProblems.IsRetryable(Status);
+
+    /// <summary>Whether a route answers this code with the given status.</summary>
+    public bool AnswersWith(int status) => status == Status || (OtherStatuses?.Contains(status) ?? false);
 }
 
 // The codes the API layer itself (src/MarketplaceHub.Api: middleware, endpoints and their helpers) answers with
@@ -38,7 +43,8 @@ public static class ApiErrorCatalog
         new("COMMISSION_TARIFF_FILE_SIZE", 413, "Tarife dosyası en fazla 10 MiB olabilir."),
         new("COMMISSION_TARIFF_FORM_REQUIRED", 400, "multipart/form-data biçiminde bir .xlsx dosyası gönderilmelidir."),
         new("COMMISSION_TARIFF_PERIOD_INVALID", 400, "Geçerlilik başlangıcı ve bitişini birlikte seçin."),
-        new("CONCURRENCY_CONFLICT", 409, "Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin."),
+        // 409 when the save itself loses the race (ApiExceptionHandler, some services); 412 when the If-Match version is already stale.
+        new("CONCURRENCY_CONFLICT", 409, "Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", [412]),
         new("COST_FILTER_INVALID", 400, "cost with ya da without olmalıdır."),
         new("CROSS_SITE_REQUEST_REFUSED", 403, "Bu istek yalnız panelin kendisinden yapılabilir."),
         new("CURRENT_PASSWORD_INVALID", 400, "Mevcut parola doğrulanamadı."),
@@ -51,7 +57,8 @@ public static class ApiErrorCatalog
         new("EXPLICIT_CONFIRMATION_REQUIRED", 422, "Bu tek seferlik dış fatura iletimi için açık onay zorunludur."),
         new("EXPORT_BUSY", 429, "Dışa Aktarım Sürüyor: aynı anda en fazla … Excel dosyası hazırlanabilir; biri bitince tekrar deneyin."),
         new("IDEMPOTENCY_IN_PROGRESS", 409, "Aynı idempotent istek eşzamanlı olarak işleniyor."),
-        new("IDEMPOTENCY_KEY_CONFLICT", 400, "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır."),
+        // 400 when the two key headers differ; 409 when a return or shipment service finds the key used for another record.
+        new("IDEMPOTENCY_KEY_CONFLICT", 400, "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır.", [409]),
         new("IDEMPOTENCY_KEY_INVALID", 400, "Idempotency-Key en fazla 256 karakterdir."),
         new("IDEMPOTENCY_KEY_REQUIRED", 400, "Idempotency-Key başlığı zorunludur."),
         new("IDEMPOTENCY_KEY_REUSED", 409, "Aynı Idempotency-Key farklı bir istek için kullanılamaz."),
@@ -83,9 +90,10 @@ public static class ApiErrorCatalog
         new("INVOICE_DOCUMENT_URL_INVALID", 422, "Bu pazaryeri fatura bağlantısının pdf, png veya jpeg dosyasına işaret etmesini ister."),
         new("INVOICE_MARKETPLACE_UNSUPPORTED", 422, "Manuel fatura belgesi yalnız Trendyol, Hepsiburada, Shopify, N11, Pazarama veya PttAVM siparişlerine eklenebilir."),
         new("INVOICE_NUMBER_INVALID", 422, "Fatura numarası en fazla 64 karakter olabilir."),
-        new("INVOICE_NUMBER_REQUIRED", 400, "Fatura numarası zorunludur."),
+        new("INVOICE_NUMBER_REQUIRED", 422, "Fatura numarası zorunludur."),
         new("INVOICE_ORDER_REQUIRED", 400, "Sipariş kimliği gereklidir."),
-        new("INVOICE_PACKAGE_CONNECTION_MISMATCH", 409, "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Belgenin hangi hedeflere gönderileceği güvenle belirlenemedi."),
+        // 409 for a manual document or a new draft; 422 for the invoicing workspace preview.
+        new("INVOICE_PACKAGE_CONNECTION_MISMATCH", 409, "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Belgenin hangi hedeflere gönderileceği güvenle belirlenemedi.", [422]),
         new("INVOICE_PACKAGE_REQUIRED", 422, "Siparişte etkin bir paket bulunamadı."),
         new("INVOICE_PDF_NOT_READY", 404, "Faturanın PDF belgesi henüz arşivlenmedi."),
         new("INVOICE_PUBLIC_DOCUMENT_URL_UNAVAILABLE", 409, "Manuel PDF iletimi için herkese açık HTTPS belge sunucusu yapılandırılmalıdır."),

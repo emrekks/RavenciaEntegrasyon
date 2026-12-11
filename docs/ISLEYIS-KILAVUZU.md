@@ -237,6 +237,14 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve karşı tarafa
   çağrı gitmez (`IntegrationRuntimePolicy.cs` › `AllowsManualWrite`). Anahtarlar açıkken test ortamına özgü davranış değişmez
   (test adresleri, ithal edilmiş tekliflerden fiyat-stok yükleme, test siparişi, sertifikasyon akışı).
+- **Trendyol webhook kaydı da dış yazmaya bağlıdır** (sahip kararı, 11 Aralık 2026). Webhook'u Aç / Kapat, Pasife Al ve
+  aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi ve eski kayıt temizliği Trendyol'a ancak
+  iki anahtar da açıkken gider. Kapalıyken düğmeler `EXTERNAL_WRITES_DISABLED` ile reddedilir ("dış yazma kapalı olduğu için
+  webhook Trendyol'da açılmadı / kapatılmadı"); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
+  anahtar açılınca saatte bir yeniden dener. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
+  **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de Trendyol'dan kaldırılır, yoksa Trendyol sahipsiz
+  adrese bildirim göndermeye devam eder. Bildirim almak ve Trendyol'daki listeyi okumak yazma sayılmaz
+  (`InstantNotificationService.cs` › `TrendyolWebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
 
 **Bağlantı durumları** (iç ad → ekranda):
 

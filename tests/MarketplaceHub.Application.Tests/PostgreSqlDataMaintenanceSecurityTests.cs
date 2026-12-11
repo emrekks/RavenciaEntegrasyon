@@ -594,7 +594,10 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
     private sealed class RecordingNotifications(bool succeeds) : IInstantNotificationService
     {
         public int Disabled { get; private set; }
-        public Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
+        // Bağlantıyı Sil removes the webhook through its own named path (it runs with the external write switches off too),
+        // never through the user's Webhook'u Kapat.
+        public Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ServiceResult<InstantNotificationView>> RemoveForDeletedConnectionAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
         {
             Disabled++;
             return Task.FromResult(succeeds

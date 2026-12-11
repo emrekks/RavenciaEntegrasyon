@@ -214,6 +214,7 @@ public sealed class InstantNotificationService(
             return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_PUBLIC_URL_INVALID", "Panelin dışarıdan erişilen HTTPS adresi tanımlı değil ya da Trendyol'un kabul etmediği bir ifade içeriyor.", 422);
         var existing = await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken);
         if (existing is not null) return await StatusAsync(tenantId, connectionId, correlationId, cancellationToken);
+        if (TrendyolWebhookWritesClosed(connection)) return WritesClosed("açılmadı");
         // A registration an earlier attempt left unclear is settled first: the marketplace may already hold it.
         if (connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Shopify)
         {
@@ -296,10 +297,18 @@ public sealed class InstantNotificationService(
         return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "WAITING", RegisteredMessage(connection.PlatformCode, "WAITING", healthy: true, WebhookPollingPolicy.SafetyNetSeconds / 60), cancellationToken));
     }
 
-    public async Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
+    public Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) =>
+        DisableAsync(tenantId, connectionId, correlationId, deletedConnection: false, cancellationToken);
+
+    // Bağlantıyı Sil: the one Trendyol webhook write the external write switches do not stop (see TrendyolWebhookWritesClosed).
+    public Task<ServiceResult<InstantNotificationView>> RemoveForDeletedConnectionAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken) =>
+        DisableAsync(tenantId, connectionId, correlationId, deletedConnection: true, cancellationToken);
+
+    private async Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, bool deletedConnection, CancellationToken cancellationToken)
     {
         var connection = await ConnectionAsync(tenantId, connectionId, cancellationToken);
         if (connection is null) return NotFound();
+        var writesClosed = !deletedConnection && TrendyolWebhookWritesClosed(connection);
         var subscription = await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken, tracked: true);
         if (subscription is null)
         {
@@ -311,11 +320,12 @@ public sealed class InstantNotificationService(
                 : null;
             if (passive is not null)
             {
+                if (writesClosed) return WritesClosed("kapatılmadı");
                 var removed = await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), passive.ExternalSubscriptionId!, cancellationToken);
                 if (!removed.IsSuccess)
                     return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {removed.Error!.SafeMessage}", 502);
                 await CloseAsync(passive, "DELETED", cancellationToken);
-                await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken);
+                await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken, deletedConnection);
             }
             // A Shopify webhook Pasife Al closed has no subscription left at Shopify: Webhook'u Kapat retires its kept
             // definition, so it no longer opens again with the connection.
@@ -324,10 +334,12 @@ public sealed class InstantNotificationService(
                 await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken);
                 await ResolvePendingAsync(tenantId, ResumePendingKey(connectionId), cancellationToken);
             }
+            await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
             return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF", null, cancellationToken));
         }
         if (subscription.ExternalSubscriptionId is { } externalId && externalId != ManualRegistration)
         {
+            if (writesClosed) return WritesClosed("kapatılmadı");
             var deleted = await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), externalId, cancellationToken);
             if (!deleted.IsSuccess)
                 return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {deleted.Error!.SafeMessage}", 502);
@@ -337,6 +349,8 @@ public sealed class InstantNotificationService(
         var paused = connection.Status == "DISABLED" && subscription.ExternalSubscriptionId != ManualRegistration && connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Shopify;
         await CloseAsync(subscription, paused ? PausedStatus : "DELETED", cancellationToken);
         await ResolvePendingAsync(tenantId, PausePendingKey(connectionId), cancellationToken);
+        // The webhook is closed (Webhook'u Kapat, Bağlantıyı Sil): the upkeep's "not reactivated, writes off" note has no subject.
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, null, "OFF", paused ? PausedMessage(connection) : null, cancellationToken));
     }
 
@@ -364,6 +378,8 @@ public sealed class InstantNotificationService(
         var connection = await ConnectionAsync(tenantId, connectionId, cancellationToken);
         if (connection is null) return null;
         await ResolvePendingAsync(tenantId, ResumePendingKey(connectionId), cancellationToken);
+        // A passive connection's webhook is not reactivated by the upkeep at all, so its "writes off" note closes here.
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         var subscription = await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken, tracked: true);
         // An opening that ended unclear (no marketplace id yet) may still be a live webhook at the marketplace: it is not
         // taken as "nothing to close". The record stays pending; the hourly upkeep settles the registration against the
@@ -389,6 +405,14 @@ public sealed class InstantNotificationService(
         // Owner, 13 Nov 2026: Trendyol's webhook is set passive (its deactivate service), keeping its id and address for
         // the activation; Shopify has no passive state, so its subscriptions are removed and made again on activation.
         var trendyol = connection.PlatformCode == PlatformCodes.Trendyol;
+        // External writes off: nothing goes to Trendyol; the close stays pending (a note the hourly upkeep tries again from).
+        if (TrendyolWebhookWritesClosed(connection))
+        {
+            const string closedNote = "Trendyol webhook'u pasife alınmadı: bağlantıda dış yazma kapalı. Bağlantı pasifken gelen bildirimler yine işlenmez; dış yazma açılınca panel saatte bir yeniden dener.";
+            await NotePendingAsync(tenantId, PausePendingKey(connectionId), "WEBHOOK_PAUSE_FAILED", $"{connection.DisplayName}: {closedNote}", cancellationToken);
+            logger.LogWarning("Order webhook of passive connection {ConnectionId} was not closed at Trendyol: external writes are off", connectionId);
+            return closedNote;
+        }
         string? failure;
         try
         {
@@ -456,6 +480,8 @@ public sealed class InstantNotificationService(
             await FinishResumeAsync(tenantId, connectionId, cancellationToken);
             return null;
         }
+        // External writes off: the passive Trendyol webhook is neither activated nor made anew; the opening stays pending.
+        if (TrendyolWebhookWritesClosed(connection)) return await ResumeFailedAsync(connection, WritesClosedReason, cancellationToken);
         // Trendyol: the webhook Pasife Al set passive is activated again (same id and address). One Trendyol no longer has,
         // or that refuses to activate, is removed and a new one is made, as Webhook'u Aç does. A quota wait, a network or
         // server fault leaves the passive webhook as it is: the hourly upkeep activates the same one again.
@@ -485,7 +511,9 @@ public sealed class InstantNotificationService(
 
     private async Task<string> ResumeFailedAsync(PlatformConnection connection, string failure, CancellationToken cancellationToken)
     {
-        var note = $"{PlatformName(connection.PlatformCode)} webhook'u yeniden açılamadı. Neden: {failure.TrimEnd('.')}. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener, siparişler bu sürede düzenli kontrolle gelir.";
+        var note = failure == WritesClosedReason
+            ? "Trendyol webhook'u yeniden açılmadı: bağlantıda dış yazma kapalı. Dış yazma açılınca panel saatte bir yeniden dener; siparişler bu sürede düzenli kontrolle gelir."
+            : $"{PlatformName(connection.PlatformCode)} webhook'u yeniden açılamadı. Neden: {failure.TrimEnd('.')}. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener, siparişler bu sürede düzenli kontrolle gelir.";
         await NotePendingAsync(connection.TenantId, ResumePendingKey(connection.Id), "WEBHOOK_RESUME_FAILED", $"{connection.DisplayName}: {note}", cancellationToken);
         logger.LogWarning("Order webhook of reactivated connection {ConnectionId} could not be opened again at {Platform}", connection.Id, connection.PlatformCode);
         return note;
@@ -682,8 +710,16 @@ public sealed class InstantNotificationService(
         var ours = listed.Value!.Where(webhook => RouteTokenHashOf(webhook.Url) is { } hash && hash == subscription.RouteTokenHash).ToList();
         var adopted = AdoptableIds(connection.PlatformCode, ours);
         var adoptedIds = adopted?.Split(MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.WebhookIdSeparator) ?? [];
+        // External writes off: a further Trendyol copy is left where it is (the reading and the adoption are not writes).
+        var writesClosed = TrendyolWebhookWritesClosed(connection);
         foreach (var extra in ours.Where(webhook => !adoptedIds.Contains(webhook.Id, StringComparer.Ordinal)))
         {
+            if (writesClosed)
+            {
+                logger.LogWarning("Further Trendyol order webhook {WebhookId} of connection {ConnectionId} was not removed: external writes are off", extra.Id, connection.Id);
+                if (adopted is null) return RegistrationSettlement.Unknown;
+                continue;
+            }
             var removed = await marketplace.DeleteWebhookAsync(context, extra.Id, cancellationToken);
             if (!removed.IsSuccess && adopted is null) return RegistrationSettlement.Unknown;
         }
@@ -723,6 +759,30 @@ public sealed class InstantNotificationService(
         return hooks < 0 || hooks + 2 >= segments.Length ? null : tokenHasher.Hash(Uri.UnescapeDataString(segments[hooks + 2]));
     }
 
+    // OWNER DECISION (11 Dec 2026): every call that creates, activates, sets passive or removes a Trendyol webhook obeys the
+    // external write switches (FeatureFlags:ExternalWrites and the connection's own ExternalWritesEnabled), like every other
+    // marketplace write: with either off no such call goes to Trendyol. The user's buttons are refused with
+    // EXTERNAL_WRITES_DISABLED; the automatic paths (Pasife Al and activation, the hourly upkeep and reactivation) leave a
+    // note on the connection that says why and are tried again hourly. Only the switches count, not the connection's status
+    // (Pasife Al closes the webhook of a connection just set passive). Reading Trendyol's list and receiving notifications
+    // are not writes and are not gated.
+    // The one exception is Bağlantıyı Sil (RemoveForDeletedConnectionAsync): the deleted connection's webhook is removed at
+    // Trendyol with the switches off too, or Trendyol would go on calling an address no connection owns.
+    internal bool TrendyolWebhookWritesClosed(PlatformConnection? connection) =>
+        connection?.PlatformCode == PlatformCodes.Trendyol
+        && !(MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.GlobalWritesEnabled(configuration)
+            && MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.ConnectionWritesEnabled(connection.SettingsJson));
+
+    internal const string WritesClosedCode = "EXTERNAL_WRITES_DISABLED";
+    // The failure reason the activation passes on when the switches stopped it (ResumeFailedAsync words its own note).
+    private const string WritesClosedReason = "Trendyol bağlantısında dış yazma kapalı";
+    internal const string WritesOffPendingPrefix = "webhook-writes-off:";
+    internal static string WritesOffPendingKey(Guid connectionId) => $"{WritesOffPendingPrefix}{connectionId:N}";
+
+    // action: what did not happen at Trendyol ("açılmadı", "kapatılmadı").
+    private static ServiceResult<InstantNotificationView> WritesClosed(string action) =>
+        ServiceResult<InstantNotificationView>.Fail(WritesClosedCode, $"Trendyol bağlantısında dış yazma kapalı olduğu için webhook Trendyol'da {action}. Entegrasyonlar sayfasından dış yazma anahtarını açıp yeniden deneyin.", 422);
+
     internal const string PausedStatus = "PAUSED";
     // The marketplace calls a definition the panel has closed (its calls are refused).
     internal const string CalledWhileOffState = "CALLED_WHILE_OFF";
@@ -744,23 +804,30 @@ public sealed class InstantNotificationService(
     // (passive): it is removed at Trendyol first (a 404 counts as removed), so no ownerless passive webhook is left
     // counting towards Trendyol's 15. One that cannot be removed stays PAUSED with a pending record, and the hourly
     // upkeep removes it later. Shopify removed its subscriptions on Pasife Al, so its rows only close here.
-    private async Task RetirePausedAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
+    // deletedConnection: Bağlantıyı Sil, which removes them with the external write switches off too.
+    private async Task RetirePausedAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken, bool deletedConnection = false)
     {
         var rows = await db.WebhookSubscriptions.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == PausedStatus).ToListAsync(cancellationToken);
         if (rows.Count == 0) return;
         var connection = await ConnectionAsync(tenantId, connectionId, cancellationToken);
+        var writesClosed = !deletedConnection && TrendyolWebhookWritesClosed(connection);
         var left = 0;
         foreach (var row in rows)
         {
             if (connection?.PlatformCode == PlatformCodes.Trendyol && row.ExternalSubscriptionId is { } externalId && externalId != ManualRegistration && !removedAtMarketplace.Contains(externalId))
             {
                 bool removed;
-                try { removed = (await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), externalId, cancellationToken)).IsSuccess; }
-                catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested) { removed = false; }
+                if (writesClosed) removed = false;
+                else
+                {
+                    try { removed = (await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), externalId, cancellationToken)).IsSuccess; }
+                    catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested) { removed = false; }
+                }
                 if (!removed)
                 {
                     left++;
-                    logger.LogWarning("Passive Trendyol order webhook {WebhookId} of connection {ConnectionId} could not be removed; it is tried again hourly", externalId, connectionId);
+                    logger.LogWarning("Passive Trendyol order webhook {WebhookId} of connection {ConnectionId} could not be removed ({Reason}); it is tried again hourly",
+                        externalId, connectionId, writesClosed ? "external writes are off" : "the call failed");
                     continue;
                 }
             }
@@ -770,8 +837,9 @@ public sealed class InstantNotificationService(
         }
         await db.SaveChangesAsync(cancellationToken);
         if (left > 0 && connection is { Status: "ACTIVE" or "VERIFIED" })
-            await NotePendingAsync(tenantId, ResumePendingKey(connectionId), "WEBHOOK_PASSIVE_LEFT",
-                $"{connection.DisplayName}: Trendyol'daki eski pasif webhook kaydı silinemedi; panel saatte bir yeniden dener. Yeni webhook açık, siparişler gelir.", cancellationToken);
+            await NotePendingAsync(tenantId, ResumePendingKey(connectionId), "WEBHOOK_PASSIVE_LEFT", writesClosed
+                ? $"{connection.DisplayName}: Trendyol'daki eski pasif webhook kaydı, bağlantıda dış yazma kapalı olduğu için silinmedi; dış yazma açılınca panel saatte bir yeniden dener."
+                : $"{connection.DisplayName}: Trendyol'daki eski pasif webhook kaydı silinemedi; panel saatte bir yeniden dener. Yeni webhook açık, siparişler gelir.", cancellationToken);
     }
 
     // The end of a resume: the pending record closes unless a passive definition is still left to remove.
@@ -820,7 +888,7 @@ public sealed class InstantNotificationService(
                                    join connection in db.PlatformConnections.AsNoTracking() on subscription.ConnectionId equals connection.Id
                                    where subscription.Status == "ACTIVE" && subscription.ExternalSubscriptionId != null && subscription.ExternalSubscriptionId != ManualRegistration
                                        && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Shopify) && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-                                   select new { subscription.Id, subscription.TenantId, subscription.ConnectionId, subscription.ExternalSubscriptionId, connection.PlatformCode })
+                                   select new { subscription.Id, subscription.TenantId, subscription.ConnectionId, subscription.ExternalSubscriptionId, Connection = connection })
             .ToListAsync(cancellationToken);
         var reactivated = 0;
         foreach (var subscription in subscriptions)
@@ -830,7 +898,7 @@ public sealed class InstantNotificationService(
             try
             {
                 var context = Context(subscription.TenantId, subscription.ConnectionId, $"webhook-upkeep:{subscription.ConnectionId:N}", "webhook-upkeep");
-                if (subscription.PlatformCode == PlatformCodes.Shopify)
+                if (subscription.Connection.PlatformCode == PlatformCodes.Shopify)
                 {
                     // Shopify drops subscriptions after repeated failures (8 in a row): the dropped topics are made again, and
                     // a registration Shopify removed altogether is opened anew instead of being taken for live.
@@ -845,13 +913,29 @@ public sealed class InstantNotificationService(
                 var remote = await marketplace.ListWebhooksAsync(context, cancellationToken);
                 if (!remote.IsSuccess) continue;
                 var match = remote.Value!.FirstOrDefault(webhook => webhook.Id == subscription.ExternalSubscriptionId);
-                if (match is null || match.Status == "ACTIVE") continue;
+                if (match is null || match.Status == "ACTIVE")
+                {
+                    await ResolvePendingAsync(subscription.TenantId, WritesOffPendingKey(subscription.ConnectionId), cancellationToken);
+                    continue;
+                }
                 // Read again right before activating: a Pasife Al made while this pass ran has set the webhook passive on
                 // purpose, and activating it would undo that.
                 if (!await StillOpenAsync(subscription.TenantId, subscription.ConnectionId, subscription.Id, cancellationToken)) continue;
+                // External writes off: not activated, and said so (a note on the connection, open until a later pass finds the
+                // webhook active again or activates it), never skipped without a trace.
+                if (TrendyolWebhookWritesClosed(subscription.Connection))
+                {
+                    await NotePendingAsync(subscription.TenantId, WritesOffPendingKey(subscription.ConnectionId), WritesClosedCode,
+                        $"{subscription.Connection.DisplayName}: Trendyol webhook'u Trendyol'da pasif; bağlantıda dış yazma kapalı olduğu için panel yeniden açmadı. "
+                        + "Dış yazma açılınca panel saatte bir yeniden dener, siparişler bu sürede düzenli kontrolle gelir.",
+                        cancellationToken);
+                    logger.LogWarning("Trendyol order webhook {WebhookId} is passive and was not reactivated: external writes are off", subscription.ExternalSubscriptionId);
+                    continue;
+                }
                 var activated = await marketplace.ActivateWebhookAsync(context, subscription.ExternalSubscriptionId!, cancellationToken);
                 if (activated.IsSuccess)
                 {
+                    await ResolvePendingAsync(subscription.TenantId, WritesOffPendingKey(subscription.ConnectionId), cancellationToken);
                     reactivated++;
                     logger.LogInformation("Trendyol order webhook {WebhookId} was passive and has been reactivated", subscription.ExternalSubscriptionId);
                 }
