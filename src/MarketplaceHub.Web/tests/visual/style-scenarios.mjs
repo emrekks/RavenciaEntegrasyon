@@ -378,4 +378,58 @@ const editor = [
   ...editorCaptures,
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor].map(soft), ...guard]
+// Eşleştirme (marketplace/mapping-workspace.css, MappingPages.css) and Faturalar (invoicing/invoices-responsive.css).
+const clickAt = (selector, index = 0, wait = 500) => async page => { await page.locator(selector).nth(index).evaluate(element => element.click()); await page.waitForTimeout(wait) }
+const mapTab = name => async page => { await page.locator('button', { hasText: new RegExp('^' + name + '$') }).first().evaluate(element => element.click()); await page.waitForTimeout(500) }
+const mapping = [
+  { name: 'map-cat', path: '/mappings/categories' },
+  { name: 'map-cat-light', path: '/mappings/categories', act: light },
+  { name: 'map-brand', path: '/mappings/categories?view=brands' },
+  { name: 'map-brand-light', path: '/mappings/categories?view=brands', act: light },
+  ...['Hepsiburada', 'N11', 'Pazarama', 'PttAVM', 'Shopify'].map(name => ({ name: `map-cat-tab-${name.toLowerCase()}`, path: '/mappings/categories', act: mapTab(name) })),
+  ...['Pazarama'].map(name => ({ name: `map-brand-tab-${name.toLowerCase()}`, path: '/mappings/categories?view=brands', act: mapTab(name) })),
+  { name: 'map-cat-library-toggle', path: '/mappings/categories', act: clickAt('.library-collapse-toggle') },
+  { name: 'map-cat-search-toggle', path: '/mappings/categories', act: clickAt('.category-library-search-toggle') },
+  { name: 'map-cat-sort', path: '/mappings/categories', act: clickAt('.pm-trigger') },
+  { name: 'map-cat-picker', path: '/mappings/categories', act: clickAt('.panel-category-picker-trigger') },
+  { name: 'map-cat-platform-picker', path: '/mappings/categories', act: clickAt('.panel-category-picker-trigger', 1, 700) },
+  { name: 'map-cat-add', path: '/mappings/categories', act: async page => { await page.getByRole('button', { name: 'Kategori Ekle' }).first().click(); await page.waitForTimeout(600) } },
+  { name: 'map-cat-export', path: '/mappings/categories', act: async page => { await page.getByRole('button', { name: 'Dışa Aktar' }).first().click(); await page.waitForTimeout(600) } },
+  { name: 'map-cat-save-empty', path: '/mappings/categories', act: async page => { await page.getByRole('button', { name: 'Eşleştirmeyi Kaydet' }).first().click({ force: true }); await page.waitForTimeout(600) } },
+  { name: 'map-cat-scrolled', path: '/mappings/categories', act: async page => { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(500) } },
+  { name: 'map-brand-add', path: '/mappings/categories?view=brands', act: async page => { await page.getByRole('button', { name: 'Marka Ekle' }).first().click(); await page.waitForTimeout(600) } },
+  { name: 'map-brand-search', path: '/mappings/categories?view=brands', act: clickAt('.searchable-select-trigger') },
+  { name: 'map-brand-picker', path: '/mappings/categories?view=brands', act: clickAt('.panel-category-picker-trigger') },
+  { name: 'map-brand-edit', path: '/mappings/categories?view=brands', act: clickAt('.mapping-icon-button') },
+  { name: 'map-brand-delete', path: '/mappings/categories?view=brands', act: clickAt('.mapping-icon-button', 1) },
+  { name: 'map-brand-scrolled', path: '/mappings/categories?view=brands', act: async page => { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(500) } },
+  { name: 'map-hover-save', path: '/mappings/categories', hover: '.library-collapse-toggle' },
+  { name: 'map-brand-hover-icon', path: '/mappings/categories?view=brands', hover: '.mapping-icon-button' },
+  { name: 'map-focus', path: '/mappings/categories', act: tabbed(12) },
+  { name: 'map-focus-late', path: '/mappings/categories', act: tabbed(40) },
+  { name: 'map-brand-focus', path: '/mappings/categories?view=brands', act: tabbed(14) },
+]
+const invoiceRow = (selector, wait = 500) => async page => { await page.locator(selector).first().click(); await page.waitForTimeout(wait) }
+const invoices = [
+  { name: 'inv-list', path: '/invoices' },
+  { name: 'inv-list-light', path: '/invoices', act: light },
+  { name: 'inv-empty', path: '/invoices', api: [['GET /orders', emptyPage]] },
+  ...['Tümü', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İncelenecekler', 'İptaller', 'İadeler'].map((tab, index) => ({ name: `inv-tab-${index}`, path: '/invoices', act: async page => { await page.getByRole('tab', { name: new RegExp('^' + tab) }).click(); await page.waitForTimeout(600) } })),
+  { name: 'inv-filter-open', path: '/invoices', act: clickAt('.rr-ftoggle', 0, 400) },
+  { name: 'inv-platform-dropdown', path: '/invoices', act: async page => { await page.locator('.pf-trigger').first().click(); await page.waitForTimeout(400) } },
+  { name: 'inv-date-picker', path: '/invoices', act: invoiceRow('.date-range-picker-trigger', 500) },
+  { name: 'inv-sort-dropdown', path: '/invoices', act: async page => { await page.locator('.rr-trigger', { hasText: 'En Yeni' }).first().click(); await page.waitForTimeout(400) } },
+  { name: 'inv-page-size', path: '/invoices', act: invoiceRow('.rr-psize-btn', 400) },
+  { name: 'inv-row-menu', path: '/invoices', act: invoiceRow('.invoice-reference-actions-trigger', 500) },
+  { name: 'inv-row-menu-light', path: '/invoices', act: async page => { await light(page); await page.locator('.invoice-reference-actions-trigger').first().click(); await page.waitForTimeout(500) } },
+  { name: 'inv-detail-window', path: '/invoices', act: invoiceRow('.invoice-reference-details-trigger', 700) },
+  { name: 'inv-detail-window-light', path: '/invoices', act: async page => { await light(page); await page.locator('.invoice-reference-details-trigger').first().click(); await page.waitForTimeout(700) } },
+  { name: 'inv-select-one', path: '/invoices', act: box(1) },
+  { name: 'inv-copy-hover', path: '/invoices', hover: '.order-number-copy' },
+  { name: 'inv-hover-details', path: '/invoices', hover: '.invoice-reference-details-trigger' },
+  { name: 'inv-hover-actions', path: '/invoices', hover: '.invoice-reference-actions-trigger' },
+  { name: 'inv-focus', path: '/invoices', act: tabbed(16) },
+  { ...fromCapture('invoices-shopify-invoice-status'), name: 'inv-shopify-status', widths: undefined },
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...mapping, ...invoices].map(soft), ...guard]

@@ -218,10 +218,14 @@ internal sealed partial class OfferWriteShadow
         }, cancellationToken, overall: Timeout * 10);
     }
 
-    // What the nightly read saw (event 10): F0–F1 write the observation only, the confirmed values stay.
-    public Task RecordObservedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid runId, IReadOnlyList<NightlyReadRow> rows, DateTimeOffset at, CancellationToken cancellationToken)
+    // What the nightly read saw (event 10): F0–F1 write the observation only, the confirmed values stay. readStartedAt (the
+    // deep nightly read only, when it began): an AMBIGUOUS lane the read saw at its confirmed value after its last send is
+    // trusted again (event 13, OfferWriteShadow.ReadVerify.cs); null (the default) judges nothing.
+    public Task RecordObservedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid runId, IReadOnlyList<NightlyReadRow> rows, DateTimeOffset at, CancellationToken cancellationToken,
+        DateTimeOffset? readStartedAt = null)
     {
         if (!Enabled || rows.Count == 0) return Task.CompletedTask;
+        var reads = readStartedAt is null ? null : VerifiableReads(rows);
         return RunAsync(db, "nightly observation", async (connection, token) =>
         {
             static decimal? Seen(NightlyReadRow row, string field) => row.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace;
@@ -273,6 +277,8 @@ internal sealed partial class OfferWriteShadow
                     legacy.Parameters.AddWithValue("run", runId);
                     legacy.Parameters.AddWithValue("variants", chunk.Select(x => x.VariantId).ToArray());
                     await legacy.ExecuteNonQueryAsync(token);
+                    if (readStartedAt is { } started && reads is not null)
+                        await VerifyAmbiguousAsync(connection, transaction, tenantId, connectionId, runId, reads, chunk.Select(x => x.VariantId).ToArray(), started, at, token);
                 }, token);
         }, cancellationToken, overall: Timeout * 10);
     }
@@ -521,6 +527,7 @@ internal sealed partial class OfferWriteShadow
         var offerIds = chunk.Select(row => row.OfferId).Distinct().ToArray();
         var states = await ReadStatesAsync(connection, transaction, tenantId, offerIds, token);
         var marks = await ReadLegacyAsync(connection, transaction, tenantId, offerIds, token);
+        var mixedCurrency = await MixedCurrencyOffersAsync(connection, transaction, tenantId, connectionId, chunk, token);
         var working = new Dictionary<Guid, (OfferWriteState Original, OfferWriteState Row)>();
         var diffs = new List<OfferWriteShadowDiff>();
         var versions = new List<(Guid Id, long? Stock, long? Price)>();
@@ -541,20 +548,28 @@ internal sealed partial class OfferWriteShadow
             var at = send.CompletedAt ?? send.CreatedAt;
             long? stockVersion = send.StockDesiredVersion ?? (stock.InFlight?.JobId == jobId ? stock.InFlight.Version : null);
             long? priceVersion = send.PriceDesiredVersion ?? (price.InFlight?.JobId == jobId ? price.InFlight.Version : null);
+            // Option E compares a price only when every recent price send of the offer went in one currency.
+            var priceComparable = !mixedCurrency.Contains(send.OfferId);
             switch (send.Result)
             {
                 case PriceStockSendResults.Submitted:
                     if (carriesStock)
                     {
-                        if (stock.InFlight is { } other && other.JobId != jobId) diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "STOCK", $"other job {other.JobId}", stock, now: at));
+                        // The overlap is still measured when both sends carry one value (sameValue: how often the pipeline sends a value twice).
+                        if (stock.InFlight is { } other && other.JobId != jobId)
+                            diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "STOCK", $"other job {other.JobId}", stock, now: at, sameValue: OfferLaneValue.Same(other.Value, stockValue)));
                         stockVersion = stock.Desired == stockValue ? stock.DesiredVersion : stockVersion ?? 0;
                         stock = OfferWriteStateMachine.Submit(stock, jobId, stockVersion.Value, stockValue, send.CreatedAt);
                     }
                     if (carriesPrice)
                     {
-                        if (price.InFlight is { } other && other.JobId != jobId) diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "PRICE", $"other job {other.JobId}", price, now: at));
+                        if (price.InFlight is { } other && other.JobId != jobId)
+                        {
+                            var same = priceComparable && OfferLaneValue.Same(other.Value, priceValue);
+                            diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "PRICE", $"other job {other.JobId}", price, now: at, sameValue: same));
+                        }
                         priceVersion = price.Desired == priceValue ? price.DesiredVersion : priceVersion ?? 0;
-                        price = OfferWriteStateMachine.Submit(price, jobId, priceVersion.Value, priceValue, send.CreatedAt);
+                        price = OfferWriteStateMachine.Submit(price, jobId, priceVersion.Value, priceValue, send.CreatedAt, priceComparable);
                     }
                     versions.Add((send.Id, carriesStock ? stockVersion : null, carriesPrice ? priceVersion : null));
                     break;
@@ -628,7 +643,7 @@ internal sealed partial class OfferWriteShadow
                 var before = applied.GetValueOrDefault(send.OfferId);
                 var kind = stale ? AppliedStale : AppliedFresh;
                 applied[send.OfferId] = laneName == "STOCK" ? (Math.Max(before.Stock, kind), before.Price) : (before.Stock, Math.Max(before.Price, kind));
-                return OfferWriteStateMachine.Applied(lane, jobId, version, value, send.Barcode, at);
+                return OfferWriteStateMachine.Applied(lane, jobId, version, value, send.Barcode, at, laneName != "PRICE" || priceComparable);
             }
         }
         // F1: the pipeline saved LastSent* in this very transaction, so what the model now confirms is held against them.
@@ -661,16 +676,10 @@ internal sealed partial class OfferWriteShadow
         return new(chunk.Where(send => moved.Contains(send.OfferId)).ToList(), batch.BatchCommands.Count, written.Count(diff => diff.Kind == OfferWriteShadowDiffKinds.MirrorDiverged));
     }
 
-    private static OfferWriteShadowDiff JobDiff(Guid tenantId, Guid connectionId, SendRow send, Guid jobId, string kind, string laneName, string reason, OfferLane lane, DateTimeOffset now) => new()
+    // sameValue (an overlap only): whether the two sends carry one value (option E, plan of 11 Dec 2026).
+    private static OfferWriteShadowDiff JobDiff(Guid tenantId, Guid connectionId, SendRow send, Guid jobId, string kind, string laneName, string reason, OfferLane lane, DateTimeOffset now, bool? sameValue = null)
     {
-        Id = Guid.CreateVersion7(),
-        TenantId = tenantId,
-        ConnectionId = connectionId,
-        OfferId = send.OfferId,
-        JobId = jobId,
-        Kind = kind,
-        Fingerprint = Short($"{laneName}:{jobId:N}:{send.Result}", 200)!,
-        Detail = JsonSerializer.Serialize(new
+        var detail = JsonSerializer.SerializeToNode(new
         {
             lane = laneName,
             reason,
@@ -686,9 +695,42 @@ internal sealed partial class OfferWriteShadow
             confirmedVersion = lane.Confirmed.Version,
             inFlightJobId = lane.InFlight?.JobId,
             inFlightVersion = lane.InFlight?.Version
-        }),
-        CreatedAt = now
-    };
+        })!.AsObject();
+        if (sameValue is { } same) detail["sameValue"] = same;
+        return new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            OfferId = send.OfferId,
+            JobId = jobId,
+            Kind = kind,
+            Fingerprint = Short($"{laneName}:{jobId:N}:{send.Result}", 200)!,
+            Detail = detail.ToJsonString(),
+            CreatedAt = now
+        };
+    }
+
+    // Offers of the chunk whose price sends of the last day went in more than one currency: their prices cannot be compared as
+    // numbers (option E stays off for their price lane). Read only when the chunk carries a price.
+    private static async Task<HashSet<Guid>> MixedCurrencyOffersAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid connectionId, SendRow[] chunk, CancellationToken token)
+    {
+        var mixed = new HashSet<Guid>();
+        var priced = chunk.Where(send => send.NewSalePrice is not null).ToList();
+        if (priced.Count == 0) return mixed;
+        await using var select = new NpgsqlCommand("""
+            SELECT "OfferId" FROM integration.price_stock_send_log
+            WHERE "TenantId" = @t AND "ConnectionId" = @c AND "OfferId" = ANY(@offers) AND "CreatedAt" >= @since AND "NewSalePrice" IS NOT NULL
+            GROUP BY "OfferId" HAVING count(DISTINCT upper("Currency")) > 1
+            """, connection, transaction);
+        select.Parameters.AddWithValue("t", tenantId);
+        select.Parameters.AddWithValue("c", connectionId);
+        select.Parameters.AddWithValue("offers", priced.Select(send => send.OfferId).Distinct().ToArray());
+        select.Parameters.AddWithValue("since", priced.Min(send => send.CreatedAt).ToUniversalTime().AddDays(-1));
+        await using var reader = await select.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token)) mixed.Add(reader.GetGuid(0));
+        return mixed;
+    }
 
     // What the pipeline's own record (channel_offers) holds for an offer: whether its stock mark names the current projection
     // and the values it last confirmed (LastSent*) with the address they are for.

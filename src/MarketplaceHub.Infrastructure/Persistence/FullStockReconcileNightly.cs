@@ -289,6 +289,8 @@ internal static class FullStockReconcileNightly
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))
             await db.FullStockReconcileLines.Where(x => x.TenantId == tenantId && x.RunId == run.Id).ExecuteDeleteAsync(cancellationToken);
         var rows = await ReadRowsAsync(db, tenantId, comparison.Id, cancellationToken);
+        // When this deep read began (its creation if it never recorded a start: earlier, so stricter).
+        var readStartedAt = comparison.StartedAt ?? comparison.CreatedAt;
         var full = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, full.Candidates ?? []);
         var send = selection.Send.ToHashSet();
@@ -316,13 +318,14 @@ internal static class FullStockReconcileNightly
         if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
             await db.SaveChangesAsync(cancellationToken);
-            await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken);
+            await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
             return await FinishAsync(db, run, connection, now, cancellationToken, proven: true);
         }
         SetPhase(run, FullStockReconcilePhases.Send, now);
         await db.SaveChangesAsync(cancellationToken);
-        // Offer write model, phase F0: what the read saw, as an observation on the shadow's rows (event 10), after the save.
-        await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken);
+        // Offer write model, phase F0: what the read saw, as an observation on the shadow's rows (event 10), after the save; an
+        // AMBIGUOUS lane the read saw at its confirmed value after its last send is trusted again (event 13, model rows only).
+        await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken, readStartedAt);
         return null;
     }
 
