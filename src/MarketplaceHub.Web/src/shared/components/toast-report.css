@@ -11,10 +11,10 @@
   .rv-toast-block-name { min-width: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .rv-toast-rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
   /* The text and the toggle share a line when they fit (else the toggle drops to the line's end), the hint and the opened detail take their own lines. */
-  .rv-toast-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; min-width: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; }
+  .rv-toast-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 8px; min-width: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; }
   .rv-toast-row-text { min-width: 0; overflow-wrap: anywhere; }
   .rv-toast-row-hint { flex: 1 0 100%; min-width: 0; color: var(--rv-color-subtle); font-size: 12px; }
-  .rv-toast-row-more { flex: none; margin-left: auto; color: var(--rv-color-primary); background: transparent; border: 0; font-weight: 500; white-space: nowrap; cursor: pointer; }
+  .rv-toast-row-more { flex: none; margin: -6px -10px -6px auto; color: var(--rv-color-primary); background: transparent; border: 0; font-weight: 500; white-space: nowrap; cursor: pointer; }
   .rv-toast-row-more:hover:not(:disabled) { color: var(--rv-color-primary); background: transparent; text-decoration: underline; }
   .rv-toast-row-more:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
   .rv-toast-row-detail { display: grid; flex: 1 0 100%; gap: 2px; padding-top: 4px; }

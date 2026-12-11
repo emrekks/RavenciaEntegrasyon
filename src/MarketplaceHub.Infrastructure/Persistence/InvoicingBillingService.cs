@@ -1,7 +1,5 @@
 using System.Data;
 using System.Linq.Expressions;
-using System.Security.Cryptography;
-using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
@@ -37,31 +35,9 @@ public sealed partial class InvoicingBillingService(
 
     internal static readonly TimeSpan WorkspaceSummaryCacheLifetime = TimeSpan.FromMinutes(5);
 
-    // An attempt that may have created the invoice under its UUID: its result was never read (UNKNOWN, STARTED), the owner
-    // only stated the provider shows none (a statement, not a provider answer), or the provider refused it for lack of
-    // credit, a 409 the documentation lists without saying whether an invoice was created (B14A-04). Such an attempt keeps
-    // the invoice's UUID (no redraft, ProviderRefusedEveryAttemptAsync) and its issue date (B14A-06, InvoiceIssueDatePolicy).
-    internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = x =>
-        x.Outcome != "FAILED" || x.ErrorCode == OperatorConfirmedNoRemoteInvoiceCode || x.ErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
+    internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = InvoiceBillingRules.MayHaveIssued;
 
-    // Sign-in, authorization, capability, quota and the marketplace's invoice creation switch: each is answered before
-    // the provider creates anything (TrendyolEFaturamErrorMapper, InvoiceSubmissionOutcomePolicy, Submit's creation gate).
-    internal static readonly IReadOnlySet<string> PreProviderRefusalCodes = new HashSet<string>(StringComparer.Ordinal)
-    {
-        InvoiceSubmissionOutcomePolicy.SignInUnavailableCode,
-        "EFATURAM_SIGNIN_SCOPE_MISSING",
-        "EFATURAM_AUTHENTICATION_FAILED",
-        "EFATURAM_ACCESS_TOKEN_REJECTED",
-        "EFATURAM_ACCESS_TOKEN_EXPIRED",
-        "EFATURAM_ACCESS_TOKEN_NOT_ACTIVE",
-        "EFATURAM_OPERATION_FORBIDDEN",
-        "EFATURAM_CONFIGURATION_UNAVAILABLE",
-        "EFATURAM_RATE_LIMITED",
-        // D11: the gateway turned the request away (403 HTML page): it never reached E-Faturam.
-        "EFATURAM_GATEWAY_BLOCKED",
-        "CAPABILITY_NOT_VERIFIED",
-        MarketplaceInvoiceCreationPolicy.DisabledErrorCode
-    };
+    internal static readonly IReadOnlySet<string> PreProviderRefusalCodes = InvoiceBillingRules.PreProviderRefusalCodes;
 
     public async Task<PageResult<InvoiceListView>> ListAsync(Guid tenantId, int limit, string? after, string? status, CancellationToken cancellationToken)
     {
@@ -87,25 +63,25 @@ public sealed partial class InvoicingBillingService(
 
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
 
-    private static bool Unapproved(string value) => value is "UNKNOWN" or "UNAPPROVED";
+    private static bool Unapproved(string value) => InvoiceBillingRules.Unapproved(value);
 
     private static string Status(InvoiceStatus value) => value.ToString().ToUpperInvariant();
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string Hash(string value) => InvoiceBillingRules.Hash(value);
 
-    private static long EventSequence(string sourceEventId) => long.TryParse(sourceEventId[(sourceEventId.LastIndexOf(':') + 1)..], out var value) ? value : 0;
+    private static long EventSequence(string sourceEventId) => InvoiceBillingRules.EventSequence(sourceEventId);
 
-    private static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
+    private static ServiceResult<T> Invalid<T>(string field, string message) => InvoicingResults.Invalid<T>(field, message);
 
-    private static ServiceResult<T> Refuse<T>(InvoiceIssueRefusal refusal) => ServiceResult<T>.Fail(refusal.Code, refusal.Message, 422);
+    private static ServiceResult<T> Refuse<T>(InvoiceIssueRefusal refusal) => InvoicingResults.Refuse<T>(refusal);
 
-    private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
+    private static ServiceResult<T> NotFound<T>() => InvoicingResults.NotFound<T>();
 
-    private static ServiceResult<T> BuyerRejected<T>() => ServiceResult<T>.Fail(InvoiceProblemNoticePolicy.BuyerRejectedRefusalCode, InvoiceProblemNoticePolicy.BuyerRejectedRefusalMessage, 409);
+    private static ServiceResult<T> BuyerRejected<T>() => InvoicingResults.BuyerRejected<T>();
 
-    private static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
+    private static ServiceResult<T> Precondition<T>(long version) => InvoicingResults.Precondition<T>(version);
 
-    private static ServiceResult<T> CapabilityUnknown<T>(string capability) => ServiceResult<T>.Fail("EXTERNAL_WRITE_NOT_ENABLED", "Bu bağlantıda dış yazma işlemi etkin değil.", 422);
+    private static ServiceResult<T> CapabilityUnknown<T>(string capability) => InvoicingResults.CapabilityUnknown<T>(capability);
 }
 
 internal sealed record InvoiceFiscalDeliveryPackageSnapshot(string? ExternalPackageId, string? CargoProviderExternalId, DateTimeOffset? StatusOccurredAt);

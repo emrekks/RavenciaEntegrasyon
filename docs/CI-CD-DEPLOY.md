@@ -248,6 +248,9 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
 
 ## Veritabanı bağlantısı ve PostgreSQL
 
+- Test bağlantısı: Validate'in PostgreSQL şeritleri `MARKETPLACEHUB_TEST_CONNECTION` dizesine `Options=-c jit=off` ekler; üretim bağlantıları
+  zaten `DependencyInjection.WithoutJit` ile JIT'siz açıldığından testler üretimle aynı ayarda koşar (JIT derlemesi büyük bir test sorgusunu
+  30 sn komut zaman aşımının ötesine taşıyabiliyordu, 11 Aralık 2026).
 - `app_db_connection.txt`: `...;Maximum Pool Size=25;Timeout=15;Command Timeout=120`.
   API ve Worker aynı dosyayı okur; dosyadaki 25 **API'nin** havuzudur. Worker 20 şerit yuvası çalıştırır ve
   `2 × yuva + 10 = 50` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); bu yüzden Worker'ın
@@ -508,6 +511,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
 | `ravencia-secrets-escrow.timer` | 08:40 UTC; yalnız `deploy/secrets/secrets_escrow.enabled` varsa kurulur | `deploy/backup/secrets-escrow.sh`: gizli dosyaların age ile şifreli emaneti, Drive kopyasına eklenir (RUNBOOK-GERI-ALMA.md bölüm 5) |
 | `ravencia-wal-basebackup.timer`, `ravencia-wal-ship.timer` | 02:30 UTC; 08:45 ve 20:45 UTC; her deploy kurar (WAL arşivi compose'ta açık) | `deploy/backup/wal-archive.sh basebackup` / `ship` (RUNBOOK-GERI-ALMA.md bölüm 9a) |
+| `ravencia-wal-delta.timer` | 15 dakikada bir (:07, :22, :37, :52); yalnız `deploy/secrets/wal_delta.enabled` varsa kurulur | `deploy/backup/wal-archive.sh delta`: son artıktan beri arşive düşen WAL parçaları age ile şifreli `offsite-extra/wal-delta/` içine eklenir; `basebackup`/`ship` ile tek kilit (RUNBOOK-GERI-ALMA.md bölüm 9a) |
 
 Yedek, tatbikat, healthwatch, bakım ve alarm birimleri 3 Kasım 2026'dan beri `ubuntu` değil **root** olarak
 çalışır (`sudo` kullanmazlar; `NoNewPrivileges`, `ProtectSystem=full`, `ProtectHome=read-only`, çekirdek
@@ -777,6 +781,23 @@ açıktır. Örnek: `dotnet-counters` aracını içeren geçici bir konteyneri a
 (`--pid container:$(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) --user 1654`, soket `/proc/1/root/tmp` altında; `/tmp` artık konteynere özel
 bir tmpfs olduğu için volume olarak paylaşılamaz) `dotnet-counters monitor -p 1 --counters MarketplaceHub`
 (araç imajda yoktur).
+
+## fail2ban (sshd hapishanesi)
+
+CrowdSec simülasyondayken (ve `--enforce-ssh`'e kadar) SSH korumasını fail2ban yapar. 11 Aralık 2026'da bulundu: Debian'ın varsayılan
+`journalmatch`'i yalnız `_COMM=sshd`'i dinler; OpenSSH 9.8 ve sonrası kayıtları `sshd-session` süreciyle yazar, bu yüzden hapishane kurulduğundan
+beri `active` göründü ama hiçbir başarısız girişi saymadı. Düzeltme `/etc/fail2ban/jail.d/sshd.local` içindeydi ve yalnız sunucudaydı; artık depoda:
+
+```bash
+bash deploy/scripts/install-fail2ban-sshd.sh           # [sshd] altına journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session
+                                                       # yazar (başka satırlara dokunmaz), fail2ban-client -t ile dener, reload eder
+bash deploy/scripts/install-fail2ban-sshd.sh --check   # hiçbir şey değiştirmez; efektif journalmatch'te sshd-session yoksa ya da journal'da
+                                                       # sshd-session başarısız giriş satırları varken Total failed 0 ise çıkış kodu 1
+```
+
+Betik tekrar çalıştırılabilir; değişen dosya `sshd.local.bak-<zaman>` olarak yedeklenir, test reddederse eskisi geri konur ve reload edilmez.
+Yeni sunucuda RUNBOOK-FELAKET adım 12 çalıştırır. `healthwatch.sh`'a bağlanması önerilir ama yapılmadı: `--check` journal tarar ve başarısız-giriş
+deseni fail2ban süzgecinin kendisi değil bir yaklaşıktır, yanlış alarm riskini sahibin görmesi gerekir (OPS önerisi: önce elle haftalık, sonra karar).
 
 ## Elle uygulanacaklar (bu değişikliklerden sonra bir kez)
 

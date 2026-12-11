@@ -260,6 +260,25 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
     }
 
+    // CI failures of 11 Dec 2026 (lane main-4, Validate runs 48822724086 and 48855905096, the lease EXPLAIN in both): the plan
+    // test below timed out in EXPLAIN ANALYZE of the lease query (30 s command timeout; the test took 52 s and 1 m 28 s) and passed
+    // on a rerun. Its plan costs 14 000 to 32 000 on stale statistics and 122 000 to 130 000 after ANALYZE, which straddles
+    // PostgreSQL's jit_above_cost (100 000); CI's PostgreSQL image has JIT, and compiling this 95-parameter statement is the likely
+    // cost of those seconds (inferred from the plan costs and the same symptom in the dashboard equivalence tests of 13 Nov; JIT
+    // could not be run on the local PostgreSQL, which has no LLVM). The panel's own connections send jit=off
+    // (DependencyInjection.WithoutJit); the test connections now do too, both the fixture's and the ones this class opens, and
+    // Validate's PostgreSQL lanes add it to their connection string. This pins it, on any PostgreSQL.
+    [PostgreSqlFact]
+    public async Task TheTestConnectionsRunWithoutJit()
+    {
+        await using var db = fixture.CreateContext();
+        Assert.Equal("off", await db.Database.SqlQuery<string>($"SELECT current_setting('jit') AS \"Value\"").SingleAsync());
+        await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand("SELECT current_setting('jit')", connection);
+        Assert.Equal("off", (string?)await command.ExecuteScalarAsync());
+    }
+
     // Load-lane check of 28 Nov and the CI failure of 690e46b20: the deferral's "a job ahead" set must be read once per query,
     // never once per candidate or census row. A per-candidate EXISTS over integration.jobs ran a lease on a 200 000-job queue
     // past the 30 s command timeout; the first fix was a CTE referenced once, which PostgreSQL inlines back into the
@@ -478,7 +497,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // Runs sql with the captured parameters in one read-only transaction and returns its rows as sorted text lines.
     private static async Task<List<string>> RowsOfAsync(string sql, IReadOnlyList<Npgsql.NpgsqlParameter> parameters)
     {
-        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
+        await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
         await connection.OpenAsync();
         await using var command = new Npgsql.NpgsqlCommand(sql, connection);
         foreach (var parameter in parameters) command.Parameters.Add(parameter.Clone());
@@ -501,7 +520,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     private async Task<(PlanFacts Plan, string Sql, IReadOnlyList<Npgsql.NpgsqlParameter> Parameters)> PlanAndSqlOfAsync(string marker, Func<AppDbContext, Task> run)
     {
         var capture = new CapturingInterceptor(marker);
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(capture).Options))
+        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).AddInterceptors(capture).Options))
             await run(db);
         Assert.NotNull(capture.Text);
         return (await ExplainAsync(capture.Text, capture.Parameters, marker.StartsWith("FOR", StringComparison.Ordinal) ? "lease" : "census"), capture.Text, capture.Parameters);
@@ -509,7 +528,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
     private static async Task<PlanFacts> ExplainAsync(string sql, IReadOnlyList<Npgsql.NpgsqlParameter> parameters, string dumpName = "query")
     {
-        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
+        await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using var explain = new Npgsql.NpgsqlCommand("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, connection, transaction);
@@ -580,7 +599,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.InvoiceCancellation, InvoicingJobTypes.ManualOrderInvoiceDelivery, InvoicingJobTypes.StageCapabilityProbe,
             PanelJobTypes.FactoryReset, "IMPORT_PREVIEW", "IMPORT_APPLY", "UNKNOWN_TYPE"];
         var pairs = types.Distinct(StringComparer.Ordinal).SelectMany(type => Enumerable.Range(-4, 12).Select(priority => (Type: type, Priority: priority))).ToList();
-        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+        await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
         await connection.OpenAsync();
         await using var command = new Npgsql.NpgsqlCommand($"""
             SELECT j."JobType", j."Priority", ({workType}) AS work_type
@@ -624,7 +643,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
     private static async Task<WorkerRun> RunWorkerAsync(string model)
     {
-        var baseConnection = new Npgsql.NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+        var baseConnection = new Npgsql.NpgsqlConnectionStringBuilder(PostgreSqlTenantIsolationFixture.ConnectionString());
         var database = $"mh_dispatch_{model}_{Guid.NewGuid():N}"[..40];
         var admin = new Npgsql.NpgsqlConnectionStringBuilder(baseConnection.ConnectionString) { Database = "postgres", Pooling = false };
         await using (var connection = new Npgsql.NpgsqlConnection(admin.ConnectionString))

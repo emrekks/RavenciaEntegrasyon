@@ -72,7 +72,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductV
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductViews.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.Publication.cs|26
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PublicationJobs.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|25
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|24
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
@@ -81,9 +81,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationServ
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Drafts.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Enqueue.cs|15
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.LineResolution.cs|2
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceLabels.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceMaterialize.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceSummary.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2
