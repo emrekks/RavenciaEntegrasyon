@@ -89,7 +89,8 @@ function addUpdateBlock(blocks: ReportBlocks, outcome: MarketplaceUpdateOutcome)
   const priceInventory = !parts || parts.price && parts.stock ? 'fiyat-stok' : parts.price ? 'fiyat' : 'stok'
   const label = outcome.productInformationLabel ?? 'ürün bilgisi'
   const manyColours = Boolean(family && family.cards > 1)
-  const colours = family && family.queuedCards !== family.cards ? `${family.queuedCards}/${family.cards} renk, ` : ''
+  // Every colour went: said so ("7 rengin tamamı"); a part names how many of how many ("4/7 renk"). One colour says nothing.
+  const colours = !family || family.cards <= 1 ? '' : family.queuedCards === family.cards ? `${family.cards} rengin tamamı, ` : `${family.queuedCards}/${family.cards} renk, `
   const variants = `${colours}${family?.queuedVariants ?? 0} varyant`
   const info = outcome.queued.productInformation
   const queued = info || outcome.queued.priceInventory
