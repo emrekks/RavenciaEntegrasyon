@@ -86,7 +86,7 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests(ApiEndToEndFi
 
     private Task WithDbAsync(Func<AppDbContext, Task> work) => WithDbAsync(async db => { await work(db); return 0; });
 
-    private static PlatformConnection Connection(Guid tenantId, string platform, string environment = "PRODUCTION") => new()
+    private static PlatformConnection Connection(Guid tenantId, string platform, string environment = "PRODUCTION", string settingsJson = "{}") => new()
     {
         Id = Guid.CreateVersion7(),
         TenantId = tenantId,
@@ -97,7 +97,7 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests(ApiEndToEndFi
         ExternalStoreId = $"r3a-{Guid.NewGuid():N}",
         Status = "ACTIVE",
         ApiVersion = platform == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1",
-        SettingsJson = "{}"
+        SettingsJson = settingsJson
     };
 
     // One order of a tenant with its marketplace connection, one package, an E-Faturam provider and the legal profile and
@@ -116,12 +116,12 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests(ApiEndToEndFi
     }
 
     private async Task<World> SeedWorldAsync(string code, string platform = "TRENDYOL", Guid? tenantId = null, string derivedStatus = "DELIVERED", string providerEnvironment = "PRODUCTION",
-        InvoiceStatus? invoiceStatus = null, string? manualInvoiceStatus = null, bool providerIsMarket = false)
+        InvoiceStatus? invoiceStatus = null, string? manualInvoiceStatus = null, bool providerIsMarket = false, string marketSettings = "{}", string providerSettings = "{}")
     {
         var tenant = tenantId ?? fixture.TenantId;
         var now = DateTimeOffset.UtcNow;
-        var market = Connection(tenant, platform);
-        var provider = providerIsMarket ? market : Connection(tenant, "TRENDYOL_EFATURAM", providerEnvironment);
+        var market = Connection(tenant, platform, settingsJson: marketSettings);
+        var provider = providerIsMarket ? market : Connection(tenant, "TRENDYOL_EFATURAM", providerEnvironment, providerSettings);
         var order = new Order
         {
             Id = Guid.CreateVersion7(),
