@@ -14,8 +14,10 @@ if ! declare -p sudo_cmd >/dev/null 2>&1; then
   if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 fi
 
+# The first running container of a compose service, found by its labels and never by name: a second worker copy is named
+# marketplacehub-worker-2, and any of them can encrypt. With one copy this is the same container as before.
 extra_service_container() {
-  "${sudo_cmd[@]}" docker ps -q --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | head -n 1
+  "${sudo_cmd[@]}" docker ps -q --filter status=running --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | head -n 1
 }
 
 # The backup volume's directory on the host.
@@ -57,14 +59,18 @@ extra_encrypt() {
   "${sudo_cmd[@]}" docker exec -i "$worker" age --encrypt --recipient "$recipient"
 }
 
+# Refuses a file that is not an age-encrypted *.age file: nothing plain ever goes into offsite-extra.
+extra_require_age() {
+  local file="$1"
+  [[ "$file" == *.age ]] || { echo "Refusing to publish ${file##*/}: only age-encrypted files go off the host." >&2; return 1; }
+  [[ "$(head -c 22 -- "$file")" == "age-encryption.org/v1" ]] || { echo "Refusing to publish ${file##*/}: it is not age-encrypted." >&2; return 1; }
+}
+
 # Publishes a staged part directory (holding only *.age files) as offsite-extra/<part>, replacing the previous one in
 # one rename. The worker reads it as group 1654.
 extra_publish() {
   local root="$1" part="$2" staged="$3" file
-  for file in "$staged"/*; do
-    [[ "$file" == *.age ]] || { echo "Refusing to publish ${file##*/}: only age-encrypted files go off the host." >&2; return 1; }
-    [[ "$(head -c 22 -- "$file")" == "age-encryption.org/v1" ]] || { echo "Refusing to publish ${file##*/}: it is not age-encrypted." >&2; return 1; }
-  done
+  for file in "$staged"/*; do extra_require_age "$file" || return 1; done
   (cd -- "$staged" && sha256sum -- *.age > SHA256SUMS)
   "${sudo_cmd[@]}" install -d -m 0750 -g "$extra_reader_gid" -- "$root/offsite-extra"
   local target="$root/offsite-extra/$part" incoming="$root/offsite-extra/.$part.incoming-$$"
@@ -79,4 +85,66 @@ extra_publish() {
   if "${sudo_cmd[@]}" test -e "$target"; then "${sudo_cmd[@]}" mv -- "$target" "$target.old"; fi
   "${sudo_cmd[@]}" mv -- "$incoming" "$target"
   "${sudo_cmd[@]}" rm -rf -- "$target.old"
+}
+
+# Adds files to a part that grows (offsite-extra/wal-delta, wal-archive.sh delta) instead of replacing it: the part keeps
+# its earlier *.age files, so every run adds one more. The new age files come from <staged>, small state files
+# (".last-shipped") from <state>, and the files named after "--" are deleted. The worker's copier must never see a
+# half-written part: .verified is removed first and written last, SHA256SUMS lists every *.age file the part holds
+# (earlier lines are kept, a file without a line gets one), and a new file appears under its final name only when complete.
+#   extra_publish_increment <root> <part> <staged> <state> [-- <file to delete>...]
+extra_publish_increment() {
+  local root="$1" part="$2" staged="$3" state="$4" file name line hash sums count=0
+  shift 4
+  [[ "${1:-}" != -- ]] || shift
+  for file in "$staged"/*; do
+    [[ -e "$file" ]] || continue
+    extra_require_age "$file" || return 1
+  done
+  local dir="$root/offsite-extra/$part"
+  "${sudo_cmd[@]}" install -d -m 0750 -g "$extra_reader_gid" -- "$root/offsite-extra"
+  "${sudo_cmd[@]}" install -d -m 0750 -g "$extra_reader_gid" -- "$dir"
+  "${sudo_cmd[@]}" rm -f -- "$dir/.verified"
+  # Leftovers of an earlier run that died half-way ("<file>.incoming").
+  "${sudo_cmd[@]}" find "$dir" -mindepth 1 -maxdepth 1 -name '.*.incoming' -delete
+  for name in "$@"; do "${sudo_cmd[@]}" rm -f -- "$dir/$name"; done
+  for file in "$staged"/*; do
+    [[ -e "$file" ]] || continue
+    name="${file##*/}"
+    "${sudo_cmd[@]}" cp -- "$file" "$dir/.$name.incoming"
+    "${sudo_cmd[@]}" chgrp "$extra_reader_gid" -- "$dir/.$name.incoming"
+    "${sudo_cmd[@]}" chmod 0640 -- "$dir/.$name.incoming"
+    "${sudo_cmd[@]}" mv -- "$dir/.$name.incoming" "$dir/$name"
+  done
+  sums="$(mktemp)"
+  declare -A known=()
+  while IFS= read -r line; do
+    name="${line:66}"
+    if (( ${#line} > 66 )) && "${sudo_cmd[@]}" test -f "$dir/$name"; then known["$name"]="$line"; fi
+  done < <("${sudo_cmd[@]}" cat -- "$dir/SHA256SUMS" 2>/dev/null || true)
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    if [[ -z "${known[$name]:-}" ]]; then
+      hash="$("${sudo_cmd[@]}" sha256sum -- "$dir/$name" | cut -d ' ' -f 1)"
+      known["$name"]="$hash  $name"
+    fi
+    printf '%s\n' "${known[$name]}" >> "$sums"
+    count=$((count + 1))
+  done < <("${sudo_cmd[@]}" find "$dir" -mindepth 1 -maxdepth 1 -type f -name '*.age' -printf '%f\n' | sort)
+  if (( count == 0 )); then
+    "${sudo_cmd[@]}" rm -f -- "$dir/SHA256SUMS"
+    rm -f -- "$sums"
+    return 0
+  fi
+  "${sudo_cmd[@]}" install -m 0640 -g "$extra_reader_gid" -- "$sums" "$dir/.SHA256SUMS.incoming"
+  "${sudo_cmd[@]}" mv -- "$dir/.SHA256SUMS.incoming" "$dir/SHA256SUMS"
+  rm -f -- "$sums"
+  for file in "$state"/.[!.]*; do
+    [[ -e "$file" ]] || continue
+    name="${file##*/}"
+    "${sudo_cmd[@]}" install -m 0640 -g "$extra_reader_gid" -- "$file" "$dir/$name.incoming"
+    "${sudo_cmd[@]}" mv -- "$dir/$name.incoming" "$dir/$name"
+  done
+  # The marker goes in last, once every file is complete and readable by the worker.
+  date -u +%Y-%m-%dT%H:%M:%SZ | "${sudo_cmd[@]}" tee "$dir/.verified" >/dev/null
 }

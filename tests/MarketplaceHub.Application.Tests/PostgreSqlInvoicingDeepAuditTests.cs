@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // Invoicing findings of the 20 Oct 2026 deep audit that need a real database (G1, G18, G19, G36).
 [Collection("postgres-integration")]
-public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly Dictionary<string, string?> OpenWrites = new()
     {
