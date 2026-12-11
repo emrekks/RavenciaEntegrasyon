@@ -59,45 +59,7 @@ public sealed partial class Worker
         }
     }
 
-    private async Task RunHealthWatchdogAsync(CancellationToken cancellationToken)
-    {
-        var interval = TimeSpan.FromSeconds(Math.Clamp(healthStaleAfter.TotalSeconds / 3, 10, 30));
-        using var timer = new PeriodicTimer(interval);
-        while (await timer.WaitForNextTickAsync(cancellationToken))
-        {
-            var lastContact = DateTimeOffset.FromUnixTimeMilliseconds(Interlocked.Read(ref lastDatabaseContactUnixMilliseconds));
-            var age = DateTimeOffset.UtcNow - lastContact;
-            // Queue phase 2: the dispatcher turns at least every safety tick; a loop that stopped turning (the scheduler may still
-            // touch the health file) stops the worker the same way.
-            var dispatcherAge = dispatcher is { } running ? DateTimeOffset.UtcNow - running.LastTurnAt : TimeSpan.Zero;
-            if (age <= healthStaleAfter && dispatcherAge <= healthStaleAfter) continue;
+    private Task RunHealthWatchdogAsync(CancellationToken cancellationToken) => heartbeat.RunWatchdogAsync(() => dispatcher?.LastTurnAt, cancellationToken);
 
-            if (dispatcherAge > healthStaleAfter)
-                logger.LogCritical("The dispatcher has not turned for {AgeSeconds} seconds; stopping so the container can restart", Math.Round(dispatcherAge.TotalSeconds));
-            else
-                logger.LogCritical("Worker database heartbeat is stale for {AgeSeconds} seconds; stopping so the container can restart", Math.Round(age.TotalSeconds));
-            // Throwing here would not stop anything: ExecuteAsync awaits Task.WhenAll, which keeps
-            // waiting for the other endless loops. Stop the host instead so the container restarts.
-            Environment.ExitCode = 1;
-            applicationLifetime.StopApplication();
-            return;
-        }
-    }
-
-    private void TouchHealthFile()
-    {
-        // The database was reached: the in-process watchdog learns it first, so a health file that cannot be
-        // written (a full or read-only disk) does not make the watchdog restart a worker that is working.
-        Interlocked.Exchange(ref lastDatabaseContactUnixMilliseconds, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        try
-        {
-            var directory = Path.GetDirectoryName(healthFile);
-            if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(healthFile, DateTimeOffset.UtcNow.ToString("O"));
-        }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Worker health heartbeat file could not be updated");
-        }
-    }
+    private void TouchHealthFile() => heartbeat.Touch();
 }

@@ -48,4 +48,13 @@ assert_contains "$(cat "$log")" "install -m 0644 $work/repo/deploy/scripts/../sy
 enable_line="$(grep 'systemctl enable --now' "$log" | grep -v deploy-guard || true)"
 assert_contains "$enable_line" "ravencia-wal-delta.timer" "and the timer is enabled"
 
+# A changed unit file reaches the host: every run installs (overwrites) the unit files, then reloads systemd, then enables
+# the timers; the root-owned script copy is replaced as a whole before that (fix of ravencia-wal-ship, 11 Dec 2026).
+ship_install="$(grep -n 'ravencia-wal-ship.service /etc/systemd/system/ravencia-wal-ship.service' "$log" | head -n 1 | cut -d: -f1)"
+reload="$(grep -n 'systemctl daemon-reload' "$log" | head -n 1 | cut -d: -f1)"
+enable="$(grep -n 'systemctl enable --now ravencia-backup.timer' "$log" | head -n 1 | cut -d: -f1)"
+if [[ -n "$ship_install" && -n "$reload" && -n "$enable" ]] && (( ship_install < reload && reload < enable )); then pass "unit files are installed, then daemon-reload, then the timers are enabled"; else fail "unit files are installed, then daemon-reload, then the timers are enabled ($ship_install $reload $enable)"; fi
+assert_contains "$(cat "$log")" "install -m 0644 $work/repo/deploy/scripts/../systemd/ravencia-wal-ship.service /etc/systemd/system/ravencia-wal-ship.service" "an existing unit file is overwritten (install, not install-if-missing)"
+assert_contains "$(cat "$log")" "mv -- $work/staging /usr/local/lib/ravencia" "the root-owned script copy is replaced as a whole"
+
 finish "install-backup-timer.sh, WAL delta flag"

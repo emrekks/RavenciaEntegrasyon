@@ -38,6 +38,11 @@ public static class OfferInFlightPhases
     public const string Submitted = "SUBMITTED";
     // Submitted while another send of the lane was in flight or not yet reported: its own result cannot confirm alone.
     public const string Overlapped = "OVERLAPPED";
+    // Submitted while exactly one other send of the lane was out and it carries the very same value (plan of 11 Dec 2026,
+    // option E: a scheduled reconcile and a manual stock change sending one value twice). The older send is still remembered
+    // (OverlapPending: it may land after a later value), but this send's own result confirms: whichever of the two lands
+    // last, the marketplace holds that value.
+    public const string Duplicate = "DUPLICATE";
 }
 
 public static class OfferHoldReasons
@@ -73,6 +78,10 @@ public static class OfferWriteShadowDiffKinds
     // the two hold different values or addresses afterwards. Must stay 0: each one is a path where the model and the pipeline
     // part, which F2 (readers moving to the model) would turn into a wrong number or a wrong send.
     public const string MirrorDiverged = "MIRROR_DIVERGED";
+    // A deep nightly read of an AMBIGUOUS lane (plan of 11 Dec 2026, option A): one row per run and lane, its verdict VERIFIED
+    // (the read saw the confirmed value after the last send: the lane is trusted again, VerifiedByRead) or DIFFERENT (the
+    // marketplace holds another value: the lane stays AMBIGUOUS, a real difference to explain before F2).
+    public const string AmbiguousVsObserved = "AMBIGUOUS_VS_OBSERVED";
 }
 
 // One lane's value: the stock (A) or the sale (A) and list (B) price.
@@ -80,6 +89,13 @@ public readonly record struct OfferLaneValue(decimal A, decimal? B = null)
 {
     public static OfferLaneValue Stock(decimal quantity) => new(quantity);
     public static OfferLaneValue Price(decimal sale, decimal list) => new(sale, list);
+
+    // Plan of 11 Dec 2026 (options E and A): two values of one lane are the same only when both are known and every part is
+    // equal as a number (5 and 5.00 are one stock; a price is its sale AND its list price). Unknown stays unknown: a missing
+    // value is never the same as anything. The currency is not part of the value: the caller says whether the two values
+    // can be compared at all (OfferWriteStateMachine.Submit, Applied: comparable).
+    public static bool Same(OfferLaneValue? left, OfferLaneValue? right) => left is { } a && right is { } b && a.A == b.A && a.B == b.B;
+
     public override string ToString() => B is { } b ? string.Create(CultureInfo.InvariantCulture, $"{A:0.####}/{b:0.####}") : A.ToString("0.####", CultureInfo.InvariantCulture);
 }
 
@@ -173,32 +189,49 @@ public static class OfferWriteStateMachine
     // 3. PartiGönderildi: the marketplace took the request carrying version `version` with `value`. Another job still in
     // flight on the lane, or an older one not yet reported, makes it an overlap (phase OVERLAPPED): the older one may land
     // after it, so its own result cannot confirm the value alone.
-    public static OfferLane Submit(OfferLane lane, Guid jobId, long version, OfferLaneValue value, DateTimeOffset at)
+    // Option E (plan of 11 Dec 2026): when the one other send out carries the very same value (comparable: the caller can tell,
+    // e.g. both prices in one currency), the send is a DUPLICATE, not an overlap: the older one stays remembered (OverlapPending)
+    // but cannot change what lands last. With more sends out (OverlapPending already set) the chain stays an overlap.
+    public static OfferLane Submit(OfferLane lane, Guid jobId, long version, OfferLaneValue value, DateTimeOffset at, bool comparable = true)
     {
         var other = lane.InFlight is { } inFlight && inFlight.JobId != jobId;
-        var overlapped = other || lane.OverlapPending || lane.InFlight?.JobId == jobId && lane.InFlight.Phase == OfferInFlightPhases.Overlapped;
-        return lane with { InFlight = new(jobId, version, value, overlapped ? OfferInFlightPhases.Overlapped : OfferInFlightPhases.Submitted, at), OverlapPending = lane.OverlapPending || other };
+        var ownPhase = lane.InFlight?.JobId == jobId ? lane.InFlight.Phase : null;
+        var duplicate = other ? comparable && !lane.OverlapPending && OfferLaneValue.Same(lane.InFlight!.Value, value)
+            : ownPhase == OfferInFlightPhases.Duplicate;
+        var overlapped = !duplicate && (other || lane.OverlapPending || ownPhase == OfferInFlightPhases.Overlapped);
+        var phase = duplicate ? OfferInFlightPhases.Duplicate : overlapped ? OfferInFlightPhases.Overlapped : OfferInFlightPhases.Submitted;
+        return lane with { InFlight = new(jobId, version, value, phase, at), OverlapPending = lane.OverlapPending || other };
     }
 
     // 4. SonuçUygulandı: the marketplace applied `value` (version `version`) of job `jobId` to `code`. The job in flight
     // confirms it unless it overlapped another send; an older job reporting while a newer one is in flight or after it was
     // confirmed leaves the value AMBIGUOUS, so the desired value goes once more without an overlap (proof send).
-    public static OfferLane Applied(OfferLane lane, Guid jobId, long? version, OfferLaneValue value, string? code, DateTimeOffset at)
+    // Option E (plan of 11 Dec 2026): a result that cannot have changed what lands last is no ambiguity. A DUPLICATE confirms;
+    // an older job reporting the value of the newer send in flight (a DUPLICATE, or one that overlapped nothing still out)
+    // confirms; the older job of a DUPLICATE reporting after it, with the value and address it confirmed, keeps it; an older
+    // version reporting the confirmed value and address changes nothing. Any other value, or one that cannot be compared
+    // (comparable: false), stays as before.
+    public static OfferLane Applied(OfferLane lane, Guid jobId, long? version, OfferLaneValue value, string? code, DateTimeOffset at, bool comparable = true)
     {
         var current = lane.InFlight?.JobId == jobId;
         var carried = version ?? (current ? lane.InFlight!.Version : lane.Confirmed.Version ?? 0);
         var stale = lane.Confirmed.Version is { } confirmedVersion && carried < confirmedVersion && lane.Confirmed.State != OfferConfirmedStates.None;
+        var asConfirmed = comparable && OfferLaneValue.Same(lane.Confirmed.Value, value) && string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal);
         if (current)
         {
-            var overlapped = lane.InFlight!.Phase == OfferInFlightPhases.Overlapped || lane.OverlapPending;
-            var confirmed = stale ? lane.Confirmed with { State = OfferConfirmedStates.Ambiguous }
+            var overlapped = lane.InFlight!.Phase != OfferInFlightPhases.Duplicate && (lane.InFlight.Phase == OfferInFlightPhases.Overlapped || lane.OverlapPending);
+            var confirmed = stale ? asConfirmed ? lane.Confirmed : lane.Confirmed with { State = OfferConfirmedStates.Ambiguous }
                 : new OfferLaneConfirmed(value, overlapped ? OfferConfirmedStates.Ambiguous : OfferConfirmedStates.Confirmed, carried, code, at);
             return lane with { InFlight = null, Confirmed = confirmed, LastResult = "APPLIED", LastErrorCode = null };
         }
         // Not the job in flight: the older job of an overlap (it has reported now), or a send the model did not see go.
-        var newerInFlight = lane.InFlight is not null;
-        var older = stale ? lane.Confirmed with { State = OfferConfirmedStates.Ambiguous }
-            : new OfferLaneConfirmed(value, newerInFlight || lane.OverlapPending ? OfferConfirmedStates.Ambiguous : OfferConfirmedStates.Confirmed, carried, code, at);
+        var ambiguous = lane.InFlight is { } newer
+            ? !(comparable && OfferLaneValue.Same(newer.Value, value) && (newer.Phase == OfferInFlightPhases.Duplicate || newer.Phase != OfferInFlightPhases.Overlapped && !lane.OverlapPending))
+            : lane.OverlapPending && !(asConfirmed && lane.Confirmed.State == OfferConfirmedStates.Confirmed && lane.LastResult == "APPLIED");
+        var keep = stale && asConfirmed && (lane.InFlight is null || !ambiguous);
+        var older = keep ? lane.Confirmed
+            : stale ? lane.Confirmed with { State = OfferConfirmedStates.Ambiguous }
+            : new OfferLaneConfirmed(value, ambiguous ? OfferConfirmedStates.Ambiguous : OfferConfirmedStates.Confirmed, carried, code, at);
         return lane with { Confirmed = older, OverlapPending = false, LastResult = "APPLIED", LastErrorCode = null };
     }
 
@@ -283,6 +316,27 @@ public static class OfferWriteStateMachine
     {
         if (!updateConfirmed || seen is not { } value || lane.InFlight is not null || orderActivityAfterRead) return lane;
         return lane with { Confirmed = new(value, OfferConfirmedStates.Observed, lane.Confirmed.Version, code, at) };
+    }
+
+    // 13. OkumaDoğruladı (plan of 11 Dec 2026, option A; the narrow form of K4): an AMBIGUOUS lane is trusted again (OBSERVED)
+    // when a deep nightly read saw the marketplace hold exactly its confirmed value at the address it was confirmed for, the
+    // read began at least ReadAfterSendMargin after the last send of the lane had landed (lastSendAt: the latest submit or result of any send of the offer,
+    // DateTimeOffset.MaxValue while one is still out), and nothing is in flight or pending. The value, version, code and time
+    // stay as they are: the read only removes the doubt, it never writes a value. Anything else (another value, no value read,
+    // a state other than AMBIGUOUS such as UNKNOWN or NONE, a send during the read) leaves the lane as it is.
+    // ReadAfterSendMargin: a marketplace's read API may answer from a cache or a replica that lags its writes, so a send that
+    // ended shortly before the read began may not be in what the read saw (an older value equal to the confirmed one would
+    // then be taken as proof). The last send and the confirmation must lie at least this long before the read began; inside
+    // the margin the lane stays AMBIGUOUS and the next night tries again (as MarketplaceComparisonPolicy.OrderActivityMargin).
+    public static readonly TimeSpan ReadAfterSendMargin = TimeSpan.FromMinutes(15);
+
+    public static OfferLane VerifiedByRead(OfferLane lane, OfferLaneValue? seen, string? code, DateTimeOffset readStartedAt, DateTimeOffset? lastSendAt)
+    {
+        if (lane.Confirmed.State != OfferConfirmedStates.Ambiguous || lane.InFlight is not null || lane.OverlapPending) return lane;
+        if (code is null || !string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal) || !OfferLaneValue.Same(lane.Confirmed.Value, seen)) return lane;
+        var settledBy = readStartedAt - ReadAfterSendMargin;
+        if (lane.Confirmed.At is not { } confirmedAt || confirmedAt > settledBy || lastSendAt is { } sent && sent > settledBy) return lane;
+        return lane with { Confirmed = lane.Confirmed with { State = OfferConfirmedStates.Observed } };
     }
 
     // 11. AdresDeğişti (ChannelOfferSendMarks.Reset): what was confirmed at the old address says nothing of the new one.
