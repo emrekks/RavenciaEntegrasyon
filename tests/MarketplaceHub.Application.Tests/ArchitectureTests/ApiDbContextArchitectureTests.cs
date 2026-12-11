@@ -16,10 +16,6 @@ public sealed partial class ApiDbContextArchitectureTests(Xunit.Abstractions.ITe
     private static readonly Dictionary<string, int> Allowed = new(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Api/Catalog/IdempotencyMiddleware.cs"] = 4,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.DocumentAndStatusWrites.cs"] = 5,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocumentDelivery.cs"] = 3,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocuments.cs"] = 1,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.cs"] = 9,
         ["src/MarketplaceHub.Api/Operations/BreakGlassService.cs"] = 1,
         ["src/MarketplaceHub.Api/Security/AuthAudit.cs"] = 1,
         ["src/MarketplaceHub.Api/Security/AuthEndpoints.cs"] = 26,
