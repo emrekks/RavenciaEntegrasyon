@@ -25,6 +25,21 @@ export const menuPendingTotal = (
   (sum, group) => sum + group.entries.reduce((inner, entry) => inner + (typeof entry.count === 'number' && entry.count > 0 && !except.includes(entry.to) ? entry.count : 0), 0),
   0
 )
+// The phone's menu groups its pages by what they are for (owner, 12 Dec 2026); the sidebar keeps its single list. Every entry of the
+// given groups stays (same target, count and badge): a page this table does not know lands in a last group, never lost.
+const phoneSections: Array<{ label: string; to: string[] }> = [
+  { label: 'Genel', to: ['/dashboard', '/reports'] },
+  { label: 'Satış', to: ['/orders', '/returns', '/invoices', '/questions'] },
+  { label: 'Katalog', to: ['/products', '/promotions', '/mappings/categories'] },
+  { label: 'Sistem', to: ['/integrations', '/jobs', '/settings'] },
+]
+export function phoneMenuLayout(groups: MenuGroup[]): MenuGroup[] {
+  const entries = groups.flatMap(group => group.entries)
+  const known = new Set(phoneSections.flatMap(section => section.to))
+  const sections = phoneSections.map(section => ({ label: section.label, entries: section.to.flatMap(to => entries.filter(entry => entry.to === to)) }))
+  const rest = entries.filter(entry => !known.has(entry.to))
+  return [...sections.filter(section => section.entries.length), ...(rest.length ? [{ label: 'Diğer', entries: rest }] : [])]
+}
 export const badgeText = (count: number) => count > 99 ? '99+' : String(count)
 
 export function useDockHostState(phone: boolean) {
@@ -256,6 +271,7 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
   return <div ref={rootRef} className={'rv-fullmenu' + (closing ? ' is-closing' : '')} role="dialog" aria-modal="true" aria-label="Menü" tabIndex={-1} inert={closing || undefined}>
     <header className="rv-fullmenu-head"><h2>Menü</h2></header>
     <div className="rv-fullmenu-body">
+      {profileCard}
       {groups.map((group, index) => <section className="rv-fullmenu-group" key={group.label} aria-label={group.label}>
         <h3>{group.label}</h3>
         <div className="rv-fullmenu-list">
@@ -263,7 +279,6 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
           {index === groups.length - 1 ? <button type="button" className="rv-fullmenu-row is-danger" onClick={onLogout}><UiIcon name="logout" size={20} /><span className="rv-fullmenu-name">Çıkış</span></button> : null}
         </div>
       </section>)}
-      {profileCard}
     </div>
   </div>
 }

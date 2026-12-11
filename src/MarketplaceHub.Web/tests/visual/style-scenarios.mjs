@@ -378,4 +378,12 @@ const editor = [
   ...editorCaptures,
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor].map(soft), ...guard]
+// The phone's full-screen menu (app/BottomDock.tsx, app/bottom-nav.css), opened from the Menü slot; at the wider widths there is no dock and the page stays as it is.
+const openMenu = async page => { await page.locator('nav.rv-dock button.rv-dock-slot').click({ timeout: 4000 }); await page.locator('.rv-fullmenu').waitFor({ timeout: 4000 }); await page.waitForTimeout(300) }
+const menu = [
+  { name: 'menu-open', path: '/dashboard', act: openMenu },
+  { name: 'menu-open-light', path: '/dashboard', act: async page => { await light(page); await openMenu(page) } },
+  { name: 'menu-open-scrolled', path: '/dashboard', act: async page => { await openMenu(page); await page.locator('.rv-fullmenu-body').evaluate(element => { element.scrollTop = element.scrollHeight }); await page.waitForTimeout(200) } },
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...menu].map(soft), ...guard]

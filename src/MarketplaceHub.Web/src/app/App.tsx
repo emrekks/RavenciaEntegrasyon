@@ -42,7 +42,7 @@ import './bottom-nav.css'
 import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components'
-import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
+import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, phoneMenuLayout, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
 import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
@@ -319,7 +319,7 @@ function Shell({ me }: { me: Me }) {
   const entryItem = (entry: MenuEntry) => item(entry.to, entry.icon, entry.label, entry.end, entry.count, entry.showZero, entry.noun, entry.warn)
   const navigation = <>{menuGroups.map(group => <div className="nav-group" key={group.label}>{group.entries.map(entryItem)}</div>)}</>
   // The phone's full-screen menu: the same groups, and the settings page as its own group.
-  const phoneMenuGroups: MenuGroup[] = [...menuGroups, { label: 'Sistem', entries: [settingsEntry] }]
+  const phoneMenuGroups: MenuGroup[] = phoneMenuLayout([...menuGroups, { label: 'Sistem', entries: [settingsEntry] }])
   // Hızlı Arama lists every page of the menu, in the menu's order.
   const quickSearchItems: Array<{ to: string; label: string; description: string; icon: UiIconName }> = [
     { to: '/dashboard', label: 'Genel Bakış', description: 'Operasyon merkezini aç', icon: 'dashboard' },

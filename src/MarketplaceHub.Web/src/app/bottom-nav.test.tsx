@@ -9,7 +9,7 @@ import { DockContext } from '../shared/components/dock-actions'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { BackTargetContext, useBackTarget, type BackTarget } from '../shared/components/back-target'
 import { phoneShellMaxWidth, phoneShellQuery } from '../shared/phone-shell'
-import { BottomDock, FullScreenMenu, menuPendingTotal, useBackNavigation, useDockHostState, useMenuHistory, type MenuGroup } from './BottomDock'
+import { BottomDock, FullScreenMenu, menuPendingTotal, phoneMenuLayout, useBackNavigation, useDockHostState, useMenuHistory, type MenuGroup } from './BottomDock'
 
 // node:fs without @types/node, the way quick-edit-scroll.test.ts reads files.
 const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
@@ -272,9 +272,9 @@ describe('Ravencia Dock', () => {
     const system = document.querySelector('.rv-fullmenu-group[aria-label="Sistem"]')!
     expect(system.querySelector('h3')?.textContent).toBe('Sistem')
     expect(document.querySelector('.rv-fullmenu-store')).toBeNull()
-    // The profile card is the last item of the scrolling list, after the groups: initials avatar, name, role and e-mail, an arrow to the account page.
-    const card = document.querySelector('.rv-fullmenu-body > .rv-fullmenu-profile:last-child')!
-    expect(document.querySelector('.rv-fullmenu-body > :first-child')?.classList.contains('rv-fullmenu-group')).toBe(true)
+    // The profile card is the first item of the scrolling list, above the groups: initials avatar, name, role and e-mail, an arrow to the account page.
+    const card = document.querySelector('.rv-fullmenu-body > .rv-fullmenu-profile:first-child')!
+    expect(document.querySelector('.rv-fullmenu-body > :nth-child(2)')?.classList.contains('rv-fullmenu-group')).toBe(true)
     // Only a picture of who is signed in: a plain block, not a link, no arrow, nothing to tab to.
     expect(card.tagName).toBe('DIV')
     expect(card.getAttribute('href')).toBeNull()
@@ -620,5 +620,23 @@ describe('dock state on <html>', () => {
     expect(document.documentElement.hasAttribute('data-rv-layer')).toBe(true)
     act(() => second())
     expect(document.documentElement.hasAttribute('data-rv-layer')).toBe(false)
+  })
+})
+
+describe('phone menu groups', () => {
+  const flat: MenuGroup[] = [{ label: 'Ana Menü', entries: [...groups[0].entries, { to: '/products', icon: 'products', label: 'Ürünler' }, { to: '/jobs', icon: 'jobs', label: 'İşlem Takibi', count: 4, warn: true }, { to: '/unknown', icon: 'settings', label: 'Yeni Sayfa' }] }, groups[1]]
+  it('sorts the pages into Genel, Satış, Katalog and Sistem, keeps every entry with its count, and puts an unknown page in Diğer', () => {
+    const layout = phoneMenuLayout(flat)
+    expect(layout.map(group => group.label)).toEqual(['Genel', 'Satış', 'Katalog', 'Sistem', 'Diğer'])
+    expect(layout[1].entries.map(entry => entry.to)).toEqual(['/orders', '/returns', '/invoices', '/questions'])
+    expect(layout.flatMap(group => group.entries).map(entry => entry.to).sort()).toEqual(flat.flatMap(group => group.entries).map(entry => entry.to).sort())
+    expect(menuPendingTotal(layout)).toBe(menuPendingTotal(flat))
+  })
+  it('marks the open page current in its group (aria-current) and draws each group as one card', () => {
+    render(<MemoryRouter><FullScreenMenu groups={phoneMenuLayout(flat)} profile={profile} onLogout={() => undefined} onClose={() => undefined} onNavigate={() => undefined} pathname="/invoices" /></MemoryRouter>)
+    const group = document.querySelector('.rv-fullmenu-group[aria-label="Satış"]')!
+    expect(group.querySelector('a[aria-current="page"]')?.textContent).toContain('Faturalar')
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+    expect(group.querySelectorAll('.rv-fullmenu-list')).toHaveLength(1)
   })
 })
