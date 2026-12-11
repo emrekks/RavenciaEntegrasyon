@@ -338,4 +338,43 @@ const integrations = [
   { name: 'int-settings-window', path: '/integrations/c-ty', act: async page => { await page.getByRole('button', { name: 'Ayarlar', exact: true }).click(); await page.locator('.integration-settings-modal').waitFor(); await page.waitForTimeout(400) } },
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations].map(soft), ...guard]
+// Ürün editörü (catalog/product-editor/product-editor-design-system.css, products-responsive.css): the edit page and the new-product page,
+// the step tabs, pickers, the rich text box, the media tiles, the variant matrix, the platform cards and the validation errors.
+const click = (selector, wait = 400) => async page => { await page.locator(selector).first().click(); await page.waitForTimeout(wait) }
+const step = index => async page => { await page.locator(`button[role="tab"][data-step="${index}"]`).click(); await page.waitForTimeout(500) }
+const editorCaptures = ['product-editor-number-boxes-dark', 'product-editor-number-boxes-light', 'product-image-zoom', 'product-media-clear'].map(name => ({ ...fromCapture(name), name: 'edit-' + name, widths: undefined }))
+const editor = [
+  { name: 'edit-existing', path: '/products/p1' },
+  { name: 'edit-existing-light', path: '/products/p1', act: light },
+  { name: 'edit-new', path: '/products/new' },
+  { name: 'edit-new-light', path: '/products/new', act: light },
+  ...[2, 3, 4].flatMap(index => [
+    { name: `edit-existing-step-${index}`, path: '/products/p1', act: step(index) },
+    { name: `edit-new-step-${index}`, path: '/products/new', act: step(index) },
+  ]),
+  { name: 'edit-new-validation', path: '/products/new', act: async page => { await page.getByRole('button', { name: /Ürünü Oluştur/ }).first().click(); await page.waitForTimeout(800) } },
+  { name: 'edit-new-validation-light', path: '/products/new', act: async page => { await light(page); await page.getByRole('button', { name: /Ürünü Oluştur/ }).first().click(); await page.waitForTimeout(800) } },
+  { name: 'edit-new-brand-picker', path: '/products/new', act: async page => { await page.locator('.pm-trigger', { hasText: 'Marka Seçin' }).click(); await page.getByRole('option').first().waitFor(); await page.waitForTimeout(300) } },
+  { name: 'edit-new-category-picker', path: '/products/new', act: click('.pm-trigger:has-text("Kategori Seçin")', 600) },
+  { name: 'edit-existing-vat-picker', path: '/products/p1', act: async page => { await page.locator('.pm-trigger', { hasText: '%10' }).click(); await page.getByRole('option').first().waitFor(); await page.waitForTimeout(300) } },
+  { name: 'edit-existing-pricing-open', path: '/products/p1', act: click('.marketplace-pricing-open', 700) },
+  { name: 'edit-existing-size-chart', path: '/products/p1', act: click('.size-chart-button', 700) },
+  { name: 'edit-existing-price-suggestion', path: '/products/p1', act: click('.price-suggestion-link', 700) },
+  { name: 'edit-existing-html-tab', path: '/products/p1', act: click('button:text-is("HTML")', 500) },
+  { name: 'edit-existing-media-add', path: '/products/p1', act: click('.media-add-tile', 700) },
+  { name: 'edit-new-bulk-stock', path: '/products/new', act: async page => { await step(3)(page); await page.locator('.variant-bulk-edit-trigger').first().evaluate(element => element.click()); await page.waitForTimeout(700) } },
+  { name: 'edit-new-issue-chips', path: '/products/new', act: async page => { await step(4)(page); await click('.publish-issue-trigger', 600)(page) } },
+  { name: 'edit-new-platform-card', path: '/products/new', act: async page => { await step(4)(page); await page.locator('.publish-platform-card-head').first().evaluate(element => element.click()); await page.waitForTimeout(600) } },
+  { name: 'edit-existing-hover-image', path: '/products/p1', hover: '.image-zoom-btn' },
+  { name: 'edit-existing-hover-media-tile', path: '/products/p1', hover: '.media-add-tile' },
+  { name: 'edit-existing-hover-tool', path: '/products/p1', hover: '.rich-text-tool' },
+  { name: 'edit-new-hover-submit', path: '/products/new', hover: '.product-submit-actions > :first-child' },
+  { name: 'edit-new-hover-draft', path: '/products/new', hover: '.product-submit-draft' },
+  { name: 'edit-existing-focus', path: '/products/p1', act: tabbed(14) },
+  { name: 'edit-existing-focus-late', path: '/products/p1', act: tabbed(40) },
+  { name: 'edit-new-focus', path: '/products/new', act: tabbed(14) },
+  { name: 'edit-new-focus-late', path: '/products/new', act: tabbed(60) },
+  ...editorCaptures,
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor].map(soft), ...guard]
