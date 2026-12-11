@@ -862,6 +862,22 @@ Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı soru
   geri alınır, satırlar işaretsiz kalır ve arka plan katlaması eskisi gibi alır, hattın kendi kaydı etkilenmez. Aynanın kendi kaydıyla ayrıştığı şerit `MIRROR_DIVERGED` ölçüm satırıdır.
   Her saat bir tarama, modelin onaylı değeriyle `LastSent*` arasında ayrışan şeritleri etkin tekliflerin tamamında sayar (`OfferWriteMirrorAudit.cs` › `OfferWriteMirrorAuditor`, worker'da, ilk koşu açılıştan 10 dk sonra; günlükte
   "Offer write shadow mirror scan"; ayna açıkken ayrışan şerit varsa WARNING, yoksa bilgi satırı "(the mirror is on)"; ayna kapalıyken her zaman bilgi satırı ve "(the mirror is off: measured only)" notu).
+  Taramanın ÜÇÜNCÜ sayısı (11 Aralık 2026, `OfferWriteMirrorAudit.Row` › `StuckUncertain`; günlükte "lanes stuck uncertain"): durumu `AMBIGUOUS` ya da `UNKNOWN` olan, yolda işi olmayan ve onayı (yoksa satırı) 2 saatten eski
+  şeritler. Bunların değeri çoğu zaman `LastSent*` ile aynıdır, ilk iki sayı onları görmez; ama model onları "gönderilmeli" sayar, yani F2'de bir kez daha gönderilirlerdi. Bu sayı F1 → F2 geçidinin iki sayısından
+  ayrıdır, satırı WARNING'e çıkarmaz ve iki sayının mantığını (dolayısıyla 3 günlük sayacı) değiştirmez; geçidin "kalan her teklif açıklansın" kalemi için sıfıra inmesi beklenir.
+- **Belirsiz şeritler (`AMBIGUOUS`), 11 Aralık 2026 planı, E ve A seçenekleri; yalnız model satırları, pazaryerine giden yazmalar, `LastSent*` ve gönderim işleri değişmez:**
+  - **Aynı değerli çift gönderim belirsizlik değildir (E):** şeritte tek bir başka gönderim yoldayken aynı değeri (stokta aynı sayı; fiyatta aynı satış VE liste fiyatı; ondalık yazımı fark etmez) taşıyan yeni gönderim
+    `DUPLICATE` evresiyle yazılır (`OfferWriteStateMachine` › `Submit`): hangisi son inerse pazaryeri aynı değeri tutar, bu yüzden sonucu `CONFIRMED` olur (`Applied`). Eski gönderim unutulmaz (`OverlapPending`):
+    ondan sonra farklı bir değer giderse o yine örtüşmedir. Farklı değerli örtüşme, zaten bekleyen bir örtüşmenin üstüne gelen üçüncü gönderim ve karşılaştırılamayan değer (son bir günde birden çok para
+    birimiyle giden fiyat; bilinmeyen bilinmeyen kalır) eskisi gibi `AMBIGUOUS` bırakır. `SHADOW_INFLIGHT_OVERLAP` satırı yazılmaya devam eder, ayrıntısında `sameValue` vardır. Gerekçe: 11 Aralık ölçümünde
+    son 7 günün 51 örtüşmesinin 51'i aynı değerliydi (zamanlanmış uzlaştırma sürerken elle stok değişikliği).
+  - **Derin gece okuması belirsizliği kaldırır (A; K4'ün dar hali):** yalnız derin gece koşusunun okuması (`FullStockReconcileNightly` › `PlanFromReadAsync`; saatlik döngü DEĞİL) okumanın başlangıç zamanını
+    geçirir; `AMBIGUOUS` bir şeridi okuma, onaylı değerin aynısını onaylandığı adreste gördüyse, okuma şeridin son gönderiminin (gönderim günlüğündeki son gönderme ya da cevap; cevabı gelmemiş ya da modele
+    katlanmamış gönderim varsa hiç) bitmesinden SONRA başladıysa ve yolda iş yoksa şerit `OBSERVED` olur (`OfferWriteStateMachine` › `VerifiedByRead`, `OfferWriteShadow.ReadVerify.cs`). Değer, sürüm, kod
+    ve zaman yazılmaz; `UNKNOWN` ve `NONE` şeritlere dokunulmaz; tek varyantlı olmayan (ikinci ilan) ya da okunamayan hücreler bir şey kanıtlamaz. Her karar bir ölçüm satırıdır
+    (`AMBIGUOUS_VS_OBSERVED`, koşu ve şerit başına bir satır: `VERIFIED` ya da `DIFFERENT`); `DIFFERENT` şerit `AMBIGUOUS` kalır ve F2 öncesi tek tek açıklanacak gerçek farktır.
+    Gerekçe: canlıdaki belirsiz şeritlerin hepsinde panel = onaylı = `LastSent*` ve okumalar fark görmemişti; bu geçişle o şeritler bir sonraki derin gece okumasında kendiliğinden kalkar, tek seferlik veri
+    değişikliği ya da migration gerekmez.
 - **F2 ve sonrası (plan, kodda YOK):** F2'de okuyucular (gönderim kararı) modele taşınır; ondan sonra eski kayıtların sadeleşmesi ayrı bir iştir. Bunlar gönderim davranışını değiştirir; ayrı işler olarak planlanır ve her biri sahibin onayıyla başlar.
 
 **Anahtar `MarketplaceSync:OfferWriteModel:Mirror`:** kodda varsayılan KAPALI (`appsettings.json` dosyalarında satırı yoktur); canlıda sahibin yapılandırma adımıyla 10 Aralık 2026 21:06 UTC'den beri AÇIKTIR. Aşağıdaki "kapalıyken" cümleleri varsayılan ve test içindir, canlıdaki durum için "açıkken" cümleleri geçerlidir. Kapalıyken yoklanan cevabın kaydı düz `SaveChangesAsync`'tir, tek bir ek ifade çalışmaz ve modeli yalnız
@@ -878,6 +894,7 @@ Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklene
 - **Bilinen eksik (11 Aralık 2026 ölçümü):** bir şeritte çakışan gönderimler (zamanlanmış bir uzlaştırma sürerken aynı şeride gelen elle stok değişiklikleri) şeridi `AMBIGUOUS` bırakır ve şerit kendiliğinden
   "güvenilir"e dönmez; değer eşit ve `LastSent*` ile uyumlu olduğundan saatlik tarama bunu ayrışma saymaz (0 görür), ama model bu şeridi "güvenilmez, gönderilmeli" sayar (`OfferWriteStateMachine.cs` › `NeedsSend`).
   Ölçüm günü 39 teklifte (Trendyol, Shopify, Pazarama) böyle şerit vardı. F2'de bu teklifler gereksiz yeniden gönderilirdi: F2 öncesi ele alınmalıdır (çıkış koşulundaki "kalan her teklifin tek tek açıklanması" kalemi budur).
+  Giderilişi yukarıdaki "Belirsiz şeritler" maddesidir: yenileri aynı değerli çift gönderimden doğmaz, mevcutlar ilk derin gece okumasında kalkar; kalanlar taramanın üçüncü sayısında görünür.
 - **Bilinen sınırlama:** `OfferWriteShadow` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 
 ### 2.12 Kiracı filtresi gölgesi
