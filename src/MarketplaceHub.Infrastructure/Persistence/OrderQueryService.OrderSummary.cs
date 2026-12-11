@@ -129,39 +129,60 @@ internal sealed partial class OrderQueryService
         // compiles such a query the first time it meets it, and the union took 9-12 s on live right after every deploy
         // (18 s on a seeded copy, where the 16 tab queries alone compile in under 0.5 s together and count in ~130 ms).
         var orders = summaryOrders is null ? await SummaryOrdersAsync(tenantId, options, cancellationToken) : await summaryOrders();
+        // A tab whose figures go beyond the count (the stores, products and cargo companies the cards show) reads its orders once,
+        // as (id, store), and takes the count and every figure from that list: its orders were matched by the full tab query once
+        // for the count and again for each figure (28 queries for a summary, 11 of them repeats; live 11 Dec 2026: the tab
+        // query is the expensive part, the figures from a few hundred ids are not). The tab's list is a few hundred orders at most.
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var members = new Dictionary<string, TabMember[]>(StringComparer.Ordinal);
         foreach (var tab in requested)
-            counts[tab] = await orders(options with { Status = tab }).CountAsync(cancellationToken);
+        {
+            if (!includeMicro && ReadsItsOrders(tab, options))
+            {
+                members[tab] = await TabMembersAsync(orders, options, tab, cancellationToken);
+                counts[tab] = members[tab].Length;
+            }
+            else counts[tab] = await orders(options with { Status = tab }).CountAsync(cancellationToken);
+        }
         int Count(string tab) => counts.GetValueOrDefault(tab);
         // The micro-export card counts them in the one tab it asked for, under the same filters.
         var (micro, microCountries) = includeMicro ? await MicroExportCountsAsync(orders, options with { Status = requested[0] }, cancellationToken) : (0, null);
-        var newUnits = !includeMicro && requested.Contains("NEW") ? await TabUnitsByConnectionAsync(orders, options, "NEW", cancellationToken) : null;
-        var processingUnits = !includeMicro && requested.Contains("PROCESSING") ? await TabUnitsByConnectionAsync(orders, options, "PROCESSING", cancellationToken) : null;
         // The Geciken card's stores (the late orders per store), and the Yeniden Gönderim card's, which asks for the RESENT
         // tab over the resends not handed to the carrier (resentNotShipped=true); the tab counters skip them otherwise.
-        var lateStores = !includeMicro && requested.Contains("LATE") && Count("LATE") > 0 ? await TabOrdersByConnectionAsync(orders, options, "LATE", cancellationToken) : null;
-        var resentStores = !includeMicro && options.ResentNotShipped == true && requested.Contains("RESENT") ? await TabOrdersByConnectionAsync(orders, options, "RESENT", cancellationToken) : null;
+        var lateStores = members.TryGetValue("LATE", out var late) ? OrdersByConnection(late) : null;
+        var resentStores = members.TryGetValue("RESENT", out var resent) ? OrdersByConnection(resent) : null;
         // Of those, the exchanges whose package is not known to be handed to the carrier (the card's hover says what it counts).
-        var exchangeNotShipped = db.ReturnClaims.Where(ExchangeResendRules.NotShipped(db));
-        var resentExchangeStores = resentStores is null ? null : await orders(options with { Status = "RESENT" })
-            .Where(order => exchangeNotShipped.Any(claim => claim.TenantId == order.TenantId && claim.OrderId == order.Id && claim.Status != ReturnClaimStatus.Cancelled
-                && claim.CustomerRequest == ReturnCustomerRequestPolicy.Change
-                && (claim.ReplacementPackageId != null || claim.ResolvedWith == ReturnCustomerRequestPolicy.Change)))
-            .GroupBy(order => order.ConnectionId).Select(group => new { ConnectionId = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(row => row.ConnectionId.ToString("D"), row => row.Count, cancellationToken);
+        var resentExchangeStores = resent is null ? null : await ResentExchangeStoresAsync(tenantId, resent, cancellationToken);
+        async Task<T?> From<T>(string tab, Func<TabMember[], Task<T>> read) where T : class => members.TryGetValue(tab, out var tabMembers) ? await read(tabMembers) : null;
+        var newUnits = await From("NEW", tabMembers => TabUnitsByConnectionAsync(tenantId, tabMembers, cancellationToken));
+        var processingUnits = await From("PROCESSING", tabMembers => TabUnitsByConnectionAsync(tenantId, tabMembers, cancellationToken));
+        var newByCargo = await From("NEW", tabMembers => TabByCargoAsync(tenantId, tabMembers, cancellationToken));
+        var processingByCargo = await From("PROCESSING", tabMembers => TabByCargoAsync(tenantId, tabMembers, cancellationToken));
+        var pendingUnits = await From("PENDING", tabMembers => TabUnitsByConnectionAsync(tenantId, tabMembers, cancellationToken));
         return new OrderSummaryView(Count("ALL"), Count("NEW"), Count("PROCESSING"), Count("SHIPPED"), Count("DELIVERED"), Count("RESENT"), Count("ON_HOLD"),
             Count("CANCELLED"), Count("RETURNED"), Count("RETURN_IN_TRANSIT"), Count("PARTIALLY_CANCELLED"), Count("MANUAL_REVIEW"),
                 Count("PENDING"), Count("UNVERIFIED"), Count("PAYMENT_PENDING"), Count("UNDELIVERED"), Count("LATE"), micro, microCountries,
                 newUnits, processingUnits,
             lateStores ?? (requested.Contains("LATE") && !includeMicro ? new Dictionary<string, int>() : null), resentStores,
-            !includeMicro && requested.Contains("NEW") ? await TabByCargoAsync(tenantId, orders, options, "NEW", cancellationToken) : null,
-            !includeMicro && requested.Contains("PROCESSING") ? await TabByCargoAsync(tenantId, orders, options, "PROCESSING", cancellationToken) : null,
-            !includeMicro && requested.Contains("NEW") ? await TabOrdersByConnectionAsync(orders, options, "NEW", cancellationToken) : null,
-            !includeMicro && requested.Contains("PROCESSING") ? await TabOrdersByConnectionAsync(orders, options, "PROCESSING", cancellationToken) : null,
-            !includeMicro && requested.Contains("PENDING") ? await TabOrdersByConnectionAsync(orders, options, "PENDING", cancellationToken) : null,
-            !includeMicro && requested.Contains("PENDING") ? await TabUnitsByConnectionAsync(orders, options, "PENDING", cancellationToken) : null,
+            newByCargo, processingByCargo,
+            members.TryGetValue("NEW", out var newOrders) ? OrdersByConnection(newOrders) : null,
+            members.TryGetValue("PROCESSING", out var processingOrders) ? OrdersByConnection(processingOrders) : null,
+            members.TryGetValue("PENDING", out var pendingOrders) ? OrdersByConnection(pendingOrders) : null,
+            pendingUnits,
             resentExchangeStores);
     }
+
+    // The tabs whose summary figures come with the orders behind the count: Yeni, İşleme Alınanlar, Bekleyen and Geciken
+    // always (their stores, products and cargo companies feed the cards and badges), Yeniden Gönderim for the card that asks
+    // for the resends not handed to the carrier.
+    private static bool ReadsItsOrders(string tab, OrderListQuery options) =>
+        tab is "NEW" or "PROCESSING" or "PENDING" or "LATE" || tab == "RESENT" && options.ResentNotShipped == true;
+
+    private readonly record struct TabMember(Guid Id, Guid ConnectionId);
+
+    // The orders a tab lists under the same filters, as (id, store): one read of the tab query.
+    private static async Task<TabMember[]> TabMembersAsync(Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, string tab, CancellationToken cancellationToken) =>
+        [.. (await tabOrders(options with { Status = tab }).Select(order => new { order.Id, order.ConnectionId }).ToListAsync(cancellationToken)).Select(row => new TabMember(row.Id, row.ConnectionId))];
 
 
     // The orders a counter counts: the list's filters with the counter's own (its tab, the micro-export card's). A search
@@ -176,17 +197,17 @@ internal sealed partial class OrderQueryService
     }
 
     // The orders a tab lists under the same filters by the cargo company of their current package, with their products.
-    private async Task<IReadOnlyList<OrderCargoCountView>> TabByCargoAsync(Guid tenantId, Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, string tab, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<OrderCargoCountView>> TabByCargoAsync(Guid tenantId, TabMember[] members, CancellationToken cancellationToken)
     {
-        var orders = tabOrders(options with { Status = tab });
-        var pairs = await CurrentShipmentPackages()
-            .Where(package => package.TenantId == tenantId && orders.Any(order => order.Id == package.OrderId))
+        var orderIds = members.Select(member => member.Id).ToArray();
+        var pairs = orderIds.Length == 0 ? [] : await CurrentShipmentPackages()
+            .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId))
             .Select(package => new { package.OrderId, Cargo = package.CargoProviderExternalId ?? "" })
             .Distinct().ToListAsync(cancellationToken);
-        var units = await (from order in orders
-                           join line in db.OrderLines.AsNoTracking() on new { order.TenantId, OrderId = order.Id } equals new { line.TenantId, line.OrderId }
-                           group line by order.Id into grouped
-                           select new { OrderId = grouped.Key, Units = grouped.Sum(line => line.OrderedQuantity > line.CancelledQuantity ? line.OrderedQuantity - line.CancelledQuantity : 0m) })
+        var units = orderIds.Length == 0 ? [] : await db.OrderLines.AsNoTracking()
+            .Where(line => line.TenantId == tenantId && orderIds.Contains(line.OrderId))
+            .GroupBy(line => line.OrderId)
+            .Select(grouped => new { OrderId = grouped.Key, Units = grouped.Sum(line => line.OrderedQuantity > line.CancelledQuantity ? line.OrderedQuantity - line.CancelledQuantity : 0m) })
             .ToDictionaryAsync(x => x.OrderId, x => x.Units, cancellationToken);
         var known = pairs.Select(x => x.OrderId).ToHashSet();
         var rows = pairs.Select(x => (x.OrderId, Cargo: x.Cargo.Trim()))
@@ -196,23 +217,35 @@ internal sealed partial class OrderQueryService
             .OrderByDescending(x => x.Orders).ThenBy(x => x.Cargo, StringComparer.Ordinal).ToList();
     }
     // The orders a tab lists under the same filters, per store.
-    private async Task<IReadOnlyDictionary<string, int>> TabOrdersByConnectionAsync(Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, string tab, CancellationToken cancellationToken) =>
-        await tabOrders(options with { Status = tab })
-            .GroupBy(order => order.ConnectionId).Select(group => new { ConnectionId = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(row => row.ConnectionId.ToString("D"), row => row.Count, cancellationToken);
+    private static IReadOnlyDictionary<string, int> OrdersByConnection(TabMember[] members) =>
+        members.GroupBy(member => member.ConnectionId).ToDictionary(group => group.Key.ToString("D"), group => group.Count());
 
     // The products of the orders a tab (Yeni, İşleme Alınanlar, Bekleyen) lists under the same filters, per store: each line's
     // ordered quantity less what was cancelled of it (the rule of the overview's Bekleyen Ürün Adedi).
-    private async Task<IReadOnlyDictionary<string, decimal>> TabUnitsByConnectionAsync(Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, string tab, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, decimal>> TabUnitsByConnectionAsync(Guid tenantId, TabMember[] members, CancellationToken cancellationToken)
     {
-        var orders = tabOrders(options with { Status = tab });
-        var rows = await (
-            from order in orders
-            join line in db.OrderLines.AsNoTracking() on new { order.TenantId, OrderId = order.Id } equals new { line.TenantId, line.OrderId }
-            group line by order.ConnectionId into grouped
-            select new { ConnectionId = grouped.Key, Units = grouped.Sum(line => line.OrderedQuantity > line.CancelledQuantity ? line.OrderedQuantity - line.CancelledQuantity : 0m) })
+        if (members.Length == 0) return new Dictionary<string, decimal>();
+        var orderIds = members.Select(member => member.Id).ToArray();
+        var lines = await db.OrderLines.AsNoTracking()
+            .Where(line => line.TenantId == tenantId && orderIds.Contains(line.OrderId))
+            .Select(line => new { line.OrderId, Units = line.OrderedQuantity > line.CancelledQuantity ? line.OrderedQuantity - line.CancelledQuantity : 0m })
             .ToListAsync(cancellationToken);
-        return rows.ToDictionary(row => row.ConnectionId.ToString("D"), row => row.Units);
+        var storeOf = members.ToDictionary(member => member.Id, member => member.ConnectionId);
+        return lines.GroupBy(line => storeOf[line.OrderId]).ToDictionary(group => group.Key.ToString("D"), group => group.Sum(line => line.Units));
+    }
+
+    // Of the Yeniden Gönderim card's orders, per store, those with an exchange whose package is not known to be handed to the carrier.
+    private async Task<IReadOnlyDictionary<string, int>> ResentExchangeStoresAsync(Guid tenantId, TabMember[] members, CancellationToken cancellationToken)
+    {
+        if (members.Length == 0) return new Dictionary<string, int>();
+        var orderIds = members.Select(member => member.Id).ToArray();
+        var exchangeOrderIds = await db.ReturnClaims.Where(ExchangeResendRules.NotShipped(db))
+            .Where(claim => claim.TenantId == tenantId && orderIds.Contains(claim.OrderId) && claim.Status != ReturnClaimStatus.Cancelled
+                && claim.CustomerRequest == ReturnCustomerRequestPolicy.Change
+                && (claim.ReplacementPackageId != null || claim.ResolvedWith == ReturnCustomerRequestPolicy.Change))
+            .Select(claim => claim.OrderId).Distinct().ToListAsync(cancellationToken);
+        var storeOf = members.ToDictionary(member => member.Id, member => member.ConnectionId);
+        return exchangeOrderIds.GroupBy(id => storeOf[id]).ToDictionary(group => group.Key.ToString("D"), group => group.Count());
     }
 
     private async Task<(int Count, IReadOnlyDictionary<string, int> Countries)> MicroExportCountsAsync(Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, CancellationToken cancellationToken)
