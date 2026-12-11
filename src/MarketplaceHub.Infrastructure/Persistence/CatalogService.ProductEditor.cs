@@ -506,7 +506,7 @@ public sealed partial class CatalogService
 
     private const decimal MaxDefaultPrice = 100_000_000m;
 
-    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
+    private static string Truncate(string value, int length) => CatalogText.Truncate(value, length);
 
     private Task MarkMarketplaceLinksDirtyAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) =>
         CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [productId], CatalogLocalEdits.ProductField, cancellationToken);
