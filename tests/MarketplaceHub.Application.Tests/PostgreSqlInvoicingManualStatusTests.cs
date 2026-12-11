@@ -456,7 +456,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
                 .BuildServiceProvider()
         };
         http.Request.Headers["Idempotency-Key"] = $"g4:{Guid.NewGuid():N}";
-        var result = await InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([seed.Package.Id], status), http, db, fixture.TimeProvider);
+        var result = await InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([seed.Package.Id], status), http, new InvoiceWorkspaceWriteService(db, fixture.TimeProvider));
         var value = (result as IValueHttpResult)?.Value;
         Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
         return JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement.GetProperty("reopenedCount").GetInt32();
@@ -545,13 +545,13 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
         try
         {
             Assert.Equal(StatusCodes.Status409Conflict, await CallAsync(shopify, (http, db) =>
-                InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([shopify.Package.Id], "UPLOADED"), http, db, fixture.TimeProvider)));
+                InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([shopify.Package.Id], "UPLOADED"), http, new InvoiceWorkspaceWriteService(db, fixture.TimeProvider))));
             Assert.Equal(StatusCodes.Status409Conflict, await CallAsync(shopify, (http, db) =>
-                InvoicingEndpoints.UpdateShopifyInvoiceStatusAsync(invoice.Id, new("UPLOADED"), http, db, fixture.TimeProvider)));
+                InvoicingEndpoints.UpdateShopifyInvoiceStatusAsync(invoice.Id, new("UPLOADED"), http, new InvoiceWorkspaceWriteService(db, fixture.TimeProvider))));
             Assert.Equal(StatusCodes.Status200OK, await CallAsync(partly, (http, db) =>
-                InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([partly.Package.Id], "UPLOADED"), http, db, fixture.TimeProvider)));
+                InvoicingEndpoints.UpdateInvoiceWorkspaceManualStatusAsync(new([partly.Package.Id], "UPLOADED"), http, new InvoiceWorkspaceWriteService(db, fixture.TimeProvider))));
             Assert.Equal(StatusCodes.Status409Conflict, await CallAsync(trendyol, (http, db) =>
-                InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(document.Id, http, db, fixture.TimeProvider)));
+                InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(document.Id, http, new ManualOrderInvoiceDocumentService(db, null!, fixture.TimeProvider, null!))));
             await using (var db = fixture.CreateContext())
             {
                 Assert.Null((await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.Id == shopify.Package.Id)).ManualInvoiceStatus);
@@ -564,7 +564,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
                 await db.SaveChangesAsync();
             }
             Assert.Equal(StatusCodes.Status202Accepted, await CallAsync(trendyol, (http, db) =>
-                InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(document.Id, http, db, fixture.TimeProvider)));
+                InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(document.Id, http, new ManualOrderInvoiceDocumentService(db, null!, fixture.TimeProvider, null!))));
             await using var verification = fixture.CreateContext();
             var job = await verification.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == trendyol.Tenant.Id && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery);
             Assert.True(JsonDocument.Parse(job.PayloadJson).RootElement.GetProperty("inspectionOnly").GetBoolean());
@@ -600,7 +600,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
                 .BuildServiceProvider()
         };
         http.Request.Headers["Idempotency-Key"] = key;
-        var result = await InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(documentId, http, db, fixture.TimeProvider);
+        var result = await InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync(documentId, http, new ManualOrderInvoiceDocumentService(db, null!, fixture.TimeProvider, null!));
         var status = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode ?? 0;
         Assert.True(status == StatusCodes.Status202Accepted, $"{status}: {JsonSerializer.Serialize((result as IValueHttpResult)?.Value)}");
         return status;

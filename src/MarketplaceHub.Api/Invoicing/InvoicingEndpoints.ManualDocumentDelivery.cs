@@ -1,174 +1,43 @@
-using System.Data;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text.Json;
 using MarketplaceHub.Api.Common;
-using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Application;
-using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Invoicing;
 
+// The delivery of a manual order document and the downloads of its PDF: the request and the answer are here, the rows are
+// read and written by ManualOrderInvoiceDocumentService.
 public static partial class InvoicingEndpoints
 {
-    internal static async Task<IResult> QueueManualOrderInvoiceDeliveryAsync(Guid id, HttpContext http, AppDbContext db, TimeProvider timeProvider)
+    internal static async Task<IResult> QueueManualOrderInvoiceDeliveryAsync(Guid id, HttpContext http, ManualOrderInvoiceDocumentService documents)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (RequireIdempotency(http) is { } idempotencyFailure) return idempotencyFailure;
-        var document = await db.ManualOrderInvoiceDocuments.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.Id == id, http.RequestAborted);
-        if (document is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Manuel fatura belgesi bulunamadı.", 404));
-        if (document.Status != "ACTIVE") return Problem(http, new("MANUAL_INVOICE_DOCUMENT_NOT_CURRENT", "Yalnız siparişin güncel manuel fatura belgesi iletilebilir.", 409));
-        var packages = await db.ShipmentPackages.AsNoTracking()
-            .Where(x => x.TenantId == tenant.TenantId && x.OrderId == document.OrderId && x.Status != ShipmentPackageStatus.Cancelled)
-            .OrderBy(x => x.Id).ToListAsync(http.RequestAborted);
-        if (packages.Count == 0) return Problem(http, new("INVOICE_PACKAGE_REQUIRED", "Siparişte etkin bir paket bulunamadı.", 422));
-        // A cancelled order's invoice link is not sent to the marketplace (as EnqueueDeliveryAsync, scan A-2). Only the
-        // read-back of a delivery whose earlier result is uncertain still runs: it reads, it never sends.
-        if (await OrderCancelledAsync(db, tenant.TenantId, document.OrderId, http.RequestAborted))
-        {
-            var packageIds = packages.Select(package => package.Id).ToList();
-            var uncertain = (await db.ManualOrderInvoiceDeliveryStates.AsNoTracking()
-                    .Where(x => x.TenantId == tenant.TenantId && x.DocumentId == document.Id && packageIds.Contains(x.PackageId))
-                    .Select(x => new { x.PackageId, x.Status }).ToListAsync(http.RequestAborted))
-                .Where(x => ManualInvoiceDeliveryPolicy.RequiresReadOnlyInspection(x.Status)).Select(x => x.PackageId).ToHashSet();
-            packages = packages.Where(package => uncertain.Contains(package.Id)).ToList();
-            if (packages.Count == 0) return Problem(http, OrderCancelledError);
-        }
-        if (document.IssuedAt is null) return Problem(http, new("INVOICE_DATE_REQUIRED", "Platforma iletim için faturanın tarihi gereklidir.", 422));
-        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == document.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(http.RequestAborted);
-        if (platformCode is "SHOPIFY" or "N11" && string.IsNullOrWhiteSpace(document.InvoiceNumber))
-            return Problem(http, new("INVOICE_NUMBER_REQUIRED", $"{(platformCode == "N11" ? "N11" : "Shopify")} siparişine iletim için fatura numarası gereklidir.", 422));
-        if (packages.Any(package => package.ConnectionId != document.ConnectionId))
-            return Problem(http, new("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Belgenin hangi hedeflere gönderileceği güvenle belirlenemedi.", 409));
-        var jobs = new List<Guid>();
-        var now = timeProvider.GetUtcNow();
-        var hash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}")));
-        var inspectionOnlyCount = 0;
-        foreach (var package in packages)
-        {
-            var state = await db.ManualOrderInvoiceDeliveryStates.SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.DocumentId == document.Id && x.PackageId == package.Id, http.RequestAborted);
-            if (state?.Status == "CONFIRMED") continue;
-            var inspectionOnly = ManualInvoiceDeliveryPolicy.RequiresReadOnlyInspection(state?.Status);
-            if (inspectionOnly) inspectionOnlyCount++;
-            var idempotencyDigest = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(http.Request.Headers["Idempotency-Key"].ToString())));
-            var packageKey = $"manual-invoice-delivery:{document.Id:N}:{package.Id:N}";
-            var dedup = $"{InvoicingJobTypes.ManualOrderInvoiceDelivery}:{id:N}:{package.Id:N}:{idempotencyDigest}";
-            // The same key reaches its own job only while that job is still waiting or running. A finished (failed) job
-            // is never answered as "queued": the retry gets a new job, its dedup key told apart by the state version.
-            var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.TenantId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery && x.JobDedupKey == dedup, http.RequestAborted);
-            if (existing is { Status: JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled }) { jobs.Add(existing.Id); continue; }
-            if (state is not null)
-            {
-                var activeJob = await db.IntegrationJobs.AsNoTracking()
-                    .Where(x => x.TenantId == tenant.TenantId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery
-                        && x.EffectIdempotencyKey == state.IdempotencyKey
-                        && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-                    .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(http.RequestAborted);
-                if (activeJob is { } activeId) { jobs.Add(activeId); continue; }
-                if (state.Status == "QUEUED") return Problem(http, new("MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "İletim işi başladı ancak durumu kesinleşmedi; yeni bir iletim oluşturulmadı.", 409));
-            }
-            if (state is null)
-            {
-                state = new ManualOrderInvoiceDeliveryState
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenant.TenantId,
-                    DocumentId = document.Id,
-                    ConnectionId = package.ConnectionId,
-                    PackageId = package.Id,
-                    IdempotencyKey = packageKey,
-                    RequestHash = hash,
-                    Status = "QUEUED",
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                    Version = 1
-                };
-                db.ManualOrderInvoiceDeliveryStates.Add(state);
-            }
-            else
-            {
-                if (!string.Equals(state.RequestHash, hash, StringComparison.Ordinal)) return Problem(http,
-                    new("MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED",
-                        "Belirsiz önceki teslimat başka bir belge sürümüne aittir; otomatik tekrar durduruldu.", 409));
-                state.ConnectionId = package.ConnectionId;
-                state.IdempotencyKey = packageKey;
-                if (!inspectionOnly)
-                {
-                    state.Status = "QUEUED";
-                    state.ErrorCode = null;
-                }
-                state.UpdatedAt = now;
-                state.BumpVersion();
-            }
-            var payload = JsonSerializer.Serialize(new { manualOrderInvoiceDocumentId = document.Id, packageId = package.Id, inspectionOnly });
-            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenant.TenantId, package.ConnectionId,
-                InvoicingJobTypes.ManualOrderInvoiceDelivery, payload, existing is null ? dedup : $"{dedup}:r{state.Version}", http.TraceIdentifier,
-                now)
-            {
-                EffectIdempotencyKey = packageKey,
-                Priority = JobPriorityPolicy.ForUser(InvoicingJobTypes.ManualOrderInvoiceDelivery),
-                MaxAttempts = 4,
-                CreatedAt = now
-            });
-            db.IntegrationJobs.Add(job);
-            jobs.Add(job.Id);
-        }
-        if (jobs.Count == 0) return Results.Ok(new { documentId = document.Id, jobIds = Array.Empty<Guid>(), message = "Belge seçili paketlerin tamamında zaten doğrulanmış." });
-        db.AuditLogs.Add(new AuditLog
-        {
-            TenantId = tenant.TenantId,
-            ActorUserId = tenant.UserId,
-            Action = "MANUAL_ORDER_INVOICE_DELIVERY_QUEUED",
-            TargetType = "Order",
-            TargetId = document.OrderId.ToString("D"),
-            Reason = $"{jobs.Count} paket",
-            CorrelationId = http.TraceIdentifier,
-            CreatedAt = now
-        });
-        try { await db.SaveChangesAsync(http.RequestAborted); }
-        catch (DbUpdateException)
-        {
-            db.ChangeTracker.Clear();
-            var operationKeys = packages.Select(package => $"manual-invoice-delivery:{document.Id:N}:{package.Id:N}").ToArray();
-            var concurrentJobs = await db.IntegrationJobs.AsNoTracking()
-                .Where(job => job.TenantId == tenant.TenantId && job.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery
-                    && operationKeys.Contains(job.EffectIdempotencyKey)
-                    && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled))
-                .OrderBy(job => job.CreatedAt).Select(job => job.Id).ToArrayAsync(http.RequestAborted);
-            if (concurrentJobs.Length == 0)
-                return Problem(http, new("MANUAL_INVOICE_DELIVERY_CONFLICT", "İletim durumu eşzamanlı değişti. Sayfayı yenileyip pazaryeri durumunu yeniden kontrol edin.", 409));
-            return Results.Accepted($"/api/v1/jobs/{concurrentJobs[0]:D}", new { documentId = document.Id, jobIds = concurrentJobs, queuedPackageCount = concurrentJobs.Length, inspectionOnlyPackageCount = inspectionOnlyCount });
-        }
-        return Results.Accepted($"/api/v1/jobs/{jobs[0]:D}", new { documentId = document.Id, jobIds = jobs, queuedPackageCount = jobs.Count, inspectionOnlyPackageCount = inspectionOnlyCount });
+        var result = await documents.QueueDeliveryAsync(tenant.TenantId, tenant.UserId, id, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted);
+        if (!result.Succeeded) return Problem(http, result.Error!);
+        var queued = result.Value!;
+        if (queued.JobIds.Count == 0) return Results.Ok(new { documentId = queued.DocumentId, jobIds = Array.Empty<Guid>(), message = "Belge seçili paketlerin tamamında zaten doğrulanmış." });
+        return Results.Accepted($"/api/v1/jobs/{queued.JobIds[0]:D}", new { documentId = queued.DocumentId, jobIds = queued.JobIds, queuedPackageCount = queued.JobIds.Count, inspectionOnlyPackageCount = queued.InspectionOnlyCount });
     }
 
-    private static async Task<IResult> OpenManualOrderInvoiceDocumentAsync(Guid id, HttpContext http, AppDbContext db, IPrivateFileStorage storage)
+    private static async Task<IResult> OpenManualOrderInvoiceDocumentAsync(Guid id, HttpContext http, ManualOrderInvoiceDocumentService documents, IPrivateFileStorage storage)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var row = await (from document in db.ManualOrderInvoiceDocuments.AsNoTracking()
-                         join asset in db.FileAssets.AsNoTracking() on new { document.TenantId, Id = document.FileAssetId } equals new { asset.TenantId, Id = (Guid?)asset.Id }
-                         where document.TenantId == tenant.TenantId && document.Id == id && asset.Status == "ACTIVE"
-                         select new { asset.RelativePath, asset.MimeType, asset.OriginalNameSafe }).SingleOrDefaultAsync(http.RequestAborted);
+        var row = await documents.FindServedPdfAsync(tenant.TenantId, id, http.RequestAborted);
         if (row is null) return Results.NotFound();
         // An invoice PDF carries the buyer's personal data: no browser or proxy keeps a copy (as Stream() and the public link).
         http.Response.Headers.CacheControl = "private, no-store";
         return Results.File(await storage.OpenReadAsync(tenant.TenantId, row.RelativePath, http.RequestAborted), row.MimeType, row.OriginalNameSafe ?? $"invoice-{id:N}.pdf", enableRangeProcessing: false);
     }
 
-    private static async Task<IResult> OpenPublicManualOrderInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, AppDbContext db, IPrivateFileStorage storage)
+    private static async Task<IResult> OpenPublicManualOrderInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, ManualOrderInvoiceDocumentService documents, IPrivateFileStorage storage)
     {
         if (!ManualOrderInvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var documentId)) return Results.NotFound();
         var expectedPath = $"/api/v1/public/manual-invoice-documents/{token}/content";
-        var row = await (from document in db.ManualOrderInvoiceDocuments.AsNoTracking()
-                         join asset in db.FileAssets.AsNoTracking() on new { document.TenantId, Id = document.FileAssetId } equals new { asset.TenantId, Id = (Guid?)asset.Id }
-                         where document.TenantId == tenantId && document.Id == documentId && document.DocumentType == "PDF"
-                             && document.Status == "ACTIVE" && asset.Status == "ACTIVE"
-                         select new { asset.RelativePath, asset.MimeType, asset.OriginalNameSafe, document.DocumentUrl }).SingleOrDefaultAsync(http.RequestAborted);
+        var row = await documents.FindPublicPdfAsync(tenantId, documentId, http.RequestAborted);
         if (row is null || !Uri.TryCreate(row.DocumentUrl, UriKind.Absolute, out var storedUri)
             || !string.Equals(storedUri.AbsolutePath, expectedPath, StringComparison.Ordinal)
             || !string.IsNullOrEmpty(storedUri.Query)

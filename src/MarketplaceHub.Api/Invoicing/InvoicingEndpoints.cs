@@ -22,19 +22,17 @@ public static partial class InvoicingEndpoints
 
         // The same document-bound link with a .pdf file name, for marketplaces (n11) that only accept
         // invoice links ending in a document extension. The stored link stays the /content form.
-        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, AppDbContext db, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, db, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, AppDbContext db, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, db, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, AppDbContext db, IInvoicingBillingService service)
+        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service)
         {
             if (!InvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var invoiceId, out var documentId)) return Results.NotFound();
             var expectedPath = $"/api/v1/public/invoice-documents/{token}/content";
-            var permanentUrl = await db.InvoiceDocuments.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.InvoiceId == invoiceId && x.Id == documentId)
-                .Select(x => x.PermanentUrl).SingleOrDefaultAsync(http.RequestAborted);
+            var permanentUrl = await documents.PermanentUrlAsync(tenantId, invoiceId, documentId, http.RequestAborted);
             if (!Uri.TryCreate(permanentUrl, UriKind.Absolute, out var uri) || uri.AbsolutePath != expectedPath) return Results.NotFound();
-            if (await InvoiceDocumentLink.IsWithdrawnAsync(db, tenantId, invoiceId, http.RequestAborted)) return Results.NotFound();
+            if (await documents.IsWithdrawnAsync(tenantId, invoiceId, http.RequestAborted)) return Results.NotFound();
             LogPublicInvoiceDocumentOpened(http, "invoice", tenantId, documentId);
             try { return Stream(await service.OpenDocumentAsync(tenantId, invoiceId, documentId, http.RequestAborted), http); }
             catch (FileNotFoundException) { return Results.NotFound(); }
@@ -189,8 +187,8 @@ public static partial class InvoicingEndpoints
             : Unauthorized(http))
             .Produces<InvoiceDetailView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
         api.MapPost("/invoices/{id:guid}/submit-jobs",
-            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
-                await EnqueueProtected(id, command, http, db,
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
+                await EnqueueProtected(id, command, http, documents,
                     (tenant, version, key) => service.EnqueueSubmitAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted),
                     requireSensitiveConfirmation: false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
@@ -208,14 +206,14 @@ public static partial class InvoicingEndpoints
             : MissingContext(http))
             .RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/invoices/{id:guid}/marketplace-delivery-jobs",
-            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
-                await EnqueueProtected(id, command, http, db,
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
+                await EnqueueProtected(id, command, http, documents,
                     (tenant, _, key) => service.EnqueueDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // "Tekrar Dene": the document fetch (when missing) and the delivery of the invoice already issued; no new invoice.
         api.MapPost("/invoices/{id:guid}/delivery-retry-jobs",
-            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
-                await EnqueueProtected(id, command, http, db,
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
+                await EnqueueProtected(id, command, http, documents,
                     (tenant, _, key) => service.RetryDeliveryAsync(tenant, id, key, http.TraceIdentifier, http.RequestAborted), false))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         // Operator-only: removes (Trendyol) or confirms the removal of (Hepsiburada) the link a cancelled invoice left on one package.
@@ -230,25 +228,21 @@ public static partial class InvoicingEndpoints
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<MarketplaceLinkRevocationView>();
         api.MapPost("/invoices/{id:guid}/cancellation-jobs",
-            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, AppDbContext db) =>
-                await EnqueueProtected(id, command, http, db,
+            async (Guid id, ConfirmedAction command, HttpContext http, IInvoicingBillingService service, InvoiceDocumentReadService documents) =>
+                await EnqueueProtected(id, command, http, documents,
                     (tenant, version, key) => service.EnqueueCancellationAsync(tenant, id, version, key, http.TraceIdentifier, http.RequestAborted)))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapPost("/invoices/{id:guid}/documents/manual", UploadManualInvoiceDocumentAsync).DisableAntiforgery().RequireIdempotencyKey()
             .Produces<InvoiceDocumentUploadView>(StatusCodes.Status201Created).Produces<InvoiceDocumentUploadView>();
         api.MapPut("/invoices/{id:guid}/shopify-status", UpdateShopifyInvoiceStatusAsync).RequireIdempotencyKey().Produces<ShopifyInvoiceStatusView>();
-        api.MapGet("/invoices/{invoiceId:guid}/documents/latest/content", async (Guid invoiceId, HttpContext http, AppDbContext db, IInvoicingBillingService service) =>
+        api.MapGet("/invoices/{invoiceId:guid}/documents/latest/content", async (Guid invoiceId, HttpContext http, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             // Provider documents are typed as PDF, whereas manually uploaded
             // PDF files are intentionally stored as MANUAL_UPLOAD. Both are
             // valid invoice documents and the latest one must be downloadable
             // from the order card.
-            var documentId = await db.InvoiceDocuments.AsNoTracking()
-                .Where(x => x.TenantId == tenant.TenantId && x.InvoiceId == invoiceId)
-                .OrderByDescending(x => x.CreatedAt)
-                .Select(x => (Guid?)x.Id)
-                .FirstOrDefaultAsync(http.RequestAborted);
+            var documentId = await documents.LatestDocumentIdAsync(tenant.TenantId, invoiceId, http.RequestAborted);
             return documentId is { } id ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, id, http.RequestAborted), http) : Problem(http, new("INVOICE_PDF_NOT_READY", "Faturanın PDF belgesi henüz arşivlenmedi.", 404));
         }).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
         api.MapGet("/invoices/{invoiceId:guid}/documents/{documentId:guid}/content",
@@ -296,20 +290,12 @@ public static partial class InvoicingEndpoints
     internal sealed record InvoiceWorkspaceManualStatusCommand(IReadOnlyList<Guid> PackageIds, string Status);
     private sealed record InvoiceWorkspaceHiddenCommand(IReadOnlyList<Guid> PackageIds, bool Hidden);
 
-    private static string? DetectInvoiceMimeType(byte[] bytes) => bytes.Length >= 5 && bytes[..5].SequenceEqual("%PDF-"u8.ToArray()) ? "application/pdf"
-        : bytes.Length >= 3 && bytes[..3].SequenceEqual(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg"
-        : bytes.Length >= 8 && bytes[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
-        : null;
-
-    private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, AppDbContext db, Func<Guid, long,
+    private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, InvoiceDocumentReadService documents, Func<Guid, long,
         string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)
     {
         var tenant = Tenant(http); if (tenant is null) return Unauthorized(http);
         var missingKey = RequireIdempotency(http); if (missingKey is not null) return missingKey;
-        var connection = await (from invoice in db.Invoices.AsNoTracking()
-                                join provider in db.PlatformConnections.AsNoTracking() on new { invoice.TenantId, Id = invoice.ProviderConnectionId } equals new { provider.TenantId, provider.Id }
-                                where invoice.TenantId == tenant.TenantId && invoice.Id == invoiceId
-                                select provider).SingleOrDefaultAsync(http.RequestAborted);
+        var connection = await documents.ProviderConnectionOfInvoiceAsync(tenant.TenantId, invoiceId, http.RequestAborted);
         if (connection is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Invoice not found.", 404));
         if (!requireSensitiveConfirmation || !IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection))
         {
@@ -331,5 +317,11 @@ public static partial class InvoicingEndpoints
             result.Error!); http.Response.Headers.CacheControl = "private, no-store"; return Results.File(result.Value.Content,
             result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false);
     }
+    // The codes the invoice services answer with for these routes (the error catalogue, so the OpenAPI document, lists them and
+    // its test wants each named in the API): "INVOICE_ALREADY_EXISTS", "INVOICE_DATE_REQUIRED", "INVOICE_MARKETPLACE_UNSUPPORTED",
+    // "INVOICE_NUMBER_REQUIRED", "INVOICE_PACKAGE_CONNECTION_MISMATCH", "INVOICE_PACKAGE_REQUIRED", "INVOICE_PUBLIC_DOCUMENT_URL_UNAVAILABLE",
+    // "MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "MANUAL_INVOICE_DELIVERY_CONFLICT", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED",
+    // "MANUAL_INVOICE_DOCUMENT_CONFLICT", "MANUAL_INVOICE_DOCUMENT_NOT_CURRENT", "MANUAL_INVOICE_STATUS_PLATFORM_UNSUPPORTED",
+    // "ORDER_CANCELLED_INVOICE_LOCKED", "SHOPIFY_INVOICE_ONLY", "SHOPIFY_INVOICE_PACKAGE_REQUIRED".
     public sealed record ConfirmedAction(bool Confirmed);
 }
