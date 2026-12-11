@@ -491,7 +491,10 @@ jobs:
 
       - name: Test backend (PostgreSQL integration, ${{ matrix.lane }} lane)
         env:
-          MARKETPLACEHUB_TEST_CONNECTION: "Host=localhost;Port=5432;Database=marketplacehub_test;Username=marketplacehub;Password=development-only"
+          # Options=-c jit=off: the panel's own connections send it (DependencyInjection.WithoutJit) and this image has JIT, so a
+          # wide test query whose cost estimate passes jit_above_cost (100000) was compiled before it ran and timed out on
+          # CI (the dispatcher plan test, 11 Dec 2026). The tests run with the production setting.
+          MARKETPLACEHUB_TEST_CONNECTION: "Host=localhost;Port=5432;Database=marketplacehub_test;Username=marketplacehub;Password=development-only;Options=-c jit=off"
           FeatureFlags__ExternalWrites: "false"
           TEST_FILTER: ${{ matrix.filter }}
           LANE: ${{ matrix.lane }}

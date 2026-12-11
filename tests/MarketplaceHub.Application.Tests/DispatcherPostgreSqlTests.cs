@@ -260,12 +260,14 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
     }
 
-    // CI failure of 11 Dec 2026 (three runs, lane main-4): the plan test below timed out in EXPLAIN ANALYZE of the lease query
-    // (30 s command timeout; the test took 52 s to 1 m 28 s) and passed on a rerun. Its plan costs 14 000 to 32 000 on stale
-    // statistics and 122 000 to 130 000 after ANALYZE, which straddles PostgreSQL's jit_above_cost (100 000); CI's PostgreSQL
-    // image has JIT, and compiling this 95-parameter statement is what costs the seconds (the same cause as the dashboard
-    // equivalence tests of 13 Nov). The panel's own connections send jit=off (DependencyInjection.WithoutJit); the test
-    // connections now do too, both the fixture's and the ones this class opens. This pins it, on any PostgreSQL.
+    // CI failures of 11 Dec 2026 (lane main-4, Validate runs 48822724086 and 48855905096, the lease EXPLAIN in both): the plan
+    // test below timed out in EXPLAIN ANALYZE of the lease query (30 s command timeout; the test took 52 s and 1 m 28 s) and passed
+    // on a rerun. Its plan costs 14 000 to 32 000 on stale statistics and 122 000 to 130 000 after ANALYZE, which straddles
+    // PostgreSQL's jit_above_cost (100 000); CI's PostgreSQL image has JIT, and compiling this 95-parameter statement is the likely
+    // cost of those seconds (inferred from the plan costs and the same symptom in the dashboard equivalence tests of 13 Nov; JIT
+    // could not be run on the local PostgreSQL, which has no LLVM). The panel's own connections send jit=off
+    // (DependencyInjection.WithoutJit); the test connections now do too, both the fixture's and the ones this class opens, and
+    // Validate's PostgreSQL lanes add it to their connection string. This pins it, on any PostgreSQL.
     [PostgreSqlFact]
     public async Task TheTestConnectionsRunWithoutJit()
     {
