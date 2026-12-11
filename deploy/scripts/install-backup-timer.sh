@@ -15,6 +15,8 @@ set -Eeuo pipefail
 #   ravencia-wal-basebackup.timer daily physical base backup into the WAL archive volume (02:30 UTC), with the old
 #                                 base backups and the WAL they no longer need removed (deploy/backup/wal-archive.sh)
 #   ravencia-wal-ship.timer       the newest base backup and its WAL, age-encrypted, for the Drive copy (08:45, 20:45 UTC)
+#   ravencia-wal-delta.timer      the WAL segments archived since the last run, age-encrypted, every 15 minutes, installed
+#                                 only once deploy/secrets/wal_delta.enabled exists
 #   ravencia-deploy-guard.service holds a host shutdown while a deploy holds its lock
 #                                 (with the session-.scope.d ordering drop-in)
 # Backup, restore drill, health watch, maintenance and alerts run as root with systemd
@@ -56,6 +58,13 @@ fi
 if sudo -n test -e "$script_dir/../secrets/secrets_escrow.enabled"; then
   units+=(ravencia-secrets-escrow.service ravencia-secrets-escrow.timer)
   timers+=(ravencia-secrets-escrow.timer)
+fi
+# The 15-minute WAL delta (deploy/backup/wal-archive.sh delta), once the owner switched it on with the flag file
+# deploy/secrets/wal_delta.enabled (docs/RUNBOOK-GERI-ALMA.md section 9a); it needs the worker's Drive copier for the
+# deltas to leave the host. Without the flag its units are not installed and nothing changes on the host.
+if sudo -n test -e "$script_dir/../secrets/wal_delta.enabled"; then
+  units+=(ravencia-wal-delta.service ravencia-wal-delta.timer)
+  timers+=(ravencia-wal-delta.timer)
 fi
 # CrowdSec's allowlist refresh, once install-crowdsec.sh has installed CrowdSec.
 if command -v cscli >/dev/null 2>&1; then

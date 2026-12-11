@@ -561,7 +561,37 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; Drive kopyası (09:30/21:30) onu sete `<set>/extra/wal/` olarak
   ekler. **Sınır:** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~12 saat; WAL yayını setten yalnız
   ~15 dk öncedir); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
-  dışına sürekli akış için bölüm 9'daki WAL-G adımı gerekir.
+  dışına sürekli akış için bölüm 9'daki WAL-G adımı gerekir (ya da aşağıdaki 15 dakikalık artık akışı).
+- **15 dakikalık artık akışı (`wal-archive.sh delta`, sunucu tarafı hazır; zamanlayıcı kurulana kadar HİÇBİR etkisi yok):**
+  `ravencia-wal-delta.timer` (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) her çalışmada en yeni taban yedekten sonra arşive düşen ve
+  daha önce gönderilmemiş WAL parçalarını (artı yeni zaman çizelgesi `.history` dosyalarını) age açık anahtarına şifreleyip
+  `offsite-extra/wal-delta/<UTC yyyyMMddTHHmmssZ>-<ilk parça>-<son parça>.tar.age` olarak EKLER; aynı klasörde `SHA256SUMS` (klasördeki
+  her `.tar.age` için), en son yazılan `.verified` ve gönderilen son parçanın adı `.last-shipped` durur (`.shipped-history`: gönderilmiş
+  `.history` dosyaları). Yeni parça yoksa dosya üretilmez. Taban yedek yenilenince, son parçası yeni tabanın başlangıç parçasından
+  önce biten artıklar yerelde silinir (geri yükleme en yeni tabanı ve sonrasındaki artıkları kullanır). Özel anahtar sunucuda
+  yoktur, düz WAL hiçbir zaman `offsite-extra`'ya yazılmaz. `basebackup`, `ship` ve `delta` tek kilidi paylaşır
+  (`/run/lock/ravencia-wal-archive.lock`): `delta` kilit doluysa sırasını atlar ve journal'a yazar, `basebackup`/`ship` bekler.
+  **Dakikalar bilerek :07/:22/:37/:52:** :00/:15/:30/:45 olsaydı, worker'ın Drive kopyası (09:30 ve 21:30 UTC) bir artığın yayımlandığı
+  birkaç saniyeye (`.verified` o sırada yoktur) denk gelip o artığı atlayabilirdi; bu dakikalar taban yedek (02:30), WAL yayını
+  (08:45, 20:45) ve yedek (08:59, 20:59) ile de çakışmaz. Yine de kilit doluysa tur atlanır, sonraki tur telafi eder.
+  Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
+  Worker konteyneri çalışmıyorsa (deploy anı) tur "WAL delta skipped: worker not running" yazıp alarm vermeden atlanır, sonraki tur
+  bekleyen parçaları gönderir; şifreleme ya da disk hatası ise çalışmayı düşürür ve alarm verir.
+  Artıkların Drive'a yüklenmesi, saklaması ve geri yüklenmesi worker tarafıdır (ayrı iş); o gelene kadar artıklar yalnız sunucuda
+  durur (yerelde taban yedekle sınırlı) ve pencere yine ~12 saattir. **Açmak (sahip, bir kerelik):**
+  `cd ~/RavenciaEntegrasyon && sudo touch deploy/secrets/wal_delta.enabled && bash deploy/scripts/install-backup-timer.sh`
+  (bayrak yoksa birimler kurulmaz). Doğrulama: `systemctl list-timers ravencia-wal-delta.timer --no-pager`, 15 dk sonra
+  `sudo ls -la $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta/` (`.tar.age`,
+  `SHA256SUMS`, `.verified`, `.last-shipped`), `journalctl -u ravencia-wal-delta -n 20 --no-pager` ("WAL delta published" ya da
+  "nothing new") ve `sudo bash deploy/backup/wal-archive.sh delta` elle. **Geri alma (iki adım, sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ
+  (`install-backup-timer.sh` hiçbir zaman devre dışı bırakmaz), `systemctl disable --now` şarttır:
+  `sudo systemctl disable --now ravencia-wal-delta.timer && sudo rm deploy/secrets/wal_delta.enabled`, sonra eski artık klasörünü silin:
+  `sudo rm -rf "$(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta"`. Klasörü
+  silmezseniz kalır: temizliği yalnız `delta` yapar (zamanlayıcı kapalıyken kimse yapmaz) ve içindeki `.verified` yüzünden worker
+  onu her yedek setine eklemeye devam eder. **Geri yükleme (sunucu kaybı):** son Drive setinden `wal-archive.tar.age` (taban + WAL) açılır,
+  üstüne `wal-delta/*.tar.age` artıkları (adlarındaki zaman sırasıyla, her biri `wal/<parça>.gz` dosyaları taşır) aynı `wal/` dizinine
+  açılır ve `restore_command` ile oynatılır; hedef zaman son artığın zamanına kadar olabilir. Bu yol worker tarafı gelince ve özel
+  anahtarla tatbikatla doğrulanmadan canlı kurtarma planına yazılmaz.
 - **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
   `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
   bir taban taşır: saklama gün sayısını buna göre seçin.

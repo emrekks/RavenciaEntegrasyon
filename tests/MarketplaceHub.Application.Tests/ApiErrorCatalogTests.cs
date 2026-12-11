@@ -70,10 +70,10 @@ public sealed partial class ApiErrorCatalogTests
     // File"; fixing one changes what a route answers (the owner's call), so they are listed, not changed. The list only shrinks.
     private static readonly HashSet<string> KnownServiceStatusDifferences = new(StringComparer.Ordinal)
     {
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in CatalogService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in CatalogResults.cs",
         "CONCURRENCY_CONFLICT 412 (catalogued 409) in ImportService.cs",
         "CONCURRENCY_CONFLICT 412 (catalogued 409) in InventoryService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InvoicingBillingService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InvoicingResults.cs",
         "CONCURRENCY_CONFLICT 412 (catalogued 409) in MarketplaceConnectionService.cs",
         "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.FullReset.cs",
         "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.cs",
