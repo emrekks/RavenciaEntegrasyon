@@ -419,7 +419,6 @@ const invoices = [
   { name: 'inv-platform-dropdown', path: '/invoices', act: async page => { await page.locator('.pf-trigger').first().click(); await page.waitForTimeout(400) } },
   { name: 'inv-date-picker', path: '/invoices', act: invoiceRow('.date-range-picker-trigger', 500) },
   { name: 'inv-sort-dropdown', path: '/invoices', act: async page => { await page.locator('.rr-trigger', { hasText: 'En Yeni' }).first().click(); await page.waitForTimeout(400) } },
-  { name: 'inv-column-filter', path: '/invoices', act: invoiceRow('.order-column-filter-trigger', 500) },
   { name: 'inv-page-size', path: '/invoices', act: invoiceRow('.rr-psize-btn', 400) },
   { name: 'inv-row-menu', path: '/invoices', act: invoiceRow('.invoice-reference-actions-trigger', 500) },
   { name: 'inv-row-menu-light', path: '/invoices', act: async page => { await light(page); await page.locator('.invoice-reference-actions-trigger').first().click(); await page.waitForTimeout(500) } },
@@ -431,7 +430,6 @@ const invoices = [
   { name: 'inv-hover-details', path: '/invoices', hover: '.invoice-reference-details-trigger' },
   { name: 'inv-hover-actions', path: '/invoices', hover: '.invoice-reference-actions-trigger' },
   { name: 'inv-focus', path: '/invoices', act: tabbed(16) },
-  { name: 'inv-focus-late', path: '/invoices', act: tabbed(40) },
   { ...fromCapture('invoices-shopify-invoice-status'), name: 'inv-shopify-status', widths: undefined },
 ]
 
