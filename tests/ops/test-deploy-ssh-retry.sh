@@ -4,8 +4,8 @@
 # growing waits (20 and 40 s); any other failure, a session that dropped after login included, is NOT repeated (the server's
 # deploy may be running, so it must not run twice). When a round never connected, the step ends green with unreachable=true and
 # the next job tries again on a NEW runner (waiting on the same runner does not help when its path to the host is down); the
-# last round fails instead and logs the marker deploy-ssh-unreachable that ship.sh reads. The step's own script is cut out of
-# the workflow and run against a fake ssh and sleep: nothing reaches a server.
+# last job turns that into a failure in its own step "SSH never connected", which ship.sh reads from the run's step list. The
+# step's own script is cut out of the workflow and run against a fake ssh and sleep: nothing reaches a server.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -20,13 +20,11 @@ mkdir -p "$work/bin" "$work/home"
 
 echo "deploy ssh retry"
 
-# The n-th "Deploy to server" step: its script (the lines under `run: |`, dedented) to $work/deploy-step-<n>.sh and the value of
-# its FINAL_ROUND variable to $work/final-<n>.
+# The n-th "Deploy to server" step: its script (the lines under `run: |`, dedented) to $work/deploy-step-<n>.sh.
 extract_step() {
-  awk -v nth="$1" -v script_file="$work/deploy-step-$1.sh" -v final_file="$work/final-$1" '
+  awk -v nth="$1" -v script_file="$work/deploy-step-$1.sh" '
     function indent(line) { match(line, /^ */); return RLENGTH }
     /^      - name: Deploy to server[ \t]*$/ { seen++; in_step = (seen == nth); in_run = 0; next }
-    in_step && !in_run && /^          FINAL_ROUND: / { value = $0; gsub(/^.*FINAL_ROUND: "|"[ \t]*$/, "", value); print value > final_file; next }
     in_step && !in_run && /^        run: \|[ \t]*$/ { in_run = 1; next }
     in_run {
       if ($0 ~ /^[ \t]*$/) { print "" > script_file; next }
@@ -40,7 +38,18 @@ if [[ -s "$work/deploy-step-1.sh" ]]; then pass "the deploy step's script was fo
 for n in 2 3; do
   if cmp -s "$work/deploy-step-1.sh" "$work/deploy-step-$n.sh"; then pass "round $n runs the same script as round 1"; else fail "round $n runs the same script as round 1"; fi
 done
-assert_eq "false false true" "$(cat "$work/final-1" "$work/final-2" "$work/final-3" | tr '\n' ' ' | sed 's/ $//')" "only the third round is the last one"
+
+# The last job fails the run in a step of its own, named so that ship.sh can read it from `gh run view --json jobs` (names are not
+# masked there; the log text is, and it prints each step's script source). It exists once, runs only after an unreachable round, and
+# its name holds no secret's value (the server user "deploy", the host, "ubuntu").
+step_header="$(grep -c '^      - name: SSH never connected$' "$workflow" || true)"
+assert_eq "1" "$step_header" "the step 'SSH never connected' exists once, in the last job"
+last_job="$(awk '/^  deploy-retry-2:/ { on = 1 } /^  notify-failure:/ { on = 0 } on' "$workflow")"
+assert_contains "$last_job" "      - name: SSH never connected
+        if: steps.ssh.outputs.unreachable == 'true'" "it runs only when the last round never connected"
+assert_contains "$last_job" "          exit 1" "and fails"
+assert_not_contains "$last_job" "unreachable == 'false'" "and is not weakened by another condition"
+case "SSH never connected" in *deploy*|*ubuntu*|*[0-9].[0-9]*) fail "the step name holds no secret value" ;; *) pass "the step name holds no secret value" ;; esac
 
 # How the rounds are chained in the workflow: each later round runs only when the one before it ended with unreachable=true.
 workflow_text="$(cat "$workflow")"
@@ -86,7 +95,7 @@ run_round() {
   status=0
   output="$(HOME="$work/home" PATH="$work/bin:$PATH" STUB_DIR="$work" STUB_PLAN="$work/plan" GITHUB_OUTPUT="$work/github-output" \
     DEPLOY_USER=deploy DEPLOY_HOST=203.0.113.9 DEPLOY_SSH_KEY="not a real key" DEPLOY_KNOWN_HOSTS="203.0.113.9 ssh-ed25519 AAAA" \
-    REQUEST="0123456789abcdef0123456789abcdef01234567" DEPLOY_ROUND="$round" FINAL_ROUND="$(cat "$work/final-$round")" \
+    REQUEST="0123456789abcdef0123456789abcdef01234567" DEPLOY_ROUND="$round" \
     bash "$work/deploy-step-$round.sh" 2>&1)" || status=$?
   unreachable="no"
   if grep -q '^unreachable=true$' "$work/github-output"; then unreachable="yes"; fi
@@ -113,6 +122,8 @@ run_chain() {
     run_round "$round"
     rounds_run=$round
     if [[ "$status" != 0 || "$unreachable" != yes ]]; then break; fi
+    # The last job's step "SSH never connected" fails the run when even the last round never connected.
+    if (( round == 3 )); then status=1; fi
   done
   collect
 }
@@ -127,8 +138,7 @@ assert_eq "3" "$calls" "a connection that never reaches the server is tried 3 ti
 assert_eq "20 40" "$waits" "with waits of 20 and 40 s"
 assert_eq "0" "$deliveries" "and nothing reached the server"
 assert_contains "$output" "SSH connection attempt 2 did not reach the server; trying again in 40 s" "each wait is announced"
-assert_contains "$output" "the next job tries again on a new runner" "the hand-over is announced"
-assert_not_contains "$output" "deploy-ssh-unreachable" "the failure marker is only for the last round"
+assert_contains "$output" "never reached the server in 3 attempts; nothing ran on the server" "the hand-over is announced"
 
 run_step "$timeout_line" "$timeout_line" "0|"
 assert_eq "0" "$status" "the deploy goes through when a later attempt connects"
@@ -146,12 +156,11 @@ for text in 'ssh: connect to host 203.0.113.9 port 22: Connection refused' \
   assert_eq "2" "$calls" "retried: ${text:0:48}"
 done
 
-echo "-- the last round fails instead of handing over"
+echo "-- the last round ends like the others; its job fails in the next step"
 ROUND=3 run_step "$timeout_line"
-assert_eq "255" "$status" "a server that never answers fails the last round"
-assert_eq "no" "$unreachable" "with no hand-over"
+assert_eq "0" "$status" "the script of the last round also ends green when the server never answers"
+assert_eq "yes" "$unreachable" "with unreachable=true, which the step 'SSH never connected' turns into the failure"
 assert_eq "3" "$calls" "after 3 attempts"
-assert_contains "$output" "deploy-ssh-unreachable" "and logs the marker ship.sh looks for"
 assert_eq "0" "$deliveries" "nothing reached the server"
 
 echo "-- nothing but a connection that never reached the server is repeated or handed over"
@@ -160,7 +169,7 @@ assert_eq "1" "$status" "a failure of the server's deploy is its exit status"
 assert_eq "1" "$calls" "and is not repeated"
 assert_eq "" "$waits" "without a wait"
 assert_eq "no" "$unreachable" "and is not handed over"
-assert_not_contains "$output" "deploy-ssh-unreachable" "and carries no unreachable marker"
+assert_not_contains "$output" "never reached the server in" "and says nothing of an unreachable server"
 
 run_step "255|client_loop: send disconnect: Broken pipe"
 assert_eq "255" "$status" "a session dropped after login keeps its status"
@@ -189,10 +198,10 @@ assert_eq "no" "$unreachable" "and is not handed over: the deploy may be running
 echo "-- the three rounds together: the request is delivered at most once"
 run_chain "$timeout_line"
 assert_eq "3" "$rounds_run" "a host that never answers uses all three rounds, each on its own runner"
-assert_eq "255" "$status" "and fails the run"
+assert_eq "1" "$status" "and fails the run"
 assert_eq "9" "$calls" "after 9 attempts in all"
 assert_eq "0" "$deliveries" "none of which reached the server"
-assert_contains "$output" "deploy-ssh-unreachable" "the last round logs the marker"
+assert_contains "$output" "never reached the server in 3 attempts" "the last round says so"
 
 # Round 1 times out, round 2 connects: one delivery, no round 3.
 run_chain "$timeout_line" "$timeout_line" "$timeout_line" "0|"

@@ -125,13 +125,15 @@ is_live() {
 
 # A failed Deploy run of this commit. The run's SSH connection from GitHub's runner to the server sometimes never gets
 # through (Connection timed out on every attempt, on every runner deploy.yml tries); a rerun then goes through. The deploy
-# workflow logs "deploy-ssh-unreachable" only when no connection was made, so nothing ran on the server: that failure, and
-# only that, is rerun with `gh run rerun --failed`, at most once per ship. Any other failure (a migration rehearsal, a health
-# check, a session that dropped after login) is only reported: the deploy may be running or must not run twice.
+# workflow ends the run in its own step "SSH never connected" only when no connection was made, so nothing ran on the
+# server: that failure, and only that, is rerun with `gh run rerun --failed`, at most once per ship. Any other failure (a
+# migration rehearsal, a health check, a session that dropped after login) is only reported: the deploy may be running or
+# must not run twice. The signal is read from the run's job/step list (`--json jobs`: names and conclusions, unmasked), never
+# from log text: the log masks secret values inside words and `--log-failed` also prints each failed step's script source.
 rerun_attempt=""  # run_attempt of the failed run that was rerun
 failure_seen=""   # "<run id>:<attempt>" of the failure already reported
 deploy_failure_check() {
-  local line id status conclusion attempt log
+  local line id status conclusion attempt steps
   [[ "$full" =~ ^[0-9a-f]{40}$ ]] || return 0
   line=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30" \
     -q '.workflow_runs[] | select(.head_sha=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
@@ -139,12 +141,12 @@ deploy_failure_check() {
   [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || return 0
   [[ "$status" == completed && "$conclusion" == failure ]] || return 0
   [[ "$failure_seen" != "$id:$attempt" ]] || return 0
-  log=$(gh run view "$id" --log-failed 2>/dev/null) || log=""
-  [[ -n "$log" ]] || return 0   # the log is not readable yet: look again on the next poll
+  steps=$(gh run view "$id" --attempt "$attempt" --json jobs --jq '.jobs[].steps[] | [.name, .conclusion] | join("|")' 2>/dev/null) || steps=""
+  [[ -n "$steps" ]] || return 0   # the step list is not readable yet: look again on the next poll
   failure_seen="$id:$attempt"
   if [[ -n "$rerun_attempt" ]]; then
     echo "deploy rerun: run $id failed again (attempt $attempt); not rerun again"
-  elif grep -q 'deploy-ssh-unreachable' <<<"$log"; then
+  elif grep -qxF 'SSH never connected|failure' <<<"$steps"; then
     rerun_attempt="$attempt"
     if gh run rerun "$id" --failed >/dev/null 2>&1; then
       echo "deploy rerun: run $id requested (the SSH connection to the server never got through; nothing ran there)"

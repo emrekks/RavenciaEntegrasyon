@@ -36,12 +36,12 @@ changes: commit first (English message, no attribution lines).
      runs around the clock; if it was stopped by hand, `gh workflow run deploy.yml --ref main` ships main once it is up.
    - While waiting for the images the script also looks at the Deploy run of the commit:
      - `deploy rerun: run <id> requested (the SSH connection to the server never got through; nothing ran there)`:
-       the run failed only because GitHub's runner could not reach the server (its log carries `deploy-ssh-unreachable`,
-       so nothing ran on the server) and the script reran it once with `gh run rerun <id> --failed`. Keep waiting for `live:`.
+       the run failed only because GitHub's runner could not reach the server (its step list shows the last job's step
+       `SSH never connected` failed, read with `gh run view <id> --json jobs`, so nothing ran on the server) and the script reran it once with `gh run rerun <id> --failed`. Keep waiting for `live:`.
      - `deploy rerun: run <id> failed again (attempt N); not rerun again`: the single rerun failed too; it ends with
        `not live yet`. Look at `gh run view <id> --log-failed` and the server (`/prod-logs status`) before any manual rerun.
      - `deploy rerun: run <id> could not be requested`: `gh` refused the rerun (permission, expired token); it is not tried
-       again. Rerun by hand with `gh run rerun <id> --failed` only if the log shows `deploy-ssh-unreachable`.
+       again. Rerun by hand with `gh run rerun <id> --failed` only if the run's step `SSH never connected` failed.
      - `deploy failed: run <id> is not an SSH connection failure; not rerun`: a migration rehearsal, health check or a
        session that dropped after login. Never rerun it blindly (the server's deploy may be running or must not run twice);
        read the log, fix forward, ship again. The script still waits for the images and ends with `not live yet`.
