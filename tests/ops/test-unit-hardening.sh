@@ -27,7 +27,8 @@ for unit in "$unit_dir"/*.service; do
     done
     [[ -n "$script" ]] || continue
     # A tar command on the host: a non-comment line with "tar -<options>".
-    if grep -vE '^[[:space:]]*#' "$script" | grep -qE '(^|[^[:alnum:]_.-])tar[[:space:]]+-'; then
+    code="$(grep -vE '^[[:space:]]*#' "$script" || true)"
+    if grep -qE '(^|[^[:alnum:]_.-])tar[[:space:]]+-' <<<"$code"; then
       tar_units=$((tar_units + 1))
       if (( restricted )); then fail "$unit_name runs $script_name (tar on the host) and sets RestrictSUIDSGID=yes"; else pass "$unit_name runs tar through $script_name without RestrictSUIDSGID=yes"; fi
     fi
