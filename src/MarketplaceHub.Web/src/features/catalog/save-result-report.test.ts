@@ -34,7 +34,7 @@ describe('result report of a save', () => {
       name: 'Hepsiburada',
       status: 'partial',
       rows: [
-        { text: '19 varyant, görseller gönderiliyor' },
+        { text: '7 rengin tamamı, 19 varyant, görseller gönderiliyor' },
         {
           text: "6 varyant atlandı: Hepsiburada'da henüz yok",
           hint: 'Önce Yayınla ile gönderin',

@@ -190,7 +190,7 @@ public sealed partial class InvoicingBillingService
     // InvoiceProblemNotices.StateOf, the same the bell notices read): the Sorunlu Faturalar card counts these rows and the
     // PROBLEM tab lists them, across the Faturalandırılmamış and Faturalandırılmış lists alike. A package without a panel
     // invoice has none (the bell never announces one either). Null: no problem.
-    private static InvoiceProblemNoticePolicy.State? WorkspaceProblem(WorkspaceCandidate candidate) =>
+    internal static InvoiceProblemNoticePolicy.State? WorkspaceProblem(WorkspaceCandidate candidate) =>
         candidate.Invoice is { } invoice
             ? InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt)
             : null;
@@ -414,6 +414,4 @@ public sealed partial class InvoicingBillingService
                 package.Status == ShipmentPackageStatus.Cancelled || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus));
         }).ToList();
     }
-
-    private sealed record ReturnDocumentNote(string Summary, bool Open);
 }

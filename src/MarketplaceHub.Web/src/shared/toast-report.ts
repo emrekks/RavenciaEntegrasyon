@@ -3,19 +3,23 @@
 // The toast's `lines` stay the full sentences (notification history, other readers); this is only how it is drawn.
 
 /** What reached the marketplace: on its way, only part of it, or nothing. A block with nothing to send has no status. */
-export type ToastReportStatus = 'sending' | 'partial' | 'not-sent'
+export type ToastReportStatus = 'sending' | 'partial' | 'not-sent' | 'done' | 'review'
 
 export const toastReportStatusLabels: Record<ToastReportStatus, string> = {
   sending: 'Gönderiliyor',
   partial: 'Kısmen',
-  'not-sent': 'Gönderilmedi'
+  'not-sent': 'Gönderilmedi',
+  done: 'Tamamlandı',
+  review: 'İnceleme Bekliyor'
 }
 
 /** The tone of a status badge (the shared `rv-badge-*` classes). */
-export const toastReportStatusTones: Record<ToastReportStatus, 'info' | 'warning' | 'danger'> = {
+export const toastReportStatusTones: Record<ToastReportStatus, 'info' | 'warning' | 'danger' | 'success'> = {
   sending: 'info',
   partial: 'warning',
-  'not-sent': 'danger'
+  'not-sent': 'danger',
+  done: 'success',
+  review: 'warning'
 }
 
 export type ToastReportRow = {
