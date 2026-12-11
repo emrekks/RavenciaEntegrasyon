@@ -380,7 +380,7 @@ public sealed partial class InvoicingBillingService
     private async Task<bool> IsShopifyManualInvoiceAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken)
     {
         if (string.Equals(invoice.SequencePurpose, ShopifyManualInvoicePolicy.TrackingSequencePurpose, StringComparison.OrdinalIgnoreCase)) return true;
-        return await db.PlatformConnections.AsNoTracking().AnyAsync(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && connection.PlatformCode == "SHOPIFY", cancellationToken);
+        return await db.PlatformConnections.AsNoTracking().AnyAsync(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && connection.PlatformCode == PlatformCodes.Shopify, cancellationToken);
     }
 
     // A job of this invoice that has not ended: waiting, leased or scheduled for a retry.
@@ -410,7 +410,7 @@ public sealed partial class InvoicingBillingService
         if (string.Equals(capability, InvoicingCapabilities.InvoiceDeliver, StringComparison.Ordinal))
         {
             if (!configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites")) return false;
-            if (string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             {
                 var evidence = await db.PlatformCapabilities.AsNoTracking()
                     .Where(item => item.TenantId == tenantId && item.ConnectionId == connectionId && item.Code == capability)
@@ -420,7 +420,7 @@ public sealed partial class InvoicingBillingService
         }
         // Hepsiburada invoice delivery is gated by the connection's external write switch like the other marketplaces; the adapter itself
         // reads the package before and after the write, so it needs no separate hand-entered capability evidence.
-        if (string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(capability, InvoicingCapabilities.InvoiceDeliver, StringComparison.Ordinal))
         {
             var evidence = await db.PlatformCapabilities.AsNoTracking().AnyAsync(x =>

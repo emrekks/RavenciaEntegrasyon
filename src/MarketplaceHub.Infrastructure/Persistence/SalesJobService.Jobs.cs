@@ -19,7 +19,7 @@ internal sealed partial class SalesJobService
             .SingleOrDefaultAsync(cancellationToken);
         var normalizedPackageNumber = packageNumber?.Trim();
         if (!string.IsNullOrWhiteSpace(normalizedPackageNumber)
-            && (platform is not ("TRENDYOL" or "HEPSIBURADA") || string.IsNullOrWhiteSpace(externalOrderId) || normalizedPackageNumber.Length > 100 || normalizedPackageNumber.Any(char.IsControl)))
+            && (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) || string.IsNullOrWhiteSpace(externalOrderId) || normalizedPackageNumber.Length > 100 || normalizedPackageNumber.Any(char.IsControl)))
             return ServiceResult<Guid>.Fail("ORDER_PACKAGE_LOOKUP_INVALID", "Paket numarasıyla yenileme yalnızca tek bir Trendyol veya Hepsiburada siparişi için kullanılabilir.", 422);
         var type = MarketplaceJobTypes.ForPlatform(platform, full ? MarketplaceJobTypes.OrderRecoverySync : MarketplaceJobTypes.OrderSync);
         return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.OrderRead, type, JsonSerializer.Serialize(new { connectionId, externalOrderId, full, packageNumber = normalizedPackageNumber }), correlationId, cancellationToken);
@@ -33,7 +33,7 @@ internal sealed partial class SalesJobService
             .Where(x => x.TenantId == tenantId && x.Id == connectionId)
             .Select(x => x.PlatformCode)
             .SingleOrDefaultAsync(cancellationToken);
-        if (optionsOnly && !string.Equals(platform, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (optionsOnly && !string.Equals(platform, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             return ServiceResult<Guid>.Fail("PRODUCT_OPTIONS_REPAIR_UNSUPPORTED", "Varyant seçeneklerini tek başına yenileme şu anda yalnızca Trendyol bağlantılarında kullanılabilir.", 422);
         if (optionsOnly)
         {
@@ -71,10 +71,10 @@ internal sealed partial class SalesJobService
         }
         // A single product looked up by its code may take its marketplace price and stock too (owner, 5 Nov 2026).
         var priceStockAllowed = (full || existingOnly || !string.IsNullOrWhiteSpace(productLookup)) && !newOnly && !mappingOnly && !optionsOnly
-            && !string.Equals(platform, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(platform, "N11", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(platform, "PAZARAMA", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(platform, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+            && !string.Equals(platform, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(platform, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
         updatePrices = updatePrices && priceStockAllowed;
         updateStock = updateStock && priceStockAllowed;
         // "Mevcut Ürünleri Güncelle" on Trendyol with none of its three choices ticked would read the whole catalog to
@@ -108,7 +108,7 @@ internal sealed partial class SalesJobService
         if (normalizedMode is not ("PREVIEW" or "APPLY"))
             return ServiceResult<CatalogStructureRunView>.Fail("CATALOG_STRUCTURE_MODE_INVALID", "mode PREVIEW veya APPLY olmalıdır.", 422);
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platform is not ("TRENDYOL" or "HEPSIBURADA"))
+        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada))
             return ServiceResult<CatalogStructureRunView>.Fail("CATALOG_STRUCTURE_UNSUPPORTED", "Platformdan yapı çekme şu anda yalnızca Trendyol ve Hepsiburada bağlantılarında kullanılabilir.", 422);
         if (await db.CatalogStructureRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.Status == "QUEUED" || x.Status == "RUNNING"), cancellationToken))
             return ServiceResult<CatalogStructureRunView>.Fail("CATALOG_STRUCTURE_ALREADY_RUNNING", "Bu bağlantıda yapı çekme işlemi zaten çalışıyor.", 409);
@@ -184,10 +184,11 @@ internal sealed partial class SalesJobService
 
     public async Task<ServiceResult<Guid>> EnqueueStageTestOrderAsync(Guid tenantId, Guid actorUserId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada),
+            cancellationToken);
         if (connection is null) return NotFound<Guid>();
         if (!string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
-            || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
+            || connection.PlatformCode == PlatformCodes.Trendyol && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
             return ServiceResult<Guid>.Fail("STAGE_TEST_ORDER_SCOPE_REQUIRED", "Test siparişi yalnız test mağazası bağlantılarında oluşturulabilir.", 422);
         // A test order is a write to the test environment: it needs the write switches like any other send (owner decision,
         // 10 Dec 2026: with external writes off no call goes to a marketplace, a Trendyol or Hepsiburada test store included).
@@ -195,7 +196,7 @@ internal sealed partial class SalesJobService
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         var barcode = "9900000000486";
         string? hepsiburadaSku = null;
-        if (connection.PlatformCode == "HEPSIBURADA")
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var liveBarcode = await (from listing in db.ChannelListingVariants.AsNoTracking()
                                      join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, ProfileId = listing.ProfileId } equals new { profile.TenantId, ProfileId = profile.Id }
@@ -256,8 +257,8 @@ internal sealed partial class SalesJobService
     {
         var connection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
-                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
-                    || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM")
+                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11
+                    || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
                 && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Aktif veya doğrulanmış marketplace bağlantısı gerekir.", 422);
         if (!IntegrationRuntimePolicy.AllowsManualRead(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Okuma yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);

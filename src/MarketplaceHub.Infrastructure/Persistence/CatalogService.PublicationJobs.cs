@@ -92,7 +92,7 @@ public sealed partial class CatalogService
     private async Task<bool> ApprovalCheckHoldsCardAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platformCode is null or "PTTAVM") return false;
+        if (platformCode is null or PlatformCodes.PttAvm) return false;
         var profileId = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(cancellationToken);
         return profileId is { } id && await HasWaitingApprovalCheckAsync(tenantId, connectionId, id, cancellationToken);
     }

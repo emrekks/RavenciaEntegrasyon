@@ -25,7 +25,8 @@ public static class ReferenceSnapshotBackfill
         var day = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED")
-                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM")
+                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama
+                    || x.PlatformCode == PlatformCodes.PttAvm)
                 && db.PlatformCredentials.Any(credential => credential.TenantId == x.TenantId && credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new { x.TenantId, x.Id, x.PlatformCode, x.Environment })
             .ToListAsync(cancellationToken);
@@ -44,7 +45,7 @@ public static class ReferenceSnapshotBackfill
         var added = 0;
         foreach (var connection in connections.Where(x => !bootstrapping.Contains(x.Id)))
         {
-            var includeCatalog = connection.PlatformCode != "HEPSIBURADA" || MarketplaceConnectionService.ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, productionCatalog);
+            var includeCatalog = connection.PlatformCode != PlatformCodes.Hepsiburada || MarketplaceConnectionService.ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, productionCatalog);
             var rootResources = ConnectionReferencePlan.RootResources(connection.PlatformCode, includeCatalog);
             if (rootResources.Count == 0) continue;
             var currentRoots = await db.ReferenceSnapshots.AsNoTracking()

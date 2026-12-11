@@ -71,7 +71,7 @@ public sealed partial class InvoicingJobProcessor
             .Select(connection => connection.PlatformCode)
             .SingleOrDefaultAsync(cancellationToken);
         if (!ManualInvoiceDeliveryPolicy.SupportsManualDocument(platformCode)
-            || platformCode is "SHOPIFY" or "N11" && string.IsNullOrWhiteSpace(document.InvoiceNumber))
+            || platformCode is PlatformCodes.Shopify or PlatformCodes.N11 && string.IsNullOrWhiteSpace(document.InvoiceNumber))
         {
             return await StopManualOrderInvoiceDelivery(state, "FAILED", "MANUAL_INVOICE_PLATFORM_FIELDS_REQUIRED", null,
                 "Pazaryeri bu belgeyi gerekli alanlar (fatura numarası) olmadan almıyor; belge gönderilmedi.", cancellationToken);
@@ -86,7 +86,7 @@ public sealed partial class InvoicingJobProcessor
         var reference = new ExternalInvoiceDeliveryReference(
             package.ExternalPackageId,
             order.OrderNumber,
-            platformCode == "SHOPIFY" ? ShopifyOrderGid(order.ExternalOrderId) : null,
+            platformCode == PlatformCodes.Shopify ? ShopifyOrderGid(order.ExternalOrderId) : null,
             readsUnverified ? null : document.InvoiceNumber,
             readsUnverified ? null : document.DocumentUrl,
             LookupFor(order.OrderedAt, order.LastRemoteModifiedAt, order.StoreFrontCode, package));
@@ -108,11 +108,11 @@ public sealed partial class InvoicingJobProcessor
             // No invoice is visible: on n11 and Pazarama a new link replaces any earlier one, and PTT AVM's lines say no
             // API invoice is there (an earlier uncertain send did not land), so the document is sent.
             beforeStatus = MarketplaceInvoiceStatus.NotInvoiced;
-            if (resendReplacesLink || platformCode == "PTTAVM") inspectionOnly = false;
+            if (resendReplacesLink || platformCode == PlatformCodes.PttAvm) inspectionOnly = false;
         }
         // PTT AVM: an earlier uncertain send of this document that its lines now show (IsInvoice=true; the package was
         // read without an invoice right before it) is this delivery.
-        if (platformCode == "PTTAVM" && beforeStatus == MarketplaceInvoiceStatus.Invoiced && state?.Status is "UNKNOWN" or "STARTED")
+        if (platformCode == PlatformCodes.PttAvm && beforeStatus == MarketplaceInvoiceStatus.Invoiced && state?.Status is "UNKNOWN" or "STARTED")
         {
             await ConfirmManualOrderInvoiceDelivery(tenantId, package, state, before.Value.ExternalReference, document.InvoiceNumber, document.DocumentUrl, cancellationToken);
             return true;
@@ -145,18 +145,18 @@ public sealed partial class InvoicingJobProcessor
             ["invoiceNumber"] = document.InvoiceNumber,
             ["micro"] = NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
         };
-        if (platformCode == "HEPSIBURADA")
+        if (platformCode == PlatformCodes.Hepsiburada)
         {
             deliveryPayload["arrangementDate"] = document.IssuedAt.Value.ToString("O", CultureInfo.InvariantCulture);
             deliveryPayload["contentType"] = "application/pdf";
             deliveryPayload["orderNumber"] = order.OrderNumber;
         }
-        if (platformCode == "SHOPIFY") deliveryPayload["shopifyOrderId"] = ShopifyOrderGid(order.ExternalOrderId);
+        if (platformCode == PlatformCodes.Shopify) deliveryPayload["shopifyOrderId"] = ShopifyOrderGid(order.ExternalOrderId);
         // The same fields the automatic delivery sends to n11, Pazarama and PTT AVM; their adapters apply each
         // marketplace's rules (n11: https link to a pdf/png/jpeg, 16-character number; the .pdf form of an uploaded PDF).
-        if (platformCode is "N11" or "PAZARAMA" or "PTTAVM") deliveryPayload["orderNumber"] = order.OrderNumber;
-        if (platformCode == "PAZARAMA") deliveryPayload["pazaramaOrderId"] = PazaramaOrderId(order.CustomerSnapshotJson);
-        if (platformCode == "PTTAVM")
+        if (platformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) deliveryPayload["orderNumber"] = order.OrderNumber;
+        if (platformCode == PlatformCodes.Pazarama) deliveryPayload["pazaramaOrderId"] = PazaramaOrderId(order.CustomerSnapshotJson);
+        if (platformCode == PlatformCodes.PttAvm)
             deliveryPayload["lineItemIds"] = await db.OrderLines.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.OrderId == package.OrderId && x.OrderedQuantity > x.CancelledQuantity)
                 .OrderBy(x => x.ExternalLineId)
@@ -346,7 +346,7 @@ public sealed partial class InvoicingJobProcessor
         var destination = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
         if (destination is null
-            || !string.Equals(destination.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(destination.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
             || !IntegrationRuntimePolicy.IsProduction(destination)
             || !IntegrationRuntimePolicy.IsActive(destination))
             return false;

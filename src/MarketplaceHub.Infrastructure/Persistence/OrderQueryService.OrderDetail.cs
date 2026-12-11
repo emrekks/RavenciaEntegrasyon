@@ -33,7 +33,7 @@ internal sealed partial class OrderQueryService
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId, cancellationToken);
         var packages = await CurrentShipmentPackages().Where(x => x.TenantId == tenantId && x.OrderId == id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         var visiblePackages = packages
-            .Where(package => !string.Equals(connection?.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+            .Where(package => !string.Equals(connection?.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
                 || !(package.ExternalPackageId.StartsWith("order:", StringComparison.OrdinalIgnoreCase)
                     && package.ExternalPackageId.EndsWith(":remainder", StringComparison.OrdinalIgnoreCase)))
             .ToList();
@@ -85,7 +85,7 @@ internal sealed partial class OrderQueryService
         return ServiceResult<OrderDetailView>.Ok(new(
             order.Id, order.OrderNumber, order.DerivedStatus, order.Currency, order.GrossAmount, order.DiscountAmount, order.NetAmount, order.OrderedAt,
             lines, visiblePackages.Select(x => Map(x, order.OrderNumber)).ToList(), order.Version,
-            order.ConnectionId, connection?.PlatformCode ?? "TRENDYOL", connection?.DisplayName ?? "Trendyol",
+            order.ConnectionId, connection?.PlatformCode ?? PlatformCodes.Trendyol, connection?.DisplayName ?? "Trendyol",
             customer.Name, customer.Email, customer.TaxOrIdentityNumber, buyer.OrderType, microExport,
             order.ShipmentAddressSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentDueAt ?? OperationalDueAt(order.CustomerSnapshotJson),
                 PackageInvoiceLabel(displayPackage, invoice, order.CustomerSnapshotJson, packages.Select(x => x.RawStatus), connection?.PlatformCode,
@@ -98,7 +98,7 @@ internal sealed partial class OrderQueryService
     // (pttavm-api-son.md:1597-1632). Elsewhere the amount is the marketplace's own total (UnreadableOrderLines.AmountIssueCode
     // names an n11 or Pazarama read that came without it).
     internal static bool AmountMayBeIncomplete(string? platformCode, int unreadableLines) =>
-        unreadableLines > 0 && string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+        unreadableLines > 0 && string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
 
     // Product lines of the order's live packages the panel could not read (UnreadableOrderLines); a cancelled package's
     // lines no longer matter. Shopify's hidden remainder package counts too: it holds the unfulfilled lines.
@@ -268,11 +268,11 @@ internal sealed partial class OrderQueryService
     // The marketplaces whose adapter reads a product's photo by barcode (IProductVisualLookupPort); any store's lookup is
     // accepted (its order lines and the catalog are searched first), these are also asked live.
     internal static bool HasLiveImageLookup(string? platformCode) =>
-        platformCode?.Trim().ToUpperInvariant() is "HEPSIBURADA" or "TRENDYOL" or "SHOPIFY" or "PTTAVM";
+        platformCode?.Trim().ToUpperInvariant() is PlatformCodes.Hepsiburada or PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.PttAvm;
 
     private async Task<PlatformConnection?> ActiveTrendyolConnection(Guid tenantId, CancellationToken cancellationToken) =>
         await (from connection in db.PlatformConnections.AsNoTracking()
-               where connection.TenantId == tenantId && connection.PlatformCode == "TRENDYOL" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+               where connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Trendyol && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
                    && db.PlatformCredentials.Any(credential => credential.TenantId == tenantId && credential.ConnectionId == connection.Id && credential.RevokedAt == null)
                orderby connection.Id
                select connection).FirstOrDefaultAsync(cancellationToken);

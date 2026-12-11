@@ -56,14 +56,14 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         sections ??= ProductUpdateSections.All;
         if (!sections.Any) return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_FIELDS_REQUIRED", "Gönderilecek en az bir ürün bilgisi alanı seçin.", 422);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
         {
             // The product package and the dispatch time (a shipping-info upload) go apart; each only when picked.
             if (!sections.Hepsiburada && !sections.Delivery) return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_FIELDS_UNSUPPORTED", "Seçilen ürün bilgileri Hepsiburada'ya gönderilemiyor.", 422);
             return await new HepsiburadaProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections);
         }
         // Pazarama takes the VAT rate alone (CatalogService lets only that pick through).
-        if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await new PazaramaProductUpdateComposer(db).BuildAsync(tenantId, productId, connectionId, cancellationToken);
         // Trendyol takes no warranty: a pick of that alone has nothing to send there (it must not send the whole card of
         // a product Trendyol has not approved yet).
@@ -386,21 +386,21 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         // n11, Pazarama and PTT AVM are not offered a partial send (their requests are built whole), and a Shopify line
         // always sets the stock.
         var code = platformCode.ToUpperInvariant();
-        if ((holdPrice || holdStock) && code is "N11" or "PAZARAMA" or "PTTAVM" || holdStock && code == "SHOPIFY")
+        if ((holdPrice || holdStock) && code is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm || holdStock && code == PlatformCodes.Shopify)
             return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.", 422);
         // PTT AVM widens a product to its model family itself (its request is built per PTT AVM product).
-        if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(connection.PlatformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
             return await BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend, resendRideAlong, pttAvmPartialAllowed);
         var productScope = await ProductFamilyScopeAsync(tenantId, productId, cancellationToken);
-        if (string.Equals(connection.PlatformCode, "N11", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(connection.PlatformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
-        if (string.Equals(connection.PlatformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
-        var isHepsiburada = string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
-        var isTrendyol = string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
+        var isTrendyol = string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
         // Shopify addresses a variant by its own id (the link id an import stored); the barcode is only the fallback
         // for a variant published from the panel and never imported.
-        var isShopify = string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var isShopify = string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         var published = await (from offer in db.ChannelOffers.AsNoTracking()
                                join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                                join listingState in db.MarketplaceListingStates.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { listingState.TenantId, listingState.ConnectionId, listingState.VariantId }
@@ -1244,10 +1244,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // The PTT AVM price of an offer (VAT inclusive, two decimals) as both the price-stock send and the product publication
     // price it, so the product price and each variant's difference come from one function (review of 18 Nov 2026). 0: none.
     internal static decimal PttAvmPriceInForce(ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
-        PricedInForce("PTTAVM", offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
+        PricedInForce(PlatformCodes.PttAvm, offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
 
     internal static decimal PttAvmPriceInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
-        PricedInForce("PTTAVM", offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
+        PricedInForce(PlatformCodes.PttAvm, offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
 
     // The outbound prices in force of a Trendyol, Hepsiburada or Shopify line, with whether they can be sent; without a
     // price in force, the stored outbound prices (left out of the request).
@@ -1262,7 +1262,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
 
     // The platforms whose offers the line below judges (the Trendyol, Hepsiburada and Shopify build): the only check there
     // that raises CHANNEL_OFFER_INVALID.
-    internal static readonly string[] StandardOfferPlatforms = ["TRENDYOL", "HEPSIBURADA", "SHOPIFY"];
+    internal static readonly string[] StandardOfferPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.Shopify];
 
     // The checks of the N11, Pazarama and PttAVM builds that leave an offer out (24 Nov 2026): the send and the orphaned-issue
     // pass (OrphanedOperationalIssues.ResolveClearedOffersAsync) call these same functions, and the summary the send writes
@@ -1278,7 +1278,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // price refusal, whatever its stock does.
     internal static (decimal ListPrice, decimal SalePrice, bool Known) PazaramaInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
     {
-        var inForce = PricedInForce("PAZARAMA", offer, variant, cards);
+        var inForce = PricedInForce(PlatformCodes.Pazarama, offer, variant, cards);
         var (listPrice, salePrice) = inForce is null ? PazaramaPrices(offer) : PazaramaPrices(inForce);
         return (listPrice, salePrice, inForce is not null && salePrice > 0);
     }
@@ -1290,12 +1290,12 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     {
         switch (platformCode.ToUpperInvariant())
         {
-            case "N11":
-                return PricedInForce("N11", offer, variant, cards) is { } n11 && N11Prices(n11) is var (n11List, n11Sale) && n11Sale > 0 ? (n11List, n11Sale) : (null, null);
-            case "PAZARAMA":
+            case PlatformCodes.N11:
+                return PricedInForce(PlatformCodes.N11, offer, variant, cards) is { } n11 && N11Prices(n11) is var (n11List, n11Sale) && n11Sale > 0 ? (n11List, n11Sale) : (null, null);
+            case PlatformCodes.Pazarama:
                 var (pazaramaList, pazaramaSale, pazaramaKnown) = PazaramaInForce(offer, variant, cards);
                 return pazaramaKnown ? (pazaramaList, pazaramaSale) : (null, null);
-            case "PTTAVM":
+            case PlatformCodes.PttAvm:
                 var ptt = PttAvmPriceInForce(offer, variant, cards);
                 return ptt > 0 ? (null, ptt) : (null, null);
             default:
@@ -1325,7 +1325,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // (OrphanedOperationalIssues.ResolveClearedOffersAsync) ask this one function.
     internal static bool StandardOfferRefused(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
         !string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && !OutboundInForce(platformCode, offer, variant, cards, 0m, 0m).Known;
+        || string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && !OutboundInForce(platformCode, offer, variant, cards, 0m, 0m).Known;
 
     // The prices that leave the panel: VAT added for an offer kept without VAT, two decimals.
     internal static decimal OutboundSalePrice(ChannelOffer offer) =>
@@ -1431,9 +1431,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // computes it. The baseline taken when automatic writes are switched on (owner decision B) writes it.
     internal static string CurrentPriceHash(string platformCode, ChannelOffer offer) => platformCode.Trim().ToUpperInvariant() switch
     {
-        "N11" => N11PriceHash(offer),
-        "PAZARAMA" => PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(offer).ListPrice, PazaramaPrices(offer).SalePrice, offer.PriceVersion),
-        "PTTAVM" => PttAvmPriceHash(offer),
+        PlatformCodes.N11 => N11PriceHash(offer),
+        PlatformCodes.Pazarama => PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(offer).ListPrice, PazaramaPrices(offer).SalePrice, offer.PriceVersion),
+        PlatformCodes.PttAvm => PttAvmPriceHash(offer),
         _ => StandardPriceHash(offer)
     };
 

@@ -134,7 +134,7 @@ public sealed partial class CatalogService
         error = null;
         var code = value?.Trim();
         if (string.IsNullOrEmpty(code)) return null;
-        if (platformCode == "SHOPIFY")
+        if (platformCode == PlatformCodes.Shopify)
         {
             if (ShopifyVariantId.Match(code) is { Success: true } match) return match.Groups[1].Value;
             error = "Shopify Variant ID yalnız rakamlardan oluşur (örneğin 44026663600212).";

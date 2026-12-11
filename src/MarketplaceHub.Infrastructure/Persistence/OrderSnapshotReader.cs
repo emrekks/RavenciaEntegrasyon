@@ -127,12 +127,12 @@ internal static class OrderSnapshotReader
             {
                 string? TopText(string name) => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : null;
                 bool? TopBool(string name) => root.TryGetProperty(name, out var value) ? value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null } : null;
-                if (platform == "N11")
+                if (platform == PlatformCodes.N11)
                 {
                     var pointType = TopText("deliveryAddressType") is { Length: > 0 } type && !string.Equals(type, "null", StringComparison.OrdinalIgnoreCase) ? type.ToUpperInvariant() : null;
                     marks = marks with { DeliveryPoint = pointType is not null, DeliveryPointType = pointType };
                 }
-                else if (platform == "TRENDYOL")
+                else if (platform == PlatformCodes.Trendyol)
                 {
                     var deliveryPoint = string.Equals(TopText("deliveryAddressType"), "CollectionPoint", StringComparison.OrdinalIgnoreCase);
                     var fastType = TopText("fastDeliveryType") is { } fast && FastDeliveryTypes.TryGetValue(fast, out var known) && TopBool("fastDelivery") != false ? known : null;

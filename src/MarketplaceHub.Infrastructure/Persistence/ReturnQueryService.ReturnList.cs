@@ -253,7 +253,7 @@ internal sealed partial class ReturnQueryService
         foreach (var row in rows)
         {
             var connection = connections.GetValueOrDefault(row.ConnectionId);
-            var platformCode = connection?.PlatformCode ?? "TRENDYOL";
+            var platformCode = connection?.PlatformCode ?? PlatformCodes.Trendyol;
             if (refinements is not null && !MatchesReturnRefinements(platformCode, row.CargoProviderName, row.ReasonCode, row.ReasonText, refinements)) continue;
             if (!lineClaims.Contains(row.Id))
             {

@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
@@ -13,10 +14,10 @@ public static class PanelStockExpectation
 {
     public static decimal Quantity(string platformCode, decimal available, decimal safetyStock) => platformCode switch
     {
-        "TRENDYOL" => TrendyolStockRules.Quantity(InventoryProjection.ChannelPublishable(available, safetyStock)),
-        "N11" => N11PriceInventoryRules.Quantity(available - safetyStock),
-        "PAZARAMA" => PazaramaPriceInventoryRules.Quantity(available - safetyStock),
-        "PTTAVM" => PttAvmPriceInventoryRules.Quantity(available - safetyStock),
+        PlatformCodes.Trendyol => TrendyolStockRules.Quantity(InventoryProjection.ChannelPublishable(available, safetyStock)),
+        PlatformCodes.N11 => N11PriceInventoryRules.Quantity(available - safetyStock),
+        PlatformCodes.Pazarama => PazaramaPriceInventoryRules.Quantity(available - safetyStock),
+        PlatformCodes.PttAvm => PttAvmPriceInventoryRules.Quantity(available - safetyStock),
         // Hepsiburada and Shopify go through the standard composer: decimal.Floor of the publishable quantity.
         _ => decimal.Floor(InventoryProjection.ChannelPublishable(available, safetyStock))
     };

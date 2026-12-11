@@ -246,22 +246,22 @@ public static class OrphanedOperationalIssues
     public const string OfferPassesDetail = "teklif gönderim kontrolünden artık geçiyor.";
 
     private static readonly string[] ClearedCodes = [PriceStockOfferIssueCodes.ChannelOfferInvalid, PriceStockOfferIssueCodes.PazaramaBarcodeInvalid];
-    private static readonly string[] ClearedPlatforms = ["TRENDYOL", "SHOPIFY", "N11", "PAZARAMA", "PTTAVM"];
+    private static readonly string[] ClearedPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Shopify, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm];
 
     // Whether the send would take the offer now (see above); false when any check refuses it or cannot be judged.
     // pttAvmWithinLimits: the connection's ACTIVE offers together stay within PttAVM's product limits (PttAVM only).
     internal static bool OfferPassesNow(string platform, string code, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, string? linkCode, bool pttAvmWithinLimits)
     {
         if (code is not (PriceStockOfferIssueCodes.ChannelOfferInvalid or PriceStockOfferIssueCodes.PazaramaBarcodeInvalid)) return false;
-        if (code == PriceStockOfferIssueCodes.PazaramaBarcodeInvalid && platform != "PAZARAMA") return false;
+        if (code == PriceStockOfferIssueCodes.PazaramaBarcodeInvalid && platform != PlatformCodes.Pazarama) return false;
         return platform switch
         {
-            "TRENDYOL" or "SHOPIFY" => !PriceInventoryComposer.StandardOfferRefused(platform, offer, variant, cards),
-            "N11" => !PriceInventoryComposer.N11OfferRefused(offer),
-            "PAZARAMA" => PriceInventoryComposer.IsTry(offer)
+            PlatformCodes.Trendyol or PlatformCodes.Shopify => !PriceInventoryComposer.StandardOfferRefused(platform, offer, variant, cards),
+            PlatformCodes.N11 => !PriceInventoryComposer.N11OfferRefused(offer),
+            PlatformCodes.Pazarama => PriceInventoryComposer.IsTry(offer)
                 && linkCode is not null && !PriceInventoryComposer.PazaramaBarcodeRefused(linkCode.Trim())
                 && PriceInventoryComposer.PazaramaInForce(offer, variant, cards).Known,
-            "PTTAVM" => !PriceInventoryComposer.PttAvmPriceRefused(offer, PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cards))
+            PlatformCodes.PttAvm => !PriceInventoryComposer.PttAvmPriceRefused(offer, PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cards))
                 && linkCode is not null && !PriceInventoryComposer.PttAvmCodeRefused(linkCode.Trim())
                 && PriceInventoryComposer.PttAvmVariantAttributes(variant.OptionSignature).Count > 0
                 && pttAvmWithinLimits,
@@ -329,7 +329,7 @@ public static class OrphanedOperationalIssues
                     if (!platforms.TryGetValue(connectionId, out var platform) || !variants.TryGetValue(variantId, out var variant)) continue;
                     if (offers.FirstOrDefault(x => x.ConnectionId == connectionId && x.VariantId == variantId) is not { } offer) continue;
                     var linkCode = links.Where(x => x.ConnectionId == connectionId && x.VariantId == variantId).Select(x => x.ExternalId).ToList() is [var single] ? single : null;
-                    var withinLimits = platform == "PTTAVM" && (pttAvmLimits.TryGetValue(connectionId, out var known) ? known : pttAvmLimits[connectionId] = await PttAvmWithinLimitsAsync(db, tenant.Key, connectionId, cancellationToken));
+                    var withinLimits = platform == PlatformCodes.PttAvm && (pttAvmLimits.TryGetValue(connectionId, out var known) ? known : pttAvmLimits[connectionId] = await PttAvmWithinLimitsAsync(db, tenant.Key, connectionId, cancellationToken));
                     if (OfferPassesNow(platform, code, offer, variant, cards, linkCode, withinLimits)) passed.Add((id, code, summary));
                 }
             }

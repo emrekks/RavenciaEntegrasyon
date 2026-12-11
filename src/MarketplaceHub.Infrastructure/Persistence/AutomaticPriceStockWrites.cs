@@ -103,7 +103,7 @@ internal static class OfferIssueNoProblem
     private static async Task<string?> PttAvmCheckedValuesAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, string code, CancellationToken cancellationToken)
     {
         if (code != PriceStockOfferIssueCodes.ChannelOfferInvalid
-            || !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM", cancellationToken))
+            || !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm, cancellationToken))
             return null;
         var linkCodes = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)

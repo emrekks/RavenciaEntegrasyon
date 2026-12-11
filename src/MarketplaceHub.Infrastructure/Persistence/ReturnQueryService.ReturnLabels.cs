@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Infrastructure.Persistence.InvoiceLabelPolicy;
@@ -84,7 +85,7 @@ internal sealed partial class ReturnQueryService
                     : invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending || invoice.Status == InvoiceStatus.Submitted ? "FATURA_ISLENIYOR"
                     : invoice.Status == InvoiceStatus.Completed ? "FATURA_KONTROLDE"
                     // Shopify: a draft invoice is still to be issued (InvoiceLabelForPlatform).
-                    : invoice.Status == InvoiceStatus.Draft && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == "SHOPIFY") ? "FATURA_BEKLIYOR"
+                    : invoice.Status == InvoiceStatus.Draft && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify) ? "FATURA_BEKLIYOR"
                     : db.ShipmentPackages.Where(package => package.TenantId == tenantId && package.OrderId == claim.OrderId)
                         .OrderByDescending(package => package.StatusOccurredAt).ThenByDescending(package => package.Id)
                         .Select(package => package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected ? "FATURA_REDDEDILDI"
@@ -100,13 +101,14 @@ internal sealed partial class ReturnQueryService
                     : package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected ? "FATURA_REDDEDILDI"
                     // Shopify without a panel invoice: what would wait is to be reviewed (InvoiceLabelForPlatform).
                     : package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.NotInvoiced
-                        ? db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == "SHOPIFY") ? ShopifyUnconfirmedInvoiceLabel : "FATURA_BEKLIYOR"
+                        ? db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify) ? ShopifyUnconfirmedInvoiceLabel : "FATURA_BEKLIYOR"
                     : package.RawStatus != null && Regex.IsMatch(package.RawStatus, InvoicedStatusPattern) ? "FATURA_KONTROLDE"
                     : null)
                 .FirstOrDefault()
             ?? (db.Orders.Any(order => order.TenantId == tenantId && order.Id == claim.OrderId && order.CustomerSnapshotJson != null
                     && (Regex.IsMatch(order.CustomerSnapshotJson, SnapshotInvoiceWordsPattern)
-                        || Regex.IsMatch(order.CustomerSnapshotJson, SnapshotInvoiceLinkPattern) && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == "N11")))
+                        || Regex.IsMatch(order.CustomerSnapshotJson, SnapshotInvoiceLinkPattern) && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId
+                            && connection.PlatformCode == PlatformCodes.N11)))
                 ? !resolved ? SnapshotLabel
                     : checking.Contains(claim.Id) ? "FATURA_KONTROLDE"
                     : rejected.Contains(claim.Id) ? "FATURA_REDDEDILDI"
@@ -115,8 +117,8 @@ internal sealed partial class ReturnQueryService
                     : "FATURA_BILINMIYOR"
                 // Nothing says: unknown, except where the marketplace cannot show an invoice (InvoiceLabelForPlatform).
                 : db.PlatformConnections.Where(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId)
-                    .Select(connection => connection.PlatformCode == "SHOPIFY" ? ShopifyUnconfirmedInvoiceLabel
-                        : connection.PlatformCode == "N11" || connection.PlatformCode == "PTTAVM" || connection.PlatformCode == "PAZARAMA" ? UnverifiedInvoiceLabel
+                    .Select(connection => connection.PlatformCode == PlatformCodes.Shopify ? ShopifyUnconfirmedInvoiceLabel
+                        : connection.PlatformCode == PlatformCodes.N11 || connection.PlatformCode == PlatformCodes.PttAvm || connection.PlatformCode == PlatformCodes.Pazarama ? UnverifiedInvoiceLabel
                         : "FATURA_BILINMIYOR")
                     .FirstOrDefault() ?? "FATURA_BILINMIYOR");
     }

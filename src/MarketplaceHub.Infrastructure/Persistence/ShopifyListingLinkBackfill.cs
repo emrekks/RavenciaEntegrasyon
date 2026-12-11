@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ internal static class ShopifyListingLinkBackfill
         var missing = await (from listing in db.ChannelListingVariants.AsNoTracking()
                              join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, listing.ProfileId } equals new { profile.TenantId, ProfileId = profile.Id }
                              join connection in db.PlatformConnections.AsNoTracking() on new { profile.TenantId, Id = profile.ConnectionId } equals new { connection.TenantId, connection.Id }
-                             where connection.PlatformCode == "SHOPIFY" && listing.ActualStatus == "LIVE"
+                             where connection.PlatformCode == PlatformCodes.Shopify && listing.ActualStatus == "LIVE"
                                  && (listing.ExternalSku != null || listing.ExternalBarcode != null)
                                  && !db.MarketplaceVariantLinks.Any(link => link.TenantId == listing.TenantId && link.ConnectionId == profile.ConnectionId && link.VariantId == listing.VariantId)
                              orderby listing.Id

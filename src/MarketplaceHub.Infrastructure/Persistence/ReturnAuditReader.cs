@@ -15,7 +15,7 @@ public sealed class ReturnAuditReader(AppDbContext db, IReturnAuditPort audits, 
         var claim = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == returnId).Select(x => new { x.Id, x.ConnectionId }).SingleOrDefaultAsync(cancellationToken);
         if (claim is null) return ServiceResult<IReadOnlyList<ReturnLineAuditView>>.Fail("RESOURCE_NOT_FOUND", "İade bulunamadı.", 404);
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == claim.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (!string.Equals(platform, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(platform, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             return ServiceResult<IReadOnlyList<ReturnLineAuditView>>.Fail("RETURN_AUDIT_UNSUPPORTED", "Durum geçmişi yalnızca Trendyol iadelerinde okunabilir.", 422);
 
         var lines = await (from line in db.ReturnLines.AsNoTracking()

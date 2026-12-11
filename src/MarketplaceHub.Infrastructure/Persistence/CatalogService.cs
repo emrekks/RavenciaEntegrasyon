@@ -32,13 +32,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     // Hepsiburada and Shopify address a variant by their own code (hbSku, variant id); the product editor shows
     // them for every variant of the colour family it edits.
-    private static readonly string[] MarketplaceCodePlatforms = ["HEPSIBURADA", "SHOPIFY"];
+    private static readonly string[] MarketplaceCodePlatforms = [PlatformCodes.Hepsiburada, PlatformCodes.Shopify];
 
     // Shopify's variant id as a number, from the id itself, its gid or an admin link ending in /variants/{id}.
     private static readonly System.Text.RegularExpressions.Regex ShopifyVariantId = new(@"^(?:gid://shopify/ProductVariant/|.*/variants/)?(\d{1,20})(?:[/?#].*)?$",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
 
-    internal static readonly string[] ProductFilterPlatformCodes = ["TRENDYOL", "SHOPIFY", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM"];
+    internal static readonly string[] ProductFilterPlatformCodes = [PlatformCodes.Trendyol, PlatformCodes.Shopify, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm];
 
     public async Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
     {

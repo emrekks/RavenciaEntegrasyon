@@ -23,7 +23,7 @@ public static class HepsiburadaExchangeInvoiceResend
             .Where(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId)
             .Select(connection => connection.PlatformCode)
             .SingleOrDefaultAsync(cancellationToken);
-        if (!string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)) return false;
 
         // The claim's own finalizedWith decides; only when it does not say, the panel's own approval that Hepsiburada
         // confirmed (its FinalizedWith is kept as the decision's ReasonCode) speaks for it.

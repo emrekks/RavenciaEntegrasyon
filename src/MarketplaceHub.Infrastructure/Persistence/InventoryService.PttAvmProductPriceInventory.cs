@@ -15,7 +15,8 @@ public sealed partial class InventoryService
     private async Task<ServiceResult<Guid>> EnqueuePttAvmProductPriceInventoryAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, bool price, bool stock, CancellationToken cancellationToken)
     {
         if (!price || !stock) return ServiceResult<Guid>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "PttAVM fiyatı ve stoğu aynı istekte alır; ikisini birlikte seçin.", 422);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM" && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm && (x.Status == "ACTIVE" || x.Status == "VERIFIED"),
+            cancellationToken);
         if (connection is null)
         {
             await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);

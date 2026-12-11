@@ -61,8 +61,8 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
             var platform = connection.PlatformCode.Trim().ToUpperInvariant();
             var supported = ProductUpdateFields.SupportedBy(platform);
             // Shopify takes the whole card whatever was picked (its productSet); elsewhere the picked fields it takes.
-            var sentPicks = platform == "SHOPIFY" ? supported.ToHashSet(StringComparer.Ordinal) : supported.Where(picked.Contains).ToHashSet(StringComparer.Ordinal);
-            if (platform is not ("TRENDYOL" or "HEPSIBURADA"))
+            var sentPicks = platform == PlatformCodes.Shopify ? supported.ToHashSet(StringComparer.Ordinal) : supported.Where(picked.Contains).ToHashSet(StringComparer.Ordinal);
+            if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada))
             {
                 result.Add(new(connection.Id, platform, connection.DisplayName, [], OrderedFields(sentPicks), [], null));
                 continue;

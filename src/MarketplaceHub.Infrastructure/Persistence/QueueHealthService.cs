@@ -395,7 +395,7 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
     // The quota card's hour: minutes from one hour before now (the minute that holds now - 1 h counts as a whole).
     internal static DateTimeOffset QuotaWindowStart(DateTimeOffset now) => now.AddHours(-1).ToUniversalTime();
 
-    internal static readonly string[] MarketplaceOrder = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    internal static readonly string[] MarketplaceOrder = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
     private static int PlatformRank(string platform) => Array.IndexOf(MarketplaceOrder, platform) is var index and >= 0 ? index : MarketplaceOrder.Length;
 
     // The targets the order block is judged by (plan of 27 Nov 2026): a delivered webhook is in the panel within 5 s (p95),

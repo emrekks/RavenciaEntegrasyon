@@ -84,7 +84,7 @@ public sealed partial class InvoicingBillingService
                 if (platformSelected && !candidate.CancelledRow)
                 {
                     selectedTotal++;
-                    if (!string.Equals(candidate.Connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+                    if (!string.Equals(candidate.Connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
                         && (candidate.CanCreateInvoice || candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_BELIRSIZ"))
                         hasPendingMarketplaceInvoices = true;
                 }
@@ -227,11 +227,11 @@ public sealed partial class InvoicingBillingService
     {
         var operationalConnectionIds = workspaceConnections.Keys.ToArray();
         var shopifyConnectionIds = workspaceConnections.Values
-            .Where(connection => string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             .Select(connection => connection.Id)
             .ToArray();
         var trendyolConnectionIds = workspaceConnections.Values
-            .Where(connection => string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             .Select(connection => connection.Id)
             .ToArray();
         var sourceQuery =

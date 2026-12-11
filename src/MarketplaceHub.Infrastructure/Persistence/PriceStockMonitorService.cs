@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // G: what the automatic price/stock pipeline of each marketplace connection is doing, and the kill switch.
 public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider) : IPriceStockMonitorService
 {
-    private static readonly string[] MarketplacePlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    private static readonly string[] MarketplacePlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
     private static readonly string[] PipelineJobTypes = [MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.StockReconciliation];
     private static readonly JobStatus[] QueuedStatuses = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
 

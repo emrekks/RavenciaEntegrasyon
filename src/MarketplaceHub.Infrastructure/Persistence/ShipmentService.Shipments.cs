@@ -77,18 +77,18 @@ internal sealed partial class ShipmentService
         if (row is null) return NotFound<ShipmentDetailView>();
         var stage = await IsStageConnection(tenantId, row.Package.ConnectionId, cancellationToken);
         var actions = stage
-            ? row.PlatformCode == "HEPSIBURADA" ? HepsiburadaShipmentActionsFor(row.Package) : ShipmentActions
+            ? row.PlatformCode == PlatformCodes.Hepsiburada ? HepsiburadaShipmentActionsFor(row.Package) : ShipmentActions
             : await CapabilityValues(tenantId, row.Package.ConnectionId, MarketplaceCapabilities.ShipmentWrite, "allowedActions", cancellationToken);
         if (row.Package.Status == ShipmentPackageStatus.PaymentPending)
             actions = [];
         // n11's capability is proven by its first accepted action; once proven, every n11 package action is offered.
-        if (!stage && row.PlatformCode == "N11" && actions.Count > 0)
+        if (!stage && row.PlatformCode == PlatformCodes.N11 && actions.Count > 0)
             actions = ActionJobService.N11ShipmentActions;
         // Pazarama has no sandbox and nothing to probe without writing; the actions follow the package state and every
         // send still passes the write gate (global flag, connection switch, shipment policy).
-        if (row.PlatformCode == "PAZARAMA")
+        if (row.PlatformCode == PlatformCodes.Pazarama)
             actions = row.Package.Status == ShipmentPackageStatus.PaymentPending ? [] : PazaramaShipmentActionsFor(row.Package);
-        if (!stage && row.PlatformCode == "HEPSIBURADA")
+        if (!stage && row.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var evidencedActions = actions;
             actions = HepsiburadaShipmentActionsFor(row.Package)
@@ -97,12 +97,12 @@ internal sealed partial class ShipmentService
         }
         // Only the actions the package's state allows are offered; a superseded package (a split
         // parent, a resent original) takes none.
-        if (row.PlatformCode is "TRENDYOL" or "N11")
-            actions = actions.Where(action => (row.PlatformCode == "N11" ? N11ShipmentActionStateError(row.Package, action) : ShipmentActionStateError(row.Package, action)) is null).ToArray();
+        if (row.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11)
+            actions = actions.Where(action => (row.PlatformCode == PlatformCodes.N11 ? N11ShipmentActionStateError(row.Package, action) : ShipmentActionStateError(row.Package, action)) is null).ToArray();
         if (!await CurrentShipmentPackages().AnyAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken))
             actions = [];
         IReadOnlyList<string> formats;
-        if (row.PlatformCode == "HEPSIBURADA")
+        if (row.PlatformCode == PlatformCodes.Hepsiburada)
         {
             formats = !CommonLabelCarrierPolicy.SupportsHepsiburada(row.Package.CargoProviderExternalId)
                 ? []
@@ -129,7 +129,7 @@ internal sealed partial class ShipmentService
     {
         var row = await (from package in db.ShipmentPackages.AsNoTracking()
                          join connection in db.PlatformConnections.AsNoTracking() on new { package.TenantId, package.ConnectionId } equals new { connection.TenantId, ConnectionId = connection.Id }
-                         where package.TenantId == tenantId && package.Id == packageId && connection.PlatformCode == "HEPSIBURADA" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+                         where package.TenantId == tenantId && package.Id == packageId && connection.PlatformCode == PlatformCodes.Hepsiburada && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
                          select new { package.ConnectionId, package.ExternalPackageId }).SingleOrDefaultAsync(cancellationToken);
         if (row is null) return ServiceResult<IReadOnlyList<RemoteCargoCompany>>.Fail("HEPSIBURADA_PACKAGE_NOT_FOUND", "Etkin Hepsiburada paketi bulunamadı.", 404);
         var result = await orders.GetChangeableCargoCompaniesAsync(
@@ -152,7 +152,7 @@ internal sealed partial class ShipmentService
         if (order is null) return NotFound<CreateOrderPackageResult>();
         if (order.Version != expectedVersion) return Precondition<CreateOrderPackageResult>(order.Version);
         var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId && x.PlatformCode == "HEPSIBURADA"
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId && x.PlatformCode == PlatformCodes.Hepsiburada
                 && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         if (connection is null) return ServiceResult<CreateOrderPackageResult>.Fail("HEPSIBURADA_CONNECTION_REQUIRED", "Sipariş etkin Hepsiburada bağlantısına bağlı olmalıdır.", 422);
         if (!PackageCreateFieldsValid(command)) return Invalid<CreateOrderPackageResult>("package", "Paket başlığı ve en az bir geçerli sipariş kalemi gereklidir.");
@@ -289,7 +289,7 @@ internal sealed partial class ShipmentService
         var connectionId = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == orderId).Select(x => (Guid?)x.ConnectionId).SingleOrDefaultAsync(cancellationToken);
         if (connectionId is null) return NotFound<ShopifyOrderStatusResult>();
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platform != "SHOPIFY") return ServiceResult<ShopifyOrderStatusResult>.Fail("SHOPIFY_ORDER_ONLY", "Bu manuel durum akışı yalnız Shopify siparişleri için kullanılabilir.", 422);
+        if (platform != PlatformCodes.Shopify) return ServiceResult<ShopifyOrderStatusResult>.Fail("SHOPIFY_ORDER_ONLY", "Bu manuel durum akışı yalnız Shopify siparişleri için kullanılabilir.", 422);
 
         await using var ordersLock = await OrdersProjectionLockAsync(connectionId.Value, cancellationToken);
         var order = await db.Orders.SingleAsync(x => x.TenantId == tenantId && x.Id == orderId, cancellationToken);

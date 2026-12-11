@@ -239,7 +239,7 @@ public sealed partial class InvoicingJobProcessor
         {
             if (string.IsNullOrWhiteSpace(state.ExternalReference))
                 throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_REFERENCE_MISSING", "Gönderilmiş fatura bağlantısı için uzak referans bulunamadı; yeniden gönderim yapılmadı."));
-            if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
                 return await ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken);
             // A previous 201 only proves that Trendyol accepted the link
             // submission. Keep it pending until order stream/webhook data
@@ -306,7 +306,7 @@ public sealed partial class InvoicingJobProcessor
         var order = run.Order;
         var platformCode = run.PlatformCode;
         var state = run.State!;
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
         {
             var unknownPermanentUrl = await DeliveredLinkAsync(tenantId, invoice.Id, state, cancellationToken);
             var orderGid = ShopifyOrderGid(order?.ExternalOrderId);
@@ -350,7 +350,7 @@ public sealed partial class InvoicingJobProcessor
         var order = run.Order;
         var platformCode = run.PlatformCode;
         var state = run.State!;
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
         {
             var liveReadback = await marketplace.QueryDeliveryAsync(
                 Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),
@@ -674,24 +674,24 @@ public sealed partial class InvoicingJobProcessor
             ["invoiceNumber"] = invoice.InvoiceNumber,
             ["micro"] = order is not null && NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
         };
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
         {
             deliveryPayload["arrangementDate"] = invoice.IssuedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             deliveryPayload["contentType"] = permanentDocument?.MimeType;
             deliveryPayload["orderNumber"] = order?.OrderNumber;
         }
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             deliveryPayload["shopifyOrderId"] = ShopifyOrderGid(order?.ExternalOrderId);
-        if (string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             deliveryPayload["orderNumber"] = order?.OrderNumber;
         // Pazarama attaches the link to the order by its GUID, which the order snapshot keeps.
-        if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
         {
             deliveryPayload["orderNumber"] = order?.OrderNumber;
             deliveryPayload["pazaramaOrderId"] = PazaramaOrderId(order?.CustomerSnapshotJson);
         }
         // PTT AVM attaches the invoice to order lines: the LineItemId of every line not cancelled.
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
         {
             deliveryPayload["orderNumber"] = order?.OrderNumber;
             deliveryPayload["lineItemIds"] = await db.OrderLines.AsNoTracking()

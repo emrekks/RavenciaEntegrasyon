@@ -19,7 +19,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()
-            .Where(connection => connection.TenantId == tenantId && connection.Id == connectionId && connection.PlatformCode == "HEPSIBURADA")
+            .Where(connection => connection.TenantId == tenantId && connection.Id == connectionId && connection.PlatformCode == PlatformCodes.Hepsiburada)
             .Select(connection => connection.ExternalStoreId)
             .SingleOrDefaultAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(merchantId)) return ServiceResult<ProductUpdateDraft>.Fail("HEPSIBURADA_CONNECTION_REQUIRED", "Hepsiburada bağlantısı bulunamadı.", 404);

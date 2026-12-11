@@ -238,10 +238,10 @@ internal static class WritePermission
             }
         }
 
-        private bool Configured => snapshot.HasActiveCredential && (Platform != "TRENDYOL" || TrendyolSettingsReady);
+        private bool Configured => snapshot.HasActiveCredential && (Platform != PlatformCodes.Trendyol || TrendyolSettingsReady);
 
         private (bool, WritePermissionReason)[] Configuration() =>
-            [(!snapshot.HasActiveCredential, Reasons.CredentialMissing), (Platform == "TRENDYOL" && !TrendyolSettingsReady, Reasons.TrendyolSettings)];
+            [(!snapshot.HasActiveCredential, Reasons.CredentialMissing), (Platform == PlatformCodes.Trendyol && !TrendyolSettingsReady, Reasons.TrendyolSettings)];
 
         private AdapterContext Context(IntegrationOperation operation, bool automaticInvoice = false) =>
             new(connection.TenantId, connection.Id, "write-permission", "write-permission", DateTimeOffset.UnixEpoch, Operation: operation, IsAutomaticInvoiceMarketplaceDelivery: automaticInvoice);
@@ -319,7 +319,7 @@ internal static class WritePermission
             var slotKind = !hourly || FullStockReconcilePolicy.SubDaily(frequency);
             var sends = !hourly || cycleMode == FullStockReconcileModes.Diff;
             var skip = FullStockReconcileRuns.Platforms.Contains(Platform) ? FullStockReconcileRuns.SkipReason(connection, Open, Global) : "Bağlantı bulunamadı.";
-            var skipActive = connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified && Platform is "N11" or "PAZARAMA" or "PTTAVM";
+            var skipActive = connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified && Platform is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
             // StartScheduleAsync skips every slot while a run of the connection is open. A paused deep run stays until the owner
             // goes on or cancels it (nothing cancels it by itself): a lasting hold. A running run, or a paused hourly cycle (the
             // sweep cancels it once it is stuck, and a deep slot closes it), is only a moment's hold (RUN_IN_PROGRESS).
@@ -347,11 +347,11 @@ internal static class WritePermission
         {
             var statusOk = Platform switch
             {
-                "PTTAVM" or "PAZARAMA" => Runs,
-                "TRENDYOL" or "HEPSIBURADA" or "N11" => connection.Status == ConnectionStatus.Active,
+                PlatformCodes.PttAvm or PlatformCodes.Pazarama => Runs,
+                PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 => connection.Status == ConnectionStatus.Active,
                 _ => false
             };
-            var supported = Platform is "PTTAVM" or "PAZARAMA" or "TRENDYOL" or "HEPSIBURADA" or "N11";
+            var supported = Platform is PlatformCodes.PttAvm or PlatformCodes.Pazarama or PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11;
             var decision = PanelPriceStockSendPolicy.Decide(Global, Switch);
             var manualOk = !PttAvmManualWritePolicy.Applies(Platform) || ManualWriteOn;
             chain.Stage(statusOk && IntegrationRuntimePolicy.IsSupportedEnvironment(connection) && decision == PanelPriceStockSendDecision.Allowed && manualOk, Reasons.Fallback("PANEL_SEND"),
@@ -392,18 +392,18 @@ internal static class WritePermission
             var explanations = manual ? ManualExplanations() : LiveExplanations();
             switch (Platform)
             {
-                case "TRENDYOL":
+                case PlatformCodes.Trendyol:
                     chain.Stage(IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, Global, Switch), Reasons.Fallback(stage), explanations);
                     break;
-                case "N11" or "PAZARAMA" or "PTTAVM":
+                case PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm:
                     chain.Stage(ExternalWriteGate.AllowsProductionWrite(connection, Global), Reasons.Fallback(stage), LiveExplanations());
                     break;
-                case "HEPSIBURADA":
+                case PlatformCodes.Hepsiburada:
                     var missing = Unverified(hepsiburadaEvidence);
                     chain.Stage(HepsiburadaBasic && ExternalWriteGate.AllowsRuntimeWrite(connection, context, Global) && missing.Length == 0, Reasons.Fallback(stage),
                         [(!HepsiburadaBasic, Reasons.HepsiburadaAuthentication), .. explanations, (missing.Length > 0, Reasons.CapabilityMissing(missing))]);
                     break;
-                case "SHOPIFY":
+                case PlatformCodes.Shopify:
                     var unverified = Unverified(shopifyCapabilities);
                     chain.Stage(Global && Switch && IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, globalWritesEnabled: true, connectionWritesEnabled: true) && unverified.Length == 0,
                         Reasons.Fallback(stage), [.. explanations, (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff), (unverified.Length > 0, Reasons.CapabilityMissing(unverified))]);
@@ -436,23 +436,23 @@ internal static class WritePermission
             var ready = IntegrationRuntimePolicy.IsManualProductWriteReady(connection);
             // The writes are needed on a PRODUCTION connection and on a STAGE one alike (owner decision, 10 Dec 2026).
             var switchesApply = IntegrationRuntimePolicy.IsProduction(connection) || IntegrationRuntimePolicy.IsStage(connection);
-            var alwaysWrites = Platform is "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
-            var shopifyMissing = Platform == "SHOPIFY" ? Unverified(MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite) : [];
-            var hepsiburadaMissing = Platform == "HEPSIBURADA" ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
+            var alwaysWrites = Platform is PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
+            var shopifyMissing = Platform == PlatformCodes.Shopify ? Unverified(MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite) : [];
+            var hepsiburadaMissing = Platform == PlatformCodes.Hepsiburada ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
             var passes = marketplace && ready && IntegrationRuntimePolicy.IsSupportedEnvironment(connection)
                 && (!switchesApply || Writes) && (!alwaysWrites || Writes)
                 && shopifyMissing.Length == 0
-                && (Platform != "HEPSIBURADA" || HepsiburadaBasic && hepsiburadaMissing.Length == 0)
-                && (Platform != "PTTAVM" || ManualWriteOn);
+                && (Platform != PlatformCodes.Hepsiburada || HepsiburadaBasic && hepsiburadaMissing.Length == 0)
+                && (Platform != PlatformCodes.PttAvm || ManualWriteOn);
             chain.Stage(passes, Reasons.Fallback("PUBLICATION_SERVICE"),
                 (!marketplace, Reasons.PlatformUnsupported),
                 (marketplace && !ready, ReadyExplanation()),
                 (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection), Reasons.UnsupportedEnvironment(connection.Environment)),
                 ((switchesApply || alwaysWrites) && !Global, Reasons.GlobalOff), ((switchesApply || alwaysWrites) && !Switch, Reasons.SwitchOff),
                 (shopifyMissing.Length > 0, Reasons.CapabilityMissing(shopifyMissing)),
-                (Platform == "HEPSIBURADA" && !HepsiburadaBasic, Reasons.HepsiburadaAuthentication),
+                (Platform == PlatformCodes.Hepsiburada && !HepsiburadaBasic, Reasons.HepsiburadaAuthentication),
                 (hepsiburadaMissing.Length > 0, Reasons.CapabilityMissing(hepsiburadaMissing)),
-                (Platform == "PTTAVM" && !ManualWriteOn, Reasons.ManualWriteOff));
+                (Platform == PlatformCodes.PttAvm && !ManualWriteOn, Reasons.ManualWriteOff));
         }
 
         private WritePermissionReason ReadyExplanation() =>
@@ -464,12 +464,12 @@ internal static class WritePermission
         // environment), PTT AVM's MANUAL_WRITE, Hepsiburada's BASIC mode and publication evidence.
         public void PublicationSubmit(Chain chain)
         {
-            var hepsiburadaMissing = Platform == "HEPSIBURADA" ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
+            var hepsiburadaMissing = Platform == PlatformCodes.Hepsiburada ? Unverified(HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection)) : [];
             chain.Stage(Runs && Writes && (!PttAvmManualWritePolicy.Applies(Platform) || ManualWriteOn)
-                    && (Platform != "HEPSIBURADA" || HepsiburadaBasic && hepsiburadaMissing.Length == 0), Reasons.Fallback("PUBLICATION_SUBMIT"),
+                    && (Platform != PlatformCodes.Hepsiburada || HepsiburadaBasic && hepsiburadaMissing.Length == 0), Reasons.Fallback("PUBLICATION_SUBMIT"),
                 (!Runs, Reasons.Passive(connection.Status)), (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
                 (PttAvmManualWritePolicy.Applies(Platform) && !ManualWriteOn, Reasons.ManualWriteOff),
-                (Platform == "HEPSIBURADA" && !HepsiburadaBasic, Reasons.HepsiburadaAuthentication),
+                (Platform == PlatformCodes.Hepsiburada && !HepsiburadaBasic, Reasons.HepsiburadaAuthentication),
                 (hepsiburadaMissing.Length > 0, Reasons.CapabilityMissing(hepsiburadaMissing)));
         }
 
@@ -486,7 +486,7 @@ internal static class WritePermission
         // the invoice's own document link taken as ready (an item condition) and Shopify's verified INVOICE_DELIVER.
         public void InvoiceQueue(Chain chain)
         {
-            var shopifyScope = Platform == "SHOPIFY" && Verified(InvoicingCapabilities.InvoiceDeliver);
+            var shopifyScope = Platform == PlatformCodes.Shopify && Verified(InvoicingCapabilities.InvoiceDeliver);
             var skip = InvoiceMarketplaceAutoDeliveryPolicy.SkipReason(Platform, connection.Status, connection.Environment, connection.SettingsJson, Global, snapshot.InvoiceDeliveryWrites, documentLinkReady: true, shopifyScope);
             chain.Stage(skip is null, Reasons.Fallback("INVOICE_QUEUE"),
                 (skip == InvoiceMarketplaceAutoDeliveryPolicy.PlatformUnsupportedCode, Reasons.PlatformUnsupported),
@@ -494,7 +494,7 @@ internal static class WritePermission
                 (!Runs, Reasons.Passive(connection.Status)), (Runs && connection.Status != ConnectionStatus.Active, Reasons.NotActivated),
                 (!IntegrationRuntimePolicy.IsProduction(connection), Reasons.NotProduction(connection.Environment)),
                 (!Switch, Reasons.SwitchOff),
-                (Platform == "SHOPIFY" && !shopifyScope, Reasons.CapabilityMissing([InvoicingCapabilities.InvoiceDeliver])));
+                (Platform == PlatformCodes.Shopify && !shopifyScope, Reasons.CapabilityMissing([InvoicingCapabilities.InvoiceDeliver])));
         }
 
         // InvoicingJobProcessor.ProcessAsync: the delivery job runs only on an ACTIVE or VERIFIED connection.
@@ -511,19 +511,19 @@ internal static class WritePermission
             (bool, WritePermissionReason)[] explanations = [.. LiveExplanations(), (!snapshot.InvoiceDeliveryWrites, Reasons.InvoiceDeliveryOff)];
             switch (Platform)
             {
-                case "TRENDYOL":
+                case PlatformCodes.Trendyol:
                     chain.Stage(IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, Global, Switch) && automatic, Reasons.Fallback("INVOICE_ADAPTER"), explanations);
                     break;
-                case "HEPSIBURADA":
+                case PlatformCodes.Hepsiburada:
                     chain.Stage(HepsiburadaBasic && ExternalWriteGate.AllowsRuntimeWrite(connection, context, Global) && automatic, Reasons.Fallback("INVOICE_ADAPTER"),
                         [(!HepsiburadaBasic, Reasons.HepsiburadaAuthentication), .. explanations]);
                     break;
-                case "SHOPIFY":
+                case PlatformCodes.Shopify:
                     var verified = Verified(InvoicingCapabilities.InvoiceDeliver);
                     chain.Stage(automatic && Global && Switch && IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, true, true) && verified, Reasons.Fallback("INVOICE_ADAPTER"),
                         [.. explanations, (!verified, Reasons.CapabilityMissing([InvoicingCapabilities.InvoiceDeliver]))]);
                     break;
-                case "N11" or "PAZARAMA" or "PTTAVM":
+                case PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm:
                     chain.Stage(ExternalWriteGate.AllowsProductionWrite(connection, Global), Reasons.Fallback("INVOICE_ADAPTER"), LiveExplanations());
                     break;
                 default:
@@ -543,7 +543,7 @@ internal static class WritePermission
             var production = Runs && connection.Environment == "PRODUCTION";
             var policy = shipment ? MarketplaceExternalWritePolicies.Shipment : MarketplaceExternalWritePolicies.Return;
             var policyOn = Policy(policy) is { Enabled: true };
-            var hepsiburadaReturn = !shipment && Platform == "HEPSIBURADA" && !stage;
+            var hepsiburadaReturn = !shipment && Platform == PlatformCodes.Hepsiburada && !stage;
             var supported = !hepsiburadaReturn || snapshot.Capabilities.Any(x => x.Code == MarketplaceCapabilities.ReturnWrite && x.SupportLevel == CapabilitySupportLevel.Supported);
             chain.Stage((stage || production) && Writes && supported && policyOn, Reasons.Fallback("ORDER_ACTION_SERVICE"),
                 (!Runs, Reasons.Passive(connection.Status)),
@@ -567,7 +567,7 @@ internal static class WritePermission
         // RETURN_WRITE.
         public void OrderActionAdapter(Chain chain, bool shipment)
         {
-            if (Platform == "PTTAVM")
+            if (Platform == PlatformCodes.PttAvm)
             {
                 chain.Stage(false, shipment ? Reasons.PttAvmNoShipmentWrites : Reasons.PttAvmNoReturnWrites);
                 return;

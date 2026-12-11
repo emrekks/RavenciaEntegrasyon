@@ -123,8 +123,8 @@ internal static class ExchangeResendRules
     // The marketplace's name as the texts use it: "Trendyol'a", "Hepsiburada'ya" (only these two have exchanges).
     internal static (string Name, string To) PlatformName(string? platformCode) => platformCode?.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => ("Trendyol", "Trendyol'a"),
-        "HEPSIBURADA" => ("Hepsiburada", "Hepsiburada'ya"),
+        PlatformCodes.Trendyol => ("Trendyol", "Trendyol'a"),
+        PlatformCodes.Hepsiburada => ("Hepsiburada", "Hepsiburada'ya"),
         _ => ("Pazaryeri", "Pazaryerine")
     };
 

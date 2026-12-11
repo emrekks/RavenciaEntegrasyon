@@ -47,9 +47,9 @@ public static class ReturnMarketplaceAmounts
             if (line.ValueKind != JsonValueKind.Object) return null;
             var view = (platformCode ?? "").Trim().ToUpperInvariant() switch
             {
-                "TRENDYOL" => Trendyol(line, returnedQuantity),
-                "HEPSIBURADA" => Hepsiburada(line, returnedQuantity, externalClaimId),
-                "N11" => N11(line, returnedQuantity),
+                PlatformCodes.Trendyol => Trendyol(line, returnedQuantity),
+                PlatformCodes.Hepsiburada => Hepsiburada(line, returnedQuantity, externalClaimId),
+                PlatformCodes.N11 => N11(line, returnedQuantity),
                 _ => null
             };
             return view is { SaleAmount: null, DiscountAmount: null, InvoicedAmount: null, RefundAmount: null } ? null : view;
