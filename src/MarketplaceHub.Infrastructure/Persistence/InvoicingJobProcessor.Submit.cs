@@ -216,11 +216,12 @@ public sealed partial class InvoicingJobProcessor
             // workspace); an automatic retry that reaches this point is in flight again, so the code goes.
             InvoiceStatusTransition.ClearError(invoice);
             db.InvoiceSubmissionAttempts.Add(attempt);
-            // The fence before the request (scale plan A5, 11 Dec 2026): the STARTED save always checks the invoice row's version,
-            // also when nothing on the invoice changed (its value is written back unchanged). A run whose invoice was changed since
-            // it was read (another run of the job issued it after this one's lease ran out, or the owner acted on it) fails here
-            // with a concurrency conflict before anything is sent, and the job's next run reads the invoice as it is now.
-            db.Entry(invoice).Property(x => x.Version).IsModified = true;
+            // The fence before the request (scale plan A5, 11 Dec 2026): the STARTED save moves the invoice's version on and checks
+            // it. A run whose invoice changed since it was read (another run of the job started or issued it after this one's
+            // lease ran out, or the owner acted on it) fails here with a concurrency conflict before anything is sent, and the
+            // job's next run reads the invoice as it is now. Moving the version (not only checking it) is what stops a run that
+            // wakes while the other run's request is still in flight: that run's own STARTED save has changed the version too.
+            invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             var context = Context(tenantId, connectionId, correlationId, invoice.IdempotencyKey) with { IsStageCapabilityProbe = isStageCapabilityProbe };
 

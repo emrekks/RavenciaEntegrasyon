@@ -185,6 +185,70 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // A froze in the precheck; B took the job over and its request is at the provider (B's STARTED attempt saved) when A wakes.
+    // A must fail before its own request (one provider call), whatever its stale invoice would make it do:
+    // - today: A keeps the stamp and would save a second STARTED attempt and send;
+    // - earlierDay: A reads B's open attempt as possibly issuing and would stop the invoice for the owner's date review
+    //   (ManualReview), under B's request in flight; B's accepted answer must still reach the invoice row (its reference),
+    //   never "issued at the provider, no reference on the invoice".
+    // Both fail on the version B's STARTED save moved (InvoicingJobProcessor.Submit's fence).
+    [PostgreSqlTheory]
+    [InlineData("today")]
+    [InlineData("earlierDay")]
+    public async Task TwoWorkers_AFirstWorkerWakingWhileTheSecondWorkersRequestIsInFlight_SendsNothingAndLeavesTheInvoiceToIt(string stamp)
+    {
+        var seed = NewUnsentSeed($"mw-wake-inflight-{stamp.ToLowerInvariant()}");
+        if (stamp == "today") seed.Invoice.IssuedAt = DateTimeOffset.UtcNow;
+        var clock = new TwoWorkerClock(DateTimeOffset.UtcNow);
+        var jobId = Guid.CreateVersion7();
+        await SeedAsync(seed, db => JobEnqueuer.Add(db, SubmitJob(seed, jobId, clock)));
+        try
+        {
+            var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
+            var provider = new GatedProvider(AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, NextInvoiceNumber(), uuid, "ACCEPTED", "req-mw-wake-inflight")));
+            var frozen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var wake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var frozenRead = new RecordingMarketplace
+            {
+                Status = UnverifiedRead().Status,
+                OnFirstQuery = async () => { frozen.TrySetResult(); await wake.Task; }
+            };
+            var leasedByA = await TwoWorkerLeaseAsync("a", clock, jobId) ?? throw new InvalidOperationException("A did not lease the submit.");
+            await using var processA = TwoWorkerContext("a", fixture.TimeProvider);
+            var runA = Task.Run(() => NewProcessor(processA, frozenRead, provider: provider).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "mw-a", CancellationToken.None));
+            await frozen.Task.WaitAsync(TwoWorkerWait);
+
+            var leasedByB = await ReleaseToSecondWorkerAsync(clock, jobId);
+            await using var processB = TwoWorkerContext("b", fixture.TimeProvider);
+            var runB = Task.Run(() => NewProcessor(processB, UnverifiedRead(), provider: provider).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "mw-b", CancellationToken.None));
+            await provider.InFlight.Task.WaitAsync(TwoWorkerWait);
+
+            wake.SetResult();
+            var failureA = await Record.ExceptionAsync(() => runA.WaitAsync(TwoWorkerWait));
+            Assert.Equal(1, provider.SubmitCalls);
+            Assert.IsType<DbUpdateConcurrencyException>(failureA);
+            await using (var meanwhile = fixture.CreateContext())
+                Assert.Equal(InvoiceStatus.Submitting, (await meanwhile.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+
+            provider.Release.SetResult();
+            var resultB = await runB.WaitAsync(TwoWorkerWait);
+            Assert.True(resultB.Succeeded, resultB.ErrorCode);
+            Assert.True(await TwoWorkerLeasesAsync("b", clock, leases => leases.CompleteAsync(jobId, leasedByB.LeaseToken, resultB, CancellationToken.None)));
+            Assert.False(await TwoWorkerLeasesAsync("a", clock, leases => leases.CompleteAsync(jobId, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
+            Assert.Equal(1, provider.SubmitCalls);
+
+            await using var verification = fixture.CreateContext();
+            var invoice = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+            Assert.Equal((InvoiceStatus.Submitted, uuid, (string?)null), (invoice.Status, invoice.ExternalReference, invoice.LastErrorCode));
+            var attempts = await verification.InvoiceSubmissionAttempts.AsNoTracking().Where(item => item.InvoiceId == seed.Invoice.Id).Select(item => item.Outcome).ToListAsync();
+            Assert.Equal(["SUCCEEDED"], attempts);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private static IntegrationJobRequest SubmitJob(Seed seed, Guid jobId, TimeProvider clock) =>
         new(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), $"mw-submit:{jobId:N}", "mw-submit", clock.GetUtcNow().AddMinutes(-5)) { Id = jobId };
 
