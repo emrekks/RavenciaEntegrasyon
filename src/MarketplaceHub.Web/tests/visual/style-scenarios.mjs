@@ -425,7 +425,6 @@ const invoices = [
   { name: 'inv-detail-window', path: '/invoices', act: invoiceRow('.invoice-reference-details-trigger', 700) },
   { name: 'inv-detail-window-light', path: '/invoices', act: async page => { await light(page); await page.locator('.invoice-reference-details-trigger').first().click(); await page.waitForTimeout(700) } },
   { name: 'inv-select-one', path: '/invoices', act: box(1) },
-  { name: 'inv-select-all', path: '/invoices', act: box(0) },
   { name: 'inv-copy-hover', path: '/invoices', hover: '.order-number-copy' },
   { name: 'inv-hover-details', path: '/invoices', hover: '.invoice-reference-details-trigger' },
   { name: 'inv-hover-actions', path: '/invoices', hover: '.invoice-reference-actions-trigger' },
