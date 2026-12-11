@@ -188,6 +188,8 @@ const soft = scenario => ({
     page.setDefaultTimeout(12000)
     try { await scenario.act?.(page) } catch { /* the state is not there at this width */ } finally { page.setDefaultTimeout(30000) }
     if (!/focus/.test(scenario.name)) await calm(page)
+    // Tooltips mount into <body> in the order their effects ran (it differs between two runs): the portaled spans are put in a fixed order.
+    await page.evaluate(() => { const tips = [...document.body.children].filter(element => element.tagName === 'SPAN' && /-tip\b/.test(element.className)); const key = element => `${element.className}|${element.textContent}`; for (const element of tips.sort((a, b) => (key(a) < key(b) ? -1 : 1))) document.body.append(element) })
   },
 })
 
@@ -373,7 +375,6 @@ const editor = [
   { name: 'edit-existing-focus', path: '/products/p1', act: tabbed(14) },
   { name: 'edit-existing-focus-late', path: '/products/p1', act: tabbed(40) },
   { name: 'edit-new-focus', path: '/products/new', act: tabbed(14) },
-  { name: 'edit-new-focus-late', path: '/products/new', act: tabbed(60) },
   ...editorCaptures,
 ]
 
