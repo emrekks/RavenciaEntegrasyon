@@ -41,12 +41,12 @@ public sealed partial class ApiErrorCatalogTests
             {
                 var code = match.Groups["code"].Value;
                 var status = int.Parse(match.Groups["status"].Value, System.Globalization.CultureInfo.InvariantCulture);
-                if (ApiErrorCatalog.Find(code) is { } entry && entry.Status != status) missing.Add($"{code} {status} (catalogued as {entry.Status}; {file})");
+                if (ApiErrorCatalog.Find(code) is { } entry && !entry.AnswersWith(status)) missing.Add($"{code} {status} (catalogued as {entry.Status}; {file})");
             }
             foreach (Match match in HelperCode().Matches(text))
             {
                 var status = match.Groups["helper"].Value == "Conflict" ? 409 : 403;
-                if (ApiErrorCatalog.Find(match.Groups["code"].Value) is not { } entry || entry.Status != status) missing.Add($"{match.Groups["code"].Value} {status} ({file})");
+                if (ApiErrorCatalog.Find(match.Groups["code"].Value) is not { } entry || !entry.AnswersWith(status)) missing.Add($"{match.Groups["code"].Value} {status} ({file})");
             }
         }
         Assert.True(missing.Count == 0, "Add these to ApiErrorCatalog:\n" + string.Join("\n", missing));
@@ -65,25 +65,11 @@ public sealed partial class ApiErrorCatalogTests
         Assert.All(ApiErrorCatalog.All, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Title)));
     }
 
-    // Where a service answers with a catalogued code at another status than the catalogue lists, the OpenAPI document says one thing
-    // and the route answers another. These are the differences known when the scan began (11 Dec 2026), each as "CODE status in
-    // File"; fixing one changes what a route answers (the owner's call), so they are listed, not changed. The list only shrinks.
-    private static readonly HashSet<string> KnownServiceStatusDifferences = new(StringComparer.Ordinal)
-    {
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in CatalogService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in ImportService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InventoryService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InvoicingBillingService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in MarketplaceConnectionService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.FullReset.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in ReferenceDataService.cs",
-        "CONCURRENCY_CONFLICT 412 (catalogued 409) in SalesContext.cs",
-        "IDEMPOTENCY_KEY_CONFLICT 409 (catalogued 400) in ReturnDecisionService.Decisions.cs",
-        "IDEMPOTENCY_KEY_CONFLICT 409 (catalogued 400) in ShipmentService.ShipmentActions.cs",
-        "INVOICE_NUMBER_REQUIRED 422 (catalogued 400) in ManualOrderInvoiceDocumentService.Delivery.cs",
-        "INVOICE_PACKAGE_CONNECTION_MISMATCH 422 (catalogued 409) in InvoicingWorkspaceWorkflow.cs",
-    };
+    // Where a service answers with a catalogued code at a status the catalogue does not list, the catalogue says one thing and
+    // the route answers another. The 13 differences found on 11 Dec 2026 were closed the same day by the owner's decision to
+    // make the catalogue follow the routes (Status plus OtherStatuses); the answers themselves did not change. A difference
+    // that must stay for a while is listed here as "CODE status (catalogued N) in File"; the list only shrinks.
+    private static readonly HashSet<string> KnownServiceStatusDifferences = new(StringComparer.Ordinal);
 
     [Fact]
     public void ServicesAnswerCataloguedCodesAtTheirCataloguedStatus()
@@ -93,7 +79,7 @@ public sealed partial class ApiErrorCatalogTests
             foreach (Match match in CodeWithMessageAndStatus().Matches(text))
             {
                 var status = int.Parse(match.Groups["status"].Value, System.Globalization.CultureInfo.InvariantCulture);
-                if (ApiErrorCatalog.Find(match.Groups["code"].Value) is { } entry && entry.Status != status)
+                if (ApiErrorCatalog.Find(match.Groups["code"].Value) is { } entry && !entry.AnswersWith(status))
                     different.Add($"{match.Groups["code"].Value} {status} (catalogued {entry.Status}) in {file}");
             }
         var added = different.Where(item => !KnownServiceStatusDifferences.Contains(item)).ToList();
@@ -116,19 +102,35 @@ public sealed partial class ApiErrorCatalogTests
                 if (parts.Length != 3) continue;
                 var (probe, status, code) = (parts[0], int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), parts[2]);
                 var entry = ApiErrorCatalog.Find(code);
-                var allowed = probe is "anon" or "cross" ? entry is not null && entry.Status == status : entry is not null || serviceCodes.Contains(code);
+                var allowed = probe is "anon" or "cross" ? entry is not null && entry.AnswersWith(status) : entry is not null || serviceCodes.Contains(code);
                 if (!allowed) unknown.Add($"{probe}: {code} {status}");
             }
         }
         Assert.True(unknown.Count == 0, "Codes the probes met that are not catalogued:\n" + string.Join("\n", unknown));
     }
 
-    // The catalogue's retryable flag is the one the body carries.
+    // The catalogue's retryable flag is the one the body carries, at every status the code is answered with.
     [Fact]
     public void RetryableIsTheBodysFlag()
     {
         foreach (var entry in ApiErrorCatalog.All)
-            Assert.Equal(entry.Retryable, (bool)ApiProblems.Body(new ServiceError(entry.Code, entry.Title, entry.Status), "c")["retryable"]!);
+            foreach (var status in (entry.OtherStatuses ?? []).Prepend(entry.Status))
+                Assert.Equal(entry.Retryable, (bool)ApiProblems.Body(new ServiceError(entry.Code, entry.Title, status), "c")["retryable"]!);
+    }
+
+    // The four codes whose catalogue entries were made to follow the routes on 11 Dec 2026 (the answers did not change).
+    [Theory]
+    [InlineData("CONCURRENCY_CONFLICT", 409)]
+    [InlineData("CONCURRENCY_CONFLICT", 412)]
+    [InlineData("IDEMPOTENCY_KEY_CONFLICT", 400)]
+    [InlineData("IDEMPOTENCY_KEY_CONFLICT", 409)]
+    [InlineData("INVOICE_NUMBER_REQUIRED", 422)]
+    [InlineData("INVOICE_PACKAGE_CONNECTION_MISMATCH", 409)]
+    [InlineData("INVOICE_PACKAGE_CONNECTION_MISMATCH", 422)]
+    public void TheCatalogueListsTheStatusesTheRoutesAnswer(string code, int status)
+    {
+        Assert.True(ApiErrorCatalog.Find(code)!.AnswersWith(status));
+        Assert.Empty(KnownServiceStatusDifferences);
     }
 
     private static IEnumerable<(string File, string Text)> Sources(string directory) =>
