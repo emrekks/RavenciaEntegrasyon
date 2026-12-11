@@ -10784,8 +10784,15 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
 {
     private static readonly SemaphoreSlim MigrationGate = new(1, 1);
     private readonly bool shouldMigrate = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
-    private readonly string databaseConnectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")
-        ?? "Host=localhost;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=development-only";
+    private readonly string databaseConnectionString = ConnectionString();
+
+    // The test database is reached the way the panel reaches its own: with PostgreSQL's JIT off (MarketplaceHub.Infrastructure
+    // DependencyInjection.WithoutJit, sent with every production connection). CI's PostgreSQL image has JIT; a wide query whose
+    // cost estimate passes jit_above_cost (100 000) is compiled before it runs, and the dispatcher plan test's lease query
+    // (95 parameters) then ran past the 30 s command timeout on 11 Dec 2026 (three CI runs, 52 s to 1 m 28 s). Tests that open
+    // their own connection take the string from here too.
+    public static string ConnectionString() => MarketplaceHub.Infrastructure.DependencyInjection.WithoutJit(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")
+        ?? "Host=localhost;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=development-only");
 
     public DateTimeOffset Now { get; } = DateTimeOffset.UtcNow;
     public TimeProvider TimeProvider { get; } = TimeProvider.System;

@@ -440,37 +440,31 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     private PageResult<TView> Page<TEntity, TView>(List<TEntity> rows, int limit, Func<TEntity, TView> map) where TEntity : class { var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(map).ToList(); var next = hasMore ? cursors.Encode((Guid)typeof(TEntity).GetProperty("Id")!.GetValue(rows[limit - 1])!) : null; return new(items, next, hasMore); }
 
-    // Shared catalog key (CatalogKeyNormalizer) for codes, names and option keys; attribute values allow 320.
-    private static string Normalize(string value) => CatalogKeyNormalizer.Key(value);
+    private static string Normalize(string value) => CatalogText.Normalize(value);
 
-    private static string NormalizeValue(string value) => CatalogKeyNormalizer.Key(value, 320);
+    private static string NormalizeValue(string value) => CatalogText.NormalizeValue(value);
 
-    private static string? NormalizeBarcode(string? value) => CatalogKeyNormalizer.Key(value) is { Length: > 0 } key ? key : null;
+    private static string? NormalizeBarcode(string? value) => CatalogText.NormalizeBarcode(value);
 
-    private static string[] LookupKeys(string? value, int maximum = CatalogKeyNormalizer.DefaultMaximum) => CatalogKeyNormalizer.LookupKeys(value, maximum);
+    private static string[] LookupKeys(string? value, int maximum = CatalogKeyNormalizer.DefaultMaximum) => CatalogText.LookupKeys(value, maximum);
 
-    // Attribute codes are identifiers chosen by the user, not matching keys; they keep their old form.
-    private static string NormalizeCode(string value) => value.Trim().ToUpperInvariant();
+    private static string NormalizeCode(string value) => CatalogText.NormalizeCode(value);
 
-    private static string NormalizeRequirementRole(string? value) => string.Equals(value?.Trim(), "OPTION", StringComparison.OrdinalIgnoreCase) ? "OPTION" : "ATTRIBUTE";
+    private static string NormalizeRequirementRole(string? value) => CatalogText.NormalizeRequirementRole(value);
 
-    internal static bool IsWebColorAttributeName(string? value)
-    {
-        var normalized = value?.Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).ToUpperInvariant();
-        return normalized is "WEBCOLOR" or "WEBCOLOUR" or "WEBRENK";
-    }
+    internal static bool IsWebColorAttributeName(string? value) => CatalogText.IsWebColorAttributeName(value);
 
-    private const string LikeEscape = "\\";
+    private const string LikeEscape = CatalogText.LikeEscape;
 
-    internal static string EscapeLike(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+    internal static string EscapeLike(string value) => CatalogText.EscapeLike(value);
 
-    private static string? NullTrim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? NullTrim(string? value) => CatalogText.NullTrim(value);
 
-    private static string Signature(IReadOnlyDictionary<string, string>? options) => VariantOptionSignature.Build(options, empty: "-");
+    private static string Signature(IReadOnlyDictionary<string, string>? options) => CatalogText.Signature(options);
 
-    private static bool TryAttributeType(string value, out AttributeDataType result) { result = value.Trim().ToUpperInvariant() switch { "TEXT" => AttributeDataType.Text, "NUMBER" => AttributeDataType.Number, "SINGLE_SELECT" => AttributeDataType.SingleSelect, "MULTI_SELECT" => AttributeDataType.MultiSelect, "BOOLEAN" => AttributeDataType.Boolean, _ => (AttributeDataType)(-1) }; return Enum.IsDefined(result); }
+    private static bool TryAttributeType(string value, out AttributeDataType result) => CatalogText.TryAttributeType(value, out result);
 
-    private static bool TryProductStatus(string value, out ProductStatus result) => Enum.TryParse(value, true, out result);
+    private static bool TryProductStatus(string value, out ProductStatus result) => CatalogText.TryProductStatus(value, out result);
 
     private static CategoryView MapCategory(Category value) => new(value.Id, value.ParentId, value.Name, value.Path, value.Depth, value.IsLeaf, value.IsActive, value.Version);
 
@@ -480,35 +474,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
 
-    // KATALOG-4: the status a product create or save asks for. Null keeps the card's (a create: draft); ACTIVE, ARCHIVED or
-    // DRAFT in any case; any other text is refused rather than read as a draft.
-    internal const string StatusInvalidMessage = "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır.";
+    internal const string StatusInvalidMessage = CatalogText.StatusInvalidMessage;
 
-    internal static bool TryParseEditorStatus(string? value, out ProductStatus? status)
-    {
-        status = null;
-        if (value is null) return true;
-        switch (value.Trim().ToUpperInvariant())
-        {
-            case "ACTIVE": status = ProductStatus.Active; return true;
-            case "ARCHIVED": status = ProductStatus.Archived; return true;
-            case "DRAFT": status = ProductStatus.Draft; return true;
-            default: return false;
-        }
-    }
+    internal static bool TryParseEditorStatus(string? value, out ProductStatus? status) => CatalogText.TryParseEditorStatus(value, out status);
 
-    private static ServiceResult<T> Invalid<T>(string field, string message) => ServiceResult<T>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
+    private static ServiceResult<T> Invalid<T>(string field, string message) => CatalogResults.Invalid<T>(field, message);
 
-    private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
+    private static ServiceResult<T> NotFound<T>() => CatalogResults.NotFound<T>();
 
-    private static ServiceResult<T> Conflict<T>(string code, string message) => ServiceResult<T>.Fail(code, message, 409);
+    private static ServiceResult<T> Conflict<T>(string code, string message) => CatalogResults.Conflict<T>(code, message);
 
-    // A code clash names each code and the card holding it; the editor marks the rows from the field errors.
-    private static ServiceResult<T> CodeConflict<T>(string code, string lead, IReadOnlyCollection<VariantCodeAvailability.TakenVariantCode> taken)
-    {
-        var (message, fields) = VariantCodeAvailability.Describe(lead, taken);
-        return ServiceResult<T>.Fail(code, message, 409, fields);
-    }
+    private static ServiceResult<T> CodeConflict<T>(string code, string lead, IReadOnlyCollection<VariantCodeAvailability.TakenVariantCode> taken) => CatalogResults.CodeConflict<T>(code, lead, taken);
 
-    private static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
+    private static ServiceResult<T> Precondition<T>(long version) => CatalogResults.Precondition<T>(version);
 }

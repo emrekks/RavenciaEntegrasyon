@@ -25,7 +25,9 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID=yes: the seccomp filter systemd builds for it makes the host tar fail on this kernel and glibc
+# ("tar: <file>: Cannot stat: Function not implemented", measured on the live host, which made ravencia-wal-ship fail from
+# 10 Dec 2026). Every unit whose script runs tar on the host stays without it (tests/ops/test-unit-hardening.sh).
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native

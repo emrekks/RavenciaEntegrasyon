@@ -135,6 +135,12 @@ if [[ -n "$postgres_id" ]]; then
   fi
 fi
 
+# A ravencia-* systemd unit that failed (backup, WAL ship/delta, escrow, drill, alert delivery): ravencia-wal-ship failed
+# on every run from 10 Dec 2026 without anything noticing, because OnFailure only sends through a channel that was not
+# configured. The unit stays "failed" until its next success, so this alert lasts until the cause is fixed.
+failed_units="$(failed_units_problem)"
+[[ -z "$failed_units" ]] || problems+=("$failed_units")
+
 # Secrets escrow (VERITABANI-DAGITIM-9), once the owner switched it on: the escrow in the off-site copies must not be
 # older than the secrets it stands for (a renewed certificate, a new credential key, a changed age key).
 if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enabled"; then
