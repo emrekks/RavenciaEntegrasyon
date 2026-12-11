@@ -369,11 +369,186 @@ public sealed class OfferWriteStateMachineTests
         Assert.False(PriceRidesAlong(stock, price with { Desired = null }, Code));
     }
 
+    // Option E (plan of 11 Dec 2026): a scheduled reconcile (J1) is out with 6 when a manual stock change (J2) sends 6 again.
+    // J2 is a DUPLICATE, not an overlap; whichever answer comes first, both applied leave 6 CONFIRMED and nothing due. Before,
+    // the lane ended AMBIGUOUS (37 offers on live, 11 Dec 2026) and F2 would have sent 6 once more.
+    [Fact]
+    public void A_duplicate_of_the_value_in_flight_confirms_in_either_order()
+    {
+        foreach (var j1First in new[] { true, false })
+        {
+            var lane = Send(Send(Want(Synced(5), 6), J1), J2);
+            Assert.Equal((J2, OfferInFlightPhases.Duplicate, true), (lane.InFlight!.JobId, lane.InFlight.Phase, lane.OverlapPending));
+            Assert.False(NeedsSend(lane, Code));
+            if (j1First)
+            {
+                lane = Applied(lane, J1, 2, Q(6), Code, T0);
+                Assert.Equal((OfferConfirmedStates.Confirmed, false, J2), (lane.Confirmed.State, lane.OverlapPending, lane.InFlight!.JobId));
+                lane = Applied(lane, J2, 2, Q(6), Code, T0.AddMinutes(1));
+            }
+            else
+            {
+                lane = Applied(lane, J2, 2, Q(6), Code, T0);
+                // J1 is still out and stays remembered: a later value would overlap it.
+                Assert.Equal((OfferConfirmedStates.Confirmed, true), (lane.Confirmed.State, lane.OverlapPending));
+                lane = Applied(lane, J1, 2, Q(6), Code, T0.AddMinutes(1));
+            }
+            Assert.Equal((Q(6), OfferConfirmedStates.Confirmed, 2L, false), (lane.Confirmed.Value!.Value, lane.Confirmed.State, lane.Confirmed.Version!.Value, lane.OverlapPending));
+            Assert.Null(lane.InFlight);
+            Assert.False(NeedsSend(lane, Code), $"j1First={j1First}");
+        }
+    }
+
+    // The value is compared exactly: a number written with more decimals is the same stock, a price is its sale AND its list
+    // price, and a value the caller cannot compare (e.g. two currencies) is never the same.
+    [Fact]
+    public void A_duplicate_needs_exactly_the_same_value_that_can_be_compared()
+    {
+        Assert.Equal(OfferInFlightPhases.Duplicate, Submit(Submit(Want(Synced(5), 6), J1, 2, Q(6), T0), J2, 2, Q(6.000m), T0).InFlight!.Phase);
+        var price = Desire(OfferLane.Empty(), OfferLaneModes.Send, OfferLaneValue.Price(100, 120), "P:100/120");
+        var out1 = Submit(price, J1, 1, OfferLaneValue.Price(100, 120), T0);
+        Assert.Equal(OfferInFlightPhases.Duplicate, Submit(out1, J2, 1, OfferLaneValue.Price(100.00m, 120.0m), T0).InFlight!.Phase);
+        foreach (var (other, comparable) in new[] { (OfferLaneValue.Price(100, 125), true), (OfferLaneValue.Price(99, 120), true), (OfferLaneValue.Price(100, 120), false) })
+        {
+            var overlapped = Submit(out1, J2, 1, other, T0, comparable);
+            Assert.Equal((OfferInFlightPhases.Overlapped, true), (overlapped.InFlight!.Phase, overlapped.OverlapPending));
+            var both = Applied(Applied(overlapped, J2, 1, other, Code, T0, comparable), J1, 1, OfferLaneValue.Price(100, 120), Code, T0, comparable);
+            Assert.Equal(OfferConfirmedStates.Ambiguous, both.Confirmed.State);
+        }
+        Assert.False(OfferLaneValue.Same(null, Q(5)));
+        Assert.False(OfferLaneValue.Same(Q(5), null));
+        Assert.False(OfferLaneValue.Same(OfferLaneValue.Price(100, 120), new OfferLaneValue(100)));
+    }
+
+    // A different value stays an overlap as before; a chain (an older send already pending) stays an overlap even when the
+    // newest value repeats the one before it (5, 4, 5 and 5, 5, 5), the model holding only one pending mark.
+    [Fact]
+    public void A_different_value_or_a_chain_stays_an_overlap()
+    {
+        var different = Send(Want(Send(Want(Synced(5), 6), J1), 7), J2);
+        Assert.Equal(OfferInFlightPhases.Overlapped, different.InFlight!.Phase);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(Applied(different, J2, 3, Q(7), Code, T0), J1, 2, Q(6), Code, T0).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(Applied(different, J1, 2, Q(6), Code, T0), J2, 3, Q(7), Code, T0).Confirmed.State);
+
+        var fiveFourFive = Submit(Submit(Submit(Want(Synced(4), 5), J1, 2, Q(5), T0), J2, 3, Q(4), T0), J3, 4, Q(5), T0);
+        Assert.Equal(OfferInFlightPhases.Overlapped, fiveFourFive.InFlight!.Phase);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(fiveFourFive, J3, 4, Q(5), Code, T0).Confirmed.State);
+
+        var threeTimes = Send(Send(Send(Want(Synced(5), 6), J1), J2), J3);
+        Assert.Equal((OfferInFlightPhases.Overlapped, true), (threeTimes.InFlight!.Phase, threeTimes.OverlapPending));
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(threeTimes, J3, 2, Q(6), Code, T0).Confirmed.State);
+    }
+
+    // The older send of a duplicate is not forgotten (COD-002): once the duplicate is confirmed, a new value sent while the
+    // older one is still out is an overlap, so the older one landing last leaves the new value AMBIGUOUS, not confirmed.
+    [Fact]
+    public void The_older_send_of_a_confirmed_duplicate_still_overlaps_a_later_value()
+    {
+        var confirmed = Applied(Send(Send(Want(Synced(5), 6), J1), J2), J2, 2, Q(6), Code, T0);
+        var later = Send(Want(confirmed, 7), J3);
+        Assert.Equal(OfferInFlightPhases.Overlapped, later.InFlight!.Phase);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(later, J3, 3, Q(7), Code, T0).Confirmed.State);
+        // J1 reports 6 after 7 was confirmed ambiguous: older than it, it changes nothing to the better.
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(Applied(later, J3, 3, Q(7), Code, T0), J1, 2, Q(6), Code, T0).Confirmed.State);
+        // J1 ending without applying before J3 is sent ends the overlap: J3 stands alone.
+        var ended = Rejected(confirmed, J1, Q(6), "REFUSED");
+        Assert.False(ended.OverlapPending);
+        Assert.Equal(OfferConfirmedStates.Confirmed, Applied(Send(Want(ended, 7), J3), J3, 3, Q(7), Code, T0).Confirmed.State);
+    }
+
+    // An older version reporting the confirmed value for the confirmed address changes nothing; another value or address does.
+    [Fact]
+    public void A_stale_result_of_the_confirmed_value_keeps_the_confirmation()
+    {
+        var confirmed = Synced(5) with { Confirmed = new(Q(5), OfferConfirmedStates.Confirmed, 3, Code, T0) };
+        Assert.Equal(confirmed.Confirmed, Applied(confirmed, J1, 2, Q(5), Code, T0.AddMinutes(5)).Confirmed);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(confirmed, J1, 2, Q(6), Code, T0).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(confirmed, J1, 2, Q(5), "OTHER", T0).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(confirmed, J1, 2, Q(5), Code, T0, comparable: false).Confirmed.State);
+        // An AMBIGUOUS confirmation is not made trusted by an older result of its value.
+        var ambiguous = confirmed with { Confirmed = confirmed.Confirmed with { State = OfferConfirmedStates.Ambiguous } };
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(ambiguous, J1, 2, Q(5), Code, T0).Confirmed.State);
+    }
+
+    // A send whose submit the model never saw (its result folded at once) reporting the value of the send in flight confirms;
+    // another value stays ambiguous.
+    [Fact]
+    public void An_unseen_send_reporting_the_value_in_flight_confirms()
+    {
+        var lane = Send(Want(Synced(5), 6), J2);
+        Assert.Equal(OfferConfirmedStates.Confirmed, Applied(lane, J1, 2, Q(6), Code, T0).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(lane, J1, 1, Q(5), Code, T0).Confirmed.State);
+    }
+
+    private static readonly DateTimeOffset ReadStart = T0.AddHours(2);
+
+    private static OfferLane AmbiguousLane(decimal value) =>
+        Synced(value) with { Confirmed = new(Q(value), OfferConfirmedStates.Ambiguous, 1, Code, T0) };
+
+    // Option A (plan of 11 Dec 2026): a deep nightly read that began after the lane's last send and saw exactly its confirmed
+    // value at its address makes the AMBIGUOUS lane trusted (OBSERVED); value, version, code and time stay; nothing is due.
+    [Fact]
+    public void VerifiedByRead_trusts_an_ambiguous_lane_the_read_saw_at_its_value()
+    {
+        var lane = AmbiguousLane(5);
+        Assert.True(NeedsSend(lane, Code));
+        var verified = VerifiedByRead(lane, Q(5.00m), Code, ReadStart, T0.AddMinutes(1));
+        Assert.Equal(lane.Confirmed with { State = OfferConfirmedStates.Observed }, verified.Confirmed);
+        Assert.Equal(lane with { Confirmed = verified.Confirmed }, verified);
+        Assert.False(NeedsSend(verified, Code));
+        // No send of the offer in the read's window at all: the same.
+        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(lane, Q(5), Code, ReadStart, null).Confirmed.State);
+        var price = Desire(OfferLane.Empty(), OfferLaneModes.Send, OfferLaneValue.Price(100, 120), "P:100/120") with
+        {
+            Confirmed = new(OfferLaneValue.Price(100, 120), OfferConfirmedStates.Ambiguous, 1, Code, T0)
+        };
+        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(price, OfferLaneValue.Price(100, 120), Code, ReadStart, null).Confirmed.State);
+        Assert.Same(price, VerifiedByRead(price, OfferLaneValue.Price(100, 125), Code, ReadStart, null));
+    }
+
+    // Every precondition, each failing alone, leaves the lane as it is (the very same lane).
+    [Fact]
+    public void VerifiedByRead_leaves_the_lane_unless_every_precondition_holds()
+    {
+        var lane = AmbiguousLane(5);
+        foreach (var state in new[] { OfferConfirmedStates.None, OfferConfirmedStates.Unknown, OfferConfirmedStates.Confirmed, OfferConfirmedStates.Legacy, OfferConfirmedStates.Observed })
+        {
+            var other = lane with { Confirmed = lane.Confirmed with { State = state } };
+            Assert.Same(other, VerifiedByRead(other, Q(5), Code, ReadStart, null));
+        }
+        Assert.Same(lane, VerifiedByRead(lane, Q(4), Code, ReadStart, null));
+        Assert.Same(lane, VerifiedByRead(lane, null, Code, ReadStart, null));
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), "OTHER", ReadStart, null));
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), null, ReadStart, null));
+        var inFlight = Send(lane, J2);
+        Assert.Same(inFlight, VerifiedByRead(inFlight, Q(5), Code, ReadStart, null));
+        var pending = lane with { OverlapPending = true };
+        Assert.Same(pending, VerifiedByRead(pending, Q(5), Code, ReadStart, null));
+        var confirmedAtStart = lane with { Confirmed = lane.Confirmed with { At = ReadStart } };
+        Assert.Same(confirmedAtStart, VerifiedByRead(confirmedAtStart, Q(5), Code, ReadStart, null));
+        var noTime = lane with { Confirmed = lane.Confirmed with { At = null } };
+        Assert.Same(noTime, VerifiedByRead(noTime, Q(5), Code, ReadStart, null));
+    }
+
+    // The race: a send of the offer submitted or answered after the read began (or still out) may have changed what the read
+    // saw, so the read proves nothing.
+    [Fact]
+    public void VerifiedByRead_ignores_a_read_overtaken_by_a_send()
+    {
+        var lane = AmbiguousLane(5);
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart));
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddMinutes(10)));
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, DateTimeOffset.MaxValue));
+        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddTicks(-1)).Confirmed.State);
+    }
+
     // §7: random sequences of panel changes, sends (overlapping or not), results in any order and timeouts against a
     // simulated marketplace. A job's effect lands on the marketplace at most once and never after its own result was read
     // as uncertain (an uncertain send either landed before or never). Invariants: at no step is a lane quiet while its
     // trusted confirmed value differs from the desired one; once the sends drain, every lane that may send holds the desired
-    // value on the marketplace and is not due.
+    // value on the marketplace and is not due. Option E (11 Dec 2026): the running pipeline also sends the value in flight a
+    // second time (duplicates), and once every send has answered with never more than two out at once, a trusted confirmed
+    // value is the one the marketplace holds.
     [Fact]
     public void Random_event_sequences_never_leave_a_trusted_difference_unsent_and_drain_to_the_desired_value()
     {
@@ -403,6 +578,9 @@ public sealed class OfferWriteStateMachineTests
         }
 
         private readonly List<Job> jobs = [];
+        // The most sends out (not yet answered) at one time: the model holds one pending mark, so three or more out at once is
+        // modelled only approximately (OverlapPending; a third send may be forgotten, today as before option E).
+        private int mostOut;
         public OfferLane Lane = Synced(5);
         public decimal Marketplace = 5;
         private DateTimeOffset now = T0;
@@ -414,8 +592,10 @@ public sealed class OfferWriteStateMachineTests
             {
                 case 0: Lane = Want(Lane, random.Next(3, 8)); break;
                 case 1:
+                    // The running pipeline sends the value in flight once more (a reconcile and a manual change, option E).
+                    if (Lane.InFlight is { Phase: not OfferInFlightPhases.Claimed } inFlight && random.Next(3) == 0) Duplicate(inFlight);
                     // A dispatch: sends when due; overlaps a send in flight only sometimes (K2 undecided).
-                    if (NeedsSend(Lane, Code) && (Lane.InFlight is null || random.Next(2) == 0)) Dispatch();
+                    else if (NeedsSend(Lane, Code) && (Lane.InFlight is null || random.Next(2) == 0)) Dispatch();
                     break;
                 case 2:
                     // The marketplace applies a waiting job, in any order.
@@ -436,6 +616,7 @@ public sealed class OfferWriteStateMachineTests
         {
             var job = new Job(Guid.NewGuid(), Lane.DesiredVersion, Lane.Desired!.Value.A);
             jobs.Add(job);
+            mostOut = Math.Max(mostOut, jobs.Count);
             // Half the dispatches claim the lane before they send (the F1 path), the others submit directly (the F0 shadow).
             if (random.Next(2) == 0)
             {
@@ -443,6 +624,14 @@ public sealed class OfferWriteStateMachineTests
                 Assert.True(taken);
                 Lane = claimed;
             }
+            Lane = Submit(Lane, job.Id, job.Version, Q(job.Value), now);
+        }
+
+        private void Duplicate(OfferLaneInFlight inFlight)
+        {
+            var job = new Job(Guid.NewGuid(), inFlight.Version, inFlight.Value.A);
+            jobs.Add(job);
+            mostOut = Math.Max(mostOut, jobs.Count);
             Lane = Submit(Lane, job.Id, job.Version, Q(job.Value), now);
         }
 
@@ -493,6 +682,10 @@ public sealed class OfferWriteStateMachineTests
         {
             if (Lane.InFlight is null && OfferConfirmedStates.Trusted(Lane.Confirmed.State) && Lane.Confirmed.Value != Lane.Desired && Lane.RefusedHash is null)
                 Assert.True(NeedsSend(Lane, Code), "a trusted confirmed value differs from the desired one and the lane is not due");
+            // Every send answered, never more than two out at once: a trusted confirmed value is what the marketplace holds (option E
+            // must never confirm a value an older send overwrote).
+            if (jobs.Count == 0 && mostOut <= 2 && OfferConfirmedStates.Trusted(Lane.Confirmed.State) && Lane.Confirmed.Value is { } confirmed)
+                Assert.True(confirmed.A == Marketplace, $"trusted {confirmed} while the marketplace holds {Marketplace}");
         }
     }
 }

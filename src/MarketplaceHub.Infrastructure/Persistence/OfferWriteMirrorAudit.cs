@@ -15,16 +15,24 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // pipeline holds a value for the offer's present address and the model confirms another value (or none).
 // The same text is what the owner's read-only check runs on live (the F1 -> F2 gate: both counts stay 0, or each remaining
 // offer is explained); an offer's row that does not exist yet (the seeding pass is still on) is not counted.
+// A third number (plan of 11 Dec 2026), outside the gate's two: the lanes stuck uncertain, AMBIGUOUS or UNKNOWN with nothing in
+// flight and confirmed (or created) over two hours ago. Their value may well equal LastSent*, so the first two counts cannot see
+// them, yet the model holds them due (NeedsSend): what F2 would send once more. The deep nightly read clears an AMBIGUOUS one it
+// saw at its value (OfferWriteStateMachine.VerifiedByRead); an UNKNOWN one waits for its next send.
 internal static class OfferWriteMirrorAudit
 {
-    public sealed record Row(string Platform, long Offers, long StockParted, long PriceParted);
+    public sealed record Row(string Platform, long Offers, long StockParted, long PriceParted, long StuckUncertain);
 
     internal const string Sql = """
         SELECT s."PlatformCode", count(*),
                count(*) FILTER (WHERE s."StockInFlightJobId" IS NULL AND s."StockMode" = 'SEND' AND o."LastSentCode" = s."Code" AND o."LastSentQuantity" IS NOT NULL
                                  AND s."StockConfirmed" IS DISTINCT FROM o."LastSentQuantity"),
                count(*) FILTER (WHERE s."PriceInFlightJobId" IS NULL AND s."StockMode" <> 'BLOCKED' AND o."LastSentCode" = s."Code" AND o."LastSentSalePrice" IS NOT NULL
-                                 AND (s."PriceConfirmedSale" IS DISTINCT FROM o."LastSentSalePrice" OR s."PriceConfirmedList" IS DISTINCT FROM coalesce(o."LastSentListPrice", o."LastSentSalePrice")))
+                                 AND (s."PriceConfirmedSale" IS DISTINCT FROM o."LastSentSalePrice" OR s."PriceConfirmedList" IS DISTINCT FROM coalesce(o."LastSentListPrice", o."LastSentSalePrice"))),
+               count(*) FILTER (WHERE s."StockInFlightJobId" IS NULL AND s."StockMode" = 'SEND' AND s."StockConfirmedState" IN ('AMBIGUOUS', 'UNKNOWN')
+                                 AND coalesce(s."StockConfirmedAt", s."CreatedAt") < now() - interval '2 hours')
+             + count(*) FILTER (WHERE s."PriceInFlightJobId" IS NULL AND s."StockMode" <> 'BLOCKED' AND s."PriceConfirmedState" IN ('AMBIGUOUS', 'UNKNOWN')
+                                 AND coalesce(s."PriceConfirmedAt", s."CreatedAt") < now() - interval '2 hours')
         FROM inventory.offer_write_states s
         JOIN inventory.channel_offers o ON o."TenantId" = s."TenantId" AND o."Id" = s."OfferId"
         WHERE o."Status" = 'ACTIVE' AND (@tenant::uuid IS NULL OR o."TenantId" = @tenant::uuid)
@@ -46,7 +54,7 @@ internal static class OfferWriteMirrorAudit
         await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
         var rows = new List<Row>();
         while (await reader.ReadAsync(cancellationToken))
-            rows.Add(new(reader.IsDBNull(0) ? "" : reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3)));
+            rows.Add(new(reader.IsDBNull(0) ? "" : reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4)));
         return rows;
     }
 }
@@ -85,12 +93,19 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
             await using var scope = scopes.CreateAsyncScope();
             var rows = await OfferWriteMirrorAudit.ScanAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
             var parted = rows.Sum(row => row.StockParted + row.PriceParted);
-            var text = string.Join(", ", rows.Select(row => $"{row.Platform} {row.Offers} offers: {row.StockParted} stock / {row.PriceParted} price parted"));
+            var stuck = rows.Sum(row => row.StuckUncertain);
+            var text = string.Join(", ", rows.Select(row => $"{row.Platform} {row.Offers} offers: {row.StockParted} stock / {row.PriceParted} price parted, {row.StuckUncertain} stuck uncertain"));
             // Only a scan with the mirror off carries the "measured only" note: with the mirror on a parted lane is a warning and none is a plain line.
+            // The stuck uncertain lanes are counted beside the two numbers and never raise the line to a warning (they are not the F1 -> F2 gate).
             var mirrorOn = OfferWriteShadow.Current.MirrorEnabled;
-            if (parted > 0 && mirrorOn) logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms", parted, text, watch.ElapsedMilliseconds);
-            else if (mirrorOn) logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is on)", parted, text, watch.ElapsedMilliseconds);
-            else logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only)", parted, text, watch.ElapsedMilliseconds);
+            var elapsed = watch.ElapsedMilliseconds;
+            if (parted > 0 && mirrorOn)
+                logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent*, {Stuck} lanes stuck uncertain ({Detail}) in {ElapsedMs} ms", parted, stuck, text, elapsed);
+            else if (mirrorOn)
+                logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent*, {Stuck} lanes stuck uncertain ({Detail}) in {ElapsedMs} ms (the mirror is on)", parted, stuck, text, elapsed);
+            else
+                logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent*, {Stuck} lanes stuck uncertain ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only)",
+                    parted, stuck, text, elapsed);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
