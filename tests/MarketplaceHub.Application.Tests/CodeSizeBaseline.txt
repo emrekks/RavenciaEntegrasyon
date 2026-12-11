@@ -83,7 +83,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracki
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Drafts.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Enqueue.cs|15
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.LineResolution.cs|2
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceLabels.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceMaterialize.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceSummary.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2
