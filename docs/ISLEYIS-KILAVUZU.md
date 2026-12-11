@@ -845,7 +845,7 @@ Pazaryeri kodları (`"TRENDYOL"`, `"N11"` …) tek yerde yazılır: `PlatformPro
   Bu bir plandır, tarihli bir söz değil; her çeviri kendi küçük değişikliğidir ve davranışı değiştirmez.
 
 ### 2.11 Teklif yazma modeli (gölge ve ayna)
-_Son doğrulama: 10 Aralık 2026._
+_Son doğrulama: 11 Aralık 2026._
 
 **Amaç.** Bir teklifin (kanal teklifi) fiyatının ve stokunun pazaryerine "gönderildi" bilgisi bugün birden çok kayıtta tutulur: teklif satırındaki `LastSent*` alanları, gönderim günlüğü satırları ve sonuçları.
 Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı sorusu bu kayıtların birlikte okunmasıyla cevaplanır. Teklif yazma modeli bu bilgiyi her teklif için tek satıra
@@ -857,14 +857,14 @@ Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı soru
   Değişmez: pazaryerine giden yazmalar bayt bayt aynı kalır, hiçbir karar bu satırlardan okunmaz. Gölge çağıranın işlemine dokunmaz (kendi bağlantısı ve işlemi, kısa kilit ve ifade zaman aşımı), arka planda koşar, her hatayı yakalayıp sayar
   (`OfferWriteShadow.cs` › `OfferWriteShadow`; sayaçlar beş dakikada bir bir satır: "Offer write shadow, …"). Anahtar `MarketplaceSync:OfferWriteModel:Shadow` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz).
   Modeli olmayan etkin tekliflerin satırlarını worker her açılışta tamamlar (`OfferWriteStateSeeder.cs`; yarıda kalırsa bir sonraki açılış sürdürür). Ölçüm satırları 14 gün tutulur (`JobRetentionService.cs` › `OfferWriteShadowDiffRetention`).
-- **F1, ayna (kodda, KAPALI):** yoklanan cevabın kaydı sırasında modelin "onaylandı" değeri, `LastSent*` ile AYNI işlemde yazılır (`OfferWriteShadow.Mirror.cs`, `OfferWriteMirrorSave.cs` › `OfferWriteMirrorSave`);
+- **F1, ayna (kodda varsayılan KAPALI; canlıda 10 Aralık 2026 21:06 UTC'den beri AÇIK):** yoklanan cevabın kaydı sırasında modelin "onaylandı" değeri, `LastSent*` ile AYNI işlemde yazılır (`OfferWriteShadow.Mirror.cs`, `OfferWriteMirrorSave.cs` › `OfferWriteMirrorSave`);
   yalnızca arka plan katlamasının sonradan yazması yerine. Hâlâ hiçbir karar modelden okunmaz. Ayna kendi SAVEPOINT'inde, kısa kilit ve toplam 2 sn bütçeyle çalışır; hata, alınamayan kilit ya da başka yazarın oynattığı satır durumunda
   geri alınır, satırlar işaretsiz kalır ve arka plan katlaması eskisi gibi alır, hattın kendi kaydı etkilenmez. Aynanın kendi kaydıyla ayrıştığı şerit `MIRROR_DIVERGED` ölçüm satırıdır.
   Her saat bir tarama, modelin onaylı değeriyle `LastSent*` arasında ayrışan şeritleri etkin tekliflerin tamamında sayar (`OfferWriteMirrorAudit.cs` › `OfferWriteMirrorAuditor`, worker'da, ilk koşu açılıştan 10 dk sonra; günlükte
-  "Offer write shadow mirror scan"; ayna açıkken ayrışan şerit varsa WARNING, kapalıyken yalnız bilgi satırı).
+  "Offer write shadow mirror scan"; ayna açıkken ayrışan şerit varsa WARNING, yoksa bilgi satırı "(the mirror is on)"; ayna kapalıyken her zaman bilgi satırı ve "(the mirror is off: measured only)" notu).
 - **F2 ve sonrası (plan, kodda YOK):** F2'de okuyucular (gönderim kararı) modele taşınır; ondan sonra eski kayıtların sadeleşmesi ayrı bir iştir. Bunlar gönderim davranışını değiştirir; ayrı işler olarak planlanır ve her biri sahibin onayıyla başlar.
 
-**Anahtar `MarketplaceSync:OfferWriteModel:Mirror`:** varsayılan KAPALI, canlıda kapalıdır (`appsettings.json` dosyalarında satırı yoktur). Kapalıyken yoklanan cevabın kaydı düz `SaveChangesAsync`'tir, tek bir ek ifade çalışmaz ve modeli yalnız
+**Anahtar `MarketplaceSync:OfferWriteModel:Mirror`:** kodda varsayılan KAPALI (`appsettings.json` dosyalarında satırı yoktur); canlıda sahibin yapılandırma adımıyla 10 Aralık 2026 21:06 UTC'den beri AÇIKTIR. Aşağıdaki "kapalıyken" cümleleri varsayılan ve test içindir, canlıdaki durum için "açıkken" cümleleri geçerlidir. Kapalıyken yoklanan cevabın kaydı düz `SaveChangesAsync`'tir, tek bir ek ifade çalışmaz ve modeli yalnız
 F0'ın arka plan katlaması yazar; yani yol, ayna koduna hiç girilmemiş gibi, eski haliyle çalışır. Açıkken kayıt, açık bir işlem içinde yapılır (çağıranın işlemi yoksa burada açılır): ayna katlar, sonra tek commit olur.
 Anahtarı açmak bir yapılandırma adımıdır ve sahibe aittir; on saniyede bir okunur, yani yeniden başlatmadan etkisi görülür. Ayna anahtarı yalnız gölge açıkken işler (gölge kapalıysa ayna da çalışmaz).
 Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklenendir (modeli yalnız arka plan katlaması yazıyor ve `LastSent*`'ın öteki yazarları, ör. içe aktarma, panel fiyatı, B kararının başlangıç değeri ve adresi değişen teklifin sıfırlanması, modele sonraki katlamada ulaşır), yalnız ölçülür.
@@ -873,8 +873,11 @@ Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklene
 1. **Aynayı açma (F0 → F1):** gölgenin `offer_write_shadow_diffs` tablosunda 7 gün boyunca açıklanamayan fark çıkmamış olması (ölçüm satırlarının 14 günlük tutulması bu yargı içindir). Karar: sahip.
 2. **F1 → F2 geçidi:** ayna açıkken saatlik taramanın iki sayısının (stok ve fiyat ayrışması) ardışık en az 7 gün 0 kalması ya da kalan her teklifin tek tek açıklanması, ve aynı aralıkta `MIRROR_DIVERGED` satırı çıkmaması.
    Ölçüm canlıda salt okunur SQL'le yapılır (`/prod-sql`; tarama sorgusu `OfferWriteMirrorAudit.cs` › `Sql`). Karar: sahip; F2'yi başlatmak da onun onayıyla olur.
-3. **Silinme:** F2 canlıda doğrulanıp okuyucular modele geçtikten sonra gölge (`OfferWriteShadow`), ayna, `OfferWriteMirrorAuditor` ve ölçüm tablosu silinir; o zamana dek ayna kapalı ve gölge açık kalır.
+3. **Silinme:** F2 canlıda doğrulanıp okuyucular modele geçtikten sonra gölge (`OfferWriteShadow`), ayna, `OfferWriteMirrorAuditor` ve ölçüm tablosu silinir; o zamana dek gölge açık kalır; ayna kodda kapalı varsayılır, canlıda açıktır.
    Bugün bu eşikleri zorlayan bir test ya da otomatik tarih YOKTUR: koşul bu belgede durur ve kararı sahibi verir. Bu bilinen bir eksiktir.
+- **Bilinen eksik (11 Aralık 2026 ölçümü):** bir şeritte çakışan gönderimler (zamanlanmış bir uzlaştırma sürerken aynı şeride gelen elle stok değişiklikleri) şeridi `AMBIGUOUS` bırakır ve şerit kendiliğinden
+  "güvenilir"e dönmez; değer eşit ve `LastSent*` ile uyumlu olduğundan saatlik tarama bunu ayrışma saymaz (0 görür), ama model bu şeridi "güvenilmez, gönderilmeli" sayar (`OfferWriteStateMachine.cs` › `NeedsSend`).
+  Ölçüm günü 39 teklifte (Trendyol, Shopify, Pazarama) böyle şerit vardı. F2'de bu teklifler gereksiz yeniden gönderilirdi: F2 öncesi ele alınmalıdır (çıkış koşulundaki "kalan her teklifin tek tek açıklanması" kalemi budur).
 - **Bilinen sınırlama:** `OfferWriteShadow` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 
 ### 2.12 Kiracı filtresi gölgesi

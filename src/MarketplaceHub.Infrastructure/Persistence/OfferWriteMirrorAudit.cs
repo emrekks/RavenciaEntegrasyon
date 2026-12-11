@@ -86,7 +86,10 @@ public sealed class OfferWriteMirrorAuditor(IServiceScopeFactory scopes, TimePro
             var rows = await OfferWriteMirrorAudit.ScanAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
             var parted = rows.Sum(row => row.StockParted + row.PriceParted);
             var text = string.Join(", ", rows.Select(row => $"{row.Platform} {row.Offers} offers: {row.StockParted} stock / {row.PriceParted} price parted"));
-            if (parted > 0 && OfferWriteShadow.Current.MirrorEnabled) logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms", parted, text, watch.ElapsedMilliseconds);
+            // Only a scan with the mirror off carries the "measured only" note: with the mirror on a parted lane is a warning and none is a plain line.
+            var mirrorOn = OfferWriteShadow.Current.MirrorEnabled;
+            if (parted > 0 && mirrorOn) logger.LogWarning("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms", parted, text, watch.ElapsedMilliseconds);
+            else if (mirrorOn) logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is on)", parted, text, watch.ElapsedMilliseconds);
             else logger.LogInformation("Offer write shadow mirror scan: {Parted} lanes parted from LastSent* ({Detail}) in {ElapsedMs} ms (the mirror is off: measured only)", parted, text, watch.ElapsedMilliseconds);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
