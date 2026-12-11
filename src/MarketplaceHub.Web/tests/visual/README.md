@@ -257,6 +257,17 @@ sheet (`rr-components`, linked first), the entry's sheet (`layer-order.css`, the
 `dist/index.html` links (order, media queries, files inside each) differ from the model, or a lazy chunk bundles a group's
 files in another order. If the bundler splits another chunk off the entry, change `SHARED_ENTRY` in `cascade.mjs`.
 
+## CSS coverage (local tool)
+
+```bash
+npm run build && npm run check:css-coverage -- --out <scratch>/coverage.md [--chunks '^(MappingPages|shared)-'] [--only '^map-'] [--widths 1440,768,375]
+```
+
+Chromium CSS coverage over the style scenarios (hover, focus, theme and open-window states included): the report lists the rules of the
+chosen built stylesheets that no scenario ever matched, with their size. It is a list of CANDIDATES for dead CSS, not a proof: a state
+without a scenario hides live rules. A selector is deleted only with all three proofs: no scenario matches it, no source file mentions
+its class (`remove-dead-rules.mjs`, also runtime-built names) and no test does. Not part of CI; a run takes about 15-25 minutes.
+
 ## Not in CI
 
 Neither check is a CI gate: both compare against a baseline taken from the base revision (two builds), the capture
