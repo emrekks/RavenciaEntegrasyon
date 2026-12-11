@@ -546,8 +546,22 @@ jobs:
       - name: Install age
         run: |
           set -Eeuo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends age
+          # The Ubuntu mirrors fail now and then (apt-get exit code 100): update + install are tried up to 5 times with
+          # growing waits (10, 20, 40, 60 s). The last attempt's output and exit code are shown as they are.
+          export DEBIAN_FRONTEND=noninteractive
+          waits=(10 20 40 60)
+          for attempt in 1 2 3 4 5; do
+            status=0
+            sudo -E apt-get -o Acquire::Retries=3 update && \
+              sudo -E apt-get -o Acquire::Retries=3 install -y --no-install-recommends age || status=$?
+            [[ "$status" -ne 0 ]] || break
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Installing age failed on attempt 5 (exit code $status)." >&2
+              exit "$status"
+            fi
+            echo "Installing age failed on attempt $attempt (exit code $status); trying again in ${waits[attempt-1]} s." >&2
+            sleep "${waits[attempt-1]}"
+          done
           age --version
 
       # The postgres image of deploy/compose/compose.yaml (name and digest read from it, so they cannot drift) is the server
@@ -935,14 +949,15 @@ jobs:
   # API. The rules run in baseline mode: the job is red only on a finding that is not in tests/visual/layout-baseline.json
   # (the known screen defects, which may only shrink) nor in layout-allow.mjs (owner-approved, dated), or when the rule
   # self-test fails; the tablet widths (1024, 800) are reported only. The .out folder is kept as an artifact.
-  # Advisory for now (continue-on-error, not in the gate's needs): it joins the gate once its baseline holds no real screen
-  # defect and the job has been green on Linux for several runs.
+  # Part of the gate (needs of `gate`, and of its frontend marker): a new layout finding, a failed self-test, a smoke failure
+  # or a failed CSS contract stops Validate and Deploy like a failing test. Measured 11 Dec 2026: three runs in a row gave
+  # the same report, also with every animation frozen and with the CPU throttled 6x; on Linux the job took 4 to 5 minutes
+  # (11 at most) and was green in every run since 9 Dec. The slower design checks stay advisory in `ui-design` below.
   ui-layout:
     needs: plan
     if: needs.plan.outputs.frontend_needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -970,15 +985,23 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
-      # A cache hit has the browser already; the system libraries are not cached, so they are installed either way.
+      # A cache hit has the browser already; the system libraries are not cached, so they are installed either way. The job is
+      # required, so a flaky apt mirror (exit code 100 on 10 Dec 2026) is tried three times before it counts as a failure.
       - name: Install Chromium
         working-directory: src/MarketplaceHub.Web
         run: |
-          if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps chromium
-          fi
+          for attempt in 1 2 3; do
+            status=0
+            if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then
+              npx playwright install-deps chromium || status=$?
+            else
+              npx playwright install --with-deps chromium || status=$?
+            fi
+            [[ "$status" -ne 0 ]] || exit 0
+            echo "::warning::Chromium install failed on attempt $attempt of 3 (exit code $status)"
+            [[ "$attempt" -lt 3 ]] || exit "$status"
+            sleep 20
+          done
 
       - name: Build frontend
         working-directory: src/MarketplaceHub.Web
@@ -1002,8 +1025,8 @@ jobs:
           npm run check:layout-allow
           npm run test:layout -- --no-build --baseline 2>&1 | tee tests/visual/.out/layout.log
 
-      # The measured form of the CSS-text vitest tests of the frontend job (QA-009), run in addition to them until this step is in the gate
-      # (table widths, focus ring, phone hit areas and strips, cargo mark, order cards, notification read look, quick edit window).
+      # The measured form of the CSS-text vitest tests of the frontend job (QA-009), run in addition to them until each contract has
+      # been green on Linux in 5 consecutive main runs (table widths, focus ring, phone hit areas and strips, cargo mark, order cards, notification read look, quick edit window).
       # Seeded violations first; each must be caught. A KNOWN contract only reports.
       - name: CSS contracts (measured)
         if: ${{ !cancelled() }}
@@ -1143,7 +1166,7 @@ jobs:
   # Single required result for the Deploy workflow: skipped jobs count as passed,
   # failed or cancelled ones do not. Markers are written only for content that passed.
   gate:
-    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend]
+    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1167,7 +1190,7 @@ jobs:
 
       - name: Remember passed frontend
         if: >-
-          (needs.frontend.result == 'success' && needs.image-edge.result == 'success') ||
+          (needs.frontend.result == 'success' && needs.image-edge.result == 'success' && needs.ui-layout.result == 'success') ||
           (needs.plan.outputs.prior_validated == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled'))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

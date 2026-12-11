@@ -352,13 +352,13 @@ internal sealed partial class InvoiceReconciliationService(
             var cursorMoved = false;
             if (invoiceCursor is not null && index < cursorAfterOrder.Count && cursorAfterOrder[index] is { } position)
             {
-                invoiceCursor.OpaqueCursor = position;
+                SyncCursorWrites.SetCursor(invoiceCursor, position);
                 invoiceCursor.BumpVersion();
                 cursorMoved = true;
             }
             if (unresolvedCursor is not null && index < unresolvedCursorAfterOrder.Count)
             {
-                unresolvedCursor.OpaqueCursor = unresolvedCursorAfterOrder[index];
+                SyncCursorWrites.SetCursor(unresolvedCursor, unresolvedCursorAfterOrder[index]);
                 unresolvedCursor.BumpVersion();
                 cursorMoved = true;
             }
@@ -385,8 +385,8 @@ internal sealed partial class InvoiceReconciliationService(
         // The sweep is complete once its last orders are read; the next one starts six hours later.
         if (isTrendyol && invoiceCursor is not null && sweepFinishesWithBatch && !stoppedByTimeBudget && !cancellationToken.IsCancellationRequested)
         {
-            invoiceCursor.OpaqueCursor = null;
-            invoiceCursor.LastSuccessAt = timeProvider.GetUtcNow();
+            SyncCursorWrites.SetCursor(invoiceCursor, null);
+            SyncCursorWrites.MarkSuccess(invoiceCursor, timeProvider.GetUtcNow());
             invoiceCursor.BumpVersion();
         }
 

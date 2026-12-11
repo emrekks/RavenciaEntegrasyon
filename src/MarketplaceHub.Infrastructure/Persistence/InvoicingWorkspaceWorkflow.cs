@@ -689,8 +689,7 @@ public sealed partial class InvoicingBillingService
         invoice.SequencePurpose = "REPLACED";
         invoice.IdempotencyKey = $"replaced:{invoice.Id:N}";
         invoice.OrderFiscalGuarded = false;
-        invoice.Status = InvoiceStatus.CancelledLocal;
-        invoice.LastErrorCode = RedraftedFromOrderCode;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.CancelledLocal, RedraftedFromOrderCode);
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -774,8 +773,7 @@ public sealed partial class InvoicingBillingService
                 package.BumpVersion();
             }
         }
-        invoice.Status = InvoiceStatus.Completed;
-        invoice.LastErrorCode = null;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.Completed, null);
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog
@@ -826,8 +824,7 @@ public sealed partial class InvoicingBillingService
         // document, so it is not recorded as cancelled.
         if (!providerRejected)
         {
-            invoice.Status = InvoiceStatus.Cancelled;
-            invoice.LastErrorCode = "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER";
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.Cancelled, "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER");
         }
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
@@ -947,8 +944,7 @@ public sealed partial class InvoicingBillingService
         // not the send already stopped for it), and the next send is dated when it is sent. Should an earlier attempt have
         // issued it after all, the read that then finds it holds the invoice for the owner (IssueDateUnverifiedCode).
         if (invoice.IssuedAt is { } stamp && InvoiceIssueDatePolicy.IsEarlierDay(stamp, now)) invoice.IssuedAt = null;
-        invoice.Status = InvoiceStatus.ManualReview;
-        invoice.LastErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, OperatorConfirmedNoRemoteInvoiceCode);
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog

@@ -1,0 +1,230 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// ARC-011, F1: the shadow names the queries that lost their TenantId condition. These cases run against the model only
+// (a query is compiled, never run), so they pin what the analyzer reads and what the shadow counts.
+public sealed class TenantFilterShadowTests
+{
+    // One context options (so EF keeps one internal service provider for these tests) whose interceptor hands every compiled query to the
+    // shadow of the test that is running; each test has its own shadow and its own counters. Shapes differ from test to test, so EF compiles each here.
+    private sealed class Bridge : Microsoft.EntityFrameworkCore.Diagnostics.IQueryExpressionInterceptor
+    {
+        public TenantFilterShadow? Target { get; set; }
+
+        public System.Linq.Expressions.Expression QueryCompilationStarting(System.Linq.Expressions.Expression queryExpression, Microsoft.EntityFrameworkCore.Diagnostics.QueryExpressionEventData eventData)
+        {
+            Target?.QueryCompilationStarting(queryExpression, eventData);
+            return queryExpression;
+        }
+    }
+
+    private static readonly Bridge Forward = new();
+    private const string ModelOnly = "Host=localhost;Port=5432;Database=metadata-only;Username=metadata-only;Password=metadata-only";
+    private static readonly DbContextOptions<AppDbContext> Observed = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).AddInterceptors(Forward).Options;
+
+    private static (AppDbContext Db, TenantFilterShadow Shadow) Context()
+    {
+        var shadow = new TenantFilterShadow();
+        Forward.Target = shadow;
+        return (new AppDbContext(Observed), shadow);
+    }
+
+    private static readonly Guid Tenant = Guid.NewGuid();
+
+    private static void Compile<T>(IQueryable<T> query) => _ = query.ToQueryString();
+
+    [Fact]
+    public void A_query_with_its_tenant_condition_is_not_counted()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            Compile(db.Products.Where(x => x.TenantId == Tenant && x.Title != ""));
+            Compile(db.Products.AsNoTracking().Where(x => x.Id == Guid.Empty).Where(x => x.TenantId == Tenant).Select(x => x.Id));
+        }
+        Assert.Equal((2L, 2L, 0L), (shadow.QueriesCompiled, shadow.TenantScopedQueries, shadow.UnfilteredQueries));
+        Assert.Empty(shadow.Entries);
+    }
+
+    [Fact]
+    public void A_query_without_it_is_counted_by_entity_and_by_the_method_that_asked()
+    {
+        var (db, shadow) = Context();
+        using (db) Compile(db.Products.Where(x => x.Title != ""));
+        var entry = Assert.Single(shadow.Entries);
+        Assert.Equal(("Product", "Bridge.QueryCompilationStarting", "MarketplaceHub.Application.Tests", null, 1L), (entry.Entity, entry.Caller, entry.Origin, entry.AllTenantsReason, entry.Shapes));
+        Assert.Equal(1L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public async Task A_bulk_update_or_delete_is_judged_by_its_own_predicate()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            // The connection is never opened: EF compiles (and the shadow reads) the statement first, then fails to connect.
+            async Task Try(Func<Task> work) { try { await work(); } catch (Exception) { } }
+            await Try(() => db.Brands.Where(x => x.TenantId == Tenant && x.Name == "a").ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, "b")));
+            await Try(() => db.Brands.Where(x => x.TenantId == Tenant).ExecuteDeleteAsync());
+            await Try(() => db.Brands.Where(x => x.Name == "a").ExecuteDeleteAsync());
+        }
+        Assert.Equal(["Brand"], shadow.Entries.Select(x => x.Entity).ToArray());
+        Assert.Equal(1L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public void An_entity_without_a_tenant_is_not_judged()
+    {
+        var (db, shadow) = Context();
+        using (db) Compile(db.Tenants.Where(x => x.Code != ""));
+        Assert.Equal((1L, 0L, 0L), (shadow.QueriesCompiled, shadow.TenantScopedQueries, shadow.UnfilteredQueries));
+    }
+
+    [Fact]
+    public void A_nested_query_is_a_chain_of_its_own()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            // Outer filtered, inner not: the inner root is named.
+            Compile(db.Products.Where(x => x.TenantId == Tenant && db.ProductVariants.Any(v => v.ProductId == x.Id)));
+            // Inner filtered, outer not: the outer root is named (a TenantId read inside the inner query never filters the outer chain).
+            Compile(db.Products.Where(x => db.ProductVariants.Any(v => v.TenantId == Tenant && v.ProductId == x.Id)));
+            // Both filtered: nothing.
+            Compile(db.Products.Where(x => x.TenantId == Tenant && db.ProductVariants.Any(v => v.TenantId == x.TenantId && v.ProductId == x.Id)));
+        }
+        Assert.Equal(["ProductVariant", "Product"], shadow.Entries.Select(x => x.Entity).OrderByDescending(x => x, StringComparer.Ordinal).ToArray());
+        Assert.Equal(2L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public void A_join_is_filtered_through_its_keys_only()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            Compile(from p in db.Products join v in db.ProductVariants on new { p.TenantId, p.Id } equals new { v.TenantId, Id = v.ProductId } select v.Id);
+            Compile(from p in db.Products join v in db.ProductVariants on p.Id equals v.ProductId select v.Id);
+        }
+        Assert.Equal(["Product", "ProductVariant"], shadow.Entries.Select(x => x.Entity).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(1L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public void A_projection_or_an_ordering_does_not_filter()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            Compile(db.Products.Select(x => new { x.TenantId, x.Id }));
+            Compile(db.Products.OrderBy(x => x.TenantId));
+        }
+        Assert.Equal(2L, shadow.UnfilteredQueries);
+    }
+
+    [Fact]
+    public void A_named_all_tenants_read_is_counted_apart()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        using (TenantScope.AllTenants("a sweep of every tenant"))
+            Compile(db.Brands.Where(x => x.Name != ""));
+        var entry = Assert.Single(shadow.Entries);
+        Assert.Equal(("Brand", "a sweep of every tenant"), (entry.Entity, entry.AllTenantsReason));
+        Assert.Equal((0L, 1L), (shadow.UnfilteredQueries, shadow.NamedAllTenantsQueries));
+        Assert.Empty(shadow.UnnamedEntries);
+        Assert.Null(TenantScope.AllTenantsReason);
+        Assert.Throws<ArgumentException>(() => TenantScope.AllTenants(" "));
+    }
+
+    [Fact]
+    public void The_shadow_never_changes_a_query_and_never_throws()
+    {
+        var (db, shadow) = Context();
+        using (db)
+        {
+            var plain = db.Products.Where(x => x.TenantId == Tenant).ToQueryString();
+            using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).Options);
+            Assert.Equal(other.Products.Where(x => x.TenantId == Tenant).ToQueryString(), plain);
+        }
+        Assert.Equal(0L, shadow.Failures);
+    }
+
+    private static class Probe
+    {
+        public static async Task<int> RunAsync()
+        {
+            await Task.Yield();
+            Func<int> lambda = () => 1;
+            return lambda();
+        }
+    }
+
+    [Fact]
+    public void The_calling_method_is_named_by_its_own_name_not_the_compilers()
+    {
+        var stateMachine = typeof(Probe).GetNestedTypes(System.Reflection.BindingFlags.NonPublic).Single(x => x.Name.StartsWith("<RunAsync>", StringComparison.Ordinal));
+        Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(stateMachine.GetMethod("MoveNext", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!));
+        Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(typeof(Probe).GetMethod(nameof(Probe.RunAsync))!));
+    }
+
+    [Fact]
+    public void The_shadow_is_registered_by_default_and_not_at_all_when_switched_off()
+    {
+        static int Interceptors(string? enabled)
+        {
+            var settings = new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:AppDb"] = "Host=localhost;Port=5432;Database=x;Username=x;Password=x",
+                ["Security:CredentialKey"] = Convert.ToBase64String(new byte[32]),
+                ["MARKETPLACEHUB_ENVIRONMENT"] = "PILOT_LOCAL",
+            };
+            if (enabled is not null) settings[TenantFilterShadow.SwitchKey] = enabled;
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+            var services = new ServiceCollection();
+            MarketplaceHub.Infrastructure.DependencyInjection.AddMarketplaceInfrastructure(services, configuration);
+            using var provider = services.BuildServiceProvider();
+            var options = provider.GetRequiredService<DbContextOptions<AppDbContext>>();
+            return options.Extensions.OfType<CoreOptionsExtension>().Sum(x => x.Interceptors?.Count(i => i is TenantFilterShadow) ?? 0);
+        }
+
+        Assert.Equal(1, Interceptors(null));
+        Assert.Equal(1, Interceptors("true"));
+        Assert.Equal(0, Interceptors("false"));
+    }
+
+    // The class-end check: an unknown path fails once, names the test that was running when it was first seen, and does not fail the
+    // classes that end after it (the old check looked at the cumulative shadow and failed every later class for one path).
+    [Fact]
+    public void An_unknown_path_is_reported_once_with_the_test_that_first_saw_it()
+    {
+        var (db, shadow) = Context();
+        // The test assembly's own queries are not judged by the real list, so this audit judges every unnamed entry.
+        var audit = new TenantFilterShadowAudit(shadow, s => s.UnnamedEntries);
+        // The two queries carry shapes no other test here compiles: EF keeps one query cache for these tests, and a shape another test
+        // compiled first is a cache hit that never reaches the shadow (the result would depend on the order the tests run in).
+        using (db)
+        {
+            audit.AssertNoNewUnknownPaths();
+            Compile(db.Products.Where(x => x.Title != "audit-probe-1"));
+            audit.NoteSeenDuring("Some.Class.The_test_that_ran");
+            Compile(db.Brands.Where(x => x.Name != "audit-probe-2"));
+            audit.NoteSeenDuring("Some.Class.A_later_test");
+        }
+
+        var failure = Assert.ThrowsAny<Exception>(audit.AssertNoNewUnknownPaths);
+        Assert.Contains("Product@Bridge.QueryCompilationStarting", failure.Message);
+        Assert.Contains("first seen while this test ran: Some.Class.The_test_that_ran", failure.Message);
+        Assert.Contains("Brand@Bridge.QueryCompilationStarting", failure.Message);
+        Assert.Contains("first seen while this test ran: Some.Class.A_later_test", failure.Message);
+
+        audit.AssertNoNewUnknownPaths();   // the second class to end sees nothing new: one clear error per new path
+    }
+}

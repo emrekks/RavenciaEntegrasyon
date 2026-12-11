@@ -25,7 +25,7 @@ public sealed partial class InvoicingJobProcessor
             // failed read changes nothing that is known about it (its REMOTE_STATUS_* code, its re-issue action, its watch).
             if (!(invoice.Status == InvoiceStatus.UnknownResult && invoice.LastErrorCode == InvoiceSubmissionOutcomePolicy.UnreadableAnswerCode)
                 && invoice.Status is not (InvoiceStatus.ManualReview or InvoiceStatus.Rejected))
-                invoice.LastErrorCode = result.Error!.Code;
+                InvoiceStatusTransition.SetErrorCode(invoice, result.Error!.Code);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
@@ -49,7 +49,7 @@ public sealed partial class InvoicingJobProcessor
         switch (remote.CanonicalStatus)
         {
             case "ACCEPTED" when cancellationPending:
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.ClearError(invoice);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -63,20 +63,17 @@ public sealed partial class InvoicingJobProcessor
                     || (await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId).Select(x => x.ManualInvoiceStatus).ToListAsync(cancellationToken))
                         .Any(MarketplaceInvoiceStatePolicy.IsManuallyUploaded))
                 {
-                    invoice.Status = InvoiceStatus.ManualReview;
-                    invoice.LastErrorCode = ManualDocumentPresentCode;
+                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, ManualDocumentPresentCode);
                     break;
                 }
-                invoice.Status = InvoiceStatus.Accepted;
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.Accepted, null);
                 await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
                 break;
             case not ("REJECTED" or "CANCELLED") when invoice.Status == InvoiceStatus.Rejected && invoice.SequencePurpose != "SALE":
                 // B14A-05: the provider now reads a refused invoice the owner replaced as anything but refused or cancelled
                 // (accepted, or back in processing): two valid invoices may exist. Never silent: it goes to the owner's
                 // review with a notice, though the record left the order's sale slot (the bell watches sale invoices only).
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -91,23 +88,19 @@ public sealed partial class InvoicingJobProcessor
                 if (ReferencesFilled(invoice)) break;
                 return true;
             case "ACCEPTED":
-                invoice.Status = InvoiceStatus.Accepted;
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.Accepted, null);
                 await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
                 break;
             case "REJECTED":
-                invoice.Status = cancellationPending ? InvoiceStatus.CancellationRejected : InvoiceStatus.Rejected;
-                invoice.LastErrorCode = $"REMOTE_STATUS_{remote.RawStatus}";
+                InvoiceStatusTransition.Move(invoice, cancellationPending ? InvoiceStatus.CancellationRejected : InvoiceStatus.Rejected, $"REMOTE_STATUS_{remote.RawStatus}");
                 break;
             case "CANCELLED":
-                invoice.Status = InvoiceStatus.Cancelled;
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.Cancelled, null);
                 // The cancelled invoice's link stays on the marketplace until it is removed there.
                 await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, timeProvider.GetUtcNow(), cancellationToken);
                 break;
             case "PENDING" when !remote.IsTerminal:
-                invoice.Status = cancellationPending ? InvoiceStatus.CancellationPending : InvoiceStatus.Submitted;
-                invoice.LastErrorCode = null;
+                InvoiceStatusTransition.Move(invoice, cancellationPending ? InvoiceStatus.CancellationPending : InvoiceStatus.Submitted, null);
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -118,8 +111,7 @@ public sealed partial class InvoicingJobProcessor
                     throw new JobProcessingException(JobExecutionResult.Deferred("INVOICE_REMOTE_PENDING", "Fatura sağlayıcıda işleniyor; birkaç saniye içinde yeniden kontrol edilecek.", quick));
                 throw new JobProcessingException(JobExecutionResult.Retry(cancellationPending ? "INVOICE_CANCELLATION_REMOTE_PENDING" : "INVOICE_REMOTE_PENDING", "Fatura sağlayıcıda işlenmeye devam ediyor.", TimeSpan.FromMinutes(2)));
             default:
-                invoice.Status = InvoiceStatus.ManualReview;
-                invoice.LastErrorCode = "REMOTE_STATUS_MAPPING_REQUIRED";
+                InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "REMOTE_STATUS_MAPPING_REQUIRED");
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
@@ -152,8 +144,7 @@ public sealed partial class InvoicingJobProcessor
         var current = await provider.QueryStatusAsync(Context(tenantId, connectionId, correlationId, $"cancel-check:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, invoice.InvoiceType), cancellationToken);
         if (current.IsSuccess && current.Value!.CanonicalStatus == "CANCELLED")
         {
-            invoice.Status = InvoiceStatus.Cancelled;
-            invoice.LastErrorCode = null;
+            InvoiceStatusTransition.Move(invoice, InvoiceStatus.Cancelled, null);
             await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, timeProvider.GetUtcNow(), cancellationToken);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
             invoice.BumpVersion();
@@ -164,8 +155,7 @@ public sealed partial class InvoicingJobProcessor
         var result = await provider.CancelAsync(Context(tenantId, connectionId, correlationId, $"cancel:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, "OPERATOR_CONFIRMED"), cancellationToken);
         if (result.IsSuccess)
         {
-            invoice.Status = result.Value!.CanonicalStatus == "CANCELLED" ? InvoiceStatus.Cancelled : InvoiceStatus.CancellationPending;
-            invoice.LastErrorCode = null;
+            InvoiceStatusTransition.Move(invoice, result.Value!.CanonicalStatus == "CANCELLED" ? InvoiceStatus.Cancelled : InvoiceStatus.CancellationPending, null);
             // Cancelled at once: the links sent for it must come off the marketplace, as after a reconciled cancellation.
             if (invoice.Status == InvoiceStatus.Cancelled)
                 await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, timeProvider.GetUtcNow(), cancellationToken);
@@ -176,8 +166,7 @@ public sealed partial class InvoicingJobProcessor
         }
         else
         {
-            invoice.Status = InvoiceCancellationOutcomePolicy.StatusAfterFailure(result.Error!.Class);
-            invoice.LastErrorCode = result.Error.Code;
+            InvoiceStatusTransition.Move(invoice, InvoiceCancellationOutcomePolicy.StatusAfterFailure(result.Error!.Class), result.Error.Code);
         }
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();

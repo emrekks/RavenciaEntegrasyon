@@ -442,8 +442,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (invoice.Status == InvoiceStatus.Submitting && invoice.LastErrorCode is null) return true;
         if (!InvoicingBillingService.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference)) return false;
 
-        invoice.Status = InvoiceStatus.Submitting;
-        invoice.LastErrorCode = null;
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.Submitting, null);
         invoice.IssuedAt ??= now;
         invoice.UpdatedAt = now;
         invoice.BumpVersion();

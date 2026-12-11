@@ -8,6 +8,16 @@ public static class SyncCursorProgressTracker
     // since its last run says nothing about a stuck cursor and it is never marked stagnant (audit 2026-11-06 O2).
     public static bool IsManualOnly(string? resourceType) => string.Equals(resourceType, "PRODUCTS", StringComparison.Ordinal);
 
+    // A new row that starts with a cursor or a watermark has just advanced (AppDbContext: SyncCursorProgress, a row added in the save).
+    public static void TrackAddition(SyncCursor cursor, DateTimeOffset now)
+    {
+        if (cursor.LastCursorAdvancedAt is null
+            && (!string.IsNullOrWhiteSpace(cursor.OpaqueCursor) || cursor.LastModifiedWatermark is not null))
+        {
+            cursor.LastCursorAdvancedAt = now;
+        }
+    }
+
     public static void TrackModification(
         SyncCursor cursor,
         string? previousOpaqueCursor,

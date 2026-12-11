@@ -131,7 +131,7 @@ internal static class ReactivationCatchUpNotice
     private static async Task<bool> CloseAsync(AppDbContext db, Guid rowId, DateTimeOffset? clock, CancellationToken cancellationToken)
     {
         var now = clock ?? await DatabaseNowAsync(db, cancellationToken);
-        await db.SyncCursors.Where(x => x.Id == rowId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSuccessAt, now), cancellationToken);
+        await SyncCursorWrites.MarkSuccessAsync(db.SyncCursors.Where(x => x.Id == rowId), now, cancellationToken);
         return true;
     }
 

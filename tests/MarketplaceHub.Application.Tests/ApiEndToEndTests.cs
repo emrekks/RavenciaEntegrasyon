@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Xunit;
 
@@ -46,6 +47,13 @@ public class ApiTestHost(string connectionString) : WebApplicationFactory<Sessio
                     || descriptor.ImplementationType == typeof(MarketplaceHub.Api.Operations.PurgedFileRetentionService))).ToList())
                 services.Remove(hosted);
             services.AddTransient<IStartupFilter, ClientAddressStartupFilter>();
+            // Every host observes with the one process-wide tenant filter shadow, so EF keeps one internal service provider for them (ARC-011 F1).
+            // (A host that switched the shadow off keeps none.)
+            if (services.Any(descriptor => descriptor.ServiceType == typeof(MarketplaceHub.Infrastructure.Persistence.TenantFilterShadow)))
+            {
+                services.RemoveAll<MarketplaceHub.Infrastructure.Persistence.TenantFilterShadow>();
+                services.AddSingleton(TenantFilterShadowTestSupport.Shared);
+            }
         });
     }
 
@@ -286,7 +294,10 @@ public sealed class ApiEndToEndFixture : IAsyncLifetime
 
     public Task DisposeAsync()
     {
+        // ARC-011 F1: the hosts run with the process-wide tenant filter shadow; no query of our own production code may have lost its TenantId
+        // condition unless a TenantFilterShadowKnownPaths entry names it.
         Host?.Dispose();
+        TenantFilterShadowTestSupport.AssertNoUnknownPaths();
         return Task.CompletedTask;
     }
 }
