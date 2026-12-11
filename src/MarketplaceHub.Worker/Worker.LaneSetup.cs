@@ -13,7 +13,7 @@ public sealed partial class Worker
     // deferral behind the store's queued order read.
     private Task StartDispatcher(CancellationToken stoppingToken, out int totalSlots)
     {
-        var settings = DispatcherSettingsChecked(MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration), healthStaleAfter, logger);
+        var settings = DispatcherSettingsChecked(MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration), heartbeat.StaleAfter, logger);
         var lanes = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.All(hotPriorityCeiling, settings);
         var connectionCap = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.ConnectionCap(settings, hotPriorityCeiling);
         var statusDeferral = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferralFor(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.StatusScans, settings, hotPriorityCeiling);

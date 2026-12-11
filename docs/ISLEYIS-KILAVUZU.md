@@ -1834,7 +1834,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
-- Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoicingBillingService.LineResolution.cs` › `ManualPackagePolicy`). (canlı:
+- Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`). (canlı:
   `billing.invoice_policies` 2 satır, ikisinde de `AutoSubmit=f`.)
 - Kesim yalnız önizlemedeki **Onayla ve Faturayı Kes** (çoklu: "Onayla ve Faturayı Kes (n)") ile yapılır
   (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici. Canlı sağlayıcıda korumalı işler açık onay ister;
@@ -3435,7 +3435,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 1. **Fatura asla kendiliğinden kesilmez.** Kesim yalnız Sahip ya da Yönetici önizlemede **Onayla ve Faturayı Kes** dediğinde
    olur; fatura politikası `AutoSubmit=false` yazılır, Fatura Süresi Taraması fatura kesmez. Tür seçimi (e-Arşiv / e-Fatura)
    otomatiktir ama mükellef sorgusu başarısızsa fatura durur; son kontrolde sipariş değiştiyse yeniden onay istenir. Kendiliğinden
-   olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoicingBillingService.Enqueue.cs` › `RetryDeliveryAction`).
+   olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoiceJobCommands.cs` › `RetryDeliveryAction`).
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
    gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Bekleyen Stok ve
    Fiyat Gönderimi, gece Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı göndermez (PttAVM hariç: stoğu fiyatsız almaz) (2.5;

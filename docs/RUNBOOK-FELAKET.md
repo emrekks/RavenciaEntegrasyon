@@ -13,7 +13,7 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 ## Neyin kaybolduğunu bil
 
 - **Veri:** Drive'daki en yeni kopyanın zamanına kadar (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Drive kopyası günde iki kez (09:30 ve 21:30
-  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (yerel WAL arşivi yalnız diski sağlam bir sunucuda dakikalara indirir; sunucu tümüyle kaybolunca Drive kopyasındaki WAL paketi son setten ~15 dk ötesine götürmez; RUNBOOK-GERI-ALMA bölüm 9a).
+  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (yerel WAL arşivi yalnız diski sağlam bir sunucuda dakikalara indirir; sunucu tümüyle kaybolunca Drive kopyasındaki WAL paketi son setten ~15 dk ötesine götürmez; **ama 10-11 Aralık 2026'da bu paket hiç üretilemedi** (`ravencia-wal-ship` her çalışmada düştü), yani PITR'nin sunucu dışı ayağı düzeltme canlıya girip bir `ship` başarıyla doğrulanana kadar yok; RUNBOOK-GERI-ALMA bölüm 9a).
   Pazaryeri siparişleri sonraki senkronda yeniden çekilir; yedekten sonra kesilen faturalar ve pazaryerine gönderilen
   durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
 - **Sır emaneti açıksa** (`deploy/secrets/secrets_escrow.enabled`; RUNBOOK-GERI-ALMA bölüm 5) kayıp yoktur. **Kapalıysa**
@@ -377,6 +377,7 @@ Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir ta
 | 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | ölçülmedi | |
 | 8 PostgreSQL geri yükleme ve dosya birimleri | **30 sn** (11 Aralık 2026 00:50 tatbikatı, AYNI sunucuda; ayrıca yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | 232 migration geri yüklendi; PITR hedefe 20 sn yakınlıkta |
 | 9 imaj derleme ve yığın | ölçülmedi | |
+| WAL'ın sunucu dışı kopyası (`wal-archive.sh ship`, PITR'nin sunucu dışı ayağı) | **ÜRETİLEMEDİ: 10 Aralık 2026 20:45 UTC ve 11 Aralık 08:45 UTC çalışmaları başarısız (exit 2)** | `tar: wal/<parça>.gz: Cannot stat: Function not implemented`; kök neden `RestrictSUIDSGID=yes` (aşağıya bakın). Düzeltme yayına girip ilk başarılı `ship` doğrulanana dek sunucu dışında WAL yok: sunucu tümüyle kaybolursa kurtarma noktası yalnız son Drive setidir (taban yedek olmadan WAL tek başına işe yaramaz) |
 | 7, 11 DNS yayılması, GitHub secret'ları | ölçülmedi | |
 | **Toplam (RTO)** | **ölçülmedi** (parçaların toplamı yok: 1-7, 9, 11 ölçülmedi) | |
 

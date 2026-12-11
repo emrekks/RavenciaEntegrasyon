@@ -74,7 +74,7 @@
   .app-shell.stitch-shell main .product-add-page .desi-inline-control > button:hover { text-decoration: underline; background: none; }
 
   .app-shell.stitch-shell main .product-add-page .product-submit-actions { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
-  .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions > * { grid-column: auto; min-width: 0; padding-inline: 10px; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-actions > * { grid-column: auto; min-width: 0; padding-inline: 10px; white-space: nowrap; }
 
 
   .app-shell.stitch-shell main .product-add-page .product-page-heading-copy { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 12px; }
@@ -133,7 +133,7 @@
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split { box-sizing: border-box; height: 36px; min-height: 36px; }
   /* the two-part update button: its halves fill the frame edge to edge (34px inside the 1px border), and the one under
      the finger gets the neutral hover of every other button */
-  .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions > .platform-update-split { padding: 0; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-actions > .platform-update-split { padding: 0; }
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > button { flex: none; width: 44px; min-width: 44px; height: 100%; min-height: 0; padding: 0; justify-content: center; }
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > button:hover:not(:disabled) { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 }
@@ -163,7 +163,7 @@
    stood 7px taller than their neighbours in the same row); the save bar sits in the page again instead of sticking. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .product-add-page :is(.product-step-grid, .product-identifiers-grid) :is(input:not([type="checkbox"]):not([type="radio"]), select) { box-sizing: border-box; height: 36px; min-height: 36px; padding-block: 0; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky { position: static; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky { position: static; }
 }
 
 /* Phones: the two heading buttons share the row half and half (the import one keeps a short name), the catalog count
@@ -297,15 +297,15 @@
    end of the page joins the last card (no gap, the card's bottom corners square, the bar's top rule the divider).
    Inside: the status and its counts on one line, then Kaydet, the quick-update pair and Yayınla in one 36px row. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important; gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
+  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
   .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky[data-docked="true"] { box-shadow: none; }
   .app-shell.stitch-shell main .content > form.product-add-workspace > .product-layout-grid:has(~ .rv-action-bar[data-docked="true"]:not(.is-leaving)) .product-main-stack > .product-step-card:last-child { border-bottom-color: transparent !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child > strong { flex: none; font-size: 13px; white-space: nowrap; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child > p { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky .product-submit-actions > * { height: 36px; min-height: 36px; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky .product-submit-actions button { height: 36px; min-height: 36px; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child > strong { flex: none; font-size: 13px; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child > p { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky .product-submit-actions > * { height: 36px; min-height: 36px; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky .product-submit-actions button { height: 36px; min-height: 36px; }
 }
 
 /* Phones: the description editor's toolbar wraps onto a second line instead of scrolling with its last tools cut in

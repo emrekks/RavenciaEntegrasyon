@@ -173,32 +173,14 @@ public sealed partial class CatalogService
     private static string JobWire(JobStatus value) => value switch { JobStatus.RetryScheduled => "RETRY_SCHEDULED", JobStatus.ManualReview => "MANUAL_REVIEW", _ => value.ToString().ToUpperInvariant() };
 
     private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Product product, CancellationToken cancellationToken) =>
-        ProductFamilyProductIdsAsync(tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);
+        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
 
     private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, CatalogCard product, CancellationToken cancellationToken) =>
-        ProductFamilyProductIdsAsync(tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);
+        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
 
-    private async Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Guid productId, Guid? brandId, Guid? familyId, CancellationToken cancellationToken)
-    {
-        var modelCode = await db.ProductVariants.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
-            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => x.ModelCode)
-            .FirstOrDefaultAsync(cancellationToken);
-        var ids = await VisibleFamilyProductIdsAsync(tenantId, brandId, modelCode, cancellationToken, familyId);
-        if (!ids.Contains(productId)) ids.Add(productId);
-        return ids;
-    }
+    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Guid productId, Guid? brandId, Guid? familyId, CancellationToken cancellationToken) =>
+        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, productId, brandId, familyId, cancellationToken);
 
-    // D9: the visible products of the same brand whose model code has the same key. With the opened card's model
-    // (Model Kaydı Faz 1, familyId): the model's linked cards, plus the rule's unlinked ones, less a card of another model.
-    private async Task<List<Guid>> VisibleFamilyProductIdsAsync(Guid tenantId, Guid? brandId, string? modelCode, CancellationToken cancellationToken, Guid? familyId = null)
-    {
-        var ruleIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, brandId, modelCode,
-            from siblingVariant in db.ProductVariants.AsNoTracking()
-            join siblingProduct in VisibleProducts(tenantId) on siblingVariant.ProductId equals siblingProduct.Id
-            select siblingVariant,
-            cancellationToken);
-        return await ProductModelLinks.FamilyAwareAsync(db, tenantId, familyId, ruleIds, VisibleProducts(tenantId), cancellationToken);
-    }
+    private Task<List<Guid>> VisibleFamilyProductIdsAsync(Guid tenantId, Guid? brandId, string? modelCode, CancellationToken cancellationToken, Guid? familyId = null) =>
+        CatalogQueries.VisibleFamilyProductIdsAsync(db, tenantId, brandId, modelCode, cancellationToken, familyId);
 }

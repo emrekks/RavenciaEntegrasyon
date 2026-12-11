@@ -38,6 +38,8 @@ cat > "$work/bin/plain-age" <<'EOF'
 #!/usr/bin/env bash
 cat
 EOF
+# Git Bash on Windows has no flock; the server and CI do. wal-archive.sh takes its lock before it ships.
+if ! command -v flock >/dev/null; then printf '#!/usr/bin/env bash\nexit 0\n' > "$work/bin/flock"; fi
 chmod +x "$work/bin/"*
 for name in credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env; do printf 'secret %s\n' "$name" > "$work/secrets/$name"; done
 
@@ -46,7 +48,7 @@ run() {
   local script="$1"; shift
   PATH="$work/bin:$PATH" RAVENCIA_EXTRA_BACKUP_ROOT="$work/backup" RAVENCIA_EXTRA_RECIPIENT="${RECIPIENT-$recipient}" \
     RAVENCIA_EXTRA_ENCRYPT="${ENCRYPT:-$work/bin/fake-age}" RAVENCIA_ESCROW_SECRETS_DIR="$work/secrets" \
-    RAVENCIA_ESCROW_STATE_DIR="$work/state" RAVENCIA_WAL_ARCHIVE_ROOT="$work/wal" \
+    RAVENCIA_ESCROW_STATE_DIR="$work/state" RAVENCIA_WAL_ARCHIVE_ROOT="$work/wal" RAVENCIA_WAL_LOCK_FILE="$work/wal.lock" \
     bash "$repository_root/deploy/backup/$script" "$@" 2>&1
 }
 escrow_part="$work/backup/offsite-extra/escrow"

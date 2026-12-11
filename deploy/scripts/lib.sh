@@ -374,3 +374,16 @@ loopback_resolve_args() {
   [[ "$authority" != *:* ]] || port="${authority##*:}"
   printf '%s\n' --resolve "$host:$port:127.0.0.1"
 }
+
+# The failed ravencia-* systemd units (a backup, WAL ship or delta, escrow or drill that exited non-zero; systemd keeps a
+# unit "failed" until its next successful run), one line for the health watch's alert list; nothing when none failed or
+# systemd cannot be asked. The watch's own unit is left out: its failure is this alert. The line has no semicolon (the
+# alert joins problems with one). Needs sudo_cmd (empty as root).
+failed_units_problem() {
+  local units
+  units="$("${sudo_cmd[@]}" systemctl list-units --state=failed --plain --no-legend --no-pager 'ravencia-*' 2>/dev/null \
+    | awk '{ name = ($1 == "●" ? $2 : $1); if (name != "" && name != "ravencia-healthwatch.service") printf "%s ", name }' || true)"
+  units="${units% }"
+  [[ -n "$units" ]] || return 0
+  printf 'failed systemd unit(s): %s (journalctl -u <unit>)' "$units"
+}

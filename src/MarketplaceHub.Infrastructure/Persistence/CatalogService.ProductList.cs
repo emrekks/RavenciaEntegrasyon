@@ -317,32 +317,8 @@ public sealed partial class CatalogService
     private static RequiredFieldsSkippedProduct SkippedFor(IncompleteCard card) =>
         new(card.Product.Id, card.Product.Title.Trim(), card.ModelCode, [.. card.Gaps.Select(gap => gap.Label)]);
 
-    private sealed record IncompleteCard(CatalogCard Product, IReadOnlyList<ProductRequiredFields.Gap> Gaps, string? ModelCode);
-
-    // The stored cards that miss a required field (ProductRequiredFields), with what they miss and their model code (the
-    // first variant's), in the given order.
-    private async Task<List<IncompleteCard>> IncompleteCardsAsync(Guid tenantId, IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
-    {
-        if (productIds.Count == 0) return [];
-        var ids = productIds.Distinct().ToArray();
-        // The desi as every reader sees it (its model's, EffectiveCatalog.Variants).
-        var rows = (await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId))
-                .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-                .Select(x => new { x.ProductId, Row = new ProductRequiredFields.Row(x.Sku, x.Barcode, x.ModelCode, x.Desi, x.DefaultListPrice, x.DefaultSalePrice) }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ProductId).ToDictionary(group => group.Key, group => group.Select(x => x.Row).ToList());
-        var result = new List<IncompleteCard>();
-        // The cards' shared values as every reader sees them (EffectiveCatalog); the caller keeps the tracked cards.
-        var effective = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
-        foreach (var productId in productIds)
-        {
-            if (effective.GetValueOrDefault(productId) is not { } product) continue;
-            var productRows = rows.GetValueOrDefault(product.Id) ?? [];
-            var gaps = ProductRequiredFields.Missing(new ProductRequiredFields.Card(product.Title, product.BrandId, product.CategoryId, WarrantyGiven: product.WarrantyMonths is not null, DeliveryDaysGiven: product.DeliveryDays is not null,
-                product.DefaultListPrice, product.DefaultSalePrice, productRows, VatGiven: product.VatRate is not null && !string.IsNullOrWhiteSpace(product.VatInclusion)));
-            if (gaps.Count > 0) result.Add(new(product, gaps, productRows.Select(row => row.ModelCode?.Trim()).FirstOrDefault(code => !string.IsNullOrEmpty(code))));
-        }
-        return result;
-    }
+    private Task<List<IncompleteCard>> IncompleteCardsAsync(Guid tenantId, IReadOnlyList<Guid> productIds, CancellationToken cancellationToken) =>
+        CatalogQueries.IncompleteCardsAsync(db, tenantId, productIds, cancellationToken);
 
     // D4 (K8): the bulk change moves the same rows as the editor's status change: the product, its sale rows and its
     // marketplace links (a local edit). Archive and activate are both status flips only, so an archived product comes
@@ -366,11 +342,7 @@ public sealed partial class CatalogService
         await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, changedProductIds, CatalogLocalEdits.ProductField, cancellationToken);
     }
 
-    private IQueryable<CatalogCard> VisibleProducts(Guid tenantId) => EffectiveCatalog.Products(db).Where(product =>
-        product.TenantId == tenantId
-        && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id)
-            || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
-                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
+    private IQueryable<CatalogCard> VisibleProducts(Guid tenantId) => CatalogQueries.VisibleProducts(db, tenantId);
 
     // The search is not applied here: it picks models, not cards (ProductSearchMatches, ListProductsAsync).
     private void ApplyProductFilters(ref IQueryable<CatalogCard> query, Guid tenantId, string? status, string? platform)
