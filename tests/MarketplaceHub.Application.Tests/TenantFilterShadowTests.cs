@@ -236,6 +236,26 @@ public sealed class TenantFilterShadowTests
         Assert.EndsWith("unknown pairs: Product@Bridge.QueryCompilationStarting 1", line);
     }
 
+    // Silence must mean "not running", never "saw nothing": with no query compiled at all, the line still comes at least once a heartbeat.
+    [Fact]
+    public async Task The_summary_line_is_written_at_least_once_a_heartbeat_even_when_nothing_changed()
+    {
+        var logger = new CapturingLogger<TenantFilterShadowStartup>();
+        var startup = new TenantFilterShadowStartup(new TenantFilterShadow(), logger, TimeProvider.System)
+        {
+            Every = TimeSpan.FromMilliseconds(20),
+            Heartbeat = TimeSpan.FromMilliseconds(400),
+        };
+        await startup.StartAsync(default);
+        await Task.Delay(TimeSpan.FromMilliseconds(1300));
+        await startup.StopAsync(default);
+
+        var ticks = logger.Lines.Where(x => x.Message.Contains("last 5 minutes", StringComparison.Ordinal)).ToList();
+        Assert.InRange(ticks.Count, 1, 8);   // not silent, and not one line for every 20 ms tick
+        Assert.All(ticks, x => Assert.Contains("0 query shapes compiled", x.Message));
+        Assert.Contains("unknown pairs: none", ticks[0].Message);
+    }
+
     [Fact]
     public void The_production_list_names_the_paths_the_live_log_showed_and_is_one_frozen_table()
     {

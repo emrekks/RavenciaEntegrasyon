@@ -384,11 +384,18 @@ internal sealed class MarketplaceComparisonJob(
     }
 
     // The connection's links carrying one of the codes (trimmed, upper-cased). The three keys are written as
-    // upper(btrim(column)) in SQL, the expressions the PerformanceAuditIndexes migration indexes (PRF-016).
-    internal static IQueryable<MarketplaceVariantLink> LinksByCode(AppDbContext db, Guid tenantId, Guid connectionId, string[] codes) =>
-        db.MarketplaceVariantLinks.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (codes.Contains(x.ExternalId.Trim().ToUpper()) || x.ExternalSku != null && codes.Contains(x.ExternalSku.Trim().ToUpper()) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode.Trim().ToUpper())));
+    // upper(btrim(column)) in SQL, the expressions the PerformanceAuditIndexes migration indexes (PRF-016). One WHERE with the
+    // three keys OR-ed was never answered from those indexes (live 11 Dec 2026: the table's most expensive statement, 3 ms for
+    // 40 rows: the planner priced the partial-index arms at about 400 rows each, so it read the whole connection, 2,700 to
+    // 3,700 links, and filtered): a key per query, joined by UNION (a link matching two keys comes once, as the OR gave it),
+    // answers each from its own index (local copy of 18,900 links: 1.3 ms and 382 buffers became 0.3 ms and 84).
+    internal static IQueryable<MarketplaceVariantLink> LinksByCode(AppDbContext db, Guid tenantId, Guid connectionId, string[] codes)
+    {
+        var connectionLinks = db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId);
+        return connectionLinks.Where(x => codes.Contains(x.ExternalId.Trim().ToUpper()))
+            .Union(connectionLinks.Where(x => x.ExternalSku != null && codes.Contains(x.ExternalSku.Trim().ToUpper())))
+            .Union(connectionLinks.Where(x => x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode.Trim().ToUpper())));
+    }
 
     private async Task<List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>> NotReadBeforeAsync(Guid tenantId, Guid runId, List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)> listings, CancellationToken cancellationToken)
     {

@@ -173,7 +173,11 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
 // in total, and the names of the unknown (entity, caller) pairs (at most MaxPairsListed). "Unknown = 0" is what the exit condition reads.
 internal sealed class TenantFilterShadowStartup(TenantFilterShadow shadow, ILogger<TenantFilterShadowStartup> logger, TimeProvider timeProvider) : Microsoft.Extensions.Hosting.BackgroundService
 {
-    private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+    // The tick, and the longest silence: a line is written when something changed, and at least once an hour even when nothing did, so
+    // no line for an hour means the shadow is not running, not that it saw nothing. (A test may shorten both.)
+    internal TimeSpan Every { get; init; } = TimeSpan.FromMinutes(5);
+    internal TimeSpan Heartbeat { get; init; } = TimeSpan.FromHours(1);
+    private DateTimeOffset lastWritten = timeProvider.GetUtcNow();
     internal const int MaxPairsListed = 40;
     private (long Compiled, long Known, long Unknown, long Named, long Failures) last;
 
@@ -199,8 +203,10 @@ internal sealed class TenantFilterShadowStartup(TenantFilterShadow shadow, ILogg
     private void Summarize(string window, bool always)
     {
         var now = (Compiled: shadow.QueriesCompiled, Known: shadow.KnownUnfilteredQueries, Unknown: shadow.UnknownUnfilteredQueries, Named: shadow.NamedAllTenantsQueries, Failures: shadow.Failures);
-        if (always || now != last)
+        var due = timeProvider.GetUtcNow() - lastWritten >= Heartbeat;
+        if (always || due || now != last)
         {
+            lastWritten = timeProvider.GetUtcNow();
             var unknown = shadow.UnknownEntries;
             logger.LogInformation("Tenant filter shadow, {Window}: {Compiled} query shapes compiled, {Unfiltered} without a TenantId condition ({Known} known, {Unknown} unknown), "
                 + "{Named} named all-tenants reads, {Failed} failed; since start {TotalUnfiltered} unfiltered shapes ({TotalKnown} known, {TotalUnknown} unknown) in {Distinct} (entity, caller) pairs, "
