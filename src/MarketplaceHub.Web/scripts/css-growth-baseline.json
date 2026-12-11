@@ -37,8 +37,8 @@
   },
   "src/features/catalog/product-editor/product-editor-design-system.css": {
     "important": 1,
-    "rootBumps": 6,
-    "classRepeats": 22,
+    "rootBumps": 0,
+    "classRepeats": 3,
     "unlayered": 360
   },
   "src/features/catalog/product-editor/product-editor-hydration.css": {
@@ -66,9 +66,9 @@
     "unlayered": 4
   },
   "src/features/catalog/products-responsive.css": {
-    "important": 26,
+    "important": 25,
     "rootBumps": 0,
-    "classRepeats": 18,
+    "classRepeats": 9,
     "unlayered": 156
   },
   "src/features/catalog/products-sade.css": {

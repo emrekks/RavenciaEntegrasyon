@@ -913,7 +913,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   .variant-platform-pricing-modal .variant-platform-pricing-product-context > strong { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   /* Kategori Özellikleri: a value list opens exactly as wide as its bar (no fixed minimum) on the side that keeps it on screen
      (ProductEditorPages picks the side with that width); a fixed 320px list started 148px off the left edge. */
-  :root:root:root body .app-shell.stitch-shell main .category-attribute-dropdown > .category-attribute-dropdown-menu { width: 100%; max-width: calc(100vw - 24px); }
+  :root body .app-shell.stitch-shell main .category-attribute-dropdown > .category-attribute-dropdown-menu { width: 100%; max-width: calc(100vw - 24px); }
   /* Yayınlama: "Aktif Bağlantı" keeps one line in its narrow fact cell (it was cut by 8px): 6px sides instead of 10/8. */
   .app-shell.stitch-shell main .publish-platform-facts .publish-platform-status.publish-platform-status { padding-inline: 6px; white-space: nowrap; }
 }
@@ -1260,7 +1260,7 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
 /* Phones, product save bar: Yayınla is an arrow icon button (its name in the title and the label), so the quick update
    has room for its name, "Hızlı Güncelle", beside its icon. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions { grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr) 44px; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions { grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr) 44px; }
   html body .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > .platform-update-quick { flex: 1 1 auto; width: auto; min-width: 0; gap: 6px; padding: 0 10px; }
   html body .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > .platform-update-quick > span { display: inline; white-space: nowrap; }
   html body .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split { display: flex; min-width: 0; }
@@ -1298,13 +1298,13 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
    the quick-update pair takes the rest so "Hızlı Güncelle" and its icon have room, Yayınla stays a 40px icon button;
    all 36px high with even 8px gaps. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) { display: flex; align-items: center; gap: 8px; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) > * { box-sizing: border-box; height: 36px; min-height: 0; margin: 0; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) > button[type="submit"] { flex: 0 0 auto; width: auto; padding-inline: 14px; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) > .platform-update-split { flex: 1 1 auto; width: auto; min-width: 0; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) .platform-update-split > .platform-update-quick { justify-content: center; gap: 8px; padding: 0 12px; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) .platform-update-split > .platform-update-settings { flex: 0 0 40px; width: 40px; min-width: 40px; }
-  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions:has(> .platform-update-split) > .product-submit-publish { flex: 0 0 40px; width: 40px; min-width: 40px; justify-content: center; padding: 0; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) { display: flex; align-items: center; gap: 8px; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) > * { box-sizing: border-box; height: 36px; min-height: 0; margin: 0; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) > button[type="submit"] { flex: 0 0 auto; width: auto; padding-inline: 14px; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) > .platform-update-split { flex: 1 1 auto; width: auto; min-width: 0; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) .platform-update-split > .platform-update-quick { justify-content: center; gap: 8px; padding: 0 12px; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) .platform-update-split > .platform-update-settings { flex: 0 0 40px; width: 40px; min-width: 40px; }
+  html body .app-shell.stitch-shell main .product-add-page .product-submit-actions:has(> .platform-update-split) > .product-submit-publish { flex: 0 0 40px; width: 40px; min-width: 40px; justify-content: center; padding: 0; }
 }
 
 /* Phones: dragging pictures does not work reliably there, so each tile carries a left and a right arrow under its
@@ -1334,9 +1334,9 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
   /* They keep their 22px look but take a 36px tap through an invisible band around them; the Görsel/HTML buttons
      (28px inside their 36px switch) take the switch's full height the same way. */
   html body .app-shell.stitch-shell main .product-add-page :is(.variant-table-head :is(.variant-bulk-edit-trigger, .variant-header-action), .variant-option-cell > .variant-option-edit-button),
-  :root:root:root body .app-shell.stitch-shell main .rich-text-editor-pro .rich-text-mode-switch > button { position: relative; }
+  :root body .app-shell.stitch-shell main .rich-text-editor-pro .rich-text-mode-switch > button { position: relative; }
   html body .app-shell.stitch-shell main .product-add-page :is(.variant-table-head :is(.variant-bulk-edit-trigger, .variant-header-action), .variant-option-cell > .variant-option-edit-button)::after { content: ""; position: absolute; inset: -7px; }
-  :root:root:root body .app-shell.stitch-shell main .rich-text-editor-pro .rich-text-mode-switch > button::after { content: ""; position: absolute; inset: -5px -1px; }
+  :root body .app-shell.stitch-shell main .rich-text-editor-pro .rich-text-mode-switch > button::after { content: ""; position: absolute; inset: -5px -1px; }
 }
 /* Phones: the variant table head sticks at a top that never changes: the top bar's height (62 px less its 1 px line, plus the notch).
    The top bar stays shown while the head is stuck (App.tsx, data-stuck), so nothing under the head moves while it scrolls. */
@@ -1370,25 +1370,25 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
    style, instead of a 28 px row under it (owner, 10 Nov: "küçült, görsel üzerine al"); their ground is see-through
    frosted glass so the picture shows under them (owner, 10 Nov: "bg saydamlaştır"), the arrow white with a soft shadow. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons { position: absolute; right: 6px; bottom: 6px; left: 6px; z-index: 2; display: flex;
+  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons { position: absolute; right: 6px; bottom: 6px; left: 6px; z-index: 2; display: flex;
     justify-content: space-between; gap: 0; margin: 0; pointer-events: none; }
-  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn { width: 28px; height: 28px; color: #fff; background: rgb(9 20 39 / 38%);
+  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons > .media-move-btn { width: 28px; height: 28px; color: #fff; background: rgb(9 20 39 / 38%);
     -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border: 0; border-radius: 7px; box-shadow: none; pointer-events: auto; }
-  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn .ui-icon { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 55%)); }
-  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn:disabled { opacity: .35; }
+  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons > .media-move-btn .ui-icon { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 55%)); }
+  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons > .media-move-btn:disabled { opacity: .35; }
 }
 /* (The 14 Nov rule that let the counts line wrap under the title is gone: a bar of 64 px at most keeps the title and the counts on one line each, an ellipsis ending a long one.) */
 /* The editor's confirmations on RrModal (one-modal migration, 17 Nov 2026): the rr layer resets paragraphs, so their muted
    text is set here. */
-.rr-layer.rr-layer .editor-confirm-text { color: var(--rr-muted); line-height: 1.6; overflow-wrap: anywhere; }
-.rr-layer.rr-layer .variant-code-confirm-body { display: grid; gap: 12px; }
-.rr-layer.rr-layer .variant-code-confirm-body > :is(p, small) { color: var(--rr-muted); font-size: inherit; }
+.rr-layer .editor-confirm-text { color: var(--rr-muted); line-height: 1.6; overflow-wrap: anywhere; }
+.rr-layer .variant-code-confirm-body { display: grid; gap: 12px; }
+.rr-layer .variant-code-confirm-body > :is(p, small) { color: var(--rr-muted); font-size: inherit; }
 /* Desi Hesapla on RrModal: two measures a row, on a phone too (as before). */
-.rr-layer.rr-layer .desi-calculator-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.rr-layer.rr-layer .desi-calculator-grid .rr-in[aria-invalid="true"] { border-color: var(--rr-bad); }
+.rr-layer .desi-calculator-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rr-layer .desi-calculator-grid .rr-in[aria-invalid="true"] { border-color: var(--rr-bad); }
 /* Varyant Düzenleme on RrModal: the read-only name field and the switch row's help line (the rr layer resets small). */
-.rr-layer.rr-layer .variant-option-edit-pair .rr-in:disabled { color: var(--rr-muted); background: var(--rr-raised); }
-.rr-layer.rr-layer .variant-option-edit-switch small { color: var(--rr-muted); font-size: 12px; }
+.rr-layer .variant-option-edit-pair .rr-in:disabled { color: var(--rr-muted); background: var(--rr-raised); }
+.rr-layer .variant-option-edit-switch small { color: var(--rr-muted); font-size: 12px; }
 /* Where the box is narrower than the columns (1025-1200 px) the İşlem column stays in view at the right edge while the rest scrolls. */
 @media (min-width: 1025px) and (max-width: 1200px) {
   html body .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-head > :last-child { position: sticky; right: 0; z-index: 4; background: inherit; box-shadow: -8px 0 8px -8px rgb(0 0 0 / 40%); }

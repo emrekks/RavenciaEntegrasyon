@@ -26,7 +26,7 @@ public sealed partial class PlatformCodeLiteralArchitectureTests(Xunit.Abstracti
         !file.Contains("/Adapters/", StringComparison.Ordinal) && !file.EndsWith("/PlatformProfile.cs", StringComparison.Ordinal);
 
     // Raw platform code literals per file (all of src except Migrations and the adapter folders). Lower it when a file is converted.
-    // Round 2 (11 Dec 2026) converted 1,144 of 1,196. Left: Domain (it cannot see PlatformCodes), texts that name a marketplace
+    // Round 2 (11 Dec 2026) converted the rest of the 1,196. Left: Domain (it cannot see PlatformCodes), texts that name a marketplace
     // ("N11" as a display name), a member named PlatformCodes, and files other work owns (webhooks, full stock reconcile, HTTP client names).
     private static readonly Dictionary<string, int> Baseline = new(StringComparer.Ordinal)
     {

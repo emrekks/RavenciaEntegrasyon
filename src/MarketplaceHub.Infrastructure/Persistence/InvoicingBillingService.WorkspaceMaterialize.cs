@@ -12,24 +12,6 @@ public sealed partial class InvoicingBillingService
     private Task<HashSet<Guid>> NoInvoiceDueCancelledOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
         InvoiceNoInvoiceDueReader.CancelledOrderIdsAsync(db, tenantId, orderIds, cancellationToken);
 
-    // A row's place among the Faturalar classes (InvoiceNoInvoiceDuePolicy, owner 1 Dec 2026): read once per row and used by
-    // every tab, count, chip, the İncelenecekler exclusion and the invoice warning.
-    // OrderCancelled: every line cancelled. NothingIssued: no invoice issued or on its way. HasInvoice: one issued or held by
-    // the marketplace (neither is true while an outcome is unknown). NoInvoiceDue: cancelled or fully returned with nothing
-    // issued (left out of İncelenecekler; the warning before invoicing).
-    private sealed record WorkspaceOrderClass(bool OrderCancelled, InvoiceSaleReturnScope ReturnScope, bool HasInvoice, bool NothingIssued, bool MovedToReturns)
-    {
-        public static readonly WorkspaceOrderClass None = new(false, InvoiceSaleReturnScope.None, false, true, false);
-
-        public NoInvoiceDueKind NoInvoiceDue => !NothingIssued ? NoInvoiceDueKind.None
-            : OrderCancelled ? NoInvoiceDueKind.Cancelled
-            : ReturnScope == InvoiceSaleReturnScope.Full ? NoInvoiceDueKind.Returned : NoInvoiceDueKind.None;
-
-        public bool InReturns => InvoiceNoInvoiceDuePolicy.InReturns(ReturnScope, HasInvoice, MovedToReturns);
-
-        public string? ReturnChip => OrderCancelled ? null : InvoiceNoInvoiceDuePolicy.ReturnChip(ReturnScope, HasInvoice, NothingIssued);
-    }
-
     private static WorkspaceOrderClass WorkspaceOrderClassOf(WorkspacePackageProjection package, WorkspaceOrderProjection order, WorkspaceInvoiceProjection? invoice,
         InvoiceSaleReturnState? returnState, IReadOnlySet<Guid> cancelledOrderIds, IReadOnlySet<Guid> movedOrderIds)
     {
@@ -147,7 +129,7 @@ public sealed partial class InvoicingBillingService
 
     // Evidence that the package holds an invoice outside a panel invoice record. A status the seller set by hand
     // (Shopify "Faturası yüklendi" / "Fatura bekliyor") decides; otherwise the marketplace's own observation does.
-    private static bool HasMarketplaceInvoiceObservation(WorkspaceCandidate candidate) =>
+    internal static bool HasMarketplaceInvoiceObservation(WorkspaceCandidate candidate) =>
         InvoiceLabelPolicy.ManualInvoiceLabel(candidate.Package.ManualInvoiceStatus) is { } manual
             ? manual == "FATURA_KONTROLDE"
             : candidate.Package.MarketplaceInvoiceStatus is MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received;
