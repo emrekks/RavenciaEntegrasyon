@@ -2917,7 +2917,7 @@ dakikada en çok bir uyarı günlüğe yazılır ("SaveChanges step … took …
 sakin bir sunucunun çok üstünde başlangıç değerleridir; bir haftalık canlı `save_hook.duration` okumasıyla sıkılaştırılır (sahip adımı).
 
 **Kancaları atlayan yazımlar.** `ExecuteUpdate`/`ExecuteDelete` ve ham SQL yazarları bu adımları çalıştırmaz.
-`HookedTableBulkWriteArchitectureTests.Allowed` bunları sayar ve artmasına izin vermez (123 atlama, 102 anahtar, 28 dosya);
+`HookedTableBulkWriteArchitectureTests.Allowed` bunları sayar ve artmasına izin vermez (atlama, anahtar ve dosya sayısının tavanları `HookBypassInventoryArchitectureTests` içinde sabit olarak durur ve yalnız düşer; sayı bu belgede tekrarlanmaz);
 `HookBypassInventory.cs` her dosya için hangi sembollerin yazdığını, neden güvenli olduğunu ve atlanan adımın işini hangi onarımın
 (ör. saatlik `BackfillAsync`, iade kartı sütunu onarımı, model taraması, sıfırlamanın kendi olayı) telafi ettiğini yazar;
 `HookBypassInventoryArchitectureTests` her dosyanın girişi olmasını, girişin adlandırdığı sembollerin dosyada durmasını ve atlanan
