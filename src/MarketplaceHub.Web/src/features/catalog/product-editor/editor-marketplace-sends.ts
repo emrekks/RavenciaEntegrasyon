@@ -89,7 +89,7 @@ export async function sendToMarketplaces({
                 { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId, fields: plan.productFields, sendGroupId }) }
               )
               recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, platformCode: updatePlatformCode, connectionId })
-              if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName } : {}) })
+              if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName, colours: familyPlan.familyCards } : {}) })
               family.queuedCards++
               family.queuedVariants += card.variants
               // The variants the server left out of this card's update (not on the marketplace yet), each with its reason.
@@ -187,7 +187,8 @@ export async function sendToMarketplaces({
             jobId: publicationJob.jobId,
             platformName,
             what: 'ürün',
-            card: familyIds.length > 1 ? preferredColorOption(variantOptionEntries(cardVariants[0] ?? product.variants[0]))?.value ?? '' : undefined
+            card: familyIds.length > 1 ? preferredColorOption(variantOptionEntries(cardVariants[0] ?? product.variants[0]))?.value ?? '' : undefined,
+            colours: familyIds.length > 1 ? familyIds.length : undefined
           })
           outcome.enqueuedCards++
           outcome.enqueuedVariants += plan.variants

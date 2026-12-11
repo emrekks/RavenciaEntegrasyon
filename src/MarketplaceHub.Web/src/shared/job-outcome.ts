@@ -1,5 +1,7 @@
 import type { ApiAnswer } from './api/api-answer'
 import { hubPoll } from './api'
+import { jobOutcomeReport } from './job-outcome-report'
+import type { ToastReport } from './toast-report'
 
 // What a send to a marketplace (Yayınla, Platformlarda Güncelle, Hızlı Güncelle) really ended in. Owner, 7 Nov 2026:
 // RYP003T showed a success toast while its update job stopped 1.3 s later. Most of these jobs settle in seconds, so the
@@ -23,6 +25,8 @@ export type FollowedJobDetail = {
 export type FollowedJob = { jobId: string; platformName: string; what: string; /** The record it is about (a product title), for a summary of many jobs. */ label?: string
   /** Set when the job is one colour card of a model ("Bordo", '' when unnamed): the result then speaks of the product once per marketplace, not once per card. */
   card?: string
+  /** With `card`: how many colours the product has on that marketplace, so the result can say "7 rengin tamamı" when every one went. */
+  colours?: number
   /** An update (not a first publish) of the card: the grouped lines then say güncellendi / güncellenemedi. */
   update?: boolean }
 
@@ -89,7 +93,7 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
 const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced'])
 export const isSettledOutcome = (outcome: JobOutcome) => settledStates.has(outcome.state)
 
-export type JobOutcomeFeedback = { title: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settled: boolean }
+export type JobOutcomeFeedback = { title: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settled: boolean; /** The same result as one block per marketplace (toast-report.ts); only when FollowOptions.report asks for it. */ report?: ToastReport }
 
 const joinColours = (names: readonly string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`
 
@@ -192,6 +196,8 @@ export type FollowOptions = {
   readJobs?: (jobIds: readonly string[]) => Promise<ReadonlyMap<string, FollowedJobDetail>>
   /** The toast for the outcomes; the default has one line per job, groupedOutcomeFeedback one per marketplace. */
   summarize?: (outcomes: readonly JobOutcome[]) => JobOutcomeFeedback
+  /** Adds the result as one block per marketplace (the product editor's toast), drawn instead of the lines. */
+  report?: boolean
   /** How long the screen waits for the result before saying the transfer is still running. */
   shortWaitMs?: number
   /** How long the result is still followed after that, more slowly. */
@@ -223,7 +229,10 @@ export async function readJobsByIds(jobIds: readonly string[]) {
 export async function followJobOutcomes(jobs: readonly FollowedJob[], target: string, onUpdate: (feedback: JobOutcomeFeedback, interim: boolean) => void, options: FollowOptions = {}) {
   const read = options.readJob ?? defaultRead
   const readMany = options.readJobs ?? (jobs.length > 3 && !options.readJob ? readJobsByIds : null)
-  const summarize = options.summarize ?? ((outcomes: readonly JobOutcome[]) => jobOutcomeFeedback(outcomes, target, jobs))
+  const summarize = options.summarize ?? ((outcomes: readonly JobOutcome[]) => {
+    const feedback = jobOutcomeFeedback(outcomes, target, jobs)
+    return options.report ? { ...feedback, report: jobOutcomeReport(outcomes, jobs) } : feedback
+  })
   const sleep = options.sleep ?? defaultSleep
   const now = options.now ?? Date.now
   const shortWaitMs = options.shortWaitMs ?? 25_000
