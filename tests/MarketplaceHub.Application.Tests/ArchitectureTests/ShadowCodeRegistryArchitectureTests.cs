@@ -1,0 +1,192 @@
+using System.Text.RegularExpressions;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace MarketplaceHub.Application.Tests.ArchitectureTests;
+
+// The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror, the write-gate shadow, the tenant filter
+// shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
+// docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
+// growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
+// which a person must look at it again, and a line ceiling that only falls. Three rules follow from it:
+//   - a family past its review date fails the build: either move to the next phase (and delete or evolve the code) or push the
+//     date forward in ONE line of this table with the reason in DateReason; the date is a dated decision, never a silent default;
+//   - the family's source lines may not grow (a number that fell is printed: lower MaxLines, never a failure, so a branch that
+//     removes code never breaks another branch's merge);
+//   - a src file whose name says Shadow or Mirror and that is in no family fails until it is added here (or named a permanent
+//     feature in Permanent): new measurement code cannot start unlisted.
+// The review dates are the dates the guide's own counters end (the owner's 3-day exit measurement of 11 Dec 2026: the offer
+// mirror's and the write gates' on 13 Dec 2026, the tenant shadow's on 14 Dec) plus three days, so the build does not turn red the moment a counter ends.
+public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output)
+{
+    internal sealed record Family(string Id, string[] Files, string Purpose, string GuideSection, string Exit, DateOnly ReviewBy, string DateReason, int MaxLines);
+
+    private const string Persistence = "src/MarketplaceHub.Infrastructure/Persistence/";
+
+    // Lines are counted as File.ReadAllLines does (the numbers of 11 Dec 2026, merged main 70834da1d).
+    internal static readonly IReadOnlyList<Family> Families =
+    [
+        new("offer-write-shadow",
+            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs"],
+            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing",
+            "2.11",
+            "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 1240),
+        new("offer-write-mirror",
+            [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
+            "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
+            "2.11",
+            "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 322),
+        new("write-gate-shadow",
+            [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs"],
+            "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",
+            "2.2",
+            "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 (the end of the guide's 3 days of zero mismatches for the write gates) plus 3 days", 300),
+        new("tenant-filter-shadow",
+            [Persistence + "TenantFilter*.cs"],
+            "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
+            "2.12",
+            "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
+            new DateOnly(2026, 12, 17), "14 Dec 2026 (the guide's 3 days of unknown pairs 0) plus 3 days", 515),
+        new("save-hook-budgets",
+            [Persistence + "SaveHookPolicies.cs"],
+            "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
+            "6.11",
+            "A week of live save_hook.duration is read and the budgets are tightened (owner step); the table stays, only the start budgets go",
+            new DateOnly(2026, 12, 21), "Added 10 Dec 2026 plus the guide's week (17 Dec) plus 3 days (no live counter existed to read an end date from)", 126),
+    ];
+
+    // Files named like measurement code that are permanent features, with the reason.
+    internal static readonly IReadOnlyDictionary<string, string> Permanent = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Persistence + "ModelMirror.cs"] = "The product model's copy of its eight fields onto cards (EffectiveCatalog); a catalog feature, not measurement",
+    };
+
+    private static readonly Regex MeasurementName = new("Shadow|Mirror", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Review dates -------------------------------------------------------------------------------------------------------
+
+    internal static IReadOnlyList<string> Overdue(IEnumerable<Family> families, TimeProvider clock)
+    {
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        return families.Where(family => today > family.ReviewBy)
+            .Select(family => $"{family.Id}: review date {family.ReviewBy:yyyy-MM-dd} has passed (today {today:yyyy-MM-dd}). " +
+                $"Ölçümü gözden geçir: ya sonraki faza geç (kılavuz §{family.GuideSection}: {family.Exit}) ya da ReviewBy tarihini DateReason içinde gerekçesiyle ileri al.")
+            .ToList();
+    }
+
+    [Fact]
+    public void No_family_is_past_its_review_date()
+    {
+        var overdue = Overdue(Families, TimeProvider.System);
+        Assert.True(overdue.Count == 0, string.Join("\n", overdue));
+    }
+
+    [Fact]
+    public void The_review_date_logic_fails_the_day_after_the_date_and_not_on_it()
+    {
+        var family = Families[0];
+        Assert.Empty(Overdue([family], new FixedClock(family.ReviewBy.AddDays(-30))));
+        Assert.Empty(Overdue([family], new FixedClock(family.ReviewBy)));
+        var late = Assert.Single(Overdue([family], new FixedClock(family.ReviewBy.AddDays(1))));
+        Assert.Contains("Ölçümü gözden geçir", late, StringComparison.Ordinal);
+        Assert.Contains(family.Id, late, StringComparison.Ordinal);
+        // Only the family past its date is named.
+        var two = new[] { family with { ReviewBy = new DateOnly(2026, 1, 1) }, family with { Id = "later", ReviewBy = new DateOnly(2027, 1, 1) } };
+        var named = Assert.Single(Overdue(two, new FixedClock(new DateOnly(2026, 6, 1))));
+        Assert.StartsWith(family.Id, named, StringComparison.Ordinal);
+    }
+
+    // The table itself --------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Every_family_says_what_it_is_for_where_it_exits_and_why_its_date_is_what_it_is()
+    {
+        var guide = File.ReadAllText(Path.Combine(TestRepository.Root(), "docs", "ISLEYIS-KILAVUZU.md"));
+        Assert.Equal(Families.Count, Families.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count());
+        foreach (var family in Families)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(family.Purpose), $"{family.Id}: no purpose");
+            Assert.False(string.IsNullOrWhiteSpace(family.Exit), $"{family.Id}: no exit condition");
+            Assert.False(string.IsNullOrWhiteSpace(family.DateReason), $"{family.Id}: no reason for the review date");
+            Assert.True(family.MaxLines > 0, $"{family.Id}: no line ceiling");
+            Assert.True(Regex.IsMatch(guide, $@"^#{{2,4}} {Regex.Escape(family.GuideSection)} ", RegexOptions.Multiline | RegexOptions.CultureInvariant),
+                $"{family.Id}: the guide has no section {family.GuideSection}");
+        }
+    }
+
+    [Fact]
+    public void Every_file_pattern_of_a_family_finds_a_file_and_no_file_is_in_two_families()
+    {
+        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var family in Families)
+            foreach (var pattern in family.Files)
+            {
+                var found = SourceFiles().Where(file => Matches(pattern, file)).ToList();
+                Assert.True(found.Count > 0, $"{family.Id}: {pattern} matches no file (renamed or deleted: update the table)");
+                foreach (var file in found)
+                {
+                    Assert.True(owner.TryAdd(file, family.Id), $"{file} is in {owner.GetValueOrDefault(file)} and in {family.Id}");
+                }
+            }
+    }
+
+    [Fact]
+    public void No_src_file_named_Shadow_or_Mirror_is_missing_from_the_table()
+    {
+        var registered = Families.SelectMany(family => family.Files).ToList();
+        var unlisted = SourceFiles()
+            .Where(file => MeasurementName.IsMatch(Path.GetFileName(file)))
+            .Where(file => !Permanent.ContainsKey(file) && !registered.Any(pattern => Matches(pattern, file)))
+            .ToList();
+        Assert.True(unlisted.Count == 0,
+            "New measurement code starts with an entry in ShadowCodeRegistryArchitectureTests.Families (purpose, exit condition in the guide, review date, line ceiling), " +
+            "or, if it is a permanent feature, in Permanent with the reason: " + string.Join(", ", unlisted));
+        foreach (var file in Permanent.Keys) Assert.Contains(file, SourceFiles());
+    }
+
+    [Fact]
+    public void The_line_ceilings_only_fall()
+    {
+        var root = TestRepository.Root();
+        var failures = new List<string>();
+        foreach (var family in Families)
+        {
+            var lines = SourceFiles().Where(file => family.Files.Any(pattern => Matches(pattern, file)))
+                .Sum(file => File.ReadAllLines(Path.Combine(root, file)).Length);
+            if (lines > family.MaxLines) failures.Add($"{family.Id}: {lines} lines > ceiling {family.MaxLines}");
+            else if (lines < family.MaxLines) output.WriteLine($"{family.Id} fell to {lines} lines: lower MaxLines from {family.MaxLines} (never a failure).");
+        }
+        Assert.True(failures.Count == 0, "Measurement code may not grow; the ceiling goes down with the code, and a deliberate rise is a reviewed, reasoned change of this table:\n" + string.Join("\n", failures));
+    }
+
+    [Theory]
+    [InlineData("src/A/Foo.cs", "src/A/Foo.cs", true)]
+    [InlineData("src/A/Foo.cs", "src/A/Foo.Mirror.cs", false)]
+    [InlineData("src/A/TenantFilter*.cs", "src/A/TenantFilterShadow.cs", true)]
+    [InlineData("src/A/TenantFilter*.cs", "src/B/TenantFilterShadow.cs", false)]
+    [InlineData("src/A/TenantFilter*.cs", "src/A/Other.cs", false)]
+    public void A_pattern_is_a_path_with_star_standing_for_part_of_a_file_name(string pattern, string file, bool expected) => Assert.Equal(expected, Matches(pattern, file));
+
+    internal static bool Matches(string pattern, string file) =>
+        Regex.IsMatch(file, "^" + Regex.Escape(pattern).Replace(@"\*", "[^/]*", StringComparison.Ordinal) + "$", RegexOptions.CultureInvariant);
+
+    private static IReadOnlyList<string> SourceFiles()
+    {
+        var root = TestRepository.Root();
+        var separator = Path.DirectorySeparatorChar;
+        return Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}bin{separator}", StringComparison.Ordinal)
+                && !file.Contains($"{separator}Migrations{separator}", StringComparison.Ordinal))
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private sealed class FixedClock(DateOnly day) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(day.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero);
+    }
+}
