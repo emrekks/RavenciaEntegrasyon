@@ -10,6 +10,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (TenantFilterShadowKnownPathsArchitectureTests refuses an entry without one, or one whose method no longer exists).
 // Key: Entity@Type.Method, as the shadow names a pair (the type and method that asked, with the compiler's names for async state
 // machines and lambdas turned back into the method's own).
+// Blind spots (a listed pair is not proof that every query of that method keeps its tenant condition):
+//   - The key is Entity@Type.Method, so a query added LATER to the same entity inside a listed method is also counted as known and goes
+//     unseen: a change that adds a query to a listed method needs its own look in review. The caller is the INNERMOST frame of our code on
+//     the stack, so a helper method stands in for its real caller (e.g. ProductModelLinks.DeleteModelsWithoutCardsAsync, FailedJobSweep.PagesAsync);
+//     local functions and lambdas are reduced to their containing method and overloads share one key.
+//   - The architecture test only catches a dead entry whose method no longer exists; a method that stays but no longer queries that
+//     entity leaves its entry in the list.
 //   AllTenants   a worker loop, a sweep, a backfill or a monitor that serves every tenant (the F2 all-tenants scope will name these).
 //   IdBound      a row found by an id (or joined to rows) that a tenant-filtered query or the lease already gave.
 //   BeforeTenant a lookup that is what finds the tenant (a session token, a webhook address) or is filtered by the user.

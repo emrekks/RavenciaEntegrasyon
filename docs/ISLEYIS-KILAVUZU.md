@@ -893,6 +893,9 @@ _Son doğrulama: 11 Aralık 2026._
 - Gezinti özellikleri, `Include`, `SelectMany` ve projeksiyon alt sorgularındaki kiracılı varlıklar kök sayılmaz; yalnız `DbSet` kökleri ve onların zincirleri görülür.
 - `FromSql` metninde yalnız "TenantId" sözcüğü aranır: sözcük geçiyorsa (yalnız seçilen sütun olsa bile) süzülmüş sayılır.
 - `Database.ExecuteSql*` ve `SqlQuery` ile giden ham SQL (kaynakta yüzü aşkın yer) hiç görülmez.
+- Liste anahtarı `Varlık@Tür.Yöntem` olduğundan, bilinen bir yöntemde aynı varlığa SONRADAN eklenen süzgeçsiz bir sorgu da "bilinen" sayılır ve görünmez olur: bilinen bir yönteme sorgu ekleyen değişiklik incelemede ayrıca bakılır. Çağıran adı yığındaki EN İÇ uygulama çerçevesidir; bu yüzden yardımcı yöntemler (ör. `ProductModelLinks.DeleteModelsWithoutCardsAsync`, `FailedJobSweep.PagesAsync`) gerçek çağıranın yerine geçer, yerel fonksiyon ve lambda adları içeren yönteme indirgenir, aşırı yüklemeler tek anahtardır.
+- Mimari test ölü girişi yalnız "yöntem hâlâ var mı" düzeyinde yakalar: yöntem duruyor ama o varlığı artık sorgulamıyorsa giriş listede kalır.
+- Bilinen çift yalnız Debug düzeyinde bir kez yazılır (üretimde görünmez); beş dakikalık özet yalnız bilinmeyen çiftleri adlarıyla listeler.
 - Gölge sorgu biçimini derlenirken ölçer: aynı biçimin ikinci çalışması sayılmaz ve yalnız canlıda ya da testte gerçekten çalışan yollar görülür; hiç çalışmayan bir yol hakkında bir şey söylemez.
 
 ---
