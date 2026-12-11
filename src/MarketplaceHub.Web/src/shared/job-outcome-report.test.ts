@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { jobOutcome, type FollowedJob } from './job-outcome'
+import { jobOutcome, type FollowedJob, type FollowedJobDetail } from './job-outcome'
 import { jobOutcomeReport } from './job-outcome-report'
 
-const ok = { job: { id: 'x', status: 'SUCCEEDED', lastErrorCode: null, lastErrorSummary: null } }
-const dead = (reason: string) => ({ job: { id: 'x', status: 'DEAD', lastErrorCode: null, lastErrorSummary: reason } })
+const ok: FollowedJobDetail = { job: { id: 'x', status: 'SUCCEEDED', lastErrorCode: null, lastErrorSummary: null } }
+const dead = (reason: string): FollowedJobDetail => ({ job: { id: 'x', status: 'DEAD', lastErrorCode: null, lastErrorSummary: reason } })
 const card = (platformName: string, name: string, colours: number, update = false): FollowedJob => ({ jobId: name, platformName, what: 'ürün bilgisi', update, card: name, colours })
-const report = (jobs: FollowedJob[], details: Array<typeof ok>) => jobOutcomeReport(jobs.map((job, index) => jobOutcome(job, details[index])), jobs)
+const report = (jobs: FollowedJob[], details: FollowedJobDetail[]) => jobOutcomeReport(jobs.map((job, index) => jobOutcome(job, details[index])), jobs)
 
 describe('job outcome report', () => {
   it('says "tamamı" when every colour of the product went, and only then', () => {

@@ -93,7 +93,11 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
 const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced'])
 export const isSettledOutcome = (outcome: JobOutcome) => settledStates.has(outcome.state)
 
-export type JobOutcomeFeedback = { title: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settled: boolean; /** The same result as one block per marketplace (toast-report.ts); only when FollowOptions.report asks for it. */ report?: ToastReport }
+export type JobOutcomeFeedback = {
+  title: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settled: boolean
+  /** The same result as one block per marketplace (toast-report.ts); only when FollowOptions.report asks for it. */
+  report?: ToastReport
+}
 
 const joinColours = (names: readonly string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ve ${names[names.length - 1]}`
 
