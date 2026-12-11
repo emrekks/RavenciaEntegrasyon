@@ -15,8 +15,8 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 //     removes code never breaks another branch's merge);
 //   - a src file whose name says Shadow or Mirror and that is in no family fails until it is added here (or named a permanent
 //     feature in Permanent): new measurement code cannot start unlisted.
-// The review dates are the dates the guide's own counters end (the offer mirror's 7 days on 17 Dec 2026, the write gates' on
-// 17 Dec, the tenant shadow's on 18 Dec) plus three days, so the build does not turn red the moment a counter ends.
+// The review dates are the dates the guide's own counters end (the owner's 3-day exit measurement of 11 Dec 2026: the offer
+// mirror's and the write gates' on 13 Dec 2026, the tenant shadow's on 14 Dec) plus three days, so the build does not turn red the moment a counter ends.
 public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output)
 {
     internal sealed record Family(string Id, string[] Files, string Purpose, string GuideSection, string Exit, DateOnly ReviewBy, string DateReason, int MaxLines);
@@ -30,26 +30,26 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs"],
             "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing",
             "2.11",
-            "Mirror on and no unexplained diff for 7 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
-            new DateOnly(2026, 12, 20), "17 Dec 2026 (the guide's 7 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 1240),
+            "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 1240),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
             "2.11",
-            "Both scan numbers 0 for 7 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
-            new DateOnly(2026, 12, 20), "17 Dec 2026 (the guide's 7 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 322),
+            "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days", 322),
         new("write-gate-shadow",
             [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs"],
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",
             "2.2",
-            "A week (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
-            new DateOnly(2026, 12, 20), "17 Dec 2026 (the end of the guide's week of zero mismatches for the write gates) plus 3 days", 300),
+            "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
+            new DateOnly(2026, 12, 16), "13 Dec 2026 (the end of the guide's 3 days of zero mismatches for the write gates) plus 3 days", 300),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
-            "Unknown (entity, caller) pairs 0 for 7 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
-            new DateOnly(2026, 12, 21), "18 Dec 2026 (the guide's 7 days of unknown pairs 0) plus 3 days", 515),
+            "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
+            new DateOnly(2026, 12, 17), "14 Dec 2026 (the guide's 3 days of unknown pairs 0) plus 3 days", 515),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
