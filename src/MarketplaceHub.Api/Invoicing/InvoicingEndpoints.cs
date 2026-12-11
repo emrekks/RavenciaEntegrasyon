@@ -317,11 +317,5 @@ public static partial class InvoicingEndpoints
             result.Error!); http.Response.Headers.CacheControl = "private, no-store"; return Results.File(result.Value.Content,
             result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false);
     }
-    // The codes the invoice services answer with for these routes (the error catalogue, so the OpenAPI document, lists them and
-    // its test wants each named in the API): "INVOICE_ALREADY_EXISTS", "INVOICE_DATE_REQUIRED", "INVOICE_MARKETPLACE_UNSUPPORTED",
-    // "INVOICE_NUMBER_REQUIRED", "INVOICE_PACKAGE_CONNECTION_MISMATCH", "INVOICE_PACKAGE_REQUIRED", "INVOICE_PUBLIC_DOCUMENT_URL_UNAVAILABLE",
-    // "MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "MANUAL_INVOICE_DELIVERY_CONFLICT", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED",
-    // "MANUAL_INVOICE_DOCUMENT_CONFLICT", "MANUAL_INVOICE_DOCUMENT_NOT_CURRENT", "MANUAL_INVOICE_STATUS_PLATFORM_UNSUPPORTED",
-    // "ORDER_CANCELLED_INVOICE_LOCKED", "SHOPIFY_INVOICE_ONLY", "SHOPIFY_INVOICE_PACKAGE_REQUIRED".
     public sealed record ConfirmedAction(bool Confirmed);
 }
