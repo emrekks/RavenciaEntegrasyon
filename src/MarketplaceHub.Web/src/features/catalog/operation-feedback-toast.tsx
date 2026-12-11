@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo } from 'react'
 import { useToastStack } from '../../shared/components/toast-stack-context'
 import { appendNotification, normalizeNotificationKind, noticeRecord, type NotificationContext, type NotificationDetail } from '../../shared/notifications'
 import type { ToastInput } from '../../shared/toast-stack'
+import type { ToastReport } from '../../shared/toast-report'
 
 export const OPERATION_FEEDBACK_TOAST_DURATION_MS = 3500
 
@@ -12,6 +13,8 @@ export type OperationFeedback = {
   /** A structured result (save + publish): its own title, one line per marketplace, and its own reading time. */
   title?: string
   lines?: readonly string[]
+  /** The same result as one block per marketplace; the toast draws it instead of the lines, the history keeps the lines. */
+  report?: ToastReport
   durationMs?: number
   /** A slot in the toast column: the next feedback with the same key takes this one's place (a running save its result). */
   key?: string
@@ -52,6 +55,7 @@ export function operationFeedbackToast(feedback: OperationFeedback): ToastInput 
     title: feedback.title ?? (/yayın uyarısı/iu.test(feedback.message) ? 'Yayın Uyarısı' : undefined),
     message: feedback.message,
     lines: feedback.lines,
+    report: feedback.report,
     durationMs: feedback.persistent ? undefined : feedback.durationMs ?? OPERATION_FEEDBACK_TOAST_DURATION_MS,
     key: feedback.key
   }
