@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { UiIcon, UserAvatar, type BackTarget, type UiIconName } from '../shared/components'
 import { DockContext, type DockHost } from '../shared/components/dock-actions'
 import { useLayerOpen, useScrollLock } from '../shared/hooks/useScrollLock'
+import { scrollOpenPageToTop } from './page-scroll'
 import { useRootMark, useTextEntryFocusMark } from '../shared/root-mark'
 
 // The phone's bottom navigation (owner, 24 Nov 2026; bottom-nav.css): one panel, the "Ravencia Dock" (Ana Sayfa,
@@ -97,6 +98,8 @@ export function BottomDock({ menuOpen, menuCount, slotCounts, taskActive, hasInf
   }, [])
   const isActive = (to: string, end?: boolean) => !menuOpen && (end ? pathname === to : pathname === to || pathname.startsWith(to + '/'))
   const follow = (to: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    // The page that is already open (the very same address, any query): a tap only takes it to its top, no navigation, no reload. A sub-page of the section still goes to the section's root.
+    if (!menuOpen && pathname === to && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); scrollOpenPageToTop(); return }
     if (!menuOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
     onNavigate(to)
