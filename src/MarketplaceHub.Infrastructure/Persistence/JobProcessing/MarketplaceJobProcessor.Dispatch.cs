@@ -93,7 +93,7 @@ public sealed partial class MarketplaceJobProcessor
 
     // A handler's direct path for Trendyol connections only; another platform's job goes on to the row's bool step.
     private static DirectJob RunDirectOnTrendyol(Func<MarketplaceJobProcessor, IRunDirectJobHandler> handler) =>
-        async (p, a, cancellationToken) => a.Platform == "TRENDYOL" ? await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken) : null;
+        async (p, a, cancellationToken) => a.Platform == PlatformCodes.Trendyol ? await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken) : null;
 
     private delegate Task<JobExecutionResult?> DirectJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
 
@@ -122,7 +122,7 @@ public sealed partial class MarketplaceJobProcessor
     // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
     // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.
     private static readonly DispatchRoute CargoInfoRoute = new(typeof(TrendyolCargoInfoRunHandler),
-        (_, a, _) => Task.FromResult(a.Platform == "TRENDYOL"
+        (_, a, _) => Task.FromResult(a.Platform == PlatformCodes.Trendyol
             ? null
             : JobExecutionResult.SuccessWithNote("CARGO_INFO_NOT_APPLICABLE", "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok.")),
         RunBool(p => p.TrendyolCargoInfoHandler));

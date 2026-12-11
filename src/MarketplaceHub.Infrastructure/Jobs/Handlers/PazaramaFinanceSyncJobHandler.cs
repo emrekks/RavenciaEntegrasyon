@@ -26,7 +26,7 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             .Where(x => x.TenantId == request.TenantId && x.Id == request.ConnectionId)
             .Select(x => new { x.PlatformCode, x.Environment })
             .SingleOrDefaultAsync(cancellationToken);
-        if (connection is null || !string.Equals(connection.PlatformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (connection is null || !string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("PAZARAMA_FINANCE_CONNECTION_INVALID", "Finans okuması yalnız Pazarama bağlantısında çalışır."), new());
         if (!string.Equals(connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("PAZARAMA_FINANCE_PRODUCTION_ONLY", "Finans okuması yalnız canlı (production) Pazarama mağazasında çalışır."), new());
@@ -112,7 +112,7 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
                         Id = Guid.CreateVersion7(),
                         TenantId = request.TenantId,
                         ConnectionId = request.ConnectionId,
-                        PlatformCode = "PAZARAMA",
+                        PlatformCode = PlatformCodes.Pazarama,
                         Source = Source,
                         ExternalId = key,
                         RequestedType = RequestedType,

@@ -34,7 +34,7 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
             .Where(x => x.TenantId == request.TenantId && x.Id == request.ConnectionId)
             .Select(x => new { x.PlatformCode, x.Environment })
             .SingleOrDefaultAsync(cancellationToken);
-        if (connection is null || !string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (connection is null || !string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("HEPSIBURADA_FINANCE_CONNECTION_INVALID", "Muhasebe okuması yalnız Hepsiburada bağlantısında çalışır."), new());
         if (!string.Equals(connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("HEPSIBURADA_FINANCE_PRODUCTION_ONLY", "Muhasebe okuması yalnız canlı (production) Hepsiburada mağazasında çalışır."), new());
@@ -87,7 +87,7 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
                     Id = Guid.CreateVersion7(),
                     TenantId = request.TenantId,
                     ConnectionId = request.ConnectionId,
-                    PlatformCode = "HEPSIBURADA",
+                    PlatformCode = PlatformCodes.Hepsiburada,
                     Source = Source,
                     ExternalId = Short(record.Id, 128)!,
                     RequestedType = Short(record.Category ?? record.TransactionType ?? "Record", 64)!,

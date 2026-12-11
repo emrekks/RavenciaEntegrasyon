@@ -29,10 +29,10 @@ internal sealed partial class ProductJobService
         }
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         // Trendyol: the cards one "Platformlarda Güncelle" sent together share their requests (TrendyolUpdateGroups).
-        var groupedTrendyol = payload.SendGroupId is not null && string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var groupedTrendyol = payload.SendGroupId is not null && string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         // n11: one product-update task (the content phase) answered per stock code (N11ProductUpdateComposer).
-        var isN11 = string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase);
+        var isN11 = string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase);
 
         // A variant the update left out (Hepsiburada: no HB code link, not on Hepsiburada yet) is neither sent nor settled
         // here: its listing keeps its own state and hash, and İşlem Takibi lists it as not sent with its reason.
@@ -52,7 +52,7 @@ internal sealed partial class ProductJobService
             !string.Equals(x.PayloadHash, payload.PayloadHash,
                 StringComparison.Ordinal))) return JobExecutionResult.Blocked("PRODUCT_UPDATE_SUPERSEDED",
             "Daha yeni ürün payload'ı bulundu; eski güncelleme işi uzak çağrı yapmadan durduruldu.");
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase)) return await UpdatePttAvmProduct(tenantId, connectionId, payload, job, profile, listings, states, correlationId, cancellationToken);
+        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase)) return await UpdatePttAvmProduct(tenantId, connectionId, payload, job, profile, listings, states, correlationId, cancellationToken);
 
         var phase = payload.Phase.Trim().ToUpperInvariant();
         // The card that polled a shared request answered this card: it completes, or stops with the answer it was given.
@@ -82,7 +82,7 @@ internal sealed partial class ProductJobService
                     cancellationToken, notSent);
             }
             // Trendyol's content request goes per content: each barcode's content is read first (TrendyolContentGroups).
-            if (phase == "SUBMIT_CONTENT" && string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+            if (phase == "SUBMIT_CONTENT" && string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
                 && TrendyolContentGroups.NeedsResolution(payload.ApprovedContentPayloadJson))
             {
                 var (resolvedContent, contentNotFound, stop) = await ResolveTrendyolContentGroupsAsync(tenantId, connectionId, job, profile, payload.ApprovedContentPayloadJson, correlationId, cancellationToken);
@@ -336,11 +336,11 @@ internal sealed partial class ProductJobService
         string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         var rejected = listings.Count(x => string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal));
         // An update the marketplace applies in place, with no product review behind it (Hepsiburada's dispatch time alone,
         // Pazarama's VAT rate), leaves each listing as it was and starts no approval check.
-        if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)
             || isHepsiburada && !HasItems(payload.UnapprovedPayloadJson) && !HasItems(payload.ApprovedContentPayloadJson))
         {
             profile.ActualStatus = ProductProfileStatusAfterInPlaceUpdate(listings.Select(x => x.ActualStatus).ToList());
@@ -370,7 +370,7 @@ internal sealed partial class ProductJobService
             .ToDictionary(x => x.VariantId, _ => JobVariantResultPolicy.ApprovedContentNotFoundReason);
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
         await db.SaveChangesAsync(cancellationToken);
-        var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase));
+        var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase));
         // Each refused size with the marketplace's own reason (the listing's rejection text), so the job row says which and why.
         var refusedText = UpdateRejectionReasons(listings);
         return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count

@@ -23,7 +23,7 @@ internal sealed partial class OrderReadService
     private async Task RunExchangePackageDiagnosticOnce(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         if (orders is not IOrderRawReadPort raw || cancellationToken.IsCancellationRequested) return;
-        if (await ConnectionPlatformCode(tenantId, connectionId, cancellationToken) != "TRENDYOL") return;
+        if (await ConnectionPlatformCode(tenantId, connectionId, cancellationToken) != PlatformCodes.Trendyol) return;
         var candidates = await (from claim in db.ReturnClaims.AsNoTracking()
                                 join order in db.Orders.AsNoTracking() on new { claim.TenantId, Id = claim.OrderId } equals new { order.TenantId, order.Id }
                                 where claim.TenantId == tenantId && claim.ConnectionId == connectionId && claim.ReplacementPackageId != null

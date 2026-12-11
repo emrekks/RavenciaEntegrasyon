@@ -227,7 +227,7 @@ internal sealed partial class ProductJobService
             var cardLines = part == "CONTENT"
                 ? TrendyolUpdateGroups.Assign(cards.Select(card => (IReadOnlyCollection<string>)TrendyolUpdateGroups.Keys(card.Payload.ApprovedContentPayloadJson)).ToList(), status.Lines).ByCard[index]
                 : status.Lines;
-            await RecordAcceptedListingValuesAsync(tenantId, connectionId, "TRENDYOL", phase, cards[index].Payload, cardLines, cardListings, polledAt, cancellationToken);
+            await RecordAcceptedListingValuesAsync(tenantId, connectionId, PlatformCodes.Trendyol, phase, cards[index].Payload, cardLines, cardListings, polledAt, cancellationToken);
         }
 
         // The other cards first. Their listings' answers are saved before their payloads move on: a run cut off in

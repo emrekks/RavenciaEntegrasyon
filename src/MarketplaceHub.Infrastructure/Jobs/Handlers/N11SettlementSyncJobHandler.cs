@@ -34,7 +34,7 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             .Where(x => x.TenantId == request.TenantId && x.Id == request.ConnectionId)
             .Select(x => new { x.PlatformCode, x.Environment })
             .SingleOrDefaultAsync(cancellationToken);
-        if (connection is null || !string.Equals(connection.PlatformCode, "N11", StringComparison.OrdinalIgnoreCase))
+        if (connection is null || !string.Equals(connection.PlatformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("N11_SETTLEMENT_CONNECTION_INVALID", "Hakediş okuması yalnız N11 bağlantısında çalışır."), new());
         if (!string.Equals(connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("N11_SETTLEMENT_PRODUCTION_ONLY", "Hakediş okuması yalnız canlı (production) N11 mağazasında çalışır."), new());
@@ -220,7 +220,7 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
                     Id = Guid.CreateVersion7(),
                     TenantId = request.TenantId,
                     ConnectionId = request.ConnectionId,
-                    PlatformCode = "N11",
+                    PlatformCode = PlatformCodes.N11,
                     Source = Source,
                     ExternalId = id,
                     RequestedType = RequestedType,

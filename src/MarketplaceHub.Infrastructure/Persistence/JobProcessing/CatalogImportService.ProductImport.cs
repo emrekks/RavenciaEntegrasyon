@@ -124,12 +124,12 @@ internal sealed partial class CatalogImportService
     private async Task<ProductSync> LoadProductImportConnection(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
-        var isShopify = connection?.PlatformCode == "SHOPIFY";
-        var isHepsiburada = connection?.PlatformCode == "HEPSIBURADA";
-        var isN11 = connection?.PlatformCode == "N11";
-        var isPazarama = connection?.PlatformCode == "PAZARAMA";
-        var isPttAvm = connection?.PlatformCode == "PTTAVM";
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm), cancellationToken);
+        var isShopify = connection?.PlatformCode == PlatformCodes.Shopify;
+        var isHepsiburada = connection?.PlatformCode == PlatformCodes.Hepsiburada;
+        var isN11 = connection?.PlatformCode == PlatformCodes.N11;
+        var isPazarama = connection?.PlatformCode == PlatformCodes.Pazarama;
+        var isPttAvm = connection?.PlatformCode == PlatformCodes.PttAvm;
         // n11, Pazarama and PTT AVM list a flat catalog: pending listings are real listings, there is no
         // category-mapping or watermark logic and no brand reference, and the import only observes
         // the remote catalog (n11 keys it by stock code, Pazarama and PTT AVM by barcode).
@@ -525,7 +525,7 @@ internal sealed partial class CatalogImportService
         // leaves listings awaiting approval out unless asked; flat catalogs link by the panel's codes, which their
         // listings need not carry, so they are left to the push signal.
         if (scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null
-            && (isHepsiburada || isShopify || connection.PlatformCode == "TRENDYOL" && includePendingApproval))
+            && (isHepsiburada || isShopify || connection.PlatformCode == PlatformCodes.Trendyol && includePendingApproval))
             await MarkMissingVariantLinks(tenantId, connectionId, connection.PlatformCode, importSession.CreatedAt, cancellationToken);
 
         var stagedSession = await db.ProductImportSessions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);
@@ -721,7 +721,7 @@ internal sealed partial class CatalogImportService
         var existingIdentityCodes = sync.ExistingIdentityCodes;
         if (mappingOnly)
         {
-            var mapped = await MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: flatCatalog, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy, seedSource: isPazarama ? "PAZARAMA" : isPttAvm ? "PTTAVM" : "N11", pttAvm: isPttAvm);
+            var mapped = await MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: flatCatalog, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy, seedSource: isPazarama ? PlatformCodes.Pazarama : isPttAvm ? PlatformCodes.PttAvm : PlatformCodes.N11, pttAvm: isPttAvm);
             if (!mapped) run.ImportSkippedCount++;
             else run.ImportProcessedCount++;
             return;
@@ -854,7 +854,7 @@ internal sealed partial class CatalogImportService
         await MarketplaceKnownListingValueStore.RecordImportAsync(db, tenantId, connectionId, connection.PlatformCode, snapshotGroups, () => MarketplaceStockReadAt(timeProvider.GetUtcNow()), cancellationToken);
         if (completesListingProfiles) await CompleteImportedListingProfiles(tenantId, connectionId, snapshotGroups, cancellationToken);
         // Trendyol's waiting and refused products show as such, with the reasons it gave (ImportedApprovalStates).
-        if (connection.PlatformCode == "TRENDYOL") await RecordImportedApprovalStates(tenantId, connectionId, snapshotGroups, cancellationToken);
+        if (connection.PlatformCode == PlatformCodes.Trendyol) await RecordImportedApprovalStates(tenantId, connectionId, snapshotGroups, cancellationToken);
         await db.ProductImportStagingRecords
             .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.ModelKey == modelKey && x.State == "STAGED")
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "COMPLETED").SetProperty(x => x.FinalizedAt, timeProvider.GetUtcNow()), cancellationToken);
