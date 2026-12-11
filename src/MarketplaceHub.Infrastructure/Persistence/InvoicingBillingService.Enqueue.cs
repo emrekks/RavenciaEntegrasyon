@@ -395,7 +395,7 @@ public sealed partial class InvoicingBillingService
     {
         var settings = await db.Orders.AsNoTracking()
             .Where(order => order.TenantId == tenantId && order.Id == orderId)
-            .Join(db.PlatformConnections.AsNoTracking(), order => order.ConnectionId, connection => connection.Id,
+            .Join(db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId), order => order.ConnectionId, connection => connection.Id,
                 (_, connection) => new { connection.PlatformCode, connection.SettingsJson })
             .SingleOrDefaultAsync(cancellationToken);
         return settings is not null
