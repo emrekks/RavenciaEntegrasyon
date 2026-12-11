@@ -5,7 +5,8 @@ Sunucunun kendisi gittiğinde (disk, VPS, hesap) panelin yeni bir makinede nası
 [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md). Deploy yolunun ayrıntıları: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md). Komutlar, aksi
 söylenmedikçe yeni sunucuda `ubuntu` kullanıcısıyla, `~/RavenciaEntegrasyon` kökünden çalıştırılır.
 
-**Bu belge bir kez de olsa uçtan uca denenmedi; ölçülmüş bir RTO yoktur** (bkz. "Tatbikat ve ölçüm kaydı"). Komutlar
+**Bu belge başka bir makinede uçtan uca denenmedi; tam bir RTO ölçülmedi.** Yalnız AYNI sunucuda geri yükleme süresi ölçüldü
+(11 Aralık 2026; bkz. "Tatbikat ve ölçüm kaydı"). Komutlar
 bugünkü betiklere göre yazıldı ve her betik/bayrak adı `tests/ops/test-disaster-runbook.sh` ile depoda var mı diye
 denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltilir.
 
@@ -333,6 +334,9 @@ sudo systemctl start ravencia-backup.service && journalctl -u ravencia-backup -n
 
 Panelde Sistem Ayarları › Google Drive Yedeği: "Bağlantıyı Test Et", sonra "Şimdi Gönder" (yeni sunucunun ilk seti Drive'a
 çıksın). CrowdSec (simülasyonda kurulur, banlar sonra, CI-CD-DEPLOY "CrowdSec"): `bash deploy/scripts/install-crowdsec.sh`.
+fail2ban'ın sshd hapishanesi `sshd-session` kayıtlarını da dinlemelidir (yeni OpenSSH sürümü kayıtları o süreçle yazar; Debian
+varsayılanı yalnız `sshd`'i dinler ve hapishane hiçbir girişi saymaz): `bash deploy/scripts/install-fail2ban-sshd.sh`, ilk başarısız
+girişlerden sonra `bash deploy/scripts/install-fail2ban-sshd.sh --check` (CI-CD-DEPLOY "fail2ban").
 Aylık tatbikat ve bakım zamanlayıcıları kendiliğinden çalışır ve bitince rapor gönderir.
 
 ## 13. Yazmaları açın
@@ -371,7 +375,13 @@ Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir ta
 | --- | --- | --- |
 | 1-4 VPS, kullanıcı, Docker, depo | ölçülmedi | |
 | 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | ölçülmedi | |
-| 8 PostgreSQL geri yükleme ve dosya birimleri | ölçülmedi (yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | |
+| 8 PostgreSQL geri yükleme ve dosya birimleri | **30 sn** (11 Aralık 2026 00:50 tatbikatı, AYNI sunucuda; ayrıca yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | 232 migration geri yüklendi; PITR hedefe 20 sn yakınlıkta |
 | 9 imaj derleme ve yığın | ölçülmedi | |
 | 7, 11 DNS yayılması, GitHub secret'ları | ölçülmedi | |
-| **Toplam (RTO)** | **ölçülmedi** | |
+| **Toplam (RTO)** | **ölçülmedi** (parçaların toplamı yok: 1-7, 9, 11 ölçülmedi) | |
+
+**11 Aralık 2026 00:50 tatbikatı (ölçüm kaydı).** Ölçülen, AYNI sunucuda: geri yükleme 30 sn; 232 migration geri yüklendi; API ve
+Worker sağlıklı döndü; PITR (zamana geri dönüş) geri yüklenen durumu hedef zamana 20 sn yakınlıkta verdi; Google Drive'daki
+yedek kaydının denetimi geçti. **Ölçülmeyen:** başka bir makinede Drive'dan indirme + şifre çözme + kurulum (adım 1-6, 9);
+bu, sahibin özel anahtarıyla yapılacak tatbikatı bekliyor, o zamana dek ölçülmüş bir RTO ve "yeni makinede açılır" iddiası yoktur.
+Aynı sunucudaki 30 sn bir felaket süresi değildir.

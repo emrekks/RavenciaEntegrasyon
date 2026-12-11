@@ -1,14 +1,22 @@
 using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
-// ARC-002 closing work (phase A): the 123 bulk writes and raw SQL writes that skip AppDbContext's SaveChanges steps
-// (HookedTableBulkWriteArchitectureTests.Allowed counts them and only lets the count fall) each belong to a file that
+// ARC-002 closing work (phase A): the bulk writes and raw SQL writes that skip AppDbContext's SaveChanges steps
+// (HookedTableBulkWriteArchitectureTests.Allowed counts them and only lets the count fall; the ceilings below are the
+// numbers, so no document repeats them) each belong to a file that
 // HookBypassInventory describes: the symbols, why skipping is safe, and what repairs the work of the skipped steps. The steps a
 // bypass skips are derived here from the pipeline (the steps whose triggers name the table's entity), never written by hand.
-public sealed class HookBypassInventoryArchitectureTests
+public sealed class HookBypassInventoryArchitectureTests(ITestOutputHelper output)
 {
+    // The ceilings equal today's real numbers (11 Dec 2026: 115 skips in 95 keys over 27 files) and only fall: a branch that
+    // removes a bypass lowers its constant (the test prints that it fell and never fails for it, so it cannot break a merge).
+    private const int MaxSkips = 115;
+    private const int MaxKeys = 95;
+    private const int MaxFiles = 27;
+
     private static IEnumerable<(string File, string Entity, int Count)> Baseline() =>
         HookedTableBulkWriteArchitectureTests.Allowed.Select(x => (File: x.Key[..x.Key.IndexOf('|', StringComparison.Ordinal)], Entity: x.Key[(x.Key.IndexOf('|', StringComparison.Ordinal) + 1)..], Count: x.Value));
 
@@ -47,8 +55,14 @@ public sealed class HookBypassInventoryArchitectureTests
             if (name is null || !steps.Any(step => step.Triggers.Any(type => type.Name == name))) unhooked.Add($"{file}|{entity}");
         }
         Assert.True(unhooked.Count == 0, $"A bypass of an entity no step triggers on is no bypass; remove it from the baseline: {string.Join(", ", unhooked)}");
-        // 7 Dec 2026 (123 skips in 102 keys, 28 files; the cursor helper's two writes moved, the total did not change).
-        Assert.True(HookedTableBulkWriteArchitectureTests.Allowed.Values.Sum() <= 123, "The count of bypasses grew.");
-        Assert.True(HookedTableBulkWriteArchitectureTests.Allowed.Count <= 102, "The number of bypass keys grew.");
+        var skips = HookedTableBulkWriteArchitectureTests.Allowed.Values.Sum();
+        var keys = HookedTableBulkWriteArchitectureTests.Allowed.Count;
+        var files = Baseline().Select(x => x.File).Distinct(StringComparer.Ordinal).Count();
+        Assert.True(skips <= MaxSkips, $"The count of bypasses grew ({skips} > {MaxSkips}).");
+        Assert.True(keys <= MaxKeys, $"The number of bypass keys grew ({keys} > {MaxKeys}).");
+        Assert.True(files <= MaxFiles, $"The number of files with a bypass grew ({files} > {MaxFiles}).");
+        if (skips < MaxSkips) output.WriteLine($"Fell: lower MaxSkips to {skips}.");
+        if (keys < MaxKeys) output.WriteLine($"Fell: lower MaxKeys to {keys}.");
+        if (files < MaxFiles) output.WriteLine($"Fell: lower MaxFiles to {files}.");
     }
 }

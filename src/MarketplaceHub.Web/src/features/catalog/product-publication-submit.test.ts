@@ -37,9 +37,9 @@ const save = (overrides: Partial<ProductSaveOutcome>): ProductSaveOutcome => ({
 describe('marketplace publish lines', () => {
   it('says a family a marketplace holds as one product was queued as one product', () => {
     expect(marketplacePublishLines(publish({ platformName: 'Shopify', platformCode: 'SHOPIFY', familyCards: 8, enqueuedCards: 8, enqueuedVariants: 24 })))
-      .toEqual(['Shopify: model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor.'])
+      .toEqual(['Shopify: model ailesi (8 rengin tamamı, 24 varyant) tek ürün olarak gönderiliyor.'])
     expect(marketplacePublishLines(publish({ platformName: 'PttAVM', platformCode: 'PTTAVM', familyCards: 8, enqueuedCards: 8, enqueuedVariants: 24 })))
-      .toEqual(['PttAVM: model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor.'])
+      .toEqual(['PttAVM: model ailesi (8 rengin tamamı, 24 varyant) tek ürün olarak gönderiliyor.'])
   })
 
   it('counts cards and variants for a marketplace that lists every card on its own, with the cards it skipped', () => {
@@ -108,13 +108,13 @@ describe('product save feedback', () => {
       title: 'Aktarım Başladı',
       lines: [
         'Ürün bilgileri kaydedildi.',
-        'Shopify: model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor.',
+        'Shopify: model ailesi (8 rengin tamamı, 24 varyant) tek ürün olarak gönderiliyor.',
         'Trendyol: 8 renk kartı zaten yayında, atlandı; yeni gönderim yapılmadı.'
       ],
       report: {
         notes: ['Ürün bilgileri kaydedildi.'],
         blocks: [
-          { name: 'Shopify', status: 'sending', rows: [{ text: 'Model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor' }] },
+          { name: 'Shopify', status: 'sending', rows: [{ text: 'Model ailesi (8 rengin tamamı, 24 varyant) tek ürün olarak gönderiliyor' }] },
           { name: 'Trendyol', status: undefined, rows: [{ text: '8 renk kartı zaten yayında, atlandı; yeni gönderim yapılmadı' }] }
         ]
       },
