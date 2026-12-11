@@ -9,13 +9,11 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
 
-    private readonly string healthFile = configuration["Worker:HealthFile"] ?? "/tmp/marketplacehub-worker-heartbeat";
+    private readonly WorkerHeartbeat heartbeat = new(configuration, logger, applicationLifetime);
 
     private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
 
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
-
-    private readonly TimeSpan healthStaleAfter = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:HealthStaleAfterSeconds", 120), 30, 900));
 
     private readonly bool schedulerEnabled = configuration.GetValue("Worker:EnableScheduler", true);
 
@@ -24,8 +22,6 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     private readonly Guid? singleJobId = Guid.TryParse(configuration["Worker:SingleJobId"], out var parsedJobId) ? parsedJobId : null;
 
     private readonly string? singleJobType = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobType"]) ? null : configuration["Worker:SingleJobType"]!.Trim();
-
-    private long lastDatabaseContactUnixMilliseconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     // Pulsed on every job notification: the due-time wake reads the next due moment again.
     private readonly JobWakeSignal wakeSignal = new();
