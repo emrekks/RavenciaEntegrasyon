@@ -32,7 +32,7 @@ repo kökü `~/RavenciaEntegrasyon`. Deploy ve geri alma ayrıntıları: [CI-CD-
 | Kenar erişim logu | `journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since -2h` (JSON; `remote_ip`, `uri`, `status`) |
 | Panel girişleri ve hatalar | `journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -2h \| grep -Ei 'sign.?in\|login\|mfa\|lock'` |
 | Denetim kaydı | `ops.audit_logs` (aşağıdaki SQL) |
-| Ban sistemi | CrowdSec kurulduktan sonra: `sudo cscli alerts list`, `sudo cscli decisions list`; şimdilik `sudo fail2ban-client status sshd` |
+| Ban sistemi | CrowdSec kurulduktan sonra: `sudo cscli alerts list`, `sudo cscli decisions list`; şimdilik `sudo fail2ban-client status sshd` (sayaç hiç artmıyorsa: `bash deploy/scripts/install-fail2ban-sshd.sh --check`; CI-CD-DEPLOY "fail2ban") |
 | GitHub | Repo → Settings → Security log / organization audit log; Actions → Deploy çalıştırmaları (beklenmeyen deploy?) |
 | Hostinger / GoDaddy / Google | Hesap güvenlik sayfalarındaki giriş geçmişi |
 
