@@ -24,10 +24,10 @@ public static class MarketplaceInvoiceReopenPolicy
     public const string PttAvmManualReplacementMessage =
         "PttAVM'de siparişin satırları önceki (iptal edilen) faturayla işaretli ve PttAVM ikinci fatura linkini kabul edip etmediğini bildirmiyor; link API ile gönderilmedi. Yeni faturanın linkini PttAVM satıcı panelinde eskisinin yerine yükleyin, sonra “Pazaryerinde Gördüm, Tamamla” ile kapatın.";
 
-    public static bool AppliesTo(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool AppliesTo(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     // The marketplace replaces the order's link when a new one is sent (n11, Pazarama).
-    public static bool ApiReplacesLink(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is "N11" or "PAZARAMA";
+    public static bool ApiReplacesLink(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is PlatformCodes.N11 or PlatformCodes.Pazarama;
 
     // A package the seller reopened ("Fatura Bekliyor" over a cancelled invoice of this panel) no longer counts as holding
     // an invoice, whatever a later order read brings back about the cancelled one's link.

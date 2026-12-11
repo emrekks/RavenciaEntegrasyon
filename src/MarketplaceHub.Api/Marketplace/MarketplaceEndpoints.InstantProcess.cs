@@ -43,7 +43,8 @@ public static partial class MarketplaceEndpoints
             if (!sync.Succeeded)
             {
                 var status = sync.Kind == JobCompletionKind.Retry ? 503 : 422;
-                return Problem(http, new(sync.ErrorCode ?? "ORDER_REFRESH_FAILED", sync.ErrorSummary ?? (platform == "SHOPIFY" ? "Sipariş Shopify’dan anlık olarak yenilenemedi." : "Sipariş Trendyol’dan anlık olarak yenilenemedi."), status));
+                return Problem(http, new(sync.ErrorCode ?? "ORDER_REFRESH_FAILED", sync.ErrorSummary ?? (platform == PlatformCodes.Shopify ? "Sipariş Shopify’dan anlık olarak yenilenemedi." : "Sipariş Trendyol’dan anlık olarak yenilenemedi."),
+                    status));
             }
 
             detail = await service.OrderAsync(tenant.TenantId, id, cancellationToken);

@@ -53,7 +53,7 @@ public sealed record MicroExportDecision(MicroExportState State, string? Reason 
 /// </summary>
 public static class MicroExportRule
 {
-    public const string Trendyol = "TRENDYOL";
+    public const string Trendyol = PlatformCodes.Trendyol;
 
     /// <summary>Trendyol's micro-export countries as storefront codes (docs ~l.314-318 and ~l.4197-4211).</summary>
     public static readonly string[] MicroExportStorefronts = ["SA", "AE", "QA", "KW", "OM", "BH", "AZ", "RO", "BG", "GR", "UA", "MD", "RS", "SK", "CZ"];

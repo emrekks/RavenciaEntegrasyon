@@ -244,7 +244,7 @@ public static class ProductImportScanPolicy
 
     // A Trendyol "Mevcut Ürünleri Güncelle" run with none of its choices ticked: refused (owner, 12 Nov 2026).
     public static bool ExistingUpdateSelectsNothing(string? platformCode, bool existingUpdate, bool updateExistingProducts, bool updatePrices, bool updateStock) =>
-        existingUpdate && string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+        existingUpdate && string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
             && !updateExistingProducts && !updatePrices && !updateStock;
 
     // "Mevcut Ürünleri Güncelle" (or a single lookup) with "Mevcut Ürün Bilgilerini Güncelle" off and prices and/or stock
@@ -252,7 +252,7 @@ public static class ProductImportScanPolicy
     // path matches every Trendyol variant to the panel the way the full path does and touches nothing else, so it builds
     // no category context and reads no Trendyol reference. Trendyol only; the other modes are unchanged.
     public static bool FocusedPriceStock(string? platformCode, bool existingOnly, bool singleLookup, bool newOnly, bool mappingOnly, bool optionsOnly, bool updateExistingProducts, bool updatePrices, bool updateStock) =>
-        string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+        string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
             && (existingOnly || singleLookup) && !newOnly && !mappingOnly && !optionsOnly
             && !updateExistingProducts && (updatePrices || updateStock);
 

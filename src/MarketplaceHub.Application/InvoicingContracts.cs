@@ -151,7 +151,7 @@ public static class InvoiceDeliveryRecoveryPolicy
     public const string MarketplaceInvoiceIdentityMismatchErrorCode = "MARKETPLACE_INVOICE_IDENTITY_MISMATCH";
 
     public static bool ShouldStopAfterRemoteFailures(string? platformCode, int failureCount) =>
-        string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
         && failureCount >= HepsiburadaRemoteFailureLimit;
 
     // Hepsiburada accepted the link for a package read empty just before it, but did not yet show an invoice; a later
@@ -394,8 +394,8 @@ public static class MarketplaceInvoiceLinkRevocationPolicy
 
     public static string ModeFor(string? platformCode) => platformCode?.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => Automatic,
-        "HEPSIBURADA" => VerifyOnly,
+        PlatformCodes.Trendyol => Automatic,
+        PlatformCodes.Hepsiburada => VerifyOnly,
         _ => Manual
     };
 
@@ -410,11 +410,12 @@ public static class MarketplaceInvoiceLinkRevocationPolicy
         var package = string.IsNullOrWhiteSpace(packageNumber) ? "ilgili" : packageNumber.Trim();
         return platformCode?.Trim().ToUpperInvariant() switch
         {
-            "TRENDYOL" => $"Trendyol fatura linkini silme servisi sunuyor. “Fatura Linkini Kaldır” {package} paketindeki linki siler ve paketi yeniden okuyarak kalktığını doğrular. Servis çalışmazsa Trendyol Satıcı Paneli’nde siparişi açıp faturayı silin.",
-            "HEPSIBURADA" => $"Hepsiburada gönderilen fatura linkini silme veya değiştirme servisi sunmuyor. Hepsiburada Satıcı Paneli’nde {package} paketinin faturasını kaldırın; panelde bu seçenek yoksa Hepsiburada’ya satıcı destek talebi açıp faturanın silinmesini isteyin. Sonra “Kaldırıldığını Kontrol Et” ile paneli güncelleyin.",
-            "N11" => "N11 fatura linkini silme servisi sunmuyor. Siparişte tek aktif link olur; aynı siparişe yeni fatura linki gönderildiğinde eskisinin yerine geçer. Yeni fatura kesilmeyecekse linkin kaldırılmasını N11 satıcı desteğinden isteyin.",
-            "PTTAVM" => "PttAVM fatura linkini silme servisi sunmuyor. Yeni fatura kesilmeyecekse linkin kaldırılmasını PttAVM satıcı panelinden veya satıcı desteğinden isteyin.",
-            "PAZARAMA" => "Pazarama fatura linkini silme servisi sunmuyor; link yalnız yeni bir linkle güncellenebilir. Yeni fatura kesilmeyecekse linkin kaldırılmasını Pazarama satıcı desteğinden isteyin.",
+            PlatformCodes.Trendyol => $"Trendyol fatura linkini silme servisi sunuyor. “Fatura Linkini Kaldır” {package} paketindeki linki siler ve paketi yeniden okuyarak kalktığını doğrular. Servis çalışmazsa Trendyol Satıcı Paneli’nde siparişi açıp faturayı silin.",
+            PlatformCodes.Hepsiburada => $"Hepsiburada gönderilen fatura linkini silme veya değiştirme servisi sunmuyor. Hepsiburada Satıcı Paneli’nde {package} paketinin faturasını kaldırın; panelde bu seçenek yoksa Hepsiburada’ya satıcı destek talebi açıp faturanın silinmesini isteyin. Sonra “Kaldırıldığını Kontrol Et” ile paneli güncelleyin.",
+            PlatformCodes.N11 =>
+                "N11 fatura linkini silme servisi sunmuyor. Siparişte tek aktif link olur; aynı siparişe yeni fatura linki gönderildiğinde eskisinin yerine geçer. Yeni fatura kesilmeyecekse linkin kaldırılmasını N11 satıcı desteğinden isteyin.",
+            PlatformCodes.PttAvm => "PttAVM fatura linkini silme servisi sunmuyor. Yeni fatura kesilmeyecekse linkin kaldırılmasını PttAVM satıcı panelinden veya satıcı desteğinden isteyin.",
+            PlatformCodes.Pazarama => "Pazarama fatura linkini silme servisi sunmuyor; link yalnız yeni bir linkle güncellenebilir. Yeni fatura kesilmeyecekse linkin kaldırılmasını Pazarama satıcı desteğinden isteyin.",
             _ => "Bu pazaryeri için fatura linkini kaldırma servisi yok. Linki pazaryerinin satıcı panelinden kaldırın."
         };
     }
@@ -534,7 +535,7 @@ public sealed record InvoiceWorkspaceItemView(
     string? InvoiceDeliveryStatus = null,
     string? InvoiceDeliveryReference = null,
     bool InvoiceDocumentAvailable = false,
-    string PlatformCode = "TRENDYOL",
+    string PlatformCode = PlatformCodes.Trendyol,
     string PlatformDisplayName = "Trendyol",
     bool InvoiceCreationEnabled = true,
     string? MarketplaceInvoiceReadErrorCode = null,
@@ -636,7 +637,7 @@ public static class InvoiceWorkspaceActionPolicy
             return actions;
         }
 
-        if (canCreateInvoice && (platformCode is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY"))
+        if (canCreateInvoice && (platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify))
             actions.Add("CREATE_FISCAL_INVOICE");
         return actions;
     }

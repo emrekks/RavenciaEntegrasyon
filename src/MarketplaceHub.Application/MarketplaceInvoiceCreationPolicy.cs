@@ -20,7 +20,7 @@ public static class MarketplaceInvoiceCreationPolicy
         // their connections store InvoiceCreationEnabled=false by default, so fiscal submission starts
         // only after the seller enables it on the connection. Shopify was locked off until 30 October 2026: a
         // Shopify connection invoices only once the seller has turned the switch on (no stored value reads as off).
-        var shopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var shopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         if (!ActiveIntegrationScope.IsMarketplace(platformCode)) return true;
         if (string.IsNullOrWhiteSpace(settingsJson)) return !shopify;
 

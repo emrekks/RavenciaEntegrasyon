@@ -54,29 +54,29 @@ public static class OrderLineVariantMatcher
                 var root = document.RootElement;
                 switch (platformCode?.Trim().ToUpperInvariant())
                 {
-                    case "HEPSIBURADA":
+                    case PlatformCodes.Hepsiburada:
                         // "sku" is Hepsiburada's own hbSku (HBCV…), the id its variant links are keyed by.
                         marketplaceVariantId = Text(root, "hbSku") ?? Text(root, "sku");
                         foreach (var name in new[] { "merchantSku", "merchantSKU", "MerchantSku" }) Add(skus, Text(root, name));
                         foreach (var name in new[] { "barcode", "productBarcode" }) Add(barcodes, Text(root, name));
                         break;
-                    case "TRENDYOL":
+                    case PlatformCodes.Trendyol:
                         Add(barcodes, Text(root, "barcode"));
                         foreach (var name in new[] { "merchantSku", "stockCode", "sku" }) Add(skus, Text(root, name));
                         break;
-                    case "N11":
+                    case PlatformCodes.N11:
                         Add(barcodes, Text(root, "barcode"));
                         Add(skus, Text(root, "stockCode"));
                         break;
-                    case "PAZARAMA":
+                    case PlatformCodes.Pazarama:
                         if (root.TryGetProperty("product", out var product) && product.ValueKind == JsonValueKind.Object)
                             foreach (var name in new[] { "code", "stockCode" }) Add(skus, Text(product, name));
                         break;
-                    case "PTTAVM":
+                    case PlatformCodes.PttAvm:
                         // UrunBarkod is the product family's code, shared by every size and colour: never a variant's.
                         Add(barcodes, Text(root, "VariantBarkod"));
                         break;
-                    case "SHOPIFY":
+                    case PlatformCodes.Shopify:
                         Add(skus, Text(root, "sku"));
                         if (root.TryGetProperty("variant", out var variant) && variant.ValueKind == JsonValueKind.Object)
                         {

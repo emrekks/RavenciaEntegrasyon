@@ -13,7 +13,7 @@ public sealed record OrderListView(
     int PackageCount,
     long Version,
     Guid? ConnectionId = null,
-    string PlatformCode = "TRENDYOL",
+    string PlatformCode = PlatformCodes.Trendyol,
     string PlatformDisplayName = "Trendyol",
     string CustomerName = "—",
     string OrderType = "BIREYSEL",
@@ -243,7 +243,7 @@ public sealed record OrderDetailView(
     IReadOnlyList<ShipmentView> Packages,
     long Version,
     Guid? ConnectionId = null,
-    string PlatformCode = "TRENDYOL",
+    string PlatformCode = PlatformCodes.Trendyol,
     string PlatformDisplayName = "Trendyol",
     string CustomerName = "—",
     string? CustomerEmail = null,
@@ -265,7 +265,8 @@ public sealed record OrderDetailView(
     bool AmountMayBeIncomplete = false,
     // As on OrderListView: bireysel / kurumsal by the invoice's rule.
     OrderBuyerTypeView? BuyerType = null);
-public sealed record ShipmentDetailView(ShipmentView Package, IReadOnlyList<string> AllowedActions, IReadOnlyList<string> SupportedLabelFormats, bool IsStageConnection, IReadOnlyList<ShipmentDocumentView> Documents, string PlatformCode = "TRENDYOL");
+public sealed record ShipmentDetailView(ShipmentView Package, IReadOnlyList<string> AllowedActions, IReadOnlyList<string> SupportedLabelFormats, bool IsStageConnection, IReadOnlyList<ShipmentDocumentView> Documents,
+    string PlatformCode = PlatformCodes.Trendyol);
 public sealed record ShipmentDocumentView(Guid Id, string DocumentKind, string Format, string Source, int DocumentVersion, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt);
 public sealed record ShipmentActionCommand(string Action, string PayloadJson);
 public sealed record ShopifyOrderStatusResult(Guid Id, string Status, long Version);
@@ -336,7 +337,7 @@ public sealed record ReturnListView(
     decimal DiscountAmount = 0,
     bool IsMicroExport = false,
     Guid? ConnectionId = null,
-    string PlatformCode = "TRENDYOL",
+    string PlatformCode = PlatformCodes.Trendyol,
     string PlatformDisplayName = "Trendyol",
     string? OrderCargoProviderName = null,
     string? OrderCargoTrackingNumber = null,

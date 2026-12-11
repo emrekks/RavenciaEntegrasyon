@@ -7,7 +7,7 @@ public static class MappingConflictRules
     // publication sends the one whose name matches: HepsiburadaProductPublicationComposer.SelectOutboundEnumValue); the
     // other marketplaces take one value per panel value.
     public static bool AllowsSeveralValuesPerPanelValue(string? platformCode) =>
-        string.Equals(platformCode?.Trim(), "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        string.Equals(platformCode?.Trim(), PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
 
     // "Aynı Kategoride Birden Fazla Değer": one panel value mapped to several values of one category field.
     public static bool IsSameCategoryConflict(string? platformCode, IEnumerable<string> externalIds) =>

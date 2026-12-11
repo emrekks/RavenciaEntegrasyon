@@ -33,7 +33,7 @@ public static class ListingVerificationPolicy
     public const int MaxLookupPages = 5;
     public const int MaxLookupVariants = 50;
 
-    public static bool Supports(string? platformCode) => platformCode is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool Supports(string? platformCode) => platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     // The 03:00 Istanbul that opened the current daily cycle: today's once it has passed, else yesterday's.
     public static DateTimeOffset CycleStart(DateTimeOffset now)
@@ -67,11 +67,11 @@ public static class ListingVerificationPolicy
         !blockedThisCycle && queuedRunsThisCycle < MaxRunsPerCycle;
 
     public static bool ObservesOnly(string? platformCode, int completedRuns) =>
-        platformCode is "N11" or "PAZARAMA" or "PTTAVM" && completedRuns < ObserveOnlyRuns;
+        platformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm && completedRuns < ObserveOnlyRuns;
 
     // PTT AVM's product list names product rows, not the variants of a model (GetProductsWithVariants carries no codes),
     // so a scan that misses a variant code proves nothing there: its unseen codes go to the single-code check only.
-    public static bool ScanListsVariantCodes(string? platformCode) => platformCode != "PTTAVM";
+    public static bool ScanListsVariantCodes(string? platformCode) => platformCode != PlatformCodes.PttAvm;
 
     public static bool LookupDue(DateTimeOffset? lastLookupAt, DateTimeOffset now) => lastLookupAt is not { } last || now - last >= LookupSpacing;
 
@@ -96,12 +96,12 @@ public static class ListingVerificationPolicy
         return platformCode switch
         {
             // Hepsiburada finds a listing by hbSku (or merchant SKU) through its productMainId slot.
-            "HEPSIBURADA" => (Clean(link.ExternalId) ?? Clean(link.ExternalSku)) is { } hepsiburada ? (hepsiburada, true) : null,
-            "SHOPIFY" => Clean(link.ExternalBarcode) is { } barcode ? (barcode, false) : null,
+            PlatformCodes.Hepsiburada => (Clean(link.ExternalId) ?? Clean(link.ExternalSku)) is { } hepsiburada ? (hepsiburada, true) : null,
+            PlatformCodes.Shopify => Clean(link.ExternalBarcode) is { } barcode ? (barcode, false) : null,
             // n11 is asked by stock code; a product read without one is linked as "n11:{productId}".
-            "N11" => (Clean(link.ExternalSku) ?? (link.ExternalId.StartsWith("n11:", StringComparison.Ordinal) ? null : Clean(link.ExternalId))) is { } stockCode ? (stockCode, false) : null,
-            "TRENDYOL" or "PAZARAMA" => (Clean(link.ExternalBarcode) ?? Clean(link.ExternalId)) is { } code ? (code, false) : null,
-            "PTTAVM" => (Clean(link.ExternalId) ?? Clean(link.ExternalBarcode)) is { } ptt ? (ptt, false) : null,
+            PlatformCodes.N11 => (Clean(link.ExternalSku) ?? (link.ExternalId.StartsWith("n11:", StringComparison.Ordinal) ? null : Clean(link.ExternalId))) is { } stockCode ? (stockCode, false) : null,
+            PlatformCodes.Trendyol or PlatformCodes.Pazarama => (Clean(link.ExternalBarcode) ?? Clean(link.ExternalId)) is { } code ? (code, false) : null,
+            PlatformCodes.PttAvm => (Clean(link.ExternalId) ?? Clean(link.ExternalBarcode)) is { } ptt ? (ptt, false) : null,
             _ => null
         };
     }

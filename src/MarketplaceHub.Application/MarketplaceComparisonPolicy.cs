@@ -105,13 +105,13 @@ public static class MarketplaceComparisonPolicy
     // listings (offset/limit only), n11's product query, Trendyol's catalog pages and PTT AVM's product list (page numbers).
     // Such a list can move under a read: a listing read twice while another is never read (Hepsiburada, 8 Dec 2026). Not
     // Shopify (cursor) or Pazarama's approved list (the marketplace's own cursor).
-    public static bool ReadByPosition(string platformCode) => platformCode is "HEPSIBURADA" or "N11" or "TRENDYOL" or "PTTAVM";
+    public static bool ReadByPosition(string platformCode) => platformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Trendyol or PlatformCodes.PttAvm;
 
     // A listing code that names one listing, so a code read again in one run is the same listing read again, never a
     // second listing: Shopify's variant id and Hepsiburada's hepsiburadaSku ("Listinglerin Hepsiburada tarafındaki uniqueId
     // değeridir", Listing Bilgilerini Çekme). Elsewhere two listings may carry one code (live, every Trendyol read of 1-8 Dec
     // 2026 gave the same 198 codes twice, a steady count, not a moving list) and stay two listings.
-    public static bool OneListingPerCode(string platformCode) => platformCode is "SHOPIFY" or "HEPSIBURADA";
+    public static bool OneListingPerCode(string platformCode) => platformCode is PlatformCodes.Shopify or PlatformCodes.Hepsiburada;
 
     // Whether a read by position saw its list move between two pages: the marketplace named another total than the page
     // before (a listing added or removed meanwhile shifts every later position).
@@ -185,7 +185,7 @@ public static class MarketplaceComparisonFields
         _ => field
     };
 
-    private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    private static readonly string[] Platforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
 
     // The one table of what each marketplace's catalog read gives (the adapters' ListCatalogAsync mappers, 2 Dec 2026):
     // null when the field compares there, else why not. Stock: Trendyol quantity, Hepsiburada availableStock, n11 quantity,
@@ -196,12 +196,12 @@ public static class MarketplaceComparisonFields
         if (platformCode is null || !Platforms.Contains(platformCode) || !All.Contains(field)) return UnavailableText;
         return (platformCode, field) switch
         {
-            ("PTTAVM", ListPrice) => "PTT AVM tek fiyat tutar; okumada liste fiyatı yok.",
-            ("SHOPIFY", SaleState) => "Shopify okuması etkin ürünün satış kanalında yayında olup olmadığını vermiyor.",
-            ("SHOPIFY", Vat) => "Shopify okumasında KDV oranı yok.",
-            ("PTTAVM", Brand) => "PTT AVM okumasında marka yok.",
-            ("SHOPIFY", Category) => "Shopify kategorisi panel kategori eşlemesinden gönderilmiyor.",
-            ("SHOPIFY", Desi) => "Shopify okumasında desi yok.",
+            (PlatformCodes.PttAvm, ListPrice) => "PTT AVM tek fiyat tutar; okumada liste fiyatı yok.",
+            (PlatformCodes.Shopify, SaleState) => "Shopify okuması etkin ürünün satış kanalında yayında olup olmadığını vermiyor.",
+            (PlatformCodes.Shopify, Vat) => "Shopify okumasında KDV oranı yok.",
+            (PlatformCodes.PttAvm, Brand) => "PTT AVM okumasında marka yok.",
+            (PlatformCodes.Shopify, Category) => "Shopify kategorisi panel kategori eşlemesinden gönderilmiyor.",
+            (PlatformCodes.Shopify, Desi) => "Shopify okumasında desi yok.",
             _ => null
         };
     }

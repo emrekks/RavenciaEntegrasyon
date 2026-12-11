@@ -124,7 +124,7 @@ public static class NightlyDiffPolicy
 {
     // §3.1: the stock and the sale price everywhere; the list price only where the send carries one (Trendyol, n11,
     // Pazarama, Shopify), as the send-time price check (ScheduledViolationsAsync) does.
-    public static IReadOnlyList<string> ReadFields(string platformCode) => platformCode.ToUpperInvariant() is "TRENDYOL" or "N11" or "PAZARAMA" or "SHOPIFY"
+    public static IReadOnlyList<string> ReadFields(string platformCode) => platformCode.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.Shopify
         ? [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice, MarketplaceComparisonFields.ListPrice]
         : [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice];
 
@@ -319,7 +319,7 @@ public static class NightlyGatePolicy
         var reasons = new List<string>();
         if (counted.Count < MinimumNights) reasons.Add($"En az {MinimumNights} kanıtlanmış gölge gecesi gerekir; {counted.Count} gece var.");
         if (fallbacks > 0) reasons.Add($"Son gecelerin {fallbacks} tanesinde okuma tam gönderime döndü.");
-        if (!string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) && share > MaximumUnreadableShare) reasons.Add($"Okunamayan oranı %{Math.Round(share * 100, 1):0.#}; en çok %5 olmalı.");
+        if (!string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) && share > MaximumUnreadableShare) reasons.Add($"Okunamayan oranı %{Math.Round(share * 100, 1):0.#}; en çok %5 olmalı.");
         if (missed > 0) reasons.Add($"Yalnız farkı gönder modunun göndermeyeceği {missed} satırı tam gönderim pazaryerinde değiştirdi; yalnız fark gönderilseydi açık kalırdı.");
         return new(counted.Count, missed, share, fallbacks, reasons.Count == 0 && counted.Count >= MinimumNights, reasons);
     }

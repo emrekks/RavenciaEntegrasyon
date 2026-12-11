@@ -48,7 +48,7 @@ public static class IntegrationRuntimePolicy
         context.IsOneTimeInvoiceDeliveryAuthorized
         && context.Operation == IntegrationOperation.Manual
         && context.ConnectionId == connection.Id
-        && string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
         && IsProduction(connection)
         && IsActive(connection)
         && !string.IsNullOrWhiteSpace(orderNumber)
@@ -61,9 +61,9 @@ public static class IntegrationRuntimePolicy
         && context.ConnectionId == connection.Id
         && IsProduction(connection)
         && IsActive(connection)
-        && (string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase));
+        && (string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase));
 
     public static bool AllowsAutomaticInvoiceMarketplaceDeliveryQueue(bool globalWritesEnabled, bool invoiceMarketplaceDeliveryWritesEnabled) =>
         globalWritesEnabled && invoiceMarketplaceDeliveryWritesEnabled;
@@ -76,9 +76,9 @@ public static class IntegrationRuntimePolicy
         context.IsExplicitManualInvoiceDelivery
         && context.Operation == IntegrationOperation.Manual
         && context.ConnectionId == connection.Id
-        && (string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        && (string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
         && AllowsExternalWrite(connection, context, globalWritesEnabled, connectionWritesEnabled);
 
     public static bool RequiresSensitiveConfirmation(PlatformConnection connection) => !IsStage(connection);
@@ -109,11 +109,11 @@ public static class ManualInvoiceDeliveryPolicy
     // marketplace's rules (n11: an https link to a pdf, png or jpeg and the 16-character number; Pazarama and PTT AVM:
     // an https link to a document, as their automatic delivery sends it).
     public static bool SupportsManualDocument(string? platformCode) =>
-        platformCode is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
+        platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     // n11, Pazarama and PTT AVM cannot read an invoice back before the write (UNVERIFIED): the owner's local state (an
     // observed invoice, a hand-set "uploaded") decides, as in the automatic delivery.
-    public static bool ReadsUnverified(string? platformCode) => platformCode is "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool ReadsUnverified(string? platformCode) => platformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     public static bool RequiresDocumentExtension(string? platformCode) => ReadsUnverified(platformCode);
 
