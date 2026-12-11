@@ -49,7 +49,7 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
         Assert.Equal(("Brand", "MarketplaceHub.Application.Tests", null), (entry.Entity, entry.Origin, entry.AllTenantsReason));
         Assert.Equal(0L, shadow.Failures);
         // Our own tests' queries are not judged by the known-paths list.
-        Assert.DoesNotContain(TenantFilterShadowKnownPaths.Unknown(shadow), x => x.StartsWith("Brand@", StringComparison.Ordinal));
+        Assert.DoesNotContain(TenantFilterShadowTestSupport.Unknown(shadow), x => x.StartsWith("Brand@", StringComparison.Ordinal));
     }
 
     [PostgreSqlFact]

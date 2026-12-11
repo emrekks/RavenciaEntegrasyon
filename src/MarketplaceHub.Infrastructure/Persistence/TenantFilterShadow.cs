@@ -36,7 +36,9 @@ public static class TenantScope
 //   runs a million times costs the shadow nothing after the first run (the time spent is summed: AnalysisMicroseconds). A shape
 //   that EF compiles again (a restart, an evicted cache entry) counts again.
 // - Nothing is logged but the entity name and the calling path (the method that asked, from the stack of the compile); no query
-//   text, no parameter, no row. A warning is written once for each new (entity, caller) and at most MaxWarningsPerMinute a minute.
+//   text, no parameter, no row. Each (entity, caller) is sorted against TenantFilterShadowKnownPaths, the one list of legitimate paths
+//   (it only classifies; it changes and refuses nothing): a KNOWN pair is counted (a debug line the first time) and a new UNKNOWN pair
+//   is written as a warning once, at most MaxWarningsPerMinute a minute.
 // - Every exception is caught and counted (Failures); EF is never told. Registered only when Database:TenantFilterShadow:Enabled
 //   (default on) is true at start-up; off, no interceptor is added and the shadow costs nothing.
 // - A flow inside TenantScope.AllTenants(reason) is counted as a named read (NamedAllTenants), not as a lost condition.
@@ -45,24 +47,36 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
     public const string SwitchKey = "Database:TenantFilterShadow:Enabled";
     private const int MaxWarningsPerMinute = 30;
 
-    public sealed record Entry(string Entity, string Caller, string Origin, string? AllTenantsReason, long Shapes);
+    // Known: the pair is in TenantFilterShadowKnownPaths (meaningful for an entry that is not a named all-tenants read).
+    public sealed record Entry(string Entity, string Caller, string Origin, string? AllTenantsReason, long Shapes, bool Known = false);
 
     private readonly ConcurrentDictionary<(string Entity, string Caller, string Origin, string? Reason), long> entries = new();
-    private long compiled, tenantScoped, unfiltered, named, failures, analysisTicks;
+    private long compiled, tenantScoped, knownUnfiltered, unknownUnfiltered, named, failures, analysisTicks;
+    // Which (entity, caller) pairs are known paths: the production list; a test may give its own.
+    internal Func<string, string, bool> IsKnown { get; init; } = TenantFilterShadowKnownPaths.Contains;
+
     private long warningWindowStart;
     private int warningsInWindow;
 
     public long QueriesCompiled => Interlocked.Read(ref compiled);
     public long TenantScopedQueries => Interlocked.Read(ref tenantScoped);
-    public long UnfilteredQueries => Interlocked.Read(ref unfiltered);
+
+    // Shapes without a TenantId condition that were not named: every pair they hit is a known path / at least one pair is not.
+    public long KnownUnfilteredQueries => Interlocked.Read(ref knownUnfiltered);
+    public long UnknownUnfilteredQueries => Interlocked.Read(ref unknownUnfiltered);
+    public long UnfilteredQueries => KnownUnfilteredQueries + UnknownUnfilteredQueries;
     public long NamedAllTenantsQueries => Interlocked.Read(ref named);
     public long Failures => Interlocked.Read(ref failures);
     public double AnalysisMicroseconds => Interlocked.Read(ref analysisTicks) * 1_000_000.0 / Stopwatch.Frequency;
 
-    public IReadOnlyList<Entry> Entries => [.. entries.Select(x => new Entry(x.Key.Entity, x.Key.Caller, x.Key.Origin, x.Key.Reason, x.Value)).OrderBy(x => x.Entity, StringComparer.Ordinal).ThenBy(x => x.Caller, StringComparer.Ordinal)];
+    public IReadOnlyList<Entry> Entries => [.. entries.Select(x => new Entry(x.Key.Entity, x.Key.Caller, x.Key.Origin, x.Key.Reason, x.Value, IsKnown(x.Key.Entity, x.Key.Caller)))
+        .OrderBy(x => x.Entity, StringComparer.Ordinal).ThenBy(x => x.Caller, StringComparer.Ordinal)];
 
     // The shapes that lost their tenant condition and were not named.
     public IReadOnlyList<Entry> UnnamedEntries => [.. Entries.Where(x => x.AllTenantsReason is null)];
+
+    // Of those, the pairs no TenantFilterShadowKnownPaths entry names: what is looked at.
+    public IReadOnlyList<Entry> UnknownEntries => [.. UnnamedEntries.Where(x => !x.Known)];
 
     public Expression QueryCompilationStarting(Expression queryExpression, QueryExpressionEventData eventData)
     {
@@ -77,10 +91,18 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
             {
                 var reason = TenantScope.AllTenantsReason;
                 var (caller, origin) = Caller();
-                if (reason is null) Interlocked.Increment(ref unfiltered);
-                else Interlocked.Increment(ref named);
+                var anyUnknown = false;
                 foreach (var entity in roots.Distinct(StringComparer.Ordinal))
-                    if (entries.AddOrUpdate((entity, caller, origin, reason), 1, (_, count) => count + 1) == 1 && reason is null) Warn(entity, caller);
+                {
+                    var first = entries.AddOrUpdate((entity, caller, origin, reason), 1, (_, count) => count + 1) == 1;
+                    if (reason is not null) continue;
+                    var known = IsKnown(entity, caller);
+                    anyUnknown |= !known;
+                    if (first) Report(entity, caller, known);
+                }
+                if (reason is not null) Interlocked.Increment(ref named);
+                else if (anyUnknown) Interlocked.Increment(ref unknownUnfiltered);
+                else Interlocked.Increment(ref knownUnfiltered);
             }
         }
         catch (Exception)
@@ -94,9 +116,15 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
         return queryExpression;
     }
 
-    private void Warn(string entity, string caller)
+    // A known path is only counted (and said once at debug level); an unknown one is the warning.
+    private void Report(string entity, string caller, bool known)
     {
         if (logger is null) return;
+        if (known)
+        {
+            if (logger.IsEnabled(LogLevel.Debug)) logger.LogDebug("Tenant filter shadow: a query on {Entity} without a TenantId condition on a known path, asked by {Caller}", entity, caller);
+            return;
+        }
         var now = Environment.TickCount64;
         if (now - Interlocked.Read(ref warningWindowStart) > 60_000)
         {
@@ -140,12 +168,14 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
     }
 }
 
-// The five-minute line of the shadow, and the one at shutdown: how many query shapes were compiled, how many of them lost their
-// tenant condition, how many were named all-tenants reads, what the analysis cost in total.
+// The five-minute line of the shadow, and the one at shutdown: how many query shapes were compiled, how many of them lost their tenant
+// condition (and how many of those were on known paths and how many not), how many were named all-tenants reads, what the analysis cost
+// in total, and the names of the unknown (entity, caller) pairs (at most MaxPairsListed). "Unknown = 0" is what the exit condition reads.
 internal sealed class TenantFilterShadowStartup(TenantFilterShadow shadow, ILogger<TenantFilterShadowStartup> logger, TimeProvider timeProvider) : Microsoft.Extensions.Hosting.BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
-    private (long Compiled, long Unfiltered, long Named, long Failures) last;
+    internal const int MaxPairsListed = 40;
+    private (long Compiled, long Known, long Unknown, long Named, long Failures) last;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -168,12 +198,17 @@ internal sealed class TenantFilterShadowStartup(TenantFilterShadow shadow, ILogg
 
     private void Summarize(string window, bool always)
     {
-        var now = (shadow.QueriesCompiled, shadow.UnfilteredQueries, shadow.NamedAllTenantsQueries, shadow.Failures);
+        var now = (Compiled: shadow.QueriesCompiled, Known: shadow.KnownUnfilteredQueries, Unknown: shadow.UnknownUnfilteredQueries, Named: shadow.NamedAllTenantsQueries, Failures: shadow.Failures);
         if (always || now != last)
-            logger.LogInformation("Tenant filter shadow, {Window}: {Compiled} query shapes compiled, {Unfiltered} without a TenantId condition, {Named} named all-tenants reads, "
-                + "{Failed} failed; since start {TotalUnfiltered} unfiltered shapes in {Distinct} (entity, caller) pairs, analysis {Microseconds:F0} microseconds in total; pairs: {Pairs}",
-                window, now.QueriesCompiled - last.Compiled, now.UnfilteredQueries - last.Unfiltered, now.NamedAllTenantsQueries - last.Named, now.Failures - last.Failures,
-                shadow.UnfilteredQueries, shadow.UnnamedEntries.Count, shadow.AnalysisMicroseconds, string.Join(", ", shadow.UnnamedEntries.Take(40).Select(x => $"{x.Entity}@{x.Caller} {x.Shapes}")));
-        last = (now.QueriesCompiled, now.UnfilteredQueries, now.NamedAllTenantsQueries, now.Failures);
+        {
+            var unknown = shadow.UnknownEntries;
+            logger.LogInformation("Tenant filter shadow, {Window}: {Compiled} query shapes compiled, {Unfiltered} without a TenantId condition ({Known} known, {Unknown} unknown), "
+                + "{Named} named all-tenants reads, {Failed} failed; since start {TotalUnfiltered} unfiltered shapes ({TotalKnown} known, {TotalUnknown} unknown) in {Distinct} (entity, caller) pairs, "
+                + "{UnknownPairs} of them unknown, analysis {Microseconds:F0} microseconds in total; unknown pairs: {Pairs}",
+                window, now.Compiled - last.Compiled, now.Known + now.Unknown - last.Known - last.Unknown, now.Known - last.Known, now.Unknown - last.Unknown,
+                now.Named - last.Named, now.Failures - last.Failures, now.Known + now.Unknown, now.Known, now.Unknown, shadow.UnnamedEntries.Count,
+                unknown.Count, shadow.AnalysisMicroseconds, unknown.Count == 0 ? "none" : string.Join(", ", unknown.Take(MaxPairsListed).Select(x => $"{x.Entity}@{x.Caller} {x.Shapes}")));
+        }
+        last = now;
     }
 }

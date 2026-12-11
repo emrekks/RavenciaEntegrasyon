@@ -20,9 +20,15 @@ namespace MarketplaceHub.Application.Tests;
 internal static class TenantFilterShadowTestSupport
 {
     internal static readonly TenantFilterShadow Shared = new();
-    internal static readonly TenantFilterShadowAudit Audit = new(Shared, TenantFilterShadowKnownPaths.UnknownEntries);
+    internal static readonly TenantFilterShadowAudit Audit = new(Shared, UnknownEntries);
 
     internal static void AssertNoUnknownPaths() => Audit.AssertNoNewUnknownPaths();
+
+    // The shapes the shadow saw from our own production code that the production list (TenantFilterShadowKnownPaths) does not name: what the
+    // shadow itself calls unknown. Queries our tests write themselves (origin: the test assembly) are not judged.
+    internal static List<TenantFilterShadow.Entry> UnknownEntries(TenantFilterShadow shadow) => [.. shadow.UnknownEntries.Where(x => x.Origin != "MarketplaceHub.Application.Tests")];
+
+    internal static List<string> Unknown(TenantFilterShadow shadow) => [.. UnknownEntries(shadow).Select(x => $"{x.Entity}@{x.Caller} ({x.Shapes})")];
 }
 
 // The judging of one shadow: which paths are unknown (a function, so the unit test can use its own), which were reported already, and which

@@ -36,6 +36,21 @@ public sealed class TenantFilterShadowTests
         return (new AppDbContext(Observed), shadow);
     }
 
+    private static (AppDbContext Db, TenantFilterShadow Shadow) Context(TenantFilterShadow shadow)
+    {
+        Forward.Target = shadow;
+        return (new AppDbContext(Observed), shadow);
+    }
+
+    private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add((logLevel, formatter(state, exception)));
+    }
+
     private static readonly Guid Tenant = Guid.NewGuid();
 
     private static void Compile<T>(IQueryable<T> query) => _ = query.ToQueryString();
@@ -142,6 +157,94 @@ public sealed class TenantFilterShadowTests
         Assert.Empty(shadow.UnnamedEntries);
         Assert.Null(TenantScope.AllTenantsReason);
         Assert.Throws<ArgumentException>(() => TenantScope.AllTenants(" "));
+    }
+
+    // The shadow's own decision: a known pair is counted but not warned about, an unknown pair is counted and warned once.
+    [Fact]
+    public void A_known_path_is_counted_without_a_warning_and_an_unknown_one_is_warned_once()
+    {
+        var logger = new CapturingLogger<TenantFilterShadow>();
+        var shadow = new TenantFilterShadow(logger) { IsKnown = (entity, _) => entity == "Brand" };
+        var (db, _) = Context(shadow);
+        using (db)
+        {
+            Compile(db.Brands.Where(x => x.Name != "known-probe-1"));
+            Compile(db.Brands.Where(x => x.Name != "known-probe-2"));
+        }
+        Assert.Equal((2L, 0L, 2L), (shadow.KnownUnfilteredQueries, shadow.UnknownUnfilteredQueries, shadow.UnfilteredQueries));
+        Assert.Empty(shadow.UnknownEntries);
+        Assert.True(Assert.Single(shadow.Entries).Known);
+        Assert.DoesNotContain(logger.Lines, x => x.Level >= Microsoft.Extensions.Logging.LogLevel.Warning);
+
+        var (other, _) = Context(shadow);
+        using (other)
+        {
+            Compile(other.Products.Where(x => x.Title != "known-probe-3"));
+            Compile(other.Products.Where(x => x.Title != "known-probe-4"));
+        }
+        Assert.Equal((2L, 2L), (shadow.KnownUnfilteredQueries, shadow.UnknownUnfilteredQueries));
+        Assert.Equal("Product", Assert.Single(shadow.UnknownEntries).Entity);
+        var warning = Assert.Single(logger.Lines, x => x.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        Assert.Contains("query on Product was compiled without a TenantId condition, asked by Bridge.QueryCompilationStarting", warning.Message);
+        Assert.Equal(0L, shadow.Failures);
+    }
+
+    // A query with two unfiltered roots is unknown as soon as one of its pairs is.
+    [Fact]
+    public void A_query_with_one_unknown_root_is_an_unknown_query()
+    {
+        var shadow = new TenantFilterShadow { IsKnown = (entity, _) => entity == "Product" };
+        var (db, _) = Context(shadow);
+        using (db) Compile(from p in db.Products where p.Title != "known-probe-5" join v in db.ProductVariants on p.Id equals v.ProductId select v.Id);
+        Assert.Equal((0L, 1L), (shadow.KnownUnfilteredQueries, shadow.UnknownUnfilteredQueries));
+        Assert.Equal(["ProductVariant"], shadow.UnknownEntries.Select(x => x.Entity).ToArray());
+        Assert.Equal(2, shadow.UnnamedEntries.Count);
+    }
+
+    [Fact]
+    public void A_named_all_tenants_read_is_neither_known_nor_unknown()
+    {
+        var shadow = new TenantFilterShadow();
+        var (db, _) = Context(shadow);
+        using (db)
+        using (TenantScope.AllTenants("a sweep of every tenant"))
+            Compile(db.Brands.Where(x => x.Name != "known-probe-6"));
+        Assert.Equal((0L, 0L, 1L), (shadow.KnownUnfilteredQueries, shadow.UnknownUnfilteredQueries, shadow.NamedAllTenantsQueries));
+    }
+
+    [Fact]
+    public async Task The_summary_line_gives_known_and_unknown_apart_and_names_the_unknown_pairs()
+    {
+        var shadow = new TenantFilterShadow { IsKnown = (entity, _) => entity == "Brand" };
+        var (db, _) = Context(shadow);
+        var logger = new CapturingLogger<TenantFilterShadowStartup>();
+        var startup = new TenantFilterShadowStartup(shadow, logger, TimeProvider.System);
+        await startup.StopAsync(default);
+        using (db)
+        {
+            Compile(db.Brands.Where(x => x.Name != "known-probe-7"));
+            Compile(db.Products.Where(x => x.Title != "known-probe-8"));
+        }
+        await startup.StopAsync(default);
+
+        var none = logger.Lines[0].Message;
+        var line = logger.Lines[1].Message;
+        Assert.Contains("0 without a TenantId condition (0 known, 0 unknown)", none);
+        Assert.Contains("unknown pairs: none", none);
+        Assert.Contains("Tenant filter shadow, at shutdown: 2 query shapes compiled, 2 without a TenantId condition (1 known, 1 unknown), 0 named all-tenants reads, 0 failed;", line);
+        Assert.Contains("since start 2 unfiltered shapes (1 known, 1 unknown) in 2 (entity, caller) pairs, 1 of them unknown,", line);
+        Assert.EndsWith("unknown pairs: Product@Bridge.QueryCompilationStarting 1", line);
+    }
+
+    [Fact]
+    public void The_production_list_names_the_paths_the_live_log_showed_and_is_one_frozen_table()
+    {
+        Assert.IsAssignableFrom<System.Collections.Frozen.FrozenDictionary<string, (string Category, string Reason)>>(TenantFilterShadowKnownPaths.Paths);
+        Assert.True(TenantFilterShadowKnownPaths.Contains("Product", "ProductModelLinks.DeleteModelsWithoutCardsAsync"));
+        Assert.True(TenantFilterShadowKnownPaths.Contains("IntegrationJob", "MarketplaceJobProcessor.ProcessAsync"));
+        Assert.True(TenantFilterShadowKnownPaths.Contains("IntegrationJobAcknowledgement", "DashboardReadService.OpenFailureCountsAsync"));
+        Assert.False(TenantFilterShadowKnownPaths.Contains("Product", "ProductModelLinks.SomethingNew"));
+        Assert.False(TenantFilterShadowKnownPaths.Contains("Order", "ProductModelLinks.DeleteModelsWithoutCardsAsync"));
     }
 
     [Fact]
