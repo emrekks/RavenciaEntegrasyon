@@ -66,9 +66,9 @@
     "unlayered": 4
   },
   "src/features/catalog/products-responsive.css": {
-    "important": 17,
+    "important": 26,
     "rootBumps": 0,
-    "classRepeats": 6,
+    "classRepeats": 18,
     "unlayered": 156
   },
   "src/features/catalog/products-sade.css": {
@@ -204,13 +204,13 @@
     "unlayered": 347
   },
   "src/features/marketplace/integration-settings-sade.css": {
-    "important": 3,
+    "important": 15,
     "rootBumps": 0,
-    "classRepeats": 18,
+    "classRepeats": 24,
     "unlayered": 328
   },
   "src/features/marketplace/integrations-sade.css": {
-    "important": 0,
+    "important": 3,
     "rootBumps": 0,
     "classRepeats": 0,
     "unlayered": 95

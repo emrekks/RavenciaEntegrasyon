@@ -74,7 +74,7 @@
   .app-shell.stitch-shell main .product-add-page .desi-inline-control > button:hover { text-decoration: underline; background: none; }
 
   .app-shell.stitch-shell main .product-add-page .product-submit-actions { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
-  .app-shell.stitch-shell main .product-add-page .product-submit-actions > * { grid-column: auto; min-width: 0; padding-inline: 10px; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions > * { grid-column: auto; min-width: 0; padding-inline: 10px; white-space: nowrap; }
 
 
   .app-shell.stitch-shell main .product-add-page .product-page-heading-copy { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 12px; }
@@ -99,12 +99,12 @@
   .app-shell.stitch-shell main .product-add-page .variant-table-editor :is(.variant-table-head, .variant-table-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > :nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > :nth-child(n+3) { grid-row: 2; }
-  .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-head > :nth-child(2) { display: none; }
-  .app-shell.stitch-shell main .product-add-page .variant-table-editor :is(.variant-table-head, .variant-table-row) > :nth-child(1) { display: none; }
+  .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-head > :nth-child(2) { display: none !important; }
+  .app-shell.stitch-shell main .product-add-page .variant-table-editor :is(.variant-table-head, .variant-table-row) > :nth-child(1) { display: none !important; }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-codes :is(.variant-table-head, .variant-table-row) > :is(:nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-stock :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(6), :nth-child(8), :nth-child(9)),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-price :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(7), :nth-child(9)),
-  .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-actions :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { display: none;
+  .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-actions :is(.variant-table-head, .variant-table-row) > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { display: none !important;
     }
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-codes :is(.variant-table-head, .variant-table-row) > :nth-child(3),
   .app-shell.stitch-shell main .product-add-page .variant-table-editor.is-mobile-stock :is(.variant-table-head, .variant-table-row) > :nth-child(5),
@@ -133,7 +133,7 @@
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split { box-sizing: border-box; height: 36px; min-height: 36px; }
   /* the two-part update button: its halves fill the frame edge to edge (34px inside the 1px border), and the one under
      the finger gets the neutral hover of every other button */
-  .app-shell.stitch-shell main .product-add-page .product-submit-actions > .platform-update-split { padding: 0; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-actions.product-submit-actions > .platform-update-split { padding: 0; }
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > button { flex: none; width: 44px; min-width: 44px; height: 100%; min-height: 0; padding: 0; justify-content: center; }
   .app-shell.stitch-shell main .product-add-page .product-submit-actions .platform-update-split > button:hover:not(:disabled) { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 }
@@ -163,7 +163,7 @@
    stood 7px taller than their neighbours in the same row); the save bar sits in the page again instead of sticking. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .product-add-page :is(.product-step-grid, .product-identifiers-grid) :is(input:not([type="checkbox"]):not([type="radio"]), select) { box-sizing: border-box; height: 36px; min-height: 36px; padding-block: 0; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky { position: static; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky { position: static; }
 }
 
 /* Phones: the two heading buttons share the row half and half (the import one keeps a short name), the catalog count
@@ -195,10 +195,10 @@
 /* Phones: the variant stock table opened from a product card is a full-width popover over the card: colour names on the
    left, one even column per size, rows divided by thin lines and a shadow to lift it off the buttons under it. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vhover > .rr-vtip:not(.rr-vtip-empty) { right: 12px; left: 12px; max-height: min(75dvh, 520px); padding: 6px 12px 8px; border-radius: 12px;
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip:not(.rr-vtip-empty) { right: 12px; left: 12px; max-height: min(75dvh, 520px); padding: 6px 12px 8px; border-radius: 12px;
     box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); }
-  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vhover > .rr-vtip:has(> .rr-vt-model) { padding-top: 0; }
-  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab { width: 100%; table-layout: auto; }
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip:has(> .rr-vt-model) { padding-top: 0; }
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab { width: 100% !important; table-layout: auto; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab :is(th, td) { padding: 7px 4px !important; font-size: 13px; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab thead th { padding-block: 4px 7px !important; color: var(--rv-color-subtle); font-size: 12px; font-weight: 600; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl .rr-vtab :is(thead th:first-child, tbody th) { width: auto !important; padding-left: 0 !important; overflow: visible !important; text-overflow: clip; white-space: nowrap;
@@ -207,7 +207,7 @@
 }
 
 /* The bulk actions menu over the selection bar stays above the dimmed page behind it, so its items can be tapped. */
-.app-shell.stitch-shell main .rr-bulk-menu > .rr-menu { z-index: 951; }
+.app-shell.stitch-shell main .rr-bulk-menu > .rr-menu { z-index: 951 !important; }
 /* Phones: the bulk menu hangs from the whole selection bar, not from its narrow "Toplu" button, so its right-aligned
    290px list stays on screen (it started 54px left of the screen at 375px). */
 @media (max-width: 760px) {
@@ -297,15 +297,15 @@
    end of the page joins the last card (no gap, the card's bottom corners square, the bar's top rule the divider).
    Inside: the status and its counts on one line, then Kaydet, the quick-update pair and Yayınla in one 36px row. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
+  .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky.product-submit-sticky { position: sticky; bottom: var(--rv-bottom-nav-space, 0px); margin-top: -20px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important; gap: 8px; border-radius: 0 0 var(--rv-bar-bottom-r) var(--rv-bar-bottom-r); }
   .app-shell.stitch-shell > main > .content > form.product-add-workspace > .rv-action-bar.product-submit-sticky[data-docked="true"] { box-shadow: none; }
-  .app-shell.stitch-shell main .content > form.product-add-workspace > .product-layout-grid:has(~ .rv-action-bar[data-docked="true"]:not(.is-leaving)) .product-main-stack > .product-step-card:last-child { border-bottom-color: transparent; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child > strong { flex: none; font-size: 13px; white-space: nowrap; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky > div:first-child > p { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky .product-submit-actions > * { height: 36px; min-height: 36px; }
-  .app-shell.stitch-shell main .product-add-page .product-submit-sticky .product-submit-actions button { height: 36px; min-height: 36px; }
+  .app-shell.stitch-shell main .content > form.product-add-workspace > .product-layout-grid:has(~ .rv-action-bar[data-docked="true"]:not(.is-leaving)) .product-main-stack > .product-step-card:last-child { border-bottom-color: transparent !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child > strong { flex: none; font-size: 13px; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky > div:first-child > p { min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky .product-submit-actions > * { height: 36px; min-height: 36px; }
+  .app-shell.stitch-shell main .product-add-page .product-submit-sticky.product-submit-sticky .product-submit-actions button { height: 36px; min-height: 36px; }
 }
 
 /* Phones: the description editor's toolbar wraps onto a second line instead of scrolling with its last tools cut in
@@ -329,7 +329,7 @@
 }
 /* Phones, Düşük Stok window: the two selects side by side cut "Eklenme Sırası (Yeniden Eskiye)" to "(…"; one per row shows it whole. */
 @media (max-width: 760px) {
-  .rr-layer .rr-lowstock-modal .rr-low-tools { grid-template-columns: minmax(0, 1fr); }
+  .rr-layer.rr-layer .rr-lowstock-modal .rr-low-tools { grid-template-columns: minmax(0, 1fr); }
 }
 /* The split button's settings half is clipped by its frame; its own corners say so (7 / 12 / 14 rule). */
 .app-shell.stitch-shell main .product-submit-actions .platform-update-split > .platform-update-settings { border-radius: 0 12px 12px 0; }
