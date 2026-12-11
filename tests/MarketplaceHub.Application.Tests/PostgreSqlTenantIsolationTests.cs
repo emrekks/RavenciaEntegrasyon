@@ -5084,7 +5084,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var tenant = NewTenant("trendyol-instant-notifications");
         var connection = NewQuestionConnection(tenant);
         var port = new RecordingWebhookPort();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+        // The server's external write switch on too: opening and closing a Trendyol webhook obeys both (owner, 11 Dec 2026).
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var dataProtection = new EphemeralDataProtectionProvider();
         var hasher = new TokenHasher(new byte[32]);
 
@@ -5970,7 +5971,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var otherTenant = NewTenant("webhook-status-cache-other");
         var connection = NewQuestionConnection(tenant);
         var otherConnection = NewQuestionConnection(otherTenant);
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+        // The server's external write switch on too: opening and closing a Trendyol webhook obeys both (owner, 11 Dec 2026).
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var hasher = new TokenHasher(new byte[32]);
         var cache = new WebhookStatusCache(new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 }));
         var port = new CountingWebhookPort();

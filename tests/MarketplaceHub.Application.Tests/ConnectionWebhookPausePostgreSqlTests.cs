@@ -497,6 +497,179 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // Owner, 11 Dec 2026: Trendyol's webhook writes obey the external write switches. Off, the user's buttons are refused in
+    // plain words and nothing goes to Trendyol; on again, the same buttons call Trendyol.
+    [PostgreSqlFact]
+    public async Task WritesOff_WebhookButtonsAreRefusedAndCallNothing()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-writes-off-buttons", PlatformCodes.Trendyol);
+        try
+        {
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                var refused = await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None);
+                Assert.Equal(("EXTERNAL_WRITES_DISABLED", 422), (refused.Error!.Code, refused.Error.Status));
+                Assert.Contains("dış yazma kapalı", refused.Error.Message);
+                Assert.Equal(0, context.Port.Created);
+                Assert.False(await db.WebhookSubscriptions.AnyAsync(x => x.TenantId == context.TenantId));
+            }
+
+            await SetConnectionWritesAsync(context, open: true);
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            Assert.Equal(1, context.Port.Created);
+
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                var refused = await context.Notifications(db).DisableAsync(context.TenantId, context.ConnectionId, "disable", CancellationToken.None);
+                Assert.Equal("EXTERNAL_WRITES_DISABLED", refused.Error!.Code);
+                Assert.Contains("kapatılmadı", refused.Error.Message);
+                Assert.Empty(context.Port.Deleted);
+                Assert.Equal("ACTIVE", (await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId)).Status);
+            }
+
+            await SetConnectionWritesAsync(context, open: true);
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).DisableAsync(context.TenantId, context.ConnectionId, "disable", CancellationToken.None)).Error);
+            Assert.Equal(["remote-webhook-1"], context.Port.Deleted);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // Bağlantıyı Sil is the one exception: the deleted connection's Trendyol webhook is removed with the switches off too.
+    [PostgreSqlFact]
+    public async Task WritesOff_ConnectionDeletionStillRemovesTheTrendyolWebhook()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-writes-off-delete", PlatformCodes.Trendyol);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Null((await context.Notifications(db).RemoveForDeletedConnectionAsync(context.TenantId, context.ConnectionId, "delete", CancellationToken.None)).Error);
+                Assert.Equal(["remote-webhook-1"], context.Port.Deleted);
+                Assert.Equal("DELETED", (await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId)).Status);
+            }
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // The automatic paths (Pasife Al, activation and their hourly retry) call nothing at Trendyol while the switches are off,
+    // and say why in the connection's note; once the switches are on, the hourly retry does what was left.
+    [PostgreSqlFact]
+    public async Task WritesOff_PauseAndActivationCallNothingAndLeaveANote()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-writes-off-pause", PlatformCodes.Trendyol);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                var deactivated = await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), false, CancellationToken.None);
+                Assert.Equal("DISABLED", deactivated.Value!.Status);
+                Assert.Contains("dış yazma kapalı", deactivated.Value.WebhookNotice);
+                Assert.Equal("ACTIVE", (await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId)).Status);
+                Assert.True(await db.OperationalIssues.AnyAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.PausePendingKey(context.ConnectionId) && x.Status == IssueStatus.Open));
+                await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+            }
+            Assert.Empty(context.Port.Deactivated);
+            Assert.Empty(context.Port.Deleted);
+
+            await SetConnectionWritesAsync(context, open: true);
+            await using (var db = fixture.CreateContext())
+            {
+                await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+                Assert.Equal(InstantNotificationService.PausedStatus, (await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId)).Status);
+            }
+            Assert.Equal(["remote-webhook-1"], context.Port.Deactivated);
+
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                await PassConnectionTestAsync(db, context);
+                var activated = await context.Connections(db).SetActiveAsync(context.TenantId, context.ConnectionId, await VersionAsync(db, context), true, CancellationToken.None);
+                Assert.Equal("ACTIVE", activated.Value!.Status);
+                Assert.Contains("dış yazma kapalı", activated.Value.WebhookNotice);
+                Assert.True(await db.OperationalIssues.AnyAsync(x => x.TenantId == context.TenantId && x.DedupeKey == InstantNotificationService.ResumePendingKey(context.ConnectionId) && x.Status == IssueStatus.Open));
+                await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+            }
+            Assert.Empty(context.Port.Activated);
+            Assert.Equal(1, context.Port.Created);
+            Assert.Empty(context.Port.Deleted);
+
+            await SetConnectionWritesAsync(context, open: true);
+            await using (var db = fixture.CreateContext())
+            {
+                await context.Notifications(db).RetryConnectionWebhooksAsync(CancellationToken.None);
+                Assert.Equal("ACTIVE", (await db.WebhookSubscriptions.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId)).Status);
+            }
+            Assert.Equal(["remote-webhook-1"], context.Port.Activated);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    // The worker's hourly reactivation of a webhook Trendyol set passive: with the switches off it calls nothing and records
+    // why on the connection; on again, it activates the webhook and the record closes.
+    [PostgreSqlFact]
+    public async Task WritesOff_HourlyReactivationCallsNothingAndRecordsWhy()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-writes-off-upkeep", PlatformCodes.Trendyol);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await context.Notifications(db).EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            context.Port.Listed.Add(new("remote-webhook-1", context.Port.LastUrl, "PASSIVE", null));
+            var key = InstantNotificationService.WritesOffPendingKey(context.ConnectionId);
+
+            await SetConnectionWritesAsync(context, open: false);
+            await using (var db = fixture.CreateContext())
+            {
+                await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None);
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == key);
+                Assert.Equal((IssueStatus.Open, "EXTERNAL_WRITES_DISABLED"), (issue.Status, issue.Code));
+                Assert.Contains("dış yazma kapalı", issue.Summary);
+            }
+            Assert.Empty(context.Port.Activated);
+
+            await SetConnectionWritesAsync(context, open: true);
+            await using (var db = fixture.CreateContext())
+            {
+                await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None);
+                Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == key)).Status);
+            }
+            Assert.Equal(["remote-webhook-1"], context.Port.Activated);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
+    private const string WritesOn = """{"ExternalWritesEnabled":true}""";
+
+    // The connection's own external write switch (the server's stays on).
+    private async Task SetConnectionWritesAsync(WebhookPauseContext context, bool open)
+    {
+        await using var db = fixture.CreateContext();
+        await db.PlatformConnections.Where(x => x.TenantId == context.TenantId && x.Id == context.ConnectionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, open ? WritesOn : """{"ExternalWritesEnabled":false}"""));
+    }
+
     private sealed record WebhookPauseContext(Guid TenantId, Guid ConnectionId, SwitchableWebhookPort Port, Func<AppDbContext, InstantNotificationService> Notifications, Func<AppDbContext, MarketplaceConnectionService> Connections);
 
     private async Task<WebhookPauseContext> SeedWebhookPauseAsync(string code, string platformCode)
@@ -505,6 +678,8 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), DisplayName = "Webhook test mağazası", Environment = "STAGE", ExternalStoreId = "seller-17", Status = "ACTIVE", ApiVersion = "V1", PlatformCode = platformCode };
 
         connection.Version = 1;
+        // Both external write switches on (the server's below): Trendyol's webhook writes obey them (owner, 11 Dec 2026).
+        connection.SettingsJson = WritesOn;
         connection.LastSuccessAt = DateTimeOffset.UtcNow.AddMinutes(-5);
         await using (var seedDb = fixture.CreateContext())
         {
@@ -514,7 +689,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             await seedDb.SaveChangesAsync();
         }
         var port = new SwitchableWebhookPort();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var dataProtection = new EphemeralDataProtectionProvider();
         var hasher = new TokenHasher(new byte[32]);
         InstantNotificationService Notifications(AppDbContext db) => new(db, port, hasher, dataProtection, configuration, fixture.TimeProvider, NullLogger<InstantNotificationService>.Instance);
