@@ -1,0 +1,12 @@
+[Unit]
+Description=Ship the Ravencia WAL archive off the host every 15 minutes (age-encrypted deltas)
+
+[Timer]
+# Installed by install-backup-timer.sh only once the owner switched it on with deploy/secrets/wal_delta.enabled
+# (docs/RUNBOOK-GERI-ALMA.md section 9a). A run skips its turn while a base backup or the WAL ship holds the lock.
+OnCalendar=*:0/15
+Persistent=true
+Unit=ravencia-wal-delta.service
+
+[Install]
+WantedBy=timers.target
