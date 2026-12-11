@@ -31,7 +31,19 @@ public static class DependencyInjection
         var filesRoot = configuration["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "private-files");
         var keysRoot = configuration["DataProtection:KeysRoot"] ?? Path.Combine(AppContext.BaseDirectory, "dp-keys");
 
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(120)));
+        // ARC-011 F1: the tenant filter shadow (counts queries compiled without a TenantId condition; decides and changes nothing).
+        // Default on; Database:TenantFilterShadow:Enabled=false adds no interceptor at all.
+        var tenantFilterShadow = configuration.GetValue(TenantFilterShadow.SwitchKey, true);
+        if (tenantFilterShadow)
+        {
+            services.AddSingleton<TenantFilterShadow>();
+            services.AddHostedService<TenantFilterShadowStartup>();
+        }
+        services.AddDbContext<AppDbContext>((provider, options) =>
+        {
+            options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(120));
+            if (tenantFilterShadow) options.AddInterceptors(provider.GetRequiredService<TenantFilterShadow>());
+        });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
         OfferWriteShadow.Configure(configuration, null);

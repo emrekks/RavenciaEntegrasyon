@@ -1,0 +1,157 @@
+# ARC-011 F0: every entity of the model with its tenant kind (TenantEntityInventoryTests keeps this file equal to the model).
+# Name|schema.table|kind|reason   kind: tenant (non-null TenantId), tenant-nullable, global; a reason is required for every kind but tenant.
+AdReportFile|catalog.ad_report_files|tenant|
+AiUsageLog|ops.ai_usage_logs|tenant|
+ApiIdempotencyRecord|ops.api_idempotency_records|tenant|
+ApplicationUser|iam.users|global|A person's account: one user can belong to several tenants (TenantMembership links them), so it has no tenant of its own.
+AttributeDefinition|catalog.attribute_definitions|tenant|
+AttributeMapping|catalog.attribute_mappings|tenant|
+AttributeMappingTemplate|catalog.attribute_mapping_templates|tenant|
+AttributeValue|catalog.attribute_values|tenant|
+AttributeValueMapping|catalog.attribute_value_mappings|tenant|
+AttributeValueMappingTemplate|catalog.attribute_value_mapping_templates|tenant|
+AuditLog|ops.audit_logs|tenant-nullable|Security events (sign-in, MFA) happen before a workspace is chosen, and the installation writes some of its own: TenantId may be empty.
+BootstrapState|iam.bootstrap_state|tenant|
+Brand|catalog.brands|tenant|
+BrandMapping|catalog.brand_mappings|tenant|
+CargoProviderMapping|sales.cargo_provider_mappings|tenant|
+CatalogMapping|(no table)|tenant|
+CatalogStructureRun|catalog.catalog_structure_runs|tenant|
+Category|catalog.categories|tenant|
+CategoryAttributeRequirement|catalog.category_attribute_requirements|tenant|
+CategoryMapping|catalog.category_mappings|tenant|
+ChannelInventoryObservation|inventory.channel_inventory_observations|tenant|
+ChannelListingAttribute|catalog.channel_listing_attributes|tenant|
+ChannelListingProfile|catalog.channel_listing_profiles|tenant|
+ChannelListingVariant|catalog.channel_listing_variants|tenant|
+ChannelMediaOrder|catalog.channel_media_order|tenant|
+ChannelOffer|inventory.channel_offers|tenant|
+ChannelPriceHistory|inventory.channel_price_history|tenant|
+CommissionTariff|catalog.commission_tariffs|tenant|
+CommissionTariffPick|catalog.commission_tariff_picks|tenant|
+CommissionTariffRow|catalog.commission_tariff_rows|tenant|
+CommissionTariffSelection|catalog.commission_tariff_selections|tenant|
+CommissionTariffSourceFile|catalog.commission_tariff_source_files|tenant|
+ConnectionAttributeDefault|catalog.connection_attribute_defaults|tenant|
+ConnectionInventoryPolicy|inventory.connection_inventory_policies|tenant|
+ConnectionLocationMapping|inventory.connection_location_mappings|tenant|
+ConnectionSyncPolicy|integration.connection_sync_policies|tenant|
+DashboardLowStockProjection|dashboard.low_stock|tenant|
+DashboardRevenueDaily|dashboard.revenue_daily|tenant|
+DashboardSnapshot|dashboard.snapshot|tenant|
+DashboardSyncStatusProjection|dashboard.sync_status|tenant|
+ExternalEffectRecord|integration.external_effect_records|tenant|
+ExternalIdentifierAlias|catalog.external_identifier_aliases|tenant|
+FeatureFlag|ops.feature_flags|global|An installation-wide flag; the table is read and written by nothing (UnusedTablesTests) and is dropped in a later release.
+FieldProvenance|catalog.field_provenance|tenant|
+FileAsset|ops.file_assets|tenant|
+FileAssetArchive|ops.file_asset_archives|tenant|
+FullStockReconcileLine|integration.full_stock_reconcile_lines|tenant|
+FullStockReconcileRun|integration.full_stock_reconcile_runs|tenant|
+FullStockReconcileSchedule|integration.full_stock_reconcile_schedules|tenant|
+IdentityRoleClaim`1|iam.role_claims|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+IdentityRole`1|iam.roles|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+IdentityUserClaim`1|iam.user_claims|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+IdentityUserLogin`1|iam.user_logins|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+IdentityUserRole`1|iam.user_roles|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+IdentityUserToken`1|iam.user_tokens|global|ASP.NET Identity's own table of a person's roles, claims, logins or tokens: outside any workspace (workspace roles live in TenantMembership).
+ImportColumnMapping|catalog.import_column_mappings|tenant|
+ImportColumnProfile|catalog.import_column_profiles|tenant|
+ImportDecision|catalog.import_decisions|tenant|
+ImportMatchCandidate|catalog.import_match_candidates|tenant|
+ImportSession|catalog.import_sessions|tenant|
+ImportStagingRecord|catalog.import_staging_records|tenant|
+InboxMessage|integration.inbox_messages|tenant|
+IntegrationFailureAcknowledgement|integration.failure_acknowledgements|tenant|
+IntegrationJob|integration.jobs|tenant|
+IntegrationJobAcknowledgement|integration.job_acknowledgements|tenant|
+IntegrationOutboxEvent|integration.outbox_events|tenant|
+InventoryItem|inventory.inventory_items|tenant|
+InventoryLocation|inventory.inventory_locations|tenant|
+Invoice|billing.invoices|tenant|
+InvoiceDocument|billing.invoice_documents|tenant|
+InvoiceLine|billing.invoice_lines|tenant|
+InvoicePartySnapshot|billing.invoice_party_snapshots|tenant|
+InvoicePolicy|billing.invoice_policies|tenant|
+InvoiceReturnMove|billing.invoice_return_moves|tenant|
+InvoiceReviewMark|billing.invoice_review_marks|tenant|
+InvoiceSubmissionAttempt|billing.invoice_submission_attempts|tenant|
+JobAttempt|integration.job_attempts|tenant|
+JobReadSummary|integration.job_read_summaries|tenant|
+JobVariantResult|integration.job_variant_results|tenant|
+LegalEntityProfile|billing.legal_entity_profiles|tenant|
+ManualOrderInvoiceDeliveryState|billing.manual_order_invoice_delivery_states|tenant|
+ManualOrderInvoiceDocument|billing.manual_order_invoice_documents|tenant|
+ManualResend|sales.manual_resends|tenant|
+MappingTemplateDismissal|catalog.mapping_template_dismissals|tenant|
+MarketplaceCargoInvoiceItem|sales.marketplace_cargo_invoice_items|tenant|
+MarketplaceComparisonRow|catalog.marketplace_comparison_rows|tenant|
+MarketplaceComparisonRun|catalog.marketplace_comparison_runs|tenant|
+MarketplaceComparisonSamePage|catalog.marketplace_comparison_same_pages|tenant|
+MarketplaceDelivery|billing.marketplace_deliveries|tenant|
+MarketplaceDeliveryState|billing.marketplace_delivery_states|tenant|
+MarketplaceFinanceSyncState|integration.marketplace_finance_sync_states|tenant|
+MarketplaceFinanceTransaction|sales.marketplace_finance_transactions|tenant|
+MarketplaceInvoiceReferenceHistory|sales.marketplace_invoice_reference_history|tenant|
+MarketplaceKnownListingValue|catalog.marketplace_known_listing_values|tenant|
+MarketplaceListingState|catalog.marketplace_listing_states|tenant|
+MarketplaceModelLink|catalog.marketplace_model_links|tenant|
+MarketplacePayoutOrder|sales.marketplace_payout_orders|tenant|
+MarketplaceProductLink|catalog.marketplace_product_links|tenant|
+MarketplaceQuestion|sales.marketplace_questions|tenant|
+MarketplaceQuestionSyncState|integration.marketplace_question_sync_states|tenant|
+MarketplaceQuestionTemplate|sales.marketplace_question_templates|tenant|
+MarketplaceVariantLink|catalog.marketplace_variant_links|tenant|
+OfferWriteShadowDiff|integration.offer_write_shadow_diffs|tenant|
+OfferWriteState|inventory.offer_write_states|tenant|
+OperationalIssue|ops.operational_issues|tenant-nullable|An issue of the installation itself (a host or queue problem) belongs to no tenant: TenantId may be empty.
+Order|sales.orders|tenant|
+OrderFinancialAllocation|sales.order_financial_allocations|tenant|
+OrderLine|sales.order_lines|tenant|
+OrderQuarantineEntry|sales.order_quarantine|tenant|
+OrderStatusHistory|sales.order_status_history|tenant|
+PackageLineAllocation|sales.package_line_allocations|tenant|
+PanelNotification|ops.panel_notifications|tenant|
+PanelNotificationUserState|ops.panel_notification_user_states|tenant|
+PlatformCapability|integration.platform_capabilities|tenant|
+PlatformConnection|integration.platform_connections|tenant|
+PlatformCredential|integration.platform_credentials|tenant|
+PriceStockSendLog|integration.price_stock_send_log|tenant|
+Product|catalog.products|tenant|
+ProductAttributeAssignment|catalog.product_attribute_assignments|tenant|
+ProductChangeEntry|catalog.product_change_entries|tenant|
+ProductImportSession|catalog.product_import_sessions|tenant|
+ProductImportStagingRecord|catalog.product_import_staging_records|tenant|
+ProductMedia|catalog.product_media|tenant|
+ProductModel|catalog.product_models|tenant|
+ProductModelAttribute|catalog.product_model_attributes|tenant|
+ProductModelSizeChart|catalog.product_model_size_charts|tenant|
+ProductOption|catalog.product_options|tenant|
+ProductOptionValue|catalog.product_option_values|tenant|
+ProductSizeChart|catalog.product_size_charts|tenant|
+ProductVariant|catalog.product_variants|tenant|
+PromotionOfferFile|catalog.promotion_offer_files|tenant|
+ReconciliationCatch|integration.reconciliation_catches|tenant|
+RecoveryCode|iam.recovery_codes|global|A recovery code belongs to a user (UserId), whatever workspace the user is in.
+ReferenceItem|integration.reference_items|tenant|
+ReferenceSnapshot|integration.reference_snapshots|tenant|
+ReturnClaim|sales.return_claims|tenant|
+ReturnDecision|sales.return_decisions|tenant|
+ReturnEvidence|sales.return_evidence|tenant|
+ReturnLine|sales.return_lines|tenant|
+ReturnQuarantineEntry|sales.return_quarantine|tenant|
+ReturnStockDisposition|sales.return_stock_dispositions|tenant|
+ShipmentDocument|sales.shipment_documents|tenant|
+ShipmentDocumentAttempt|sales.shipment_document_attempts|tenant|
+ShipmentPackage|sales.shipment_packages|tenant|
+StockLedgerEntry|inventory.stock_ledger_entries|tenant|
+StockReservation|inventory.stock_reservations|tenant|
+SyncCursor|integration.sync_cursors|tenant|
+Tenant|iam.tenants|global|The tenant itself.
+TenantInvitation|iam.tenant_invitations|tenant|
+TenantMembership|iam.tenant_memberships|tenant|
+TenantSetting|iam.tenant_settings|tenant|
+UserSecurity|iam.user_security|global|A user's MFA state (UserId), whatever workspace the user is in.
+UserSession|iam.user_sessions|tenant-nullable|A session is the user's; its TenantId is the workspace chosen and is empty until one is chosen.
+VariantOptionValue|catalog.variant_option_values|tenant|
+WebhookSubscription|integration.webhook_subscriptions|tenant|

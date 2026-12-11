@@ -395,6 +395,12 @@ Anahtar `MarketplaceSync:OfferWriteModel:Mirror`, compose değişkeni `MARKETPLA
 Açmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_OFFER_WRITE_MIRROR=true` yazıp yeniden deploy; kapatmak: satırı silin ya da `false` yapıp yeniden deploy.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__OfferWriteModel__Mirror`.
 
+## Kiracı filtresi gölgesi
+
+Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
+Kapatmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_SHADOW=false` yazıp yeniden deploy (anahtar uygulama açılırken okunur); açmak: satırı silin ya da `true` yapıp yeniden deploy.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilterShadow__Enabled`.
+
 ## Sunucu dışı yedek (Y3, Y4)
 
 **Panelden yönetilir (13 Kasım 2026'dan beri):** Sistem Ayarları › Veri › **Google Drive Yedeği** (yalnız sahip ve

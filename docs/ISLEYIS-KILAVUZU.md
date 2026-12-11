@@ -379,6 +379,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
   bu yüzden sahibin onayıyla başlar; bugün bu eşiği zorlayan bir test ya da otomatik tarih yoktur (bilinen eksik). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
   (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
+
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
   (`MarketplaceInvoiceCreationPolicy.cs` › `UpdateRefusal`).
@@ -875,6 +876,24 @@ Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklene
 3. **Silinme:** F2 canlıda doğrulanıp okuyucular modele geçtikten sonra gölge (`OfferWriteShadow`), ayna, `OfferWriteMirrorAuditor` ve ölçüm tablosu silinir; o zamana dek ayna kapalı ve gölge açık kalır.
    Bugün bu eşikleri zorlayan bir test ya da otomatik tarih YOKTUR: koşul bu belgede durur ve kararı sahibi verir. Bu bilinen bir eksiktir.
 - **Bilinen sınırlama:** `OfferWriteShadow` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
+
+### 2.12 Kiracı filtresi gölgesi
+_Son doğrulama: 11 Aralık 2026._
+
+**Amaç.** Kiracı yalıtımı bugün her sorgunun elle yazılmış `TenantId ==` koşuluna dayanır (kaynakta binlerce yer; EF'te global sorgu filtresi yok). Gölge (ARC-011 F1; `TenantFilterShadow.cs` › `TenantFilterShadow`) bu koşulu unutulmuş sorguyu ölçer: hiçbir sorguyu değiştirmez ya da reddetmez, hiçbir sonucu etkilemez. EF bir sorguyu derlemeye başlarken ifade ağacını okur (`TenantFilterAnalyzer.cs` › `TenantFilterAnalyzer`) ve zincirinde `TenantId` koşulu olmayan kiracılı kökü sayar. Sorgu biçimi başına bir kez çalışır (EF biçimi önbelleğe alır): çalıştırma başına maliyet sıfır, biçim başına yaklaşık 16 µs.
+
+**Ne loglanır.** Yalnız varlık adı ve sorguyu yazan yöntem (yığından); sorgu metni, parametre ya da satır asla. Yeni (varlık, yöntem) çifti başına bir uyarı ("Tenant filter shadow: a query on …"), dakikada en çok 30. Beş dakikada bir (değişmişse) ve kapanışta **"Tenant filter shadow"** özet satırı: kaç sorgu biçimi derlendi, kaçı `TenantId` koşulsuz, adlandırılmış tüm-kiracı okuması sayısı, hata, toplam analiz süresi ve çift listesi. Gözlem: `/prod-logs logs api --since 24h --grep "Tenant filter shadow"` (worker için aynısı). Anahtar `Database:TenantFilterShadow:Enabled` (varsayılan açık; kapatma ve dağıtım adımı `docs/CI-CD-DEPLOY.md`; kapalıyken araya hiçbir dinleyici eklenmez).
+
+**Meşru kiracısız yollar.** Bütün kiracıları gezen döngüler, süpürmeler, bakım geçişleri, kiracıyı bulan aramalar (oturum, webhook adresi) ve kiracı süzgeçli ebeveyne id ile bağlı okumalar testlerde `TenantFilterShadowKnownPaths` içinde gerekçesiyle listelidir; `TenantScope.AllTenants("neden")` tüm-kiracı okumasını kodda adlandırmak içindir. Varlık envanteri `TenantEntityInventory.txt` dosyasında sabittir (`TenantEntityInventoryTests`): yeni ya da `TenantId`'si değişen varlık envantere girmeden test geçmez.
+
+**Çıkış koşulu.** Gölge ölçüm kodudur. Canlıda bir hafta boyunca "bilinmeyen süzgeçsiz çift" (listede olmayan varlık + yöntem) 0 görülürse sıradaki faz F2'dir: varlık varlık `HasQueryFilter` (önce ortam kiracı kapsamı ve uyuşmazlık teşhisi, sonra en az riskli varlıklar), ardından F3: elle koşulların dosya dosya kaldırılması. F2 ve F3 sahibin onayıyla başlar; bu iş yalnız F0-F1'dir.
+
+**Kör noktalar ("0 fark" bunlar için kanıt DEĞİLDİR).**
+- `TenantId` geçen her koşul süzgeç sayılır, koşulun türüne bakılmaz: `x.TenantId != t` ya da `a || x.TenantId == t` gibi bir koşul gerçekte süzmediği hâlde "süzülmüş" sayılır.
+- Gezinti özellikleri, `Include`, `SelectMany` ve projeksiyon alt sorgularındaki kiracılı varlıklar kök sayılmaz; yalnız `DbSet` kökleri ve onların zincirleri görülür.
+- `FromSql` metninde yalnız "TenantId" sözcüğü aranır: sözcük geçiyorsa (yalnız seçilen sütun olsa bile) süzülmüş sayılır.
+- `Database.ExecuteSql*` ve `SqlQuery` ile giden ham SQL (kaynakta yüzü aşkın yer) hiç görülmez.
+- Gölge sorgu biçimini derlenirken ölçer: aynı biçimin ikinci çalışması sayılmaz ve yalnız canlıda ya da testte gerçekten çalışan yollar görülür; hiç çalışmayan bir yol hakkında bir şey söylemez.
 
 ---
 
