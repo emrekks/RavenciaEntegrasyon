@@ -779,6 +779,23 @@ açıktır. Örnek: `dotnet-counters` aracını içeren geçici bir konteyneri a
 bir tmpfs olduğu için volume olarak paylaşılamaz) `dotnet-counters monitor -p 1 --counters MarketplaceHub`
 (araç imajda yoktur).
 
+## fail2ban (sshd hapishanesi)
+
+CrowdSec simülasyondayken (ve `--enforce-ssh`'e kadar) SSH korumasını fail2ban yapar. 11 Aralık 2026'da bulundu: Debian'ın varsayılan
+`journalmatch`'i yalnız `_COMM=sshd`'i dinler; OpenSSH 9.8 ve sonrası kayıtları `sshd-session` süreciyle yazar, bu yüzden hapishane kurulduğundan
+beri `active` göründü ama hiçbir başarısız girişi saymadı. Düzeltme `/etc/fail2ban/jail.d/sshd.local` içindeydi ve yalnız sunucudaydı; artık depoda:
+
+```bash
+bash deploy/scripts/install-fail2ban-sshd.sh           # [sshd] altına journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session
+                                                       # yazar (başka satırlara dokunmaz), fail2ban-client -t ile dener, reload eder
+bash deploy/scripts/install-fail2ban-sshd.sh --check   # hiçbir şey değiştirmez; efektif journalmatch'te sshd-session yoksa ya da journal'da
+                                                       # sshd-session başarısız giriş satırları varken Total failed 0 ise çıkış kodu 1
+```
+
+Betik tekrar çalıştırılabilir; değişen dosya `sshd.local.bak-<zaman>` olarak yedeklenir, test reddederse eskisi geri konur ve reload edilmez.
+Yeni sunucuda RUNBOOK-FELAKET adım 12 çalıştırır. `healthwatch.sh`'a bağlanması önerilir ama yapılmadı: `--check` journal tarar ve başarısız-giriş
+deseni fail2ban süzgecinin kendisi değil bir yaklaşıktır, yanlış alarm riskini sahibin görmesi gerekir (OPS önerisi: önce elle haftalık, sonra karar).
+
 ## Elle uygulanacaklar (bu değişikliklerden sonra bir kez)
 
 ```bash
