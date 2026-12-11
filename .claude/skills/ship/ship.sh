@@ -123,10 +123,44 @@ is_live() {
   web_only_change "$app_full" "$full" && echo "web-only release: api/worker keep ${api##*:manual-}"
 }
 
+# A failed Deploy run of this commit. The run's SSH connection from GitHub's runner to the server sometimes never gets
+# through (Connection timed out on every attempt, on every runner deploy.yml tries); a rerun then goes through. The deploy
+# workflow logs "deploy-ssh-unreachable" only when no connection was made, so nothing ran on the server: that failure, and
+# only that, is rerun with `gh run rerun --failed`, at most once per ship. Any other failure (a migration rehearsal, a health
+# check, a session that dropped after login) is only reported: the deploy may be running or must not run twice.
+rerun_attempt=""  # run_attempt of the failed run that was rerun
+failure_seen=""   # "<run id>:<attempt>" of the failure already reported
+deploy_failure_check() {
+  local line id status conclusion attempt log
+  [[ "$full" =~ ^[0-9a-f]{40}$ ]] || return 0
+  line=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30" \
+    -q '.workflow_runs[] | select(.head_sha=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
+  read -r id status conclusion attempt <<<"$line"
+  [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || return 0
+  [[ "$status" == completed && "$conclusion" == failure ]] || return 0
+  [[ "$failure_seen" != "$id:$attempt" ]] || return 0
+  log=$(gh run view "$id" --log-failed 2>/dev/null) || log=""
+  [[ -n "$log" ]] || return 0   # the log is not readable yet: look again on the next poll
+  failure_seen="$id:$attempt"
+  if [[ -n "$rerun_attempt" ]]; then
+    echo "deploy rerun: run $id failed again (attempt $attempt); not rerun again"
+  elif grep -q 'deploy-ssh-unreachable' <<<"$log"; then
+    rerun_attempt="$attempt"
+    if gh run rerun "$id" --failed >/dev/null 2>&1; then
+      echo "deploy rerun: run $id requested (the SSH connection to the server never got through; nothing ran there)"
+    else
+      echo "deploy rerun: run $id could not be requested"
+    fi
+  else
+    echo "deploy failed: run $id is not an SSH connection failure; not rerun"
+  fi
+}
+
 images=""
 for _ in $(seq 1 80); do
   images=$("${sshx[@]}" "$host" "ravencia-ro images" 2>/dev/null | tr '\n' ' ')
   is_live "$images" && { echo "live: $images"; exit 0; }
+  deploy_failure_check
   sleep 30
 done
 echo "not live yet: $images"
