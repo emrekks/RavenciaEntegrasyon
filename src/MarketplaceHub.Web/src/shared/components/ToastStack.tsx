@@ -6,18 +6,22 @@ import { ToastStackContext, ToastViewportContext, type ToastStackApi } from './t
 function StackedToast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: string) => void }) {
   const persistent = isPersistentToast(item)
   const { id, durationMs } = item
+  // A result with a row opened stays on screen while it is read: its countdown stops and starts again when the row closes.
+  const [held, setHeld] = useState(false)
   useEffect(() => {
-    if (persistent) return
+    if (persistent || held) return
     const timeout = window.setTimeout(() => onDismiss(id), durationMs)
     return () => window.clearTimeout(timeout)
-  }, [id, durationMs, persistent, onDismiss])
+  }, [id, durationMs, persistent, held, onDismiss])
   return <NoticeToast
     kind={item.kind}
     title={item.title}
     message={item.message}
     lines={item.lines}
+    report={item.report}
     onClose={() => onDismiss(id)}
-    durationMs={persistent ? undefined : durationMs}
+    onExpandedChange={setHeld}
+    durationMs={persistent || held ? undefined : durationMs}
   />
 }
 

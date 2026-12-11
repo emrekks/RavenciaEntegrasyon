@@ -111,6 +111,13 @@ describe('product save feedback', () => {
         'Shopify: model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor.',
         'Trendyol: 8 renk kartı zaten yayında, atlandı; yeni gönderim yapılmadı.'
       ],
+      report: {
+        notes: ['Ürün bilgileri kaydedildi.'],
+        blocks: [
+          { name: 'Shopify', status: 'sending', rows: [{ text: 'Model ailesi (8 renk, 24 varyant) tek ürün olarak gönderiliyor' }] },
+          { name: 'Trendyol', status: undefined, rows: [{ text: '8 renk kartı zaten yayında, atlandı; yeni gönderim yapılmadı' }] }
+        ]
+      },
       kind: 'info',
       persistent: true
     })
@@ -158,6 +165,14 @@ describe('product save feedback', () => {
         'n11: gönderilmedi — yayın için 1 zorunlu eksik var; kartındaki eksikler giderilince seçilebilir.',
         'Pazarama: gönderilmedi — yayın için 2 zorunlu eksik var; kartındaki eksikler giderilince seçilebilir.'
       ],
+      report: {
+        notes: [],
+        blocks: [
+          { name: 'Trendyol', status: 'sending', rows: [{ text: 'Ürün (18 varyant) gönderiliyor' }] },
+          { name: 'n11', status: 'not-sent', rows: [{ text: 'Yayın için 1 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] },
+          { name: 'Pazarama', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }
+        ]
+      },
       kind: 'info',
       persistent: true
     })
@@ -168,6 +183,7 @@ describe('product save feedback', () => {
     expect(feedback).toEqual({
       title: 'Yayın Başlatılamadı',
       lines: ['Hepsiburada: gönderilmedi — yayın için 2 zorunlu eksik var; kartındaki eksikler giderilince seçilebilir.'],
+      report: { notes: [], blocks: [{ name: 'Hepsiburada', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }] },
       kind: 'info',
       persistent: true
     })
@@ -278,7 +294,13 @@ describe('a publish to the chosen marketplaces only', () => {
       publications: [publish({ enqueuedCards: 1, enqueuedVariants: 18 })],
       gapSkipped: chosenGapSkipped(connections, ['ty'], gaps, connection => connection.name)
     }))
-    expect(feedback).toEqual({ title: 'Aktarım Başladı', lines: ['Trendyol: ürün (18 varyant) gönderiliyor.'], kind: 'info', persistent: true })
+    expect(feedback).toEqual({
+      title: 'Aktarım Başladı',
+      lines: ['Trendyol: ürün (18 varyant) gönderiliyor.'],
+      report: { notes: [], blocks: [{ name: 'Trendyol', status: 'sending', rows: [{ text: 'Ürün (18 varyant) gönderiliyor' }] }] },
+      kind: 'info',
+      persistent: true
+    })
   })
 })
 

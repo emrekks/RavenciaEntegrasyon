@@ -1,18 +1,17 @@
+import type { ApiAnswer } from '../../shared/api/api-answer'
+import type { ToastReport } from '../../shared/toast-report'
+import { saveResultReport } from './save-result-report'
+import { cardsNote, enqueuedPhrase, familyUpdateFailed, holdsFamilyAsOneProduct, mappingFixHint, productInformationText, refusalLines, skippedPhrase } from './publication-phrases'
+
 export function productPublicationTargets(isPanelOnlySave: boolean, connectionIds: readonly string[]) {
   return isPanelOnlySave ? [] : [...connectionIds]
-}
-
-// Shopify, N11, Pazarama (one groupCode) and PttAVM (one product under the parent barcode) hold a model family's colour
-// cards in one marketplace product; Trendyol and Hepsiburada list every card as its own product.
-const oneProductPerFamilyPlatforms = new Set(['SHOPIFY', 'N11', 'PAZARAMA', 'PTTAVM'])
-
-export function holdsFamilyAsOneProduct(platformCode: string | null | undefined) {
-  return oneProductPerFamilyPlatforms.has(platformCode?.trim().toUpperCase() ?? '')
 }
 
 // What Yayınla did on one marketplace for the colour cards of the family. Live 2026-10-28: Shopify refused all 8 cards
 // of MZ054YNC and the only trace was one line in a passing toast that said "Ürün güncellendi."; every outcome now names
 // its marketplace and says what was queued, what was left as it was (and why) and what was refused.
+export { holdsFamilyAsOneProduct, mappingFixHint, refusalLines }
+
 export type MarketplacePublishOutcome = {
   platformName: string
   platformCode: string
@@ -124,100 +123,13 @@ export type ProductSaveOutcome = {
 export type ProductSaveFeedback = {
   title: string
   lines: string[]
+  /** The same result as one block per marketplace (shared/toast-report.ts); absent when no marketplace was involved. */
+  report?: ToastReport
   kind: 'success' | 'error' | 'info' | 'warning'
   persistent: boolean
   durationMs?: number
   /** A finished result the notification history keeps although it stays on screen (D-8). */
   record?: boolean
-}
-
-const cardCount = (count: number) => `${count} renk kartı`
-
-// A refusal of the opened card alone needs no note; another card is named by its place in the colour order.
-function cardsNote(indexes: readonly number[], openedCard = 0) {
-  if (indexes.length > 1) return ` (${indexes.length} renk kartında)`
-  return indexes.length === 1 && indexes[0] !== openedCard ? ` (${indexes[0] + 1}. renk kartı)` : ''
-}
-
-// Our own pre-check refuses a card whose value has no verified mapping ("'Web Color: İndigo' için doğrulanmış Trendyol
-// değer eşlemesi yok. Eşleştirmeler › …"): that is not a marketplace rejection, and ten colours of it are one problem,
-// said once with the values (owner, 14 Nov 2026).
-const missingMapping = /^'([^']+)' için doğrulanmış .+? değer eşlemesi yok./u
-export const mappingFixHint = "Eşleştirmeler › Kategori Eşleme › Kategori Özellikleri'nden eşleyin."
-
-/** The refusal lines of one marketplace: identical mapping gaps joined per attribute, other refusals one line each. */
-export function refusalLines(name: string, refusals: ReadonlyArray<{ message: string; cards: readonly string[]; note: string }>) {
-  const lines: string[] = []
-  const gaps = new Map<string, { values: string[]; cards: Set<string> }>()
-  for (const refusal of refusals) {
-    const label = missingMapping.exec(refusal.message.trim())?.[1]
-    if (!label) { lines.push(`${name}: gönderilmedi — ${refusal.message.replace(/\s+$/u, '')}${refusal.note}`); continue }
-    const at = label.indexOf(': ')
-    const attribute = at > 0 ? label.slice(0, at) : label
-    const value = at > 0 ? label.slice(at + 2) : ''
-    const gap = gaps.get(attribute) ?? { values: [], cards: new Set<string>() }
-    if (value && !gap.values.includes(value)) gap.values.push(value)
-    refusal.cards.forEach(card => gap.cards.add(card))
-    gaps.set(attribute, gap)
-  }
-  for (const [attribute, gap] of gaps) {
-    const count = gap.cards.size
-    lines.push(`${name}: ${count > 1 ? `${count} renk` : count === 1 ? '1 renk' : 'Renk'} gönderilmedi: ${attribute} eşlemesi eksik${gap.values.length ? ` — ${gap.values.join(', ')}` : ''}.`)
-  }
-  if (gaps.size) lines.push(mappingFixHint)
-  return lines
-}
-
-function skippedPhrase(outcome: MarketplacePublishOutcome) {
-  const single = outcome.familyCards <= 1
-  const parts: string[] = []
-  const { live, running, matched } = outcome.skipped
-  if (live) parts.push(single ? 'zaten yayında' : `${cardCount(live)} zaten yayında`)
-  if (matched) parts.push(single ? 'pazaryerinde zaten eşleşmiş' : `${cardCount(matched)} pazaryerinde zaten eşleşmiş`)
-  if (running) parts.push(single ? 'yayın işi zaten sürüyor' : `${cardCount(running)} için yayın işi zaten sürüyor`)
-  return parts.length ? `${parts.join(', ')}, atlandı` : ''
-}
-
-// Each group of an adding send says what happens to it (owner, 11.11.2026): new sizes join their colour, a new colour
-// opens its own card (Trendyol, Hepsiburada) or joins the one product (Shopify, n11, Pazarama, PttAVM); the variants
-// already there are counted, and a variant the server left out is not counted as sent.
-function groupsPhrase(outcome: MarketplacePublishOutcome, platformHoldsFamily: boolean) {
-  const left = new Set((outcome.skippedVariants ?? []).map(item => item.sku.trim().toLocaleUpperCase('tr-TR')))
-  const merged = new Map<string, { kind: PublishGroup['kind']; colour: string | null; variants: number }>()
-  for (const group of outcome.groups ?? []) {
-    const key = `${group.kind}:${group.colour?.toLocaleLowerCase('tr-TR') ?? ''}`
-    const sent = group.variants - group.skus.filter(sku => left.has(sku.trim().toLocaleUpperCase('tr-TR'))).length
-    if (sent <= 0) continue
-    const current = merged.get(key) ?? { kind: group.kind, colour: group.colour, variants: 0 }
-    current.variants += sent
-    merged.set(key, current)
-  }
-  const parts = [...merged.values()].map(group => {
-    const count = `${group.variants} varyant`
-    if (group.kind === 'new-colour') return platformHoldsFamily ? `${group.colour} ürüne yeni renk olarak ekleniyor (${count})` : `${group.colour} yeni kart olarak açılıyor (${count})`
-    return group.colour ? `${group.colour} kartına ${count} ekleniyor` : `eksik ${count} gönderiliyor`
-  })
-  if (outcome.liveVariants) parts.push(`${outcome.liveVariants} varyant zaten yayında`)
-  return parts.join('; ')
-}
-
-function enqueuedPhrase(outcome: MarketplacePublishOutcome, platformHoldsFamily: boolean) {
-  const variants = `${outcome.enqueuedVariants} varyant`
-  if (outcome.enqueuedCards > 0 && outcome.addedToListingCards === outcome.enqueuedCards && outcome.groups?.length) {
-    const phrase = groupsPhrase(outcome, platformHoldsFamily)
-    if (phrase) return phrase
-  }
-  // Cards already there sent only what they lacked: said so, so the count is not read as the whole card.
-  if (outcome.enqueuedCards > 0 && outcome.addedToListingCards === outcome.enqueuedCards) {
-    return outcome.familyCards <= 1
-      ? `eksik ${variants} gönderiliyor`
-      : `${cardCount(outcome.enqueuedCards)} için eksik ${variants} gönderiliyor`
-  }
-  if (outcome.familyCards <= 1) return `ürün (${variants}) gönderiliyor`
-  if (platformHoldsFamily && outcome.enqueuedCards === outcome.familyCards) {
-    return `model ailesi (${outcome.enqueuedCards} renk, ${variants}) tek ürün olarak gönderiliyor`
-  }
-  return `${cardCount(outcome.enqueuedCards)} (${variants}) gönderiliyor`
 }
 
 /** The lines one marketplace contributes: what was queued and skipped, then each refusal with the cards it stopped. */
@@ -237,19 +149,6 @@ export function marketplacePublishLines(outcome: MarketplacePublishOutcome) {
   lines.push(...refusalLines(name, [...outcome.failures].map(([message, indexes]) => ({ message, cards: indexes.map(String), note: cardsNote(indexes, outcome.openedCard) }))))
   if (!lines.length) lines.push(`${name}: gönderilecek renk kartı bulunamadı.`)
   return lines
-}
-
-// "ürün bilgisi" of a model family names how many colours and variants it went for (owner, 7 Nov 2026: RYP003T said
-// "3 varyant gönderildi" of a 21-variant family with no word on the other 6 colours).
-function productInformationText(family: MarketplaceFamilyUpdate | undefined, label = 'ürün bilgisi') {
-  if (!family || family.cards <= 1) return label
-  const colours = family.queuedCards === family.cards ? `${family.cards} rengin tamamı` : `${family.cards} renkten ${family.queuedCards} renk`
-  return `${label} (${colours}, ${family.queuedVariants} varyant)`
-}
-
-// Part of the pick did not go: a colour refused or absent, or variants the server left out of a queued card.
-function familyUpdateFailed(outcome: MarketplaceUpdateOutcome) {
-  return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0)) || Boolean(outcome.skippedVariants?.length)
 }
 
 function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
@@ -286,9 +185,12 @@ function saveLine(outcome: ProductSaveOutcome) {
 /** The toast after Kaydet, Yayınla or Güncelle: a title by outcome and one line per thing that happened. */
 export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFeedback {
   const lines: string[] = []
+  // The lines that belong to no marketplace: the toast draws them above the marketplaces' blocks (save-result-report.ts).
+  const notes: string[] = []
+  const note = (text: string) => { lines.push(text); notes.push(text) }
   const first = saveLine(outcome)
-  if (first) lines.push(first)
-  lines.push(...outcome.saveWarnings)
+  if (first) note(first)
+  outcome.saveWarnings.forEach(note)
 
   let title: string
   let refused = outcome.saveWarnings.length > 0
@@ -311,7 +213,7 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     const priceRefused = outcome.priceRefused ?? []
     if (!outcome.publications.length && !outcome.publicationErrors.length) {
       // Every chosen marketplace refused its price: they were chosen, so "none chosen" would be wrong.
-      if (!gapSkipped.length && !priceRefused.length) lines.push('Yayın için pazaryeri seçilmedi; ürün pazaryerlerine gönderilmedi.')
+      if (!gapSkipped.length && !priceRefused.length) note('Yayın için pazaryeri seçilmedi; ürün pazaryerlerine gönderilmedi.')
       title = priceRefused.length ? 'Hiçbir Platforma Gönderilmedi' : gapSkipped.length ? 'Yayın Başlatılamadı' : outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
     } else {
       // A marketplace left out for a gap or a refused price keeps the title from saying the whole publication started.
@@ -319,13 +221,14 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     }
     // Not sent for a gap is not a refusal, but it is not a success either: the toast stays until it is read.
     if (gapSkipped.length && !refused) {
-      if (!lines.length) lines.push('Kaydedilecek yeni değişiklik yoktu.')
-      return { title, lines, kind: 'info', persistent: true }
+      if (!lines.length) note('Kaydedilecek yeni değişiklik yoktu.')
+      return { title, lines, report: saveResultReport(outcome, notes), kind: 'info', persistent: true }
     }
   } else {
     title = outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
   }
-  if (!lines.length) lines.push('Kaydedilecek yeni değişiklik yoktu.')
+  if (!lines.length) note('Kaydedilecek yeni değişiklik yoktu.')
+  const report = saveResultReport(outcome, notes)
   const shown = [...new Set(lines)]
   lines.splice(0, lines.length, ...shown)
 
@@ -337,17 +240,17 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     : outcome.publishRequested && outcome.publications.some(publication => publication.enqueuedCards > 0)
   // A refusal is a finished result (the refused marketplace sends nothing more): kept in the history though it stays on
   // screen (D-8).
-  if (refused) return { title, lines, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
+  if (refused) return { title, lines, report, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
   // Something went to a marketplace: it is on its way, not done. The toast stays as work in progress until the followed
   // jobs say how it ended (shared/job-outcome); a success never shows before that (owner, 7 Nov 2026: RYP003T).
   const sending = outcome.updates
     ? outcome.updates.some(update => update.queued.productInformation || update.queued.priceInventory)
     : outcome.publishRequested && outcome.publications.some(publication => publication.enqueuedCards > 0)
-  if (sending) return { title, lines, kind: 'info', persistent: true }
+  if (sending) return { title, lines, report, kind: 'info', persistent: true }
   const nothingSent = outcome.publishRequested && !outcome.updates && outcome.publications.length > 0 && outcome.publications.every(publication => publication.enqueuedCards === 0)
     || Boolean(outcome.updates?.some(update => update.priceInventoryUnchanged))
   const durationMs = nothingSent ? 8000 : lines.length > 1 ? 6000 : 3500
-  return { title, lines, kind: nothingSent ? 'info' : 'success', persistent: false, durationMs }
+  return { title, lines, report, kind: nothingSent ? 'info' : 'success', persistent: false, durationMs }
 }
 
 /** The ↻ refresh of one marketplace card: a family held as one marketplace product is read for every card. */
@@ -371,5 +274,4 @@ export function chosenGapSkipped<T extends { id: string }>(connections: readonly
   return connections
     .filter(connection => chosenIds.includes(connection.id) && (gapCards[connection.id] ?? 0) > 0)
     .map(connection => ({ platformName: platformName(connection), requiredGaps: gapCards[connection.id] }))
-}import type { ApiAnswer } from '../../shared/api/api-answer'
-
+}

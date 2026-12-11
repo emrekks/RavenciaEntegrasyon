@@ -1,4 +1,5 @@
 import type { NoticeToastKind } from './components/NoticeToast'
+import type { ToastReport } from './toast-report'
 
 /** At most this many toasts stand in the top-right column; a newer one pushes the oldest timed one out. */
 export const MAX_VISIBLE_TOASTS = 4
@@ -9,6 +10,8 @@ export type ToastInput = {
   title?: string
   /** Several outcomes (one per marketplace) shown as a list. */
   lines?: readonly string[]
+  /** The same outcomes as one block per marketplace (toast-report.ts); drawn instead of the lines when present. */
+  report?: ToastReport
   /** Time on screen; left out (or 0) the toast stays until it is closed. A pending toast always stays. */
   durationMs?: number
   /** A slot: a later toast with the same key takes this one's place (a running save becomes its result). */
@@ -32,6 +35,7 @@ function sameContent(left: ToastInput, right: ToastInput) {
     && (left.title ?? '') === (right.title ?? '')
     && left.message === right.message
     && (left.lines ?? []).join('\n') === (right.lines ?? []).join('\n')
+    && JSON.stringify(left.report ?? null) === JSON.stringify(right.report ?? null)
 }
 
 /**
