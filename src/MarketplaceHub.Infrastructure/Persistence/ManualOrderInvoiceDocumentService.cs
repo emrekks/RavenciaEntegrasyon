@@ -47,9 +47,10 @@ public sealed partial class ManualOrderInvoiceDocumentService(AppDbContext db, I
 
     private static SavedDocument Answered(ManualOrderInvoiceDocument prior) => new(prior.Id, prior.DocumentType, prior.DocumentUrl, prior.InvoiceNumber, prior.Status, Duplicate: true);
 
-    // The message is the endpoint's own, word for word (the answer does not change with the move).
+    // The message is the endpoint's own, word for word (the answer does not change with the move). It holds jargon; it is named in
+    // UserFacingTextTests.KnownJargonMessages and will be put in plain Turkish (the owner's decision, the text is user-facing).
     private static ServiceResult<SavedDocument> KeyReused() =>
-        new(default, new ServiceError("IDEMPOTENCY_KEY_REUSED", "Aynı idempotency anahtarı farklı belge bilgileriyle kullanılamaz.", 409));
+        ServiceResult<SavedDocument>.Fail("IDEMPOTENCY_KEY_REUSED", "Aynı idempotency anahtarı farklı belge bilgileriyle kullanılamaz.", 409);
 
     public async Task<ServiceResult<SavedDocument>> SaveAsync(Guid tenantId, Guid userId, DocumentRequest request, CancellationToken cancellationToken)
     {
