@@ -248,6 +248,9 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
 
 ## Veritabanı bağlantısı ve PostgreSQL
 
+- Test bağlantısı: Validate'in PostgreSQL şeritleri `MARKETPLACEHUB_TEST_CONNECTION` dizesine `Options=-c jit=off` ekler; üretim bağlantıları
+  zaten `DependencyInjection.WithoutJit` ile JIT'siz açıldığından testler üretimle aynı ayarda koşar (JIT derlemesi büyük bir test sorgusunu
+  30 sn komut zaman aşımının ötesine taşıyabiliyordu, 11 Aralık 2026).
 - `app_db_connection.txt`: `...;Maximum Pool Size=25;Timeout=15;Command Timeout=120`.
   API ve Worker aynı dosyayı okur; dosyadaki 25 **API'nin** havuzudur. Worker 20 şerit yuvası çalıştırır ve
   `2 × yuva + 10 = 50` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); bu yüzden Worker'ın

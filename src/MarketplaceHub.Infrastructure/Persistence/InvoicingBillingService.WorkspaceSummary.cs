@@ -1,5 +1,4 @@
 using System.Data;
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -221,59 +220,6 @@ public sealed partial class InvoicingBillingService
         return (uninvoicedCount, awaitingDeliveredAt.ToArray());
     }
 
-    public async Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(
-        Guid tenantId,
-        Guid orderId,
-        string idempotencyKey,
-        string correlationId,
-        CancellationToken cancellationToken)
-    {
-        var order = await db.Orders.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == orderId, cancellationToken);
-        if (order is null) return NotFound<Guid>();
-
-        var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == order.ConnectionId, cancellationToken);
-        if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PTTAVM"))
-            return ServiceResult<Guid>.Fail("INVOICE_MARKETPLACE_UNSUPPORTED", "Bu sipariş için pazaryeri fatura kontrolü desteklenmiyor.", 422);
-        if (connection.Status is not ("ACTIVE" or "VERIFIED") || !IntegrationRuntimePolicy.AllowsManualRead(connection))
-            return ServiceResult<Guid>.Fail("INVOICE_MARKETPLACE_READ_UNAVAILABLE", "Pazaryeri bağlantısı şu anda salt okunur durum kontrolüne uygun değil.", 409);
-        if (!await db.ShipmentPackages.AsNoTracking().AnyAsync(package => package.TenantId == tenantId
-                && package.OrderId == orderId && package.Status != ShipmentPackageStatus.Cancelled,
-                cancellationToken))
-            return ServiceResult<Guid>.Fail("INVOICE_PACKAGE_REQUIRED", "Siparişte kontrol edilecek etkin paket bulunamadı.", 422);
-        if (string.IsNullOrWhiteSpace(order.ExternalOrderId))
-            return ServiceResult<Guid>.Fail("INVOICE_EXTERNAL_ORDER_ID_MISSING", "Pazaryerindeki sipariş kimliği bulunamadığı için durum kontrolü kuyruğa alınamadı.", 409);
-
-        var normalizedKey = idempotencyKey.Trim();
-        if (normalizedKey.Length is < 1 or > 200)
-            return ServiceResult<Guid>.Fail("IDEMPOTENCY_KEY_INVALID", "İstek anahtarı geçersiz; sayfayı yenileyip yeniden deneyin.", 400);
-        var jobType = MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderInvoiceReconciliation);
-        var dedup = $"workspace-invoice-check:{connection.Id:N}:{order.Id:N}:{Hash(normalizedKey)}";
-        var now = timeProvider.GetUtcNow();
-        var payload = JsonSerializer.Serialize(new { connectionId = connection.Id, targetOrderId = order.Id, batchSize = 1 });
-        // J4 (KUYRUK-8): a check with this key in any state is the check.
-        var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, jobType, payload, dedup, correlationId, now)
-        {
-            Priority = JobPriorityPolicy.UserAction,
-            TriggerType = "user",
-            CreatedAt = now
-        }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
-        if (!enqueued.Created) return ServiceResult<Guid>.Ok(enqueued.JobId);
-        var job = enqueued.Job!;
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return ServiceResult<Guid>.Ok(job.Id);
-        }
-        catch (DbUpdateException)
-        {
-            db.Entry(job).State = EntityState.Detached;
-            var existing = await db.IntegrationJobs.AsNoTracking()
-                .SingleOrDefaultAsync(candidate => candidate.TenantId == tenantId && candidate.JobType == jobType && candidate.JobDedupKey == dedup, cancellationToken);
-            return existing is not null
-                ? ServiceResult<Guid>.Ok(existing.Id)
-                : ServiceResult<Guid>.Fail("INVOICE_RECONCILIATION_QUEUE_FAILED", "Fatura durum kontrolü kuyruğa alınamadı. Yenileyip tekrar deneyin.", 409);
-        }
-    }
+    public Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        JobCommands.EnqueueOrderInvoiceReconciliationAsync(tenantId, orderId, idempotencyKey, correlationId, cancellationToken);
 }
