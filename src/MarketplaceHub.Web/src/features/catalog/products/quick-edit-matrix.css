@@ -128,7 +128,7 @@
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band { min-height: 28px; padding: 0 2px; background: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band > span { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-band > b { font-size: 12px; font-weight: 500; color: var(--rr-muted); }
-  :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 2px 4px; overflow-x: auto; background: none; border-bottom: 1px solid var(--rr-line); scrollbar-width: none; }
+  :is(main .rr.rr-products, .rr-layer) .rr-cr-row.rr-cr-hrow { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 2px; overflow-x: auto; background: none; border-block: 0; scrollbar-width: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-sizes { display: flex; flex: none; gap: 6px; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair { display: flex; flex: none; padding: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-cr-hrow .rr-cr-hpair > span[aria-hidden] { display: none; }
