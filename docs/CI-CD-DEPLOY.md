@@ -146,10 +146,33 @@ bu kural ona engel olmaz).
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
 | `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
 
-Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) en çok 6 kez dener;
-denemeler arasında 20, 40, 60, 80 ve 100 sn beklenir (toplam bekleme 5 dakika). Oturum açıldıktan sonraki bir hata
-yeniden denenmez (sunucudaki deploy sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz
-(`tests/ops/test-deploy-ssh-retry.sh` bu iki kuralı sahte `ssh` ile doğrular).
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) bir turda en çok 3 kez
+dener; denemeler arasında 20 ve 40 sn beklenir. Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
+sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz.
+
+### SSH bağlantısı kurulamazsa: yeni çalıştırıcıda yeniden deneme (11 Aralık 2026)
+
+GitHub çalıştırıcısından sunucuya SSH bazen hiç kurulamıyordu (aynı çalıştırıcıda tüm denemeler `Connection timed out`;
+sunucu tarafında güvenlik duvarı açık, sshd'ye bağlantı girişimi bile ulaşmıyor: çalıştırıcının çıkış yolu sorunu).
+`gh run rerun --failed` yeni bir çalıştırıcı aldığı için geçiyordu. İki katman bunu otomatikleştirir:
+
+1. **`deploy.yml`: üç tur, her biri ayrı iş ve ayrı çalıştırıcı** (`deploy`, `deploy-retry-1`, `deploy-retry-2`; aynı "Deploy to
+   server" betiği, üçü birebir aynı olmak zorunda). Bağlantı hiç kurulamayan tur (yalnız `status == 255` ve bağlantı öncesi
+   hata kalıpları) yeşil biter ve `unreachable=true` çıktısı verir; sonraki iş yalnız buna bakarak (`needs` + `if`) başlar.
+   Son tur (3) bunun yerine kırmızı biter ve günlüğe `deploy-ssh-unreachable` işaretini yazar. Bağlantı kurulduktan
+   sonraki hata (oturum düşmesi, sunucudaki deploy hatası) hiçbir tur başlatmaz. `Verify production` yalnız gerçekten dağıtım
+   yapmış turda koşar; `notify-failure` işi herhangi bir iş kırmızıysa bildirir. İzinler genişlemedi (`actions: write` yok),
+   `concurrency` grubu (`production-deploy`) aynen duruyor.
+2. **`ship.sh`**: "pushed" sonrası canlıya çıkışı beklerken commit'in Deploy koşusu `failure` olursa ve günlüğünde
+   `deploy-ssh-unreachable` varsa `gh run rerun <id> --failed`'i en çok **bir kez** dener (`deploy rerun: …` satırı); başka
+   türde hatada yeniden denemez (`deploy failed: …`). Sonuç satırları `.claude/skills/ship/SKILL.md`'de.
+
+**En çok bir gerçek dağıtım:** istek sunucuya yalnız bir bağlantı gerçekten kurulduğunda ulaşır. Bağlantı kurulamayan tur
+sunucuda hiçbir şey çalıştırmaz; kurulan bağlantıdan sonraki tur başlamaz. Olmayacak bir yarış olsa bile sunucu girişi
+(`ci-entrypoint.sh`) `~/deploy-logs/.lock` üzerinde `flock` ile sıraya girer ve son doğrulanmış deploy sha'yı zaten
+içeriyorsa "already live" deyip çıkar. Testler: `tests/ops/test-deploy-ssh-retry.sh` (sahte `ssh`: üç tur zincirinde teslim
+sayısı), `tests/ops/test-ship-deploy-rerun.sh` (sahte `gh`). Not: her iş `environment: production` kullanır; ortama onay
+kuralı eklenirse her tur ayrı onay ister.
 
 ## Güvenlik modeli
 
