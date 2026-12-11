@@ -49,7 +49,8 @@ assert_contains "$last_job" "      - name: SSH never connected
         if: steps.ssh.outputs.unreachable == 'true'" "it runs only when the last round never connected"
 assert_contains "$last_job" "          exit 1" "and fails"
 assert_not_contains "$last_job" "unreachable == 'false'" "and is not weakened by another condition"
-case "SSH never connected" in *deploy*|*ubuntu*|*[0-9].[0-9]*) fail "the step name holds no secret value" ;; *) pass "the step name holds no secret value" ;; esac
+step_name="SSH never connected"
+case "$step_name" in *deploy*|*ubuntu*|*[0-9].[0-9]*) fail "the step name holds no secret value" ;; *) pass "the step name holds no secret value" ;; esac
 
 # How the rounds are chained in the workflow: each later round runs only when the one before it ended with unreachable=true.
 workflow_text="$(cat "$workflow")"
