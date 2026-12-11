@@ -48,12 +48,17 @@ const server = await startStaticServer(resolve(args.dist))
 const found = new Map()
 const unexplained = new Map()
 const names = readdirSync(args.before).filter(name => name.endsWith('.styles.gz') && readdirSync(args.after).includes(name))
+// --sample N looks at every k-th snapshot only (k = names / N): a big change names its causes within a few screens, the next round finds the rest.
+const step = args.sample ? Math.max(1, Math.floor(names.filter(name => !only || only.some(prefix => name.startsWith(`${prefix}-`) || name.startsWith(`${prefix}@`))).length / Number(args.sample))) : 1
+let seen = -1
 for (const file of names) {
   const label = file.replace(/\.styles\.gz$/, '')
   const [scenarioName, width] = label.split('@')
   if (only && !only.some(prefix => scenarioName === prefix || scenarioName.startsWith(`${prefix}-`))) continue
-  if (args.width && args.width !== width) continue
-  const changes = compareLines(readFlat(join(args.before, file)), readFlat(join(args.after, file))).filter(change => !derived.has(change.property) && change.before !== null && change.after !== null)
+  if (args.width && !args.width.split(',').includes(width)) continue
+  seen += 1
+  if (seen % step) continue
+  const changes = compareLines(readFlat(join(args.before, file)), readFlat(join(args.after, file))).filter(change => !derived.has(change.property) && ((change.before !== null && change.after !== null) || (/::(before|after)$/.test(change.path) && change.property === 'content')))
   if (!changes.length) continue
   const scenario = styleScenarios.find(item => item.name === scenarioName)
   const { context, page } = await openScenario(browser, server, scenario, Number(width), new Set())

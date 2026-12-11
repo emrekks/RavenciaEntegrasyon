@@ -191,7 +191,7 @@
 @media (max-width: 760px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin: var(--m-pad, 12px) var(--m-pad, 12px) 0; }
   /* five labelled tabs are wider than a phone: only the open tab keeps its words (the icon and the count stay on the others) */
-  .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs > button:not(.is-active) .rv-tab-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.cs-tabs > button:not(.is-active) .rv-tab-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Card titles and table headings read as headings: title case, no capitals, brighter text. */
@@ -207,7 +207,7 @@
 .app-shell.stitch-shell main .cs-workspace input.cs-switch::after, .rr-layer.rr-layer .sp-sade input.cs-switch::after, .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-write-toggle > input[type="checkbox"]::after, .app-shell.stitch-shell main .cs-workspace .sync-policy-card-switch > i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: var(--cs-sw-off-knob) !important; border-radius: 50%; transition: transform .15s, background .15s; }
 .app-shell.stitch-shell main .cs-workspace input.cs-switch:checked, .rr-layer.rr-layer .sp-sade input.cs-switch:checked, .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-write-toggle > input[type="checkbox"]:checked, .app-shell.stitch-shell main .cs-workspace .sync-policy-card-switch > input:checked + i { background: var(--cs-sw-on) !important; border-color: var(--cs-sw-on-ring) !important; }
 .app-shell.stitch-shell main .cs-workspace input.cs-switch:checked::after, .rr-layer.rr-layer .sp-sade input.cs-switch:checked::after, .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-write-toggle > input[type="checkbox"]:checked::after, .app-shell.stitch-shell main .cs-workspace .sync-policy-card-switch > input:checked + i::after { background: var(--cs-sw-on-knob) !important; transform: translateX(14px); }
-.app-shell.stitch-shell main .cs-workspace input.cs-switch:disabled, .rr-layer.rr-layer .sp-sade input.cs-switch:disabled { opacity: .45; cursor: not-allowed; }
+.app-shell.stitch-shell main .cs-workspace input.cs-switch:disabled, .rr-layer .sp-sade input.cs-switch:disabled { opacity: .45; cursor: not-allowed; }
 .cs-workspace .cs-switch-field { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .app-shell.stitch-shell main .cs-workspace .cs-switch-state, .rr-layer.rr-layer .sp-sade .cs-switch-state, .app-shell.stitch-shell main .cs-workspace .sync-policy-card-switch > span { min-width: 38px; color: var(--rv-color-muted) !important;
   font-size: 12px; font-style: normal; font-weight: 500 !important; line-height: 20px; text-align: right; }
@@ -225,36 +225,36 @@
 /* Flow settings popup in the same language: plain head, flat cards, title-case labels, quiet values. */
 /* Every block keeps its content height and the body scrolls: a card with overflow hidden has no minimum height in a grid,
    so a taller body squeezed the measurement cards down to their heading. */
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-body { grid-auto-rows: max-content; gap: 14px; padding: 20px 24px; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-state { display: flex; align-items: center; gap: 8px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; cursor: pointer; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-state > span:first-child { flex: 1; display: grid; gap: 2px; min-width: 0; margin-right: 6px; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-state strong { font-size: 14px; font-weight: 600; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-state small { color: var(--rv-color-muted); font-size: 12px; line-height: 1.45; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-fields { gap: 12px; }
-@media (max-width: 760px) { .rr-layer.rr-layer .sp-sade .sync-policy-modal-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-fields label { gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-fields select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 34px 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface);
+.rr-layer .sp-sade .sync-policy-modal-body { grid-auto-rows: max-content; gap: 14px; padding: 20px 24px; }
+.rr-layer .sp-sade .sync-policy-modal-state { display: flex; align-items: center; gap: 8px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; cursor: pointer; }
+.rr-layer .sp-sade .sync-policy-modal-state > span:first-child { flex: 1; display: grid; gap: 2px; min-width: 0; margin-right: 6px; }
+.rr-layer .sp-sade .sync-policy-modal-state strong { font-size: 14px; font-weight: 600; }
+.rr-layer .sp-sade .sync-policy-modal-state small { color: var(--rv-color-muted); font-size: 12px; line-height: 1.45; }
+.rr-layer .sp-sade .sync-policy-modal-fields { gap: 12px; }
+@media (max-width: 760px) { .rr-layer .sp-sade .sync-policy-modal-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rr-layer .sp-sade .sync-policy-modal-fields label { gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
+.rr-layer .sp-sade .sync-policy-modal-fields select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 34px 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface);
   background-position: right 10px center; background-repeat: no-repeat; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; text-overflow: ellipsis; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-cadence { display: grid; gap: 4px; margin: 0; padding: 12px 14px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
+.rr-layer .sp-sade .sync-policy-modal-cadence { display: grid; gap: 4px; margin: 0; padding: 12px 14px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
   border-radius: 12px; font-size: 12px; line-height: 1.5; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-cadence strong { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-idle { display: grid; gap: 12px; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-idle .sync-policy-modal-cadence { padding: 0; background: none; border: 0; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry { gap: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry h3 { margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 600; background: var(--rv-color-surface-raised); border-bottom: 1px solid var(--rv-color-border); }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl { gap: 0; }
+.rr-layer .sp-sade .sync-policy-modal-cadence strong { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; }
+.rr-layer .sp-sade .sync-policy-modal-idle { display: grid; gap: 12px; }
+.rr-layer .sp-sade .sync-policy-modal-idle .sync-policy-modal-cadence { padding: 0; background: none; border: 0; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry { gap: 0; padding: 0; overflow: hidden; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry h3 { margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 600; background: var(--rv-color-surface-raised); border-bottom: 1px solid var(--rv-color-border); }
+.rr-layer .sp-sade .sync-policy-modal-telemetry dl { gap: 0; }
 /* Measurement cells read like the connection's stat strip (cs-stats): a small label over its value, so a date or a
    status never shares a line with a long label and breaks. */
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl > div { display: grid; align-content: start; gap: 2px; min-height: 0; padding: 10px 16px; border-bottom: 1px solid var(--rv-color-border); }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl > div:nth-child(odd) { border-right: 1px solid var(--rv-color-border); }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl > div:nth-last-child(-n + 2):nth-child(odd), .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl > div:last-child { border-bottom: 0; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dd { margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 500; text-align: left; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dd.is-empty { color: var(--rv-color-subtle); font-weight: 400; }
-.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry > .cs-empty { margin: 0; padding: 16px; color: var(--rv-color-muted); font-size: 13px; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry dt { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry dd { margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 500; text-align: left; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry dd.is-empty { color: var(--rv-color-subtle); font-weight: 400; }
+.rr-layer .sp-sade .sync-policy-modal-telemetry > .cs-empty { margin: 0; padding: 16px; color: var(--rv-color-muted); font-size: 13px; }
 /* The footer bar of the settings modals (ss-modal): raised surface under a line, the modal's bottom corners. */
 @media (max-width: 560px) {
-  .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl { grid-template-columns: minmax(0, 1fr); }
+  .rr-layer .sp-sade .sync-policy-modal-telemetry dl { grid-template-columns: minmax(0, 1fr); }
   .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry dl > div { border-right: 0 !important; border-bottom: 1px solid var(--rv-color-border) !important; }
 }
 .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-write-toggle > :is(input[type="checkbox"], .cs-switch-state) { align-self: center; }
@@ -275,8 +275,8 @@
   /* logo, switcher and close share the title row (36 px, the switcher); tags and the meta line sit under the name */
   .app-shell.stitch-shell main .cs-workspace .cs-head > .cs-close { grid-column: 3; grid-row: 1; align-self: start; width: 32px; min-width: 32px; height: 32px; min-height: 32px; margin: 2px -6px 0 0; }
   /* the switcher is as wide as its name, not a full-width bar; no 20px gap between the head and the tab strip (the strip has its own 12px margin) */
-  html body .cs-workspace.cs-workspace .cs-switcher.pm-select, html body .cs-workspace.cs-workspace .cs-switcher .pm-anchor { display: inline-block; width: auto; min-width: 0; max-width: 100%; }
-  html body .app-shell.stitch-shell main .cs-workspace.cs-workspace { gap: 0; }
+  html body .cs-workspace .cs-switcher.pm-select, html body .cs-workspace .cs-switcher .pm-anchor { display: inline-block; width: auto; min-width: 0; max-width: 100%; }
+  html body .app-shell.stitch-shell main .cs-workspace { gap: 0; }
   .cs-workspace .cs-title-line { gap: 4px 6px; }
   .cs-workspace .cs-title-line .cs-tag { height: 20px; padding: 0 5px; gap: 4px; font-size: 11.5px; }
   .cs-workspace .cs-title-line .cs-tag .cm-glyph { width: 12px; height: 12px; }
@@ -385,7 +385,7 @@
 .cs-workspace .cs-tags-row { flex: none; align-items: center; }
 .app-shell.stitch-shell main .cs-workspace .cs-switcher { flex: none; }
 .cs-workspace .cs-title-switch { flex: none; width: max-content; max-width: none; }
-html body .cs-workspace.cs-workspace .cs-title-switch .pm-anchor { display: inline-block; width: max-content; max-width: none; }
+html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; width: max-content; max-width: none; }
 .app-shell.stitch-shell main .cs-workspace .cs-title-switch .pm-trigger { width: max-content; min-width: 0; max-width: none; height: 36px; min-height: 36px; gap: 6px; margin-left: -8px; white-space: nowrap; padding: 0 8px;
   color: var(--rv-color-ink); background: none; border: 1px solid transparent; border-radius: 7px; box-shadow: none; }
 .app-shell.stitch-shell main .cs-workspace .cs-title-switch .pm-trigger:hover, .app-shell.stitch-shell main .cs-workspace .cs-title-switch .pm-trigger.rr-on { background: var(--rv-hover, var(--rv-color-surface-soft)); }

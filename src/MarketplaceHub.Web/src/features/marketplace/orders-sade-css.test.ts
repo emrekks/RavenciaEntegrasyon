@@ -42,7 +42,7 @@ describe('order cards on phones open their detail from a button', () => {
   it('put a Detayları Aç button in the action row, shown on phones only', () => {
     expect(page).toMatch(/className="rr-btn rr-detail-open"[^>]*onClick=\{\(\) => setDetailOpen\(true\)\}>Detayları Aç</)
     expect(page.match(/\{detailOpenButton\}/g)).toHaveLength(2)
-    expect(css).toContain(':is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-actcell .rr-btn.rr-detail-open { display: none; }')
-    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}:is\(main \.rr\.rr-orders, \.rr-layer\.rr-layer\) \.rr-actcell \.rr-btn\.rr-detail-open \{ display: inline-flex;/)
+    expect(css).toContain(':is(main .rr.rr-orders, .rr-layer) .rr-actcell .rr-btn.rr-detail-open { display: none; }')
+    expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}:is\(main \.rr\.rr-orders, \.rr-layer\) \.rr-actcell \.rr-btn\.rr-detail-open \{ display: inline-flex;/)
   })
 })
