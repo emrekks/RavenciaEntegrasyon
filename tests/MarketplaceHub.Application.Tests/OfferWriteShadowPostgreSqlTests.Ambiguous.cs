@@ -125,7 +125,8 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var sentAt = fixture.Now.AddHours(-3);
         await db.PriceStockSendLogs.Where(x => x.Id == row).ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, sentAt).SetProperty(x => x.CompletedAt, sentAt));
         await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set
-            .SetProperty(x => x.StockConfirmedState, OfferConfirmedStates.Ambiguous).SetProperty(x => x.StockConfirmedAt, sentAt).SetProperty(x => x.NeedsSend, true));
+            .SetProperty(x => x.StockConfirmedState, OfferConfirmedStates.Ambiguous).SetProperty(x => x.StockConfirmedAt, sentAt).SetProperty(x => x.NeedsSend, true)
+            .SetProperty(x => x.CreatedAt, sentAt.AddDays(-1)));
         return seed;
     }
 

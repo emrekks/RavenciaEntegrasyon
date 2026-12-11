@@ -42,8 +42,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "2.11",
             "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
             new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days",
-            // Raised 322 -> 337 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN), same plan.
-            337),
+            // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
+            // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
+            353),
         new("write-gate-shadow",
             [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs"],
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",

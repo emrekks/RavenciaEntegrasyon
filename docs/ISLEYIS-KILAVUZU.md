@@ -862,9 +862,12 @@ Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı soru
   geri alınır, satırlar işaretsiz kalır ve arka plan katlaması eskisi gibi alır, hattın kendi kaydı etkilenmez. Aynanın kendi kaydıyla ayrıştığı şerit `MIRROR_DIVERGED` ölçüm satırıdır.
   Her saat bir tarama, modelin onaylı değeriyle `LastSent*` arasında ayrışan şeritleri etkin tekliflerin tamamında sayar (`OfferWriteMirrorAudit.cs` › `OfferWriteMirrorAuditor`, worker'da, ilk koşu açılıştan 10 dk sonra; günlükte
   "Offer write shadow mirror scan"; ayna açıkken ayrışan şerit varsa WARNING, yoksa bilgi satırı "(the mirror is on)"; ayna kapalıyken her zaman bilgi satırı ve "(the mirror is off: measured only)" notu).
-  Taramanın ÜÇÜNCÜ sayısı (11 Aralık 2026, `OfferWriteMirrorAudit.Row` › `StuckUncertain`; günlükte "lanes stuck uncertain"): durumu `AMBIGUOUS` ya da `UNKNOWN` olan, yolda işi olmayan ve onayı (yoksa satırı) 2 saatten eski
-  şeritler. Bunların değeri çoğu zaman `LastSent*` ile aynıdır, ilk iki sayı onları görmez; ama model onları "gönderilmeli" sayar, yani F2'de bir kez daha gönderilirlerdi. Bu sayı F1 → F2 geçidinin iki sayısından
-  ayrıdır, satırı WARNING'e çıkarmaz ve iki sayının mantığını (dolayısıyla 3 günlük sayacı) değiştirmez; geçidin "kalan her teklif açıklansın" kalemi için sıfıra inmesi beklenir.
+  Taramanın ÜÇÜNCÜ sayısı (11 Aralık 2026, `OfferWriteMirrorAudit.Row` › `StuckUncertain`): durumu `AMBIGUOUS` ya da `UNKNOWN` olan ve 2 saattir yolda işi olmayan şeritler. Model bir duruma giriş
+  zamanını tutmadığından yaş; onay, satırın kendisi ve şeridin gönderim günlüğündeki son gönderme ya da cevabından en yenisiyle ölçülür (belirsiz bir cevap günlükte bir satırdır; penceresi dolup bırakılan
+  gönderim gönderilişinden, saatler önceden sayılır). Bunların değeri çoğu zaman `LastSent*` ile aynıdır, ilk iki sayı onları görmez; ama model onları "gönderilmeli" sayar, yani F2'de bir kez daha
+  gönderilirlerdi. Bu sayı F1 → F2 geçidinin iki sayısından ayrıdır, satırı WARNING'e çıkarmaz ve iki sayının mantığını (dolayısıyla 3 günlük sayacı) değiştirmez. Günlük satırı 10 Aralık'taki satırın
+  aynısıdır ("… in N ms" ve varsa ayna notu dahil, bayt bayt; `OfferWriteMirrorAuditor` › `Report`); üçüncü sayı yalnız EN SONA eklenir: `, M lanes stuck uncertain (PLATFORM n, …)`.
+  A (aşağıda) yalnız `AMBIGUOUS` şeritleri temizler; `UNKNOWN` şeritler bir sonraki gönderimlerine dek bu sayıda kalabilir, yani sayının sıfıra inmesi beklenmez, kalanlar F2 öncesi tek tek açıklanır.
 - **Belirsiz şeritler (`AMBIGUOUS`), 11 Aralık 2026 planı, E ve A seçenekleri; yalnız model satırları, pazaryerine giden yazmalar, `LastSent*` ve gönderim işleri değişmez:**
   - **Aynı değerli çift gönderim belirsizlik değildir (E):** şeritte tek bir başka gönderim yoldayken aynı değeri (stokta aynı sayı; fiyatta aynı satış VE liste fiyatı; ondalık yazımı fark etmez) taşıyan yeni gönderim
     `DUPLICATE` evresiyle yazılır (`OfferWriteStateMachine` › `Submit`): hangisi son inerse pazaryeri aynı değeri tutar, bu yüzden sonucu `CONFIRMED` olur (`Applied`). Eski gönderim unutulmaz (`OverlapPending`):
@@ -873,7 +876,8 @@ Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı soru
     son 7 günün 51 örtüşmesinin 51'i aynı değerliydi (zamanlanmış uzlaştırma sürerken elle stok değişikliği).
   - **Derin gece okuması belirsizliği kaldırır (A; K4'ün dar hali):** yalnız derin gece koşusunun okuması (`FullStockReconcileNightly` › `PlanFromReadAsync`; saatlik döngü DEĞİL) okumanın başlangıç zamanını
     geçirir; `AMBIGUOUS` bir şeridi okuma, onaylı değerin aynısını onaylandığı adreste gördüyse, okuma şeridin son gönderiminin (gönderim günlüğündeki son gönderme ya da cevap; cevabı gelmemiş ya da modele
-    katlanmamış gönderim varsa hiç) bitmesinden SONRA başladıysa ve yolda iş yoksa şerit `OBSERVED` olur (`OfferWriteStateMachine` › `VerifiedByRead`, `OfferWriteShadow.ReadVerify.cs`). Değer, sürüm, kod
+    katlanmamış gönderim varsa hiç) bitmesinden en az 15 dakika SONRA başladıysa (`ReadAfterSendMargin`: pazaryerinin okuma API'si gecikmeli ya da önbellekten cevap verebilir, payın içinde kalan
+    şerit `AMBIGUOUS` kalır ve sonraki gece yeniden denenir) ve yolda iş yoksa şerit `OBSERVED` olur (`OfferWriteStateMachine` › `VerifiedByRead`, `OfferWriteShadow.ReadVerify.cs`). Değer, sürüm, kod
     ve zaman yazılmaz; `UNKNOWN` ve `NONE` şeritlere dokunulmaz; tek varyantlı olmayan (ikinci ilan) ya da okunamayan hücreler bir şey kanıtlamaz. Her karar bir ölçüm satırıdır
     (`AMBIGUOUS_VS_OBSERVED`, koşu ve şerit başına bir satır: `VERIFIED` ya da `DIFFERENT`); `DIFFERENT` şerit `AMBIGUOUS` kalır ve F2 öncesi tek tek açıklanacak gerçek farktır.
     Gerekçe: canlıdaki belirsiz şeritlerin hepsinde panel = onaylı = `LastSent*` ve okumalar fark görmemişti; bu geçişle o şeritler bir sonraki derin gece okumasında kendiliğinden kalkar, tek seferlik veri
