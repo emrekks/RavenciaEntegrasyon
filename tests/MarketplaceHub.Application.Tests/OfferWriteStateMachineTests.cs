@@ -480,6 +480,37 @@ public sealed class OfferWriteStateMachineTests
         Assert.Equal(OfferConfirmedStates.Ambiguous, Applied(lane, J1, 1, Q(5), Code, T0).Confirmed.State);
     }
 
+    // A duplicate confirmed for another address (the offer was readdressed meanwhile) confirms that address only: the lane stays
+    // due for the current one.
+    [Fact]
+    public void A_duplicate_confirmed_for_another_address_leaves_the_lane_due()
+    {
+        var lane = Send(Send(Want(Synced(5), 6), J1), J2);
+        lane = Applied(Applied(lane, J2, 2, Q(6), "OLD", T0), J1, 2, Q(6), "OLD", T0);
+        Assert.Equal((OfferConfirmedStates.Confirmed, "OLD"), (lane.Confirmed.State, lane.Confirmed.Code));
+        Assert.True(NeedsSend(lane, Code));
+        Assert.False(NeedsSend(lane, "OLD"));
+    }
+
+    // Partial success of a duplicate pair: the newer one never went (not sent) while the older one is out, so the older one's
+    // success stays AMBIGUOUS (the overlap mark cannot tell which sends are out: one proof send, as before option E); the older
+    // one ending without applying leaves the newer one alone, and its success confirms.
+    [Fact]
+    public void A_duplicate_pair_where_one_send_fails()
+    {
+        var pair = Send(Send(Want(Synced(5), 6), J1), J2);
+        var newerNotSent = NotSent(pair, J2, "NOT_SENT");
+        Assert.True(newerNotSent.OverlapPending);
+        var olderLanded = Applied(newerNotSent, J1, 2, Q(6), Code, T0);
+        Assert.Equal((OfferConfirmedStates.Ambiguous, false, true), (olderLanded.Confirmed.State, olderLanded.OverlapPending, NeedsSend(olderLanded, Code)));
+        var olderRefused = NotSent(pair, J1, "NOT_SENT");
+        Assert.Equal((J2, OfferInFlightPhases.Submitted, false), (olderRefused.InFlight!.JobId, olderRefused.InFlight.Phase, olderRefused.OverlapPending));
+        var newerLanded = Applied(olderRefused, J2, 2, Q(6), Code, T0);
+        Assert.Equal((OfferConfirmedStates.Confirmed, false), (newerLanded.Confirmed.State, NeedsSend(newerLanded, Code)));
+        var olderUncertain = Applied(Unknown(pair, J1, "UNKNOWN"), J2, 2, Q(6), Code, T0);
+        Assert.Equal(OfferConfirmedStates.Confirmed, olderUncertain.Confirmed.State);
+    }
+
     private static readonly DateTimeOffset ReadStart = T0.AddHours(2);
 
     private static OfferLane AmbiguousLane(decimal value) =>
@@ -531,15 +562,24 @@ public sealed class OfferWriteStateMachineTests
     }
 
     // The race: a send of the offer submitted or answered after the read began (or still out) may have changed what the read
-    // saw, so the read proves nothing.
+    // saw, so the read proves nothing. Nor does a send that ended within ReadAfterSendMargin (15 minutes) before the read began:
+    // a lagging or cached read API may not show it yet.
     [Fact]
     public void VerifiedByRead_ignores_a_read_overtaken_by_a_send()
     {
         var lane = AmbiguousLane(5);
+        Assert.Equal(TimeSpan.FromMinutes(15), ReadAfterSendMargin);
         Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart));
         Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddMinutes(10)));
         Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, DateTimeOffset.MaxValue));
-        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddTicks(-1)).Confirmed.State);
+        // Inside the margin: not verified (the next night tries again); at its edge and before: verified.
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddTicks(-1)));
+        Assert.Same(lane, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart - ReadAfterSendMargin + TimeSpan.FromTicks(1)));
+        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart - ReadAfterSendMargin).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Observed, VerifiedByRead(lane, Q(5), Code, ReadStart, ReadStart.AddHours(-1)).Confirmed.State);
+        // The confirmation itself inside the margin: the same.
+        var lateConfirmation = lane with { Confirmed = lane.Confirmed with { At = ReadStart.AddMinutes(-5) } };
+        Assert.Same(lateConfirmation, VerifiedByRead(lateConfirmation, Q(5), Code, ReadStart, null));
     }
 
     // §7: random sequences of panel changes, sends (overlapping or not), results in any order and timeouts against a

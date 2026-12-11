@@ -199,9 +199,15 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
                 .SetProperty(x => x.ShadowResult, PriceStockSendResults.Applied).SetProperty(x => x.CompletedAt, start.AddMinutes(10)).SetProperty(x => x.CreatedAt, start.AddMinutes(-5)));
         await ObserveReadAsync(seed, [Read(seed, 7m)], start);
         Assert.Equal(OfferConfirmedStates.Ambiguous, (await StateAsync(seed)).StockConfirmedState);
+        // Answered within the 15-minute margin before the read began: a lagging read may not show it yet, so no proof either.
+        await using (var db = fixture.CreateContext())
+            await db.PriceStockSendLogs.Where(x => x.JobId == job).ExecuteUpdateAsync(set => set.SetProperty(x => x.CompletedAt, start.AddMinutes(-1)));
+        await ObserveReadAsync(seed, [Read(seed, 7m)], start);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, (await StateAsync(seed)).StockConfirmedState);
         // A send still out (not folded) blocks it as well, until it is answered before the next read.
         await using (var db = fixture.CreateContext())
-            await db.PriceStockSendLogs.Where(x => x.JobId == job).ExecuteUpdateAsync(set => set.SetProperty(x => x.CompletedAt, start.AddMinutes(-1)).SetProperty(x => x.ShadowResult, (string?)null));
+            await db.PriceStockSendLogs.Where(x => x.JobId == job).ExecuteUpdateAsync(set => set
+                .SetProperty(x => x.CreatedAt, start.AddMinutes(-30)).SetProperty(x => x.CompletedAt, start.AddMinutes(-20)).SetProperty(x => x.ShadowResult, (string?)null));
         await ObserveReadAsync(seed, [Read(seed, 7m)], start);
         Assert.Equal(OfferConfirmedStates.Ambiguous, (await StateAsync(seed)).StockConfirmedState);
         await using (var db = fixture.CreateContext())
@@ -224,6 +230,44 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.AmbiguousVsObserved);
         await using (var db = fixture.CreateContext())
             Assert.Equal(1L, Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId)).StuckUncertain);
+        // A lane that became UNKNOWN just now (an uncertain answer, its confirmation hours old) is not stuck yet: its age is
+        // that of its last answer in the send log.
+        await SendLogAsync(seed, Guid.CreateVersion7(), 7m, null, PriceStockSendResults.Unknown, "PRICE_INVENTORY_LINE_UNCONFIRMED");
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0L, Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId)).StuckUncertain);
+    }
+
+    // Option E compares prices only in one currency: the same numbers sent once in TRY and once in another currency within a
+    // day stay an overlap (AMBIGUOUS); in one currency they are a duplicate (CONFIRMED).
+    [PostgreSqlFact]
+    public async Task SamePricesInTwoCurrenciesStayAnOverlap()
+    {
+        foreach (var otherCurrency in new[] { "USD", "TRY" })
+        {
+            var seed = await SeedAsync();
+            await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+            var reconcile = Guid.CreateVersion7();
+            var manual = Guid.CreateVersion7();
+            var first = await TriggeredSendAsync(seed, reconcile, 5m, "RECONCILE");
+            var second = await TriggeredSendAsync(seed, manual, 5m, "MANUAL_STOCK");
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PriceStockSendLogs.Where(x => x.Id == first || x.Id == second).ExecuteUpdateAsync(set => set.SetProperty(x => x.NewSalePrice, 120m).SetProperty(x => x.NewListPrice, 150m));
+                await db.PriceStockSendLogs.Where(x => x.Id == second).ExecuteUpdateAsync(set => set.SetProperty(x => x.Currency, otherCurrency));
+            }
+            await RecordJobAsync(seed, reconcile);
+            await RecordJobAsync(seed, manual);
+            var state = await StateAsync(seed);
+            var mixed = otherCurrency != "TRY";
+            Assert.Equal((OfferInFlightPhases.Duplicate, mixed ? OfferInFlightPhases.Overlapped : OfferInFlightPhases.Duplicate), (state.StockInFlightPhase, state.PriceInFlightPhase));
+            foreach (var (row, job) in new[] { (second, manual), (first, reconcile) })
+            {
+                await SettleSendLogAsync(row, PriceStockSendResults.Applied);
+                await RecordJobAsync(seed, job);
+            }
+            state = await StateAsync(seed);
+            Assert.Equal((OfferConfirmedStates.Confirmed, mixed ? OfferConfirmedStates.Ambiguous : OfferConfirmedStates.Confirmed), (state.StockConfirmedState, state.PriceConfirmedState));
+        }
     }
 
     // A price lane is proved by its sale AND its list price, both read; one of them unread proves nothing.

@@ -320,15 +320,22 @@ public static class OfferWriteStateMachine
 
     // 13. OkumaDoğruladı (plan of 11 Dec 2026, option A; the narrow form of K4): an AMBIGUOUS lane is trusted again (OBSERVED)
     // when a deep nightly read saw the marketplace hold exactly its confirmed value at the address it was confirmed for, the
-    // read began after the last send of the lane had landed (lastSendAt: the latest submit or result of any send of the offer,
+    // read began at least ReadAfterSendMargin after the last send of the lane had landed (lastSendAt: the latest submit or result of any send of the offer,
     // DateTimeOffset.MaxValue while one is still out), and nothing is in flight or pending. The value, version, code and time
     // stay as they are: the read only removes the doubt, it never writes a value. Anything else (another value, no value read,
     // a state other than AMBIGUOUS such as UNKNOWN or NONE, a send during the read) leaves the lane as it is.
+    // ReadAfterSendMargin: a marketplace's read API may answer from a cache or a replica that lags its writes, so a send that
+    // ended shortly before the read began may not be in what the read saw (an older value equal to the confirmed one would
+    // then be taken as proof). The last send and the confirmation must lie at least this long before the read began; inside
+    // the margin the lane stays AMBIGUOUS and the next night tries again (as MarketplaceComparisonPolicy.OrderActivityMargin).
+    public static readonly TimeSpan ReadAfterSendMargin = TimeSpan.FromMinutes(15);
+
     public static OfferLane VerifiedByRead(OfferLane lane, OfferLaneValue? seen, string? code, DateTimeOffset readStartedAt, DateTimeOffset? lastSendAt)
     {
         if (lane.Confirmed.State != OfferConfirmedStates.Ambiguous || lane.InFlight is not null || lane.OverlapPending) return lane;
         if (code is null || !string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal) || !OfferLaneValue.Same(lane.Confirmed.Value, seen)) return lane;
-        if (lane.Confirmed.At is not { } confirmedAt || confirmedAt >= readStartedAt || lastSendAt is { } sent && sent >= readStartedAt) return lane;
+        var settledBy = readStartedAt - ReadAfterSendMargin;
+        if (lane.Confirmed.At is not { } confirmedAt || confirmedAt > settledBy || lastSendAt is { } sent && sent > settledBy) return lane;
         return lane with { Confirmed = lane.Confirmed with { State = OfferConfirmedStates.Observed } };
     }
 
