@@ -624,7 +624,12 @@ describe('dock state on <html>', () => {
 })
 
 describe('phone menu groups', () => {
-  const flat: MenuGroup[] = [{ label: 'Ana Menü', entries: [...groups[0].entries, { to: '/products', icon: 'products', label: 'Ürünler' }, { to: '/jobs', icon: 'jobs', label: 'İşlem Takibi', count: 4, warn: true }, { to: '/unknown', icon: 'settings', label: 'Yeni Sayfa' }] }, groups[1]]
+  const extra: MenuGroup['entries'] = [
+    { to: '/products', icon: 'products', label: 'Ürünler' },
+    { to: '/jobs', icon: 'jobs', label: 'İşlem Takibi', count: 4, warn: true },
+    { to: '/unknown', icon: 'settings', label: 'Yeni Sayfa' },
+  ]
+  const flat: MenuGroup[] = [{ label: 'Ana Menü', entries: [...groups[0].entries, ...extra] }, groups[1]]
   it('sorts the pages into Genel, Satış, Katalog and Sistem, keeps every entry with its count, and puts an unknown page in Diğer', () => {
     const layout = phoneMenuLayout(flat)
     expect(layout.map(group => group.label)).toEqual(['Genel', 'Satış', 'Katalog', 'Sistem', 'Diğer'])

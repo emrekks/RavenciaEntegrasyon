@@ -12,7 +12,10 @@ const mount = (path: string) => render(<MemoryRouter initialEntries={[path]}><Wh
   <div className="app-shell"><main><div className="rv-page"><div id="list" style={{ overflowY: 'auto' }} /></div></main></div></MemoryRouter>)
 const slot = (label: string) => document.querySelector<HTMLElement>(`.rv-dock-slot[aria-label^="${label}"]`)!
 const click = (element: Element) => act(() => { (element as HTMLElement).click() })
-const reduced = (on: boolean) => { window.matchMedia = ((query: string) => ({ matches: on && query.includes('reduce'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined })) as unknown as typeof window.matchMedia }
+const none = () => undefined
+const reduced = (on: boolean) => {
+  window.matchMedia = ((query: string) => ({ matches: on && query.includes('reduce'), media: query, addEventListener: none, removeEventListener: none, addListener: none, removeListener: none })) as unknown as typeof window.matchMedia
+}
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
