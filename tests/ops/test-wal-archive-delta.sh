@@ -21,7 +21,7 @@ real_flock="$(command -v flock || true)"
 cat > "$work/bin/sudo" <<'EOF'
 #!/usr/bin/env bash
 [[ "${1:-}" == -n ]] && shift
-if [[ -n "${FAIL_MATCH:-}" ]]; then
+if [[ -n "${FAIL_MATCH:-}" && ( -z "${FAIL_CMD:-}" || "$1" == "$FAIL_CMD" ) ]]; then
   for argument in "$@"; do [[ "$argument" == *"$FAIL_MATCH"* ]] && exit 1; done
 fi
 case "$1" in
@@ -51,7 +51,7 @@ EOF
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  ps) printf '%s\n' "$*" > "$DOCKER_PS_FILE"; printf 'worker-one\nworker-two\n' ;;
+  ps) printf '%s\n' "$*" > "$DOCKER_PS_FILE"; [[ -n "${NO_WORKER:-}" ]] || printf 'worker-one\nworker-two\n' ;;
   exec) printf '%s\n' "$*" > "$DOCKER_EXEC_FILE"; printf 'age-encryption.org/v1\n'; cat ;;
 esac
 EOF
@@ -195,6 +195,36 @@ status=0; output="$(delta)" || status=$?
 assert_eq "0" "$status" "a reset archive is handled ($output)"
 assert_contains "$output" "archive was reset" "and reported"
 assert_eq "000000010000000000000010" "$(cat "$part/.last-shipped")" "the stream starts over from the base's start"
+
+# 12. No running worker (deploy time): the turn is skipped without a failure and without moving .last-shipped.
+segment 11
+before="$(age_files | tr '\n' ' ')"
+status=0; output="$(NO_WORKER=1 ENCRYPT="" delta)" || status=$?
+assert_eq "0" "$status" "no running worker is not a failure ($output)"
+assert_contains "$output" "worker not running" "it says so"
+assert_eq "$before" "$(age_files | tr '\n' ' ')" "nothing is shipped"
+assert_eq "000000010000000000000010" "$(cat "$part/.last-shipped")" "and .last-shipped did not move"
+
+# 13. Leftovers of a failed publish: removed on the way out, and by the next run when something else killed it.
+status=0; output="$(FAIL_CMD=mv FAIL_MATCH=".last-shipped.incoming" delta)" || status=$?
+if (( status != 0 )); then pass "a publish that fails on the last rename fails the run"; else fail "a publish that fails on the last rename fails the run ($output)"; fi
+assert_eq "" "$(find "$part" -name '.*.incoming' | tr '\n' ' ')" "no .incoming leftover stays after a failed run"
+touch "$part/.old-run.tar.age.incoming" "$part/.SHA256SUMS.incoming"
+status=0; output="$(delta)" || status=$?
+assert_eq "0" "$status" "the next run succeeds ($output)"
+assert_eq "" "$(find "$part" -name '.*.incoming' | tr '\n' ' ')" "and clears the leftovers of a run that was killed"
+assert_eq "000000010000000000000011" "$(cat "$part/.last-shipped")" "the segment was shipped"
+
+# 14. A lock file that cannot be opened: basebackup and ship carry on without it (the old behaviour) with a warning, delta stops.
+segment 12
+bad_lock="$work/no-such-directory/lock"
+status=0; output="$(LOCK_FILE="$bad_lock" delta ship)" || status=$?
+assert_eq "0" "$status" "ship still works without a lock file ($output)"
+assert_contains "$output" "running without it" "with a warning"
+assert_contains "$output" "WAL archive shipped" "and ships"
+status=0; output="$(LOCK_FILE="$bad_lock" delta)" || status=$?
+assert_eq "1" "$status" "delta refuses to run without its lock"
+assert_contains "$output" "Cannot open the lock file" "and says why"
 
 # Real flock (the server and CI have it; Git Bash on Windows does not): a lock held by another process skips the run.
 if [[ -n "$real_flock" ]]; then

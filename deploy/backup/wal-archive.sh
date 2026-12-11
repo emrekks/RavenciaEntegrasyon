@@ -46,7 +46,7 @@ lock_wait="${RAVENCIA_WAL_LOCK_WAIT:-1800}"
 # lock file cannot be opened at all, e.g. an unprivileged run). "skip": delta leaves the turn to the job that holds it.
 wal_lock() {
   command -v flock >/dev/null || { echo "flock is not installed." >&2; exit 1; }
-  if ! exec 9>>"$lock_file"; then
+  if ! { exec 9>>"$lock_file"; } 2>/dev/null; then
     [[ "$1" == wait ]] || { echo "Cannot open the lock file $lock_file." >&2; exit 1; }
     echo "Cannot open the lock file $lock_file; running without it." >&2
     return 0
@@ -181,8 +181,15 @@ case "${1:-}" in
       echo "WAL delta: nothing new since ${last:-base backup $newest}; no file made."
       exit 0
     fi
+    # At deploy time the worker is being replaced: this turn is skipped and the next one ships what waited (the segments stay in
+    # the archive and .last-shipped did not move). Real failures (encryption, disk) still fail the run and alert.
+    if (( ${#segments[@]} )) && [[ -z "${RAVENCIA_EXTRA_ENCRYPT:-}" && -z "$(extra_service_container worker)" ]]; then
+      echo "WAL delta skipped: worker not running (${#segments[@]} segment(s) wait for the next turn)."
+      exit 0
+    fi
     staged="$(mktemp -d)"
-    trap 'rm -rf -- "$staged"' EXIT
+    # Half-published ".<file>.incoming" leftovers of a failed run go on the way out as well as at the start of the next run.
+    trap 'rm -rf -- "$staged"; "${sudo_cmd[@]}" find "$delta_dir" -mindepth 1 -maxdepth 1 -name ".*.incoming" -delete 2>/dev/null || true' EXIT
     mkdir "$staged/files" "$staged/state"
     delta_file=""
     first=""

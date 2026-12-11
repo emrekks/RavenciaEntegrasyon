@@ -105,6 +105,8 @@ extra_publish_increment() {
   "${sudo_cmd[@]}" install -d -m 0750 -g "$extra_reader_gid" -- "$root/offsite-extra"
   "${sudo_cmd[@]}" install -d -m 0750 -g "$extra_reader_gid" -- "$dir"
   "${sudo_cmd[@]}" rm -f -- "$dir/.verified"
+  # Leftovers of an earlier run that died half-way ("<file>.incoming").
+  "${sudo_cmd[@]}" find "$dir" -mindepth 1 -maxdepth 1 -name '.*.incoming' -delete
   for name in "$@"; do "${sudo_cmd[@]}" rm -f -- "$dir/$name"; done
   for file in "$staged"/*; do
     [[ -e "$file" ]] || continue
