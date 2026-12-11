@@ -28,9 +28,6 @@ public sealed partial class PlatformCodeLiteralArchitectureTests(Xunit.Abstracti
     // Raw platform code literals per file (all of src except Migrations and the adapter folders). Lower it when a file is converted.
     private static readonly Dictionary<string, int> Baseline = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.DocumentAndStatusWrites.cs"] = 7,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocumentDelivery.cs"] = 4,
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocuments.cs"] = 2,
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.InstantProcess.cs"] = 1,
         ["src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs"] = 3,
         ["src/MarketplaceHub.Api/Marketplace/QuestionEndpoints.cs"] = 4,

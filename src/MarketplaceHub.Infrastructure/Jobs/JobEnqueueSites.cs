@@ -32,7 +32,7 @@ public static class JobEnqueueSites
 
     public static readonly IReadOnlyList<JobEnqueueSite> All =
     [
-        new("InvoicingEndpoints.QueueManualOrderInvoiceDeliveryAsync", "MANUAL_ORDER_INVOICE_DELIVERY", -3, true, false, null, CallerChecked,
+        new("ManualOrderInvoiceDocumentService.QueueDeliveryAsync", "MANUAL_ORDER_INVOICE_DELIVERY", -3, true, false, null, CallerChecked,
             "Reuses an open job found by key or effect key; after a finished one adds \"{key}:r{state.Version}\"; a duplicate-key save returns the concurrent open jobs."),
         new("SalesContext.VerifyLaterAsync (ExternalEffectReconcilePolicy.NewJob)", "EXTERNAL_EFFECT_RECONCILE", -3, false, false, "orders|returns", CallerChecked,
             "Any job of the tenant with the key, any type and status, means no new job."),
@@ -135,7 +135,6 @@ public static class JobEnqueueSites
     // each file holds today. A helper used by several sites counts once in its own file.
     public static readonly IReadOnlyDictionary<string, int> CreatingCallsPerFile = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.ManualDocumentDelivery.cs"] = 1,
         ["src/MarketplaceHub.Application/ScheduleCadencePolicies.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Imports/ImportService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PttAvmProductUpdate.cs"] = 1,
@@ -151,6 +150,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/InventoryService.cs"] = 3,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceDeliveryRetryReader.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Enqueue.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceSummary.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryRecovery.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ReconcileCancel.cs"] = 1,

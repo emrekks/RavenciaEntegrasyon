@@ -17,7 +17,7 @@ public sealed partial class ApiErrorCatalogTests
     [GeneratedRegex("\"(?<code>[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\",\\s*\\$?@?\"")]
     private static partial Regex CodeWithMessage();
 
-    [GeneratedRegex("\"(?<code>[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\",\\s*(?:\\$?@?\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z_.]+)\\s*,\\s*(?:StatusCodes\\.Status(?<status>\\d{3})\\w*|(?<status>\\d{3}))")]
+    [GeneratedRegex("\"(?<code>[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\",\\s*(?:\\$\"(?:[^\"\\\\{]|\\\\.|\\{[^{}]*\\})*\"|@?\"(?:[^\"\\\\]|\\\\.)*\"|[A-Za-z_.]+)\\s*,\\s*(?:StatusCodes\\.Status(?<status>\\d{3})\\w*|(?<status>\\d{3}))")]
     private static partial Regex CodeWithMessageAndStatus();
 
     [GeneratedRegex("\\b(?<helper>Conflict|Refused)\\(\"(?<code>[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+)\"")]
@@ -56,10 +56,48 @@ public sealed partial class ApiErrorCatalogTests
     public void TheCatalogueListsEachCodeOnceAndOnlyCodesTheApiNames()
     {
         Assert.Equal(ApiErrorCatalog.All.Count, ApiErrorCatalog.All.Select(entry => entry.Code).Distinct(StringComparer.Ordinal).Count());
-        var named = Sources("src/MarketplaceHub.Api").SelectMany(source => AnyCode().Matches(source.Text).Select(match => match.Groups["code"].Value)).ToHashSet(StringComparer.Ordinal);
+        // A code is answered by an endpoint or by a service the endpoint passes it on from (ARC-004 moves the endpoints' own
+        // answers into Infrastructure), so it counts as named where any of the three layers writes it.
+        var named = Sources("src/MarketplaceHub.Api").Concat(Sources("src/MarketplaceHub.Application")).Concat(Sources("src/MarketplaceHub.Infrastructure"))
+            .SelectMany(source => AnyCode().Matches(source.Text).Select(match => match.Groups["code"].Value)).ToHashSet(StringComparer.Ordinal);
         var dead = ApiErrorCatalog.All.Where(entry => !named.Contains(entry.Code)).Select(entry => entry.Code).ToList();
-        Assert.True(dead.Count == 0, "Catalogued but named nowhere in the API: " + string.Join(", ", dead));
+        Assert.True(dead.Count == 0, "Catalogued but named nowhere in the API, Application or Infrastructure: " + string.Join(", ", dead));
         Assert.All(ApiErrorCatalog.All, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Title)));
+    }
+
+    // Where a service answers with a catalogued code at another status than the catalogue lists, the OpenAPI document says one thing
+    // and the route answers another. These are the differences known when the scan began (11 Dec 2026), each as "CODE status in
+    // File"; fixing one changes what a route answers (the owner's call), so they are listed, not changed. The list only shrinks.
+    private static readonly HashSet<string> KnownServiceStatusDifferences = new(StringComparer.Ordinal)
+    {
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in CatalogService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in ImportService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InventoryService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in InvoicingBillingService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in MarketplaceConnectionService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.FullReset.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in OperationalDataMaintenanceService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in ReferenceDataService.cs",
+        "CONCURRENCY_CONFLICT 412 (catalogued 409) in SalesContext.cs",
+        "IDEMPOTENCY_KEY_CONFLICT 409 (catalogued 400) in ReturnDecisionService.Decisions.cs",
+        "IDEMPOTENCY_KEY_CONFLICT 409 (catalogued 400) in ShipmentService.ShipmentActions.cs",
+        "INVOICE_NUMBER_REQUIRED 422 (catalogued 400) in ManualOrderInvoiceDocumentService.Delivery.cs",
+        "INVOICE_PACKAGE_CONNECTION_MISMATCH 422 (catalogued 409) in InvoicingWorkspaceWorkflow.cs",
+    };
+
+    [Fact]
+    public void ServicesAnswerCataloguedCodesAtTheirCataloguedStatus()
+    {
+        var different = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (file, text) in Sources("src/MarketplaceHub.Application").Concat(Sources("src/MarketplaceHub.Infrastructure")))
+            foreach (Match match in CodeWithMessageAndStatus().Matches(text))
+            {
+                var status = int.Parse(match.Groups["status"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (ApiErrorCatalog.Find(match.Groups["code"].Value) is { } entry && entry.Status != status)
+                    different.Add($"{match.Groups["code"].Value} {status} (catalogued {entry.Status}) in {file}");
+            }
+        var added = different.Where(item => !KnownServiceStatusDifferences.Contains(item)).ToList();
+        Assert.True(added.Count == 0, "A service answers a catalogued code at another status (fix the catalogue or the service):\n" + string.Join("\n", added));
     }
 
     // The probes of ApiRouteTableSnapshotTests met these codes: the pipeline's own (no session, another site) are all
