@@ -63,6 +63,9 @@ watch() {
 last() { cat "$work/state/last.txt"; }
 fresh_wal() { mkdir -p "$work/backup/offsite-extra/wal"; touch "$work/backup/offsite-extra/wal/.verified"; }
 hours=3600
+# The pure decision function, called directly below.
+# shellcheck source=deploy/scripts/lib.sh
+source "$repository_root/deploy/scripts/lib.sh"
 
 # 1. Everything fine: "ok" with the time, and the alert channel state (none here).
 fresh_wal
@@ -120,6 +123,19 @@ assert_contains "$(last)" "the last Google Drive copy carries no WAL archive" "a
 status=0; output="$(DRIVE_STATE="$((2 * hours)) $((15 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "a Drive copy with an old WAL is a problem"
 assert_contains "$(last)" "the WAL archive in the last Google Drive copy is 15h old" "and says so"
+# The record written by a worker version that did not know lastWalShippedAt (the key is absent: "-2", the live false alarm of
+# 12 Dec 2026): unknown stays unknown, no problem, only a note. A key that is there but empty ("-1") stays the real fault above.
+status=0; output="$(DRIVE_STATE="$((2 * hours)) -2" watch)" || status=$?
+assert_eq "0" "$status" "a Drive record without the WAL field is not a problem ($output)"
+assert_contains "$output" "Note: Drive copy state predates the WAL field" "the run says so"
+assert_contains "$(last)" "note: Drive copy state predates the WAL field" "and last.txt keeps the note"
+assert_contains "$(last)" " ok (failing runs in a row: 0)" "next to an ok verdict"
+status=0; output="$(DRIVE_STATE="$((14 * hours)) -2" watch)" || status=$?
+assert_eq "1" "$status" "a stale copy is still reported when the WAL field is absent"
+assert_contains "$(last)" "the last full backup copy on Google Drive is 14h old" "by its age"
+assert_eq "" "$(drive_copy_problem 7200 -2 13)" "drive_copy_problem: an absent field is not judged"
+assert_contains "$(drive_copy_problem 7200 -1 13)" "carries no WAL archive" "drive_copy_problem: an empty field is the fault"
+assert_contains "$(drive_copy_problem 7200 $((15 * hours)) 13)" "15h old" "drive_copy_problem: an old WAL is reported"
 status=0; output="$(DRIVE_STATE="" watch)" || status=$?
 assert_eq "0" "$status" "no Drive copy set up: nothing to judge ($output)"
 status=0; output="$(DRIVE_STATE="-1 -1" watch)" || status=$?

@@ -60,6 +60,7 @@ write_last() {
     printf '%s %s (failing runs in a row: %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$runs"
     printf 'alert channel: %s\n' "$channels"
     for line in "$@"; do printf -- '- %s\n' "$line"; done
+    for line in "${notes[@]}"; do printf -- 'note: %s\n' "$line"; done
   } > "$state_dir/.last.txt.new"
   mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
 }
@@ -85,6 +86,7 @@ probe() {
 }
 
 problems=()
+notes=()
 probe /health/ready
 probe /health/queues
 # The edge's TLS certificate close to its end (OPS-017): Caddy renews it 30 days ahead, so fewer than
@@ -163,14 +165,24 @@ if [[ -n "$postgres_id" ]]; then
   # copies a day, 12 hours apart, plus an hour).
   drive_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -AtF ' ' -c \
     "select coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastSuccessAt')::timestamptz)::bigint, -1),
-            coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastWalShippedAt')::timestamptz)::bigint, -1)
+            case when s.\"ValueJson\"::jsonb ? 'lastWalShippedAt'
+                 then coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastWalShippedAt')::timestamptz)::bigint, -1)
+                 else -2 end
      from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
      join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
      where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE'" 2>/dev/null || true)"
   if [[ "$drive_state" =~ ^(-?[0-9]+)\ (-?[0-9]+)$ ]]; then
     # Without archive_mode there is no WAL to expect in the copy: its age is then not judged.
-    drive_problem="$(drive_copy_problem "${BASH_REMATCH[1]}" "$(( wal_archive_on ? BASH_REMATCH[2] : 0 ))" "${RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS:-13}")"
+    drive_copy_age="${BASH_REMATCH[1]}"
+    drive_wal_age="$(( wal_archive_on ? BASH_REMATCH[2] : 0 ))"
+    drive_problem="$(drive_copy_problem "$drive_copy_age" "$drive_wal_age" "${RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS:-13}")"
     [[ -z "$drive_problem" ]] || problems+=("$drive_problem")
+    # "lastWalShippedAt" is not in the record at all (written by a worker version before the field existed): unknown stays
+    # unknown, no problem, only a note until the next copy rewrites the record (never "carries no WAL" for a missing key).
+    if (( drive_copy_age >= 0 && drive_wal_age == -2 )); then
+      notes+=("Drive copy state predates the WAL field: its WAL age is not judged until the next copy")
+      echo "Note: ${notes[-1]}"
+    fi
   fi
 fi
 
