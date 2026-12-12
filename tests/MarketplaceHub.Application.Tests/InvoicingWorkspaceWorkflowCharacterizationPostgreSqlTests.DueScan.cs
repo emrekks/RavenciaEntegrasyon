@@ -504,13 +504,13 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
     }
 
-    // ID-1 (found while pinning, not fixed here): FetchDocument's "same bytes already stored" branch fills a missing link
-    // with "existing.PermanentUrl ??= document.PermanentUrl", but AppDbContext refuses every change to an invoice document
-    // ("Invoice documents are immutable"). A document stored once without a link and read again with one therefore fails
-    // its save every time: the link is never stored and no delivery is queued after it. Today's behaviour, pinned.
+    // ID-1: a PDF stored once without its provider link (older rows) and read again with the same bytes gets that link on
+    // its own row, once (AppDbContext.IsMissingLinkFill, the one change an invoice document takes); its bytes, hash, file,
+    // provider id and time stay as stored, no second row is added, and the delivery after the document is queued with the
+    // link. It used to fail its save every time ("Invoice documents are immutable."): no link, no delivery. A row that has
+    // its link keeps it when another link is read (DocumentFetch_QueuesTheDeliveryAfterTheDocument_UnderTheRetryKey_OrRecordsWhyNot).
     [PostgreSqlFact]
-    [Trait("Finding", "ID-1")]
-    public async Task DocumentFetch_AStoredDocumentWithoutItsLink_FailsItsSave_AndStoresNothing()
+    public async Task DocumentFetch_AStoredDocumentWithoutItsLink_GetsTheLinkOnce_AndQueuesTheDelivery()
     {
         var world = NewWorld("id-after-document-no-link");
         var now = ScanNow();
@@ -520,21 +520,41 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         await WithWorldAsync(world, async () =>
         {
             var before = await StoredInvoiceAsync(invoice.Id);
+            var stored = await ReadAsync(read => read.InvoiceDocuments.AsNoTracking().SingleAsync(item => item.Id == document.Id));
             var saves = new RecordingSaves();
+            using (var cancellation = new CancellationTokenSource())
             await using (var db = fixture.CreateContextWith(saves))
             {
                 var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
                     new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection);
-                var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, world.Provider.Id,
-                    InvoicingJobTypes.InvoiceDocumentFetch, $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", CancellationToken.None));
-                Assert.Equal("Invoice documents are immutable.", failure.Message);
+                Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
+                    $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", cancellation.Token)).Succeeded);
             }
-            // The context refuses before the save reaches the database (no save interceptor runs).
-            Assert.Empty(saves.Saves);
-            Assert.Null((await ReadAsync(read => read.InvoiceDocuments.AsNoTracking().SingleAsync(item => item.Id == document.Id))).PermanentUrl);
+            AssertOneScanSave(saves);
+            var documents = await ReadAsync(read => read.InvoiceDocuments.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id && item.InvoiceId == invoice.Id).ToListAsync());
+            var filled = Assert.Single(documents);
+            Assert.Equal(document.Id, filled.Id);
+            Assert.Equal("https://documents.example.test/fetched.pdf", filled.PermanentUrl);
+            Assert.Equal((stored.DocumentType, stored.Sha256, stored.FileAssetId, stored.ExternalDocumentId, stored.CreatedAt),
+                (filled.DocumentType, filled.Sha256, filled.FileAssetId, filled.ExternalDocumentId, filled.CreatedAt));
             var after = await StoredInvoiceAsync(invoice.Id);
-            Assert.Equal((before.Status, before.LastErrorCode, before.Version), (after.Status, after.LastErrorCode, after.Version));
-            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Null(after.LastErrorCode);
+            Assert.Equal((InvoiceStatus.Accepted, now, before.Version + 1), (after.Status, after.UpdatedAt, after.Version));
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal($"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:after-document", job.JobDedupKey);
+            Assert.Equal((world.Marketplace.Id, JobStatus.Pending), (job.ConnectionId, job.Status));
+
+            // Read again: the row is not changed a second time and no second delivery is queued (the key is taken).
+            await using (var db = fixture.CreateContext())
+            {
+                var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                    new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection);
+                Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
+                    $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", CancellationToken.None)).Succeeded);
+            }
+            Assert.Equal("https://documents.example.test/fetched.pdf", Assert.Single(await ReadAsync(read => read.InvoiceDocuments.AsNoTracking()
+                .Where(item => item.TenantId == world.Tenant.Id && item.InvoiceId == invoice.Id).ToListAsync())).PermanentUrl);
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
         }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
     }
 
