@@ -817,17 +817,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var retired = 0;
         foreach (var (id, version, attemptNumber, exception) in retiring)
         {
-            var updated = await db.IntegrationJobs
-                .Where(x => x.Id == id && x.Status == JobStatus.Leased && x.Version == version)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.Status, JobStatus.Dead)
-                    .SetProperty(x => x.CompletedAt, now)
-                    .SetProperty(x => x.LastErrorCode, ReapFailedCode)
-                    .SetProperty(x => x.LastErrorSummary, ReapFailedSummary)
-                    .SetProperty(x => x.LeaseTokenHash, (string?)null)
-                    .SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null)
-                    .SetProperty(x => x.HeartbeatAt, (DateTimeOffset?)null)
-                    .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+            var updated = await JobStateMachine.RetireLeasedAsync(db, id, version, now, ReapFailedCode, ReapFailedSummary, cancellationToken);
             SkippedReaps.TryRemove(id, out _);
             if (updated == 0) continue;
             await db.JobAttempts
