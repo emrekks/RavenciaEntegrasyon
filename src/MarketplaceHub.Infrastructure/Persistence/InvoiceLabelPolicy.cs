@@ -137,7 +137,7 @@ internal static class InvoiceLabelPolicy
 
     // The fiscal states the invoice workspace labels (pre-provider refusal, lost answer, adjustment) read the same here.
     internal static string InvoiceLabelForPlatform(Invoice? invoice, MarketplaceInvoiceStatus marketplaceStatus, string customerJson, IEnumerable<string?> packageRawStatuses, string? platformCode, bool marketplaceDeliveryConfirmed = false)
-        => invoice is not null && InvoicingBillingService.SharedFiscalLabel(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference) is { } shared
+        => invoice is not null && InvoiceWorkspaceLabels.SharedFiscalLabel(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference) is { } shared
             ? shared
             : invoice is not null && IssuedInvoiceLabel(invoice) is { } issued
             ? issued

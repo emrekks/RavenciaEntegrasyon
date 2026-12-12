@@ -13,7 +13,7 @@ public sealed class InvoiceFiscalDeliveryPackagePolicyTests
             "HepsiJet",
             new DateTimeOffset(2026, 10, 7, 13, 3, 1, TimeSpan.FromHours(3)));
 
-        Assert.True(InvoicingBillingService.IsValidFiscalDeliveryPackage(package));
+        Assert.True(InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(package));
     }
 
     [Theory]
@@ -29,7 +29,7 @@ public sealed class InvoiceFiscalDeliveryPackagePolicyTests
             carrier,
             hasSentAt ? new DateTimeOffset(2026, 10, 7, 13, 3, 1, TimeSpan.FromHours(3)) : null);
 
-        Assert.False(InvoicingBillingService.IsValidFiscalDeliveryPackage(package));
+        Assert.False(InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(package));
     }
 
     [Fact]
@@ -45,9 +45,9 @@ public sealed class InvoiceFiscalDeliveryPackagePolicyTests
         }
         """);
 
-        var package = InvoicingBillingService.ReadFiscalDeliveryPackage(document.RootElement);
+        var package = InvoiceDeliveryPolicies.ReadFiscalDeliveryPackage(document.RootElement);
 
-        Assert.True(InvoicingBillingService.IsValidFiscalDeliveryPackage(package));
+        Assert.True(InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(package));
         Assert.Equal("package-123", package!.ExternalPackageId);
     }
 }

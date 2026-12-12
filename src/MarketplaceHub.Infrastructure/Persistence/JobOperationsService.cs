@@ -302,7 +302,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 return ServiceResult<JobDetailView>.Fail("INVOICE_NOT_FOUND", "Yeniden denenecek fatura kaydı bulunamadı.", 404);
             if (!PrepareInvoiceSubmitRetry(invoice, now))
                 return ServiceResult<JobDetailView>.Fail("INVOICE_STATE_NOT_RETRYABLE", $"Fatura mevcut durumu ({invoice.Status}) ile güvenli biçimde yeniden gönderilemez. Önce fatura kaydındaki işlemi tamamlayın.", 409);
-            job.Priority = Math.Min(job.Priority, InvoicingBillingService.InvoiceJobPriority(job.JobType));
+            job.Priority = Math.Min(job.Priority, InvoiceJobCommands.InvoiceJobPriority(job.JobType));
         }
 
         // The retry's attempt is spent on running the job: a busy lock or quota wait right after it keeps the attempt.
@@ -440,7 +440,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     {
         if (invoice.LastErrorCode == MarketplaceInvoiceCreationPolicy.DisabledErrorCode) return false;
         if (invoice.Status == InvoiceStatus.Submitting && invoice.LastErrorCode is null) return true;
-        if (!InvoicingBillingService.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference)) return false;
+        if (!InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference)) return false;
 
         InvoiceStatusTransition.Move(invoice, InvoiceStatus.Submitting, null);
         invoice.IssuedAt ??= now;

@@ -171,16 +171,4 @@ public sealed partial class CatalogService
     }
 
     private static string JobWire(JobStatus value) => value switch { JobStatus.RetryScheduled => "RETRY_SCHEDULED", JobStatus.ManualReview => "MANUAL_REVIEW", _ => value.ToString().ToUpperInvariant() };
-
-    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Product product, CancellationToken cancellationToken) =>
-        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
-
-    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, CatalogCard product, CancellationToken cancellationToken) =>
-        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
-
-    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Guid productId, Guid? brandId, Guid? familyId, CancellationToken cancellationToken) =>
-        CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, productId, brandId, familyId, cancellationToken);
-
-    private Task<List<Guid>> VisibleFamilyProductIdsAsync(Guid tenantId, Guid? brandId, string? modelCode, CancellationToken cancellationToken, Guid? familyId = null) =>
-        CatalogQueries.VisibleFamilyProductIdsAsync(db, tenantId, brandId, modelCode, cancellationToken, familyId);
 }

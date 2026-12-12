@@ -58,8 +58,8 @@ public sealed class InvoiceSubmitJobRetryPolicyTests
     [Fact]
     public void InvoiceSubmitJobsUseHighestQueuePriority()
     {
-        Assert.Equal(JobPriorityPolicy.UserAction, InvoicingBillingService.InvoiceJobPriority("INVOICE_SUBMIT"));
-        Assert.Equal(0, InvoicingBillingService.InvoiceJobPriority("INVOICE_RECONCILE"));
+        Assert.Equal(JobPriorityPolicy.UserAction, InvoiceJobCommands.InvoiceJobPriority("INVOICE_SUBMIT"));
+        Assert.Equal(0, InvoiceJobCommands.InvoiceJobPriority("INVOICE_RECONCILE"));
     }
 
     private static Invoice NewInvoice(InvoiceStatus status, string? errorCode) => new()

@@ -10,7 +10,7 @@ public sealed class InvoiceWorkspaceCustomerNameTests
     {
         Assert.Equal(
             "Aylin Örnek",
-            InvoicingBillingService.InvoiceWorkspaceCustomerName(
+            InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(
                 "{\"name\":\"Aylin Örnek\"}",
                 "{}"));
     }
@@ -20,7 +20,7 @@ public sealed class InvoiceWorkspaceCustomerNameTests
     {
         Assert.Equal(
             "Aylin Örnek",
-            InvoicingBillingService.InvoiceWorkspaceCustomerName(
+            InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(
                 "{\"firstName\":\"Aylin\",\"lastName\":\"Örnek\",\"name\":\"Farklı Ad\"}",
                 "{}"));
     }
@@ -30,7 +30,7 @@ public sealed class InvoiceWorkspaceCustomerNameTests
     {
         Assert.Equal(
             "Teslim Alan",
-            InvoicingBillingService.InvoiceWorkspaceCustomerName(
+            InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(
                 "{}",
                 "{}",
                 "{\"recipientName\":\"Teslim Alan\"}"));

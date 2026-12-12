@@ -9,11 +9,11 @@ public sealed partial class CatalogService
 {
     public async Task<ServiceResult<ProductMarketplaceCodesView>> GetProductMarketplaceCodesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
-        var product = await VisibleProducts(tenantId).SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (product is null) return NotFound<ProductMarketplaceCodesView>();
+        var product = await CatalogQueries.VisibleProducts(db, tenantId).SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (product is null) return CatalogResults.NotFound<ProductMarketplaceCodesView>();
         var modelCode = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == id && x.ModelCode != null && x.ModelCode != "")
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => x.ModelCode).FirstOrDefaultAsync(cancellationToken);
-        var familyProductIds = await VisibleFamilyProductIdsAsync(tenantId, product.BrandId, modelCode?.Trim(), cancellationToken, product.FamilyId);
+        var familyProductIds = await CatalogQueries.VisibleFamilyProductIdsAsync(db, tenantId, product.BrandId, modelCode?.Trim(), cancellationToken, product.FamilyId);
         if (!familyProductIds.Contains(id)) familyProductIds.Add(id);
         var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && familyProductIds.Contains(x.ProductId))
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new { x.Id, x.Sku, x.Barcode }).ToListAsync(cancellationToken);
@@ -42,8 +42,8 @@ public sealed partial class CatalogService
         var current = await GetProductMarketplaceCodesAsync(tenantId, id, cancellationToken);
         if (!current.Succeeded) return current;
         var changes = command.Codes ?? [];
-        if (changes.Count == 0) return Invalid<ProductMarketplaceCodesView>("codes", "Kaydedilecek kod yok.");
-        if (changes.Count > MaxMarketplaceCodeChanges) return Invalid<ProductMarketplaceCodesView>("codes", $"Tek seferde en fazla {MaxMarketplaceCodeChanges} kod kaydedilebilir.");
+        if (changes.Count == 0) return CatalogResults.Invalid<ProductMarketplaceCodesView>("codes", "Kaydedilecek kod yok.");
+        if (changes.Count > MaxMarketplaceCodeChanges) return CatalogResults.Invalid<ProductMarketplaceCodesView>("codes", $"Tek seferde en fazla {MaxMarketplaceCodeChanges} kod kaydedilebilir.");
         var variants = current.Value!.Variants.ToDictionary(x => x.VariantId);
         var connections = current.Value.Connections.ToDictionary(x => x.ConnectionId);
         var wanted = new Dictionary<(Guid VariantId, Guid ConnectionId), string?>();
@@ -51,14 +51,14 @@ public sealed partial class CatalogService
         {
             var field = MarketplaceCodeField(change.VariantId, change.ConnectionId);
             if (!variants.ContainsKey(change.VariantId) || !connections.TryGetValue(change.ConnectionId, out var connection))
-                return Invalid<ProductMarketplaceCodesView>(field, "Varyant veya bağlantı bu ürüne ait değil; pencereyi yenileyin.");
+                return CatalogResults.Invalid<ProductMarketplaceCodesView>(field, "Varyant veya bağlantı bu ürüne ait değil; pencereyi yenileyin.");
             var code = MarketplaceCode(connection.PlatformCode, change.Code, out var error);
-            if (error is not null) return Invalid<ProductMarketplaceCodesView>(field, error);
-            if (!wanted.TryAdd((change.VariantId, change.ConnectionId), code)) return Invalid<ProductMarketplaceCodesView>(field, "Aynı varyantın kodu iki kez gönderildi.");
+            if (error is not null) return CatalogResults.Invalid<ProductMarketplaceCodesView>(field, error);
+            if (!wanted.TryAdd((change.VariantId, change.ConnectionId), code)) return CatalogResults.Invalid<ProductMarketplaceCodesView>(field, "Aynı varyantın kodu iki kez gönderildi.");
         }
         // One code links one variant on a connection.
         if (wanted.Where(x => x.Value is not null).GroupBy(x => (x.Key.ConnectionId, x.Value)).FirstOrDefault(group => group.Count() > 1) is { } repeated)
-            return Invalid<ProductMarketplaceCodesView>(MarketplaceCodeField(repeated.Last().Key.VariantId, repeated.Key.ConnectionId), $"'{repeated.Key.Value}' kodu birden fazla varyanta yazıldı.");
+            return CatalogResults.Invalid<ProductMarketplaceCodesView>(MarketplaceCodeField(repeated.Last().Key.VariantId, repeated.Key.ConnectionId), $"'{repeated.Key.Value}' kodu birden fazla varyanta yazıldı.");
 
         var variantIds = wanted.Keys.Select(x => x.VariantId).Distinct().ToArray();
         var connectionIds = wanted.Keys.Select(x => x.ConnectionId).Distinct().ToArray();
@@ -121,7 +121,7 @@ public sealed partial class CatalogService
         {
             await transaction.RollbackAsync(cancellationToken);
             db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
-            return Conflict<ProductMarketplaceCodesView>("MARKETPLACE_CODES_CHANGED", "Kodlar bu sırada başka bir işlemde (örneğin ürün çekimi) değişti; pencereyi yenileyip yeniden kaydedin.");
+            return CatalogResults.Conflict<ProductMarketplaceCodesView>("MARKETPLACE_CODES_CHANGED", "Kodlar bu sırada başka bir işlemde (örneğin ürün çekimi) değişti; pencereyi yenileyip yeniden kaydedin.");
         }
         return await GetProductMarketplaceCodesAsync(tenantId, id, cancellationToken);
     }

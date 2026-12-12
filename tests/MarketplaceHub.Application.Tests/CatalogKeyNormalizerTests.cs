@@ -188,7 +188,7 @@ public sealed class CatalogLookupTests
     [InlineData("x\\y", "x\\\\y")]
     [InlineData("plain", "plain")]
     public void SearchText_IsEscapedForLike(string value, string expected) =>
-        Assert.Equal(expected, CatalogService.EscapeLike(value));
+        Assert.Equal(expected, CatalogText.EscapeLike(value));
 }
 
 // K1: groundwork for the deferred key recompute (not run anywhere yet): this SQL folds values exactly like

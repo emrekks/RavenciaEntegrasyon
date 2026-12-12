@@ -93,7 +93,7 @@ public static class JobFailureAlerts
         var toWrite = new List<(StoppedRow Job, JobFailureAlertPolicy.Kind Kind, string Key)>();
         foreach (var group in fresh.GroupBy(item => (item.Job.TenantId, Day: JobFailureAlertPolicy.DayOf(item.Key))))
         {
-            var dayPrefix = $"{CatalogService.EscapeLike(JobFailureAlertPolicy.KeyPrefix + group.Key.Day)}:%";
+            var dayPrefix = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix + group.Key.Day)}:%";
             var summaryKey = JobFailureAlertPolicy.SummaryKey(group.Key.Day);
             var already = await db.PanelNotifications.AsNoTracking()
                 .CountAsync(x => x.TenantId == group.Key.TenantId && x.UserId == null && EF.Functions.Like(x.ClientKey, dayPrefix, "\\") && x.ClientKey != summaryKey, cancellationToken);

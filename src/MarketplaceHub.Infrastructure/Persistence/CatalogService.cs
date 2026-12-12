@@ -50,17 +50,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     public async Task<ServiceResult<CategoryView>> CreateCategoryAsync(Guid tenantId, CreateCategoryCommand command, CancellationToken cancellationToken)
     {
-        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return Invalid<CategoryView>("name", "Kategori adı 1-160 karakter olmalıdır.");
+        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return CatalogResults.Invalid<CategoryView>("name", "Kategori adı 1-160 karakter olmalıdır.");
         Category? parent = null;
         if (command.ParentId is Guid parentId)
         {
             parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == parentId, cancellationToken);
-            if (parent is null) return NotFound<CategoryView>();
+            if (parent is null) return CatalogResults.NotFound<CategoryView>();
         }
-        var normalized = Normalize(name);
-        var keys = LookupKeys(name);
+        var normalized = CatalogText.Normalize(name);
+        var keys = CatalogText.LookupKeys(name);
         var existing = await db.Categories.Where(x => x.TenantId == tenantId && x.ParentId == command.ParentId && keys.Contains(x.NormalizedName)).OrderBy(x => x.NormalizedName == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
-        if (existing?.IsActive == true) return Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
+        if (existing?.IsActive == true) return CatalogResults.Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
         var now = timeProvider.GetUtcNow();
         if (existing is not null)
         {
@@ -76,21 +76,21 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public async Task<ServiceResult<CategoryView>> GetCategoryAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var category = await db.Categories.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        return category is null ? NotFound<CategoryView>() : ServiceResult<CategoryView>.Ok(MapCategory(category));
+        return category is null ? CatalogResults.NotFound<CategoryView>() : ServiceResult<CategoryView>.Ok(MapCategory(category));
     }
 
     public async Task<ServiceResult<CategoryView>> UpdateCategoryAsync(Guid tenantId, Guid id, long expectedVersion, UpdateCategoryCommand command, CancellationToken cancellationToken)
     {
-        var category = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (category is null) return NotFound<CategoryView>();
-        if (category.Version != expectedVersion) return Precondition<CategoryView>(category.Version);
-        if (command.ParentId == id) return Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendisinin üst kategorisi olamaz.");
+        var category = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (category is null) return CatalogResults.NotFound<CategoryView>();
+        if (category.Version != expectedVersion) return CatalogResults.Precondition<CategoryView>(category.Version);
+        if (command.ParentId == id) return CatalogResults.Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendisinin üst kategorisi olamaz.");
         Category? parent = null;
         if (command.ParentId is Guid parentId)
         {
-            parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == parentId, cancellationToken); if (parent is null) return NotFound<CategoryView>();
-            var descendants = await DescendantIdsAsync(tenantId, id, cancellationToken); if (descendants.Contains(parentId)) return Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendi altına taşınamaz.");
+            parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == parentId, cancellationToken); if (parent is null) return CatalogResults.NotFound<CategoryView>();
+            var descendants = await DescendantIdsAsync(tenantId, id, cancellationToken); if (descendants.Contains(parentId)) return CatalogResults.Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendi altına taşınamaz.");
         }
-        var normalized = Normalize(command.Name); var nameKeys = LookupKeys(command.Name); if (await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.ParentId == command.ParentId && nameKeys.Contains(x.NormalizedName), cancellationToken)) return Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
+        var normalized = CatalogText.Normalize(command.Name); var nameKeys = CatalogText.LookupKeys(command.Name); if (await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.ParentId == command.ParentId && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
         var previousParent = category.ParentId; category.Name = command.Name.Trim(); category.NormalizedName = normalized; category.ParentId = command.ParentId; category.Path = parent is null ? category.Name : $"{parent.Path} / {category.Name}"; category.Depth = parent is null ? 0 : parent.Depth + 1; category.IsActive = command.IsActive; category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow();
         await RebuildDescendantPathsAsync(category, cancellationToken); await RefreshLeafAsync(tenantId, previousParent, cancellationToken); await RefreshLeafAsync(tenantId, command.ParentId, cancellationToken); await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(category));
     }
@@ -103,8 +103,8 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     public async Task<ServiceResult<BrandView>> CreateBrandAsync(Guid tenantId, CreateBrandCommand command, CancellationToken cancellationToken)
     {
-        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return Invalid<BrandView>("name", "Marka adı 1-160 karakter olmalıdır."); var normalized = Normalize(name); var keys = LookupKeys(name);
-        if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && keys.Contains(x.NormalizedName), cancellationToken)) return Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
+        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return CatalogResults.Invalid<BrandView>("name", "Marka adı 1-160 karakter olmalıdır."); var normalized = CatalogText.Normalize(name); var keys = CatalogText.LookupKeys(name);
+        if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && keys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
         var now = timeProvider.GetUtcNow(); var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NormalizedName = normalized, CreatedAt = now, UpdatedAt = now };
         db.Brands.Add(brand); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
     }
@@ -112,13 +112,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public async Task<ServiceResult<BrandView>> GetBrandAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var brand = await db.Brands.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        return brand is null ? NotFound<BrandView>() : ServiceResult<BrandView>.Ok(MapBrand(brand));
+        return brand is null ? CatalogResults.NotFound<BrandView>() : ServiceResult<BrandView>.Ok(MapBrand(brand));
     }
 
     public async Task<ServiceResult<BrandView>> UpdateBrandAsync(Guid tenantId, Guid id, long expectedVersion, UpdateBrandCommand command, CancellationToken cancellationToken)
     {
-        var brand = await db.Brands.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (brand is null) return NotFound<BrandView>(); if (brand.Version != expectedVersion) return Precondition<BrandView>(brand.Version);
-        var normalized = Normalize(command.Name); var nameKeys = LookupKeys(command.Name); if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id != id && nameKeys.Contains(x.NormalizedName), cancellationToken)) return Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
+        var brand = await db.Brands.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (brand is null) return CatalogResults.NotFound<BrandView>(); if (brand.Version != expectedVersion) return CatalogResults.Precondition<BrandView>(brand.Version);
+        var normalized = CatalogText.Normalize(command.Name); var nameKeys = CatalogText.LookupKeys(command.Name); if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id != id && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
         brand.Name = command.Name.Trim(); brand.NormalizedName = normalized; brand.IsActive = command.IsActive; brand.UpdatedAt = timeProvider.GetUtcNow(); brand.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
     }
 
@@ -127,25 +127,25 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var afterId = Decode(after); var query = db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive); if (afterId != Guid.Empty) query = query.Where(x => x.Id.CompareTo(afterId) > 0);
         var rows = await query.OrderBy(x => x.Id).Take(limit + 1).ToListAsync(cancellationToken); var ids = rows.Take(limit).Select(x => x.Id).ToArray(); var values = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.AttributeId)).OrderBy(x => x.SortOrder).ToListAsync(cancellationToken);
         var roleRows = await db.CategoryAttributeRequirements.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.AttributeId) && (x.IsPanelScoped || x.Role == "OPTION")).Select(x => new { x.AttributeId, x.Role }).ToListAsync(cancellationToken);
-        var roles = roleRows.GroupBy(x => x.AttributeId).ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Select(x => NormalizeRequirementRole(x.Role)).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
+        var roles = roleRows.GroupBy(x => x.AttributeId).ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Select(x => CatalogText.NormalizeRequirementRole(x.Role)).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList());
         return Page(rows, limit, attribute => MapAttribute(attribute, values.Where(x => x.AttributeId == attribute.Id), roles.GetValueOrDefault(attribute.Id)));
     }
 
     public async Task<ServiceResult<AttributeView>> CreateAttributeAsync(Guid tenantId, CreateAttributeCommand command, CancellationToken cancellationToken)
     {
-        if (!TryAttributeType(command.DataType, out var dataType)) return Invalid<AttributeView>("dataType", "İzinli tipler TEXT, NUMBER, SINGLE_SELECT, MULTI_SELECT ve BOOLEAN'dır.");
-        var code = NormalizeCode(command.Code); if (code.Length is < 1 or > 96) return Invalid<AttributeView>("code", "Özellik kodu geçersizdir.");
+        if (!CatalogText.TryAttributeType(command.DataType, out var dataType)) return CatalogResults.Invalid<AttributeView>("dataType", "İzinli tipler TEXT, NUMBER, SINGLE_SELECT, MULTI_SELECT ve BOOLEAN'dır.");
+        var code = CatalogText.NormalizeCode(command.Code); if (code.Length is < 1 or > 96) return CatalogResults.Invalid<AttributeView>("code", "Özellik kodu geçersizdir.");
         var requestedValues = command.Values
-            .Select(value => new { Value = value.Value.Trim(), NormalizedValue = NormalizeValue(value.Value), value.SortOrder })
+            .Select(value => new { Value = value.Value.Trim(), NormalizedValue = CatalogText.NormalizeValue(value.Value), value.SortOrder })
             .ToList();
-        if (requestedValues.GroupBy(value => value.NormalizedValue).Any(group => group.Count() > 1)) return Invalid<AttributeView>("values", "Aynı özellik değeri tekrarlanamaz.");
-        if (dataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect && requestedValues.Count == 0) return Invalid<AttributeView>("values", "Seçimli özellik en az bir değer ister.");
+        if (requestedValues.GroupBy(value => value.NormalizedValue).Any(group => group.Count() > 1)) return CatalogResults.Invalid<AttributeView>("values", "Aynı özellik değeri tekrarlanamaz.");
+        if (dataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect && requestedValues.Count == 0) return CatalogResults.Invalid<AttributeView>("values", "Seçimli özellik en az bir değer ister.");
 
         var now = timeProvider.GetUtcNow();
         var existingAttribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken);
         if (existingAttribute is not null)
         {
-            if (existingAttribute.IsActive) return Conflict<AttributeView>("ATTRIBUTE_DUPLICATE", "Bu özellik kodu zaten var.");
+            if (existingAttribute.IsActive) return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_DUPLICATE", "Bu özellik kodu zaten var.");
 
             existingAttribute.IsActive = true;
             existingAttribute.Name = command.Name.Trim();
@@ -197,13 +197,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public async Task<ServiceResult<AttributeView>> RenameAttributeAsync(Guid tenantId, Guid attributeId, long expectedVersion, RenameAttributeCommand command, CancellationToken cancellationToken)
     {
         var name = command.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 160) return Invalid<AttributeView>("name", "Özellik adı 1-160 karakter olmalıdır.");
+        if (name.Length is < 1 or > 160) return CatalogResults.Invalid<AttributeView>("name", "Özellik adı 1-160 karakter olmalıdır.");
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
-        if (attribute is null) return NotFound<AttributeView>();
-        if (attribute.Version != expectedVersion) return Precondition<AttributeView>(attribute.Version);
-        var key = Normalize(name);
+        if (attribute is null) return CatalogResults.NotFound<AttributeView>();
+        if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
+        var key = CatalogText.Normalize(name);
         var others = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && x.IsActive && x.Id != attributeId).Select(x => x.Name).ToListAsync(cancellationToken);
-        if (others.Any(other => Normalize(other) == key)) return Conflict<AttributeView>("ATTRIBUTE_NAME_DUPLICATE", "Bu adda başka bir özellik var.");
+        if (others.Any(other => CatalogText.Normalize(other) == key)) return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_NAME_DUPLICATE", "Bu adda başka bir özellik var.");
         if (attribute.Name != name)
         {
             attribute.Name = name;
@@ -218,8 +218,8 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public async Task<ServiceResult<AttributeView>> DeactivateAttributeAsync(Guid tenantId, Guid attributeId, long expectedVersion, CancellationToken cancellationToken)
     {
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
-        if (attribute is null) return NotFound<AttributeView>();
-        if (attribute.Version != expectedVersion) return Precondition<AttributeView>(attribute.Version);
+        if (attribute is null) return CatalogResults.NotFound<AttributeView>();
+        if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
         attribute.IsActive = false;
         attribute.BumpVersion();
         attribute.UpdatedAt = timeProvider.GetUtcNow();
@@ -235,7 +235,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public async Task<ServiceResult<AttributeView>> AddAttributeValuesAsync(Guid tenantId, Guid attributeId, IReadOnlyList<CreateAttributeValueCommand> values, CancellationToken cancellationToken)
     {
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
-        if (attribute is null) return NotFound<AttributeView>();
+        if (attribute is null) return CatalogResults.NotFound<AttributeView>();
         if (attribute.DataType == AttributeDataType.Text)
         {
             attribute.DataType = AttributeDataType.SingleSelect;
@@ -243,12 +243,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         }
         else if (attribute.DataType is not (AttributeDataType.SingleSelect or AttributeDataType.MultiSelect))
         {
-            return Invalid<AttributeView>("values", "Yalnız metin veya seçim tipindeki özelliklere seçenek değeri eklenebilir.");
+            return CatalogResults.Invalid<AttributeView>("values", "Yalnız metin veya seçim tipindeki özelliklere seçenek değeri eklenebilir.");
         }
-        var normalized = values.Select(x => NormalizeValue(x.Value)).ToArray();
-        if (normalized.Length == 0 || normalized.Any(string.IsNullOrWhiteSpace) || normalized.Distinct().Count() != normalized.Length) return Invalid<AttributeView>("values", "En az bir benzersiz ve boş olmayan seçenek değeri girin.");
+        var normalized = values.Select(x => CatalogText.NormalizeValue(x.Value)).ToArray();
+        if (normalized.Length == 0 || normalized.Any(string.IsNullOrWhiteSpace) || normalized.Distinct().Count() != normalized.Length) return CatalogResults.Invalid<AttributeView>("values", "En az bir benzersiz ve boş olmayan seçenek değeri girin.");
         var existing = await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == attributeId).OrderBy(x => x.SortOrder).ToListAsync(cancellationToken);
-        if (existing.Any(x => x.IsActive && normalized.Any(key => CatalogKeyNormalizer.SameKey(x.NormalizedValue, key, 320)))) return Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Seçenek değerlerinden biri bu özellikte zaten var.");
+        if (existing.Any(x => x.IsActive && normalized.Any(key => CatalogKeyNormalizer.SameKey(x.NormalizedValue, key, 320))))
+            return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Seçenek değerlerinden biri bu özellikte zaten var.");
         var nextSort = existing.Count == 0 ? 0 : existing.Max(x => x.SortOrder) + 1;
         var now = timeProvider.GetUtcNow();
         var additions = new List<AttributeValue>();
@@ -282,7 +283,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .Select(x => x.ValueId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);
-        var optionNameKeys = LookupKeys(attribute.Name);
+        var optionNameKeys = CatalogText.LookupKeys(attribute.Name);
         var optionValueKeys = await (from option in db.ProductOptions.AsNoTracking()
                                      join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, optionValue.OptionId }
                                      where option.TenantId == tenantId && optionNameKeys.Contains(option.NormalizedKey)
@@ -321,14 +322,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
         if (attribute is null) return ServiceResult<AttributeView>.Fail("ATTRIBUTE_NOT_FOUND", "Özellik bulunamadı.", 404);
-        if (attribute.Version != expectedVersion) return Precondition<AttributeView>(attribute.Version);
-        var normalized = NormalizeValue(command.Value);
-        if (string.IsNullOrWhiteSpace(normalized)) return Invalid<AttributeView>("value", "Değer boş olamaz.");
+        if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
+        var normalized = CatalogText.NormalizeValue(command.Value);
+        if (string.IsNullOrWhiteSpace(normalized)) return CatalogResults.Invalid<AttributeView>("value", "Değer boş olamaz.");
         var value = await db.AttributeValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.Id == valueId && x.IsActive, cancellationToken);
         if (value is null) return ServiceResult<AttributeView>.Fail("ATTRIBUTE_VALUE_NOT_FOUND", "Seçenek değeri bulunamadı.", 404);
-        var valueKeys = LookupKeys(command.Value, 320);
+        var valueKeys = CatalogText.LookupKeys(command.Value, 320);
         if (await db.AttributeValues.AnyAsync(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.IsActive && x.Id != valueId && valueKeys.Contains(x.NormalizedValue), cancellationToken))
-            return Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Bu özellikte aynı değer zaten var.");
+            return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Bu özellikte aynı değer zaten var.");
         value.Value = command.Value.Trim();
         value.NormalizedValue = normalized;
         value.SortOrder = command.SortOrder;
@@ -343,7 +344,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
         if (attribute is null) return ServiceResult<AttributeView>.Fail("ATTRIBUTE_NOT_FOUND", "Özellik bulunamadı.", 404);
-        if (attribute.Version != expectedVersion) return Precondition<AttributeView>(attribute.Version);
+        if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
 
         var values = await db.AttributeValues
             .Where(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.IsActive)
@@ -352,7 +353,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .ToListAsync(cancellationToken);
         var requestedIds = command.ValueIds?.ToArray() ?? [];
         if (requestedIds.Length != values.Count || requestedIds.Distinct().Count() != requestedIds.Length || values.Any(value => !requestedIds.Contains(value.Id)))
-            return Invalid<AttributeView>("valueIds", "Değer sıralaması bu özelliğin etkin değerlerinin tamamını içermelidir.");
+            return CatalogResults.Invalid<AttributeView>("valueIds", "Değer sıralaması bu özelliğin etkin değerlerinin tamamını içermelidir.");
 
         var valuesById = values.ToDictionary(value => value.Id);
         for (var index = 0; index < requestedIds.Length; index++) valuesById[requestedIds[index]].SortOrder = index;
@@ -371,7 +372,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         if (requirementsCache?.TryGet(tenantId, categoryId, out var cached) == true) return ServiceResult<IReadOnlyList<CategoryAttributeRequirementView>>.Ok(cached);
         var generation = requirementsCache?.CurrentGeneration ?? CancellationToken.None;
-        if (!await db.Categories.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken)) return NotFound<IReadOnlyList<CategoryAttributeRequirementView>>();
+        if (!await db.Categories.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken)) return CatalogResults.NotFound<IReadOnlyList<CategoryAttributeRequirementView>>();
         var requirements = await db.CategoryAttributeRequirements.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION"))
             .OrderBy(x => x.DisplayOrder)
@@ -388,10 +389,10 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var webColorAttributeIds = await FindWebColorAttributeIdsAsync(tenantId, categoryId, attributeIds, cancellationToken);
         var roles = requirements
             .GroupBy(x => x.AttributeId)
-            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Select(x => NormalizeRequirementRole(x.Role)).Distinct(StringComparer.Ordinal).ToList());
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Select(x => CatalogText.NormalizeRequirementRole(x.Role)).Distinct(StringComparer.Ordinal).ToList());
         var valuesByAttribute = values.ToLookup(value => value.AttributeId);
         var attributeLookup = attributes.ToDictionary(x => x.Id, x => MapAttribute(x, valuesByAttribute[x.Id], roles.GetValueOrDefault(x.Id)));
-        IReadOnlyList<CategoryAttributeRequirementView> result = requirements.Where(x => attributeLookup.ContainsKey(x.AttributeId)).Select(x => new CategoryAttributeRequirementView(x.AttributeId, x.IsRequired, x.AllowsCustomValue, x.DisplayOrder, attributeLookup[x.AttributeId], NormalizeRequirementRole(x.Role), webColorAttributeIds.Contains(x.AttributeId))).ToList();
+        IReadOnlyList<CategoryAttributeRequirementView> result = requirements.Where(x => attributeLookup.ContainsKey(x.AttributeId)).Select(x => new CategoryAttributeRequirementView(x.AttributeId, x.IsRequired, x.AllowsCustomValue, x.DisplayOrder, attributeLookup[x.AttributeId], CatalogText.NormalizeRequirementRole(x.Role), webColorAttributeIds.Contains(x.AttributeId))).ToList();
         requirementsCache?.Set(tenantId, categoryId, generation, result);
         return ServiceResult<IReadOnlyList<CategoryAttributeRequirementView>>.Ok(result);
     }
@@ -421,50 +422,24 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .ToListAsync(cancellationToken);
 
         return mappedNames
-            .Where(item => IsWebColorAttributeName(item.Name))
+            .Where(item => CatalogText.IsWebColorAttributeName(item.Name))
             .Select(item => item.LocalId)
             .ToHashSet();
     }
 
     public async Task<ServiceResult<IReadOnlyList<AttributeRequirementCommand>>> ReplaceRequirementsAsync(Guid tenantId, Guid categoryId, long expectedVersion, IReadOnlyList<AttributeRequirementCommand> requirements, CancellationToken cancellationToken)
     {
-        var category = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken); if (category is null) return NotFound<IReadOnlyList<AttributeRequirementCommand>>(); if (category.Version != expectedVersion) return Precondition<IReadOnlyList<AttributeRequirementCommand>>(category.Version);
-        if (requirements.Select(x => x.AttributeId).Distinct().Count() != requirements.Count) return Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Özellik gereksinimi tekrarlanamaz.");
-        var optionCount = requirements.Count(x => string.Equals(NormalizeRequirementRole(x.Role), "OPTION", StringComparison.Ordinal));
-        if (optionCount > 2) return Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Bir kategoride en fazla 2 seçenek grubu tanımlanabilir.");
-        var ids = requirements.Select(x => x.AttributeId).ToArray(); if (await db.AttributeDefinitions.CountAsync(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.IsActive, cancellationToken) != ids.Length) return Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Etkin olmayan veya bulunmayan özellik vardır.");
-        var current = await db.CategoryAttributeRequirements.Where(x => x.TenantId == tenantId && x.CategoryId == categoryId).ToListAsync(cancellationToken); db.CategoryAttributeRequirements.RemoveRange(current); db.CategoryAttributeRequirements.AddRange(requirements.Select(x => new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = tenantId, CategoryId = categoryId, AttributeId = x.AttributeId, IsRequired = x.IsRequired, AllowsCustomValue = x.AllowsCustomValue, IsPanelScoped = true, Role = NormalizeRequirementRole(x.Role), DisplayOrder = x.DisplayOrder })); category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<IReadOnlyList<AttributeRequirementCommand>>.Ok(requirements);
+        var category = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken); if (category is null) return CatalogResults.NotFound<IReadOnlyList<AttributeRequirementCommand>>(); if (category.Version != expectedVersion) return CatalogResults.Precondition<IReadOnlyList<AttributeRequirementCommand>>(category.Version);
+        if (requirements.Select(x => x.AttributeId).Distinct().Count() != requirements.Count) return CatalogResults.Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Özellik gereksinimi tekrarlanamaz.");
+        var optionCount = requirements.Count(x => string.Equals(CatalogText.NormalizeRequirementRole(x.Role), "OPTION", StringComparison.Ordinal));
+        if (optionCount > 2) return CatalogResults.Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Bir kategoride en fazla 2 seçenek grubu tanımlanabilir.");
+        var ids = requirements.Select(x => x.AttributeId).ToArray(); if (await db.AttributeDefinitions.CountAsync(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.IsActive, cancellationToken) != ids.Length) return CatalogResults.Invalid<IReadOnlyList<AttributeRequirementCommand>>("requirements", "Etkin olmayan veya bulunmayan özellik vardır.");
+        var current = await db.CategoryAttributeRequirements.Where(x => x.TenantId == tenantId && x.CategoryId == categoryId).ToListAsync(cancellationToken); db.CategoryAttributeRequirements.RemoveRange(current); db.CategoryAttributeRequirements.AddRange(requirements.Select(x => new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = tenantId, CategoryId = categoryId, AttributeId = x.AttributeId, IsRequired = x.IsRequired, AllowsCustomValue = x.AllowsCustomValue, IsPanelScoped = true, Role = CatalogText.NormalizeRequirementRole(x.Role), DisplayOrder = x.DisplayOrder })); category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<IReadOnlyList<AttributeRequirementCommand>>.Ok(requirements);
     }
 
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
 
     private PageResult<TView> Page<TEntity, TView>(List<TEntity> rows, int limit, Func<TEntity, TView> map) where TEntity : class { var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(map).ToList(); var next = hasMore ? cursors.Encode((Guid)typeof(TEntity).GetProperty("Id")!.GetValue(rows[limit - 1])!) : null; return new(items, next, hasMore); }
-
-    private static string Normalize(string value) => CatalogText.Normalize(value);
-
-    private static string NormalizeValue(string value) => CatalogText.NormalizeValue(value);
-
-    private static string? NormalizeBarcode(string? value) => CatalogText.NormalizeBarcode(value);
-
-    private static string[] LookupKeys(string? value, int maximum = CatalogKeyNormalizer.DefaultMaximum) => CatalogText.LookupKeys(value, maximum);
-
-    private static string NormalizeCode(string value) => CatalogText.NormalizeCode(value);
-
-    private static string NormalizeRequirementRole(string? value) => CatalogText.NormalizeRequirementRole(value);
-
-    internal static bool IsWebColorAttributeName(string? value) => CatalogText.IsWebColorAttributeName(value);
-
-    private const string LikeEscape = CatalogText.LikeEscape;
-
-    internal static string EscapeLike(string value) => CatalogText.EscapeLike(value);
-
-    private static string? NullTrim(string? value) => CatalogText.NullTrim(value);
-
-    private static string Signature(IReadOnlyDictionary<string, string>? options) => CatalogText.Signature(options);
-
-    private static bool TryAttributeType(string value, out AttributeDataType result) => CatalogText.TryAttributeType(value, out result);
-
-    private static bool TryProductStatus(string value, out ProductStatus result) => CatalogText.TryProductStatus(value, out result);
 
     private static CategoryView MapCategory(Category value) => new(value.Id, value.ParentId, value.Name, value.Path, value.Depth, value.IsLeaf, value.IsActive, value.Version);
 
@@ -473,18 +448,4 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     private static AttributeView MapAttribute(AttributeDefinition value, IEnumerable<AttributeValue> values, IReadOnlyList<string>? roles = null) => new(value.Id, value.Code, value.Name, value.DataType switch { AttributeDataType.SingleSelect => "SINGLE_SELECT", AttributeDataType.MultiSelect => "MULTI_SELECT", _ => value.DataType.ToString().ToUpperInvariant() }, value.SelectionMode, value.Unit, value.IsActive, value.Version, values.Select(x => new AttributeValueView(x.Id, x.Value, x.SortOrder, x.IsActive)).ToList(), roles);
 
     private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
-
-    internal const string StatusInvalidMessage = CatalogText.StatusInvalidMessage;
-
-    internal static bool TryParseEditorStatus(string? value, out ProductStatus? status) => CatalogText.TryParseEditorStatus(value, out status);
-
-    private static ServiceResult<T> Invalid<T>(string field, string message) => CatalogResults.Invalid<T>(field, message);
-
-    private static ServiceResult<T> NotFound<T>() => CatalogResults.NotFound<T>();
-
-    private static ServiceResult<T> Conflict<T>(string code, string message) => CatalogResults.Conflict<T>(code, message);
-
-    private static ServiceResult<T> CodeConflict<T>(string code, string lead, IReadOnlyCollection<VariantCodeAvailability.TakenVariantCode> taken) => CatalogResults.CodeConflict<T>(code, lead, taken);
-
-    private static ServiceResult<T> Precondition<T>(long version) => CatalogResults.Precondition<T>(version);
 }

@@ -131,7 +131,7 @@ internal static class InvoiceWorkspaceLabels
     internal static string FiscalSubmissionLabel(InvoiceStatus status, string? lastErrorCode, string? externalReference) => status switch
     {
         InvoiceStatus.UnknownResult => "FATURA_BELIRSIZ",
-        InvoiceStatus.Submitting when InvoicingBillingService.IsStoppedBeforeProvider(status, lastErrorCode, externalReference) => "FATURA_REDDEDILDI",
+        InvoiceStatus.Submitting when InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference) => "FATURA_REDDEDILDI",
         _ => "FATURA_ISLENIYOR"
     };
 

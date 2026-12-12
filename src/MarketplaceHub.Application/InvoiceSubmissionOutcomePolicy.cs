@@ -19,7 +19,7 @@ public static class InvoiceSubmissionOutcomePolicy
     // provider's refusal of the request: the invoice is Rejected with this code, nothing is retried or read by itself, and
     // the owner sends it again once credit is loaded, always under the same UUID (CanRetryLocalPayloadFailure), so an
     // invoice the provider did keep under it is refused as a duplicate. Because creation is not ruled out, the attempt still
-    // counts as possibly issued (InvoicingBillingService.MayHaveIssued): no redraft under a new UUID, the issue date kept.
+    // counts as possibly issued (InvoiceBillingRules.MayHaveIssued): no redraft under a new UUID, the issue date kept.
     // The adapter maps only this exact type, from the provider's own host, to this code (TrendyolEFaturamErrorMapper.ForSubmission);
     // every other 409 stays an unknown outcome.
     public const string InsufficientCreditCode = "EFATURAM_INSUFFICIENT_CREDIT";
@@ -157,7 +157,7 @@ public static class InvoiceProviderRejectionPolicy
 
 /// <summary>
 /// Audit 6 Dec 2026, B14A-06 (independent review): the issue date of a resend under a UUID an earlier attempt may have
-/// used to create the invoice (InvoicingBillingService.MayHaveIssued). The status reads carry no issue date, so the panel
+/// used to create the invoice (InvoiceBillingRules.MayHaveIssued). The status reads carry no issue date, so the panel
 /// cannot learn which date a created invoice holds. Same Istanbul day: the earlier stamp is kept, so the document and the
 /// date sent to the marketplace agree whichever attempt created it. An older stamp is neither kept (a backdated invoice)
 /// nor replaced (a second date for one UUID): nothing is sent, the invoice waits for the owner (EarlierAttemptDateReviewCode,

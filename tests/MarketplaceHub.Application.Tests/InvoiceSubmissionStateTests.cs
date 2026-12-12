@@ -14,18 +14,18 @@ public sealed class InvoiceSubmissionStateTests
     [InlineData("EFATURAM_GATEWAY_BLOCKED")]
     public void Provider_refusal_before_any_invoice_exists_is_retryable_and_shown_as_an_error(string errorCode)
     {
-        Assert.True(InvoicingBillingService.IsStoppedBeforeProvider(InvoiceStatus.Submitting, errorCode, null));
-        Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Submitting, errorCode, null));
-        Assert.Equal("FATURA_REDDEDILDI", InvoicingBillingService.FiscalSubmissionLabel(InvoiceStatus.Submitting, errorCode, null));
+        Assert.True(InvoiceDeliveryPolicies.IsStoppedBeforeProvider(InvoiceStatus.Submitting, errorCode, null));
+        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, errorCode, null));
+        Assert.Equal("FATURA_REDDEDILDI", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.Submitting, errorCode, null));
         Assert.Equal("SUBMIT_RETRY", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.Submitting, errorCode, null));
     }
 
     [Fact]
     public void Submission_in_flight_or_with_a_remote_reference_is_not_retried()
     {
-        Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Submitting, null, null));
-        Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Submitting, "EFATURAM_OPERATION_FORBIDDEN", "remote-1"));
-        Assert.Equal("FATURA_ISLENIYOR", InvoicingBillingService.FiscalSubmissionLabel(InvoiceStatus.Submitting, null, null));
+        Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, null, null));
+        Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, "EFATURAM_OPERATION_FORBIDDEN", "remote-1"));
+        Assert.Equal("FATURA_ISLENIYOR", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.Submitting, null, null));
         Assert.Equal("WAIT", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.Submitting, null, null));
         Assert.Equal("WAIT", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.UnknownResult, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", null));
     }
@@ -53,7 +53,7 @@ public sealed class InvoiceSubmissionStateTests
     [Fact]
     public void Lost_provider_answer_is_labelled_uncertain_not_rejected()
     {
-        Assert.Equal("FATURA_BELIRSIZ", InvoicingBillingService.FiscalSubmissionLabel(InvoiceStatus.UnknownResult, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", null));
+        Assert.Equal("FATURA_BELIRSIZ", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.UnknownResult, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", null));
         Assert.Equal("FATURA_BELIRSIZ", InvoiceLabelPolicy.InvoiceLabel(InvoiceStatus.UnknownResult, null, "{}", []));
         Assert.Equal("FATURA_BELIRSIZ", InvoiceLabelPolicy.InvoiceLabel(InvoiceStatus.UnknownResult, null, MarketplaceInvoiceStatus.NotInvoiced, "{}", []));
         Assert.Equal("FATURA_REDDEDILDI", InvoiceLabelPolicy.InvoiceLabel(InvoiceStatus.Rejected, null, "{}", []));
@@ -64,10 +64,10 @@ public sealed class InvoiceSubmissionStateTests
     [Fact]
     public void Provider_status_check_needs_a_remote_reference()
     {
-        Assert.False(InvoicingBillingService.CanReconcileWithProvider(InvoiceStatus.UnknownResult, null));
-        Assert.False(InvoicingBillingService.CanReconcileWithProvider(InvoiceStatus.UnknownResult, " "));
-        Assert.True(InvoicingBillingService.CanReconcileWithProvider(InvoiceStatus.UnknownResult, "remote-1"));
-        Assert.True(InvoicingBillingService.CanReconcileWithProvider(InvoiceStatus.CancellationPending, "remote-1"));
-        Assert.False(InvoicingBillingService.CanReconcileWithProvider(InvoiceStatus.Completed, "remote-1"));
+        Assert.False(InvoiceDeliveryPolicies.CanReconcileWithProvider(InvoiceStatus.UnknownResult, null));
+        Assert.False(InvoiceDeliveryPolicies.CanReconcileWithProvider(InvoiceStatus.UnknownResult, " "));
+        Assert.True(InvoiceDeliveryPolicies.CanReconcileWithProvider(InvoiceStatus.UnknownResult, "remote-1"));
+        Assert.True(InvoiceDeliveryPolicies.CanReconcileWithProvider(InvoiceStatus.CancellationPending, "remote-1"));
+        Assert.False(InvoiceDeliveryPolicies.CanReconcileWithProvider(InvoiceStatus.Completed, "remote-1"));
     }
 }

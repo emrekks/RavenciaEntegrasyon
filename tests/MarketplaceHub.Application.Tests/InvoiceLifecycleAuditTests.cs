@@ -44,22 +44,22 @@ public sealed class InvoiceLifecycleAuditTests
     public void Issuing_deadline_follows_the_first_delivered_package()
     {
         var first = DateTimeOffset.Parse("2026-10-10T08:00:00Z");
-        var due = InvoicingBillingService.InvoiceIssueDueAt([
+        var due = InvoiceWorkspaceLabels.InvoiceIssueDueAt([
             (ShipmentPackageStatus.Delivered, first.AddDays(2)),
             (ShipmentPackageStatus.Delivered, first),
             (ShipmentPackageStatus.Shipped, first.AddDays(-5))
         ]);
 
         Assert.Equal(first.AddDays(DashboardMetricPolicy.InvoiceDueDays), due);
-        Assert.Null(InvoicingBillingService.InvoiceIssueDueAt([(ShipmentPackageStatus.Shipped, first)]));
+        Assert.Null(InvoiceWorkspaceLabels.InvoiceIssueDueAt([(ShipmentPackageStatus.Shipped, first)]));
     }
 
     [Fact]
     public void Invoice_detail_shows_its_own_fiscal_number_before_the_marketplace_one()
     {
-        Assert.Equal("GIB2026000000001", InvoicingBillingService.DetailInvoiceNumber("GIB2026000000001", "TY-OTHER"));
-        Assert.Equal("TY-OTHER", InvoicingBillingService.DetailInvoiceNumber(" ", "TY-OTHER"));
-        Assert.Null(InvoicingBillingService.DetailInvoiceNumber(null, null));
+        Assert.Equal("GIB2026000000001", InvoiceWorkspaceLabels.DetailInvoiceNumber("GIB2026000000001", "TY-OTHER"));
+        Assert.Equal("TY-OTHER", InvoiceWorkspaceLabels.DetailInvoiceNumber(" ", "TY-OTHER"));
+        Assert.Null(InvoiceWorkspaceLabels.DetailInvoiceNumber(null, null));
     }
 
     [Fact]

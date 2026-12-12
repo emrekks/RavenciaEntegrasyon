@@ -120,7 +120,7 @@ public sealed class OffsiteBackupCopier(
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
                 // the set's copy count as failed (and be sent again).
-                await SucceededAsync(context, set.Name, size, md5, copies, extras);
+                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set));
                 try
                 {
                     await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
@@ -325,13 +325,30 @@ public sealed class OffsiteBackupCopier(
             ? null
             : remote.FirstOrDefault(item => item.Name == objectName && item.Size > 0 && item.Size == state.LastSize && string.Equals(item.Md5, md5, StringComparison.OrdinalIgnoreCase));
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras)
+    // The write time of the WAL archive part the set carries (wal-archive.sh ship copies it into place after it encrypted the
+    // archive, while it holds the WAL lock), or null without one.
+    internal static DateTimeOffset? WalShippedAt(VerifiedBackupSet set) =>
+        set.Files.FirstOrDefault(file => file.Name.StartsWith("extra/wal/", StringComparison.Ordinal)).Stream is { } stream
+            ? new DateTimeOffset(File.GetLastWriteTimeUtc(stream.Name), TimeSpan.Zero)
+            : null;
+
+    // What the WAL delta retention may key on (WalDeltaRules.Deletable): the archive's write time, unless it is older than one
+    // recorded before or lies in the future (the host clock was set back or forward): then none, and no delta goes until a
+    // set copy carries an archive written after every earlier one.
+    internal static (DateTimeOffset? ShippedAt, DateTimeOffset? HighWater) ShippedAtToRecord(DateTimeOffset? shippedAt, DateTimeOffset? highWater, DateTimeOffset now) =>
+        shippedAt is not { } shipped ? (null, highWater)
+        : shipped > now ? (null, highWater)
+        : highWater is { } high && shipped < high ? (null, high)
+        : (shipped, shipped);
+
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;
         await settingsService.MutateStateAsync(context.TenantId, state =>
         {
             alertSent = state.AlertSentAt;
+            (state.LastWalShippedAt, state.WalShippedHighWater) = ShippedAtToRecord(walShippedAt, state.WalShippedHighWater, now);
             state.LastSuccessAt = now;
             state.LastSet = setName;
             state.LastSize = size;
@@ -414,8 +431,8 @@ public sealed class OffsiteBackupCopier(
 // and runs it under a PostgreSQL advisory lock, so two workers (an overlapping deploy) never copy at once.
 public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<OffsiteBackupWorkerService> logger) : BackgroundService
 {
-    // pg_try_advisory_lock key: "OFFSITE1" as ASCII.
-    private const long LockKey = 0x4F46465349544531;
+    // pg_try_advisory_lock key: "OFFSITE1" as ASCII. The WAL delta copier takes the same lock (OffsiteWalDeltaWorkerService).
+    internal const long LockKey = 0x4F46465349544531;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

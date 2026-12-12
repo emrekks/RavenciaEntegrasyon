@@ -66,9 +66,9 @@ public sealed class InvoicePathAuditDec6Tests
             Assert.Equal(JobCompletionKind.Blocked, JobExecutionResult.FromAdapterError(error).Kind);
             Assert.Contains("kontör", error.SafeMessage, StringComparison.Ordinal);
             Assert.Contains("reddetti", InvoiceProblemNoticePolicy.Reason(error.Code), StringComparison.Ordinal);
-            Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, null));
+            Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, null));
             // Not once the provider holds a reference.
-            Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, "remote-1"));
+            Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, "remote-1"));
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class InvoicePathAuditDec6Tests
     [InlineData("FAILED", "EFATURAM_FISCAL_PAYLOAD_INVALID", false)]
     [InlineData("FAILED", "EFATURAM_RATE_LIMITED", false)]
     public void AnAttemptCountsAsPossiblyIssuedUnlessTheProviderRefusedItsContent(string outcome, string? errorCode, bool mayHaveIssued) =>
-        Assert.Equal(mayHaveIssued, InvoicingBillingService.MayHaveIssued.Compile()(new InvoiceSubmissionAttempt { Outcome = outcome, ErrorCode = errorCode, RequestHash = "h" }));
+        Assert.Equal(mayHaveIssued, InvoiceBillingRules.MayHaveIssued.Compile()(new InvoiceSubmissionAttempt { Outcome = outcome, ErrorCode = errorCode, RequestHash = "h" }));
 
     // B14A-04: the mapping is the creation's only; a 409 on another call (cancel, status read) keeps its own meaning.
     [Fact]

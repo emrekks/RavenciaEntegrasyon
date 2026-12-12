@@ -32,7 +32,7 @@ public sealed partial class Worker
                         deferral: MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferralFor(lane.Definition.Name, settings, hotPriorityCeiling));
                     if (job is not null) break;
                 }
-                TouchHealthFile();
+                heartbeat.Touch();
                 return job;
             },
             async token =>
@@ -40,7 +40,7 @@ public sealed partial class Worker
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var rows = await QueueHealthService.RunnableJobKindsAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token,
                     connectionCap, MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferredRules(settings, hotPriorityCeiling), statusDeferral, bulkheads.For(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.OrderReads, hotPriorityCeiling));
-                TouchHealthFile();
+                heartbeat.Touch();
                 return [.. rows.Select(row => new LaneDispatcher.CensusRow(row.JobType, row.Priority, row.ConnectionId, row.HeldBy))];
             },
             async (job, lane) =>

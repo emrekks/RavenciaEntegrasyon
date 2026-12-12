@@ -22,6 +22,8 @@ public sealed class OffsiteBackupExtrasTests
         WritePart(root, "changed", ("b.tar.age", Age("b")));
         WritePart(root, ".escrow.incoming-42", ("ravencia-secrets.tar.age", Age("half published")));
         WritePart(root, "escrow.old", ("ravencia-secrets.tar.age", Age("replaced")));
+        // The 15-minute WAL deltas go to Drive on their own (OffsiteWalDeltaCopier), never inside a set.
+        WritePart(root, WalDeltaRules.PartName, ("20261116T080700Z-000000010000000000000012-000000010000000000000014.tar.age", Age("delta")));
         File.AppendAllText(Path.Combine(root.Path, BackupSetDirectory.ExtraFolder, "changed", "b.tar.age"), "tampered");
 
         var (set, notes) = await new BackupSetDirectory(root.Path).OpenNewestVerifiedAsync(CancellationToken.None);
@@ -44,6 +46,38 @@ public sealed class OffsiteBackupExtrasTests
         Assert.Contains(notes, note => note.Contains("named-wrong:", StringComparison.Ordinal) && note.Contains(".age", StringComparison.Ordinal));
         Assert.Contains(notes, note => note.Contains("unverified:", StringComparison.Ordinal));
         Assert.Contains(notes, note => note.Contains("changed:", StringComparison.Ordinal) && note.Contains("sağlama", StringComparison.Ordinal));
+        Assert.DoesNotContain(notes, note => note.Contains(WalDeltaRules.PartName, StringComparison.Ordinal));
+    }
+
+    // Live since 12 Dec 2026: the set carries extra/wal/wal-archive.tar.age. A wal-delta folder beside it changes neither the
+    // set's files nor its extras fingerprint (a new delta every 15 minutes must not make the same set count as changed), and the
+    // full copier records when the WAL archive it carried was shipped.
+    [Fact]
+    public async Task TheWalArchiveStillTravels_WalDeltasDoNotTouchTheSetOrItsFingerprint()
+    {
+        using var root = new TempBackupRoot();
+        root.WriteSet("20261212T085900Z");
+        WritePart(root, "wal", ("wal-archive.tar.age", Age("wal")));
+        var shipped = new DateTime(2026, 12, 12, 8, 45, 30, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Path.Combine(root.Path, BackupSetDirectory.ExtraFolder, "wal", "wal-archive.tar.age"), shipped);
+        var directory = new BackupSetDirectory(root.Path);
+        string before;
+        await using (var set = (await directory.OpenNewestVerifiedAsync(CancellationToken.None)).Set!)
+        {
+            Assert.Contains(set.Files, file => file.Name == "extra/wal/wal-archive.tar.age");
+            Assert.Equal(new DateTimeOffset(shipped), OffsiteBackupCopier.WalShippedAt(set));
+            before = set.ExtrasFingerprint;
+        }
+        WritePart(root, WalDeltaRules.PartName, ("20261212T090700Z-000000010000000000000012-000000010000000000000014.tar.age", Age("delta")));
+        await using (var set = (await directory.OpenNewestVerifiedAsync(CancellationToken.None)).Set!)
+        {
+            Assert.Equal(["manifest.json", "database.dump", "private-volumes.tar.gz", "SHA256SUMS", "extra/wal/wal-archive.tar.age"], set.Files.Select(file => file.Name));
+            Assert.Equal(before, set.ExtrasFingerprint);
+        }
+        root.WriteSet("20261212T205900Z");
+        Directory.Delete(Path.Combine(root.Path, BackupSetDirectory.ExtraFolder, "wal"), recursive: true);
+        await using (var set = (await directory.OpenNewestVerifiedAsync(CancellationToken.None)).Set!)
+            Assert.Null(OffsiteBackupCopier.WalShippedAt(set));
     }
 
     [Fact]

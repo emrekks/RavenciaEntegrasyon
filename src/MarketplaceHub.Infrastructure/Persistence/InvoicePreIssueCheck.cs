@@ -64,7 +64,7 @@ internal static class InvoicePreIssueCheck
 
         var packageIds = packages.Select(x => x.Id).ToArray();
         var allocations = await db.PackageLineAllocations.AsNoTracking().Where(x => x.TenantId == tenantId && packageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
-        if (!InvoicingBillingService.TryResolveWholeOrderInvoiceLines(orderLines, allocations, packageIds, out var activeLines, out var allocationError))
+        if (!InvoiceLineResolver.TryResolveWholeOrderInvoiceLines(orderLines, allocations, packageIds, out var activeLines, out var allocationError))
             return Changed(allocationError ?? "Sipariş satırları paketlerle eşleşmiyor.");
         // Returns that came after the approval change the lines and the amount: the issue stops and asks the owner
         // again (owner's rule of 5 Nov 2026), the remainder is never issued on its own.

@@ -55,7 +55,7 @@ internal static class InvoiceDeliveryRetryReader
             .Select(connection => connection.Id).ToHashSet();
         var uncertainRetried = stateRows.GroupBy(state => state.InvoiceId)
             .ToDictionary(group => group.Key, group => group.All(state => uncertainRetriedConnections.Contains(state.ConnectionId)));
-        // Every invoice job is keyed "{type}:{invoiceId}:..." (InvoicingBillingService.AddJob, EnqueueAutomaticJob,
+        // Every invoice job is keyed "{type}:{invoiceId}:..." (InvoiceJobCommands.AddJob, EnqueueAutomaticJob,
         // the delivery recovery), so the key prefix finds an invoice's fetch and delivery jobs. All candidates' jobs are
         // read in one query and handed out by their prefix.
         var prefixOwners = new Dictionary<string, Guid>(StringComparer.Ordinal);

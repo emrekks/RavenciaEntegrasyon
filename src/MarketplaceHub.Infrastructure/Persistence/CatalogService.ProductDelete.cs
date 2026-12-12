@@ -186,8 +186,8 @@ public sealed partial class CatalogService
         if (expectedVersion is not null)
         {
             var product = products.SingleOrDefault(x => x.Id == ids[0]);
-            if (product is null) return NotFound<ProductDeleteResult>();
-            if (product.Version != expectedVersion.Value) return Precondition<ProductDeleteResult>(product.Version);
+            if (product is null) return CatalogResults.NotFound<ProductDeleteResult>();
+            if (product.Version != expectedVersion.Value) return CatalogResults.Precondition<ProductDeleteResult>(product.Version);
         }
         else if (products.Count != ids.Count)
         {
@@ -209,10 +209,10 @@ public sealed partial class CatalogService
         // or a bulk send that carries other products too, refuses the delete for now.
         var pendingJobs = await PendingProductJobsAsync(tenantId, targetIds, variantIds, tracked: true, cancellationToken);
         if (pendingJobs.Any(job => job.Status == JobStatus.Leased && !ReadOnlyProductJobTypes.Contains(job.JobType)))
-            return Conflict<ProductDeleteResult>("PRODUCT_DELETE_JOB_RUNNING", "Ürünün bir işi şu an pazar yerine gönderiliyor; birkaç saniye sonra tekrar deneyin.");
+            return CatalogResults.Conflict<ProductDeleteResult>("PRODUCT_DELETE_JOB_RUNNING", "Ürünün bir işi şu an pazar yerine gönderiliyor; birkaç saniye sonra tekrar deneyin.");
         var variantSet = variantIds.ToHashSet();
         if (pendingJobs.Any(job => !JobCoversOnly(job, variantSet)))
-            return Conflict<ProductDeleteResult>("PRODUCT_DELETE_BLOCKED", "Ürün, başka ürünlerle birlikte bekleyen toplu bir fiyat-stok gönderimine bağlı; gönderim bitince tekrar deneyin.");
+            return CatalogResults.Conflict<ProductDeleteResult>("PRODUCT_DELETE_BLOCKED", "Ürün, başka ürünlerle birlikte bekleyen toplu bir fiyat-stok gönderimine bağlı; gönderim bitince tekrar deneyin.");
         var cancelledAt = timeProvider.GetUtcNow();
         foreach (var job in pendingJobs)
         {
@@ -336,7 +336,7 @@ public sealed partial class CatalogService
             var skus = variantRows.Where(x => x.ProductId == product.Id).Select(x => x.Sku).ToList();
             var reason = $"Kalıcı silindi: {product.Title}; {skus.Count} varyant ({string.Join(", ", skus.Take(5))}{(skus.Count > 5 ? ", …" : "")}); "
                 + $"bu silmede {products.Count} kart, {pendingJobs.Count} bekleyen iş iptal edildi";
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
+            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = CatalogText.Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
         }
         foreach (var product in products)
             db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent

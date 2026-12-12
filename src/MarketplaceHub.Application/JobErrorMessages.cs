@@ -103,7 +103,7 @@ public static class JobErrorMessages
         ["INVOICE_SUBMIT_CONNECTION_MISMATCH"] = "Fatura başka bir e-Fatura bağlantısına ait; gönderilmedi. Faturayı doğru e-Fatura bağlantısından yeniden gönderin.",
         ["INVOICE_SUBMIT_INVOICE_NOT_FOUND"] = "Gönderilecek fatura bulunamadı; gönderim yapılmadı. Fatura ekranından yeniden deneyin.",
         ["INVOICE_PROVIDER_IDENTITY_TAKEN"] = "E-fatura sağlayıcısı, panelde başka bir faturada kayıtlı olan bir fatura numarası veya ETTN döndürdü. Fatura yeniden gönderilmedi; iki faturayı sağlayıcı portalında karşılaştırıp inceleyin.",
-        ["INVOICE_SUBMIT_STATE_MISMATCH"] = "Fatura gönderime hazır durumda değil; gönderilmedi. Faturanın durumunu kontrol edip Tekrar Gönder'i kullanın.",
+        ["INVOICE_SUBMIT_STATE_MISMATCH"] = "Fatura gönderilmedi: fatura artık gönderilmeyi bekleyen durumda değil. Faturanın durumunu Faturalar sayfasından kontrol edin.",
         ["REMOTE_STATUS_MAPPING_REQUIRED"] = "Fatura sağlayıcısı panelin tanımadığı bir durum bildirdi; faturanın sonucu bilinmiyor. Sağlayıcı panelinde kontrol edin.",
         ["DELIVERY_REFERENCE_MISSING"] = "Gönderilmiş fatura bağlantısının pazaryerindeki numarası bulunamadı; yeniden gönderilmedi.",
         ["DELIVERY_TIMEOUT"] = "Fatura bağlantısı gönderilirken pazaryeri zamanında yanıt vermedi; sonuç bilinmiyor. Durum doğrulanmadan yeniden gönderilmedi.",

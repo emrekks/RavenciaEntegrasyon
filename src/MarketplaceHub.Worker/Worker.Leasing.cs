@@ -17,7 +17,7 @@ public sealed partial class Worker
                 AttemptStart(laneName ?? LaneName(lane), pool is null ? false : !ownSlot));
             // Health is refreshed only after a successful lease database cycle.
             // A live process that cannot reach the database must not remain healthy.
-            TouchHealthFile();
+            heartbeat.Touch();
             return job;
         }, async job =>
         {
