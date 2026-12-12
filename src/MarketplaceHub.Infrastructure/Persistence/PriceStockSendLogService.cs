@@ -114,7 +114,7 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
     // The variants a search names: by panel product (title, SKU, barcode, model code) or by the marketplace's code for it.
     private async Task<List<Guid>> SearchVariantIdsAsync(Guid tenantId, string term, CancellationToken cancellationToken)
     {
-        var pattern = $"%{CatalogService.EscapeLike(term)}%";
+        var pattern = $"%{CatalogText.EscapeLike(term)}%";
         var folded = TurkishSearchText.LikePattern(term);
         var byProduct = await (from variant in db.ProductVariants.AsNoTracking()
                                join product in EffectiveCatalog.Products(db) on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }

@@ -206,7 +206,7 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
         if (!string.IsNullOrEmpty(term))
         {
             if (term.Length > ProductActivityQuery.MaximumSearchLength) term = term[..ProductActivityQuery.MaximumSearchLength];
-            pattern = $"%{CatalogService.EscapeLike(term)}%";
+            pattern = $"%{CatalogText.EscapeLike(term)}%";
             folded = TurkishSearchText.LikePattern(term);
             // A search that names no variant lists nothing: one row is enough to know, the list itself finds them all.
             var matches = await (from variant in db.ProductVariants.AsNoTracking()

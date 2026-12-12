@@ -13,11 +13,11 @@ public sealed partial class CatalogService
     {
         var productIds = (command.ProductIds ?? []).Distinct().ToList();
         var connectionIds = (command.ConnectionIds ?? []).Distinct().ToList();
-        if (productIds.Count == 0 || connectionIds.Count == 0) return Invalid<BulkPublicationResult>("productIds", "En az bir ürün ve bir platform seçin.");
-        if (productIds.Count > 1000) return Invalid<BulkPublicationResult>("productIds", "Tek seferde en fazla 1000 ürün kartı yayınlanabilir.");
+        if (productIds.Count == 0 || connectionIds.Count == 0) return CatalogResults.Invalid<BulkPublicationResult>("productIds", "En az bir ürün ve bir platform seçin.");
+        if (productIds.Count > 1000) return CatalogResults.Invalid<BulkPublicationResult>("productIds", "Tek seferde en fazla 1000 ürün kartı yayınlanabilir.");
         var selected = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && productIds.Contains(x.Id)).ToListAsync(cancellationToken);
         var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).Select(x => new { x.Id, x.PlatformCode, x.SettingsJson }).ToListAsync(cancellationToken);
-        if (connections.Count != connectionIds.Count) return Invalid<BulkPublicationResult>("connectionIds", "Seçilen platform bulunamadı.");
+        if (connections.Count != connectionIds.Count) return CatalogResults.Invalid<BulkPublicationResult>("connectionIds", "Seçilen platform bulunamadı.");
         var queued = 0; var skipped = 0; var failed = new List<BulkPublicationFailure>(); var jobs = new List<BulkPublicationJob>();
         // A card deleted since the list loaded it is reported on its own instead of refusing every other card of the slice.
         foreach (var missingId in productIds.Where(id => selected.All(product => product.Id != id)))
@@ -29,7 +29,7 @@ public sealed partial class CatalogService
         var familyIds = new HashSet<Guid>();
         if (connections.Any(x => SendsModelFamily(x.PlatformCode)))
             foreach (var product in selected.Where(product => !familyIds.Contains(product.Id)))
-                familyIds.UnionWith(await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken));
+                familyIds.UnionWith(await CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken));
         familyIds.ExceptWith(selectedIds);
         var products = familyIds.Count == 0 ? selected
             : [.. selected, .. await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && familyIds.Contains(x.Id) && x.Status == ProductStatus.Active).ToListAsync(cancellationToken)];
@@ -478,7 +478,7 @@ public sealed partial class CatalogService
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
         if (platformCode is not (PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm)) return result;
         var product = await EffectiveCatalog.Products(db).SingleAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
-        var familyIds = await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken);
+        var familyIds = await CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
         // On PTT AVM a card the family's send carried may have no listing profile at all: it is taken into that send.
         var siblings = platformCode == PlatformCodes.PttAvm ? familyIds.Where(id => id != productId).ToList() : await db.ChannelListingProfiles.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && familyIds.Contains(x.ProductId) && x.ProductId != productId)
@@ -628,7 +628,7 @@ public sealed partial class CatalogService
             .ToListAsync(cancellationToken);
         if (variants.Count == 0 || variants.Any(x => string.IsNullOrWhiteSpace(x.Barcode) || string.IsNullOrWhiteSpace(x.Sku))) return null;
 
-        var familyKeys = (await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken)).Select(id => id.ToString("N")).ToList();
+        var familyKeys = (await CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken)).Select(id => id.ToString("N")).ToList();
         var prefix = $"product-create:{connectionId:N}:";
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductCreate
@@ -674,7 +674,7 @@ public sealed partial class CatalogService
 
     public async Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
-        if (!await EffectiveCatalog.Products(db).AnyAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken) || !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken)) return NotFound<PublicationStatusView>();
+        if (!await EffectiveCatalog.Products(db).AnyAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken) || !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken)) return CatalogResults.NotFound<PublicationStatusView>();
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         IReadOnlyList<PublicationLineView> lines = profile is null ? Array.Empty<PublicationLineView>() : await (from listing in db.ChannelListingVariants.AsNoTracking()
                                                                                                                  join variant in db.ProductVariants.AsNoTracking() on new { listing.TenantId, listing.VariantId } equals new { variant.TenantId, VariantId = variant.Id }

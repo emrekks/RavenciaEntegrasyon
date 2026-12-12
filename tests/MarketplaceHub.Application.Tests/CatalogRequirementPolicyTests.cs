@@ -12,7 +12,7 @@ public sealed class CatalogRequirementPolicyTests
     [InlineData("webcolour")]
     public void IsWebColorAttributeName_RecognizesMarketplaceAliases(string value)
     {
-        Assert.True(CatalogService.IsWebColorAttributeName(value));
+        Assert.True(CatalogText.IsWebColorAttributeName(value));
     }
 
     [Theory]
@@ -21,6 +21,6 @@ public sealed class CatalogRequirementPolicyTests
     [InlineData("")]
     public void IsWebColorAttributeName_DoesNotClassifyRegularAttributes(string value)
     {
-        Assert.False(CatalogService.IsWebColorAttributeName(value));
+        Assert.False(CatalogText.IsWebColorAttributeName(value));
     }
 }
