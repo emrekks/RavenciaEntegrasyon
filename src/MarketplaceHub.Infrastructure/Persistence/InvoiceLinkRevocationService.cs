@@ -39,8 +39,8 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
             return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_LINK_REVOCATION_UNAVAILABLE", "Pazaryeri bağlantısı bu işlem için hazır değil.", 503);
         if (package is null)
             return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_PACKAGE_NOT_FOUND", "Fatura linkinin bulunduğu paket panelde bulunamadı.", 409);
-        if (mode == MarketplaceInvoiceLinkRevocationPolicy.Automatic && !await WriteGates(tenantId, connection.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
-            return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_LINK_REVOCATION_WRITE_CLOSED", $"{await DeliveryBlockedReasonAsync(tenantId, connection.Id, cancellationToken)} Fatura linki kaldırılmadı.", 409);
+        if (mode == MarketplaceInvoiceLinkRevocationPolicy.Automatic && !await jobCommands.WriteGates(tenantId, connection.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
+            return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_LINK_REVOCATION_WRITE_CLOSED", $"{await jobCommands.DeliveryBlockedReasonAsync(tenantId, connection.Id, cancellationToken)} Fatura linki kaldırılmadı.", 409);
         if (!IntegrationRuntimePolicy.AllowsManualRead(connection))
             return ServiceResult<MarketplaceLinkRevocationView>.Fail("INVOICE_LINK_STATUS_UNAVAILABLE", $"{connection.DisplayName} bağlantısı etkin değil; paket okunamadı.", 409);
 
@@ -224,14 +224,10 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
     private async Task<string?> WriteBlockedReasonAsync(Guid tenantId, Guid connectionId, Dictionary<Guid, string?>? cache, CancellationToken cancellationToken)
     {
         if (cache is not null && cache.TryGetValue(connectionId, out var known)) return known;
-        var reason = await WriteGates(tenantId, connectionId, InvoicingCapabilities.InvoiceDeliver, cancellationToken)
+        var reason = await jobCommands.WriteGates(tenantId, connectionId, InvoicingCapabilities.InvoiceDeliver, cancellationToken)
             ? null
-            : await DeliveryBlockedReasonAsync(tenantId, connectionId, cancellationToken);
+            : await jobCommands.DeliveryBlockedReasonAsync(tenantId, connectionId, cancellationToken);
         if (cache is not null) cache[connectionId] = reason;
         return reason;
     }
-
-    private Task<bool> WriteGates(Guid tenantId, Guid connectionId, string capability, CancellationToken cancellationToken) => jobCommands.WriteGates(tenantId, connectionId, capability, cancellationToken);
-
-    private Task<string> DeliveryBlockedReasonAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => jobCommands.DeliveryBlockedReasonAsync(tenantId, connectionId, cancellationToken);
 }

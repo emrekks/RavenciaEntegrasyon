@@ -391,7 +391,7 @@ public sealed partial class InvoicingJobProcessor
     // The packages an invoice's marketplace delivery targets: a package-level invoice its own package; an order-level
     // one the order's current, non-cancelled packages (MarketplaceSalesService.CurrentShipmentPackages, the set the
     // issuing step checks), so a package a resend or a split replaced is never sent the link. The owner's manual
-    // resend (InvoicingBillingService.EnqueueDeliveryAsync) uses the same set.
+    // resend (InvoiceJobCommands.EnqueueDeliveryAsync) uses the same set.
     internal static IQueryable<ShipmentPackage> DeliveryTargetPackages(AppDbContext db, Guid tenantId, Invoice invoice)
     {
         var packages = invoice.PackageId is { } packageId

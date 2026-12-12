@@ -104,8 +104,8 @@ public sealed partial class InvoicingBillingService
             return ServiceResult<InvoiceDetailView>.Fail("MARKETPLACE_INVOICE_ALREADY_PRESENT", "Sipariş fatura yüklendi olarak işaretlenmiş. Yeni mali fatura kesimi kapatıldı; önce fatura durumunu değiştirin.", 409);
         if (ActiveIntegrationScope.IsMarketplace(orderPlatform) && !MarketplaceInvoiceCreationPolicy.IsEnabled(orderPlatform, orderConnection.SettingsJson))
             return ServiceResult<InvoiceDetailView>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
-        var profile = await ProviderManagedProfile(tenantId, provider.Id, cancellationToken);
-        var policy = await ManualPackagePolicy(tenantId, provider.Id, cancellationToken);
+        var profile = await _lineResolver.ProviderManagedProfile(tenantId, provider.Id, cancellationToken);
+        var policy = await _lineResolver.ManualPackagePolicy(tenantId, provider.Id, cancellationToken);
         if (command.OriginalInvoiceId is { } originalId && !await db.Invoices.AnyAsync(x => x.TenantId == tenantId && x.Id == originalId, cancellationToken))
             return InvoicingResults.Invalid<InvoiceDetailView>("originalInvoiceId", "Orijinal fatura bulunamadı.");
 
@@ -295,7 +295,7 @@ public sealed partial class InvoicingBillingService
         var attempts = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new InvoiceAttemptView(x.AttemptNumber, x.Outcome, x.ErrorCode, x.StartedAt, x.CompletedAt)).ToListAsync(cancellationToken);
         var deliveries = await db.MarketplaceDeliveries.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new MarketplaceDeliveryView(x.Id, x.DeliveryType, x.Status, x.ExternalReference, x.ErrorCode, x.CreatedAt)).ToListAsync(cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);
-        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, InvoiceWorkspaceLabels.DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, invoice.LastErrorCode, lines, documents, attempts, deliveries, await AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await LinkRevocationViewsAsync(invoice, cancellationToken), await DeliveryRetryViewAsync(invoice, cancellationToken),
+        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, InvoiceWorkspaceLabels.DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, invoice.LastErrorCode, lines, documents, attempts, deliveries, await _jobCommands.AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await _linkRevocation.LinkRevocationViewsAsync(invoice, cancellationToken), await _jobCommands.DeliveryRetryViewAsync(invoice, cancellationToken),
             (await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, [invoice.Id], cancellationToken)).GetValueOrDefault(invoice.Id))
         { IssuedAtProvider = !string.IsNullOrWhiteSpace(invoice.ExternalReference) });
     }
@@ -304,13 +304,13 @@ public sealed partial class InvoicingBillingService
     {
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (invoice is null) return InvoicingResults.NotFound<InvoiceDetailView>(); if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<InvoiceDetailView>(invoice.Version);
-        if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
+        if (await _jobCommands.IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
             return ServiceResult<InvoiceDetailView>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify belge kayıtları mali taslak olarak doğrulanamaz; panelde yalnızca yüklenen belge ve manuel durum izlenir.", 422);
         if (!InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.Validating)) return ServiceResult<InvoiceDetailView>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan doğrulanamaz.", 409);
         InvoiceStatusTransition.SetStatus(invoice, InvoiceStatus.Validating); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
         var issueRefusal = invoice.OriginalInvoiceId is not null
             ? InvoiceIssuePolicy.AdjustmentFlowUnavailable
-            : await SaleIssueRefusalAsync(tenantId, invoice, cancellationToken);
+            : await _lineResolver.SaleIssueRefusalAsync(tenantId, invoice, cancellationToken);
         if (issueRefusal is not null)
         {
             // The draft keeps the reason so the workspace shows it; nothing reaches the provider.

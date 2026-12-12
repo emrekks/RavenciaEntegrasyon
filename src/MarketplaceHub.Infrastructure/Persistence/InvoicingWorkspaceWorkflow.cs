@@ -140,7 +140,7 @@ public sealed partial class InvoicingBillingService
                 var itemKey = $"{idempotencyKey}:order:{confirmation.OrderId:N}";
                 if (invoice is not null && InvoiceMarketplaceRetryPolicy.CanRetryDelivery(invoice.Status, invoice.LastErrorCode))
                 {
-                    var queuedDelivery = await EnqueueDeliveryAsync(tenantId, invoice.Id, $"{itemKey}:delivery", correlationId, bulk, cancellationToken);
+                    var queuedDelivery = await _jobCommands.EnqueueDeliveryAsync(tenantId, invoice.Id, $"{itemKey}:delivery", correlationId, bulk, cancellationToken);
                     if (!queuedDelivery.Succeeded)
                     {
                         await transaction.RollbackAsync(cancellationToken);
@@ -195,7 +195,7 @@ public sealed partial class InvoicingBillingService
                         invoice.UpdatedAt = timeProvider.GetUtcNow();
                         invoice.BumpVersion();
                         await db.SaveChangesAsync(cancellationToken);
-                        var queuedRetry = await EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
+                        var queuedRetry = await _jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
                         if (!queuedRetry.Succeeded)
                         {
                             await transaction.RollbackAsync(cancellationToken);
@@ -270,7 +270,7 @@ public sealed partial class InvoicingBillingService
                     invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == invoice.Id, cancellationToken);
                 }
 
-                var queued = await EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit", correlationId, bulk, cancellationToken);
+                var queued = await _jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit", correlationId, bulk, cancellationToken);
                 if (!queued.Succeeded)
                 {
                     await transaction.RollbackAsync(cancellationToken);
@@ -511,16 +511,16 @@ public sealed partial class InvoicingBillingService
                 blockedReason = "Seçilen E-Faturam bağlantısında etkin kimlik bilgisi yok.";
             }
             else if ((nextAction is "CREATE_AND_SUBMIT" or "SUBMIT_RETRY")
-                     && !await WriteGates(tenantId, provider.Id, InvoicingCapabilities.InvoiceSubmit, cancellationToken))
+                     && !await _jobCommands.WriteGates(tenantId, provider.Id, InvoicingCapabilities.InvoiceSubmit, cancellationToken))
             {
                 canCreate = false;
                 blockedReason = "E-Faturam fatura oluşturma izni kapalı veya doğrulanmamış.";
             }
             else if ((nextAction is "CREATE_AND_SUBMIT" or "DELIVERY_ONLY")
-                     && !await WriteGates(tenantId, marketplace.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
+                     && !await _jobCommands.WriteGates(tenantId, marketplace.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
             {
                 canCreate = false;
-                blockedReason = await DeliveryBlockedReasonAsync(tenantId, marketplace.Id, cancellationToken);
+                blockedReason = await _jobCommands.DeliveryBlockedReasonAsync(tenantId, marketplace.Id, cancellationToken);
             }
         }
 
@@ -875,7 +875,7 @@ public sealed partial class InvoicingBillingService
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Faturanın sağlayıcı kimliği yok; reddedildiği E-Faturam'dan doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         // Without any provider identifier the existing operator confirmation is all there is.
         if (string.IsNullOrWhiteSpace(remoteId)) return (null, false);
-        if (!await ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
+        if (!await _jobCommands.ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Fatura sağlayıcısı bağlantısı durum sorgusuna uygun değil; iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         var remote = await invoiceProvider.QueryStatusAsync(
             new AdapterContext(invoice.TenantId, invoice.ProviderConnectionId, correlationId, $"replace-cancelled-check:{invoice.Id:N}", now.AddMinutes(1)),
@@ -892,7 +892,7 @@ public sealed partial class InvoicingBillingService
             // the accepted path (Reconcile), never silently left refused.
             if (string.Equals(remote.Value.CanonicalStatus, "ACCEPTED", StringComparison.Ordinal))
             {
-                await AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"rejected-read-accepted:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
+                await _jobCommands.AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"rejected-read-accepted:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
                 return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode, InvoiceProviderRejectionPolicy.NowAcceptedRefusal, 409), false);
             }
             return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode,

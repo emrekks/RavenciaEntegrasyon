@@ -7,21 +7,83 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class InvoicingBillingService(
-    AppDbContext db,
-    CursorCodec cursors,
-    IDataProtectionProvider dataProtection,
-    IPrivateFileStorage files,
-    IConfiguration configuration,
-    TimeProvider timeProvider,
-    IInvoiceProviderPort invoiceProvider,
-    IInvoiceMarketplacePort? marketplace = null) : IInvoicingBillingService
+// The facade of invoicing: the list, drafts and the Faturalar workspace live here; job commands and write gates
+// (InvoiceJobCommands), line resolution (InvoiceLineResolver), link revocation, review marks and return moves are their
+// own classes, built once here over the same DbContext, clock and ports.
+public sealed partial class InvoicingBillingService : IInvoicingBillingService
 {
     private const int WorkspaceCandidateScanBatchSize = 100_000;
 
-    private readonly IDataProtector _taxProtector = dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1");
+    private readonly AppDbContext db;
+    private readonly CursorCodec cursors;
+    private readonly TimeProvider timeProvider;
+    private readonly IInvoiceProviderPort invoiceProvider;
+    private readonly IInvoiceMarketplacePort? marketplace;
+    private readonly IDataProtector _partyProtector;
+    private readonly InvoiceLineResolver _lineResolver;
+    private readonly InvoiceJobCommands _jobCommands;
+    private readonly InvoiceLinkRevocationService _linkRevocation;
+    private readonly InvoiceReviewMarkService _reviewMarks;
+    private readonly InvoiceReturnMoveService _returnMoves;
 
-    private readonly IDataProtector _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
+    public InvoicingBillingService(
+        AppDbContext db,
+        CursorCodec cursors,
+        IDataProtectionProvider dataProtection,
+        IPrivateFileStorage files,
+        IConfiguration configuration,
+        TimeProvider timeProvider,
+        IInvoiceProviderPort invoiceProvider,
+        IInvoiceMarketplacePort? marketplace = null)
+    {
+        this.db = db;
+        this.cursors = cursors;
+        this.timeProvider = timeProvider;
+        this.invoiceProvider = invoiceProvider;
+        this.marketplace = marketplace;
+        _lineResolver = new(db, timeProvider, invoiceProvider, dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1"));
+        _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
+        _jobCommands = new(db, files, configuration, timeProvider, _lineResolver);
+        _linkRevocation = new(db, timeProvider, marketplace, _jobCommands);
+        _reviewMarks = new(db, timeProvider, ReviewCandidatesAsync);
+        _returnMoves = new(db, timeProvider);
+    }
+
+    public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueueStageCapabilityProbeAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueStageCapabilityProbeAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueueCancellationAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueCancellationAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueueReconcileAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueReconcileAsync(tenantId, id, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueueDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueDeliveryAsync(tenantId, id, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> RetryDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.RetryDeliveryAsync(tenantId, id, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<(Stream Content, string MimeType, string FileName)>> OpenDocumentAsync(Guid tenantId, Guid invoiceId, Guid documentId, CancellationToken cancellationToken) =>
+        _jobCommands.OpenDocumentAsync(tenantId, invoiceId, documentId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _jobCommands.EnqueueOrderInvoiceReconciliationAsync(tenantId, orderId, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<MarketplaceLinkRevocationView>> RevokeMarketplaceLinkAsync(Guid tenantId, Guid invoiceId, Guid deliveryStateId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _linkRevocation.RevokeMarketplaceLinkAsync(tenantId, invoiceId, deliveryStateId, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<InvoiceReviewMarkResult>> MarkReviewedAsync(Guid tenantId, Guid userId, InvoiceReviewMarkCommand command, string correlationId, CancellationToken cancellationToken) =>
+        _reviewMarks.MarkReviewedAsync(tenantId, userId, command, correlationId, cancellationToken);
+
+    public Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken) =>
+        _reviewMarks.ClearReviewMarksAsync(tenantId, userId, command, correlationId, cancellationToken);
+
+    public Task<ServiceResult<InvoiceReturnMoveResult>> MoveToReturnsAsync(Guid tenantId, Guid userId, InvoiceReturnMoveCommand command, bool undo, string correlationId, CancellationToken cancellationToken) =>
+        _returnMoves.MoveToReturnsAsync(tenantId, userId, command, undo, correlationId, cancellationToken);
 
     // The menu counters of Faturalar (every open panel page asks, ~3,150 times a day on live in Nov 2026). The full scan
     // reads every candidate package with its order, invoice, delivery and return state, so its result is kept per tenant

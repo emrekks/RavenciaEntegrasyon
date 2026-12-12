@@ -220,7 +220,4 @@ public sealed partial class InvoicingBillingService
 
         return (uninvoicedCount, awaitingDeliveredAt.ToArray());
     }
-
-    public Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
-        JobCommands.EnqueueOrderInvoiceReconciliationAsync(tenantId, orderId, idempotencyKey, correlationId, cancellationToken);
 }

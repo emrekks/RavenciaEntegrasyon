@@ -215,6 +215,14 @@ public sealed partial class InvoicingBillingService
         };
     }
 
+    // The named packages read by the list's own rules (connections, exclusions), so a mark is made for what the list shows.
+    private async Task<IReadOnlyList<WorkspaceCandidate>> ReviewCandidatesAsync(Guid tenantId, IReadOnlyCollection<Guid> packageIds, CancellationToken cancellationToken)
+    {
+        var connections = await ReadWorkspaceConnectionsAsync(tenantId, cancellationToken);
+        if (connections.Count == 0) return [];
+        return await ReadWorkspaceCandidateBatchAsync(tenantId, connections, null, timeProvider.GetUtcNow(), includeCustomerName: false, cancellationToken, packageIds);
+    }
+
     private async Task<IReadOnlyList<WorkspaceCandidate>> ReadWorkspaceCandidateBatchAsync(
         Guid tenantId,
         IReadOnlyDictionary<Guid, WorkspaceConnectionProjection> workspaceConnections,

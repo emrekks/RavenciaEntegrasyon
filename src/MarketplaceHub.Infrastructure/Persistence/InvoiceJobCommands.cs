@@ -24,7 +24,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         if (await IsMarketplaceInvoiceCreationDisabledAsync(tenantId, invoice.OrderId, cancellationToken))
             return ServiceResult<Guid>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
         // Drafts validated before these gates existed must not reach the provider either.
-        if ((invoice.OriginalInvoiceId is not null ? InvoiceIssuePolicy.AdjustmentFlowUnavailable : await SaleIssueRefusalAsync(tenantId, invoice, cancellationToken)) is { } submitRefusal)
+        if ((invoice.OriginalInvoiceId is not null ? InvoiceIssuePolicy.AdjustmentFlowUnavailable : await lineResolver.SaleIssueRefusalAsync(tenantId, invoice, cancellationToken)) is { } submitRefusal)
             return InvoicingResults.Refuse<Guid>(submitRefusal);
         var safePreProviderRetry = InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
         if (invoice.Status != InvoiceStatus.Ready && !safePreProviderRetry)
@@ -549,6 +549,4 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
                 : ServiceResult<Guid>.Fail("INVOICE_RECONCILIATION_QUEUE_FAILED", "Fatura durum kontrolü kuyruğa alınamadı. Yenileyip tekrar deneyin.", 409);
         }
     }
-
-    private Task<InvoiceIssueRefusal?> SaleIssueRefusalAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) => lineResolver.SaleIssueRefusalAsync(tenantId, invoice, cancellationToken);
 }
