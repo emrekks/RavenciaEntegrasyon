@@ -25,7 +25,7 @@ public sealed class ImportService(AppDbContext db, IPrivateFileStorage files, Cu
 
     public async Task<ServiceResult<ImportSessionView>> CreateAsync(Guid tenantId, CreateImportCommand command, CancellationToken cancellationToken)
     {
-        if (!Enum.TryParse<ImportSourceType>(command.SourceType, true, out var source)) return Invalid<ImportSessionView>("sourceType", "Kaynak MARKETPLACE, CSV veya XLSX olmalıdır.");
+        if (!EnumNames.TryParse<ImportSourceType>(command.SourceType, out var source)) return Invalid<ImportSessionView>("sourceType", "Kaynak MARKETPLACE, CSV veya XLSX olmalıdır.");
         if (source == ImportSourceType.Marketplace && command.ConnectionId is null) return Invalid<ImportSessionView>("connectionId", "MARKETPLACE import bir connection ister.");
         if (command.ConnectionId is Guid connectionId && !await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken)) return NotFound<ImportSessionView>();
         var now = timeProvider.GetUtcNow();
@@ -197,7 +197,7 @@ public sealed class ImportService(AppDbContext db, IPrivateFileStorage files, Cu
         if (await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenantId && x.JobType == "IMPORT_APPLY" && x.JobDedupKey.StartsWith(applyKeyPrefix)
             && x.Status != JobStatus.Succeeded && x.Status != JobStatus.Dead && x.Status != JobStatus.Cancelled, cancellationToken))
             return Conflict<ImportCandidateView>("IMPORT_APPLY_QUEUED", "Bu aktarım uygulanmak üzere sıraya alındı; iş bitene kadar kararlar değiştirilemez.");
-        if (!Enum.TryParse<ImportDecisionKind>(command.Decision, true, out var decision)) return Invalid<ImportCandidateView>("decision", "Karar CREATE, LINK veya SKIP olmalıdır.");
+        if (!EnumNames.TryParse<ImportDecisionKind>(command.Decision, out var decision)) return Invalid<ImportCandidateView>("decision", "Karar CREATE, LINK veya SKIP olmalıdır.");
         if (decision == ImportDecisionKind.Link
             && (command.ProductId is null || command.VariantId is null
                 || !await db.ProductVariants.AnyAsync(x => x.TenantId == tenantId && x.Id == command.VariantId && x.ProductId == command.ProductId,

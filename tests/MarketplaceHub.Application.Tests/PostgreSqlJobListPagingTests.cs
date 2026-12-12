@@ -50,6 +50,10 @@ public sealed class PostgreSqlJobListPagingTests(PostgreSqlTenantIsolationFixtur
 
             var dead = await ReadAllPagesAsync(service, tenant.Id, new JobListQuery(Status: "DEAD", Limit: 1));
             Assert.Equal(jobs.Where(job => job.Status == JobStatus.Dead).Select(job => job.Id).Order(), dead.Select(job => job.Id).Order());
+            // A status is read by its name only: a number ("6" is Dead's value) is an unknown status, so nothing matches.
+            Assert.Empty(await ReadAllPagesAsync(service, tenant.Id, new JobListQuery(Status: "6")));
+            Assert.Empty(await ReadAllPagesAsync(service, tenant.Id, new JobListQuery(Status: "DEAD,5")));
+            Assert.Equal(dead.Count, (await ReadAllPagesAsync(service, tenant.Id, new JobListQuery(Status: " dead "))).Count);
 
             var recent = await ReadAllPagesAsync(service, tenant.Id, new JobListQuery(Since: baseTime.AddSeconds(2), Limit: 2));
             // A period keeps the jobs created or finished in it (JobOperationsService.InWindow): the job created a second

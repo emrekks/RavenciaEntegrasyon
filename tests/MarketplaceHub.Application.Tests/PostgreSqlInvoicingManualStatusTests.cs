@@ -698,6 +698,33 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
         ApiVersion = platformCode == "TRENDYOL_EFATURAM" ? "1.0.0" : "V1"
     };
 
+    // The invoice list's status filter reads a status NAME only: a number ("13" is Cancelled's value) or a comma list is
+    // unknown text, which leaves the list unfiltered as before, never a filter on a status the caller did not name.
+    [PostgreSqlFact]
+    public async Task InvoiceListStatusFilter_ReadsANameOnly()
+    {
+        var seed = NewSeed("invoice-list-enum", "SHOPIFY", null);
+        var invoice = NewInvoice(seed, InvoiceStatus.Completed);
+        await SeedAsync(seed, db => db.Invoices.Add(invoice));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var billing = NewBillingService(db);
+            async Task<int> CountAsync(string? status) => (await billing.ListAsync(seed.Tenant.Id, 50, null, status, CancellationToken.None)).Items.Count;
+
+            Assert.Equal(1, await CountAsync(null));
+            Assert.Equal(1, await CountAsync(" completed "));
+            Assert.Equal(0, await CountAsync("CANCELLED"));
+            Assert.Equal(1, await CountAsync("LATE"));
+            Assert.Equal(1, await CountAsync("13"));
+            Assert.Equal(1, await CountAsync("Draft, Cancelled"));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private Invoice NewInvoice(Seed seed, InvoiceStatus status) => new()
     {
         Id = Guid.CreateVersion7(),
