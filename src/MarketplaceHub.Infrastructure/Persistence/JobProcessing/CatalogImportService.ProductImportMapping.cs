@@ -407,6 +407,62 @@ internal sealed partial class CatalogImportService
             .ToList();
     }
 
+    internal const string PttAvmProfileModelAmbiguousCode = "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS";
+
+    internal sealed record PttAvmLinkedVariant(Guid VariantId, Guid ProductId, Guid? FamilyId, string? ModelCode, string? OptionSignature);
+
+    // The products whose listing profile a PTT AVM read of these products completes beside the code match
+    // (CompleteImportedListingProfiles). PTT AVM lists a product with variants under its model code and names its variants
+    // only by colour and size (FK4530/7101), while the panel links each variant by its own stock code (MapPttAvmProduct),
+    // so the codes never meet the links of a variant product (live 12 Dec 2026: 20 profiles for 822 linked products). The
+    // key is the one the mapping links by and the scan counts as seen by (PttAvmModelVariantsSeen): a variant LINKED on this
+    // connection, of the listed model code, whose colour and size the model lists. Only panel rows are written (no send).
+    private async Task<IReadOnlyCollection<Guid>> PttAvmModelProfileProductIdsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
+    {
+        var models = snapshots.Where(product => !string.IsNullOrWhiteSpace(product.ProductMainId)
+            && product.Variants.Any(variant => PttAvmVariantMapper.IsModelVariantId(variant.ExternalVariantId))).ToList();
+        if (models.Count == 0) return [];
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        if (platformCode != PlatformCodes.PttAvm) return [];
+        var codes = models.Select(product => product.ProductMainId!.Trim()).Distinct(StringComparer.Ordinal).ToArray();
+        var linked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                            join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
+                            join card in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { card.TenantId, ProductId = card.Id }
+                            where link.TenantId == tenantId && link.ConnectionId == connectionId && variant.Status != ProductStatus.Archived
+                                && variant.ModelCode != null && codes.Contains(variant.ModelCode)
+                            select new PttAvmLinkedVariant(variant.Id, variant.ProductId, card.FamilyId, variant.ModelCode, variant.OptionSignature))
+            .ToListAsync(cancellationToken);
+        var productIds = new HashSet<Guid>();
+        foreach (var model in models)
+        {
+            var code = model.ProductMainId!.Trim();
+            var key = $"pttavm-listing-profile-model:{connectionId}:{code}";
+            var (ids, ambiguous) = PttAvmModelProfileProducts(model, linked);
+            if (ambiguous)
+            {
+                await RecordIssue(tenantId, key, PttAvmProfileModelAmbiguousCode, Short($"PttAVM ürünü {code} panelde birden çok modelin (marka + model kodu) bağlı varyantlarına denk geliyor; "
+                    + $"hangi modelin olduğu seçilemediği için yayın kaydı kurulmadı. Bağlantıları Ürünler sayfasında kontrol edin · {model.Title}.", 1000), cancellationToken);
+                continue;
+            }
+            if (ids.Count > 0) await ResolveIssue(tenantId, key, cancellationToken);
+            productIds.UnionWith(ids);
+        }
+        return productIds;
+    }
+
+    // The colour cards of one listed PTT AVM model that get a profile: those with a linked variant the model shows by its
+    // colour and size. A model code whose linked variants sit on cards of more than one panel model (the same code under
+    // another brand is another model) is ambiguous: none.
+    internal static (IReadOnlyList<Guid> ProductIds, bool Ambiguous) PttAvmModelProfileProducts(RemoteCatalogProduct model, IReadOnlyCollection<PttAvmLinkedVariant> linked)
+    {
+        var code = model.ProductMainId?.Trim();
+        var ofModel = linked.Where(variant => string.Equals(variant.ModelCode?.Trim(), code, StringComparison.Ordinal)).ToList();
+        if (ofModel.Count == 0) return ([], false);
+        if (ofModel.Select(variant => variant.FamilyId).Distinct().Count() > 1) return ([], true);
+        var seen = ListingVerificationService.PttAvmModelVariantsSeen(model, ofModel.Select(variant => (variant.VariantId, variant.ModelCode, variant.OptionSignature))).ToHashSet();
+        return (ofModel.Where(variant => seen.Contains(variant.VariantId)).Select(variant => variant.ProductId).Distinct().ToList(), false);
+    }
+
     private async Task SeedChannelOfferAsync(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken,
         string source = PlatformCodes.N11)
     {

@@ -35,7 +35,8 @@ public sealed class ProductUpdateReasonMessagesTests
     {
         var ptt = ImportedListingProfiles.MissingPublicationMessage("PttAVM");
         Assert.Contains("PttAVM satıcı panelinden", ptt);
-        Assert.DoesNotContain("Platformdan Ürün Çek", ptt);
+        Assert.Contains("gece bağlantı taramasında", ptt);
+        Assert.Contains("model kodundan başka bir kodla", ptt);
         Assert.Contains("Shopify yönetim panelinden", ShopifyProductPublicationComposer.MissingPublicationMessage);
         Assert.DoesNotContain("listing profile", ShopifyProductPublicationComposer.MissingPublicationMessage, StringComparison.OrdinalIgnoreCase);
     }

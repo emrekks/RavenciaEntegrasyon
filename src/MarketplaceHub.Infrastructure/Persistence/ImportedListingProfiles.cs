@@ -25,12 +25,15 @@ internal static class ImportedListingProfiles
 
     // Said when a card has no profile on the connection. The update never makes one (owner decision 6 Nov 2026): a
     // product sync that reads the products' information makes it for a product already on the marketplace.
-    // PttAVM: its product list names no variant codes, so a scan or a product sync does not make the record of a product with
-    // variants (live 12 Dec 2026: 20 records for 822 linked products); pointing at Platformdan Ürün Çek would not help there.
+    // PttAVM: a product with variants gets its record when a scan or a product sync sees its model listed with the card's
+    // colour and size (CatalogImportService.PttAvmModelProfileProductIdsAsync); a product kept under another code than its
+    // model code, or a colour PttAVM does not list, gets none, so the message says when it forms and what stops it.
     public static string MissingPublicationMessage(string platformName) => platformName == "PttAVM"
         ? "Bu ürünün PttAVM yayın kaydı yok; panel PttAVM'de yalnız yayın kaydı olan ürünü günceller. "
-            + "Varyantlı PttAVM ürünlerinin yayın kaydı bugün kendiliğinden oluşmuyor; değişikliği şimdilik PttAVM satıcı panelinden yapın. "
-            + "Kayıt oluştuğunda güncelleme için ürünün kategorisinin Eşleştirmeler › Kategori Eşleme › PttAVM sekmesinde eşlenmiş olması da gerekir."
+            + "Kayıt gece bağlantı taramasında ya da Ürünler › İçe / Dışa Aktar › Platformdan Ürün Çek (Mevcut Ürünleri Güncelle) ile oluşur: "
+            + "PttAVM ürünü model koduyla ve bu kartın rengi ve bedeniyle listeliyorsa. Ürün PttAVM'de model kodundan başka bir kodla duruyorsa "
+            + "ya da bu renk/beden PttAVM'de yoksa kayıt oluşmaz; Operasyon Sorunları'ndaki PttAVM uyarısına bakın ya da değişikliği PttAVM satıcı panelinden yapın. "
+            + "Güncelleme için ürünün kategorisinin Eşleştirmeler › Kategori Eşleme › PttAVM sekmesinde eşlenmiş olması da gerekir."
         : $"Bu ürünün {platformName} yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek "
             + "ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); "
             + "çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.";

@@ -59,6 +59,13 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   StokKontrolListesi returns 204 products, paging was not the cause. Since 6 Nov 2026 a linked panel variant of a
   listed model counts as seen when the model lists its colour and size values (the rule `MapPttAvmProduct` links it
   by), and its sale state is the model's Aktif (`MarketplaceJobProcessor.MarkPttAvmModelLinksSeen`).
+- The same shape kept variant products without a listing profile (live 12 Dec 2026: 20 profiles for 822 linked
+  products, all link `ExternalId` = panel stock code, none `MODEL/VariantId`): the profile step matched the read's codes
+  (`MODEL/VariantId`, no barcode) against the links. Since 12 Dec 2026 a scan or product sync also gives a profile to the
+  colour cards whose linked variants the listed model shows by colour and size, by the same rule
+  (`CatalogImportService.PttAvmModelProfileProductIdsAsync`); a model code whose linked cards sit on more than one panel
+  model is left without one (`PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS`). A product kept under another code than its model
+  code (`PTTAVM_PRODUCT_CODE_NOT_MODEL`) still gets none.
 
 ## Statuses (SiparisDurumu, Turkish letters folded)
 kargo_yapilmasi_bekleniyor → Created; havale_onayi_bekleniyor / onay_surecinde → Awaiting (OnHold); gonderilmis /

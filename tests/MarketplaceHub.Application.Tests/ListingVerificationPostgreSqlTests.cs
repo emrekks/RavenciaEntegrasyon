@@ -87,6 +87,57 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(1, state.CompletedRuns);
     }
 
+    // Live 12 Dec 2026: 20 PttAVM listing profiles for 822 linked products. PttAVM lists a product with variants under its
+    // model code and names its variants by colour and size only (FK4530/7101), while the panel links each variant by its
+    // own stock code, so the scan's codes never met the links and no colour card of a variant model got its profile.
+    // The colour cards whose linked variants the listed model shows get one; a colour the model does not list does not.
+    [PostgreSqlFact]
+    public async Task A_ptt_avm_scan_gives_the_colour_cards_of_a_listed_variant_model_their_imported_listing_profile()
+    {
+        var seed = await Seed("PTTAVM");
+        var (bordo, lacivert, yesil) = (NewVariant(seed.Tenant, "FK4530-BO-S", "8691000045301"), NewVariant(seed.Tenant, "FK4530-LA-M", "8691000045302"), NewVariant(seed.Tenant, "FK4530-YE-M", "8691000045303"));
+        (bordo.Variant.OptionSignature, lacivert.Variant.OptionSignature, yesil.Variant.OptionSignature) = ("Renk: Bordo | Beden: S", "Renk: Lacivert | Beden: M", "Renk: Yeşil | Beden: M");
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var card in new[] { bordo, lacivert, yesil })
+            {
+                card.Variant.ModelCode = "FK4530";
+                db.Products.Add(card.Product);
+                db.ProductVariants.Add(card.Variant);
+                db.MarketplaceVariantLinks.Add(NewLink(seed.Tenant, seed.Connection, card.Variant, card.Variant.Sku));
+            }
+            await db.SaveChangesAsync();
+        }
+        var port = new ScriptedProductPort { Catalog = [PttModel("FK4530", "Bordo", "Lacivert", "S", "M")] };
+
+        Assert.True((await Verify(seed, port)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        foreach (var card in new[] { bordo, lacivert })
+        {
+            var profile = await check.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.Connection.Id && x.ProductId == card.Product.Id);
+            Assert.Equal((ChannelListingProfileSource.MarketplaceImport, "UNKNOWN", true), (profile.Source, profile.ActualStatus, profile.Enabled));
+            var listing = await check.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == profile.Id);
+            Assert.Equal((card.Variant.Id, card.Variant.Sku), (listing.VariantId, listing.ExternalSku));
+        }
+        // Yeşil is linked, but the listed model has no Yeşil: no profile is made for it.
+        Assert.False(await check.ChannelListingProfiles.AnyAsync(x => x.ConnectionId == seed.Connection.Id && x.ProductId == yesil.Product.Id));
+        // Only panel rows: nothing was sent (the scripted marketplace answers reads only).
+        Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.JobType != MarketplaceJobTypes.ListingVerify && x.JobType != MarketplaceJobTypes.ListingLookup));
+    }
+
+    private static RemoteCatalogProduct PttModel(string model, params string[] names)
+    {
+        System.Xml.Linq.XNamespace a = "http://schemas.datacontract.org/2004/07/ePttAVMService";
+        System.Xml.Linq.XNamespace n = "http://schemas.datacontract.org/2004/07/ePttAVMService.New";
+        var row = new System.Xml.Linq.XElement(a + "StokKontrolDetay", new System.Xml.Linq.XElement(a + "Aktif", "true"),
+            new System.Xml.Linq.XElement(a + "Barkod", model), new System.Xml.Linq.XElement(a + "KDVli", "500"), new System.Xml.Linq.XElement(a + "UrunAdi", "Etek"),
+            new System.Xml.Linq.XElement(a + "UrunId", "900001"));
+        var entries = names.Select((name, index) => new System.Xml.Linq.XElement(n + "Variant", new System.Xml.Linq.XElement(n + "Quantity", "1"),
+            new System.Xml.Linq.XElement(n + "VariantId", (7100 + index).ToString()), new System.Xml.Linq.XElement(n + "VariantName", name))).ToList();
+        return MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmProductMapper.Product(row, [], new Dictionary<string, IReadOnlyList<System.Xml.Linq.XElement>> { [model] = entries })!;
+    }
+
     // T2-D30: the scan records what the marketplace says about the sale of each code it sees, beside the health; an
     // answer that does not say leaves it unknown, and the publication state is never touched.
     [PostgreSqlFact]

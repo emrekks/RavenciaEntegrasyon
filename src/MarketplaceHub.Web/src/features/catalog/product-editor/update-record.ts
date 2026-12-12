@@ -12,7 +12,7 @@ export function updateRecordRequired(platformCode: string | null | undefined) {
 export function missingUpdateRecordReason(platformCode: string | null | undefined) {
   return platformCode?.trim().toUpperCase() === 'SHOPIFY'
     ? 'Shopify’dan eşleştirildi, panelden yayınlanmadı; panel güncellemez'
-    : 'PttAVM yayın kaydı yok; panelden güncellenemez'
+    : 'PttAVM yayın kaydı yok; tarama kaydı kurunca güncellenebilir'
 }
 
 /** Shopify and PttAVM build one marketplace product from the whole family on any card's update (family-update-plan.ts). */
