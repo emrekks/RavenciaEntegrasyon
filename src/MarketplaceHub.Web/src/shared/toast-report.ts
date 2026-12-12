@@ -52,6 +52,9 @@ export const rowHasMore = (row: ToastReportRow) => Boolean(row.items?.length || 
 /** The toggle's text: "Varyantları Göster" / "Varyantları Gizle"; a row with only a long sentence says "Ayrıntıyı". */
 export const rowToggleLabel = (row: ToastReportRow, open: boolean) => `${row.items?.length ? row.itemsLabel ?? 'Ayrıntıyı' : 'Ayrıntıyı'} ${open ? 'Gizle' : 'Göster'}`
 
+/** A notification's result over several marketplaces as the toast drew it (one block per marketplace); the history draws it the same way and the sentence stays the message. */
+export type ToastReportCarrier = { report?: ToastReport }
+
 const reportStatuses = new Set<string>(Object.keys(toastReportStatusLabels))
 const text = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
 

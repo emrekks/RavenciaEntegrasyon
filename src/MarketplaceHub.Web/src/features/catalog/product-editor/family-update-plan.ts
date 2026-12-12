@@ -2,6 +2,7 @@ import { familyCardsInPanelOrder } from '../family-card-order'
 import { preferredColorOption, variantOptionEntries, type Variant, type VariantPlatformStatus } from '../shared'
 import { isTrendyolHeld } from '../trendyol-unapproved'
 import { publishCardVariantLinks } from './publish-card-variants'
+import { updatesFamilyFromOneCard } from './update-record'
 
 // "Platformlarda Güncelle" on a model family. The editor shows the colour cards of one model code as one product
 // ("7 seçenek · 21 varyant"): Kaydet writes the variant rows, codes, desi, prices and pictures of every card, and Yayınla
@@ -11,11 +12,8 @@ import { publishCardVariantLinks } from './publish-card-variants'
 //
 // Shopify and PttAVM build one marketplace product from the whole family on any card's update (Shopify's productSet,
 // PttAVM's parent barcode), so there the opened card's update alone carries the family, as before.
-const familyFromOneCardPlatforms = new Set(['SHOPIFY', 'PTTAVM'])
-
-export function updatesFamilyFromOneCard(platformCode: string | null | undefined) {
-  return familyFromOneCardPlatforms.has(platformCode?.trim().toUpperCase() ?? '')
-}
+// (The rule lives in update-record.ts, a leaf the result phrases read without this planner.)
+export { updatesFamilyFromOneCard }
 
 type FamilyVariant = Pick<Variant, 'productId' | 'optionSignature' | 'options' | 'sku'> & { platformStatuses?: VariantPlatformStatus[] | null }
 

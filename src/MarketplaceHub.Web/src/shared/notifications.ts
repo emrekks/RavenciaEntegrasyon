@@ -2,7 +2,7 @@ import { formatDateTime } from './format-date'
 import { scopedStorageKey } from './storage-scope'
 import { platformDisplayNames } from './platform-names'
 import { isStillRunning, stillRunningTitle } from './idempotency'
-import { readToastReport, type ToastReport } from './toast-report'
+import { readToastReport, type ToastReportCarrier } from './toast-report'
 
 export type NotificationTarget = { href: string; label: string }
 export type NotificationDetail = { label: string; value: string; tone?: 'success' | 'error' }
@@ -64,9 +64,7 @@ export type AppNotification = {
   outcome?: NotificationOutcome
   // A cancellation's products and what each gave back to stock, by order (only the server's cancellation notices).
   stockReturns?: StockReturnOrder[]
-  // A result over several marketplaces as the toast drew it (one block per marketplace); the sentence stays the message.
-  report?: ToastReport
-}
+} & ToastReportCarrier
 
 // Context a producer knows about its notification. Everything is optional: a bare sentence still makes a notification.
 export type NotificationContext = {
@@ -94,11 +92,9 @@ export type NotificationContext = {
   actor?: string
   durationMs?: number
   statusChange?: NotificationStatusChange
-  /** The toast's blocks per marketplace (a save's result): the history draws them as the toast did. */
-  report?: ToastReport
 }
 
-export type NotificationInput = NotificationContext & { message: string; kind?: AppNotification['kind'] }
+export type NotificationInput = NotificationContext & ToastReportCarrier & { message: string; kind?: AppNotification['kind'] }
 
 const subjectActions: Record<NotificationSubjectKind, string> = {
   product: 'Ürüne Git', order: 'Siparişe Git', package: 'Gönderiye Git', invoice: 'Faturaya Git', return: 'İadeye Git',
@@ -461,8 +457,7 @@ export function readNotificationHistory(): AppNotification[] {
     if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
-    // One entry per id: two tabs that merged at the same moment (localStorage is not atomic) may both have written one;
-    // the first (newest) is kept.
+    // One entry per id: two tabs that merged at the same moment (localStorage is not atomic) may both have written one; the first (newest) is kept.
     const ids = new Set<string>()
     const entries = parsed.flatMap(item => {
       if (!item || typeof item !== 'object') return []
@@ -510,8 +505,7 @@ export function readNotificationHistory(): AppNotification[] {
         durationMs: typeof value.durationMs === 'number' && value.durationMs >= 0 ? Math.round(value.durationMs) : undefined,
         statusChange: readStatusChange(value.statusChange),
         outcome: readNotificationOutcome(value.outcome),
-        stockReturns: readStockReturns(value.stockReturns),
-        report: readToastReport(value.report)
+        stockReturns: readStockReturns(value.stockReturns), report: readToastReport(value.report)
       } satisfies AppNotification]
     })
     return capNotificationHistory(collapseBursts(entries))
@@ -578,10 +572,8 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     // A notice the panel raises on its own says so; a user's action says which page it was done on.
     source: value.source?.trim() || (value.groupKey?.startsWith('attention:') ? 'Otomatik' : notificationArea(typeof window === 'undefined' ? null : window.location.pathname) ?? undefined),
     durationMs: value.durationMs,
-    statusChange: value.statusChange
+    statusChange: value.statusChange, report: readToastReport(value.report)
   }
-  const report = readToastReport(value.report)
-  if (report) notification.report = report
   if (value.record) notification.recorded = true
   const history = readNotificationHistory()
   const latestSame = history.findIndex(existing => notificationGroupKey(existing) === notificationGroupKey(notification) && withinBurst(notification, existing))

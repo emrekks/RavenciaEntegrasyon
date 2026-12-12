@@ -1,5 +1,5 @@
 import type { MarketplaceFamilyUpdate, MarketplacePublishOutcome, MarketplaceUpdateOutcome, PublishGroup } from './product-publication-submit'
-import { updatesFamilyFromOneCard } from './product-editor/family-update-plan'
+import { updatesFamilyFromOneCard } from './product-editor/update-record'
 
 // The phrases the toast after Kaydet / Yayınla / Güncelle is built from (product-publication-submit.ts writes the lines,
 // save-result-groups.ts the per-marketplace blocks): one place, so both say the same thing.

@@ -14,3 +14,8 @@ export function missingUpdateRecordReason(platformCode: string | null | undefine
     ? 'Shopify’dan eşleştirildi, panelden yayınlanmadı; panel güncellemez'
     : 'PttAVM yayın kaydı yok; panelden güncellenemez'
 }
+
+/** Shopify and PttAVM build one marketplace product from the whole family on any card's update (family-update-plan.ts). */
+export function updatesFamilyFromOneCard(platformCode: string | null | undefined) {
+  return updateRecordRequired(platformCode)
+}

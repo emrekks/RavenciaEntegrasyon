@@ -333,7 +333,9 @@ describe('editor offer price reason', () => {
 
 describe('not taken sentence', () => {
   it('names what the API does not take and where to change it; Shopify and a field that goes say nothing', () => {
-    expect(notTakenSentence('N11', platformUpdatePlan('N11', ['IMAGES']).skipped)).toBe("N11 API ile görseller güncellenmiyor; bunları N11 satıcı panelinden değiştirin. N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider.")
+    expect(notTakenSentence('N11', platformUpdatePlan('N11', ['IMAGES']).skipped)).toBe(
+      "N11 API ile görseller güncellenmiyor; bunları N11 satıcı panelinden değiştirin. N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider."
+    )
     expect(notTakenSentence('PAZARAMA', ['TITLE', 'IMAGES', 'PRICE'])).toBe("Pazarama API ile ürün içeriği (ürün adı ve görseller) güncellenmiyor; bunları Pazarama satıcı panelinden değiştirin. Pazarama'ya API ile yalnız KDV oranı gider.")
     expect(notTakenSentence('TRENDYOL', ['WARRANTY'])).toBe('Trendyol API ile garanti süresi güncellenmiyor.')
     expect(notTakenSentence('SHOPIFY', ['VAT_RATE'])).toBeUndefined()
