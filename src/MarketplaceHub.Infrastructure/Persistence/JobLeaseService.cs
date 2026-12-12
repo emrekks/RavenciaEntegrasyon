@@ -3,12 +3,13 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // errorMask is required: every way of building the service (the container's, the worker's lease-control pool) must say how the error
 // text of a completed job is masked, so no path writes a marketplace's quoted keys into the queue (JobErrorMask).
-public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask) : IJobLeaseService
+public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
@@ -641,7 +642,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     {
         var requested = result.RetryAfter;
         if (job.JobType is InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery)
-            return InvoiceDeliveryRetryPolicy.DelayAfterAttempt(job.AttemptCount, requested);
+            return InvoiceDeliveryRetryPolicy.DelayAfterAttempt(Math.Max(1, job.AttemptCount), requested);
 
         // Product approval is a bounded, read-only reconciliation poll. Its processor
         // asks for its own backoff (five minutes, then 15, hourly and six-hourly, see
@@ -656,7 +657,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // attempts and fall back to the processor's slower cadence afterwards.
             return job.AttemptCount < 10 && requested.Value > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : requested.Value;
 
-        var policyDelay = JobRetryPolicy.DelayAfterAttempt(job.AttemptCount, job.Id);
+        var policyDelay = JobRetryPolicy.DelayAfterAttempt(Math.Max(1, job.AttemptCount), job.Id);
         if (requested is null || requested <= TimeSpan.Zero) return policyDelay;
         var bounded = requested > TimeSpan.FromHours(1) ? TimeSpan.FromHours(1) : requested.Value;
         return bounded > policyDelay ? bounded : policyDelay;
@@ -752,29 +753,65 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         {
             var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
             // At most MaximumHandovers free hand-overs per job (this one included); beyond that a plain expired lease below.
-            if (HandedOver(attempt)
+            var freeHandover = HandedOver(attempt)
                 && await db.JobAttempts.CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code,
-                    cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers)
+                    cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers;
+            // CI of 12 Dec 2026: one row whose state change threw rolled back the whole pass, and threw again on every later pass.
+            // The block below only changes tracked entities and adds the outbox event last (no database call), so a row that
+            // throws is detached with whatever it changed and stays leased for the next pass; the transaction and the other
+            // rows are untouched. A database error still ends the pass (it aborts the transaction). The skipped row stays visible
+            // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
+            try
             {
-                attempt!.CompletedAt = now; attempt.Succeeded = false;
-                job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
-                job.LastErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
-                job.MaxAttempts++;
-                job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
-                JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
-                job.AvailableAt = now;
+                if (freeHandover)
+                {
+                    attempt!.CompletedAt = now; attempt.Succeeded = false;
+                    job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
+                    job.LastErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
+                    job.MaxAttempts++;
+                    job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
+                    JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
+                    job.AvailableAt = now;
+                    changes.Add((job, AddOutboxEvent(job, now), attempt));
+                    continue;
+                }
+                if (attempt is not null && attempt.CompletedAt is null) { attempt.CompletedAt = now; attempt.Succeeded = false; attempt.ErrorCode = "LEASE_EXPIRED"; }
+                job.LastErrorCode = "LEASE_EXPIRED"; job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
+                if (job.AttemptCount >= job.MaxAttempts) { JobStateMachine.MoveTo(job, JobStatus.Dead); job.CompletedAt = now; }
+                // A leased row always counts its attempt; one without (a hand-written row) is delayed like a first attempt.
+                else { JobStateMachine.MoveTo(job, JobStatus.RetryScheduled); job.AvailableAt = now.Add(JobRetryPolicy.DelayAfterAttempt(Math.Max(1, job.AttemptCount), job.Id)); }
                 changes.Add((job, AddOutboxEvent(job, now), attempt));
-                continue;
             }
-            if (attempt is not null && attempt.CompletedAt is null) { attempt.CompletedAt = now; attempt.Succeeded = false; attempt.ErrorCode = "LEASE_EXPIRED"; }
-            job.LastErrorCode = "LEASE_EXPIRED"; job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.BumpVersion();
-            if (job.AttemptCount >= job.MaxAttempts) { JobStateMachine.MoveTo(job, JobStatus.Dead); job.CompletedAt = now; }
-            else { JobStateMachine.MoveTo(job, JobStatus.RetryScheduled); job.AvailableAt = now.Add(JobRetryPolicy.DelayAfterAttempt(job.AttemptCount, job.Id)); }
-            changes.Add((job, AddOutboxEvent(job, now), attempt));
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                db.Entry(job).State = EntityState.Detached;
+                if (attempt is not null) db.Entry(attempt).State = EntityState.Detached;
+                if (ShouldLogSkippedLease(job.Id, now))
+                    logger?.LogError(exception, "Expired lease of job {JobId} was not reaped; it stays leased for the next pass", job.Id);
+            }
         }
         reaped += await SaveReapedAsync(changes, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return reaped;
+    }
+
+    // The reaper runs every 30 seconds in every worker process; a row it cannot reap is logged once an hour per process, not
+    // every pass. Bounded: past SkippedLeaseLogCapacity ids the entries older than the interval go, and if none do, all go.
+    internal static readonly TimeSpan SkippedLeaseLogInterval = TimeSpan.FromHours(1);
+    private const int SkippedLeaseLogCapacity = 256;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTimeOffset> SkippedLeaseLoggedAt = new();
+
+    internal static bool ShouldLogSkippedLease(Guid jobId, DateTimeOffset now)
+    {
+        if (SkippedLeaseLoggedAt.TryGetValue(jobId, out var last) && now >= last && now - last < SkippedLeaseLogInterval) return false;
+        if (SkippedLeaseLoggedAt.Count >= SkippedLeaseLogCapacity)
+        {
+            foreach (var entry in SkippedLeaseLoggedAt)
+                if (now < entry.Value || now - entry.Value >= SkippedLeaseLogInterval) SkippedLeaseLoggedAt.TryRemove(entry);
+            if (SkippedLeaseLoggedAt.Count >= SkippedLeaseLogCapacity) SkippedLeaseLoggedAt.Clear();
+        }
+        SkippedLeaseLoggedAt[jobId] = now;
+        return true;
     }
 
     // Saves one reaper set. A row another writer changed meanwhile (concurrency token) is dropped together

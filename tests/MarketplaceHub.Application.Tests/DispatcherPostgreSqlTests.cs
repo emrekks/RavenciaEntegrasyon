@@ -312,13 +312,13 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 """);
             await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
             await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
-            // 40 000 runnable jobs over 60 tenants and 600 stores, a new-order read on every tenth store, a few running.
+            // 40 000 runnable jobs over 60 tenants and 600 stores, a new-order read on every tenth store, a few running (each with its attempt counted, as a real lease has).
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt")
                 SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || (n % 600))::uuid,
                        CASE WHEN n % 6000 < 60 THEN {MarketplaceJobTypes.OrderSync} ELSE ({types}::text[])[1 + (n % 5)] END, chr(123) || chr(125), 1, 'h', {correlation} || ':' || n, {correlation} || ':' || n,
                        CASE WHEN n % 6000 < 60 OR n % 5 = 3 THEN 0 ELSE 4 END, CASE WHEN n % 997 = 0 THEN 'LEASED' ELSE 'PENDING' END,
-                       now() - (n || ' seconds')::interval, 0, {correlation}, 0, now() - (n || ' seconds')::interval
+                       now() - (n || ' seconds')::interval, CASE WHEN n % 997 = 0 THEN 1 ELSE 0 END, {correlation}, 0, now() - (n || ' seconds')::interval
                 FROM generate_series(1, 40000) AS n
                 """);
             await seed.Database.ExecuteSqlInterpolatedAsync($"UPDATE integration.jobs SET \"LeaseExpiresAt\" = now() + interval '10 minutes' WHERE \"CorrelationId\" = {correlation} AND \"Status\" = 'LEASED'");
@@ -394,14 +394,14 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
             await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
             // 40 000 waiting jobs over 60 tenants and 600 stores, a few running (their store's lock group is busy), and a panel
-            // reset queued for the first tenant (everything else of that tenant waits for it).
+            // reset queued for the first tenant (everything else of that tenant waits for it). A running row counts its attempt.
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt", "LeaseExpiresAt")
                 SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || (n % 600))::uuid,
                        CASE WHEN n = 60 THEN {PanelJobTypes.FactoryReset} WHEN n % 6000 < 60 THEN {MarketplaceJobTypes.OrderSync} ELSE ({types}::text[])[1 + (n % 5)] END,
                        chr(123) || chr(125), 1, 'h', {correlation} || ':' || n, {correlation} || ':' || n,
                        CASE WHEN n % 6000 < 60 OR n % 5 = 3 THEN 0 ELSE 4 END, CASE WHEN n % 997 = 0 THEN 'LEASED' ELSE 'PENDING' END,
-                       now() - (n || ' seconds')::interval, 0, {correlation}, 0, now() - (n || ' seconds')::interval,
+                       now() - (n || ' seconds')::interval, CASE WHEN n % 997 = 0 THEN 1 ELSE 0 END, {correlation}, 0, now() - (n || ' seconds')::interval,
                        CASE WHEN n % 997 = 0 THEN now() + interval '10 minutes' END
                 FROM generate_series(1, 40000) AS n
                 """);
