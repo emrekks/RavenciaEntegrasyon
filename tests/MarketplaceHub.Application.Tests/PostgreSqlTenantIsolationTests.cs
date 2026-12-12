@@ -1022,7 +1022,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.False(await db.InventoryItems.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == removed.Id));
         Assert.True(await db.InventoryItems.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == kept.Id));
         // The deleted variant left its audit row in the same save (B14B review); the refused attempt left none.
-        var audit = Assert.Single(await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == CatalogService.VariantDeletedAuditAction).ToListAsync());
+        var audit = Assert.Single(await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == ProductDeleteService.VariantDeletedAuditAction).ToListAsync());
         Assert.Equal((removed.Id.ToString("D"), "ProductVariant"), (audit.TargetId, audit.TargetType));
         Assert.Contains(removed.Sku, audit.Reason, StringComparison.Ordinal);
 
