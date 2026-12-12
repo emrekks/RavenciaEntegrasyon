@@ -13,7 +13,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, int> FileBaseline = new(StringComparer.Ordinal)
     {
         ["CatalogService"] = 14,
-        ["InvoicingBillingService"] = 14,
+        ["InvoicingBillingService"] = 7,
         ["InvoicingJobProcessor"] = 9,
         ["Worker"] = 9,
     };
@@ -21,7 +21,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
     {
         ["CatalogService"] = 5276,
-        ["InvoicingBillingService"] = 2835,
+        ["InvoicingBillingService"] = 2648,
         ["InvoicingJobProcessor"] = 3414,
         ["Worker"] = 1868,
     };
