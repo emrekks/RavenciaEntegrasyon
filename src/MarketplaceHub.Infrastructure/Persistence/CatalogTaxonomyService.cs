@@ -19,7 +19,7 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
 
     public async Task<ServiceResult<CategoryView>> CreateCategoryAsync(Guid tenantId, CreateCategoryCommand command, CancellationToken cancellationToken)
     {
-        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return CatalogResults.Invalid<CategoryView>("name", "Kategori adı 1-160 karakter olmalıdır.");
+        var name = command.Name.Trim(); if (CategoryNameError(name) is { } invalidName) return invalidName;
         Category? parent = null;
         if (command.ParentId is Guid parentId)
         {
@@ -50,6 +50,7 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
 
     public async Task<ServiceResult<CategoryView>> UpdateCategoryAsync(Guid tenantId, Guid id, long expectedVersion, UpdateCategoryCommand command, CancellationToken cancellationToken)
     {
+        var name = command.Name.Trim(); if (CategoryNameError(name) is { } invalidName) return invalidName;
         var category = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (category is null) return CatalogResults.NotFound<CategoryView>();
         if (category.Version != expectedVersion) return CatalogResults.Precondition<CategoryView>(category.Version);
         if (command.ParentId == id) return CatalogResults.Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendisinin üst kategorisi olamaz.");
@@ -59,9 +60,9 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
             parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == parentId, cancellationToken); if (parent is null) return CatalogResults.NotFound<CategoryView>();
             var descendants = await DescendantIdsAsync(tenantId, id, cancellationToken); if (descendants.Contains(parentId)) return CatalogResults.Conflict<CategoryView>("CATEGORY_PARENT_CYCLE", "Kategori kendi altına taşınamaz.");
         }
-        var normalized = CatalogText.Normalize(command.Name); var nameKeys = CatalogText.LookupKeys(command.Name); if (await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.ParentId == command.ParentId && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
-        var previousParent = category.ParentId; category.Name = command.Name.Trim(); category.NormalizedName = normalized; category.ParentId = command.ParentId; category.Path = parent is null ? category.Name : $"{parent.Path} / {category.Name}"; category.Depth = parent is null ? 0 : parent.Depth + 1; category.IsActive = command.IsActive; category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow();
-        await RebuildDescendantPathsAsync(category, cancellationToken); await RefreshLeafAsync(tenantId, previousParent, cancellationToken); await RefreshLeafAsync(tenantId, command.ParentId, cancellationToken); await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(category));
+        var normalized = CatalogText.Normalize(name); var nameKeys = CatalogText.LookupKeys(name); if (await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id != id && x.ParentId == command.ParentId && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<CategoryView>("CATEGORY_DUPLICATE", "Aynı üst kategoride bu ad zaten var.");
+        var previousParent = category.ParentId; category.Name = name; category.NormalizedName = normalized; category.ParentId = command.ParentId; category.Path = parent is null ? category.Name : $"{parent.Path} / {category.Name}"; category.Depth = parent is null ? 0 : parent.Depth + 1; category.IsActive = command.IsActive; category.BumpVersion(); category.UpdatedAt = timeProvider.GetUtcNow();
+        await RebuildDescendantPathsAsync(category, cancellationToken); await RefreshLeafAsync(tenantId, previousParent, category, cancellationToken); await RefreshLeafAsync(tenantId, command.ParentId, category, cancellationToken); await db.SaveChangesAsync(cancellationToken); return ServiceResult<CategoryView>.Ok(MapCategory(category));
     }
 
     public async Task<PageResult<BrandView>> ListBrandsAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
@@ -426,8 +427,21 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         var all = await db.Categories.Where(x => x.TenantId == root.TenantId).ToListAsync(cancellationToken); var queue = new Queue<Category>(); queue.Enqueue(root); while (queue.TryDequeue(out var parent)) foreach (var child in all.Where(x => x.ParentId == parent.Id)) { child.Path = $"{parent.Path} / {child.Name}"; child.Depth = parent.Depth + 1; child.BumpVersion(); child.UpdatedAt = timeProvider.GetUtcNow(); queue.Enqueue(child); }
     }
 
-    private async Task RefreshLeafAsync(Guid tenantId, Guid? id, CancellationToken cancellationToken)
+    // A category is a leaf while no active category sits under it. The edited category is taken as it stands in memory: the
+    // database still holds its old parent and state until the save that follows, so asking the database alone left a new
+    // parent marked as a leaf and an emptied old parent marked as none.
+    private async Task RefreshLeafAsync(Guid tenantId, Guid? id, Category edited, CancellationToken cancellationToken)
     {
-        if (id is not Guid categoryId) return; var parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken); if (parent is not null) parent.IsLeaf = !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == categoryId && x.IsActive, cancellationToken);
+        if (id is not Guid categoryId) return;
+        var parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken);
+        if (parent is null) return;
+        var isLeaf = !(edited.ParentId == categoryId && edited.IsActive)
+            && !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == categoryId && x.IsActive && x.Id != edited.Id, cancellationToken);
+        if (parent.IsLeaf == isLeaf) return;
+        parent.IsLeaf = isLeaf; parent.BumpVersion(); parent.UpdatedAt = timeProvider.GetUtcNow();
     }
+
+    // A category name, on create and on update alike: trimmed, 1-160 characters.
+    private static ServiceResult<CategoryView>? CategoryNameError(string name) =>
+        name.Length is < 1 or > 160 ? CatalogResults.Invalid<CategoryView>("name", "Kategori adı 1-160 karakter olmalıdır.") : null;
 }
