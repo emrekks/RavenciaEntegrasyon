@@ -99,7 +99,7 @@ public sealed class CatalogKeyNormalizerTests
     [InlineData("HEPSIBURADA", "", null)]
     public void MarketplaceCode_ReadsWhatIsTyped(string platform, string typed, string? expected)
     {
-        Assert.Equal(expected, CatalogService.MarketplaceCode(platform, typed, out var error));
+        Assert.Equal(expected, ProductMarketplaceCodesService.MarketplaceCode(platform, typed, out var error));
         Assert.Null(error);
     }
 
@@ -108,7 +108,7 @@ public sealed class CatalogKeyNormalizerTests
     [InlineData("HEPSIBURADA", "HBCV 0000")]
     public void MarketplaceCode_RefusesWhatCannotBeACode(string platform, string typed)
     {
-        Assert.Null(CatalogService.MarketplaceCode(platform, typed, out var error));
+        Assert.Null(ProductMarketplaceCodesService.MarketplaceCode(platform, typed, out var error));
         Assert.NotNull(error);
     }
 

@@ -65,7 +65,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|27
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.MarketplaceCodes.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductEditor.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductList.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductValidation.cs|12
@@ -123,6 +122,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicat
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductDeleteService.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductImportFailureReasonPolicy.cs|2
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|24
