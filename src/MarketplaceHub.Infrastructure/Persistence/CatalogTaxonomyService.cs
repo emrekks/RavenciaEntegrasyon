@@ -73,7 +73,7 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
 
     public async Task<ServiceResult<BrandView>> CreateBrandAsync(Guid tenantId, CreateBrandCommand command, CancellationToken cancellationToken)
     {
-        var name = command.Name.Trim(); if (name.Length is < 1 or > 160) return CatalogResults.Invalid<BrandView>("name", "Marka adı 1-160 karakter olmalıdır."); var normalized = CatalogText.Normalize(name); var keys = CatalogText.LookupKeys(name);
+        var name = command.Name.Trim(); if (BrandNameError(name) is { } invalidName) return invalidName; var normalized = CatalogText.Normalize(name); var keys = CatalogText.LookupKeys(name);
         if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && keys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
         var now = timeProvider.GetUtcNow(); var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = name, NormalizedName = normalized, CreatedAt = now, UpdatedAt = now };
         db.Brands.Add(brand); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
@@ -87,9 +87,10 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
 
     public async Task<ServiceResult<BrandView>> UpdateBrandAsync(Guid tenantId, Guid id, long expectedVersion, UpdateBrandCommand command, CancellationToken cancellationToken)
     {
+        var name = command.Name.Trim(); if (BrandNameError(name) is { } invalidName) return invalidName;
         var brand = await db.Brands.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (brand is null) return CatalogResults.NotFound<BrandView>(); if (brand.Version != expectedVersion) return CatalogResults.Precondition<BrandView>(brand.Version);
-        var normalized = CatalogText.Normalize(command.Name); var nameKeys = CatalogText.LookupKeys(command.Name); if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id != id && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
-        brand.Name = command.Name.Trim(); brand.NormalizedName = normalized; brand.IsActive = command.IsActive; brand.UpdatedAt = timeProvider.GetUtcNow(); brand.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
+        var normalized = CatalogText.Normalize(name); var nameKeys = CatalogText.LookupKeys(name); if (await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id != id && nameKeys.Contains(x.NormalizedName), cancellationToken)) return CatalogResults.Conflict<BrandView>("BRAND_DUPLICATE", "Bu marka zaten var.");
+        brand.Name = name; brand.NormalizedName = normalized; brand.IsActive = command.IsActive; brand.UpdatedAt = timeProvider.GetUtcNow(); brand.BumpVersion(); await db.SaveChangesAsync(cancellationToken); return ServiceResult<BrandView>.Ok(MapBrand(brand));
     }
 
     public async Task<PageResult<AttributeView>> ListAttributesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)
@@ -444,4 +445,8 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
     // A category name, on create and on update alike: trimmed, 1-160 characters.
     private static ServiceResult<CategoryView>? CategoryNameError(string name) =>
         name.Length is < 1 or > 160 ? CatalogResults.Invalid<CategoryView>("name", "Kategori adı 1-160 karakter olmalıdır.") : null;
+
+    // A brand name, on create and on update alike: trimmed, 1-160 characters.
+    private static ServiceResult<BrandView>? BrandNameError(string name) =>
+        name.Length is < 1 or > 160 ? CatalogResults.Invalid<BrandView>("name", "Marka adı 1-160 karakter olmalıdır.") : null;
 }

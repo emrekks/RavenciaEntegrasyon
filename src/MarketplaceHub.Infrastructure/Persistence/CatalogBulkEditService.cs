@@ -274,7 +274,7 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
     {
         var ids = command.ProductIds.Distinct().ToArray();
         if (ids.Length is 0 or > 500) return ServiceResult<BulkProductStatusResult>.Fail("BULK_PRODUCT_LIMIT", "Toplu işlemde 1-500 ürün seçilebilir.", 422);
-        if (!Enum.TryParse<ProductStatus>(command.Status, true, out var status) || status == ProductStatus.Draft)
+        if (command.Status is null || !CatalogText.TryProductStatus(command.Status, out var status) || status == ProductStatus.Draft)
             return ServiceResult<BulkProductStatusResult>.Fail("BULK_PRODUCT_STATUS_INVALID", "Toplu işlem yalnız ACTIVE veya ARCHIVED durumuna izin verir.", 422);
 
         var products = await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
