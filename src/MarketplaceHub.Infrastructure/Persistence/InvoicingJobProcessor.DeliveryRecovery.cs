@@ -107,7 +107,7 @@ public sealed partial class InvoicingJobProcessor
             .ToLookup(x => x.OrderId);
         foreach (var invoice in open)
         {
-            var dueAt = InvoicingBillingService.InvoiceIssueDueAt(packages[invoice.OrderId]
+            var dueAt = InvoiceWorkspaceLabels.InvoiceIssueDueAt(packages[invoice.OrderId]
                 .Where(x => invoice.PackageId == null || x.Id == invoice.PackageId)
                 .Select(x => (x.Status, x.StatusOccurredAt)));
             if (dueAt is null) continue;
@@ -289,7 +289,7 @@ public sealed partial class InvoicingJobProcessor
                 $"invoice-delivery-recovery:{candidate.Id:N}:{candidate.PackageId:N}", now)
             {
                 // A recovery nobody clicked: it yields to single user actions in the user lane.
-                Priority = InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true)
+                Priority = InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true)
             });
             // One automatic attempt per invoice and pass; the uncertain resend counts its own in the delivery job.
             if (!UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode) && countedRecoveries.Add(candidate.Id)
@@ -351,7 +351,7 @@ public sealed partial class InvoicingJobProcessor
         var retryKey = $"delivery-retry:{invoice.DeliveryRetryAttempts}:{now.ToUnixTimeSeconds()}";
         var correlationId = $"invoice-delivery-retry:{invoice.Id:N}:{invoice.DeliveryRetryAttempts}";
         // A retry nobody clicked: it yields to single user actions in the user lane.
-        var priority = InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true);
+        var priority = InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true);
         if (entry.Need == InvoiceDeliveryRetryNeed.FetchDocument)
             db.IntegrationJobs.Add(InvoiceDeliveryRetryReader.NewDocumentFetchJob(invoice, retryKey, priority, correlationId, now));
         else
@@ -391,7 +391,7 @@ public sealed partial class InvoicingJobProcessor
     // The packages an invoice's marketplace delivery targets: a package-level invoice its own package; an order-level
     // one the order's current, non-cancelled packages (MarketplaceSalesService.CurrentShipmentPackages, the set the
     // issuing step checks), so a package a resend or a split replaced is never sent the link. The owner's manual
-    // resend (InvoicingBillingService.EnqueueDeliveryAsync) uses the same set.
+    // resend (InvoiceJobCommands.EnqueueDeliveryAsync) uses the same set.
     internal static IQueryable<ShipmentPackage> DeliveryTargetPackages(AppDbContext db, Guid tenantId, Invoice invoice)
     {
         var packages = invoice.PackageId is { } packageId

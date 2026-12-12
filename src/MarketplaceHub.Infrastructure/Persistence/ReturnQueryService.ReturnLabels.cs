@@ -42,7 +42,7 @@ internal sealed partial class ReturnQueryService
     // n11's invoice link (InvoiceLabelPolicy.InvoiceLabelForPlatform reads "invoiceLink" from the snapshot): a superset of
     // the snapshots that may hold it, which JsonText then decides.
     private static readonly string SnapshotInvoiceLinkPattern = ReturnSearchText.JsonWordsPattern("INVOICELINK");
-    private static readonly string[] PreProviderRefusalCodes = [.. InvoicingBillingService.PreProviderRefusalCodes];
+    private static readonly string[] PreProviderRefusalCodes = [.. InvoiceBillingRules.PreProviderRefusalCodes];
 
     // The hand-set status (InvoiceLabelPolicy.ManualInvoiceLabel: trimmed, any case).
     private static readonly string ManualUploadedPattern = ReturnSearchText.TrimmedIgnoreCasePattern("UPLOADED");
@@ -76,7 +76,7 @@ internal sealed partial class ReturnQueryService
                 .Select(invoice => invoice.Status == InvoiceStatus.Submitting
                         ? (invoice.ExternalReference == null || Regex.IsMatch(invoice.ExternalReference, BlankTextPattern)) && invoice.LastErrorCode != null && refusals.Contains(invoice.LastErrorCode) ? "FATURA_REDDEDILDI" : "FATURA_ISLENIYOR"
                     : invoice.Status == InvoiceStatus.UnknownResult ? "FATURA_BELIRSIZ"
-                    : invoice.Status == InvoiceStatus.AdjustmentRequired ? InvoicingBillingService.AdjustmentRequiredLabel
+                    : invoice.Status == InvoiceStatus.AdjustmentRequired ? InvoiceWorkspaceLabels.AdjustmentRequiredLabel
                     : invoice.Status == InvoiceStatus.ManualReview && invoice.ExternalReference != null && invoice.ExternalReference != "" ? InvoiceNeedsReviewLabel
                     : invoice.Status == InvoiceStatus.MarketplaceFailed
                         || (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending) && invoice.LastErrorCode != null ? "FATURA_PLATFORMA_AKTARILMADI"

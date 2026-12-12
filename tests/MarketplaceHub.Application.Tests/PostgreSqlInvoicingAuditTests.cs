@@ -639,7 +639,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
                 var service = NewBillingService(db, null, DeliveryWritesOn);
                 var view = (await service.GetAsync(seed.Tenant.Id, invoice.Id, CancellationToken.None)).Value!;
                 Assert.NotNull(view.DeliveryRetry);
-                Assert.Contains(InvoicingBillingService.RetryDeliveryAction, view.AllowedActions);
+                Assert.Contains(InvoiceJobCommands.RetryDeliveryAction, view.AllowedActions);
                 var retry = await service.RetryDeliveryAsync(seed.Tenant.Id, invoice.Id, "sf6-owner", "sf6-owner", CancellationToken.None);
                 Assert.True(retry.Succeeded, retry.Error?.Message);
                 retryJobId = retry.Value;
@@ -1343,7 +1343,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             // The date never blocks the preview (its confirmability here depends on the test connection's credential only).
             Assert.DoesNotContain("gönderim", item.BlockedReason ?? "", StringComparison.OrdinalIgnoreCase);
             Assert.True(draft.Succeeded, draft.Error?.Message);
-            var frozen = await InvoicingBillingService.FiscalSentAtAsync(db, seed.Tenant.Id, seed.Package.Id, seed.Package.StatusOccurredAt, CancellationToken.None);
+            var frozen = await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, seed.Tenant.Id, seed.Package.Id, seed.Package.StatusOccurredAt, CancellationToken.None);
             var expected = shippedRecord ? shippedAt : seed.Package.StatusOccurredAt;
             Assert.True(Math.Abs((frozen - expected).TotalMilliseconds) < 1, $"frozen {frozen:O}");
             Assert.True(Math.Abs((item.DeliverySentAt!.Value - frozen).TotalMilliseconds) < 1, $"preview {item.DeliverySentAt:O}");
@@ -1846,7 +1846,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         seed.Order.GrossAmount = seed.Order.NetAmount = 60m;
         seed.Package.GrossAmount = seed.Package.NetAmount = 60m;
         invoice.Status = InvoiceStatus.ManualReview;
-        invoice.LastErrorCode = InvoicingBillingService.OperatorConfirmedNoRemoteInvoiceCode;
+        invoice.LastErrorCode = InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode;
         await SeedRetryAsync(seed, kept, cancelled, invoice, protection, frozenLines: [(kept, 60m), (cancelled, 60m)], attemptOutcome: "UNKNOWN");
 
         try

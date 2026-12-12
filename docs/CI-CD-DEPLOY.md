@@ -429,6 +429,13 @@ Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEH
 Kapatmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_SHADOW=false` yazıp yeniden deploy (anahtar uygulama açılırken okunur); açmak: satırı silin ya da `true` yapıp yeniden deploy.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilterShadow__Enabled`.
 
+## WAL artıklarının Drive'a kopyası
+
+Anahtar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; yalnız `true`
+açar, boş ya da başka bir değer kapalıdır). Sunucu bayrağı `deploy/secrets/wal_delta.enabled` ile birlikte açılır: sıra, doğrulama,
+geri alma ve açtıktan sonra gözlenecekler RUNBOOK-GERI-ALMA.md bölüm 9a'dadır.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`.
+
 ## Sunucu dışı yedek (Y3, Y4)
 
 **Panelden yönetilir (13 Kasım 2026'dan beri):** Sistem Ayarları › Veri › **Google Drive Yedeği** (yalnız sahip ve

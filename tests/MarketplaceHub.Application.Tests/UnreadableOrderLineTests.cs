@@ -119,7 +119,7 @@ public sealed class UnreadableOrderLineTests
         Assert.Contains("Okunamayan Ürün Satırı", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("Okunamayan Ürün Satırı", InvoiceIssuePolicy.DescribeValidationCode(InvoiceIssuePolicy.OrderLineUnreadableCode), StringComparison.Ordinal);
         // The last check stopped it before the provider: nothing was issued, and it waits for the owner's new approval.
-        Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.ManualReview, InvoiceIssuePolicy.OrderLineUnreadableCode, null));
+        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.ManualReview, InvoiceIssuePolicy.OrderLineUnreadableCode, null));
     }
 
     private static string ShopifyLine(int id, string? price) => price is null
