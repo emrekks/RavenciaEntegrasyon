@@ -849,6 +849,11 @@ Pazaryeri kodları (`"TRENDYOL"`, `"N11"` …) tek yerde yazılır: `PlatformPro
   `MarketplaceInvoiceLinkPolicy.cs`, `FullStockReconcileRuns.cs` › `Platforms` listesi), yani yeni kaydın bu yerlere ayrıca yazılması gerekmez; `PlatformProfileTests` yeni satırın değerlerini de sabitlemelidir.
 - **Yeni kodda ham kod yasak:** adaptör klasörleri dışında `"TRENDYOL"` gibi ham bir kod yazılmaz; `PlatformCodes.<Ad>` ya da profil kullanılır. `PlatformCodeLiteralArchitectureTests` ham kodları dosya başına sayar ve sayının yalnız azalmasına izin verir;
   tabanda olmayan yeni bir dosyada sıfırdan fazlası testi düşürür, bir dosya çevrilince tabanı düşürülür.
+- **Platform dalları yalnız azalır:** `PlatformBranchArchitectureTests` platform koduna göre karar veren yerleri dosya başına sayar (`==`/`!=` karşılaştırması, `Equals` çağrısı, `is` deseni,
+  `switch` kolu, `case` etiketi; desen, kol ve etiket kaç kod adlandırırsa adlandırsın bir sayılır). Değer olarak geçen kod (argüman, üçlü ifade sonucu, başlatıcı), sabit kod kümeleri (`Contains`),
+  yorum ve metin, `PlatformProfile.cs` ve adaptör klasörleri sayılmaz; testler taranmaz. Taban `tests/MarketplaceHub.Application.Tests/ArchitectureTests/PlatformBranchBaseline.txt`
+  (13 Aralık 2026: 1.087 yer, 159 dosya). Artış testi düşürür: dal profile (veri alanı) ya da platformun adaptörüne taşınır, kalması gerekiyorsa taban satırı üstüne `# neden` yazılarak elle yükseltilir.
+  Düşüş yalnız yazdırılır; `MARKETPLACEHUB_WRITE_PLATFORM_BRANCH_BASELINE=1` ile koşulan test tabanı düşürerek yeniden yazar (yükseltmez).
 - **Bilinen sınırlama / sonraki faz:** ham kodların büyük kısmı (en çok `MarketplaceConnectionService.cs`) tabanda durur; çevirmeler dosya dosya, tabanı düşürerek yapılır ve platforma göre dallanan koşullar uygun olduğunda profile taşınır.
   Bu bir plandır, tarihli bir söz değil; her çeviri kendi küçük değişikliğidir ve davranışı değiştirmez.
 
