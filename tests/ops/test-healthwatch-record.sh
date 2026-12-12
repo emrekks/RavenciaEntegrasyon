@@ -12,11 +12,18 @@ repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
 source "$tests_dir/assert.sh"
 echo "healthwatch record and off-site ages"
 
-[[ -r /proc/uptime ]] || { echo "  skip no /proc/uptime here (the watch reads it); CI runs this"; finish "healthwatch record and off-site ages"; exit 0; }
+# GNU date and touch (-d) are assumed, as on the server and in CI: say so instead of failing oddly.
+gnu_ok=1
+date -u -d "-1 hour" +%s >/dev/null 2>&1 || gnu_ok=0
+if (( gnu_ok )) && ! touch -d "1 hour ago" "${TMPDIR:-/tmp}/.healthwatch-touch-probe" 2>/dev/null; then gnu_ok=0; fi
+rm -f "${TMPDIR:-/tmp}/.healthwatch-touch-probe"
+if (( ! gnu_ok )); then echo "  skip needs GNU date and touch -d"; finish "healthwatch record and off-site ages"; exit 0; fi
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/bin" "$work/state" "$work/backup"
+# The watch skips the first 10 minutes after a boot (a CI runner has just booted): its uptime source is a file here.
+printf '100000.00 0.00\n' > "$work/uptime"
 set_name="$(date -u -d '-1 hour' +%Y%m%dT%H%M%SZ)"
 mkdir -p "$work/backup/$set_name"
 touch "$work/backup/$set_name/.verified"
@@ -50,7 +57,7 @@ EOF
 chmod +x "$work/bin/"*
 
 watch() {
-  PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" \
+  PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" RAVENCIA_HEALTHWATCH_UPTIME_FILE="${UPTIME_FILE:-$work/uptime}" \
     bash "$repository_root/deploy/scripts/healthwatch.sh" 2>&1
 }
 last() { cat "$work/state/last.txt"; }
@@ -67,6 +74,14 @@ assert_contains "$output" "Healthy." "and says so"
 assert_contains "$(last)" " ok (failing runs in a row: 0)" "last.txt says ok"
 assert_contains "$(last)" "alert channel: none configured" "and that no alert channel exists"
 if [[ "$(head -n 1 "$work/state/last.txt")" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\ ok ]]; then pass "starting with the UTC time"; else fail "starting with the UTC time ($(head -n 1 "$work/state/last.txt"))"; fi
+
+# 1b. Within 10 minutes of a boot the watch does nothing (and leaves the record as it was).
+before="$(cat "$work/state/last.txt")"
+printf '138.00 0.00\n' > "$work/uptime-young"
+status=0; output="$(UPTIME_FILE="$work/uptime-young" watch)" || status=$?
+assert_eq "0" "$status" "a freshly booted host is skipped without a failure"
+assert_contains "$output" "still starting" "and says so"
+assert_eq "$before" "$(cat "$work/state/last.txt")" "the record is left alone"
 
 # 2. A failed ravencia unit is a problem and stays in last.txt.
 status=0; output="$(UNITS_FAILED='ravencia-wal-ship.service loaded failed failed Publish the WAL\n' watch)" || status=$?

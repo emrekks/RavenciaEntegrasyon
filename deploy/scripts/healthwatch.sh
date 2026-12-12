@@ -35,7 +35,8 @@ if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 source "$script_dir/lib.sh"
 
 now="$(date -u +%s)"
-uptime_seconds="$(cut -d. -f1 /proc/uptime)"
+# Test hook: RAVENCIA_HEALTHWATCH_UPTIME_FILE (a file in /proc/uptime format; a freshly booted CI runner is "still starting").
+uptime_seconds="$(cut -d. -f1 "${RAVENCIA_HEALTHWATCH_UPTIME_FILE:-/proc/uptime}")"
 if (( uptime_seconds < 600 )); then
   echo "Host booted ${uptime_seconds}s ago; the stack is still starting."
   exit 0
