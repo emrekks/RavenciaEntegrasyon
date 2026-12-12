@@ -104,7 +104,7 @@ public sealed partial class InvoicingJobProcessor
                 {
                     var platformRead = await marketplace.QueryDeliveryAsync(
                         Context(tenantId, targetPackage.ConnectionId, correlationId, $"invoice-precheck:{invoice.Id:N}:{targetPackage.Id:N}", IntegrationOperation.Automatic),
-                        WithLookup(new(targetPackage.ExternalPackageId, order.OrderNumber, ShopifyOrderGid(order.ExternalOrderId)), order, targetPackage),
+                        InvoiceJobReadRules.WithLookup(new(targetPackage.ExternalPackageId, order.OrderNumber, InvoiceJobReadRules.ShopifyOrderGid(order.ExternalOrderId)), order, targetPackage),
                         cancellationToken);
                     // Before issuing, the same unknown is the precheck's own stop (retryable from the workspace once it reads clearly).
                     if (!platformRead.IsSuccess && platformRead.Error!.Code == HepsiburadaInvoiceInfoPolicy.LineInvoiceInfoMissingCode)
@@ -211,7 +211,7 @@ public sealed partial class InvoicingJobProcessor
                 Package = fiscalDeliveryPackage,
                 Lines = lines.Select(x => new { x.LineSequence, x.DescriptionSnapshot, x.SkuSnapshot, x.UnitSnapshot, x.Quantity, x.UnitPrice, x.DiscountAmount, x.VatRate, x.VatAmount, x.LineTotal })
             });
-            var hash = Hash(canonical); var started = timeProvider.GetUtcNow();
+            var hash = InvoiceJobReadRules.Hash(canonical); var started = timeProvider.GetUtcNow();
             var attempt = new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, AttemptNumber = await NextAttempt(tenantId, invoice.Id, cancellationToken), RequestHash = hash, Outcome = "STARTED", ExternalReference = providerUuid, StartedAt = started };
             // A Submitting invoice with an error code means "refused, nothing in flight" (retryable in the
             // workspace); an automatic retry that reaches this point is in flight again, so the code goes.

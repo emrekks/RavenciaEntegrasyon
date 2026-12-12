@@ -185,7 +185,7 @@ public sealed partial class InvoicingJobProcessor
     }
 
     // One reconcile per cancellation request (its correlation id); a retry of the same cancellation job keeps the key.
-    internal static string CancellationReconcileSuffix(string correlationId) => $"after-cancellation:{Hash(correlationId)[..16]}";
+    internal static string CancellationReconcileSuffix(string correlationId) => $"after-cancellation:{InvoiceJobReadRules.Hash(correlationId)[..16]}";
 
     private async Task EnqueueAutomaticJob(Guid tenantId, Guid connectionId, Guid invoiceId, string jobType, string suffix, string correlationId, CancellationToken cancellationToken)
     {

@@ -17,7 +17,7 @@ public sealed partial class InvoicingJobProcessor
             return Rejected("INVOICE_DELIVERY_PAYLOAD_INVALID", "Fatura bağlantısı gönderim isteği okunamadı; pazaryerine gönderilmedi.");
         var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
         if (invoice is null) return Rejected("INVOICE_DELIVERY_INVOICE_NOT_FOUND", "Gönderilecek fatura bulunamadı; pazaryerine gönderilmedi.");
-        var requestedPackageId = ReadPackageId(payloadJson);
+        var requestedPackageId = InvoiceJobReadRules.ReadPackageId(payloadJson);
         var packageIds = invoice.PackageId is { } legacyPackageId
             ? new[] { legacyPackageId }
             : requestedPackageId is { } selectedPackageId
@@ -65,7 +65,7 @@ public sealed partial class InvoicingJobProcessor
     private async Task<bool> ResendForExchange(Guid tenantId, Guid jobConnectionId, Guid claimId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
-        var packageId = ReadPackageId(payloadJson);
+        var packageId = InvoiceJobReadRules.ReadPackageId(payloadJson);
         if (invoice is null || packageId is null) return false;
         var claim = await db.ReturnClaims.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == claimId, cancellationToken);
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId && x.OrderId == invoice.OrderId, cancellationToken);
@@ -130,7 +130,7 @@ public sealed partial class InvoicingJobProcessor
         AdapterResult<InvoiceDeliveryResult> result;
         try
         {
-            result = await marketplace.DeliverAsync(context, new(package.ExternalPackageId, "LINK", payload, Hash($"exchange-resend:{claim.Id:N}:{invoice.Id:N}:{package.Id:N}"), order?.StoreFrontCode), cancellationToken);
+            result = await marketplace.DeliverAsync(context, new(package.ExternalPackageId, "LINK", payload, InvoiceJobReadRules.Hash($"exchange-resend:{claim.Id:N}:{invoice.Id:N}:{package.Id:N}"), order?.StoreFrontCode), cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

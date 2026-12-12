@@ -66,10 +66,10 @@ public sealed class PazaramaInvoiceTests
     [Fact]
     public void The_order_guid_comes_from_the_order_snapshot()
     {
-        Assert.Equal(OrderGuid, InvoicingJobProcessor.PazaramaOrderId($$"""{"name":"X","pazaramaOrderId":"{{OrderGuid}}"}"""));
-        Assert.Null(InvoicingJobProcessor.PazaramaOrderId("{}"));
-        Assert.Null(InvoicingJobProcessor.PazaramaOrderId(null));
-        Assert.Null(InvoicingJobProcessor.PazaramaOrderId("not json"));
+        Assert.Equal(OrderGuid, InvoiceJobReadRules.PazaramaOrderId($$"""{"name":"X","pazaramaOrderId":"{{OrderGuid}}"}"""));
+        Assert.Null(InvoiceJobReadRules.PazaramaOrderId("{}"));
+        Assert.Null(InvoiceJobReadRules.PazaramaOrderId(null));
+        Assert.Null(InvoiceJobReadRules.PazaramaOrderId("not json"));
     }
 
     [Theory]

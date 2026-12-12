@@ -104,17 +104,6 @@ public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProvi
         catch (Exception exception) when (exception is not OperationCanceledException) { }
     }
 
-    internal static string? PazaramaOrderId(string? customerSnapshotJson)
-    {
-        if (string.IsNullOrWhiteSpace(customerSnapshotJson)) return null;
-        try
-        {
-            using var document = JsonDocument.Parse(customerSnapshotJson);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("pazaramaOrderId", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : null;
-        }
-        catch (JsonException) { return null; }
-    }
-
     private async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
@@ -151,10 +140,6 @@ public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProvi
         return true;
     }
 
-    private static string NormalizeRemoteStatus(string? value) => string.IsNullOrWhiteSpace(value)
-        ? "EMPTY"
-        : value.Trim().Replace('-', '_').Replace(' ', '_').ToUpperInvariant();
-
     private async Task<Invoice?> FindInvoice(Guid tenantId, string payloadJson, CancellationToken cancellationToken)
     {
         try { using var document = JsonDocument.Parse(payloadJson); var id = document.RootElement.GetProperty("invoiceId").GetGuid(); return await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); }
@@ -164,6 +149,4 @@ public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProvi
     private async Task<int> NextAttempt(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) => await db.InvoiceSubmissionAttempts.CountAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId, cancellationToken) + 1;
 
     private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotencyKey, IntegrationOperation operation = IntegrationOperation.Manual) => new(tenantId, connectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: operation);
-
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
