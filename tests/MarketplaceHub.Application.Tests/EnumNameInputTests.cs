@@ -72,6 +72,22 @@ public sealed class EnumNameInputTests
         Assert.True(result.Error.FieldErrors!.ContainsKey("disposition"));
     }
 
+    // The Returns screen's stock decision options send server names: NOT_RECEIVED was refused, so "Teslim Alınmadı"
+    // never saved. Every option is a ReturnStockDispositionKind name and every kind has an option.
+    [Fact]
+    public void ReturnDispositionOptions_OnTheWebAreTheServerNames()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MarketplaceHub.sln"))) root = root.Parent;
+        var source = File.ReadAllText(Path.Combine(root!.FullName, "src", "MarketplaceHub.Web", "src", "features", "marketplace", "returns", "return-disposition-options.ts"));
+        var values = System.Text.RegularExpressions.Regex.Matches(source, @"value: '([^']*)'").Select(match => match.Groups[1].Value).ToList();
+
+        Assert.Equal(Enum.GetValues<ReturnStockDispositionKind>().Length, values.Count);
+        var kinds = values.Select(value => EnumNames.TryParse<ReturnStockDispositionKind>(value, out var kind) ? kind : (ReturnStockDispositionKind?)null).ToList();
+        Assert.DoesNotContain(null, kinds);
+        Assert.Equal(Enum.GetValues<ReturnStockDispositionKind>().Order(), kinds.Select(kind => kind!.Value).Order());
+    }
+
     [Theory]
     [InlineData("New, Processing")]
     [InlineData("READY_TO_SHIP,SHIPPED")]
