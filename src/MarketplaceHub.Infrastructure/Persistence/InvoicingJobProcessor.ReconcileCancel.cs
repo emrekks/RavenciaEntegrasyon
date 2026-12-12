@@ -152,6 +152,26 @@ public sealed partial class InvoicingJobProcessor
             await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, invoice.UpdatedAt, correlationId, cancellationToken);
             return true;
         }
+        // The fence before the request (as Submit's STARTED save, 12 Dec 2026). A run that took this job over after an earlier
+        // run's lease ran out does not send while that run's request may still be in flight: its trace is younger than the
+        // invoice's last outcome save and than CancellationInFlightWindow. It waits as a pending cancellation does.
+        var now = timeProvider.GetUtcNow();
+        if (await CancellationRequestInFlightAsync(invoice, now, cancellationToken))
+            throw new JobProcessingException(JobExecutionResult.Retry("INVOICE_CANCELLATION_REMOTE_PENDING", "E-Arşiv iptal isteği henüz nihai duruma ulaşmadı.", TimeSpan.FromMinutes(2)));
+        // The trace of this request and a move of the invoice's version are saved before it leaves: a run that read the invoice
+        // before another run's trace or outcome (it froze past its lease) fails here on the version and sends nothing.
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            Action = CancellationRequestSentAction,
+            TargetType = "Invoice",
+            TargetId = invoice.Id.ToString("D"),
+            Reason = "efaturam-cancellation-request",
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
+        invoice.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
         var result = await provider.CancelAsync(Context(tenantId, connectionId, correlationId, $"cancel:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, "OPERATOR_CONFIRMED"), cancellationToken);
         if (result.IsSuccess)
         {
@@ -180,6 +200,24 @@ public sealed partial class InvoicingJobProcessor
             throw JobProcessingException.FromAdapter(error);
         }
         return true;
+    }
+
+    // The audit row saved right before an e-Archive cancellation request leaves (Cancel's fence).
+    internal const string CancellationRequestSentAction = "EFATURAM_CANCELLATION_REQUEST_SENT";
+
+    // How long a cancellation request without an outcome save counts as possibly still in flight. Longer than a lease
+    // (JobRetryPolicy.DefaultLeaseDuration, 2 minutes) many times over; after it a run of the job asks the provider again.
+    internal static readonly TimeSpan CancellationInFlightWindow = TimeSpan.FromMinutes(10);
+
+    // Whether a cancellation request of this invoice went out and no outcome was saved since: every outcome save moves the
+    // invoice's UpdatedAt past the request's trace (the trace save itself leaves UpdatedAt as it was).
+    private async Task<bool> CancellationRequestInFlightAsync(Invoice invoice, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var target = invoice.Id.ToString("D");
+        var lastOutcome = invoice.UpdatedAt.ToUniversalTime();
+        var windowStart = now.Add(-CancellationInFlightWindow).ToUniversalTime();
+        return await db.AuditLogs.AsNoTracking().AnyAsync(x => x.TenantId == invoice.TenantId && x.Action == CancellationRequestSentAction
+            && x.TargetType == "Invoice" && x.TargetId == target && x.CreatedAt > lastOutcome && x.CreatedAt > windowStart, cancellationToken);
     }
 
     // One reconcile per cancellation request (its correlation id); a retry of the same cancellation job keeps the key.
