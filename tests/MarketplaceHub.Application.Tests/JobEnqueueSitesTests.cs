@@ -27,7 +27,7 @@ public sealed partial class JobEnqueueSitesTests
     public void EachSitesAutoFillVerdictMatchesThePriorityPolicy()
     {
         // 56 since the instant order refresh became a job (InstantOrderReadRunner, ARC-007 F2); 55 since the panel's connection test did (F1);
-        // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoicingJobProcessor.QueueRejectedReplacementWatch).
+        // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch).
         Assert.Equal(56, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),

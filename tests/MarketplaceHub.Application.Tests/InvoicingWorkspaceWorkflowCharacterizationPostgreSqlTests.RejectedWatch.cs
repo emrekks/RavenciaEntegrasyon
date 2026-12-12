@@ -56,6 +56,14 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     {
         var job = NewJob(world, InvoicingJobTypes.InvoiceReconcile, invoiceId, status, $"{WatchPrefix(invoiceId)}{day}");
         job.CreatedAt = createdAt;
+        if (status == JobStatus.Leased)
+        {
+            // A leased job has always started an attempt and holds a live lease (as on live): another test's lease reaper,
+            // which reads every tenant's rows, leaves it alone. The tenant's rows are deleted at the end (WithWorldAsync).
+            job.AttemptCount = 1;
+            job.LeaseTokenHash = "lease";
+            job.LeaseExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
+        }
         return job;
     }
 
