@@ -4,6 +4,7 @@ using MarketplaceHub.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -706,7 +707,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             throw new InvalidOperationException("Invoice lines are immutable snapshots.");
         if (ChangeTracker.Entries<InvoicePartySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Invoice party snapshots are immutable.");
-        if (ChangeTracker.Entries<InvoiceDocument>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        if (ChangeTracker.Entries<InvoiceDocument>().Any(x => x.State == EntityState.Deleted || x.State == EntityState.Modified && !IsMissingLinkFill(x)))
             throw new InvalidOperationException("Invoice documents are immutable.");
         // An attempt is written as STARTED before the provider call and completed exactly once with its outcome; after that it is immutable.
         if (ChangeTracker.Entries<InvoiceSubmissionAttempt>().Any(x => x.State == EntityState.Deleted
@@ -717,6 +718,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         if (ChangeTracker.Entries<MarketplaceInvoiceReferenceHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Marketplace invoice reference history is append-only.");
     }
+
+    // ID-1 (audit 6 Dec 2026): the one change an invoice document takes. A PDF stored without its provider's permanent link
+    // (rows from before the link was kept) gets that link once, when the document fetch reads the same bytes again
+    // (InvoicingJobProcessor.FetchDocument). Only that column moves, only from empty to a value: the bytes, hash, file,
+    // provider id and time stay as stored, and a link once set is never replaced or cleared.
+    internal static bool IsMissingLinkFill(EntityEntry<InvoiceDocument> entry) =>
+        entry.State == EntityState.Modified
+        && entry.Entity.DocumentType == "PDF"
+        && entry.Properties.Where(property => property.IsModified).Select(property => property.Metadata.Name)
+            .SequenceEqual([nameof(InvoiceDocument.PermanentUrl)])
+        && entry.OriginalValues.GetValue<string?>(nameof(InvoiceDocument.PermanentUrl)) is null
+        && !string.IsNullOrWhiteSpace(entry.Entity.PermanentUrl);
 
     private static void ConfigureIdentity(ModelBuilder builder)
     {

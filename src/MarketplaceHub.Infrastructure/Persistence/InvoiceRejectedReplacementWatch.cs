@@ -10,6 +10,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and the owner told once when the reads keep failing. Run by InvoiceDueScan.ScanDue on its own context.
 internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
 {
+    // How long after its marker a lost notice is still written (TellOwnerRejectedWatchUnreadable): well inside the week the
+    // notification center keeps a notice (PanelNotificationPolicy.Retention), so a notice purged later never reads as lost.
+    internal static readonly TimeSpan NoticeRetryWindow = TimeSpan.FromDays(1);
+
     // B14A-05 (second review): a refused invoice (29 / 405) the owner replaced is read once a day (one INVOICE_RECONCILE
     // per Istanbul day, a status read only, never a write) for InvoiceProviderRejectionPolicy.RejectedReplacementWatch
     // after its replacement, then no more. A read that is neither refused nor cancelled raises the owner's alarm
@@ -64,7 +68,12 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
     private async Task<InvoiceProblemNotices.Change?> TellOwnerRejectedWatchUnreadable(Guid tenantId, Guid invoiceId, Guid orderId, string? externalReference, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var key = $"invoice-rejected-watch-unreadable:{invoiceId:N}";
-        if (await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == key, cancellationToken)) return null;
+        var notice = new InvoiceProblemNotices.Change(tenantId, invoiceId, orderId, InvoiceProblemNoticePolicy.State.ResultUnknown,
+            InvoiceStatus.Rejected, InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, externalReference, []);
+        var marker = await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == key)
+            .Select(issue => new { issue.Status, issue.FirstSeenAt }).SingleOrDefaultAsync(cancellationToken);
+        if (marker is not null)
+            return await NoticeLostAsync(tenantId, invoiceId, marker.Status, marker.FirstSeenAt, now, cancellationToken) ? notice : null;
         db.OperationalIssues.Add(new OperationalIssue
         {
             Id = Guid.CreateVersion7(),
@@ -77,7 +86,24 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
             LastSeenAt = now,
             OccurrenceCount = 1
         });
-        return new InvoiceProblemNotices.Change(tenantId, invoiceId, orderId, InvoiceProblemNoticePolicy.State.ResultUnknown,
-            InvoiceStatus.Rejected, InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, externalReference, []);
+        return notice;
     }
+
+    // The marker stood but its notice did not: the write after the scan's save failed (InvoiceProblemNotices swallows it) or
+    // the process ended between the two. The notice is written again only while the marker is open (not acknowledged or
+    // resolved) and younger than NoticeRetryWindow, and only when no notice of the watch's stem was written since the marker:
+    // one the owner read, dismissed or marked handled, or that closed, counts as written, so the owner is never told twice.
+    // A notice of the same stem from before the marker (the record's earlier life) does not count. Two scans writing it at
+    // once meet on the notice's key (RecordOneAsync).
+    private async Task<bool> NoticeLostAsync(Guid tenantId, Guid invoiceId, IssueStatus status, DateTimeOffset markedAt, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (status != IssueStatus.Open || markedAt < now - NoticeRetryWindow) return false;
+        var stem = InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.ResultUnknown);
+        // The notice is stamped with the database's clock right after the marker's save (the application's clock).
+        var since = markedAt.ToUniversalTime() - NoticeClockTolerance;
+        return !await db.PanelNotifications.AsNoTracking().AnyAsync(notification => notification.TenantId == tenantId && notification.UserId == null
+            && notification.ClientKey.StartsWith(stem) && notification.CreatedAt >= since, cancellationToken);
+    }
+
+    private static readonly TimeSpan NoticeClockTolerance = TimeSpan.FromMinutes(2);
 }
