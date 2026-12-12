@@ -1231,6 +1231,8 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
    each take a full row under it (the desktop pushes them to the row's right end, which ran off a phone; half a row cuts
    the dates). A figure's note stays on one line. */
 @media (max-width: 760px) {
+  /* The filter card hugs its three controls (owner, 12 Dec 2026): 12 px inside on every side, 8 px between the controls (the row's own gap). */
+  .app-shell.stitch-shell main .reports-page .reports-filters { padding: 12px; }
   .app-shell.stitch-shell main .reports-page .reports-period-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .app-shell.stitch-shell main .reports-page .reports-period-row > .reports-segmented { grid-column: 1 / -1; min-width: 0; }
   .app-shell.stitch-shell main .reports-page .reports-period-row > .reports-period-custom { margin-left: 0; min-width: 0; }
