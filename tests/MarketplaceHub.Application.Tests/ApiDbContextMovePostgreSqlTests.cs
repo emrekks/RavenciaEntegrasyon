@@ -956,6 +956,8 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             JobDedupKey = $"move:{Guid.NewGuid():N}",
             EffectIdempotencyKey = $"move:{Guid.NewGuid():N}",
             Status = JobStatus.Leased,
+            // A real leased row has counted its attempt (the reaper of another test may collect this one).
+            AttemptCount = 1,
             LeaseTokenHash = "lease",
             LeaseExpiresAt = now.AddMinutes(-30),
             AvailableAt = now.AddMinutes(-40),
