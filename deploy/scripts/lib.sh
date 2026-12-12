@@ -387,3 +387,36 @@ failed_units_problem() {
   [[ -n "$units" ]] || return 0
   printf 'failed systemd unit(s): %s (journalctl -u <unit>)' "$units"
 }
+
+# The WAL archive the host published for the off-site copy (offsite-extra/wal/.verified, written by wal-archive.sh ship
+# twice a day) must not be older than <limit hours> (13: the 12 hours between two ships and an hour of slack). The unit
+# ravencia-wal-ship failed on every run from 10 Dec 2026 and nothing showed it. <marker epoch> is the marker's write time,
+# empty when it does not exist. Prints one line, nothing when fresh. No semicolons (the alert joins problems with one).
+#   wal_offsite_host_problem <marker epoch or empty> <now epoch> <limit hours>
+wal_offsite_host_problem() {
+  local marker="$1" now="$2" limit="${3:-13}" age
+  if [[ -z "$marker" ]]; then
+    printf 'the WAL archive was never published for the off-site copy (offsite-extra/wal/.verified missing, wal-archive.sh ship)'
+    return 0
+  fi
+  age=$(( now - marker ))
+  (( age >= limit * 3600 )) || return 0
+  printf 'the off-site WAL archive on the host is %sh old (limit %sh, ravencia-wal-ship)' "$(( age / 3600 ))" "$limit"
+}
+
+# What the worker's Google Drive copy last did (iam.tenant_settings "offsite-backup-state" of the host tenant), as ages in
+# seconds, -1 when never: the last full set copy (lastSuccessAt) and the WAL archive that copy carried (lastWalShippedAt).
+# Nothing to judge without a copy (Drive not set up). A stale copy is reported alone, else a copy without WAL or with an old
+# one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). Same limit as the host check.
+#   drive_copy_problem <copy age s or -1> <wal age s or -1> <limit hours>
+drive_copy_problem() {
+  local copy_age="$1" wal_age="$2" limit="${3:-13}"
+  (( copy_age >= 0 )) || return 0
+  if (( copy_age >= limit * 3600 )); then
+    printf 'the last full backup copy on Google Drive is %sh old (limit %sh)' "$(( copy_age / 3600 ))" "$limit"
+  elif (( wal_age < 0 )); then
+    printf 'the last Google Drive copy carries no WAL archive (extra/wal, ravencia-wal-ship)'
+  elif (( wal_age >= limit * 3600 )); then
+    printf 'the WAL archive in the last Google Drive copy is %sh old (limit %sh, ravencia-wal-ship)' "$(( wal_age / 3600 ))" "$limit"
+  fi
+}

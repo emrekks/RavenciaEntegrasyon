@@ -87,7 +87,7 @@ jobs:
 
   ops:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +102,14 @@ jobs:
       # ci-entrypoint decisions and the shutdown guard's lock wait.
       - name: Test deployment shell scripts
         run: bash tests/ops/run.sh
+
+      # Real systemd on the runner: the sandbox settings of every deploy/systemd/ravencia-*.service unit are given to a
+      # transient unit (systemd-run) that runs the basic host commands the units' scripts use (tar, cp, sha256sum, flock,
+      # find, a state-directory write ...). A setting that breaks one fails the step and is named by a binary search
+      # (live finding 11 Dec 2026: RestrictSUIDSGID=yes made tar fail). Where systemd-run cannot start a unit the step says
+      # SKIPPED and annotates the run; it never passes silently (docs/CI-CD-DEPLOY.md).
+      - name: Systemd sandbox smoke test
+        run: sudo bash tests/ops/systemd-sandbox-smoke.sh
 
       # The previous API and Worker run while a deploy migrates: new migrations stay additive and lock-free
       # (docs/CI-CD-DEPLOY.md "Migration kuralları").

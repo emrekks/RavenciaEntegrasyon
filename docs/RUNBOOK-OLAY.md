@@ -26,7 +26,7 @@ repo kökü `~/RavenciaEntegrasyon`. Deploy ve geri alma ayrıntıları: [CI-CD-
 
 | Kaynak | Komut / yer |
 | --- | --- |
-| Alarm kanalı | `send-alert.sh` bildirimleri (deploy, yedek, healthwatch, disk) |
+| Alarm kanalı | `send-alert.sh` bildirimleri (deploy, yedek, healthwatch, disk). **Kanal tanımsızsa (`alert_webhook_url.txt`/`alert_smtp.txt` yok) bildirim hiç gitmez:** son healthwatch turunun kaydı `/var/lib/ravencia-healthwatch/last.txt` (zaman, `ok` ya da sorun satırları, kanal durumu), yönetici için `ravencia-ro host` çıktısında "== healthwatch (last run)"; ayrıca `systemctl --failed` ve `journalctl -u 'ravencia-*' --since -24h` |
 | SSH girişleri | `journalctl -u ssh --since -24h \| grep -E 'Accepted\|Failed'`, `last -a \| head -30`, `sudo lastb \| head` |
 | `sudo` kullanımı | `journalctl _COMM=sudo --since -24h` |
 | Kenar erişim logu | `journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since -2h` (JSON; `remote_ip`, `uri`, `status`) |

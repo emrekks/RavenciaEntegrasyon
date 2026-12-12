@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# deploy/scripts/healthwatch.sh end to end against stubs (docker, curl, systemctl, openssl, sudo) and plain directories:
+#   - every run leaves <state dir>/last.txt, the record that stays when no alert channel is configured (send-alert.sh then
+#     only says "skipped"), and the read-only "host" request prints it;
+#   - the age of the WAL archive published for the off-site copy (offsite-extra/wal/.verified) and of the last Google Drive
+#     copy with the WAL it carried (live finding 11 Dec 2026: ravencia-wal-ship failed for a day and nothing said so).
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+echo "healthwatch record and off-site ages"
+
+[[ -r /proc/uptime ]] || { echo "  skip no /proc/uptime here (the watch reads it); CI runs this"; finish "healthwatch record and off-site ages"; exit 0; }
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/bin" "$work/state" "$work/backup"
+set_name="$(date -u -d '-1 hour' +%Y%m%dT%H%M%SZ)"
+mkdir -p "$work/backup/$set_name"
+touch "$work/backup/$set_name/.verified"
+
+cat > "$work/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+[[ "${1:-}" == -n ]] && shift
+exec "$@"
+EOF
+printf '#!/usr/bin/env bash\nprintf 200\n' > "$work/bin/curl"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$work/bin/openssl"
+cat > "$work/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf '%b' "${UNITS_FAILED:-}"
+EOF
+cat > "$work/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  ps) printf 'container-id\n' ;;
+  inspect) printf 'healthy\n' ;;
+  volume) printf '%s\n' "$BACKUP_ROOT" ;;
+  exec)
+    sql="${*: -1}"
+    case "$sql" in
+      *max_connections*) printf '5 100\n' ;;
+      *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
+      *offsite-backup-state*) printf '%s\n' "$DRIVE_STATE" ;;
+    esac ;;
+esac
+EOF
+chmod +x "$work/bin/"*
+
+watch() {
+  PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" \
+    bash "$repository_root/deploy/scripts/healthwatch.sh" 2>&1
+}
+last() { cat "$work/state/last.txt"; }
+fresh_wal() { mkdir -p "$work/backup/offsite-extra/wal"; touch "$work/backup/offsite-extra/wal/.verified"; }
+hours=3600
+
+# 1. Everything fine: "ok" with the time, and the alert channel state (none here).
+fresh_wal
+DRIVE_STATE="$((2 * hours)) $((2 * hours))"
+export DRIVE_STATE
+status=0; output="$(watch)" || status=$?
+assert_eq "0" "$status" "a healthy run exits 0 ($output)"
+assert_contains "$output" "Healthy." "and says so"
+assert_contains "$(last)" " ok (failing runs in a row: 0)" "last.txt says ok"
+assert_contains "$(last)" "alert channel: none configured" "and that no alert channel exists"
+if [[ "$(head -n 1 "$work/state/last.txt")" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\ ok ]]; then pass "starting with the UTC time"; else fail "starting with the UTC time ($(head -n 1 "$work/state/last.txt"))"; fi
+
+# 2. A failed ravencia unit is a problem and stays in last.txt.
+status=0; output="$(UNITS_FAILED='ravencia-wal-ship.service loaded failed failed Publish the WAL\n' watch)" || status=$?
+assert_eq "1" "$status" "a failed unit makes the run unhealthy"
+assert_contains "$(last)" "PROBLEMS (failing runs in a row: 1)" "last.txt lists the problems"
+assert_contains "$(last)" "- failed systemd unit(s): ravencia-wal-ship.service" "with the unit"
+assert_contains "$(last)" "alert channel: none configured" "and that nobody was told"
+status=0; output="$(watch)" || status=$?
+assert_contains "$(last)" " ok (failing runs in a row: 0)" "the next healthy run overwrites it with ok"
+
+# 3. The WAL archive on the host: older than 13 hours, or never published.
+touch -d '14 hours ago' "$work/backup/offsite-extra/wal/.verified"
+status=0; output="$(watch)" || status=$?
+assert_eq "1" "$status" "a 14-hour-old WAL publication is a problem"
+assert_contains "$(last)" "the off-site WAL archive on the host is 14h old (limit 13h" "with its age"
+touch -d '12 hours ago' "$work/backup/offsite-extra/wal/.verified"
+status=0; output="$(watch)" || status=$?
+assert_eq "0" "$status" "a 12-hour-old one is fine ($output)"
+rm -f "$work/backup/offsite-extra/wal/.verified"
+status=0; output="$(watch)" || status=$?
+assert_eq "1" "$status" "a missing publication is a problem"
+assert_contains "$(last)" "was never published for the off-site copy" "and says never"
+status=0; output="$(RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS=1 ARCHIVER="off 0 0 f" watch)" || status=$?
+assert_eq "0" "$status" "without archive_mode there is nothing to publish ($output)"
+fresh_wal
+status=0; output="$(RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS=0 watch)" || status=$?
+assert_eq "1" "$status" "the limit is a named variable"
+
+# 4. The Google Drive copy: stale, without WAL, with an old WAL, not set up.
+status=0; output="$(DRIVE_STATE="$((14 * hours)) $((14 * hours))" watch)" || status=$?
+assert_eq "1" "$status" "a 14-hour-old Drive copy is a problem"
+assert_contains "$(last)" "the last full backup copy on Google Drive is 14h old (limit 13h)" "reported by its age"
+status=0; output="$(DRIVE_STATE="$((2 * hours)) -1" watch)" || status=$?
+assert_eq "1" "$status" "a Drive copy without WAL is a problem"
+assert_contains "$(last)" "the last Google Drive copy carries no WAL archive" "and says so"
+status=0; output="$(DRIVE_STATE="$((2 * hours)) $((15 * hours))" watch)" || status=$?
+assert_eq "1" "$status" "a Drive copy with an old WAL is a problem"
+assert_contains "$(last)" "the WAL archive in the last Google Drive copy is 15h old" "and says so"
+status=0; output="$(DRIVE_STATE="" watch)" || status=$?
+assert_eq "0" "$status" "no Drive copy set up: nothing to judge ($output)"
+status=0; output="$(DRIVE_STATE="-1 -1" watch)" || status=$?
+assert_eq "0" "$status" "a Drive that never copied is not judged here ($output)"
+status=0; output="$(RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS=1 DRIVE_STATE="$((2 * hours)) $((2 * hours))" watch)" || status=$?
+assert_eq "1" "$status" "the Drive limit is a named variable"
+
+
+# 6. The read-only "host" request prints the record; without one it says so.
+mkdir -p "$work/ro-bin"
+for command_name in df uptime free top docker systemctl journalctl find xargs du; do
+  case "$command_name" in
+    find|xargs|du) ;;
+    *) printf '#!/usr/bin/env bash\nexit 0\n' > "$work/ro-bin/$command_name" ;;
+  esac
+done
+chmod +x "$work/ro-bin/"*
+sed -e 's/(( EUID != 0 ))/(( 0 ))/' -e "s#/var/lib/ravencia-healthwatch/last.txt#$work/state/last.txt#" "$repository_root/deploy/scripts/readonly-entrypoint.sh" > "$work/entrypoint.sh"
+status=0; output="$(PATH="$work/ro-bin:$PATH" bash "$work/entrypoint.sh" "host 1h" 2>&1)" || status=$?
+assert_contains "$output" "== healthwatch (last run)" "host has a healthwatch section"
+assert_contains "$output" "alert channel: none configured" "and prints last.txt"
+rm -f "$work/state/last.txt"
+output="$(PATH="$work/ro-bin:$PATH" bash "$work/entrypoint.sh" "host 1h" 2>&1)" || true
+assert_contains "$output" "no record yet" "without a record it says so"
+
+finish "healthwatch record and off-site ages"

@@ -762,6 +762,12 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 düzelince "Recovered" mesajı. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
+**Her çalışma `last.txt` yazar** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
+tur sayısı, alarm kanalı var mı, sorun satırları). Kanal tanımsızken alarm kimseye ulaşmaz; bu dosya ve `systemctl --failed` o zaman tek
+kayıttır. Yönetici `ravencia-ro host` (`/prod-logs status` ailesi) çıktısında "== healthwatch (last run)" bölümünü her gün görür.
+Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offsite-extra/wal/.verified` yaşını
+(`RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS`, varsayılan 13: ship günde iki kez) ve worker'ın Drive kopyasının yaşını ile taşıdığı WAL'ı
+(`RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS`, varsayılan 13; `offsite-backup-state` kaydındaki `lastSuccessAt` ve `lastWalShippedAt`) denetler.
 Aynı alarm akışıyla şunlar da denetlenir: kök disk doluluğu ≥ %85 (`RAVENCIA_DISK_ALERT_PERCENT`),
 PostgreSQL istemci bağlantıları ≥ `max_connections`'ın %80'i (`RAVENCIA_DB_CONNECTION_ALERT_PERCENT`;
 `pg_stat_activity`, postgres konteynerinde `psql`) ve `marketplacehub_backup_staging` içindeki en yeni
@@ -940,6 +946,15 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 - `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
+- `ops` işi ayrıca **gerçek systemd'de sandbox duman testi** koşar (`sudo bash tests/ops/systemd-sandbox-smoke.sh`): her
+  `deploy/systemd/ravencia-*.service` biriminin `[Service]` sertleştirme ayarları (`Protect*`, `Restrict*`, `Private*`,
+  `SystemCall*`, `NoNewPrivileges`, `LockPersonality`, `ReadWritePaths`, `StateDirectory` vb.) `systemd-run --wait --pipe --collect -p …`
+  ile geçici bir birime verilir ve orada betiklerin kullandığı temel host komutları (tar oluşturma/açma, cp, install, chmod, sha256sum,
+  gzip, find, flock, mktemp, state dizinine yazma, varsa age) zararsız dosyalarda çalışır (`systemd-sandbox-payload.sh`). Biri düşerse
+  adım kırmızı olur ve ikili aramayla hangi ayarın bozduğunu yazar (10-11 Aralık 2026: `RestrictSUIDSGID=yes` → `tar: Function not
+  implemented`). `systemd-run` birim başlatamıyorsa (konteyner koşucusu) adım "SKIPPED" yazar ve GitHub uyarı notu bırakır, sessizce
+  geçmez. Mantığı sahte `systemd-run` ile `tests/ops/test-systemd-sandbox-smoke.sh` sınar; gerçek doğrulama Validate'tedir. Yeni bir
+  birim ya da ayar eklerken bu adım onu otomatik kapsar.
 - `ops` işi, sunucudaki Docker Compose sürümünü (5.3.1; sunucuda apt'ten gelir ve hold'dadır, ikili dosyanın
   sha256'sı GitHub sürümüyle aynı) checksum'la kurup sürümü doğrular; `deploy.sh` ve `install-marketplacehub.sh`
   de 5.3.1 ister. Sunucuda Compose güncellenirse bu üç yer birlikte değişir. Ayrıca
