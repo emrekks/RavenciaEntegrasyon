@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The invoice due scan's watch of refused invoices the owner replaced: one status read per record and Istanbul day,
-// and the owner told once when the reads keep failing. Run by InvoicingJobProcessor.ScanDue on its own context.
+// and the owner told once when the reads keep failing. Run by InvoiceDueScan.ScanDue on its own context.
 internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
 {
     // B14A-05 (second review): a refused invoice (29 / 405) the owner replaced is read once a day (one INVOICE_RECONCILE

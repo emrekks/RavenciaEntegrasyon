@@ -81,7 +81,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|6
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1

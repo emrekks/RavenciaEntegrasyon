@@ -12,7 +12,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files, TimeProvider timeProvider, IConfiguration configuration, IDataProtectionProvider dataProtection) : IInvoicingJobProcessor
 {
     private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
-    private readonly InvoiceRejectedReplacementWatch rejectedReplacementWatch = new(db);
+    private readonly InvoiceFollowUpJobs followUpJobs = new(db, timeProvider, configuration);
+    private readonly InvoiceDueScan dueScan = new(db, timeProvider, configuration);
 
     private static readonly TimeSpan[] SubmissionSuccessSaveDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
 
@@ -70,7 +71,7 @@ public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProvi
                 InvoicingJobTypes.MarketplaceDelivery => await Deliver(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.ManualOrderInvoiceDelivery => await DeliverManualOrderInvoiceDocument(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceCancellation => await Cancel(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
-                InvoicingJobTypes.InvoiceDueScan => await ScanDue(tenantId, cancellationToken),
+                InvoicingJobTypes.InvoiceDueScan => await dueScan.ScanDue(tenantId, cancellationToken),
                 InvoicingJobTypes.StageCapabilityProbe => await StageCapabilityProbe(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 // ARC-006: a type this processor does not run dies as the worker's own router would, not as a refusal.
                 _ => throw new JobProcessingException(JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {jobType}"))

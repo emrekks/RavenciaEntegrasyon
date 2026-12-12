@@ -249,7 +249,7 @@ public sealed partial class InvoicingJobProcessor
                 attempt.Outcome = "SUCCEEDED"; attempt.ExternalReference = result.Value!.ExternalReference; attempt.RemoteRequestId = result.Value.RemoteRequestId;
                 ApplySubmissionSuccess(invoice, result.Value, started);
                 // From here on the provider holds the invoice: nothing may be cancelled before its reference is saved.
-                await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+                await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
                 var saved = await SaveSubmissionSuccess(tenantId, connectionId, invoice, result.Value, started, correlationId);
                 await RecordUuidMismatchAsync(tenantId, connectionId, invoice.InvoiceNumber, providerUuid, result.Value.ExternalReference);
                 if (!saved)
@@ -273,7 +273,7 @@ public sealed partial class InvoicingJobProcessor
                         InvoiceStatusTransition.SetExternalReference(invoice, partial.ExternalReference);
                         invoice.EttnUuid ??= partial.EttnUuid;
                         invoice.InvoiceNumber ??= partial.InvoiceNumber;
-                        await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+                        await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
                     }
                     else
                         await QueueUncertainSubmissionRead(tenantId, connectionId, invoice.Id, attempt, correlationId);
@@ -343,7 +343,7 @@ public sealed partial class InvoicingJobProcessor
                         stored = true;
                     }
                     if (stored)
-                        await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
+                        await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, "after-submit", correlationId, CancellationToken.None);
                 }
                 await db.SaveChangesAsync(CancellationToken.None);
                 return string.Equals(invoice.ExternalReference, submitted.ExternalReference, StringComparison.Ordinal);
@@ -386,7 +386,7 @@ public sealed partial class InvoicingJobProcessor
         if (InvoiceProviderIdentityPolicy.UuidToRead(attempt.ExternalReference) is null) return;
         try
         {
-            await EnqueueAutomaticJob(tenantId, connectionId, invoiceId, InvoicingJobTypes.InvoiceReconcile, $"after-uncertain:{attempt.AttemptNumber}", correlationId, CancellationToken.None);
+            await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoiceId, InvoicingJobTypes.InvoiceReconcile, $"after-uncertain:{attempt.AttemptNumber}", correlationId, CancellationToken.None);
         }
         catch (Exception exception) when (exception is System.Data.Common.DbException or InvalidOperationException or TimeoutException)
         {

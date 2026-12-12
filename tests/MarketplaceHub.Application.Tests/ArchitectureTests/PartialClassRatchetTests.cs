@@ -14,7 +14,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     {
         ["CatalogService"] = 8,
         ["InvoicingBillingService"] = 2,
-        ["InvoicingJobProcessor"] = 9,
+        ["InvoicingJobProcessor"] = 8,
         ["Worker"] = 9,
     };
 
@@ -22,7 +22,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     {
         ["CatalogService"] = 2830,
         ["InvoicingBillingService"] = 546,
-        ["InvoicingJobProcessor"] = 3250,
+        ["InvoicingJobProcessor"] = 2761,
         ["Worker"] = 1866,
     };
 

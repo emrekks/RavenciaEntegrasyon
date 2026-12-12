@@ -372,7 +372,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   › `CheckSubmitGates`), bekleyen gönderim akışı (`ScheduledJobProducer.cs` › `EnqueueDueAsync`), gece ve saatlik kontrolün başlangıç
   kapısı (`FullStockReconcileRuns.cs` › `StartScheduleAsync`), ürüne özel Platformlarda Güncelle (`InventoryService.cs` ›
   `EnqueueProductPriceInventorySyncAsync`), ürün yayını işinin SUBMIT kapısı (`ProductJobService.ProductCreate.cs` › `CreateProductCore`),
-  fatura linki kuyruğu (`InvoicingJobProcessor.DeliveryConfirmation.cs` › `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları
+  fatura linki kuyruğu (`InvoiceFollowUpJobs.cs` › `QueueMarketplaceDeliveryAfterDocument`) ve kargo/iade iş kapıları
   (`ActionJobService.cs`). Her karar bir kez değil, yol + bağlantı + karar başına en çok dakikada bir karşılaştırılır (böylece sıcak
   yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
   servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
@@ -1849,7 +1849,7 @@ _Son doğrulama: 9 Aralık 2026._
   yoksa "Dış mali işlem için açık onay zorunludur." (`InvoicingEndpoints.cs` › `EnqueueProtected`).
 - Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
   düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
-  (`InvoicingJobProcessor.ScanAndWatch.cs` › `ScanDue`).
+  (`InvoiceDueScan.cs` › `ScanDue`).
 - **Kendiliğinden olanlar** (yeni mali belge üretmez):
   1. **Kesilmiş faturanın linkinin pazaryerine iletimi** (2 Kas kararı; `InvoiceMarketplaceAutoDeliveryPolicy.cs` › `InvoiceMarketplaceAutoDeliveryPolicy`).
      Şartlar: link hazır, genel ve fatura yazma anahtarları açık, bağlantı aktif ve canlı ortamda, bağlantıda dış yazma açık.

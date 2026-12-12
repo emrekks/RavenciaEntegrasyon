@@ -30,7 +30,7 @@ internal static class HookBypassInventory
             "The edit's own tracked save in the same transaction runs the steps for the card and the model; the deleted variants' model values are re-derived by the same save."),
         new(P + "ConnectionLeftovers.cs", ["RemoveRevokedCredentialsAsync", "PurgeAsync"],
             "Removes what a deleted connection left behind (links, change entries, cursors, the connection row).", ResetRepair),
-        new(P + "InvoicingJobProcessor.DeliveryRecovery.cs", ["FillMissingIssueDeadlines"],
+        new(P + "InvoiceDueScan.cs", ["FillMissingIssueDeadlines"],
             "Fills the issuing deadline of a draft invoice without moving its version (the operator's If-Match stays valid); the column is derived.",
             "None needed: only DueAt changes. The bell's invoice notices do not read it; the invoice scan that runs hourly reads the stored value."),
         new(P + "JobProcessing/InvoiceReconciliationService.cs", ["UpdateOrderInvoiceReconciliationProgressAsync", "WriteGuardedPackageInvoiceAsync", "WriteOrderInvoiceCheckpointAsync"],

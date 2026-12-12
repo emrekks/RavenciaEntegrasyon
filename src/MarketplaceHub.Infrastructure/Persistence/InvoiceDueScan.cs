@@ -6,8 +6,50 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class InvoicingJobProcessor
+// The invoice due scan (INVOICE_DUE_SCAN): issuing deadlines and overdue issues, the adjustment flags, the marketplace delivery
+// recovery and retries, the refused-and-replaced watch, and the closing of delivery jobs that have nothing left to do. Moved
+// out of InvoicingJobProcessor unchanged (slice I-d); the processor builds it on its own context, clock and configuration.
+// Everything is tracked and stored by ScanDue's one last save, except the deadlines (a guarded ExecuteUpdate) and the job
+// hygiene's guarded updates.
+internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
 {
+    private readonly InvoiceRejectedReplacementWatch rejectedReplacementWatch = new(db);
+    private readonly InvoiceFollowUpJobs followUpJobs = new(db, timeProvider, configuration);
+
+    internal async Task<bool> ScanDue(Guid tenantId, CancellationToken cancellationToken)
+    {
+        // DueAt is the issuing deadline (delivery + InvoiceDueDays), so only sale invoices the provider does not hold yet are overdue.
+        var now = timeProvider.GetUtcNow();
+        await FillMissingIssueDeadlines(tenantId, cancellationToken);
+        var due = await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && x.SequencePurpose == "SALE" && x.ExternalReference == null && x.DueAt != null && x.DueAt < now
+            && x.Status != InvoiceStatus.Cancelled && x.Status != InvoiceStatus.CancelledLocal && x.Status != InvoiceStatus.Rejected).Select(x => x.Id).ToListAsync(cancellationToken);
+        foreach (var invoiceId in due)
+        {
+            var key = $"invoice-due:{invoiceId:N}"; var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+            if (issue is null) db.OperationalIssues.Add(new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                DedupeKey = key,
+                Code = "INVOICE_DUE_REVIEW",
+                Summary = "Vadesi geçen fatura manuel inceleme bekliyor.",
+                Status = IssueStatus.Open,
+                FirstSeenAt = now,
+                LastSeenAt = now,
+                OccurrenceCount = 1
+            });
+            else { issue.LastSeenAt = now; issue.OccurrenceCount++; }
+        }
+        await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
+        await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
+        await QueueDeliveryRetries(tenantId, now, cancellationToken);
+        var watchNotices = await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
+        await CloseDeliveryJobsSettledElsewhere(tenantId, now, cancellationToken);
+        // Catch-up for the cancel paths: stopped delivery jobs of an invoice cancelled for good close here too.
+        await InvoiceDeliveryJobHygiene.CloseStoppedJobsOfCancelledInvoicesAsync(db, tenantId, null, now, "invoice-due-scan", cancellationToken);
+        await db.SaveChangesAsync(cancellationToken); await InvoiceProblemNotices.RecordAsync(db, watchNotices); return true;
+    }
+
     // A delivery job that stopped for review (or gave up) while another job of the same invoice confirmed the
     // delivery has nothing left to do: it is closed here instead of waiting for an operator. Only targets whose
     // delivery state is CONFIRMED count (the job's package, or every package of an invoice-level job). The stopped
@@ -202,7 +244,7 @@ public sealed partial class InvoicingJobProcessor
         foreach (var connection in liveConnections)
         {
             if (InvoiceMarketplaceAutoDeliveryPolicy.SkipReason(connection.PlatformCode, connection.Status, connection.Environment, connection.SettingsJson,
-                    true, true, true, await ShopifyWriteScopeVerifiedAsync(tenantId, connection, cancellationToken)) is null)
+                    true, true, true, await followUpJobs.ShopifyWriteScopeVerifiedAsync(tenantId, connection, cancellationToken)) is null)
                 deliverableConnections.Add(connection.Id);
         }
         // A job stopped for the owner's review holds its package too (InvoiceDeliveryJobHygiene): the recovery does not
@@ -227,7 +269,7 @@ public sealed partial class InvoicingJobProcessor
             // Every delivery job is keyed "{type}:{invoiceId}:...", so the key prefix finds it.
             var keyPrefix = $"{InvoicingJobTypes.MarketplaceDelivery}:{undelivered.InvoiceId}:";
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal))) continue;
-            await EnqueueAutomaticJob(tenantId, undelivered.ConnectionId, undelivered.InvoiceId, InvoicingJobTypes.MarketplaceDelivery, $"never-queued:{bucket}", "scheduler-delivery-recovery", cancellationToken);
+            await followUpJobs.EnqueueAutomaticJob(tenantId, undelivered.ConnectionId, undelivered.InvoiceId, InvoicingJobTypes.MarketplaceDelivery, $"never-queued:{bucket}", "scheduler-delivery-recovery", cancellationToken);
         }
 
         // An exhausted recovery goes to review once no delivery job of the invoice runs or waits (its last attempt may
@@ -333,7 +375,7 @@ public sealed partial class InvoicingJobProcessor
             var permanentUrl = await db.InvoiceDocuments.AsNoTracking()
                 .Where(document => document.TenantId == tenantId && document.InvoiceId == invoice.Id && document.PermanentUrl != null)
                 .OrderByDescending(document => document.CreatedAt).Select(document => document.PermanentUrl).FirstAsync(cancellationToken);
-            await QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, permanentUrl, correlationId, cancellationToken, retryKey);
+            await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, permanentUrl, correlationId, cancellationToken, retryKey);
             // A delivery not queued because the marketplace connection is passive (or not live) sent nothing: it does not use
             // one of the automatic attempts (owner, 29 Nov 2026). The skip itself stays as before (its code on the invoice,
             // no automatic attempt after it; the owner's "Tekrar Gönder" sends it).
