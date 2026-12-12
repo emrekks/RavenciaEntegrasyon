@@ -289,7 +289,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         // An old product write of a card is not run again while another send of the card runs: both would answer for the
         // same barcodes (review of 2 Dec 2026, item 6; CatalogService's rule for Yayınla).
         if (await AnotherProductWriteRunsAsync(job, cancellationToken))
-            return ServiceResult<JobDetailView>.Fail(CatalogService.PublicationWriteInProgressCode, CatalogService.PublicationWriteInProgressMessage, 409);
+            return ServiceResult<JobDetailView>.Fail(CatalogPublicationService.PublicationWriteInProgressCode, CatalogPublicationService.PublicationWriteInProgressMessage, 409);
 
         var now = timeProvider.GetUtcNow();
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit)

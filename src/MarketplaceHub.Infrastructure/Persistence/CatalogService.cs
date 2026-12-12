@@ -8,9 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService) and the product views (ProductViewBuilder) are
-// their own classes, built once here over the same DbContext, cursor codec and clock; the product list, editor and publication
-// code still live in the partial files.
+// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder) and the
+// publication (CatalogPublicationService) are their own classes, built once here over the same DbContext, configuration, cursor
+// codec and clock; the product list and editor code still live in the partial files.
 public sealed partial class CatalogService : ICatalogService
 {
     private readonly AppDbContext db;
@@ -21,6 +21,7 @@ public sealed partial class CatalogService : ICatalogService
     private readonly ILogger<CatalogService>? logger;
     private readonly CatalogTaxonomyService _taxonomy;
     private readonly ProductViewBuilder _viewBuilder;
+    private readonly CatalogPublicationService _publication;
 
     // Narrow rows for catalog-wide grouping and counting; never saved or shown as they are.
     private static readonly System.Linq.Expressions.Expression<Func<CatalogCard, CatalogCard>> ProductShape = x => new CatalogCard { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
@@ -62,6 +63,7 @@ public sealed partial class CatalogService : ICatalogService
         this.logger = logger;
         _taxonomy = new(db, cursors, timeProvider, requirementsCache);
         _viewBuilder = new(db);
+        _publication = new(db, configuration, timeProvider);
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>
@@ -120,6 +122,28 @@ public sealed partial class CatalogService : ICatalogService
 
     public Task<ServiceResult<IReadOnlyList<AttributeRequirementCommand>>> ReplaceRequirementsAsync(Guid tenantId, Guid categoryId, long expectedVersion, IReadOnlyList<AttributeRequirementCommand> requirements, CancellationToken cancellationToken) =>
         _taxonomy.ReplaceRequirementsAsync(tenantId, categoryId, expectedVersion, requirements, cancellationToken);
+
+    public Task<ServiceResult<BulkPublicationResult>> EnqueueBulkPublicationAsync(Guid tenantId, Guid userId, BulkPublicationCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _publication.EnqueueBulkPublicationAsync(tenantId, userId, command, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> EnqueuePublicationAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _publication.EnqueuePublicationAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<PublicationEnqueued>> EnqueuePublicationWithSkippedAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _publication.EnqueuePublicationWithSkippedAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken,
+        IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null) =>
+        _publication.EnqueueProductUpdateWithNoticesAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId);
+
+    public Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _publication.EnqueuePazaramaSaleStatusAsync(tenantId, connectionId, barcodes, close, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
+        _publication.RequestPublicationStatusRefreshAsync(tenantId, productId, connectionId, cancellationToken);
+
+    public Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
+        _publication.GetPublicationStatusAsync(tenantId, productId, connectionId, cancellationToken);
 
     private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
 }

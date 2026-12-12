@@ -64,15 +64,14 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/PazaramaFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|27
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.MarketplaceCodes.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductDelete.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductEditor.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductList.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductValidation.cs|12
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.Publication.cs|26
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PublicationJobs.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|2
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|24
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|23
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
