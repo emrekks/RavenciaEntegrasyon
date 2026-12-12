@@ -3,8 +3,10 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Backups;
+using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -88,10 +90,80 @@ public sealed class WalDeltaRulesTests
         Assert.Equal(at.AddHours(-1), tombstones[gone]);
         Assert.Equal(at, tombstones[later]);
         var sent = new Dictionary<string, OffsiteBackupSettingsService.WalDeltaSent> { [gone] = new(), [later] = new(), [kept] = new() };
-        Assert.Empty(WalDeltaRules.Deletable(tombstones, sent, null));
-        Assert.Equal([gone], WalDeltaRules.Deletable(tombstones, sent, at));
-        Assert.Equal([gone, later], WalDeltaRules.Deletable(tombstones, sent, at.AddSeconds(1)));
-        Assert.Empty(WalDeltaRules.Deletable(new Dictionary<string, DateTimeOffset> { ["notes.txt"] = at.AddDays(-9) }, new Dictionary<string, OffsiteBackupSettingsService.WalDeltaSent> { ["notes.txt"] = new() }, at));
+        var now = at.AddHours(12);
+        Assert.Empty(WalDeltaRules.Deletable(tombstones, sent, null, now));
+        Assert.Equal([gone], WalDeltaRules.Deletable(tombstones, sent, at, now));
+        Assert.Equal([gone, later], WalDeltaRules.Deletable(tombstones, sent, at.AddSeconds(1), now));
+        // T > S: a drop seen after the ship (the ship may hold the older base) is never deleted.
+        Assert.Empty(WalDeltaRules.Deletable(tombstones, sent, at.AddHours(-1), now));
+        Assert.Empty(WalDeltaRules.Deletable(new Dictionary<string, DateTimeOffset> { ["notes.txt"] = at.AddDays(-9) }, new Dictionary<string, OffsiteBackupSettingsService.WalDeltaSent> { ["notes.txt"] = new() }, at, now));
+        // The clock was set back: a ship time or a tombstone in the future stops every deletion.
+        Assert.Empty(WalDeltaRules.Deletable(tombstones, sent, now.AddMinutes(1), now));
+        Assert.Empty(WalDeltaRules.Deletable(tombstones, sent, at.AddSeconds(1), at.AddMinutes(-1)));
+    }
+
+    // The full copier records the ship time retention keys on only while it moves forward and is not in the future.
+    [Fact]
+    public void AShipTimeThatGoesBackOrLiesAheadIsNotRecorded()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 21, 30, 0, TimeSpan.Zero);
+        var shipped = now.AddMinutes(-45);
+        Assert.Equal((shipped, shipped), OffsiteBackupCopier.ShippedAtToRecord(shipped, null, now));
+        Assert.Equal((shipped, shipped), OffsiteBackupCopier.ShippedAtToRecord(shipped, shipped, now));
+        Assert.Equal(((DateTimeOffset?)null, shipped), OffsiteBackupCopier.ShippedAtToRecord(shipped.AddHours(-12), shipped, now));
+        Assert.Equal(((DateTimeOffset?)null, shipped), OffsiteBackupCopier.ShippedAtToRecord(now.AddMinutes(5), shipped, now));
+        Assert.Equal(((DateTimeOffset?)null, shipped), OffsiteBackupCopier.ShippedAtToRecord(null, shipped, now));
+        Assert.Equal((now, now), OffsiteBackupCopier.ShippedAtToRecord(now, shipped, now));
+    }
+
+    // Old code (before the WAL delta fields) and new code read each other's state rows: unknown fields are ignored, missing
+    // ones are empty. An old writer drops the new fields; the copier then re-finds its Drive copies by name, size and MD5.
+    [Fact]
+    public void StateRowsOfOldAndNewCodeReadEachOther()
+    {
+        const string old = """{"connectionId":"0193f3b2-0000-7000-8000-000000000001","lastSet":"20261212T085900Z","lastSize":10,"lastMd5":"ab","consecutiveFailures":0}""";
+        var row = new MarketplaceHub.Domain.TenantSetting { Key = OffsiteBackupSettingsService.StateKey, ValueJson = old };
+        var state = OffsiteBackupSettingsService.ReadState(row)!;
+        Assert.Equal("20261212T085900Z", state.LastSet);
+        Assert.Null(state.WalDeltaSent);
+        Assert.Null(state.LastWalShippedAt);
+        Assert.Null(state.WalDeltaStaleSince);
+        state.WalDeltaSent = new() { ["x"] = new() { Size = 5, Md5 = "cd" } };
+        state.LastWalShippedAt = new DateTimeOffset(2026, 12, 12, 8, 45, 0, TimeSpan.Zero);
+        var json = System.Text.Json.JsonSerializer.Serialize(state);
+        var asOld = System.Text.Json.JsonSerializer.Deserialize<OldState>(json)!;
+        Assert.Equal(("20261212T085900Z", 10L), (asOld.LastSet, asOld.LastSize));
+        var again = OffsiteBackupSettingsService.ReadState(new MarketplaceHub.Domain.TenantSetting { Key = OffsiteBackupSettingsService.StateKey, ValueJson = json })!;
+        Assert.Equal(5, again.WalDeltaSent!["x"].Size);
+        Assert.Equal(state.LastWalShippedAt, again.LastWalShippedAt);
+    }
+
+    private sealed class OldState
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("lastSet")] public string? LastSet { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("lastSize")] public long? LastSize { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }
+    }
+
+    [Fact]
+    public void TheLimitsAreTheDocumentedOnes()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(10), OffsiteWalDeltaCopier.UploadBudget);
+        Assert.Equal(TimeSpan.FromMinutes(60), OffsiteWalDeltaCopier.FileTimeout);
+        Assert.True(WalDeltaRules.StaleAfter > OffsiteWalDeltaCopier.UploadBudget + OffsiteWalDeltaCopier.FileTimeout);
+    }
+
+    // The notice stands only while the worker still checks and the deltas are stale.
+    [Fact]
+    public void TheStaleNoticeStandsOnlyWhileTheWorkerChecks()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        var state = new OffsiteBackupSettingsService.State { WalDeltaStaleSince = now.AddHours(-1), WalDeltaStaleCheckedAt = now.AddMinutes(-10), WalDeltaLastError = "Google'a ulaşılamadı." };
+        var notice = MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.WalDeltaStaleNotice(state, now)!;
+        Assert.Equal((AttentionNoticePolicy.OffsiteBackupFailingCode, "offsite-backup-wal-delta"), (notice.Code, notice.Key));
+        Assert.Contains("Google'a ulaşılamadı.", notice.Message, StringComparison.Ordinal);
+        Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.WalDeltaStaleNotice(state, now.AddHours(2)));
+        Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.WalDeltaStaleNotice(new OffsiteBackupSettingsService.State(), now));
     }
 
     [Fact]
@@ -113,6 +185,7 @@ public sealed class WalDeltaRulesTests
     [Theory]
     [InlineData(null, null)]
     [InlineData("false", null)]
+    [InlineData("", null)]
     [InlineData("true", "false")]
     public async Task SwitchedOffTheLoopMakesNoCall(string? walDelta, string? offsite)
     {
@@ -285,21 +358,48 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.True(google.ChildFiles[folder].ContainsKey(old), "no set copy with a newer WAL archive on Drive yet");
         Assert.Equal(clock.Now, (await service.LoadAsync(tenantId, CancellationToken.None)).State.WalDeltaTombstones![old]);
 
-        // The full copy at 21:30 carries the WAL archive shipped at 20:45 (the live layout: extra/wal/wal-archive.tar.age).
-        root.WriteSet("20261212T205900Z");
-        var walPart = Path.Combine(root.Path, BackupSetDirectory.ExtraFolder, "wal");
-        Directory.CreateDirectory(walPart);
-        var archive = WalDeltaHost.Age("base and wal");
-        File.WriteAllBytes(Path.Combine(walPart, "wal-archive.tar.age"), archive);
-        File.WriteAllText(Path.Combine(walPart, "SHA256SUMS"), $"{Convert.ToHexStringLower(SHA256.HashData(archive))}  wal-archive.tar.age\n");
-        File.WriteAllText(Path.Combine(walPart, BackupSetDirectory.VerifiedMarker), "ok");
-        File.SetLastWriteTimeUtc(Path.Combine(walPart, "wal-archive.tar.age"), new DateTime(2026, 12, 12, 20, 45, 30, DateTimeKind.Utc));
-        clock.Now = new DateTimeOffset(2026, 12, 12, 21, 30, 0, TimeSpan.Zero);
+        void ShipWal(string body, DateTime shippedAt)
+        {
+            var walPart = Path.Combine(root.Path, BackupSetDirectory.ExtraFolder, "wal");
+            Directory.CreateDirectory(walPart);
+            var archive = WalDeltaHost.Age(body);
+            File.WriteAllBytes(Path.Combine(walPart, "wal-archive.tar.age"), archive);
+            File.WriteAllText(Path.Combine(walPart, "SHA256SUMS"), $"{Convert.ToHexStringLower(SHA256.HashData(archive))}  wal-archive.tar.age\n");
+            File.WriteAllText(Path.Combine(walPart, BackupSetDirectory.VerifiedMarker), "ok");
+            File.SetLastWriteTimeUtc(Path.Combine(walPart, "wal-archive.tar.age"), shippedAt);
+        }
         var full = new OffsiteBackupCopier(service, google, new MarkingEncryptor(), new BackupSetDirectory(root.Path), new PanelNotificationService(db, clock),
             new AlertEmailSettingsService(db, protection, clock), new RecordingAlertSender(), clock, NullLogger<OffsiteBackupCopier>.Instance);
+
+        // T > S: a set copy sent at 10:20 carries the WAL archive shipped at 08:45, before the drop was seen (10:10). That ship
+        // may hold the older base backup the dropped delta still belongs to: nothing goes.
+        root.WriteSet("20261212T085900Z");
+        ShipWal("morning base and wal", new DateTime(2026, 12, 12, 8, 45, 30, DateTimeKind.Utc));
+        clock.Now = new DateTimeOffset(2026, 12, 12, 10, 20, 0, TimeSpan.Zero);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await full.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.Equal(new DateTimeOffset(2026, 12, 12, 20, 45, 30, TimeSpan.Zero), (await service.LoadAsync(tenantId, CancellationToken.None)).State.LastWalShippedAt);
+        clock.Now = clock.Now.AddMinutes(5);
+        Assert.Equal(WalDeltaRunResult.Done, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.ChildFiles[folder].ContainsKey(old), "the ship is older than the drop");
+
+        // The full copy at 21:30 carries the WAL archive shipped at 20:45 (the live layout: extra/wal/wal-archive.tar.age).
+        root.WriteSet("20261212T205900Z");
+        ShipWal("evening base and wal", new DateTime(2026, 12, 12, 20, 45, 30, DateTimeKind.Utc));
+        clock.Now = new DateTimeOffset(2026, 12, 12, 21, 30, 0, TimeSpan.Zero);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await full.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        var shipped = new DateTimeOffset(2026, 12, 12, 20, 45, 30, TimeSpan.Zero);
+        Assert.Equal(shipped, (await service.LoadAsync(tenantId, CancellationToken.None)).State.LastWalShippedAt);
         Assert.DoesNotContain(WalDeltaRules.PartName, System.Text.Encoding.UTF8.GetString(google.Uploaded["20261212T205900Z.tar.age"]), StringComparison.Ordinal);
+        // A run that finds the same copy on Drive (AlreadyPresent) writes the same ship time again.
+        await service.MutateStateAsync(tenantId, value => { value.LastWalShippedAt = null; return true; }, CancellationToken.None);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await full.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.Equal(shipped, (await service.LoadAsync(tenantId, CancellationToken.None)).State.LastWalShippedAt);
+
+        // The backup folder cannot be listed (the set copy cannot be seen): nothing is removed.
+        google.FolderListFails = new GoogleDriveException("DRIVE_HTTP_500", "Drive klasörü listelenemedi (HTTP 500).");
+        clock.Now = clock.Now.AddMinutes(5);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.ChildFiles[folder].ContainsKey(old));
+        google.FolderListFails = null;
 
         // That set copy is gone from Drive (deleted by hand): nothing is removed.
         var setCopy = google.Files["20261212T205900Z.tar.age"];
@@ -317,6 +417,111 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal([current], state.WalDeltaSent!.Keys);
         Assert.Equal([foreign], state.WalDeltaTombstones!.Keys);
         Assert.Equal(2, state.WalDeltaOnDrive);
+    }
+
+    // One file may take FileTimeout (60 minutes; shortened here): past it the upload stops, nothing is recorded as sent and the
+    // next turn sends the file again.
+    [PostgreSqlFact]
+    public async Task Copier_StopsAnUploadPastItsFileTimeout_AndSendsItNextTurn()
+    {
+        await using var db = fixture.CreateContext();
+        var (service, google, clock, tenantId) = await ConnectedAsync(db);
+        using var root = new TempBackupRoot();
+        var copier = new OffsiteWalDeltaCopier(service, google, new BackupSetDirectory(root.Path), clock, NullLogger<OffsiteWalDeltaCopier>.Instance) { FileLimit = TimeSpan.FromMilliseconds(200) };
+        var first = WalDeltaHost.Name(9, 7, 0x12, 0x15);
+        WalDeltaHost.Publish(root, [(first, WalDeltaHost.Age("delta one"))]);
+        google.UploadDelay = TimeSpan.FromSeconds(30);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        var folder = google.ChildFolders[WalDeltaRules.DriveFolderName];
+        Assert.Empty(google.ChildFiles[folder]);
+        var state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Contains("süresinde bitmedi", state.WalDeltaLastError, StringComparison.Ordinal);
+        Assert.Null(state.WalDeltaSent);
+        google.UploadDelay = TimeSpan.Zero;
+        clock.Now = clock.Now.AddMinutes(15);
+        Assert.Equal(WalDeltaRunResult.Done, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.ChildFiles[folder].ContainsKey(first));
+    }
+
+    // While the copy is on: no full turn for StaleAfter raises one Error line (then once an hour) and the panel notice, which
+    // goes after a full turn. An invalid Google authorization is marked like the full copy does: no more turns, its own notice.
+    [PostgreSqlFact]
+    public async Task Freshness_StaleDeltasLogAnErrorAndRaiseANotice_AnInvalidAuthorizationStopsTheTurns()
+    {
+        await using var db = fixture.CreateContext();
+        // The host marker is one row per database: changed only inside this transaction, rolled back at the end.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.BootstrapStates.Where(x => x.Key == OffsiteBackupSettingsService.HostBootstrapKey).ExecuteDeleteAsync();
+        var (service, google, clock, tenantId) = await ConnectedAsync(db);
+        clock.Now = DateTimeOffset.UtcNow;
+        var owner = Guid.CreateVersion7();
+        var email = $"waldelta-owner-{owner:N}@example.invalid";
+        db.Users.Add(new ApplicationUser
+        {
+            Id = owner,
+            UserName = email,
+            NormalizedUserName = email.ToUpperInvariant(),
+            Email = email,
+            NormalizedEmail = email.ToUpperInvariant(),
+            DisplayName = "WAL delta owner",
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ForcePasswordChange = false,
+            CreatedAt = clock.Now,
+            UpdatedAt = clock.Now
+        });
+        db.BootstrapStates.Add(new BootstrapState { Key = OffsiteBackupSettingsService.HostBootstrapKey, CompletedAt = clock.Now, TenantId = tenantId, OwnerUserId = owner, ConfigurationFingerprint = "test" });
+        await db.SaveChangesAsync();
+        using var root = new TempBackupRoot();
+        var logger = new ErrorCountingLogger();
+        var copier = new OffsiteWalDeltaCopier(service, google, new BackupSetDirectory(root.Path), clock, logger);
+        var watching = clock.Now;
+        async Task<bool> NoticeAsync() => (await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None)).Any(notice => notice.Key == "offsite-backup-wal-delta");
+
+        Assert.False(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        clock.Now = watching + WalDeltaRules.StaleAfter + TimeSpan.FromMinutes(1);
+        Assert.True(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        Assert.Equal(1, logger.Errors);
+        Assert.True(await NoticeAsync());
+        // Not every turn: the next Error line comes an hour later.
+        clock.Now = clock.Now.AddMinutes(15);
+        Assert.True(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        Assert.Equal(1, logger.Errors);
+        clock.Now = clock.Now.AddMinutes(50);
+        Assert.True(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        Assert.Equal(2, logger.Errors);
+
+        // A full turn: up to date again, the marks and the notice go.
+        var first = WalDeltaHost.Name(9, 7, 0x12, 0x15);
+        WalDeltaHost.Publish(root, [(first, WalDeltaHost.Age("delta one"))]);
+        Assert.Equal(WalDeltaRunResult.Done, await copier.RunAsync(CancellationToken.None));
+        Assert.False(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        var state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal(((DateTimeOffset?)null, (DateTimeOffset?)null), (state.WalDeltaStaleSince, state.WalDeltaStaleCheckedAt));
+        Assert.False(await NoticeAsync());
+
+        // Google refuses the authorization: the same mark the full copy sets; no further turn calls Google, no stale alarm on top.
+        google.AuthorizationInvalid = true;
+        WalDeltaHost.Publish(root, [(WalDeltaHost.Name(9, 22, 0x16, 0x16), WalDeltaHost.Age("delta two"))]);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(CancellationToken.None));
+        Assert.NotNull((await service.LoadAsync(tenantId, CancellationToken.None)).State.AuthInvalidAt);
+        var calls = google.Calls;
+        Assert.Equal(WalDeltaRunResult.NotConfigured, await copier.RunAsync(CancellationToken.None));
+        Assert.Equal(calls, google.Calls);
+        clock.Now = clock.Now.AddHours(5);
+        Assert.False(await copier.CheckFreshnessAsync(watching, CancellationToken.None));
+        Assert.Contains(await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None), notice => notice.Code == AttentionNoticePolicy.OffsiteBackupFailingCode && notice.Key == AttentionNoticePolicy.OffsiteBackupKey);
+        await transaction.RollbackAsync();
+    }
+
+    private sealed class ErrorCountingLogger : Microsoft.Extensions.Logging.ILogger<OffsiteWalDeltaCopier>
+    {
+        public int Errors { get; private set; }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Error) Errors++;
+        }
     }
 
     // The turn takes the off-site copy's advisory lock (OFFSITE1): while the full set copy (or another worker) holds it, the

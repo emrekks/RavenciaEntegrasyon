@@ -595,13 +595,26 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   klasörünün `wal-delta` alt klasörüne yüklenir; Drive'ın sakladığı boyut ve MD5 yerel dosyayla tutmazsa kopya silinir ve sonraki
   turda yeniden gönderilir. Sağlaması tutmayan dosya gönderilmez, hata olarak kaydedilir. Tur tam set kopyasıyla aynı `OFFSITE1`
   kilidini alır (kilit doluysa tur atlanır; iki worker kopyasında da tek gönderim); bir turda 10 dakikadan sonra yeni yükleme
-  başlamaz, kalan dosyalar sonraki turu bekler (tam set kopyası en çok o tur kadar bekler). Hangi artığın gönderildiği
+  başlamaz, kalan dosyalar sonraki turu bekler; başlamış tek bir dosyanın süresi 60 dakikadır. Yani **bir artık turu kilidi en
+  çok 70 dakika tutabilir (10 dk bütçe + 60 dk tek dosya) ve tam set kopyası o kadar gecikebilir** (ilk açılışta en yeni tabandan
+  beri biriken WAL tek dosyada gelir; süresi ölçülmedi). Hangi artığın gönderildiği
   `iam.tenant_settings` › `offsite-backup-state` satırında tutulur (`walDeltaSent`; ayrıca `walDeltaLastSuccessAt`: Drive'ın
   sunucuyla son kez tam eşit olduğu an, `walDeltaLastError`, `walDeltaOnDrive`); yeni tablo ya da göç yoktur. **Tam set kopyası
   `wal-delta` klasörünü artık eklemez** (12 Aralık 2026'dan beri; `wal` ve `escrow` ekleri aynen gider). **Drive saklaması:**
   sunucunun sildiği bir artık (yeni taban yedek geldi) ilk görüldüğü an kaydedilir; Drive'daki en yeni set kopyası o andan SONRA
   yayımlanmış bir `wal` arşivi (yani en az o kadar yeni bir taban) taşıyınca ve o kopya Drive'da duruyorsa silinir. Yalnız worker'ın
-  kendi yüklediği ve ad kalıbına uyan dosyalar silinir; klasördeki başka hiçbir şeye dokunulmaz.
+  kendi yüklediği ve ad kalıbına uyan dosyalar silinir; klasördeki başka hiçbir şeye dokunulmaz. **Silme kararının (T < S: artığın
+  sunucudan kalktığının görüldüğü an T, set kopyasındaki `wal-archive.tar.age`'in değiştirilme zamanı S) dayandığı varsayımlar;
+  biri bozulursa silme güvenli değildir:** (1) `wal-archive.sh` `ship` ve `delta` aynı `flock` kilidini kullanır, kilit doluyken
+  `delta` hiçbir artığı silmez; (2) `ship` arşivi kilit altındayken şifreleyip yerine kopyalar, dolayısıyla dosyanın değiştirilme
+  zamanı arşivin okuduğu en yeni tabandan sonradır (`cp` zamanı); (3) sunucu saati yalnız ileri gider (worker aynı makinenin saatini
+  okur). Bu üçü tutarsa T < S olan bir silme o `ship`'ten önce olmuştur ve set kopyası en az o kadar yeni bir taban taşır. Saat geri
+  alınırsa güvenli tarafta kalınır: geleceğe düşen bir S ya da T varken hiçbir artık silinmez, ve tam kopya daha önce kaydettiğinden
+  eski bir S'yi kaydetmez (yeni bir `ship` onu geçene kadar silme olmaz). Drive klasörü listelenemezse de silme olmaz.
+  **Bayatlık alarmı:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
+  tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelde "WAL Artıkları Drive'a Gitmiyor"
+  bildirimi çıkar; ilk tam turda kalkar. Google yetkisi geçersizse tur, tam set kopyasının koyduğu aynı "yeniden bağlanın"
+  işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz. Ayar kapalıyken bunların hiçbiri çalışmaz.
   **Açmak (sahip; ayar ve bayrak birlikte, bu sırayla):** 1) `echo 'MARKETPLACEHUB_WAL_DELTA_DRIVE=true' | sudo tee -a deploy/secrets/production.env`
   ve yeniden deploy (Actions › Deploy › `redeploy`); doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`
   → `true` (klasör yokken worker hiçbir şey göndermez). 2) `cd ~/RavenciaEntegrasyon && sudo touch deploy/secrets/wal_delta.enabled && bash deploy/scripts/install-backup-timer.sh`
@@ -611,13 +624,20 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   `SHA256SUMS`, `.verified`, `.last-shipped`), `journalctl -u ravencia-wal-delta -n 20 --no-pager` ("WAL delta published" ya da
   "nothing new") ve `sudo bash deploy/backup/wal-archive.sh delta` elle; worker tarafı: `/prod-logs logs worker --since 30m --grep "WAL delta"`
   ("WAL delta turn: … on Drive …") ve `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
+  **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
+  (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) ve
+  sonraki Drive kopyasından (09:30) sonraki turda "removed by retention" > 0 ve `walDeltaOnDrive` düşer; (d) tam set kopyasının
+  gecikmesi: `/prod-logs logs worker --grep "Off-site backup"` ile kopyanın 09:30/21:30'dan ne kadar sonra bittiği (kilit artık
+  turundaysa en çok 70 dk); (e) worker logunda "stale" Error satırı yok.
   **Geri alma (sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ (`install-backup-timer.sh` hiçbir zaman devre dışı
   bırakmaz), `systemctl disable --now` şarttır:
   `sudo systemctl disable --now ravencia-wal-delta.timer && sudo rm deploy/secrets/wal_delta.enabled`, sonra eski artık klasörünü silin:
   `sudo rm -rf "$(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta"`; son olarak
   `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=false` ve yeniden deploy. Klasör silinmezse kalır (temizliği yalnız `delta`
   yapar) ama artık hiçbir sete eklenmez; `.verified` durdukça açık worker yeni dosya bulmaz, yalnız bakar. Drive'daki `wal-delta`
-  alt klasörü kendiliğinden silinmez (sahip Drive'dan siler).
+  alt klasörü kendiliğinden silinmez. **Eski sürüme dönülürse (ya da ayar kapatılırsa) Drive'daki `wal-delta` alt klasörü kayıtsız
+  kalır, hiçbir şey onu temizlemez: elle silinir** (drive.google.com › yedek klasörü (varsayılan "Ravencia Yedek") › `wal-delta` ›
+  sağ tık › Çöp kutusuna taşı; set kopyalarına ve `media-archive` klasörüne dokunmayın).
   **Geri yükleme (sunucu kaybı), sıra:** 1) en yeni Drive set kopyasından `extra/wal/wal-archive.tar.age` açılır (taban `base/<zaman>/`
   + ship anına kadar `wal/`); 2) Drive'daki `wal-delta/*.tar.age` artıkları adlarındaki zaman sırasıyla aynı köke açılır (her biri
   `wal/<parça>.gz` taşır; ship arşivinde zaten olan parça aynıdır, `tar --skip-old-files` ile atlanır); 3) `restore_command` ile

@@ -332,6 +332,15 @@ public sealed class OffsiteBackupCopier(
             ? new DateTimeOffset(File.GetLastWriteTimeUtc(stream.Name), TimeSpan.Zero)
             : null;
 
+    // What the WAL delta retention may key on (WalDeltaRules.Deletable): the archive's write time, unless it is older than one
+    // recorded before or lies in the future (the host clock was set back or forward): then none, and no delta goes until a
+    // set copy carries an archive written after every earlier one.
+    internal static (DateTimeOffset? ShippedAt, DateTimeOffset? HighWater) ShippedAtToRecord(DateTimeOffset? shippedAt, DateTimeOffset? highWater, DateTimeOffset now) =>
+        shippedAt is not { } shipped ? (null, highWater)
+        : shipped > now ? (null, highWater)
+        : highWater is { } high && shipped < high ? (null, high)
+        : (shipped, shipped);
+
     private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt)
     {
         var now = timeProvider.GetUtcNow();
@@ -339,7 +348,7 @@ public sealed class OffsiteBackupCopier(
         await settingsService.MutateStateAsync(context.TenantId, state =>
         {
             alertSent = state.AlertSentAt;
-            state.LastWalShippedAt = walShippedAt;
+            (state.LastWalShippedAt, state.WalShippedHighWater) = ShippedAtToRecord(walShippedAt, state.WalShippedHighWater, now);
             state.LastSuccessAt = now;
             state.LastSet = setName;
             state.LastSize = size;

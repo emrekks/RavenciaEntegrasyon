@@ -69,12 +69,26 @@ public static partial class WalDeltaRules
         return next;
     }
 
-    // Tombstoned deltas a newer base backup on Drive replaced: missing on the host before the WAL archive of the newest set copy
-    // was shipped, sent by this copier and delta-named. Without a shipped WAL archive nothing goes.
-    public static IReadOnlyList<string> Deletable(IReadOnlyDictionary<string, DateTimeOffset> tombstones, IReadOnlyDictionary<string, OffsiteBackupSettingsService.WalDeltaSent>? sent, DateTimeOffset? walShippedAt) =>
-        walShippedAt is not { } shipped || sent is null
+    // Tombstoned deltas a newer base backup on Drive replaced: missing on the host (M) before the WAL archive of the newest set
+    // copy was shipped (S), sent by this copier and delta-named. Why M < S is enough (docs/RUNBOOK-GERI-ALMA.md 9a): wal-archive.sh
+    // runs ship and delta under one flock; ship encrypts the archive and copies it into place while holding it, so the file's
+    // write time S is after the moment it read the newest base backup, and no delta can drop a file during a ship. A drop seen
+    // at M < S therefore happened before that ship began, so the ship carries a base backup at least as new as the one that made
+    // the delta useless. This needs a clock that only moves forward: nothing goes while S or M lies in the future (the clock
+    // was set back), and the full copier records no S older than one it recorded before (OffsiteBackupCopier.ShippedAtToRecord).
+    // Without a shipped WAL archive nothing goes.
+    public static IReadOnlyList<string> Deletable(IReadOnlyDictionary<string, DateTimeOffset> tombstones, IReadOnlyDictionary<string, OffsiteBackupSettingsService.WalDeltaSent>? sent, DateTimeOffset? walShippedAt, DateTimeOffset now) =>
+        walShippedAt is not { } shipped || sent is null || shipped > now || tombstones.Values.Any(since => since > now)
             ? []
             : [.. tombstones.Where(pair => pair.Value < shipped && sent.ContainsKey(pair.Key) && IsDeltaName(pair.Key)).Select(pair => pair.Key).Order(StringComparer.Ordinal)];
+
+    // Without a fully successful turn for this long while the copy is on, the deltas are stale: an Error log line (when it
+    // starts, then once an hour) and a notice on the panel. Longer than one turn's lock (UploadBudget + FileTimeout) plus a
+    // full set copy's usual hold, so a long copy alone does not raise it.
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(90);
+    public static readonly TimeSpan StaleRepeat = TimeSpan.FromHours(1);
+    // The notice stands only while the worker still checks (the copy switched off stops the checks, so the notice goes).
+    public static readonly TimeSpan StaleNoticeLife = TimeSpan.FromHours(1);
 }
 
 // What the host published: the delta files to send (in SHA256SUMS and present) and every delta name the host still knows
@@ -116,6 +130,9 @@ public sealed class OffsiteWalDeltaCopier(
     public static readonly TimeSpan FileTimeout = TimeSpan.FromMinutes(60);
     private static readonly byte[] AgeHeader = "age-encryption.org/v1\n"u8.ToArray();
 
+    // FileTimeout, shorter only in the tests.
+    internal TimeSpan FileLimit { get; init; } = FileTimeout;
+
     // With the host tenant's Google Drive backup settings (OffsiteBackupSettingsService.HostTenantAsync), while it is switched
     // on and its Google authorization is valid.
     public async Task<WalDeltaRunResult> RunAsync(CancellationToken cancellationToken)
@@ -147,7 +164,7 @@ public sealed class OffsiteWalDeltaCopier(
         var (_, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var started = timeProvider.GetUtcNow();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(UploadBudget + FileTimeout);
+        timeout.CancelAfter(UploadBudget + FileLimit);
         int uploaded = 0, onDrive = 0, pending = 0, refused = 0, deleted = 0;
         long bytes = 0;
         var problems = new List<string>();
@@ -195,7 +212,7 @@ public sealed class OffsiteWalDeltaCopier(
                     {
                         stream.Position = 0;
                         using var fileTimeout = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-                        fileTimeout.CancelAfter(FileTimeout);
+                        fileTimeout.CancelAfter(FileLimit);
                         stored = await google.UploadAsync(accessToken, deltaFolder, name, (output, token) => stream.CopyToAsync(output, 1 << 16, token), fileTimeout.Token);
                         if (stored.Size != stream.Length || !string.Equals(stored.Md5, md5, StringComparison.OrdinalIgnoreCase))
                         {
@@ -229,7 +246,7 @@ public sealed class OffsiteWalDeltaCopier(
             // Retention: deltas a newer base backup on Drive replaced.
             (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
             var tombstones = WalDeltaRules.Tombstones(state.WalDeltaTombstones, remote.Select(item => item.Name), host.Names, timeProvider.GetUtcNow());
-            var deletable = WalDeltaRules.Deletable(tombstones, sent, state.LastWalShippedAt);
+            var deletable = WalDeltaRules.Deletable(tombstones, sent, state.LastWalShippedAt, timeProvider.GetUtcNow());
             if (deletable.Count > 0 && state.LastSet is { } lastSet
                 && OffsiteBackupCopier.PresentCopy(await google.ListAsync(accessToken, folderId, timeout.Token), OffsiteBackupRules.ObjectName(lastSet), state) is not null)
             {
@@ -256,6 +273,15 @@ public sealed class OffsiteWalDeltaCopier(
             // The worker is stopping (a deploy): what was sent is recorded; the next start goes on.
             return WalDeltaRunResult.Interrupted;
         }
+        catch (GoogleDriveException exception) when (exception.Authorization)
+        {
+            // The same mark the full set copy sets: every off-site copy stops (no turn tries in vain every 15 minutes) and the
+            // panel asks the owner to reconnect (AttentionNoticeService) until he does.
+            logger.LogError(exception, "WAL delta turn stopped: the Google authorization is no longer valid; nothing is sent until the owner reconnects");
+            await settingsService.MarkAuthorizationInvalidAsync(tenantId, context.ConnectionId, exception.Message, CancellationToken.None);
+            await RecordFailureAsync(tenantId, started, exception.Message);
+            return WalDeltaRunResult.Failed;
+        }
         catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or InvalidOperationException)
         {
             var message = exception switch
@@ -269,6 +295,40 @@ public sealed class OffsiteWalDeltaCopier(
             await RecordFailureAsync(tenantId, started, message);
             return WalDeltaRunResult.Failed;
         }
+    }
+
+    // After every turn while the copy is on (OffsiteWalDeltaWorkerService): Drive has not been up to date with the host for
+    // StaleAfter, counted from the later of the last fully successful turn and watchingSince (this worker's start, so a copy
+    // switched on again after a pause starts afresh). Stale: an Error log line when it starts and once per StaleRepeat, and
+    // WalDeltaStaleSince/WalDeltaStaleCheckedAt for the panel's notice; back in time: one Information line and the marks go.
+    // Nothing while the Drive backup is off or its authorization is invalid (that has its own notice).
+    public async Task<bool> CheckFreshnessAsync(DateTimeOffset watchingSince, CancellationToken cancellationToken)
+    {
+        if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return false;
+        var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
+        if (settings?.Enabled != true || state.AuthInvalidAt is not null) return false;
+        var now = timeProvider.GetUtcNow();
+        var since = state.WalDeltaLastSuccessAt is { } success && success > watchingSince ? success : watchingSince;
+        var stale = now - since > WalDeltaRules.StaleAfter;
+        if (!stale)
+        {
+            if (state.WalDeltaStaleSince is null) return false;
+            await settingsService.MutateStateAsync(tenantId, value => { value.WalDeltaStaleSince = null; value.WalDeltaStaleLoggedAt = null; value.WalDeltaStaleCheckedAt = null; return true; }, CancellationToken.None);
+            logger.LogInformation("WAL deltas on Google Drive are up to date again (last full turn {LastSuccess:O})", state.WalDeltaLastSuccessAt);
+            return false;
+        }
+        var log = state.WalDeltaStaleSince is null || state.WalDeltaStaleLoggedAt is not { } logged || now - logged >= WalDeltaRules.StaleRepeat;
+        await settingsService.MutateStateAsync(tenantId, value =>
+        {
+            value.WalDeltaStaleSince ??= now;
+            value.WalDeltaStaleCheckedAt = now;
+            if (log) value.WalDeltaStaleLoggedAt = now;
+            return true;
+        }, CancellationToken.None);
+        if (log)
+            logger.LogError("WAL deltas on Google Drive are stale: no full turn since {Since:O} (over {Minutes} minutes); last error: {Error}",
+                since, (int)WalDeltaRules.StaleAfter.TotalMinutes, state.WalDeltaLastError ?? "none (the host published nothing or the turn was skipped)");
+        return true;
     }
 
     // SHA-256 and MD5 of the whole file in one read, and whether it starts with the age header.
@@ -343,13 +403,16 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
 {
     public const string EnabledKey = "OffsiteBackup:WalDelta:Enabled";
 
-    internal static bool IsEnabled(IConfiguration configuration) => configuration.GetValue(EnabledKey, false) && configuration.GetValue("OffsiteBackup:Enabled", true);
+    // Only "true" switches it on; empty, missing or anything else is off (an empty value must not stop the worker host).
+    internal static bool IsEnabled(IConfiguration configuration) =>
+        bool.TryParse(configuration[EnabledKey], out var enabled) && enabled && configuration.GetValue("OffsiteBackup:Enabled", true);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!IsEnabled(configuration)) return;
         logger.LogInformation("WAL delta copy to Google Drive is on (turns at :10, :25, :40 and :55)");
         DateTimeOffset? lastTurn = null;
+        var watchingSince = timeProvider.GetUtcNow();
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), timeProvider);
         do
         {
@@ -366,6 +429,17 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
             catch (Exception exception)
             {
                 logger.LogWarning(exception, "WAL delta turn failed; the next turn tries again");
+            }
+            // Whatever the turn did (skipped for the lock or a publication included): is Drive still up to date?
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<OffsiteWalDeltaCopier>().CheckFreshnessAsync(watchingSince, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "WAL delta freshness check failed; it runs again after the next turn");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));

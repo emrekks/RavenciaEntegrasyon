@@ -130,6 +130,12 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("walDeltaLastSuccessAt")] public DateTimeOffset? WalDeltaLastSuccessAt { get; set; }
         [JsonPropertyName("walDeltaLastError")] public string? WalDeltaLastError { get; set; }
         [JsonPropertyName("walDeltaOnDrive")] public int? WalDeltaOnDrive { get; set; }
+        // Stale deltas (OffsiteWalDeltaCopier.CheckFreshnessAsync): since when, last Error log line, last check while stale.
+        [JsonPropertyName("walDeltaStaleSince")] public DateTimeOffset? WalDeltaStaleSince { get; set; }
+        [JsonPropertyName("walDeltaStaleLoggedAt")] public DateTimeOffset? WalDeltaStaleLoggedAt { get; set; }
+        [JsonPropertyName("walDeltaStaleCheckedAt")] public DateTimeOffset? WalDeltaStaleCheckedAt { get; set; }
+        // The newest WAL archive write time a set copy ever carried: an older one is not recorded as LastWalShippedAt.
+        [JsonPropertyName("walShippedHighWater")] public DateTimeOffset? WalShippedHighWater { get; set; }
         [JsonPropertyName("lastError")] public string? LastError { get; set; }
         [JsonPropertyName("lastErrorAt")] public DateTimeOffset? LastErrorAt { get; set; }
         [JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }

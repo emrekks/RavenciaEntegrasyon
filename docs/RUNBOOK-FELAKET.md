@@ -16,12 +16,11 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
   UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (yerel WAL arşivi yalnız diski sağlam bir sunucuda dakikalara indirir; sunucu tümüyle kaybolunca Drive kopyasındaki WAL paketi son setten ~15 dk ötesine götürmez; **ama 10-11 Aralık 2026'da bu paket hiç üretilemedi** (`ravencia-wal-ship` her çalışmada düştü), yani PITR'nin sunucu dışı ayağı düzeltme canlıya girip bir `ship` başarıyla doğrulanana kadar yok; RUNBOOK-GERI-ALMA bölüm 9a).
   Pazaryeri siparişleri sonraki senkronda yeniden çekilir; yedekten sonra kesilen faturalar ve pazaryerine gönderilen
   durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
-- **15 dakikalık WAL artıkları** (sunucu bayrağı `wal_delta.enabled` + worker ayarı `MARKETPLACEHUB_WAL_DELTA_DRIVE`, ikisi
-  birlikte; RUNBOOK-GERI-ALMA bölüm 9a): açıksa Drive yedek klasörünün `wal-delta` alt klasöründe son setten sonraki WAL da
-  durur. Geri dönüş sırası: önce adım 8 yerine zamana dönük yol: en yeni Drive setinden `extra/wal/wal-archive.tar.age` (taban
-  + ship anına kadar WAL), üstüne `wal-delta/*.tar.age` artıkları, sonra oynatma (bölüm 9a "Geri yükleme"). Bu yol age özel
-  anahtarıyla tatbikatta doğrulanana kadar bu runbook'un kurtarma noktası yukarıdaki Drive setidir; süre yazılmamıştır
-  (ölçülmedi).
+- **15 dakikalık WAL artıkları: artıklarla geri dönüş DENENMEDİ.** age özel anahtarıyla tatbikat yapılana kadar bu runbook'un
+  kurtarma noktası yukarıdaki Drive setidir ve adım 8 aynen uygulanır. Bilgi olarak: sunucu bayrağı `wal_delta.enabled` ve worker
+  ayarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` birlikte açıksa Drive yedek klasörünün `wal-delta` alt klasöründe son setten sonraki WAL
+  da durur; kullanılma sırası (taban + ship arşivi + artıklar) ve sınırları RUNBOOK-GERI-ALMA bölüm 9a "Geri yükleme"dedir.
+  Süresi ölçülmedi.
 - **Sır emaneti açıksa** (`deploy/secrets/secrets_escrow.enabled`; RUNBOOK-GERI-ALMA bölüm 5) kayıp yoktur. **Kapalıysa**
   Data Protection sertifikası ve `credential_key.txt` gitmiştir: kayıtlı pazaryeri kimlik bilgileri ve TOTP sırları
   çözülemez, herkes yeniden giriş yapar (adım 5'in "Emanet yoksa" kolu).

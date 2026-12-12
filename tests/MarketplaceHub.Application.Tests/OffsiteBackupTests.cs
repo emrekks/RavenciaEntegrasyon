@@ -361,10 +361,14 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
     public Dictionary<string, Dictionary<string, DriveObject>> ChildFiles { get; } = new(StringComparer.Ordinal);
     public Exception? UploadFails { get; set; }
     public Action? BeforeUpload { get; set; }
+    public TimeSpan UploadDelay { get; set; }
+    // The backup folder's own listing fails (the set copies cannot be seen).
+    public Exception? FolderListFails { get; set; }
     public int Calls { get; private set; }
 
     public Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken) =>
         ++Calls > 0 && ChildFiles.TryGetValue(folderId, out var child) ? Task.FromResult<IReadOnlyList<DriveObject>>(child.Values.ToList()) :
+        folderId == Folder && FolderListFails is { } listFailure ? Task.FromException<IReadOnlyList<DriveObject>>(listFailure) :
         folderId == MediaFolder && MediaFolder is not null
             ? MediaListFails is { } failure ? Task.FromException<IReadOnlyList<DriveObject>>(failure) : Task.FromResult<IReadOnlyList<DriveObject>>(MediaFiles.Values.ToList())
             : Task.FromResult<IReadOnlyList<DriveObject>>(Files.Values.ToList());
@@ -391,6 +395,7 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
         Calls++;
         BeforeUpload?.Invoke();
         if (UploadFails is { } failure) throw failure;
+        if (UploadDelay > TimeSpan.Zero) await Task.Delay(UploadDelay, cancellationToken);
         using var buffer = new MemoryStream();
         await writeContent(buffer, cancellationToken);
         var file = new DriveObject("id-" + name + "-" + (++uploads), name, buffer.Length, Convert.ToHexStringLower(MD5.HashData(buffer.ToArray())));
