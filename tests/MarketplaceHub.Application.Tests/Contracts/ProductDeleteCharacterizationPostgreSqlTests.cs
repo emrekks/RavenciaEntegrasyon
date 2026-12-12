@@ -169,7 +169,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         // The card's picture goes to the purge sweep; the siblings' stay active.
         Assert.Equal(OperationalDataMaintenanceService.PurgePendingStatus, (await check.FileAssets.AsNoTracking().SingleAsync(x => x.Id == targetAsset)).Status);
         Assert.Equal(2, await check.FileAssets.CountAsync(x => x.TenantId == tenantId && x.Status == "ACTIVE"));
-        var audit = await check.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Action == CatalogService.ProductDeletedAuditAction);
+        var audit = await check.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Action == ProductDeleteService.ProductDeletedAuditAction);
         Assert.Equal(("Product", target.Id.ToString("D"), "k4-delete"), (audit.TargetType, audit.TargetId, audit.CorrelationId));
         Assert.StartsWith($"Kalıcı silindi: {target.Title}; 2 varyant (", audit.Reason);
         Assert.EndsWith("bu silmede 1 kart, 0 bekleyen iş iptal edildi", audit.Reason);
@@ -214,7 +214,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             await using var check = fixture.CreateContext();
             Assert.NotNull((await check.OrderLines.AsNoTracking().SingleAsync(x => x.Id == lineId)).VariantId);
             Assert.Equal(JobStatus.Pending, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == waiting.Id)).Status);
-            Assert.False(await check.AuditLogs.AnyAsync(x => x.TenantId == tenantId && x.Action == CatalogService.ProductDeletedAuditAction));
+            Assert.False(await check.AuditLogs.AnyAsync(x => x.TenantId == tenantId && x.Action == ProductDeleteService.ProductDeletedAuditAction));
             Assert.False(await check.IntegrationOutboxEvents.AnyAsync(x => x.TenantId == tenantId && x.ResourceType == "products" && x.OperationType == "deleted" && x.AggregateId == target.Id));
         }
         finally
@@ -279,7 +279,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         var jobs = await check.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id);
         Assert.All(cancelled, job => Assert.Equal((JobStatus.Cancelled, "PRODUCT_DELETED", (string?)null), (jobs[job.Id].Status, jobs[job.Id].LastErrorCode, jobs[job.Id].LeaseTokenHash)));
         Assert.All(kept, job => Assert.Equal(keptStatus[job.Id], jobs[job.Id].Status));
-        Assert.EndsWith($"bu silmede 1 kart, {cancelled.Length} bekleyen iş iptal edildi", (await check.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Action == CatalogService.ProductDeletedAuditAction)).Reason);
+        Assert.EndsWith($"bu silmede 1 kart, {cancelled.Length} bekleyen iş iptal edildi", (await check.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Action == ProductDeleteService.ProductDeletedAuditAction)).Reason);
     }
 
     // A catalogue write that is sending to a marketplace right now is waited for (15 seconds); while it still runs the

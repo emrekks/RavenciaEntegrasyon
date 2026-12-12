@@ -8,9 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder) and the
-// publication (CatalogPublicationService) are their own classes, built once here over the same DbContext, configuration, cursor
-// codec and clock; the product list and editor code still live in the partial files.
+// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder), the
+// publication (CatalogPublicationService) and the delete (ProductDeleteService) are their own classes, built once here over the
+// same DbContext, configuration, cursor codec and clock; the product list and editor code still live in the partial files.
 public sealed partial class CatalogService : ICatalogService
 {
     private readonly AppDbContext db;
@@ -22,26 +22,10 @@ public sealed partial class CatalogService : ICatalogService
     private readonly CatalogTaxonomyService _taxonomy;
     private readonly ProductViewBuilder _viewBuilder;
     private readonly CatalogPublicationService _publication;
+    private readonly ProductDeleteService _deletes;
 
     // Narrow rows for catalog-wide grouping and counting; never saved or shown as they are.
     private static readonly System.Linq.Expressions.Expression<Func<CatalogCard, CatalogCard>> ProductShape = x => new CatalogCard { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
-
-    // Ledger sources written by order and return flows; such a movement is stock history that a delete must keep.
-    private static readonly string[] OrderMovementSourceTypes = ["ORDER_LINE", "RETURN_CLAIM"];
-
-    private static readonly string[] PendingCatalogWriteJobTypes =
-    [
-        MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive, MarketplaceJobTypes.ProductApprovalReconcile,
-        MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch
-    ];
-
-    // Only a job that will still run counts. Blocked is terminal (a refused publication or bulk price/stock
-    // sync stays there for good), so counting it refused the delete forever; such jobs are left as they are.
-    private static readonly JobStatus[] PendingJobStatuses = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
-
-    // Product-scoped job types: the job is about one product (its id in the payload); a job only asks the marketplace
-    // (the approval check) writes nothing there, so it may be stopped even while it runs.
-    private static readonly string[] ReadOnlyProductJobTypes = [MarketplaceJobTypes.ProductApprovalReconcile];
 
     // Hepsiburada and Shopify address a variant by their own code (hbSku, variant id); the product editor shows
     // them for every variant of the colour family it edits.
@@ -64,6 +48,7 @@ public sealed partial class CatalogService : ICatalogService
         _taxonomy = new(db, cursors, timeProvider, requirementsCache);
         _viewBuilder = new(db);
         _publication = new(db, configuration, timeProvider);
+        _deletes = new(db, timeProvider);
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>
@@ -144,6 +129,15 @@ public sealed partial class CatalogService : ICatalogService
 
     public Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
         _publication.GetPublicationStatusAsync(tenantId, productId, connectionId, cancellationToken);
+
+    public Task<ServiceResult<ProductDeleteResult>> DeleteProductAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true) =>
+        _deletes.DeleteProductAsync(tenantId, id, expectedVersion, cancellationToken, actorUserId, correlationId, mayDeleteLive);
+
+    public Task<ServiceResult<ProductDeleteResult>> BulkDeleteProductsAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true) =>
+        _deletes.BulkDeleteProductsAsync(tenantId, command, cancellationToken, actorUserId, correlationId, mayDeleteLive);
+
+    public Task<ServiceResult<ProductDeletePreview>> PreviewProductDeleteAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken) =>
+        _deletes.PreviewProductDeleteAsync(tenantId, command, cancellationToken);
 
     private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
 }
