@@ -15,7 +15,7 @@ public sealed partial class InvoicingJobProcessor
             return await SettleUncertainSubmission(tenantId, connectionId, invoice, payloadJson, correlationId, cancellationToken);
         if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
             return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.");
-        await CloseSupersededStartedAttemptsAsync(tenantId, invoice, cancellationToken);
+        await InvoiceRunFences.CloseSupersededStartedAttemptsAsync(db, timeProvider, tenantId, invoice, cancellationToken);
         var cancellationPending = invoice.Status == InvoiceStatus.CancellationPending;
         var result = await provider.QueryStatusAsync(Context(tenantId, connectionId, correlationId, $"reconcile:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, invoice.InvoiceType), cancellationToken);
         if (!result.IsSuccess)
@@ -127,41 +127,6 @@ public sealed partial class InvoicingJobProcessor
         return true;
     }
 
-    // The closing code of a submission attempt left STARTED by a run that lost to a later, accepted attempt of the same invoice.
-    internal const string SupersededAttemptCode = "INVOICE_SUBMISSION_SUPERSEDED";
-
-    // 12 Dec 2026: a run that lost the submission to another run can leave its attempt STARTED for good. Once the invoice is
-    // issued (IsIssuedState, the one definition Submit's "issued by another run" uses, with the provider's reference) and a
-    // later attempt of it was accepted, such an attempt is closed as UNKNOWN (its own answer was never recorded; the invoice
-    // exists under the same UUID either way) with SupersededAttemptCode. Nothing else of the invoice changes; an invoice in
-    // any other state keeps its attempts as they are.
-    private async Task CloseSupersededStartedAttemptsAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken)
-    {
-        if (!IsIssuedState(invoice.Status) || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
-        var attempts = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-            .Select(x => new { x.Id, x.Outcome, x.AttemptNumber }).ToListAsync(cancellationToken);
-        var lastAccepted = attempts.Where(x => x.Outcome == "SUCCEEDED").Select(x => (int?)x.AttemptNumber).Max();
-        var candidates = attempts.Where(x => x.Outcome == "STARTED" && x.AttemptNumber < lastAccepted).Select(x => x.Id).ToArray();
-        if (candidates.Length == 0) return;
-        // Locked and read again: an attempt another writer closed meanwhile (its own run's answer, the owner's statement)
-        // keeps that outcome; only one still STARTED is closed here.
-        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var stillStarted = await db.InvoiceSubmissionAttempts.FromSqlInterpolated($"""
-            SELECT * FROM billing.invoice_submission_attempts
-            WHERE "TenantId" = {tenantId} AND "Id" = ANY({candidates}) AND "Outcome" = 'STARTED'
-            FOR UPDATE
-            """).ToListAsync(cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        foreach (var attempt in stillStarted)
-        {
-            attempt.Outcome = "UNKNOWN";
-            attempt.ErrorCode = SupersededAttemptCode;
-            attempt.CompletedAt = now;
-        }
-        await db.SaveChangesAsync(cancellationToken);
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-    }
-
     // Whether the read just filled the invoice number or ETTN the invoice lacked.
     private bool ReferencesFilled(Invoice invoice)
     {
@@ -188,26 +153,7 @@ public sealed partial class InvoicingJobProcessor
             await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, invoice.UpdatedAt, correlationId, cancellationToken);
             return true;
         }
-        // The fence before the request (as Submit's STARTED save, 12 Dec 2026). A run that took this job over after an earlier
-        // run's lease ran out does not send while that run's request may still be in flight: its trace is younger than the
-        // invoice's last outcome save and than CancellationInFlightWindow. It waits as a pending cancellation does.
-        var now = timeProvider.GetUtcNow();
-        if (await CancellationRequestInFlightAsync(invoice, now, cancellationToken))
-            throw new JobProcessingException(JobExecutionResult.Retry("INVOICE_CANCELLATION_REMOTE_PENDING", "E-Arşiv iptal isteği henüz nihai duruma ulaşmadı.", TimeSpan.FromMinutes(2)));
-        // The trace of this request and a move of the invoice's version are saved before it leaves: a run that read the invoice
-        // before another run's trace or outcome (it froze past its lease) fails here on the version and sends nothing.
-        db.AuditLogs.Add(new AuditLog
-        {
-            TenantId = tenantId,
-            Action = CancellationRequestSentAction,
-            TargetType = "Invoice",
-            TargetId = invoice.Id.ToString("D"),
-            Reason = "efaturam-cancellation-request",
-            CorrelationId = correlationId,
-            CreatedAt = now
-        });
-        invoice.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
+        await InvoiceRunFences.FenceCancellationRequestAsync(db, invoice, correlationId, timeProvider.GetUtcNow(), cancellationToken);
         var result = await provider.CancelAsync(Context(tenantId, connectionId, correlationId, $"cancel:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, "OPERATOR_CONFIRMED"), cancellationToken);
         if (result.IsSuccess)
         {
@@ -236,24 +182,6 @@ public sealed partial class InvoicingJobProcessor
             throw JobProcessingException.FromAdapter(error);
         }
         return true;
-    }
-
-    // The audit row saved right before an e-Archive cancellation request leaves (Cancel's fence).
-    internal const string CancellationRequestSentAction = "EFATURAM_CANCELLATION_REQUEST_SENT";
-
-    // How long a cancellation request without an outcome save counts as possibly still in flight. Longer than a lease
-    // (JobRetryPolicy.DefaultLeaseDuration, 2 minutes) many times over; after it a run of the job asks the provider again.
-    internal static readonly TimeSpan CancellationInFlightWindow = TimeSpan.FromMinutes(10);
-
-    // Whether a cancellation request of this invoice went out and no outcome was saved since: every outcome save moves the
-    // invoice's UpdatedAt past the request's trace (the trace save itself leaves UpdatedAt as it was).
-    private async Task<bool> CancellationRequestInFlightAsync(Invoice invoice, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var target = invoice.Id.ToString("D");
-        var lastOutcome = invoice.UpdatedAt.ToUniversalTime();
-        var windowStart = now.Add(-CancellationInFlightWindow).ToUniversalTime();
-        return await db.AuditLogs.AsNoTracking().AnyAsync(x => x.TenantId == invoice.TenantId && x.Action == CancellationRequestSentAction
-            && x.TargetType == "Invoice" && x.TargetId == target && x.CreatedAt > lastOutcome && x.CreatedAt > windowStart, cancellationToken);
     }
 
     // One reconcile per cancellation request (its correlation id); a retry of the same cancellation job keeps the key.

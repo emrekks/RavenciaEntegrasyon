@@ -53,7 +53,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var attempts = await verification.InvoiceSubmissionAttempts.AsNoTracking().Where(item => item.InvoiceId == seed.Invoice.Id).OrderBy(item => item.AttemptNumber).ToListAsync();
             Assert.Equal(expected, string.Join(',', attempts.Select(item => item.Outcome)));
             var closed = attempts.Where((item, index) => given[index] == "STARTED" && item.Outcome == "UNKNOWN").ToList();
-            Assert.All(closed, item => Assert.Equal((InvoicingJobProcessor.SupersededAttemptCode, true), (item.ErrorCode, item.CompletedAt is not null)));
+            Assert.All(closed, item => Assert.Equal((InvoiceRunFences.SupersededAttemptCode, true), (item.ErrorCode, item.CompletedAt is not null)));
             // The close itself writes nothing on the invoice (a Completed one is not touched by this reconcile at all).
             if (status == InvoiceStatus.Completed)
                 Assert.Equal(version, (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Version);

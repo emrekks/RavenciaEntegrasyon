@@ -170,7 +170,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             await using (var retry = TwoWorkerContext("b", fixture.TimeProvider))
             {
                 var again = await NewProcessor(retry, UnverifiedRead(), provider: provider).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "mw-b-retry", CancellationToken.None);
-                Assert.Equal((JobCompletionKind.Succeeded, InvoicingJobProcessor.AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi."),
+                Assert.Equal((JobCompletionKind.Succeeded, InvoiceRunFences.AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi."),
                     (again.Kind, again.ErrorCode, again.ErrorSummary));
             }
             Assert.Equal(1, provider.SubmitCalls);

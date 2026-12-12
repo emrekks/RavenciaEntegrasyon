@@ -129,7 +129,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     {
         await using var verification = fixture.CreateContext();
         Assert.Equal(InvoiceStatus.CancellationPending, (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == run.Seed.Invoice.Id)).Status);
-        Assert.Equal(1, await verification.AuditLogs.CountAsync(item => item.TenantId == run.Seed.Tenant.Id && item.Action == InvoicingJobProcessor.CancellationRequestSentAction));
+        Assert.Equal(1, await verification.AuditLogs.CountAsync(item => item.TenantId == run.Seed.Tenant.Id && item.Action == InvoiceRunFences.CancellationRequestSentAction));
     }
 
     // A leases the cancellation and freezes in its first status read; B can then take the job over (RunBAsync).

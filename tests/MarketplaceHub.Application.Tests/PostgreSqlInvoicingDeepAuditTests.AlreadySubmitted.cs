@@ -51,7 +51,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             var result = await NewProcessor(db, UnverifiedRead(), provider: provider).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "already", CancellationToken.None);
             Assert.Equal(0, provider.SubmitCalls);
             if (done)
-                Assert.Equal((JobCompletionKind.Succeeded, InvoicingJobProcessor.AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi."),
+                Assert.Equal((JobCompletionKind.Succeeded, InvoiceRunFences.AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi."),
                     (result.Kind, result.ErrorCode, result.ErrorSummary));
             else
             {
@@ -74,5 +74,5 @@ public sealed class InvoiceAlreadySubmittedStateTests
     public void OnlyTheStatesOfAnInvoiceTheProviderIssuedCountAsIssuedByAnotherRun() =>
         Assert.Equal(
             [InvoiceStatus.Submitted, InvoiceStatus.Accepted, InvoiceStatus.MarketplacePending, InvoiceStatus.MarketplaceFailed, InvoiceStatus.Completed],
-            Enum.GetValues<InvoiceStatus>().Where(InvoicingJobProcessor.IsIssuedState).ToArray());
+            Enum.GetValues<InvoiceStatus>().Where(InvoiceRunFences.IsIssuedState).ToArray());
 }
