@@ -1957,6 +1957,20 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
 | **Sağlayıcıda Fatura Yok, Yeniden Gönder** | Faturayı yeniden gönderilebilir yapar. Portalda fatura varsa **mükerrer fatura** oluşur. |
 
+**"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
+
+- E-Faturam'da hiçbir şey iptal etmez, kendisi yeni fatura kesmez; yalnız kaydı siparişin satış yerinden çeker (`REPLACED`),
+  böylece sipariş yeniden önizlenip onaylanabilir. Kayıt silinmez; pazaryerindeki linki "kaldırılmalı" olarak işaretlenir.
+- Sağlayıcı kimliği olan faturada sahibin sözü yetmez: panel o anda E-Faturam'dan durumu okur. İptal görünüyorsa kayıt
+  **İptal Edildi** olur; görünmüyorsa reddeder (`INVOICE_NOT_CANCELLED_AT_PROVIDER`), okunamazsa ya da sağlayıcı
+  bağlantısı okumaya uygun değilse kayıt değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Sağlayıcı kimliği hiç yoksa
+  sahibin sözü esas alınır.
+- Sağlayıcının **reddettiği** fatura yalnız taze okumada 29 ya da 405 görünürse ve e-Fatura ise kenara çekilir (durumu ve
+  kodu kalır, iptal sayılmaz); e-Arşivde bu yol kapalıdır. Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden
+  okunur (`REMOTE_REJECTED_NOW_ACCEPTED`).
+- Reddeder: gönderimi ya da iptal isteği bitmemiş fatura, sağlayıcıda hiç oluşmamış fatura (`INVOICE_NOT_ISSUED`; yerine "Sağlayıcıda Fatura
+  Yok"), işi sürerken (`INVOICE_JOB_STILL_RUNNING`) ve alıcının reddettiği ticari fatura (`INVOICE_BUYER_REJECTED`).
+
 **Alıcının reddettiği fatura (E-Faturam 105; 8 Ara 2026)**: alıcı ticari faturaya ret yanıtı verdiğinde fatura **kesilmiştir**, yalnız
 artık geçerli değildir. Satır "Fatura Oluşturulamadı" ya da "Fatura Sonucu Belirsiz" demez, **Alıcı Reddetti** der ("Kesildi, Alıcı
 Reddetti"); süzgeçte "Fatura Oluşturulamadı ya da Alıcı Reddetti" grubundadır; zilde ve sorunlarda kendi başlığı vardır ("Fatura Alıcı
