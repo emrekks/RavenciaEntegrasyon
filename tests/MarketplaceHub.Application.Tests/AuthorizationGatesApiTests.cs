@@ -216,7 +216,7 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
                 using var list = await client.GetAsync($"/api/v1/products?search={Uri.EscapeDataString($"Yetki cost {fixture.Run}")}");
                 Assert.Equal(HttpStatusCode.OK, list.StatusCode);
                 var listed = (await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Single().GetProperty("variants").EnumerateArray().Single();
-                // The list's variant shape never carried the cost (CatalogService.ListVariantShape), for any role.
+                // The list's variant shape never carried the cost (ProductViewBuilder.ListVariantShape), for any role.
                 Assert.False(listed.TryGetProperty("costPrice", out _));
                 if (role == MembershipRole.ReadOnly)
                 {

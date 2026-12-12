@@ -452,7 +452,7 @@ public sealed partial class CatalogService
         var fullProducts = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var products = pageProductIds.Where(fullProducts.ContainsKey).Select(productId => fullProducts[productId]).ToList();
         var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && pageProductIds.Contains(x.ProductId)).ToListAsync(cancellationToken);
-        return await WithFamilyImagesAsync(tenantId, await BuildProductViewsAsync(tenantId, products, variants, cancellationToken, listShape: true), cancellationToken);
+        return await WithFamilyImagesAsync(tenantId, await _viewBuilder.BuildProductViewsAsync(tenantId, products, variants, cancellationToken, listShape: true), cancellationToken);
     }
 
     // The page of models after the cursor, read in SQL: a model's head is its newest visible card (no visible card of the
