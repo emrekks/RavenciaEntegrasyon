@@ -9,9 +9,9 @@ using Microsoft.Extensions.Logging;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder), the
-// publication (CatalogPublicationService), the delete (ProductDeleteService) and the marketplace codes
-// (ProductMarketplaceCodesService) are their own classes, built once here over the same DbContext, configuration, cursor codec
-// and clock; the product list and editor code still live in the partial files.
+// publication (CatalogPublicationService), the delete (ProductDeleteService), the marketplace codes
+// (ProductMarketplaceCodesService) and the bulk edits (CatalogBulkEditService) are their own classes, built once here over the
+// same DbContext, configuration, cursor codec and clock; the product list and editor code still live in the partial files.
 public sealed partial class CatalogService : ICatalogService
 {
     private readonly AppDbContext db;
@@ -25,6 +25,7 @@ public sealed partial class CatalogService : ICatalogService
     private readonly CatalogPublicationService _publication;
     private readonly ProductDeleteService _deletes;
     private readonly ProductMarketplaceCodesService _marketplaceCodes;
+    private readonly CatalogBulkEditService _bulkEdits;
 
     // Narrow rows for catalog-wide grouping and counting; never saved or shown as they are.
     private static readonly System.Linq.Expressions.Expression<Func<CatalogCard, CatalogCard>> ProductShape = x => new CatalogCard { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
@@ -44,6 +45,7 @@ public sealed partial class CatalogService : ICatalogService
         _publication = new(db, configuration, timeProvider);
         _deletes = new(db, timeProvider);
         _marketplaceCodes = new(db, timeProvider);
+        _bulkEdits = new(db, timeProvider);
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>
@@ -139,6 +141,12 @@ public sealed partial class CatalogService : ICatalogService
 
     public Task<ServiceResult<ProductMarketplaceCodesView>> UpdateProductMarketplaceCodesAsync(Guid tenantId, Guid id, UpdateMarketplaceCodesCommand command, CancellationToken cancellationToken) =>
         _marketplaceCodes.UpdateProductMarketplaceCodesAsync(tenantId, id, command, cancellationToken);
+
+    public Task<ServiceResult<BulkProductStatusResult>> BulkSetStatusAsync(Guid tenantId, BulkProductStatusCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null) =>
+        _bulkEdits.BulkSetStatusAsync(tenantId, command, cancellationToken, actorUserId, correlationId);
+
+    public Task<ServiceResult<BulkProductFieldResult>> BulkSetFieldAsync(Guid tenantId, BulkProductFieldCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null) =>
+        _bulkEdits.BulkSetFieldAsync(tenantId, command, cancellationToken, actorUserId, correlationId);
 
     private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
 }

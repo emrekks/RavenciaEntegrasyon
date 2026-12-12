@@ -236,7 +236,7 @@ public sealed class CatalogBulkEditCharacterizationPostgreSqlTests(PostgreSqlTen
         Assert.Equal(before.Variants, after.Variants);
         Assert.Equal(before.Links, after.Links);
         Assert.Empty(after.Changes);
-        Assert.Equal([new AuditRow(CatalogService.BulkFieldAuditAction, "Product", seed.A.Id.ToString("D"), "Toplu Değer Ata: Güvenlik Stoğu = 4", "k6-safety")], after.Audits);
+        Assert.Equal([new AuditRow(CatalogBulkEditService.BulkFieldAuditAction, "Product", seed.A.Id.ToString("D"), "Toplu Değer Ata: Güvenlik Stoğu = 4", "k6-safety")], after.Audits);
         Assert.Equal(0, after.Jobs);
         Assert.Empty(NewEvents(before, after));
         Assert.Equivalent(otherBefore, await StateAsync(other.Tenant.Id), strict: true);
@@ -268,7 +268,7 @@ public sealed class CatalogBulkEditCharacterizationPostgreSqlTests(PostgreSqlTen
         Assert.Equal(before.Links[seed.LinkOf[seed.Draft.Id]], after.Links[seed.LinkOf[seed.Draft.Id]]);
         Assert.Equal(before.Offers, after.Offers);
         Assert.Equal([new ChangeRow(seed.A.Id, null, ProductChangeKinds.Status, null, "ACTIVE", "ARCHIVED", ProductChangeSources.BulkEdit, "k6-field-status")], after.Changes);
-        Assert.Equal([new AuditRow(CatalogService.BulkFieldAuditAction, "Product", seed.A.Id.ToString("D"), "Toplu Değer Ata: Satış Durumu = Satışa Kapalı", "k6-field-status")], after.Audits);
+        Assert.Equal([new AuditRow(CatalogBulkEditService.BulkFieldAuditAction, "Product", seed.A.Id.ToString("D"), "Toplu Değer Ata: Satış Durumu = Satışa Kapalı", "k6-field-status")], after.Audits);
         Assert.Equal(0, after.Jobs);
         Assert.Equal([("products", "Product", (Guid?)seed.A.Id)], NewEvents(before, after));
     }
