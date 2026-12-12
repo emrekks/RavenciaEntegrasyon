@@ -224,6 +224,8 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         MaxAttempts = 3,
         CorrelationId = "k4",
         CreatedAt = Start,
+        // A leased job has always started an attempt (as on live); the lease reaper of other tests reads every tenant's rows.
+        AttemptCount = status == JobStatus.Leased ? 1 : 0,
         LeaseTokenHash = status == JobStatus.Leased ? "lease" : null,
         LeaseExpiresAt = status == JobStatus.Leased ? DateTimeOffset.UtcNow.AddMinutes(5) : null,
         Version = 1
@@ -408,6 +410,10 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         await using var check = fixture.CreateContext();
         Assert.Equal(JobStatus.Leased, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == sending.Id)).Status);
         Assert.Equal(JobStatus.Pending, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == waiting.Id)).Status);
+
+        // The test's own still-open jobs are closed, so no lease of it is left for another test's reaper.
+        await check.IntegrationJobs.Where(x => x.TenantId == tenantId && (x.Status == JobStatus.Leased || x.Status == JobStatus.Pending)).ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.Status, JobStatus.Cancelled).SetProperty(x => x.LeaseTokenHash, (string?)null).SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null));
     }
 
     // PTT AVM sends a model family as one product carrying every colour card; the send is queued under the card the user
