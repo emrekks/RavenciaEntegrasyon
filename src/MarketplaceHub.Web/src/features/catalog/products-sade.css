@@ -148,6 +148,8 @@
 }
 @media (max-width: 760px) {
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* The text beside the 84 px picture: 6 px between the title and the code line, so the block sits balanced in the card's height. */
+:is(main .rr.rr-products, .rr-layer) .rr-ptbl .rr-prodcell > div { display: grid; gap: 6px; }
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl td[data-l="Platform Durumu"],
 :is(main .rr.rr-products, .rr-layer) .rr-ptbl td[data-l="Durum"] { grid-column: 1 / -1; }
 :is(main .rr.rr-products, .rr-layer) .rr-srcs,

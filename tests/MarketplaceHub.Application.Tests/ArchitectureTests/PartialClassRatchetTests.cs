@@ -1,0 +1,70 @@
+using System.Text.RegularExpressions;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace MarketplaceHub.Application.Tests.ArchitectureTests;
+
+// Class split plan (11 Dec 2026, §5): the four large classes are being taken apart into real classes, not into more
+// partial files. Spreading a class over more partials, or moving code back into them, would shrink every per-file
+// measure while the class stays as big as before; so the number of partial files of each class and the lines those files
+// hold together may only go down. A slice that moves code out lowers its numbers here.
+public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
+{
+    private static readonly Dictionary<string, int> FileBaseline = new(StringComparer.Ordinal)
+    {
+        ["CatalogService"] = 14,
+        ["InvoicingBillingService"] = 14,
+        ["InvoicingJobProcessor"] = 9,
+        ["Worker"] = 9,
+    };
+
+    private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
+    {
+        ["CatalogService"] = 5276,
+        ["InvoicingBillingService"] = 2835,
+        ["InvoicingJobProcessor"] = 3414,
+        ["Worker"] = 1868,
+    };
+
+    [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|Worker)\b")]
+    private static partial Regex PartialDeclaration();
+
+    [Fact]
+    public void The_partial_files_of_the_large_classes_only_shrink()
+    {
+        var (files, _) = Measure();
+        ArchitectureSource.AssertNotGrown(ArchitectureSource.Compare(files, FileBaseline), nameof(PartialClassRatchetTests),
+            "a large class gained a partial file; move code into a real class instead", output);
+    }
+
+    [Fact]
+    public void The_lines_of_the_large_classes_partial_files_only_shrink()
+    {
+        var (_, lines) = Measure();
+        ArchitectureSource.AssertNotGrown(ArchitectureSource.Compare(lines, LineBaseline), nameof(PartialClassRatchetTests),
+            "the partial files of a large class grew; move code into a real class instead", output);
+    }
+
+    [Fact]
+    public void Every_measured_class_is_still_found()
+    {
+        var (files, _) = Measure();
+        Assert.All(FileBaseline.Keys, name => Assert.True(files.GetValueOrDefault(name) > 0, $"No partial file of {name} found; the scan no longer sees it."));
+    }
+
+    private static (Dictionary<string, int> Files, Dictionary<string, int> Lines) Measure()
+    {
+        var files = new Dictionary<string, int>(StringComparer.Ordinal);
+        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (_, code) in ArchitectureSource.Files("src"))
+        {
+            var names = PartialDeclaration().Matches(code).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal);
+            foreach (var name in names)
+            {
+                files[name] = files.GetValueOrDefault(name) + 1;
+                lines[name] = lines.GetValueOrDefault(name) + code.Count(c => c == '\n') + (code.Length > 0 && code[^1] != '\n' ? 1 : 0);
+            }
+        }
+        return (files, lines);
+    }
+}
