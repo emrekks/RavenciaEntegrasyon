@@ -22,7 +22,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     {
         ["CatalogService"] = 4575,
         ["InvoicingBillingService"] = 546,
-        ["InvoicingJobProcessor"] = 3414,
+        ["InvoicingJobProcessor"] = 3360,
         ["Worker"] = 1866,
     };
 

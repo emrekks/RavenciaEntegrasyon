@@ -309,13 +309,14 @@ public sealed partial class InvoicingJobProcessor
         if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
         {
             var unknownPermanentUrl = await DeliveredLinkAsync(tenantId, invoice.Id, state, cancellationToken);
-            var orderGid = ShopifyOrderGid(order?.ExternalOrderId);
+            var orderGid = InvoiceJobReadRules.ShopifyOrderGid(order?.ExternalOrderId);
             var liveReadback = await marketplace.QueryDeliveryAsync(
                 Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),
-                new(state.ExternalReference ?? package.ExternalPackageId, order?.OrderNumber, orderGid, invoice.InvoiceNumber, unknownPermanentUrl, LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
+                new(state.ExternalReference ?? package.ExternalPackageId, order?.OrderNumber, orderGid, invoice.InvoiceNumber, unknownPermanentUrl,
+                    InvoiceJobReadRules.LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
                 cancellationToken);
             if (!liveReadback.IsSuccess) throw JobProcessingException.FromAdapter(liveReadback.Error!);
-            if (HasExactDeliveryProof(liveReadback.Value!, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
+            if (InvoiceJobReadRules.HasExactDeliveryProof(liveReadback.Value!, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
             {
                 AppendDeliveryHistory(state, "CONFIRMED", liveReadback.Value!.ExternalReference, null, timeProvider.GetUtcNow());
                 await SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken);
@@ -354,7 +355,7 @@ public sealed partial class InvoicingJobProcessor
         {
             var liveReadback = await marketplace.QueryDeliveryAsync(
                 Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),
-                new(package.ExternalPackageId, order?.OrderNumber, Lookup: LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
+                new(package.ExternalPackageId, order?.OrderNumber, Lookup: InvoiceJobReadRules.LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
                 cancellationToken);
             if (!liveReadback.IsSuccess)
                 throw JobProcessingException.FromAdapter(liveReadback.Error!);
@@ -496,7 +497,7 @@ public sealed partial class InvoicingJobProcessor
         // not sufficient because the marketplace may have changed meanwhile.
         var beforeDelivery = await marketplace.QueryDeliveryAsync(
             Context(tenantId, package.ConnectionId, correlationId, $"delivery-precheck:{invoice.Id:N}:{package.Id:N}", IntegrationOperation.Automatic),
-            new(package.ExternalPackageId, order?.OrderNumber, ShopifyOrderGid(order?.ExternalOrderId), Lookup: LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
+            new(package.ExternalPackageId, order?.OrderNumber, InvoiceJobReadRules.ShopifyOrderGid(order?.ExternalOrderId), Lookup: InvoiceJobReadRules.LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
             cancellationToken);
         if (!beforeDelivery.IsSuccess)
         {
@@ -579,7 +580,7 @@ public sealed partial class InvoicingJobProcessor
             {
                 // Any link the panel stored for this invoice is its own: E-Faturam's URL or the panel link, whichever
                 // an earlier delivery (or the seller) put there.
-                if (HasExactDeliveryProof(latestMarketplaceInvoice, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
+                if (InvoiceJobReadRules.HasExactDeliveryProof(latestMarketplaceInvoice, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
                 {
                     state ??= new MarketplaceDeliveryState
                     {
@@ -590,7 +591,7 @@ public sealed partial class InvoicingJobProcessor
                         PackageId = package.Id,
                         AttemptNumber = 0,
                         ExternalIdempotencyKey = $"delivery:{invoice.Id:N}:{package.Id:N}",
-                        RequestHash = Hash($"remote-proof:{invoice.Id:N}:{package.Id:N}:{invoice.InvoiceNumber}:{permanentUrl}"),
+                        RequestHash = InvoiceJobReadRules.Hash($"remote-proof:{invoice.Id:N}:{package.Id:N}:{invoice.InvoiceNumber}:{permanentUrl}"),
                         DeliveryType = "LINK",
                         Status = "UNKNOWN",
                         ExternalReference = package.ExternalPackageId,
@@ -672,7 +673,7 @@ public sealed partial class InvoicingJobProcessor
             ["invoiceLink"] = link.AbsoluteUri,
             ["invoiceDateTime"] = invoice.IssuedAt?.ToUnixTimeMilliseconds(),
             ["invoiceNumber"] = invoice.InvoiceNumber,
-            ["micro"] = order is not null && NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
+            ["micro"] = order is not null && InvoiceJobReadRules.NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
         };
         if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
         {
@@ -681,14 +682,14 @@ public sealed partial class InvoicingJobProcessor
             deliveryPayload["orderNumber"] = order?.OrderNumber;
         }
         if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
-            deliveryPayload["shopifyOrderId"] = ShopifyOrderGid(order?.ExternalOrderId);
+            deliveryPayload["shopifyOrderId"] = InvoiceJobReadRules.ShopifyOrderGid(order?.ExternalOrderId);
         if (string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             deliveryPayload["orderNumber"] = order?.OrderNumber;
         // Pazarama attaches the link to the order by its GUID, which the order snapshot keeps.
         if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
         {
             deliveryPayload["orderNumber"] = order?.OrderNumber;
-            deliveryPayload["pazaramaOrderId"] = PazaramaOrderId(order?.CustomerSnapshotJson);
+            deliveryPayload["pazaramaOrderId"] = InvoiceJobReadRules.PazaramaOrderId(order?.CustomerSnapshotJson);
         }
         // PTT AVM attaches the invoice to order lines: the LineItemId of every line not cancelled.
         if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
@@ -717,11 +718,11 @@ public sealed partial class InvoicingJobProcessor
         // The delivery is keyed by its identity (invoice, package, invoice number), not by its payload: the latest document
         // link, the customer snapshot and the package's current lines change between attempts of the same delivery, and a
         // payload hash turned every such retry into DELIVERY_RETRY_PAYLOAD_CHANGED.
-        var requestHash = Hash(InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoice.Id, package.ExternalPackageId, invoice.InvoiceNumber));
+        var requestHash = InvoiceJobReadRules.Hash(InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoice.Id, package.ExternalPackageId, invoice.InvoiceNumber));
         if (state is not null && !string.Equals(state.RequestHash, requestHash, StringComparison.Ordinal))
         {
             // A state written before the identity key holds its payload's hash: the same payload is the same delivery.
-            var legacySamePayload = string.Equals(state.RequestHash, Hash(payload), StringComparison.Ordinal);
+            var legacySamePayload = string.Equals(state.RequestHash, InvoiceJobReadRules.Hash(payload), StringComparison.Ordinal);
             // REVOKED means a read-back proved the platform does not hold the invoice, so sending again cannot duplicate it.
             var adopt = legacySamePayload
                 || state.Status == "REVOKED"

@@ -44,18 +44,6 @@ public sealed partial class InvoicingJobProcessor
         return state;
     }
 
-    private static Guid? ReadPackageId(string payloadJson)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(payloadJson);
-            return document.RootElement.TryGetProperty("packageId", out var value)
-                && value.ValueKind == JsonValueKind.String
-                && Guid.TryParse(value.GetString(), out var packageId) ? packageId : null;
-        }
-        catch (JsonException) { return null; }
-    }
-
     private async Task<PermanentInvoiceDocument?> LoadPermanentInvoiceDocumentAsync(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
         await (from document in db.InvoiceDocuments.AsNoTracking()
                join asset in db.FileAssets.AsNoTracking() on new { document.TenantId, Id = document.FileAssetId } equals new { asset.TenantId, asset.Id }
@@ -96,7 +84,7 @@ public sealed partial class InvoicingJobProcessor
         {
             var read = await marketplace.QueryDeliveryAsync(
                 Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),
-                new(package.ExternalPackageId, orderNumber, Lookup: LookupFor(orderedAt, lastRemoteModifiedAt, storeFrontCode, package)),
+                new(package.ExternalPackageId, orderNumber, Lookup: InvoiceJobReadRules.LookupFor(orderedAt, lastRemoteModifiedAt, storeFrontCode, package)),
                 cancellationToken);
             if (!read.IsSuccess) throw JobProcessingException.FromAdapter(read.Error!);
             if (MarketplaceInvoiceStatePolicy.FromRemote(read.Value!.RawStatus) == MarketplaceInvoiceStatus.Invoiced)
@@ -115,28 +103,6 @@ public sealed partial class InvoicingJobProcessor
         await db.SaveChangesAsync(cancellationToken);
         return false;
     }
-
-    // The order's date, last change and storefront and the package's last status time, for the marketplace read.
-    private static PackageLookup? LookupFor(DateTimeOffset? orderedAt, DateTimeOffset? lastModifiedAt, string? storeFrontCode, ShipmentPackage? package) =>
-        orderedAt is null ? null : new PackageLookup(package?.StatusOccurredAt, new OrderLookupHint(orderedAt, lastModifiedAt, storeFrontCode), InvoiceOnly: true);
-
-    private static ExternalInvoiceDeliveryReference WithLookup(ExternalInvoiceDeliveryReference reference, Order? order, ShipmentPackage? package) =>
-        reference with { Lookup = LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package) };
-
-    private static string? ShopifyOrderGid(string? externalOrderId)
-    {
-        if (string.IsNullOrWhiteSpace(externalOrderId)) return null;
-        if (externalOrderId.StartsWith("gid://shopify/Order/", StringComparison.Ordinal)) return externalOrderId;
-        return long.TryParse(externalOrderId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)
-            ? $"gid://shopify/Order/{externalOrderId}"
-            : null;
-    }
-
-    private static bool HasExactDeliveryProof(InvoiceDeliveryStatus status, string? invoiceNumber, string? invoiceLink) =>
-        InvoiceDeliveryProofPolicy.HasExactProof(status, invoiceNumber, invoiceLink);
-
-    private static bool HasExactDeliveryProof(InvoiceDeliveryStatus status, string? invoiceNumber, IReadOnlyCollection<string> ownInvoiceLinks) =>
-        InvoiceDeliveryProofPolicy.HasExactProof(status, invoiceNumber, ownInvoiceLinks);
 
     // The link one delivery carried: the one it recorded, else (recorded before 17 Nov 2026) the latest document's.
     private async Task<string?> DeliveredLinkAsync(Guid tenantId, Guid invoiceId, MarketplaceDeliveryState? state, CancellationToken cancellationToken) =>
@@ -167,7 +133,8 @@ public sealed partial class InvoicingJobProcessor
 
         var confirmation = await marketplace.QueryDeliveryAsync(
             Context(tenantId, package.ConnectionId, correlationId, $"delivery-confirm:{state.Id:N}"),
-            new(state.ExternalReference, order?.OrderNumber, ShopifyOrderGid(order?.ExternalOrderId), invoice.InvoiceNumber, permanentUrl, LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
+            new(state.ExternalReference, order?.OrderNumber, InvoiceJobReadRules.ShopifyOrderGid(order?.ExternalOrderId), invoice.InvoiceNumber, permanentUrl,
+                InvoiceJobReadRules.LookupFor(order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, package)),
             cancellationToken);
         if (!confirmation.IsSuccess)
         {
@@ -191,7 +158,7 @@ public sealed partial class InvoicingJobProcessor
             throw JobProcessingException.FromAdapter(confirmation.Error);
         }
 
-        var deliveryStatus = NormalizeRemoteStatus(confirmation.Value!.RawStatus);
+        var deliveryStatus = InvoiceJobReadRules.NormalizeRemoteStatus(confirmation.Value!.RawStatus);
         if (deliveryStatus == "INVOICE_MISMATCH")
         {
             InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "REMOTE_INVOICE_NUMBER_MISMATCH");
@@ -221,7 +188,7 @@ public sealed partial class InvoicingJobProcessor
             throw new JobProcessingException(JobExecutionResult.Blocked(errorCode, "Pazaryeri fatura bağlantısı teslimini reddetti.", state.ExternalReference));
         }
 
-        if (!HasExactDeliveryProof(confirmation.Value, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
+        if (!InvoiceJobReadRules.HasExactDeliveryProof(confirmation.Value, invoice.InvoiceNumber, await InvoiceDeliveredLinks.OwnAsync(db, tenantId, invoice.Id, cancellationToken)))
         {
             InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "DELIVERY_PROOF_MISSING");
             invoice.UpdatedAt = timeProvider.GetUtcNow();
@@ -289,11 +256,6 @@ public sealed partial class InvoicingJobProcessor
         invoice.UpdatedAt = at ?? timeProvider.GetUtcNow();
         invoice.BumpVersion();
     }
-
-    // The delivery's "micro" mark (Trendyol then requires a GİB-format number): a micro export by the one rule
-    // (MicroExportRule), or an order whose kind is unknown; an order no longer found keeps the domestic form, as before.
-    private static bool NeedsMicroExportInvoiceFields(string? platformCode, string? storeFrontCode, string? customerSnapshotJson) =>
-        InvoiceIssuePolicy.NeedsMicroExportInvoiceFields(MicroExportRule.Classify(platformCode, storeFrontCode, customerSnapshotJson));
 
     private async Task<bool> FetchDocument(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {

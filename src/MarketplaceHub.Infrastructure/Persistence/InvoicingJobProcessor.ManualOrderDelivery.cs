@@ -53,7 +53,7 @@ public sealed partial class InvoicingJobProcessor
         if (!inspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
             return await StopManualOrderInvoiceDelivery(state, "FAILED", InvoiceDeliveryGuardPolicy.OrderCancelledCode, null,
                 "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.", cancellationToken);
-        var documentHash = Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
+        var documentHash = InvoiceJobReadRules.Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
         if (state is not null && !string.Equals(state.RequestHash, documentHash, StringComparison.Ordinal))
         {
             return await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", null,
@@ -86,10 +86,10 @@ public sealed partial class InvoicingJobProcessor
         var reference = new ExternalInvoiceDeliveryReference(
             package.ExternalPackageId,
             order.OrderNumber,
-            platformCode == PlatformCodes.Shopify ? ShopifyOrderGid(order.ExternalOrderId) : null,
+            platformCode == PlatformCodes.Shopify ? InvoiceJobReadRules.ShopifyOrderGid(order.ExternalOrderId) : null,
             readsUnverified ? null : document.InvoiceNumber,
             readsUnverified ? null : document.DocumentUrl,
-            LookupFor(order.OrderedAt, order.LastRemoteModifiedAt, order.StoreFrontCode, package));
+            InvoiceJobReadRules.LookupFor(order.OrderedAt, order.LastRemoteModifiedAt, order.StoreFrontCode, package));
         var before = await marketplace.QueryDeliveryAsync(deliveryContext, reference, cancellationToken);
         if (!before.IsSuccess)
         {
@@ -143,7 +143,7 @@ public sealed partial class InvoicingJobProcessor
             ["invoiceLink"] = document.DocumentUrl,
             ["invoiceDateTime"] = document.IssuedAt.Value.ToUnixTimeMilliseconds(),
             ["invoiceNumber"] = document.InvoiceNumber,
-            ["micro"] = NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
+            ["micro"] = InvoiceJobReadRules.NeedsMicroExportInvoiceFields(platformCode, order.StoreFrontCode, order.CustomerSnapshotJson)
         };
         if (platformCode == PlatformCodes.Hepsiburada)
         {
@@ -151,11 +151,11 @@ public sealed partial class InvoicingJobProcessor
             deliveryPayload["contentType"] = "application/pdf";
             deliveryPayload["orderNumber"] = order.OrderNumber;
         }
-        if (platformCode == PlatformCodes.Shopify) deliveryPayload["shopifyOrderId"] = ShopifyOrderGid(order.ExternalOrderId);
+        if (platformCode == PlatformCodes.Shopify) deliveryPayload["shopifyOrderId"] = InvoiceJobReadRules.ShopifyOrderGid(order.ExternalOrderId);
         // The same fields the automatic delivery sends to n11, Pazarama and PTT AVM; their adapters apply each
         // marketplace's rules (n11: https link to a pdf/png/jpeg, 16-character number; the .pdf form of an uploaded PDF).
         if (platformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) deliveryPayload["orderNumber"] = order.OrderNumber;
-        if (platformCode == PlatformCodes.Pazarama) deliveryPayload["pazaramaOrderId"] = PazaramaOrderId(order.CustomerSnapshotJson);
+        if (platformCode == PlatformCodes.Pazarama) deliveryPayload["pazaramaOrderId"] = InvoiceJobReadRules.PazaramaOrderId(order.CustomerSnapshotJson);
         if (platformCode == PlatformCodes.PttAvm)
             deliveryPayload["lineItemIds"] = await db.OrderLines.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.OrderId == package.OrderId && x.OrderedQuantity > x.CancelledQuantity)
@@ -163,7 +163,7 @@ public sealed partial class InvoicingJobProcessor
                 .Select(x => x.ExternalLineId)
                 .ToListAsync(cancellationToken);
         var payloadJsonValue = JsonSerializer.Serialize(deliveryPayload);
-        var deliveryRequestHash = Hash(payloadJsonValue);
+        var deliveryRequestHash = InvoiceJobReadRules.Hash(payloadJsonValue);
         if (state is null)
         {
             state = new ManualOrderInvoiceDeliveryState
