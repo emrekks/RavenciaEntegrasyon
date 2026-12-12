@@ -68,11 +68,12 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.Marketpl
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductDelete.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductEditor.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductList.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductValidation.cs|15
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductValidation.cs|12
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductViews.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.Publication.cs|26
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PublicationJobs.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|24
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|2
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|24
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/HepsiburadaExchangeInvoiceResend.cs|1
@@ -87,7 +88,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.ScanAndWatch.cs|6
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|6
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Submit.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingModelConfiguration.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs|5
