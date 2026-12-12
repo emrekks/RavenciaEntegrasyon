@@ -342,8 +342,9 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
-    // A row whose state change throws is left out on its own: it stays leased with nothing of it saved (no attempt update, no
-    // event), the other expired job of the same pass is reaped, and its error is logged once, not on every pass. The throw is a
+    // A row whose state change throws is left out on its own: for fewer than MaximumSkippedReaps passes it stays leased with nothing
+    // of it saved (no attempt update, no event), the other expired job of the same pass is reaped, and its error is logged once, not
+    // on every pass (retired after that: the test below). The throw is a
     // real one: at the end of the calendar the retry time of a job with attempts left cannot be computed (a job out of attempts
     // goes dead with no retry time).
     [PostgreSqlFact]
@@ -388,6 +389,80 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
             var logged = Assert.Single(logger.Entries, entry => entry.Message.Contains(failingId.ToString(), StringComparison.Ordinal));
             Assert.Equal(LogLevel.Error, logged.Level);
             Assert.IsType<ArgumentOutOfRangeException>(logged.Exception);
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+            await CleanupAsync(otherTenant);
+        }
+    }
+
+    // A row the reaper cannot reap on MaximumSkippedReaps passes in a row does not stay leased for ever: on the last of them it is
+    // retired as dead (LEASE_REAP_FAILED), its open attempt closed, its event raised, and the panel's failure rule lists it (the
+    // issue sync opens its JOB_FAILED record from there). It is not run again: no retry time, no attempt spent, its lease gone.
+    // The job is a product update (an external write). A healthy expired job of the same pass is reaped as before. The other
+    // tests' leased rows are held locked for the passes: at the end of the calendar every one of them is expired and throws too,
+    // and the reaper skips a locked row, so this test retires only its own.
+    [PostgreSqlFact]
+    public async Task ARowThatCannotBeReapedOnThreePassesInARowIsRetiredAsDeadWithoutRunningAgain()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, failingId) = await SeedAsync("phase4-reap-retire");
+        var (otherTenant, neighbourId) = await SeedAsync("phase4-reap-neighbour");
+        try
+        {
+            await LeaseAsync(failingId, clock);
+            await LeaseAsync(neighbourId, clock);
+            var end = new StepClock(new DateTimeOffset(9999, 12, 31, 23, 59, 58, TimeSpan.Zero));
+            // The neighbour's lease ends between the second pass and the third, so it is reaped in the pass that retires the row.
+            await using (var db = fixture.CreateContext())
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE integration.jobs SET \"MaxAttempts\" = 1, \"LeaseExpiresAt\" = {end.GetUtcNow().AddMilliseconds(500)} WHERE \"Id\" = {neighbourId}");
+            IntegrationJob before;
+            await using (var db = fixture.CreateContext())
+                before = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
+
+            await using var hold = fixture.CreateContext();
+            await using var held = await hold.Database.BeginTransactionAsync();
+            await hold.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM integration.jobs WHERE \"Status\" = 'LEASED' AND \"TenantId\" NOT IN ({tenant}, {otherTenant}) FOR UPDATE SKIP LOCKED");
+            var logger = new RecordingLogger();
+            Task ReapAsync() => new JobLeaseService(fixture.CreateContext(end), fixture.TokenHasher, end, JobLeases.Mask(), logger).ReapExpiredAsync(CancellationToken.None);
+            for (var pass = 1; pass < JobLeaseService.MaximumSkippedReaps; pass++)
+                await ReapAsync();
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(JobStatus.Leased, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId)).Status);
+            end.Advance(TimeSpan.FromSeconds(1));
+            await ReapAsync();
+            // A later pass leaves the retired job as it is.
+            await ReapAsync();
+            await held.RollbackAsync();
+
+            await using (var db = fixture.CreateContext())
+            {
+                var failing = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
+                Assert.Equal(JobStatus.Dead, failing.Status);
+                Assert.Equal(JobLeaseService.ReapFailedCode, failing.LastErrorCode);
+                Assert.False(string.IsNullOrWhiteSpace(failing.LastErrorSummary));
+                Assert.Equal((DateTimeOffset?)end.GetUtcNow(), failing.CompletedAt);
+                Assert.Null(failing.LeaseTokenHash);
+                Assert.Null(failing.LeaseExpiresAt);
+                Assert.Null(failing.HeartbeatAt);
+                Assert.Equal((before.AttemptCount, before.MaxAttempts, before.AvailableAt), (failing.AttemptCount, failing.MaxAttempts, failing.AvailableAt));
+                Assert.True(failing.Version > before.Version);
+                var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == failingId);
+                Assert.Equal(((DateTimeOffset?)end.GetUtcNow(), false, (string?)JobLeaseService.ReapFailedCode), (attempt.CompletedAt, attempt.Succeeded, attempt.ErrorCode));
+                Assert.True(await db.IntegrationOutboxEvents.AsNoTracking().AnyAsync(x => x.AggregateId == failingId && x.AggregateVersion == failing.Version));
+                Assert.Contains(failingId, await OpenJobFailures.Query(db, tenant).Select(x => x.Id).ToListAsync());
+
+                var neighbour = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == neighbourId);
+                Assert.Equal((JobStatus.Dead, "LEASE_EXPIRED"), (neighbour.Status, neighbour.LastErrorCode));
+                Assert.Equal("LEASE_EXPIRED", (await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == neighbourId)).ErrorCode);
+            }
+            var logged = logger.Entries.Where(entry => entry.Message.Contains(failingId.ToString(), StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, logged.Count);
+            Assert.All(logged, entry => Assert.Equal(LogLevel.Error, entry.Level));
+            Assert.All(logged, entry => Assert.IsType<ArgumentOutOfRangeException>(entry.Exception));
         }
         finally
         {

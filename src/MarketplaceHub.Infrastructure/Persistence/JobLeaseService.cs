@@ -749,8 +749,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             .FromSqlInterpolated($"SELECT * FROM integration.jobs WHERE \"Status\" = 'LEASED' AND \"LeaseExpiresAt\" < {now} ORDER BY \"LeaseExpiresAt\" ASC FOR UPDATE SKIP LOCKED")
             .ToListAsync(cancellationToken);
         changes.Clear();
+        var retiring = new List<(Guid Id, long Version, int AttemptNumber, Exception Exception)>();
         foreach (var job in expired)
         {
+            // Read before the state change, which may bump the version before it throws.
+            var (version, attemptNumber) = (job.Version, job.AttemptCount);
             var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
             // At most MaximumHandovers free hand-overs per job (this one included); beyond that a plain expired lease below.
             var freeHandover = HandedOver(attempt)
@@ -761,6 +764,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // throws is detached with whatever it changed and stays leased for the next pass; the transaction and the other
             // rows are untouched. A database error still ends the pass (it aborts the transaction). The skipped row stays visible
             // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
+            // Skipped on MaximumSkippedReaps passes in a row, it is retired as dead after the pass's save (RetireUnreapableAsync).
             try
             {
                 if (freeHandover)
@@ -773,6 +777,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                     JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
                     job.AvailableAt = now;
                     changes.Add((job, AddOutboxEvent(job, now), attempt));
+                    SkippedReaps.TryRemove(job.Id, out _);
                     continue;
                 }
                 if (attempt is not null && attempt.CompletedAt is null) { attempt.CompletedAt = now; attempt.Succeeded = false; attempt.ErrorCode = "LEASE_EXPIRED"; }
@@ -781,19 +786,91 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 // A leased row always counts its attempt; one without (a hand-written row) is delayed like a first attempt.
                 else { JobStateMachine.MoveTo(job, JobStatus.RetryScheduled); job.AvailableAt = now.Add(JobRetryPolicy.DelayAfterAttempt(Math.Max(1, job.AttemptCount), job.Id)); }
                 changes.Add((job, AddOutboxEvent(job, now), attempt));
+                SkippedReaps.TryRemove(job.Id, out _);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 db.Entry(job).State = EntityState.Detached;
                 if (attempt is not null) db.Entry(attempt).State = EntityState.Detached;
-                if (ShouldLogSkippedLease(job.Id, now))
+                if (CountSkippedReap(job.Id) >= MaximumSkippedReaps) retiring.Add((job.Id, version, attemptNumber, exception));
+                else if (ShouldLogSkippedLease(job.Id, now))
                     logger?.LogError(exception, "Expired lease of job {JobId} was not reaped; it stays leased for the next pass", job.Id);
             }
         }
         reaped += await SaveReapedAsync(changes, cancellationToken);
+        reaped += await RetireUnreapableAsync(retiring, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return reaped;
     }
+
+    // A row skipped on MaximumSkippedReaps passes in a row (three, as the shutdown hand-overs and the bell's failing reads) would
+    // otherwise stay leased for ever: selected and skipped on every pass, never run, never counted as failed, and still an open
+    // job of its connection to the scheduler (ScheduledJobProducer reads LEASED as active), so its flow is not queued again. It
+    // is retired here as Dead with ReapFailedCode, the reaper's own terminal state for a lease it gives up (as an expired lease
+    // out of attempts), and never run again: no retry time, no attempt spent, its effect records left as they are. The panel's
+    // failure rule lists it (OpenJobFailures), so the issue sync opens its JOB_FAILED record and the bell rings; the owner can
+    // retry it from İşlem Takibi. The state change that threw is not used: the job and its open attempt are written by plain
+    // updates on the row this pass holds locked, only while it is still leased at the version read. A database error ends the
+    // pass, as before. The count is this process's (a restart starts it again), kept in step only by the skips and reaps above.
+    private async Task<int> RetireUnreapableAsync(List<(Guid Id, long Version, int AttemptNumber, Exception Exception)> retiring, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var retired = 0;
+        foreach (var (id, version, attemptNumber, exception) in retiring)
+        {
+            var updated = await db.IntegrationJobs
+                .Where(x => x.Id == id && x.Status == JobStatus.Leased && x.Version == version)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.Status, JobStatus.Dead)
+                    .SetProperty(x => x.CompletedAt, now)
+                    .SetProperty(x => x.LastErrorCode, ReapFailedCode)
+                    .SetProperty(x => x.LastErrorSummary, ReapFailedSummary)
+                    .SetProperty(x => x.LeaseTokenHash, (string?)null)
+                    .SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null)
+                    .SetProperty(x => x.HeartbeatAt, (DateTimeOffset?)null)
+                    .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+            SkippedReaps.TryRemove(id, out _);
+            if (updated == 0) continue;
+            await db.JobAttempts
+                .Where(x => x.JobId == id && x.AttemptNumber == attemptNumber && x.CompletedAt == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.CompletedAt, now)
+                    .SetProperty(x => x.Succeeded, false)
+                    .SetProperty(x => x.ErrorCode, ReapFailedCode)
+                    .SetProperty(x => x.ErrorSummary, ReapFailedSummary), cancellationToken);
+            retired++;
+            logger?.LogError(exception, "Expired lease of job {JobId} could not be reaped on {Passes} passes in a row; the job is retired as dead ({Code}) and not run again",
+                id, MaximumSkippedReaps, ReapFailedCode);
+            // The job screens' event, from the row as saved; the job is retired without it if even that cannot be built.
+            var saved = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == id, cancellationToken);
+            try
+            {
+                AddOutboxEvent(saved, now);
+            }
+            catch (Exception eventException) when (eventException is not OperationCanceledException)
+            {
+                logger?.LogError(eventException, "The jobs event of retired job {JobId} could not be built", id);
+            }
+        }
+        if (retired > 0) await db.SaveChangesAsync(cancellationToken);
+        return retired;
+    }
+
+    internal const string ReapFailedSummary = "Süresi dolan kirası art arda geri alınamadığı için iş yeniden çalıştırılmadan durduruldu. "
+        + "Pazaryerine yazan bir işse sonucunu pazaryerinde kontrol edin; gerekirse İşlem Takibi'nden yeniden başlatın.";
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> SkippedReaps = new();
+
+    // Counts one more skip of the row and returns the count. Bounded as the log entries are: past SkippedLeaseLogCapacity rows
+    // the counts start again (more than that many unreapable rows at once is a broken reaper, which the pass's log shows).
+    private static int CountSkippedReap(Guid jobId)
+    {
+        if (SkippedReaps.Count >= SkippedLeaseLogCapacity && !SkippedReaps.ContainsKey(jobId)) SkippedReaps.Clear();
+        return SkippedReaps.AddOrUpdate(jobId, 1, (_, count) => count + 1);
+    }
+
+    // A row the reaper skips on this many passes in a row is retired (RetireUnreapableAsync).
+    public const int MaximumSkippedReaps = 3;
+    public const string ReapFailedCode = "LEASE_REAP_FAILED";
 
     // The reaper runs every 30 seconds in every worker process; a row it cannot reap is logged once an hour per process, not
     // every pass. Bounded: past SkippedLeaseLogCapacity ids the entries older than the interval go, and if none do, all go.

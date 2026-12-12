@@ -2532,7 +2532,10 @@ pazaryeri kabul ettiği işi hâlâ işliyor; panelde "Kontrol Edildi · İşlen
 **Kira ve kira toplayıcı**: kiralama tek sorgudur; öncelik sırası, aynı bağlantı + kilit grubunda çalışan iş yoksa, bağlantının
 kota beklemesi bitmişse ve **Paneli Tamamen Sıfırla** sürmüyorsa (sürerken hesabın başka hiçbir işi başlamaz,
 `JobLeaseService.cs` › `TryLeaseAsync`). Aynı öncelikte daha az işi çalışan hesap öne geçer. Kira toplayıcı 30 sn'de bir süresi geçmiş
-kiraları geri alır (`LEASE_EXPIRED`; `Worker.SupportLoops.cs` › `RunLeaseReaperAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
+kiraları geri alır (`LEASE_EXPIRED`; `Worker.SupportLoops.cs` › `RunLeaseReaperAsync`). Bir işin kirası art arda 3 turda geri
+alınamazsa (o satırda toplayıcının kendisi hata verirse) iş yeniden çalıştırılmadan durdurulur (Deneme Limiti Doldu, hata kodu
+`LEASE_REAP_FAILED`); Sorunlar listesinde ve zilde görünür, gerekirse İşlem Takibi'nden yeniden başlatılır
+(`JobLeaseService.cs` › `RetireUnreapableAsync`). İş tipi zaman aşımları: ürün kataloğu okumaları 180 dk (kod varsayılanı 60, Worker ayarında 180), paket fatura kontrolü 15 dk,
 Trendyol kargo bilgisi 30 dk, Trendyol açık sipariş durumu taraması 20 dk, diğer sipariş okumaları 10 dk, geri kalanı 60 dk (`JobTypeRegistry.cs` › `TimeoutOf`). Worker kapanırken
 (deploy) **yazma işleri** yarıda kesilmez (`JobTypeRegistry.cs` › `WritingJobTypes`).
 
