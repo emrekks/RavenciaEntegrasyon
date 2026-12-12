@@ -58,8 +58,8 @@ public sealed partial class CatalogService
     {
         var (tenantId, id, expectedVersion) = (save.TenantId, save.Id, save.ExpectedVersion);
         var product = await db.Products.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        if (product is null) return NotFound<ProductView>();
-        if (product.Version != expectedVersion) return Precondition<ProductView>(product.Version);
+        if (product is null) return CatalogResults.NotFound<ProductView>();
+        if (product.Version != expectedVersion) return CatalogResults.Precondition<ProductView>(product.Version);
         save.Product = product;
         return null;
     }
@@ -70,17 +70,17 @@ public sealed partial class CatalogService
         var (command, product) = (save.Command, save.Product);
         var effectiveListPrice = command.DefaultListPrice ?? product.DefaultListPrice;
         var effectiveSalePrice = command.DefaultSalePrice ?? product.DefaultSalePrice;
-        if (command.DefaultListPrice is < 0 || command.DefaultSalePrice is < 0) return Invalid<ProductView>("prices", "Fiyat negatif olamaz.");
-        if (command.WarrantyMonths is < 0 or > 240) return Invalid<ProductView>("warrantyMonths", "Garanti süresi 0-240 ay arasında olmalıdır.");
-        if (command.ClearWarrantyMonths && command.WarrantyMonths is not null) return Invalid<ProductView>("warrantyMonths", WarrantyClearConflictMessage);
-        if (command.DeliveryDays is { } deliveryDays && !ProductDeliveryDays.IsValid(deliveryDays)) return Invalid<ProductView>("deliveryDays", ProductDeliveryDays.InvalidMessage);
+        if (command.DefaultListPrice is < 0 || command.DefaultSalePrice is < 0) return CatalogResults.Invalid<ProductView>("prices", "Fiyat negatif olamaz.");
+        if (command.WarrantyMonths is < 0 or > 240) return CatalogResults.Invalid<ProductView>("warrantyMonths", "Garanti süresi 0-240 ay arasında olmalıdır.");
+        if (command.ClearWarrantyMonths && command.WarrantyMonths is not null) return CatalogResults.Invalid<ProductView>("warrantyMonths", WarrantyClearConflictMessage);
+        if (command.DeliveryDays is { } deliveryDays && !ProductDeliveryDays.IsValid(deliveryDays)) return CatalogResults.Invalid<ProductView>("deliveryDays", ProductDeliveryDays.InvalidMessage);
         // A card stays a draft only while it is one (ProductDraftPolicy); a draft may still lack its KDV and the category's
         // required attributes. Only an explicit "DRAFT" (Taslak Olarak Kaydet) relaxes the checks; a save that leaves out
         // the status is checked in full.
         // KATALOG-4: an unknown status ("PASSIVE") is refused, never read as a draft; "active" is ACTIVE.
-        if (!TryParseEditorStatus(command.Status, out var requestedStatus)) return Invalid<ProductView>("status", StatusInvalidMessage);
+        if (!CatalogText.TryParseEditorStatus(command.Status, out var requestedStatus)) return CatalogResults.Invalid<ProductView>("status", CatalogText.StatusInvalidMessage);
         var keepsDraft = requestedStatus == ProductStatus.Draft;
-        if (keepsDraft && !ProductDraftPolicy.MayBecomeDraft(product.Status)) return Conflict<ProductView>(ProductDraftPolicy.DraftNotAllowedCode, ProductDraftPolicy.DraftNotAllowedMessage);
+        if (keepsDraft && !ProductDraftPolicy.MayBecomeDraft(product.Status)) return CatalogResults.Conflict<ProductView>(ProductDraftPolicy.DraftNotAllowedCode, ProductDraftPolicy.DraftNotAllowedMessage);
         (save.EffectiveListPrice, save.EffectiveSalePrice) = (effectiveListPrice, effectiveSalePrice);
         save.RequestedStatus = requestedStatus;
         save.KeepsDraft = keepsDraft;
@@ -97,13 +97,13 @@ public sealed partial class CatalogService
         var modelShared = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == id)
             .Select(x => new EditorModelValues(x.Description, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays)).SingleAsync(cancellationToken);
         // A card with no VAT yet must get one on this save; a card that has one keeps it when the rate is left out.
-        if (command.VatRate is null && modelShared.VatRate is null && !keepsDraft) return Invalid<ProductView>("vatRate", VatRateRequired);
-        if (command.VatRate is not null && string.IsNullOrWhiteSpace(command.VatInclusion) && string.IsNullOrWhiteSpace(modelShared.VatInclusion)) return Invalid<ProductView>("vatInclusion", VatInclusionRequired);
-        if (ValidateProductVat(command.VatRate, command.VatInclusion) is { } vatError) return Invalid<ProductView>(vatError.Field, vatError.Message);
+        if (command.VatRate is null && modelShared.VatRate is null && !keepsDraft) return CatalogResults.Invalid<ProductView>("vatRate", VatRateRequired);
+        if (command.VatRate is not null && string.IsNullOrWhiteSpace(command.VatInclusion) && string.IsNullOrWhiteSpace(modelShared.VatInclusion)) return CatalogResults.Invalid<ProductView>("vatInclusion", VatInclusionRequired);
+        if (ValidateProductVat(command.VatRate, command.VatInclusion) is { } vatError) return CatalogResults.Invalid<ProductView>(vatError.Field, vatError.Message);
         if (command.TrendyolWebColorValueId is Guid webColorValueId && webColorValueId != Guid.Empty
             && !await db.AttributeValues.AnyAsync(x => x.TenantId == tenantId && x.Id == webColorValueId && x.IsActive, cancellationToken))
-            return Invalid<ProductView>("trendyolWebColorValueId", "Trendyol Web Color değeri bulunamadı.");
-        if (effectiveListPrice is decimal listPrice && effectiveSalePrice is decimal salePrice && listPrice < salePrice) return Invalid<ProductView>("prices", "Liste fiyatı satış fiyatından küçük olamaz.");
+            return CatalogResults.Invalid<ProductView>("trendyolWebColorValueId", "Trendyol Web Color değeri bulunamadı.");
+        if (effectiveListPrice is decimal listPrice && effectiveSalePrice is decimal salePrice && listPrice < salePrice) return CatalogResults.Invalid<ProductView>("prices", "Liste fiyatı satış fiyatından küçük olamaz.");
         var validation = await ValidateProductReferencesAsync(tenantId, command.Title, command.CategoryId, command.BrandId, cancellationToken);
         if (validation is not null) return ServiceResult<ProductView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
         if (command.Attributes is not null)
@@ -121,14 +121,15 @@ public sealed partial class CatalogService
         var command = save.Command;
         var variantsToCreate = command.VariantsToCreate ?? [];
         var variantUpdates = command.VariantUpdates ?? [];
-        if (variantUpdates.Any(variant => variant.CostPrice is < 0) || variantsToCreate.Any(variant => variant.CostPrice is < 0)) return Invalid<ProductView>("variants", "Maliyet negatif olamaz.");
-        if (variantsToCreate.Any(variant => !OpeningStockValid(variant.OnHand))) return Invalid<ProductView>("stock", OpeningStockInvalid);
-        if (variantUpdates.Any(variant => variant.Desi is <= 0)) return Invalid<ProductView>("variants", "Desi sıfırdan büyük olmalıdır.");
-        if (variantUpdates.Any(variant => variant.Desi is > ProductDesi.Maximum) || variantsToCreate.Any(variant => variant.Desi is > ProductDesi.Maximum)) return Invalid<ProductView>(ProductRequiredFields.Desi, ProductDesi.TooLargeMessage);
+        if (variantUpdates.Any(variant => variant.CostPrice is < 0) || variantsToCreate.Any(variant => variant.CostPrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Maliyet negatif olamaz.");
+        if (variantsToCreate.Any(variant => !OpeningStockValid(variant.OnHand))) return CatalogResults.Invalid<ProductView>("stock", OpeningStockInvalid);
+        if (variantUpdates.Any(variant => variant.Desi is <= 0)) return CatalogResults.Invalid<ProductView>("variants", "Desi sıfırdan büyük olmalıdır.");
+        if (variantUpdates.Any(variant => variant.Desi is > ProductDesi.Maximum) || variantsToCreate.Any(variant => variant.Desi is > ProductDesi.Maximum))
+            return CatalogResults.Invalid<ProductView>(ProductRequiredFields.Desi, ProductDesi.TooLargeMessage);
         if (variantUpdates.Any(variant => variant.DefaultListPrice is < 0 || variant.DefaultSalePrice is < 0)
-            || variantsToCreate.Any(variant => variant.DefaultListPrice is < 0 || variant.DefaultSalePrice is < 0)) return Invalid<ProductView>("variants", "Varyant fiyatı negatif olamaz.");
+            || variantsToCreate.Any(variant => variant.DefaultListPrice is < 0 || variant.DefaultSalePrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Varyant fiyatı negatif olamaz.");
         if (variantsToCreate.Any(variant => variant.DefaultListPrice is decimal variantList && variant.DefaultSalePrice is decimal variantSale && variantList < variantSale))
-            return Invalid<ProductView>("variantsToCreate", "Varyant liste fiyatı satış fiyatından küçük olamaz.");
+            return CatalogResults.Invalid<ProductView>("variantsToCreate", "Varyant liste fiyatı satış fiyatından küçük olamaz.");
         (save.VariantsToCreate, save.VariantUpdates) = (variantsToCreate, variantUpdates);
         return null;
     }
@@ -141,7 +142,7 @@ public sealed partial class CatalogService
         // Status updates apply to every existing sale row as well. Load the rows
         // whenever status is present; otherwise a save that only changes the
         // product status leaves its variants on their previous status.
-        var familyVariantProductIds = await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken);
+        var familyVariantProductIds = await CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, product, cancellationToken);
         var variantIdsToDelete = (command.VariantIdsToDelete ?? []).Distinct().ToList();
         // The variants the save names for deletion and their cards (the editor's empty placeholder rows are added below).
         var explicitDeletes = variantIdsToDelete.ToArray();
@@ -164,10 +165,10 @@ public sealed partial class CatalogService
         var (variantIdsToDelete, existingVariants, explicitDeleteCards) = (save.VariantIdsToDelete, save.ExistingVariants, save.ExplicitDeleteCards);
         if (variantIdsToDelete.Count > 0)
         {
-            if (variantIdsToDelete.Any(deleteId => existingVariants.All(existing => existing.Id != deleteId))) return Invalid<ProductView>("variantIdsToDelete", "Silinecek varyant bu ürün ailesinde bulunamadı.");
-            if (variantUpdates.Any(update => variantIdsToDelete.Contains(update.Id))) return Invalid<ProductView>("variantIdsToDelete", "Aynı varyant hem güncellenip hem silinemez.");
+            if (variantIdsToDelete.Any(deleteId => existingVariants.All(existing => existing.Id != deleteId))) return CatalogResults.Invalid<ProductView>("variantIdsToDelete", "Silinecek varyant bu ürün ailesinde bulunamadı.");
+            if (variantUpdates.Any(update => variantIdsToDelete.Contains(update.Id))) return CatalogResults.Invalid<ProductView>("variantIdsToDelete", "Aynı varyant hem güncellenip hem silinemez.");
             if (existingVariants.Count(existing => !variantIdsToDelete.Contains(existing.Id)) + variantsToCreate.Count < 1)
-                return Invalid<ProductView>("variantIdsToDelete", "Ürünün en az bir varyantı kalmalıdır; silmeden önce yeni varyant oluşturun.");
+                return CatalogResults.Invalid<ProductView>("variantIdsToDelete", "Ürünün en az bir varyantı kalmalıdır; silmeden önce yeni varyant oluşturun.");
             // B14B review: a variant deleted for good (its offers, links and stock history go with it) is the owner's and
             // administrators' to delete, except one of a draft card.
             explicitDeleteCards = [.. existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct()];
@@ -175,11 +176,11 @@ public sealed partial class CatalogService
                 return variantRefusal;
             var deletingInventoryIds = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIdsToDelete.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
             if (deletingInventoryIds.Length > 0 && await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && deletingInventoryIds.Contains(x.InventoryItemId), cancellationToken))
-                return Conflict<ProductView>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
+                return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
             var deletingProductIds = existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct().ToArray();
             var variantDeleteBlock = await StockHistoryDeleteBlockAsync(tenantId, deletingProductIds, [.. variantIdsToDelete], deletingInventoryIds, cancellationToken);
             if (variantDeleteBlock is not null)
-                return Conflict<ProductView>("VARIANT_DELETE_BLOCKED", $"Varyant {variantDeleteBlock} bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.");
+                return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", $"Varyant {variantDeleteBlock} bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.");
         }
         save.ExplicitDeleteCards = explicitDeleteCards;
         return null;
@@ -292,18 +293,18 @@ public sealed partial class CatalogService
             // it. A sent cost or desi is written only over the value the editor was loaded with; one set meanwhile
             // is refused instead of silently overwritten. A value already equal to the sent one is no conflict.
             if (update.CostPrice is decimal sentCost && existing.CostPrice != PositiveOrNull(sentCost) && existing.CostPrice != update.LoadedCostPrice)
-                return Conflict<ProductView>("VARIANT_COST_CHANGED", $"{existing.Sku} varyantının maliyeti bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel maliyet {(existing.CostPrice is decimal storedCost
+                return CatalogResults.Conflict<ProductView>("VARIANT_COST_CHANGED", $"{existing.Sku} varyantının maliyeti bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel maliyet {(existing.CostPrice is decimal storedCost
                     ? storedCost.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + " TL"
                     : "boş")}. Sayfayı yenileyip maliyeti tekrar girin.");
             var existingDesi = storedDesi.GetValueOrDefault(existing.Id);
             if (update.Desi is decimal sentDesi && existingDesi != sentDesi && existingDesi != update.LoadedDesi)
-                return Conflict<ProductView>("VARIANT_DESI_CHANGED", $"{existing.Sku} varyantının desisi bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel desi {(existingDesi is decimal storedDesiValue
+                return CatalogResults.Conflict<ProductView>("VARIANT_DESI_CHANGED", $"{existing.Sku} varyantının desisi bu form açıkken başka bir işlemle (ör. ürün içe aktarma) değişti; güncel desi {(existingDesi is decimal storedDesiValue
                     ? storedDesiValue.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
                     : "boş")}. Sayfayı yenileyip desiyi tekrar girin.");
             var effectiveVariantListPrice = update.DefaultListPrice ?? existing.DefaultListPrice ?? product.DefaultListPrice;
             var effectiveVariantSalePrice = update.DefaultSalePrice ?? existing.DefaultSalePrice ?? product.DefaultSalePrice;
             if (effectiveVariantListPrice is decimal variantList && effectiveVariantSalePrice is decimal variantSale && variantList < variantSale)
-                return Invalid<ProductView>("variantUpdates", "Varyant liste fiyatı satış fiyatından küçük olamaz.");
+                return CatalogResults.Invalid<ProductView>("variantUpdates", "Varyant liste fiyatı satış fiyatından küçük olamaz.");
         }
         save.ChangedVariantIds = changedVariantIds;
         return null;
@@ -327,7 +328,7 @@ public sealed partial class CatalogService
         var variantUpdates = save.VariantUpdates;
         var (variantIdsToDelete, existingVariants, familyVariantProductIds) = (save.VariantIdsToDelete, save.ExistingVariants, save.FamilyVariantProductIds);
         if (variantUpdates.Select(x => x.Id).Distinct().Count() != variantUpdates.Count || variantUpdates.Any(x => !existingVariants.Any(existing => existing.Id == x.Id)))
-            return Invalid<ProductView>("variantUpdates", "Güncellenecek varyant ürün kaydına ait değil.");
+            return CatalogResults.Invalid<ProductView>("variantUpdates", "Güncellenecek varyant ürün kaydına ait değil.");
         var optionUpdates = variantUpdates.Where(x => x.Options is not null).ToList();
         var updateAttributes = await AttributeLookupAsync(tenantId, optionUpdates.SelectMany(update => update.Attributes ?? []), cancellationToken);
         foreach (var update in optionUpdates)
@@ -342,16 +343,16 @@ public sealed partial class CatalogService
             if (optionValidation is not null) return ServiceResult<ProductView>.Fail(optionValidation.Code, optionValidation.Message, optionValidation.Status, optionValidation.FieldErrors);
         }
         var updatesById = variantUpdates.ToDictionary(x => x.Id);
-        var proposedSkus = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id)).Select(variant => Normalize(updatesById.TryGetValue(variant.Id, out var update) ? update.Sku : variant.Sku)).ToArray();
-        if (proposedSkus.Any(string.IsNullOrWhiteSpace) || proposedSkus.Distinct().Count() != proposedSkus.Length) return Invalid<ProductView>("variantUpdates", "Stok kodları boş veya tekrarlı olamaz.");
+        var proposedSkus = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id)).Select(variant => CatalogText.Normalize(updatesById.TryGetValue(variant.Id, out var update) ? update.Sku : variant.Sku)).ToArray();
+        if (proposedSkus.Any(string.IsNullOrWhiteSpace) || proposedSkus.Distinct().Count() != proposedSkus.Length) return CatalogResults.Invalid<ProductView>("variantUpdates", "Stok kodları boş veya tekrarlı olamaz.");
         var proposedBarcodes = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id))
-            .Select(variant => updatesById.TryGetValue(variant.Id, out var update) ? NormalizeBarcode(update.Barcode) : NormalizeBarcode(variant.Barcode)).OfType<string>().ToArray();
-        if (proposedBarcodes.Distinct().Count() != proposedBarcodes.Length) return Conflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkodlar ürün içinde benzersiz olmalıdır.");
+            .Select(variant => updatesById.TryGetValue(variant.Id, out var update) ? CatalogText.NormalizeBarcode(update.Barcode) : CatalogText.NormalizeBarcode(variant.Barcode)).OfType<string>().ToArray();
+        if (proposedBarcodes.Distinct().Count() != proposedBarcodes.Length) return CatalogResults.Conflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkodlar ürün içinde benzersiz olmalıdır.");
         var proposedSkuValues = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id)).Select(variant => updatesById.TryGetValue(variant.Id, out var update) ? update.Sku : variant.Sku).ToArray();
         var proposedBarcodeValues = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id))
             .Select(variant => updatesById.TryGetValue(variant.Id, out var update) ? update.Barcode : variant.Barcode).OfType<string>().Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
         var updateClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId && !familyVariantProductIds.Contains(x.ProductId)), proposedSkuValues, proposedBarcodeValues, cancellationToken);
-        if (updateClashes.Count > 0) return CodeConflict<ProductView>("VARIANT_CODE_CONFLICT_REVIEW_REQUIRED", "Stok kodu veya barkod başka bir üründe kullanılıyor", updateClashes);
+        if (updateClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("VARIANT_CODE_CONFLICT_REVIEW_REQUIRED", "Stok kodu veya barkod başka bir üründe kullanılıyor", updateClashes);
         // C-9: a row whose model code changes to one another product (outside this family save) holds is refused.
         var changedModelCodes = ModelCodeUniquenessPolicy.ChangedCodes(variantUpdates.Select(update => (existingVariants.Single(x => x.Id == update.Id).ModelCode, update.ModelCode)));
         if (changedModelCodes.Count > 0 && await ModelCodeOwnership.FindOtherAsync(db, tenantId, command.BrandId, changedModelCodes, familyVariantProductIds, cancellationToken) is { } changedHolder)
@@ -383,7 +384,7 @@ public sealed partial class CatalogService
             if (update.LoadedVersion is not long loadedVersion) continue;
             var variant = existingVariants.Single(x => x.Id == update.Id);
             if (variant.Version != loadedVersion && VariantDataChanged(variant, storedDesi.GetValueOrDefault(variant.Id), update, storedVariantAttributes.Where(x => x.VariantId == variant.Id)))
-                return Conflict<ProductView>("VARIANT_CHANGED",
+                return CatalogResults.Conflict<ProductView>("VARIANT_CHANGED",
                     $"{variant.Sku} varyantı siz düzenlerken panelde başka bir işlemle güncellendi, örneğin aynı modelin başka bir rengi kaydedildi ya da hızlı fiyat değişti. Değişiklikleriniz kaydedilmedi; sayfayı yenileyip tekrar deneyin.");
         }
         (save.UpdatedAt, save.StoredVariantAttributes) = (updatedAt, storedVariantAttributes);
@@ -407,21 +408,21 @@ public sealed partial class CatalogService
             // it. This is safe under the unique (tenant, key) indexes: the shared keys of every family row
             // were checked above to be distinct inside the family and absent outside it. Assigning an
             // unchanged value does not mark the row modified, and a key rewrite is not a data change.
-            if (CatalogKeyNormalizer.SameKey(variant.SkuNormalized, update.Sku)) variant.SkuNormalized = Normalize(update.Sku);
-            if (variant.BarcodeNormalized is not null && CatalogKeyNormalizer.SameKey(variant.BarcodeNormalized, update.Barcode)) variant.BarcodeNormalized = NormalizeBarcode(update.Barcode);
+            if (CatalogKeyNormalizer.SameKey(variant.SkuNormalized, update.Sku)) variant.SkuNormalized = CatalogText.Normalize(update.Sku);
+            if (variant.BarcodeNormalized is not null && CatalogKeyNormalizer.SameKey(variant.BarcodeNormalized, update.Barcode)) variant.BarcodeNormalized = CatalogText.NormalizeBarcode(update.Barcode);
             if (!dataChanged && variant.SortOrder == Math.Max(0, update.SortOrder)) continue;
             var pricesBefore = (variant.DefaultListPrice, variant.DefaultSalePrice);
             variant.Sku = update.Sku.Trim();
-            variant.SkuNormalized = Normalize(update.Sku);
-            variant.Barcode = NullTrim(update.Barcode);
-            variant.BarcodeNormalized = NormalizeBarcode(update.Barcode);
-            variant.ModelCode = NullTrim(update.ModelCode);
+            variant.SkuNormalized = CatalogText.Normalize(update.Sku);
+            variant.Barcode = CatalogText.NullTrim(update.Barcode);
+            variant.BarcodeNormalized = CatalogText.NormalizeBarcode(update.Barcode);
+            variant.ModelCode = CatalogText.NullTrim(update.ModelCode);
             if (update.CostPrice is decimal variantCost) variant.CostPrice = PositiveOrNull(variantCost);
             if (update.Desi is decimal variantDesi && storedDesi.GetValueOrDefault(variant.Id) != variantDesi) db.GiveModelDesi(variant, variantDesi);
             if (update.DefaultListPrice is decimal variantDefaultListPrice) variant.DefaultListPrice = variantDefaultListPrice;
             if (update.DefaultSalePrice is decimal variantDefaultSalePrice) variant.DefaultSalePrice = variantDefaultSalePrice;
             variant.SortOrder = Math.Max(0, update.SortOrder);
-            if (update.Options is not null) variant.OptionSignature = Signature(update.Options);
+            if (update.Options is not null) variant.OptionSignature = CatalogText.Signature(update.Options);
             if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, pricesBefore, (variant.DefaultListPrice, variant.DefaultSalePrice), ProductChangeSources.Editor, actorUserId, correlation, updatedAt) is { } priceChange)
             {
                 db.ProductChangeEntries.Add(priceChange);
@@ -491,7 +492,7 @@ public sealed partial class CatalogService
         var variantsToCreate = save.VariantsToCreate;
         var (variantIdsToDelete, existingVariants, familyVariantProductIds) = (save.VariantIdsToDelete, save.ExistingVariants, save.FamilyVariantProductIds);
         var (newVariantProductIds, newColorCards) = (save.NewVariantProductIds, save.NewColorCards);
-        if (existingVariants.Count + variantsToCreate.Count > 1000) return Invalid<ProductView>("variantsToCreate", "Tek ürün kaydında en fazla 1000 varyant oluşturulabilir.");
+        if (existingVariants.Count + variantsToCreate.Count > 1000) return CatalogResults.Invalid<ProductView>("variantsToCreate", "Tek ürün kaydında en fazla 1000 varyant oluşturulabilir.");
         // A new row repeating the options of a row the family keeps (or of another new row) would be a second
         // variant of the same colour and size; the editor adds only the combinations that are missing.
         var keptOptionKeys = existingVariants.Where(variant => !variantIdsToDelete.Contains(variant.Id)).Select(variant => ProductFamilyVariantPlacement.OptionKey(variant.OptionSignature)).OfType<string>().ToHashSet(StringComparer.Ordinal);
@@ -499,7 +500,7 @@ public sealed partial class CatalogService
         foreach (var variant in variantsToCreate)
         {
             if (ProductFamilyVariantPlacement.OptionKey(variant.Options) is not string optionKey) continue;
-            if (!keptOptionKeys.Add(optionKey)) duplicateRows.Add(Signature(variant.Options));
+            if (!keptOptionKeys.Add(optionKey)) duplicateRows.Add(CatalogText.Signature(variant.Options));
         }
         if (duplicateRows.Count > 0)
         {
@@ -517,7 +518,7 @@ public sealed partial class CatalogService
                 .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.ModelCode).FirstOrDefault()
                 ?? existingVariants.Select(variant => variant.ModelCode).FirstOrDefault(code => !string.IsNullOrWhiteSpace(code));
             if (string.IsNullOrWhiteSpace(familyModelCode) || variantsToCreate.Where((_, index) => placement.RowColorsWithoutCard[index] is not null).Any(variant => !CatalogKeyNormalizer.SameKey(variant.ModelCode, familyModelCode)))
-                return Invalid<ProductView>("variantsToCreate", ProductFamilyVariantPlacement.NewCardModelCodeMessage(familyModelCode));
+                return CatalogResults.Invalid<ProductView>("variantsToCreate", ProductFamilyVariantPlacement.NewCardModelCodeMessage(familyModelCode));
             newColorCards = [.. placement.ColorsWithoutCard.Select(color => (Guid.CreateVersion7(), color))];
         }
         newVariantProductIds = [.. placement.ProductIds.Select((productId, index) => placement.RowColorsWithoutCard[index] is string color ? newColorCards.First(card => card.Color == color).Id : productId)];
@@ -539,15 +540,15 @@ public sealed partial class CatalogService
         }
         var optionValidation = await ValidateVariantOptionsAsync(tenantId, command.CategoryId, variantsToCreate, cancellationToken);
         if (optionValidation is not null) return ServiceResult<ProductView>.Fail(optionValidation.Code, optionValidation.Message, optionValidation.Status, optionValidation.FieldErrors);
-        var normalizedSkus = variantsToCreate.Select(x => Normalize(x.Sku)).ToArray();
-        if (normalizedSkus.Any(string.IsNullOrWhiteSpace) || normalizedSkus.Distinct().Count() != normalizedSkus.Length) return Invalid<ProductView>("variantsToCreate", "SKU boş veya tekrarlı olamaz.");
+        var normalizedSkus = variantsToCreate.Select(x => CatalogText.Normalize(x.Sku)).ToArray();
+        if (normalizedSkus.Any(string.IsNullOrWhiteSpace) || normalizedSkus.Distinct().Count() != normalizedSkus.Length) return CatalogResults.Invalid<ProductView>("variantsToCreate", "SKU boş veya tekrarlı olamaz.");
         var newSkuClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId && !familyVariantProductIds.Contains(x.ProductId)), [.. variantsToCreate.Select(x => x.Sku)], [], cancellationToken);
-        if (newSkuClashes.Count > 0) return CodeConflict<ProductView>("SKU_CONFLICT_REVIEW_REQUIRED", "Stok kodu başka bir varyantta kullanılıyor", newSkuClashes);
-        var normalizedBarcodes = variantsToCreate.Select(x => NormalizeBarcode(x.Barcode)).OfType<string>().ToArray();
-        if (normalizedBarcodes.Distinct().Count() != normalizedBarcodes.Length) return Conflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkodlar ürün içinde benzersiz olmalıdır.");
+        if (newSkuClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("SKU_CONFLICT_REVIEW_REQUIRED", "Stok kodu başka bir varyantta kullanılıyor", newSkuClashes);
+        var normalizedBarcodes = variantsToCreate.Select(x => CatalogText.NormalizeBarcode(x.Barcode)).OfType<string>().ToArray();
+        if (normalizedBarcodes.Distinct().Count() != normalizedBarcodes.Length) return CatalogResults.Conflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkodlar ürün içinde benzersiz olmalıdır.");
         var newBarcodeClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId && !familyVariantProductIds.Contains(x.ProductId)), [],
             [.. variantsToCreate.Select(x => x.Barcode).OfType<string>().Where(x => !string.IsNullOrWhiteSpace(x))], cancellationToken);
-        if (newBarcodeClashes.Count > 0) return CodeConflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkod başka bir varyantta kullanılıyor", newBarcodeClashes);
+        if (newBarcodeClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkod başka bir varyantta kullanılıyor", newBarcodeClashes);
         return null;
     }
 
@@ -599,11 +600,11 @@ public sealed partial class CatalogService
             ProductId = newVariantProductIds[index],
             SortOrder = Math.Max(0, variant.SortOrder),
             Sku = variant.Sku.Trim(),
-            SkuNormalized = Normalize(variant.Sku),
-            Barcode = NullTrim(variant.Barcode),
-            BarcodeNormalized = NormalizeBarcode(variant.Barcode),
-            ModelCode = NullTrim(variant.ModelCode),
-            OptionSignature = Signature(variant.Options),
+            SkuNormalized = CatalogText.Normalize(variant.Sku),
+            Barcode = CatalogText.NullTrim(variant.Barcode),
+            BarcodeNormalized = CatalogText.NormalizeBarcode(variant.Barcode),
+            ModelCode = CatalogText.NullTrim(variant.ModelCode),
+            OptionSignature = CatalogText.Signature(variant.Options),
             Status = StatusOnCard(newVariantProductIds[index]),
             Weight = PositiveOrNull(variant.Weight),
             Width = PositiveOrNull(variant.Width),
@@ -647,7 +648,7 @@ public sealed partial class CatalogService
         if (statusChanged && productStatus == ProductStatus.Active && variantUpdates.Count == 0 && variantsToCreate.Count == 0 && familyStatusProductIds.Count > 0)
         {
             var movingSiblings = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && familyStatusProductIds.Contains(x.Id)).ToListAsync(cancellationToken);
-            foreach (var incomplete in await IncompleteCardsAsync(tenantId, [.. movingSiblings.Select(x => x.Id)], cancellationToken)) familyStatusProductIds.Remove(incomplete.Product.Id);
+            foreach (var incomplete in await CatalogQueries.IncompleteCardsAsync(db, tenantId, [.. movingSiblings.Select(x => x.Id)], cancellationToken)) familyStatusProductIds.Remove(incomplete.Product.Id);
         }
         // K5: other products of the model-code family whose rows this save changes are local edits too.
         var familyProductIdsToProtect = existingVariants
@@ -794,7 +795,7 @@ public sealed partial class CatalogService
                 Action = VariantDeletedAuditAction,
                 TargetType = "ProductVariant",
                 TargetId = removed.Id.ToString("D"),
-                Reason = Truncate($"Kalıcı silindi: {removed.Sku} ({removed.OptionSignature}); ürün {removed.ProductId:D}", 512),
+                Reason = CatalogText.Truncate($"Kalıcı silindi: {removed.Sku} ({removed.OptionSignature}); ürün {removed.ProductId:D}", 512),
                 CorrelationId = correlation,
                 CreatedAt = removedAt
             });

@@ -106,7 +106,7 @@ public sealed partial class CatalogService
             // KATALOG-8: only the cards that may hold one of the selected keys are read; the key still decides below.
             var candidates = ModelCodeOwnership.ProductIdsWithKeys(db, tenantId, ModelCodeUniquenessPolicy.Keys(codes.Values));
             var rows = await (from variant in db.ProductVariants.AsNoTracking()
-                              join product in VisibleProducts(tenantId) on variant.ProductId equals product.Id
+                              join product in CatalogQueries.VisibleProducts(db, tenantId) on variant.ProductId equals product.Id
                               where variant.TenantId == tenantId && variant.ModelCode != null && variant.ModelCode != "" && candidates.Contains(product.Id)
                               select new { product.Id, product.BrandId, product.Status, variant.ModelCode }).Distinct().ToListAsync(cancellationToken);
             foreach (var row in rows)
@@ -230,7 +230,7 @@ public sealed partial class CatalogService
                     var moving = products.Where(product => !ProductDraftPolicy.IsDraft(product.Status) && product.Status != status).ToList();
                     // A closed card missing a required field is not put on sale (ProductRequiredFields): it is left and
                     // returned in Skipped with what it misses, which the panel notifies (owner, 13 Nov 2026).
-                    if (status == ProductStatus.Active && await IncompleteCardsAsync(tenantId, [.. moving.Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
+                    if (status == ProductStatus.Active && await CatalogQueries.IncompleteCardsAsync(db, tenantId, [.. moving.Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
                     {
                         moving.RemoveAll(product => incomplete.Any(item => item.Product.Id == product.Id));
                         left += incomplete.Count;
@@ -258,7 +258,7 @@ public sealed partial class CatalogService
                 Action = BulkFieldAuditAction,
                 TargetType = "Product",
                 TargetId = product.Id.ToString("D"),
-                Reason = Truncate(reason, 512),
+                Reason = CatalogText.Truncate(reason, 512),
                 CorrelationId = correlation,
                 CreatedAt = now
             });
