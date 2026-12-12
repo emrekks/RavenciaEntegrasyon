@@ -121,19 +121,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin Hepsiburada fiyat teklifi gerekir.");
         if (inventories.Count != variants.Count) return Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.");
 
-        var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, cardVariants, cancellationToken);
-        // Every size of a colour goes with the colour's pictures (PublicationVariantMedia, colour rule).
-        var colours = await PublicationColours.LoadAsync(db, tenantId, product, cardVariants, cancellationToken);
-        var media = await (from productMedia in db.ProductMedia.AsNoTracking()
-                           join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
-                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE"
-                               && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
-                               && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
-                           orderby productMedia.SortOrder, productMedia.Id
-                           select new { productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath, asset.MimeType }).ToListAsync(cancellationToken);
-        // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
-        var modelChart = await SizeCharts.SizeChartPlacement.MissingAssetAsync(db, tenantId, sizeChartAssetId, media.Select(x => x.Id), cancellationToken);
-        var chartRow = modelChart is null ? null : new { VariantId = (Guid?)null, SortOrder = int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath, modelChart.MimeType };
+        var pictures = await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken);
         var title = TitleWithBrand((profile.TitleOverride ?? product.Title).Trim(), brandName);
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
         if (title.Length is < 1 or > 200) return Fail("PRODUCT_TITLE_INVALID", "Hepsiburada ürün başlığı 1-200 karakter olmalıdır.");
@@ -154,20 +142,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             if (offer.VatRate < 0 || offer.VatRate > 100 || decimal.Truncate(offer.VatRate) != offer.VatRate)
                 return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır.");
 
-            var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
-            // Only uploaded files have a verified MIME type; a registered URL is stored as image/remote and
-            // Hepsiburada fetches and checks it itself (K4).
-            if (relevantMedia.Any(item => item.Classification == "PRODUCT_MEDIA"
-                && !string.Equals(item.MimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(item.MimeType, "image/png", StringComparison.OrdinalIgnoreCase))) return Fail("PRODUCT_MEDIA_MIME_INVALID",
-                $"'{variant.Sku}' ürün görselleri JPEG veya PNG olmalıdır.");
-            var directUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
-            if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url))) return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.");
-            var pictureUrls = relevantMedia
-                .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
-                .ToList();
-            string[] imageUrls = [.. ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, sizeChartAssetId), limit: 5)];
-            if (imageUrls.Length == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir.");
+            var picked = VariantPictures(pictures, variant.Id, variant.Sku);
+            if (picked.Refusal is { } pictureRefusal) return Fail(pictureRefusal.Code, pictureRefusal.Message);
+            var imageUrls = picked.Urls!;
 
             var importAttributes = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
@@ -274,6 +251,92 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var payloadJson = JsonSerializer.Serialize(itemPayloads);
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, categoryMapping.ExternalId, brandName, payloadHash, payloadJson, draftVariants));
+    }
+
+    internal sealed record CardMedia(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath, string MimeType);
+
+    internal sealed record CardPictures(Guid? SizeChartAssetId, PublicationColours Colours, IReadOnlyList<CardMedia> Media, CardMedia? ChartRow);
+
+    internal sealed record PictureRefusal(string Code, string Message);
+
+    // The card's pictures as the publication reads them: its active media rows, the model's size chart (a chart another
+    // colour card holds goes last all the same) and the colour rule (every size of a colour goes with the colour's pictures).
+    private async Task<CardPictures> LoadCardPicturesAsync(Guid tenantId, Guid productId, CatalogCard product, IReadOnlyCollection<CatalogVariant> cardVariants, CancellationToken cancellationToken)
+    {
+        var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, cardVariants, cancellationToken);
+        var colours = await PublicationColours.LoadAsync(db, tenantId, product, cardVariants, cancellationToken);
+        var media = await (from productMedia in db.ProductMedia.AsNoTracking()
+                           join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
+                           where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE"
+                               && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
+                               && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                           orderby productMedia.SortOrder, productMedia.Id
+                           select new CardMedia(productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath, asset.MimeType)).ToListAsync(cancellationToken);
+        var modelChart = await SizeCharts.SizeChartPlacement.MissingAssetAsync(db, tenantId, sizeChartAssetId, media.Select(x => x.Id), cancellationToken);
+        var chartRow = modelChart is null ? null : new CardMedia(null, int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath, modelChart.MimeType);
+        return new(sizeChartAssetId, colours, media, chartRow);
+    }
+
+    // One variant's picture URLs (at most five, the size chart last), or why none can go. Never an empty list: a variant
+    // without a public picture is refused (PRODUCT_MEDIA_PUBLIC_URL_REQUIRED).
+    private (string[]? Urls, PictureRefusal? Refusal) VariantPictures(CardPictures pictures, Guid variantId, string sku)
+    {
+        var relevantMedia = PublicationVariantMedia.For(pictures.Media, variantId, x => x.VariantId, x => x.Id, pictures.SizeChartAssetId, pictures.Colours, pictures.ChartRow);
+        // Only uploaded files have a verified MIME type; a registered URL is stored as image/remote and
+        // Hepsiburada fetches and checks it itself (K4).
+        if (relevantMedia.Any(item => item.Classification == "PRODUCT_MEDIA"
+            && !string.Equals(item.MimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(item.MimeType, "image/png", StringComparison.OrdinalIgnoreCase)))
+            return (null, new("PRODUCT_MEDIA_MIME_INVALID", $"'{sku}' ürün görselleri JPEG veya PNG olmalıdır."));
+        var directUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
+        if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url)))
+            return (null, new("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."));
+        var pictureUrls = relevantMedia
+            .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
+            .ToList();
+        string[] imageUrls = [.. ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, pictures.SizeChartAssetId), limit: 5)];
+        return imageUrls.Length == 0
+            ? (null, new("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{sku}' için en az bir herkese açık HTTPS ürün görseli gerekir."))
+            : (imageUrls, null);
+    }
+
+    // "Platformlarda Güncelle" with Görseller alone (owner, 12 Dec 2026): the rows of the card's variants with their
+    // merchantSku and pictures only, read exactly as the publication reads them, so the update file can carry the
+    // identity and the pictures alone. It needs no category, attribute, brand, price or stock: the ticket-api import takes
+    // only the fields to change (offline hepsiburada-api-son.md:2817). The card's own checks still stop it (archived,
+    // draft, no or disabled record, no variant, merchantSku or barcode unusable, a variant without a public picture).
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildPicturesAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
+        if (product is null) return NotFound();
+        if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
+        if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
+        if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Hepsiburada, cancellationToken)) return NotFound();
+        var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
+        if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("Hepsiburada"));
+        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
+        var cardVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (cardVariants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
+        if (cardVariants.Any(x => !IsValidBarcode(x.Barcode))) return Fail("BARCODE_INVALID", "Hepsiburada ürün aktarımında tüm varyantların barkodu olmalı: en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi.");
+        var sellerSkus = cardVariants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
+        if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.");
+        if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.");
+        var pictures = await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken);
+        var rows = new List<Dictionary<string, object?>>(cardVariants.Count);
+        var draftVariants = new List<PublicationVariantDraft>(cardVariants.Count);
+        for (var variantIndex = 0; variantIndex < cardVariants.Count; variantIndex++)
+        {
+            var variant = cardVariants[variantIndex];
+            var picked = VariantPictures(pictures, variant.Id, variant.Sku);
+            if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
+            var attributes = new Dictionary<string, object?>(StringComparer.Ordinal) { ["merchantSku"] = sellerSkus[variantIndex] };
+            for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
+            rows.Add(new Dictionary<string, object?> { ["attributes"] = attributes });
+            draftVariants.Add(new(variant.Id, sellerSkus[variantIndex]!, variant.Barcode!.Trim()));
+        }
+        var payloadJson = JsonSerializer.Serialize(rows);
+        var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
+        return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, "", "", payloadHash, payloadJson, draftVariants));
     }
 
     // Connection defaults this category can use, as the import values keyed by attribute id. A list

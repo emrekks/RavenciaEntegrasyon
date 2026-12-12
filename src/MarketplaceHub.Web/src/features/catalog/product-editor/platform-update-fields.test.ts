@@ -342,3 +342,20 @@ describe('not taken sentence', () => {
     expect(notTakenSentence('TRENDYOL', platformUpdatePlan('TRENDYOL', ['IMAGES']).skipped)).toBeUndefined()
   })
 })
+
+describe('Hepsiburada pictures alone (owner, 12 Dec 2026)', () => {
+  it('sends only the pictures when Görseller is the one product field, price and stock still apart', () => {
+    const alone = platformUpdatePlan('HEPSIBURADA', ['IMAGES'])
+    expect(alone).toMatchObject({ fields: ['IMAGES'], bundled: [], sends: ['Görseller'], extras: [], productFields: ['IMAGES'] })
+    const withPrice = platformUpdatePlan('HEPSIBURADA', ['IMAGES', 'PRICE'])
+    expect(withPrice).toMatchObject({ productFields: ['IMAGES'], sends: ['Görseller', 'Satış Fiyatı'], price: true, bundled: [] })
+  })
+
+  it('keeps the whole package once another product field is picked', () => {
+    for (const pick of [['IMAGES', 'DESCRIPTION'], ['IMAGES', 'DELIVERY'], ['IMAGES', 'WARRANTY']] as const) {
+      expect(platformUpdatePlan('HEPSIBURADA', pick).sends).toContain('Ürün Adı')
+    }
+    // Trendyol is untouched by the Hepsiburada rule.
+    expect(platformUpdatePlan('TRENDYOL', ['IMAGES']).sends).toEqual(['Görseller'])
+  })
+})

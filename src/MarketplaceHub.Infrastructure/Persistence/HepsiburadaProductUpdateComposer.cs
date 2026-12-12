@@ -15,7 +15,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null)
     {
         sections ??= ProductUpdateSections.All;
-        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
+        // Görseller alone: the card's pictures without the category, attributes, brand, price and stock the whole package needs.
+        var create = sections.PicturesOnly
+            ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildPicturesAsync(tenantId, productId, connectionId, cancellationToken)
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()
@@ -35,7 +38,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // refused "Bu ürün satıcının envanterinde mevcut değil") is left out like an unlinked one, with its own reason.
         var notOpen = links.Where(link => ListingNotOpen(link, applied.Contains(link.VariantId))).Select(link => link.VariantId).ToHashSet();
         var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
-        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks);
+        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.PicturesOnly);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
         var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen);
@@ -69,7 +72,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     // order. A variant without a link is not on Hepsiburada yet (a new size not published there): it is left out and
     // named in Unlinked, and the others still go (owner, 1 Dec 2026). A card none of whose variants is linked has
     // nothing to update and is refused. sourcePayloadJson: the publication composer's rows, one per card variant.
-    internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus)
+    internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus, bool picturesOnly = false)
     {
         bool Linked(PublicationVariantDraft variant) => hbSkus.TryGetValue(variant.VariantId, out var hbSku) && !string.IsNullOrWhiteSpace(hbSku);
         var linked = variants.Where(Linked).ToList();
@@ -101,7 +104,11 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         {
             if (!sourceBySku.TryGetValue(variant.Sku, out var sourceItem))
                 return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_SKU_MISMATCH", "Hepsiburada güncellemesindeki bir stok kodu paneldeki varyantla eşleşmiyor; stok kodlarını kontrol edip yeniden deneyin.", 422);
-            items.Add(UpdateItem(hbSkus[variant.VariantId], variant.Sku, ReadAttributes(sourceItem)));
+            var attributes = ReadAttributes(sourceItem);
+            var item = picturesOnly ? PicturesItem(hbSkus[variant.VariantId], variant.Sku, attributes) : UpdateItem(hbSkus[variant.VariantId], variant.Sku, attributes);
+            if (picturesOnly && !item.ContainsKey("image1"))
+                return ServiceResult<ComposedItems>.Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için Hepsiburada'ya gidecek görsel yok; görselsiz istek mevcut görselleri silebileceği için gönderilmedi.", 422);
+            items.Add(item);
         }
         return ServiceResult<ComposedItems>.Ok(new(items, linked, unlinked));
     }
@@ -180,6 +187,21 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         }
         if (!string.IsNullOrWhiteSpace(String(attributes, "Video1"))) updateItem["video"] = String(attributes, "Video1");
         return updateItem;
+    }
+
+    // The narrow item of a Görseller-alone update: the identity (hbSku, merchantSku) and image1..imageN, nothing else, so
+    // Hepsiburada keeps every other field as it holds it (only the fields to change are sent, hepsiburada-api-son.md:2817).
+    // ComposeItems refuses an item without a picture (BuildPicturesAsync already refuses such a variant): an item with no
+    // image never goes, as it could read as clearing the pictures.
+    internal static Dictionary<string, object?> PicturesItem(string hbSku, string merchantSku, IReadOnlyDictionary<string, JsonElement> attributes)
+    {
+        var item = new Dictionary<string, object?> { ["hbSku"] = hbSku, ["merchantSku"] = merchantSku };
+        for (var imageIndex = 1; imageIndex <= 10; imageIndex++)
+        {
+            var image = String(attributes, $"Image{imageIndex}");
+            if (!string.IsNullOrWhiteSpace(image)) item[$"image{imageIndex}"] = image;
+        }
+        return item;
     }
 
     private static Dictionary<string, JsonElement> ReadAttributes(JsonElement item)
