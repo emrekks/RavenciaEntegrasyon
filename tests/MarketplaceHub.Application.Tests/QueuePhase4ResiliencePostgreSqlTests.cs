@@ -353,8 +353,10 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         var clock = new StepClock(DateTimeOffset.UtcNow);
         var (tenant, failingId) = await SeedAsync("phase4-reap-throws");
         var (otherTenant, deadId) = await SeedAsync("phase4-reap-dead");
+        JobLeaseService.ForgetSkippedReapsForTests();
         try
         {
+            await using var hold = await HoldOtherLeasesAsync(tenant, otherTenant);
             await LeaseAsync(failingId, clock);
             await LeaseAsync(deadId, clock);
             await using (var db = fixture.CreateContext())
@@ -392,6 +394,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
         finally
         {
+            JobLeaseService.ForgetSkippedReapsForTests();
             await CleanupAsync(tenant);
             await CleanupAsync(otherTenant);
         }
@@ -409,34 +412,24 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         var clock = new StepClock(DateTimeOffset.UtcNow);
         var (tenant, failingId) = await SeedAsync("phase4-reap-retire");
         var (otherTenant, neighbourId) = await SeedAsync("phase4-reap-neighbour");
+        JobLeaseService.ForgetSkippedReapsForTests();
         try
         {
-            await LeaseAsync(failingId, clock);
-            await LeaseAsync(neighbourId, clock);
-            var end = new StepClock(new DateTimeOffset(9999, 12, 31, 23, 59, 58, TimeSpan.Zero));
-            // The neighbour's lease ends between the second pass and the third, so it is reaped in the pass that retires the row.
-            await using (var db = fixture.CreateContext())
-                await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"UPDATE integration.jobs SET \"MaxAttempts\" = 1, \"LeaseExpiresAt\" = {end.GetUtcNow().AddMilliseconds(500)} WHERE \"Id\" = {neighbourId}");
-            IntegrationJob before;
-            await using (var db = fixture.CreateContext())
-                before = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
-
-            await using var hold = fixture.CreateContext();
-            await using var held = await hold.Database.BeginTransactionAsync();
-            await hold.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM integration.jobs WHERE \"Status\" = 'LEASED' AND \"TenantId\" NOT IN ({tenant}, {otherTenant}) FOR UPDATE SKIP LOCKED");
+            var (before, end) = await LeaseFailingAndNeighbourAsync(failingId, neighbourId, clock);
             var logger = new RecordingLogger();
-            Task ReapAsync() => new JobLeaseService(fixture.CreateContext(end), fixture.TokenHasher, end, JobLeases.Mask(), logger).ReapExpiredAsync(CancellationToken.None);
-            for (var pass = 1; pass < JobLeaseService.MaximumSkippedReaps; pass++)
+            await using (var hold = await HoldOtherLeasesAsync(tenant, otherTenant))
+            {
+                Task ReapAsync() => new JobLeaseService(fixture.CreateContext(end), fixture.TokenHasher, end, JobLeases.Mask(), logger).ReapExpiredAsync(CancellationToken.None);
+                for (var pass = 1; pass < JobLeaseService.MaximumSkippedReaps; pass++)
+                    await ReapAsync();
+                await using (var db = fixture.CreateContext())
+                    Assert.Equal(JobStatus.Leased, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId)).Status);
+                end.Advance(TimeSpan.FromSeconds(1));
                 await ReapAsync();
-            await using (var db = fixture.CreateContext())
-                Assert.Equal(JobStatus.Leased, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId)).Status);
-            end.Advance(TimeSpan.FromSeconds(1));
-            await ReapAsync();
-            // A later pass leaves the retired job as it is.
-            await ReapAsync();
-            await held.RollbackAsync();
+                Assert.Equal(0, JobLeaseService.SkippedReapCount(failingId));
+                // A later pass leaves the retired job as it is.
+                await ReapAsync();
+            }
 
             await using (var db = fixture.CreateContext())
             {
@@ -466,9 +459,146 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
         finally
         {
+            JobLeaseService.ForgetSkippedReapsForTests();
             await CleanupAsync(tenant);
             await CleanupAsync(otherTenant);
         }
+    }
+
+    // A retirement the database refuses (a trigger here) is rolled back on its own: the healthy job the same pass reaped stays
+    // reaped, the row stays leased with its count, nothing of the retirement is logged as done, and the next pass retires it.
+    [PostgreSqlFact]
+    public async Task ARetirementTheDatabaseRefusesKeepsThePassReapsAndIsTriedAgainOnTheNextPass()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, failingId) = await SeedAsync("phase4-retire-refused");
+        var (otherTenant, neighbourId) = await SeedAsync("phase4-retire-refused-neighbour");
+        // DDL takes no parameters: the names hold only the job's id (hex) and constants.
+        var refusal = "test_refuse_retire_" + failingId.ToString("N");
+        var createFunction = "CREATE FUNCTION integration." + refusal
+            + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'retirement refused by the test'; END $$";
+        var createTrigger = "CREATE TRIGGER " + refusal + " BEFORE UPDATE ON integration.jobs FOR EACH ROW WHEN (NEW.\"Id\" = '" + failingId
+            + "' AND NEW.\"LastErrorCode\" = '" + JobLeaseService.ReapFailedCode + "') EXECUTE FUNCTION integration." + refusal + "()";
+        var dropTrigger = "DROP TRIGGER IF EXISTS " + refusal + " ON integration.jobs";
+        var dropFunction = "DROP FUNCTION IF EXISTS integration." + refusal + "()";
+        JobLeaseService.ForgetSkippedReapsForTests();
+        try
+        {
+            var (_, end) = await LeaseFailingAndNeighbourAsync(failingId, neighbourId, clock);
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Database.ExecuteSqlRawAsync(createFunction);
+                await db.Database.ExecuteSqlRawAsync(createTrigger);
+            }
+            var logger = new RecordingLogger();
+            Task ReapAsync() => new JobLeaseService(fixture.CreateContext(end), fixture.TokenHasher, end, JobLeases.Mask(), logger).ReapExpiredAsync(CancellationToken.None);
+            await using (var hold = await HoldOtherLeasesAsync(tenant, otherTenant))
+            {
+                for (var pass = 1; pass < JobLeaseService.MaximumSkippedReaps; pass++)
+                    await ReapAsync();
+                end.Advance(TimeSpan.FromSeconds(1));
+                await ReapAsync();
+
+                await using (var db = fixture.CreateContext())
+                {
+                    var neighbour = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == neighbourId);
+                    Assert.Equal((JobStatus.Dead, "LEASE_EXPIRED"), (neighbour.Status, neighbour.LastErrorCode));
+                    var failing = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
+                    Assert.Equal((JobStatus.Leased, (string?)null), (failing.Status, failing.LastErrorCode));
+                    Assert.Null((await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == failingId)).CompletedAt);
+                    Assert.False(await db.IntegrationOutboxEvents.AsNoTracking().AnyAsync(x => x.AggregateId == failingId && x.CreatedAt > clock.GetUtcNow().AddYears(1)));
+                }
+                Assert.Equal(JobLeaseService.MaximumSkippedReaps, JobLeaseService.SkippedReapCount(failingId));
+                Assert.Contains(logger.Entries, entry => entry.Message.Contains("unreapable leases failed", StringComparison.Ordinal));
+                Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("retired as dead", StringComparison.Ordinal));
+            }
+            // Dropping the trigger locks the table, so it waits for no lock of this test (between the two holds).
+            await using (var db = fixture.CreateContext())
+                await db.Database.ExecuteSqlRawAsync(dropTrigger);
+            await using (var hold = await HoldOtherLeasesAsync(tenant, otherTenant))
+                await ReapAsync();
+
+            await using (var check = fixture.CreateContext())
+            {
+                var retired = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
+                Assert.Equal((JobStatus.Dead, (string?)JobLeaseService.ReapFailedCode), (retired.Status, retired.LastErrorCode));
+            }
+            Assert.Equal(0, JobLeaseService.SkippedReapCount(failingId));
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("retired as dead", StringComparison.Ordinal) && entry.Message.Contains(failingId.ToString(), StringComparison.Ordinal));
+        }
+        finally
+        {
+            JobLeaseService.ForgetSkippedReapsForTests();
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Database.ExecuteSqlRawAsync(dropTrigger);
+                await db.Database.ExecuteSqlRawAsync(dropFunction);
+            }
+            await CleanupAsync(tenant);
+            await CleanupAsync(otherTenant);
+        }
+    }
+
+    // A job another writer changed after the pass read it (its version moved) is not retired: nothing of it changes and it keeps
+    // its count, so the next pass looks at it afresh. At the version it has now it is retired, and its count goes.
+    [PostgreSqlFact]
+    public async Task ARetirementOfAJobChangedMeanwhileLeavesItAsItIsAndKeepsItsCount()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-retire-changed");
+        try
+        {
+            await LeaseAsync(jobId, clock);
+            IntegrationJob leased;
+            await using (var db = fixture.CreateContext())
+                leased = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+            for (var skip = 0; skip < JobLeaseService.MaximumSkippedReaps; skip++) JobLeaseService.CountSkippedReap(jobId);
+            var stale = new JobLeaseService.UnreapableLease(jobId, leased.Version - 1, leased.AttemptCount, new InvalidOperationException("test"));
+
+            Assert.Equal(0, await Leases(clock).RetireUnreapableAsync([stale], clock.GetUtcNow(), CancellationToken.None));
+            await using (var db = fixture.CreateContext())
+            {
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                Assert.Equal((JobStatus.Leased, leased.Version, (string?)null, leased.LeaseTokenHash), (job.Status, job.Version, job.LastErrorCode, job.LeaseTokenHash));
+                Assert.Null((await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId)).CompletedAt);
+                Assert.False(await db.IntegrationOutboxEvents.AsNoTracking().AnyAsync(x => x.AggregateId == jobId && x.AggregateVersion > leased.Version));
+            }
+            Assert.Equal(JobLeaseService.MaximumSkippedReaps, JobLeaseService.SkippedReapCount(jobId));
+
+            Assert.Equal(1, await Leases(clock).RetireUnreapableAsync([stale with { Version = leased.Version }], clock.GetUtcNow(), CancellationToken.None));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(JobStatus.Dead, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).Status);
+            Assert.Equal(0, JobLeaseService.SkippedReapCount(jobId));
+        }
+        finally
+        {
+            JobLeaseService.ForgetSkippedReapsForTests();
+            await CleanupAsync(tenant);
+        }
+    }
+
+    // Leases the two seeded jobs, gives the neighbour one attempt and a lease that ends between the second reaper pass and the
+    // third on the returned clock (the end of the calendar), and returns the failing job as leased.
+    private async Task<(IntegrationJob Failing, StepClock End)> LeaseFailingAndNeighbourAsync(Guid failingId, Guid neighbourId, StepClock clock)
+    {
+        await LeaseAsync(failingId, clock);
+        await LeaseAsync(neighbourId, clock);
+        var end = new StepClock(new DateTimeOffset(9999, 12, 31, 23, 59, 58, TimeSpan.Zero));
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE integration.jobs SET \"MaxAttempts\" = 1, \"LeaseExpiresAt\" = {end.GetUtcNow().AddMilliseconds(500)} WHERE \"Id\" = {neighbourId}");
+        return (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId), end);
+    }
+
+    // Locks the other tests' leased rows while a reaper runs on a clock past every lease (each of them would be expired and throw
+    // too, and count towards a retirement): the reaper skips a locked row. Disposing the context ends the lock.
+    private async Task<AppDbContext> HoldOtherLeasesAsync(params Guid[] tenants)
+    {
+        var hold = fixture.CreateContext();
+        await hold.Database.BeginTransactionAsync();
+        await hold.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM integration.jobs WHERE \"Status\" = 'LEASED' AND NOT (\"TenantId\" = ANY({tenants})) FOR UPDATE SKIP LOCKED");
+        return hold;
     }
 
     private sealed class RecordingLogger : ILogger<JobLeaseService>
