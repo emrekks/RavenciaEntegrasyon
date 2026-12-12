@@ -312,7 +312,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 """);
             await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
             await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
-            // 40 000 runnable jobs over 60 tenants and 600 stores, a new-order read on every tenth store, a few running.
+            // 40 000 runnable jobs over 60 tenants and 600 stores, a new-order read on every tenth store, a few running (each with its attempt counted, as a real lease has).
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt")
                 SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || (n % 600))::uuid,
@@ -394,7 +394,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             await seed.Database.ExecuteSqlRawAsync("ANALYZE integration.jobs");
             await seed.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"CorrelationId\" = {correlation + ":stale"}");
             // 40 000 waiting jobs over 60 tenants and 600 stores, a few running (their store's lock group is busy), and a panel
-            // reset queued for the first tenant (everything else of that tenant waits for it).
+            // reset queued for the first tenant (everything else of that tenant waits for it). A running row counts its attempt.
             await seed.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.jobs ("Id", "TenantId", "ConnectionId", "JobType", "PayloadJson", "PayloadVersion", "PayloadHash", "JobDedupKey", "EffectIdempotencyKey", "Priority", "Status", "AvailableAt", "AttemptCount", "CorrelationId", "Version", "CreatedAt", "LeaseExpiresAt")
                 SELECT gen_random_uuid(), ({tenantIds}::uuid[])[1 + (n % 60)], md5({correlation} || (n % 600))::uuid,

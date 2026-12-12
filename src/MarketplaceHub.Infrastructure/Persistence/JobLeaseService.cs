@@ -759,7 +759,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             // CI of 12 Dec 2026: one row whose state change threw rolled back the whole pass, and threw again on every later pass.
             // The block below only changes tracked entities and adds the outbox event last (no database call), so a row that
             // throws is detached with whatever it changed and stays leased for the next pass; the transaction and the other
-            // rows are untouched. A database error still ends the pass (it aborts the transaction).
+            // rows are untouched. A database error still ends the pass (it aborts the transaction). The skipped row stays visible
+            // as a stale lease on /health/queues (JobQueueHealthCheck, staleLeases: Degraded); its error is logged at most hourly.
             try
             {
                 if (freeHandover)
@@ -785,12 +786,32 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             {
                 db.Entry(job).State = EntityState.Detached;
                 if (attempt is not null) db.Entry(attempt).State = EntityState.Detached;
-                logger?.LogWarning(exception, "Expired lease of job {JobId} was not reaped; it stays leased for the next pass", job.Id);
+                if (ShouldLogSkippedLease(job.Id, now))
+                    logger?.LogError(exception, "Expired lease of job {JobId} was not reaped; it stays leased for the next pass", job.Id);
             }
         }
         reaped += await SaveReapedAsync(changes, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return reaped;
+    }
+
+    // The reaper runs every 30 seconds in every worker process; a row it cannot reap is logged once an hour per process, not
+    // every pass. Bounded: past SkippedLeaseLogCapacity ids the entries older than the interval go, and if none do, all go.
+    internal static readonly TimeSpan SkippedLeaseLogInterval = TimeSpan.FromHours(1);
+    private const int SkippedLeaseLogCapacity = 256;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTimeOffset> SkippedLeaseLoggedAt = new();
+
+    internal static bool ShouldLogSkippedLease(Guid jobId, DateTimeOffset now)
+    {
+        if (SkippedLeaseLoggedAt.TryGetValue(jobId, out var last) && now >= last && now - last < SkippedLeaseLogInterval) return false;
+        if (SkippedLeaseLoggedAt.Count >= SkippedLeaseLogCapacity)
+        {
+            foreach (var entry in SkippedLeaseLoggedAt)
+                if (now < entry.Value || now - entry.Value >= SkippedLeaseLogInterval) SkippedLeaseLoggedAt.TryRemove(entry);
+            if (SkippedLeaseLoggedAt.Count >= SkippedLeaseLogCapacity) SkippedLeaseLoggedAt.Clear();
+        }
+        SkippedLeaseLoggedAt[jobId] = now;
+        return true;
     }
 
     // Saves one reaper set. A row another writer changed meanwhile (concurrency token) is dropped together

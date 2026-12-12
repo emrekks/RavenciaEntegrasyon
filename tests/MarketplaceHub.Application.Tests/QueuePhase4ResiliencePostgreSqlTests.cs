@@ -3,6 +3,7 @@ using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Xunit;
 
@@ -339,6 +340,69 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
             await CleanupAsync(tenant);
             await CleanupAsync(otherTenant);
         }
+    }
+
+    // A row whose state change throws is left out on its own: it stays leased with nothing of it saved (no attempt update, no
+    // event), the other expired job of the same pass is reaped, and its error is logged once, not on every pass. The throw is a
+    // real one: at the end of the calendar the retry time of a job with attempts left cannot be computed (a job out of attempts
+    // goes dead with no retry time).
+    [PostgreSqlFact]
+    public async Task ARowThatCannotBeReapedStaysLeasedWithNothingSavedAndTheOtherJobIsReaped()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, failingId) = await SeedAsync("phase4-reap-throws");
+        var (otherTenant, deadId) = await SeedAsync("phase4-reap-dead");
+        try
+        {
+            await LeaseAsync(failingId, clock);
+            await LeaseAsync(deadId, clock);
+            await using (var db = fixture.CreateContext())
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE integration.jobs SET \"MaxAttempts\" = 1 WHERE \"Id\" = {deadId}");
+            DateTimeOffset? leaseExpiresAt;
+            await using (var db = fixture.CreateContext())
+                leaseExpiresAt = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId)).LeaseExpiresAt;
+
+            var end = new StepClock(new DateTimeOffset(9999, 12, 31, 23, 59, 58, TimeSpan.Zero));
+            var logger = new RecordingLogger();
+            for (var pass = 0; pass < 2; pass++)
+                await new JobLeaseService(fixture.CreateContext(end), fixture.TokenHasher, end, JobLeases.Mask(), logger).ReapExpiredAsync(CancellationToken.None);
+
+            await using (var db = fixture.CreateContext())
+            {
+                var failing = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == failingId);
+                Assert.Equal(JobStatus.Leased, failing.Status);
+                Assert.NotNull(failing.LeaseTokenHash);
+                Assert.Equal(leaseExpiresAt, failing.LeaseExpiresAt);
+                Assert.Null(failing.LastErrorCode);
+                var failingAttempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == failingId);
+                Assert.Null(failingAttempt.CompletedAt);
+                Assert.Null(failingAttempt.ErrorCode);
+                Assert.False(await db.IntegrationOutboxEvents.AsNoTracking().AnyAsync(x => x.AggregateId == failingId && x.CreatedAt > clock.GetUtcNow().AddYears(1)));
+
+                var dead = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == deadId);
+                Assert.Equal(JobStatus.Dead, dead.Status);
+                Assert.Equal("LEASE_EXPIRED", dead.LastErrorCode);
+                Assert.Equal("LEASE_EXPIRED", (await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == deadId)).ErrorCode);
+                Assert.True(await db.IntegrationOutboxEvents.AsNoTracking().AnyAsync(x => x.AggregateId == deadId && x.CreatedAt > clock.GetUtcNow().AddYears(1)));
+            }
+            var logged = Assert.Single(logger.Entries, entry => entry.Message.Contains(failingId.ToString(), StringComparison.Ordinal));
+            Assert.Equal(LogLevel.Error, logged.Level);
+            Assert.IsType<ArgumentOutOfRangeException>(logged.Exception);
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+            await CleanupAsync(otherTenant);
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<JobLeaseService>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Enqueue((logLevel, formatter(state, exception), exception));
     }
 
     private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock, JobLeases.Mask());

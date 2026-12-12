@@ -956,7 +956,8 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             JobDedupKey = $"move:{Guid.NewGuid():N}",
             EffectIdempotencyKey = $"move:{Guid.NewGuid():N}",
             Status = JobStatus.Leased,
-            // A real leased row has counted its attempt (the reaper of another test may collect this one).
+            // A real leased row has counted its attempt. Another test's lease reaper on this database would collect it; the
+            // measurement below holds its row lock, which the reaper skips (FOR UPDATE SKIP LOCKED) and the count reads through.
             AttemptCount = 1,
             LeaseTokenHash = "lease",
             LeaseExpiresAt = now.AddMinutes(-30),
@@ -972,12 +973,18 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         });
         try
         {
-            var queues = (await health.CheckHealthAsync(check => check.Tags.Contains("queues"))).Entries["job-queue"];
-            Assert.Equal(HealthStatus.Degraded, queues.Status);
-            var expectedStale = await WithDbAsync(db => db.IntegrationJobs.AsNoTracking().CountAsync(job => job.Status == JobStatus.Leased && job.LeaseExpiresAt < DateTimeOffset.UtcNow.AddMinutes(-5)));
-            Assert.Equal(expectedStale, queues.Data["staleLeases"]);
-            Assert.True(expectedStale >= 1);
-            Assert.Contains("oldestRunnableWaitSeconds", queues.Data.Keys);
+            await using var holdScope = fixture.Host!.Services.CreateAsyncScope();
+            var hold = holdScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await using (await hold.Database.BeginTransactionAsync())
+            {
+                await hold.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM integration.jobs WHERE \"Id\" = {stale.Id} FOR UPDATE");
+                var queues = (await health.CheckHealthAsync(check => check.Tags.Contains("queues"))).Entries["job-queue"];
+                Assert.Equal(HealthStatus.Degraded, queues.Status);
+                var expectedStale = await WithDbAsync(db => db.IntegrationJobs.AsNoTracking().CountAsync(job => job.Status == JobStatus.Leased && job.LeaseExpiresAt < DateTimeOffset.UtcNow.AddMinutes(-5)));
+                Assert.Equal(expectedStale, queues.Data["staleLeases"]);
+                Assert.True(expectedStale >= 1);
+                Assert.Contains("oldestRunnableWaitSeconds", queues.Data.Keys);
+            }
         }
         finally
         {
