@@ -44,7 +44,7 @@ internal sealed partial class ShipmentService
     internal static ShipmentPackageStatus? ShipmentStatusFilter(string value)
     {
         var compact = value.Trim().Replace("_", string.Empty, StringComparison.Ordinal);
-        return Enum.TryParse<ShipmentPackageStatus>(compact, true, out var parsed) && Enum.IsDefined(parsed) && !compact.All(char.IsDigit) ? parsed : null;
+        return EnumNames.TryParse<ShipmentPackageStatus>(compact, out var parsed) ? parsed : null;
     }
 
     public async Task<ServiceResult<ShipmentDetailView>> ShipmentAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)

@@ -260,6 +260,46 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         finally { await CleanupAsync(seed.TenantId); }
     }
 
+    // "Teslim Alınmadı" sends NOTRECEIVED, the server's name (it sent NOT_RECEIVED before and every save was a 422): the
+    // decision is recorded for the line, puts nothing in stock, queues nothing and calls no marketplace (13 Dec 2026).
+    [PostgreSqlFact]
+    public async Task NotReceived_IsRecordedForTheLine_WithoutStockOrAnyOutsideCall()
+    {
+        var seed = await SeedAsync("notrecv", ReturnClaimStatus.Approved, "Accepted", DateTimeOffset.UtcNow.AddHours(-1), lineQuantity: 1m, lineRawStatus: "Accepted");
+        try
+        {
+            var port = new RecordingReturnPort("NOTRECV", ["CI-1"]);
+            List<Guid> outboxBefore, jobsBefore;
+            await using (var db = fixture.CreateContext())
+            {
+                outboxBefore = await db.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).ToListAsync();
+                jobsBefore = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).ToListAsync();
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var refused = await SalesService(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId,
+                    new(seed.LineId, "NOT_RECEIVED", 1m, "Gelmedi"), "notrecv:underscore", "notrecv", CancellationToken.None);
+                Assert.Equal("VALIDATION_FAILED", refused.Error?.Code);
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await SalesService(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId,
+                    new(seed.LineId, "NOTRECEIVED", 1m, "Gelmedi"), "notrecv:manual", "notrecv", CancellationToken.None);
+                Assert.Null(result.Error);
+            }
+            await using var verify = fixture.CreateContext();
+            var disposition = Assert.Single(await verify.ReturnStockDispositions.AsNoTracking().Where(x => x.ReturnLineId == seed.LineId).ToListAsync());
+            Assert.Equal((ReturnStockDispositionKind.NotReceived, 1m), (disposition.Disposition, disposition.Quantity));
+            Assert.Equal(0m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.InventoryItemId)).OnHand);
+            Assert.False(await verify.StockLedgerEntries.AsNoTracking().AnyAsync(x => x.TenantId == seed.TenantId));
+            var newEvents = await verify.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == seed.TenantId && !outboxBefore.Contains(x.Id)).Select(x => x.ResourceType + ":" + x.OperationType).ToListAsync();
+            Assert.True(newEvents.Count == 0, string.Join(", ", newEvents));
+            Assert.False(await verify.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == seed.TenantId && !jobsBefore.Contains(x.Id)));
+            Assert.Empty(port.Commands);
+        }
+        finally { await CleanupAsync(seed.TenantId); }
+    }
+
     // The other order: the automatic settlement holds the line; the manual QUARANTINE waits for it, then is refused.
     [PostgreSqlFact]
     public async Task TheAutomaticStoğaEkleFirst_AManualDispositionWaitsAndIsRefusedForTheFullLine()

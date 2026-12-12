@@ -11,6 +11,7 @@ import { hubApi, hubPoll } from '../../../shared/api'
 import { CardBackgroundIcon, CargoLogoImg, cargoCarrier, cargoFilterOptions, cargoLabel, CountUp, StickyActionBar, TitleHint, useBackTarget } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { sendStockDisposition, type PendingDispositionKeys } from './return-disposition-key'
+import { RETURN_DISPOSITION_OPTIONS } from './return-disposition-options'
 import { shortRemaining } from './return-remaining'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { useProductLines } from '../product-lines'
@@ -84,7 +85,7 @@ function orderPartiallyApproved(item: Pick<ReturnClaim, 'status' | 'orderReturnS
 function isUrgentReturnDeadline(value: string | null) { const usable = usableShipmentDueAt(value); return usable !== null && new Date(usable).getTime() - Date.now() <= 24 * 60 * 60 * 1000 }
 function DispositionSelect() {
   const [kind, setKind] = useState('PASS')
-  return <PanelSelect name="disposition" ariaLabel="Stok kabul kararı" value={kind} onChange={setKind} options={[{ value: 'PASS', label: 'Satılabilir — Stoğa Ekle' }, { value: 'QUARANTINE', label: 'Karantina — Stoğa Ekleme' }, { value: 'DAMAGED', label: 'Hasarlı — Stoğa Ekleme' }, { value: 'NOT_RECEIVED', label: 'Teslim Alınmadı' }]} />
+  return <PanelSelect name="disposition" ariaLabel="Stok kabul kararı" value={kind} onChange={setKind} options={RETURN_DISPOSITION_OPTIONS} />
 }
 function printReturnLabel(item: ReturnClaim, lines: OrderLine[]) {
   const label = returnLabelContent(item, lines)

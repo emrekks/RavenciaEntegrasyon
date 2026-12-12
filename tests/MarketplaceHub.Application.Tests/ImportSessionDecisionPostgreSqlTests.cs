@@ -117,6 +117,31 @@ public sealed class ImportSessionDecisionPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // A decision is read by its name only: a number or a comma list ("2", "7", "Create, Link") is a 422, never an
+    // undefined or unnamed decision written to import_decisions (13 Dec 2026).
+    [PostgreSqlFact]
+    public async Task ADecision_GivenAsANumberOrACommaList_IsRefusedAndNothingIsWritten()
+    {
+        var (tenantId, session, candidate) = await SeedAsync("import-decide-enum", ImportSessionStatus.ReviewRequired);
+        var userId = Guid.CreateVersion7();
+        foreach (var value in new[] { "2", "7", "-1", "Create, Skip" })
+        {
+            await using var db = fixture.CreateContext();
+            var refused = await Service(db).DecideAsync(tenantId, userId, session.Id, candidate.Id, candidate.Version, new ImportDecisionCommand(value, null, null), CancellationToken.None);
+            Assert.False(refused.Succeeded, value);
+            Assert.Equal((422, "VALIDATION_FAILED"), (refused.Error!.Status, refused.Error.Code));
+            Assert.True(refused.Error.FieldErrors!.ContainsKey("decision"));
+        }
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.ImportDecisions.AsNoTracking().AnyAsync(x => x.CandidateId == candidate.Id));
+
+        // A name in any case with blanks around it still decides.
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).DecideAsync(tenantId, userId, session.Id, candidate.Id, candidate.Version, new ImportDecisionCommand(" skip ", null, null), CancellationToken.None)).Succeeded);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(ImportDecisionKind.Skip, (await db.ImportDecisions.AsNoTracking().SingleAsync(x => x.CandidateId == candidate.Id)).Decision);
+    }
+
     [PostgreSqlFact]
     public async Task OneFileColumn_MappedToTwoFields_IsRefusedWith422()
     {
