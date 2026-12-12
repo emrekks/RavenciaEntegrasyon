@@ -378,6 +378,14 @@ const editor = [
   ...editorCaptures,
 ]
 
+// The phone's full-screen menu (app/BottomDock.tsx, app/bottom-nav.css), opened from the Menü slot; at the wider widths there is no dock and the page stays as it is.
+const openMenu = async page => { await page.locator('nav.rv-dock button.rv-dock-slot').click({ timeout: 4000 }); await page.locator('.rv-fullmenu').waitFor({ timeout: 4000 }); await page.waitForTimeout(300) }
+const menu = [
+  { name: 'menu-open', path: '/dashboard', act: openMenu },
+  { name: 'menu-open-light', path: '/dashboard', act: async page => { await light(page); await openMenu(page) } },
+  { name: 'menu-open-scrolled', path: '/dashboard', act: async page => { await openMenu(page); await page.locator('.rv-fullmenu-body').evaluate(element => { element.scrollTop = element.scrollHeight }); await page.waitForTimeout(200) } },
+]
+
 // Eşleştirme (marketplace/mapping-workspace.css, MappingPages.css) and Faturalar (invoicing/invoices-responsive.css).
 const clickAt = (selector, index = 0, wait = 500) => async page => { await page.locator(selector).nth(index).evaluate(element => element.click()); await page.waitForTimeout(wait) }
 const mapTab = name => async page => { await page.locator('button', { hasText: new RegExp('^' + name + '$') }).first().evaluate(element => element.click()); await page.waitForTimeout(500) }
@@ -447,4 +455,4 @@ const mappingStates = [
   { name: 'map-brand-saved-sort', path: '/mappings/categories?view=brands', act: clickAt('.mapping-icon-button', 0, 600) },
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...mapping, ...mappingStates, ...invoices].map(soft), ...guard]
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...mapping, ...mappingStates, ...invoices, ...menu].map(soft), ...guard]

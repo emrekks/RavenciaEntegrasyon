@@ -7,3 +7,19 @@ export function shouldResetScroll({ pathname, lastPathname, locked, navigationTy
   if (pathname === lastPathname) return false
   return navigationType !== 'POP' || lastPathname === null
 }
+
+// The phone's dock: a tap on the page that is already open takes it back to its top (owner, 12 Dec 2026), smoothly, or at once
+// under reduced motion. Every place that can be scrolled is brought up: the window (the phone's page scroller), the shell's
+// main and content areas and any list inside the page that scrolls on its own (its own scroll position, not a new fetch).
+export function scrollOpenPageToTop() {
+  if (typeof window === 'undefined') return
+  const behavior: ScrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  const main = document.querySelector<HTMLElement>('.app-shell > main')
+  const inner = main ? [main, ...main.querySelectorAll<HTMLElement>('*')] : []
+  for (const element of inner) {
+    if (element.scrollTop <= 0) continue
+    const overflow = getComputedStyle(element).overflowY
+    if (overflow === 'auto' || overflow === 'scroll' || element === main) element.scrollTo?.({ top: 0, left: element.scrollLeft, behavior })
+  }
+  window.scrollTo({ top: 0, left: window.scrollX, behavior })
+}
