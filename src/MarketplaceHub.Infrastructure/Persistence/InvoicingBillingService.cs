@@ -18,7 +18,6 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly CursorCodec cursors;
     private readonly TimeProvider timeProvider;
     private readonly IInvoiceProviderPort invoiceProvider;
-    private readonly IInvoiceMarketplacePort? marketplace;
     private readonly IDataProtector _partyProtector;
     private readonly InvoiceLineResolver _lineResolver;
     private readonly InvoiceJobCommands _jobCommands;
@@ -40,7 +39,6 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
         this.cursors = cursors;
         this.timeProvider = timeProvider;
         this.invoiceProvider = invoiceProvider;
-        this.marketplace = marketplace;
         _lineResolver = new(db, timeProvider, invoiceProvider, dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1"));
         _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
         _jobCommands = new(db, files, configuration, timeProvider, _lineResolver);
