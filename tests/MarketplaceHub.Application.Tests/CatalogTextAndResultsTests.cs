@@ -108,19 +108,27 @@ public sealed class CatalogTextAndResultsTests
     [InlineData("Active", ProductStatus.Active)]
     [InlineData("archived", ProductStatus.Archived)]
     [InlineData("DRAFT", ProductStatus.Draft)]
-    // Today's behaviour (Enum.TryParse): a number is read as the enum's value.
-    [InlineData("1", ProductStatus.Archived)]
+    [InlineData(" Active ", ProductStatus.Active)]
     public void TryProductStatus_reads_a_status_name_in_any_case(string value, ProductStatus expected)
     {
         Assert.True(CatalogText.TryProductStatus(value, out var result));
         Assert.Equal(expected, result);
     }
 
+    // Only a defined name: a number (defined or not) and a comma list (Enum.TryParse's flag syntax) are refused too.
     [Theory]
     [InlineData("PUBLISHED")]
     [InlineData("")]
-    public void TryProductStatus_refuses_an_unknown_name(string value) =>
-        Assert.False(CatalogText.TryProductStatus(value, out _));
+    [InlineData("1")]
+    [InlineData("7")]
+    [InlineData("-1")]
+    [InlineData("Archived, Active")]
+    [InlineData("Active,Active")]
+    public void TryProductStatus_refuses_an_unknown_name(string value)
+    {
+        Assert.False(CatalogText.TryProductStatus(value, out var result));
+        Assert.Equal(default, result);
+    }
 
     [Theory]
     [InlineData(null, true, null)]

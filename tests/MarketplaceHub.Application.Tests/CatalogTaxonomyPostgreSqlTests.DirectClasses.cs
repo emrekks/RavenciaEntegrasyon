@@ -86,11 +86,10 @@ public sealed partial class CatalogTaxonomyPostgreSqlTests
         await CleanupAsync(tenantId);
     }
 
-    // Creating a brand refuses a blank name; renaming one does not check the name at all (a category checks both since the
-    // 12 Dec fix): a blank name is stored as an empty brand name.
+    // A brand name is checked the same way on create and on rename (as a category's): trimmed, 1-160 characters; a refused
+    // rename stores nothing.
     [PostgreSqlFact]
-    [Trait("Finding", "K1-brand-update-accepts-blank-name")]
-    public async Task CatalogTaxonomyService_UpdateBrand_StoresABlankName()
+    public async Task CatalogTaxonomyService_UpdateBrand_RefusesABlankOrTooLongName_AndTrimsAValidOne()
     {
         var tenantId = await SeedTenantAsync();
         try
@@ -99,12 +98,18 @@ public sealed partial class CatalogTaxonomyPostgreSqlTests
             var taxonomy = Taxonomy(db);
             var brand = Ok(await taxonomy.CreateBrandAsync(tenantId, new CreateBrandCommand("Ravencia"), CancellationToken.None));
             AssertError(await taxonomy.CreateBrandAsync(tenantId, new CreateBrandCommand("   "), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            AssertError(await taxonomy.CreateBrandAsync(tenantId, new CreateBrandCommand(new string('m', 161)), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
 
-            var blank = Ok(await taxonomy.UpdateBrandAsync(tenantId, brand.Id, brand.Version, new UpdateBrandCommand("   ", true), CancellationToken.None));
-            Assert.Equal(("", brand.Version + 1), (blank.Name, blank.Version));
-            await using var read = fixture.CreateContext();
-            var stored = await read.Brands.AsNoTracking().SingleAsync(x => x.Id == brand.Id);
-            Assert.Equal(("", ""), (stored.Name, stored.NormalizedName));
+            AssertError(await taxonomy.UpdateBrandAsync(tenantId, brand.Id, brand.Version, new UpdateBrandCommand("   ", true), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            AssertError(await taxonomy.UpdateBrandAsync(tenantId, brand.Id, brand.Version, new UpdateBrandCommand(new string('m', 161), true), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            await using (var read = fixture.CreateContext())
+            {
+                var stored = await read.Brands.AsNoTracking().SingleAsync(x => x.Id == brand.Id);
+                Assert.Equal(("Ravencia", brand.Version), (stored.Name, stored.Version));
+            }
+
+            var renamed = Ok(await taxonomy.UpdateBrandAsync(tenantId, brand.Id, brand.Version, new UpdateBrandCommand($" {new string('m', 160)} ", true), CancellationToken.None));
+            Assert.Equal((new string('m', 160), brand.Version + 1), (renamed.Name, renamed.Version));
         }
         finally
         {
@@ -143,25 +148,68 @@ public sealed partial class CatalogTaxonomyPostgreSqlTests
         }
     }
 
-    // Enum.TryParse takes a number or a comma list as well as a name, so "7" or "Archived, Active" (= 3, no ProductStatus)
-    // pass the status check and the change goes on to read the cards (here: none found). Only DRAFT / 0 and unknown names
-    // are refused.
+    // Only a defined status name passes the check: a number ("7", "-1", even the defined "2"), a comma list ("Archived, Active")
+    // and DRAFT are refused before any card is read; ACTIVE / ARCHIVED in any case still go on (here: no such card).
     [PostgreSqlFact]
-    [Trait("Finding", "K6-bulk-status-accepts-numbers")]
-    public async Task CatalogBulkEditService_BulkStatus_LetsANumericOrCombinedStatusPastItsCheck()
+    public async Task CatalogBulkEditService_BulkStatus_RefusesANumericOrCombinedStatus()
     {
         var tenantId = await SeedTenantAsync();
         try
         {
             await using var db = fixture.CreateContext();
             var bulk = new CatalogBulkEditService(db, fixture.TimeProvider);
-            foreach (var status in new[] { "7", "Archived, Active", "-1" })
+            foreach (var status in new[] { "7", "Archived, Active", "-1", "2", "DRAFT", "draft" })
+                AssertError(await bulk.BulkSetStatusAsync(tenantId, new BulkProductStatusCommand([Guid.CreateVersion7()], status), CancellationToken.None), "BULK_PRODUCT_STATUS_INVALID", 422);
+            foreach (var status in new[] { "ACTIVE", "archived", " Active " })
                 AssertError(await bulk.BulkSetStatusAsync(tenantId, new BulkProductStatusCommand([Guid.CreateVersion7()], status), CancellationToken.None), "BULK_PRODUCT_NOT_FOUND", 404);
-            AssertError(await bulk.BulkSetStatusAsync(tenantId, new BulkProductStatusCommand([Guid.CreateVersion7()], "DRAFT"), CancellationToken.None), "BULK_PRODUCT_STATUS_INVALID", 422);
         }
         finally
         {
             await CleanupAsync(tenantId);
+        }
+    }
+
+    // On a real card a refused status writes nothing: the card keeps its status and version; no new outbox event, job or
+    // change entry.
+    [PostgreSqlFact]
+    public async Task CatalogBulkEditService_BulkStatus_AnInvalidStatusWritesNothingOnARealCard()
+    {
+        var seed = await SeedCardAsync("Renk=Siyah");
+        try
+        {
+            async Task<(long Version, int Events, int Jobs, int Changes)> Written()
+            {
+                await using var read = fixture.CreateContext();
+                return ((await read.Products.AsNoTracking().SingleAsync(x => x.Id == seed.Product.Id)).Version,
+                    await read.IntegrationOutboxEvents.CountAsync(x => x.TenantId == seed.TenantId),
+                    await read.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId),
+                    await read.ProductChangeEntries.CountAsync(x => x.TenantId == seed.TenantId));
+            }
+            var before = await Written();
+            await using (var db = fixture.CreateContext())
+            {
+                var bulk = new CatalogBulkEditService(db, fixture.TimeProvider);
+                foreach (var status in new[] { "7", "-1", "Archived, Active", "1" })
+                    AssertError(await bulk.BulkSetStatusAsync(seed.TenantId, new BulkProductStatusCommand([seed.Product.Id], status), CancellationToken.None), "BULK_PRODUCT_STATUS_INVALID", 422);
+            }
+            Assert.Equal(before, await Written());
+            await using (var after = fixture.CreateContext())
+                Assert.Equal(ProductStatus.Active, (await after.Products.AsNoTracking().SingleAsync(x => x.Id == seed.Product.Id)).Status);
+
+            // The same card archived by name, lower case: today's behaviour stays.
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, Ok(await new CatalogBulkEditService(db, fixture.TimeProvider).BulkSetStatusAsync(seed.TenantId, new BulkProductStatusCommand([seed.Product.Id], "archived"), CancellationToken.None)).UpdatedCount);
+            await using var archived = fixture.CreateContext();
+            Assert.Equal(ProductStatus.Archived, (await archived.Products.AsNoTracking().SingleAsync(x => x.Id == seed.Product.Id)).Status);
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await db.ProductChangeEntries.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+                await db.AuditLogs.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            }
+            await CleanupCardAsync(seed.TenantId);
         }
     }
 
