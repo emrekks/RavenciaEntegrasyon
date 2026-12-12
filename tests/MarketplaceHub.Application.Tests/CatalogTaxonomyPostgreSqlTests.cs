@@ -11,7 +11,8 @@ namespace MarketplaceHub.Application.Tests;
 
 // Characterization of the catalog taxonomy (categories, brands, attribute values and category requirements) as it
 // behaves on 12 Dec 2026, written before it moves out of CatalogService (class split plan, slice K1). The expected
-// values are read from the code; behaviour that looks wrong is kept as it is and marked [Trait("Finding", …)].
+// values are read from the code. The two findings it first pinned (stale leaf flags after a move, a blank name accepted on
+// update) were fixed on 12 Dec 2026 and are tested here as the corrected behaviour.
 [Collection("postgres-integration")]
 public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -113,11 +114,10 @@ public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
     }
 
-    // RefreshLeafAsync asks the database whether the old and the new parent have an active child before the moved category
-    // is saved, so both parents keep the leaf flag they had: the new parent still reads as a leaf, the old one not.
+    // A parent is a leaf while no active category sits under it, also right after a move, a switch-off or a switch-on: the
+    // edited category counts where it goes and as what it becomes, not where the database still holds it before the save.
     [PostgreSqlFact]
-    [Trait("Finding", "CategoryMoveLeavesStaleLeafFlags")]
-    public async Task MovingACategory_LeavesBothParentsLeafFlagsAsTheyWere()
+    public async Task MovingSwitchingOffAndOnACategory_SetsBothParentsLeafFlags()
     {
         var tenantId = await SeedTenantAsync();
         try
@@ -127,13 +127,24 @@ public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixt
             var first = Ok(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("Kök 1", null), CancellationToken.None));
             var second = Ok(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("Kök 2", null), CancellationToken.None));
             var moved = Ok(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("Alt", first.Id), CancellationToken.None));
+            var other = Ok(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("Diğer", first.Id), CancellationToken.None));
 
+            // Moved under the second root: that root is no longer a leaf; the first keeps its other child.
             var result = Ok(await service.UpdateCategoryAsync(tenantId, moved.Id, moved.Version, new UpdateCategoryCommand("Alt", second.Id, true), CancellationToken.None));
             Assert.Equal(("Kök 2 / Alt", 1, second.Id), (result.Path, result.Depth, result.ParentId));
+            Assert.Equal((false, 3L), await LeafAsync(first.Id));
+            Assert.Equal((false, 2L), await LeafAsync(second.Id));
 
-            await using var read = fixture.CreateContext();
-            Assert.False((await read.Categories.AsNoTracking().SingleAsync(x => x.Id == first.Id)).IsLeaf);
-            Assert.True((await read.Categories.AsNoTracking().SingleAsync(x => x.Id == second.Id)).IsLeaf);
+            // The first root's last active child is switched off: it is a leaf; switched on again: it is not.
+            Ok(await service.UpdateCategoryAsync(tenantId, other.Id, other.Version, new UpdateCategoryCommand("Diğer", first.Id, false), CancellationToken.None));
+            Assert.Equal((true, 4L), await LeafAsync(first.Id));
+            Ok(await service.UpdateCategoryAsync(tenantId, other.Id, other.Version + 1, new UpdateCategoryCommand("Diğer", first.Id, true), CancellationToken.None));
+            Assert.Equal((false, 5L), await LeafAsync(first.Id));
+
+            // The second root's only child goes to the root level: the second root is a leaf again.
+            Ok(await service.UpdateCategoryAsync(tenantId, moved.Id, result.Version, new UpdateCategoryCommand("Alt", null, true), CancellationToken.None));
+            Assert.Equal((true, 3L), await LeafAsync(second.Id));
+            Assert.Equal((false, 5L), await LeafAsync(first.Id));
         }
         finally
         {
@@ -141,10 +152,9 @@ public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
     }
 
-    // CreateCategoryAsync refuses a blank or longer than 160 character name; UpdateCategoryAsync checks neither.
+    // Create and update share one name rule: trimmed, 1-160 characters, VALIDATION_FAILED on "name" otherwise.
     [PostgreSqlFact]
-    [Trait("Finding", "CategoryUpdateAcceptsBlankName")]
-    public async Task UpdatingACategory_AcceptsABlankName()
+    public async Task UpdatingACategory_RefusesABlankOrTooLongNameLikeCreating()
     {
         var tenantId = await SeedTenantAsync();
         try
@@ -152,13 +162,34 @@ public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await using var db = fixture.CreateContext();
             var service = Service(db);
             var created = Ok(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("Ayakkabı", null), CancellationToken.None));
-            var blank = Ok(await service.UpdateCategoryAsync(tenantId, created.Id, created.Version, new UpdateCategoryCommand("   ", null, true), CancellationToken.None));
-            Assert.Equal(("", ""), (blank.Name, blank.Path));
+            var createBlank = AssertError(await service.CreateCategoryAsync(tenantId, new CreateCategoryCommand("   ", null), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            var updateBlank = AssertError(await service.UpdateCategoryAsync(tenantId, created.Id, created.Version, new UpdateCategoryCommand("   ", null, true), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            Assert.Equal(createBlank.Message, updateBlank.Message);
+            AssertError(await service.UpdateCategoryAsync(tenantId, created.Id, created.Version, new UpdateCategoryCommand(new string('k', 161), null, true), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            Assert.Equal(("Ayakkabı", created.Version), await NameAsync(created.Id));
+
+            var exactly160 = new string('k', 160);
+            var renamed = Ok(await service.UpdateCategoryAsync(tenantId, created.Id, created.Version, new UpdateCategoryCommand($" {exactly160} ", null, true), CancellationToken.None));
+            Assert.Equal((exactly160, exactly160), (renamed.Name, renamed.Path));
         }
         finally
         {
             await CleanupAsync(tenantId);
         }
+    }
+
+    private async Task<(bool IsLeaf, long Version)> LeafAsync(Guid id)
+    {
+        await using var read = fixture.CreateContext();
+        var row = await read.Categories.AsNoTracking().SingleAsync(x => x.Id == id);
+        return (row.IsLeaf, row.Version);
+    }
+
+    private async Task<(string Name, long Version)> NameAsync(Guid id)
+    {
+        await using var read = fixture.CreateContext();
+        var row = await read.Categories.AsNoTracking().SingleAsync(x => x.Id == id);
+        return (row.Name, row.Version);
     }
 
     [PostgreSqlFact]
