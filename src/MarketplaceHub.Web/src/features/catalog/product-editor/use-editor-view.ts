@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { missingUpdateRecordReason, updateRecordRequired } from './update-record'
+import { missingUpdateRecordReason, pttAvmFamilyUpdateBlockReason, updateRecordRequired } from './update-record'
 import type { PublicationStatus } from './editor-types'
 import { mediaImageKey, mediaStripRefs, mediaUrlsInPreferredOrder, uniqueMediaUrls } from '../product-media-editor'
 import { type VariantCodeMenuProps } from './VariantCodeMenu'
@@ -126,7 +126,8 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     connection,
     capabilities: productUpdateCapabilities(connection.platformCode),
     manualWritesEnabled: pttAvmManualWrites.get(connection.id),
-    blockReason: recordMissing.has(connection.id) ? missingUpdateRecordReason(connection.platformCode) : undefined
+    blockReason: pttAvmFamilyUpdateBlockReason(connection.platformCode, productToEdit.data?.variants)
+      ?? (recordMissing.has(connection.id) ? missingUpdateRecordReason(connection.platformCode) : undefined)
   }))
   // Which colours of the model family "Platformlarda Güncelle" reaches on each store, shown before it is sent.
   const updateFamilyProduct = productToEdit.data

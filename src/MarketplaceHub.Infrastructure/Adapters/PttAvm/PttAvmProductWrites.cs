@@ -563,7 +563,11 @@ public static class PttAvmProductPayloadRules
             return variant.Barcode is null ? options ?? "adı okunamayan varyant" : options is null ? variant.Barcode : $"{variant.Barcode} ({options})";
         });
         var more = unreadable.Count > shown ? $" ve {unreadable.Count - shown} varyant daha" : "";
-        return $"PttAVM'deki bazı varyantların barkodu, renk/beden değeri veya stoğu okunamadı: {string.Join(", ", names)}{more}. Bu varyantlar olduğu gibi taşınamadığı ve gönderim onları silebileceği için istek gönderilmedi.";
+        // Live (3 Dec 2026): PTT AVM gives most families' variants as single colour or size values ("S", "Bordo"), so the
+        // sentence says that, why nothing went and where to make the change.
+        return $"PttAVM'deki bazı varyantların barkodu, renk/beden değeri veya stoğu okunamadı: {string.Join(", ", names)}{more}. "
+            + "PttAVM varyantlı ürünlerde çoğu zaman varyantları tek tek değil yalnız renk ya da beden değeri olarak veriyor; "
+            + "PttAVM'deki varyantlar isteğe olduğu gibi eklenemediği ve eksik varyant listesi onları sileceği için istek gönderilmedi. Değişikliği PttAVM satıcı panelinden yapın.";
     }
 
     public static string DryRunMessage(ProductDraft draft) =>

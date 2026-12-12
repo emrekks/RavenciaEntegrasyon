@@ -66,6 +66,11 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   (`CatalogImportService.PttAvmModelProfileProductIdsAsync`); a model code whose linked cards sit on more than one panel
   model is left without one (`PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS`). A product kept under another code than its model
   code (`PTTAVM_PRODUCT_CODE_NOT_MODEL`) still gets none.
+- A profile does not make a variant family updatable: "Platformlarda Güncelle" must carry every variant PTT AVM holds
+  (`PttAvmProductUpdateRules.CarryVariants`), and the single-value records above are unreadable there
+  (`PTTAVM_REMOTE_VARIANT_UNREADABLE`), so the update window locks a PttAVM family with more than one active variant
+  (`update-record.ts`, 12 Dec 2026). A family read back with no variant at all is refused
+  (`PTTAVM_FAMILY_VARIANTS_NOT_READ`): without `Variants` the upsert deletes every variant (`pttavm-api-son.md:726`).
 
 ## Statuses (SiparisDurumu, Turkish letters folded)
 kargo_yapilmasi_bekleniyor → Created; havale_onayi_bekleniyor / onay_surecinde → Awaiting (OnHold); gonderilmis /

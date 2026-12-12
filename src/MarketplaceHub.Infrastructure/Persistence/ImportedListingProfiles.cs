@@ -27,13 +27,16 @@ internal static class ImportedListingProfiles
     // product sync that reads the products' information makes it for a product already on the marketplace.
     // PttAVM: a product with variants gets its record when a scan or a product sync sees its model listed with the card's
     // colour and size (CatalogImportService.PttAvmModelProfileProductIdsAsync); a product kept under another code than its
-    // model code, or a colour PttAVM does not list, gets none, so the message says when it forms and what stops it.
+    // model code, or a colour PttAVM does not list, gets none. Even with one, a family with variants cannot be updated
+    // from the panel today (PTT AVM gives its variants as single values; PttAvmProductUpdateRules.CarryVariants stops), so
+    // the message never promises an update once the record forms.
     public static string MissingPublicationMessage(string platformName) => platformName == "PttAVM"
         ? "Bu ürünün PttAVM yayın kaydı yok; panel PttAVM'de yalnız yayın kaydı olan ürünü günceller. "
             + "Kayıt gece bağlantı taramasında ya da Ürünler › İçe / Dışa Aktar › Platformdan Ürün Çek (Mevcut Ürünleri Güncelle) ile oluşur: "
-            + "PttAVM ürünü model koduyla ve bu kartın rengi ve bedeniyle listeliyorsa. Ürün PttAVM'de model kodundan başka bir kodla duruyorsa "
-            + "ya da bu renk/beden PttAVM'de yoksa kayıt oluşmaz; Operasyon Sorunları'ndaki PttAVM uyarısına bakın ya da değişikliği PttAVM satıcı panelinden yapın. "
-            + "Güncelleme için ürünün kategorisinin Eşleştirmeler › Kategori Eşleme › PttAVM sekmesinde eşlenmiş olması da gerekir."
+            + "PttAVM ürünü model koduyla ve bu kartın rengi ve bedeniyle listeliyorsa. "
+            + "Varyantlı PttAVM ürünleri kayıt oluşsa da bugün panelden güncellenemiyor: PttAVM varyantları tek tek değil yalnız renk ya da beden değeri olarak veriyor "
+            + "ve eksik varyant listesiyle giden güncelleme varyantları silebileceği için gönderilmiyor; bu ürünlerin değişikliğini PttAVM satıcı panelinden yapın. "
+            + "Varyantsız ürünü güncellemek için kategorisinin Eşleştirmeler › Kategori Eşleme › PttAVM sekmesinde eşlenmiş olması da gerekir."
         : $"Bu ürünün {platformName} yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek "
             + "ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); "
             + "çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.";

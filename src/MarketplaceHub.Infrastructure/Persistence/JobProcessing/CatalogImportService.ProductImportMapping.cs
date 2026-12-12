@@ -407,7 +407,7 @@ internal sealed partial class CatalogImportService
             .ToList();
     }
 
-    internal const string PttAvmProfileModelAmbiguousCode = "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS";
+    internal const string PttAvmProfileModelAmbiguousCode = OrphanedOperationalIssues.PttAvmProfileModelAmbiguousCode;
 
     internal sealed record PttAvmLinkedVariant(Guid VariantId, Guid ProductId, Guid? FamilyId, string? ModelCode, string? OptionSignature);
 
@@ -429,7 +429,7 @@ internal sealed partial class CatalogImportService
                             join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                             join card in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { card.TenantId, ProductId = card.Id }
                             where link.TenantId == tenantId && link.ConnectionId == connectionId && variant.Status != ProductStatus.Archived
-                                && variant.ModelCode != null && codes.Contains(variant.ModelCode)
+                                && card.Status != ProductStatus.Archived && variant.ModelCode != null && codes.Contains(variant.ModelCode)
                             select new PttAvmLinkedVariant(variant.Id, variant.ProductId, card.FamilyId, variant.ModelCode, variant.OptionSignature))
             .ToListAsync(cancellationToken);
         var productIds = new HashSet<Guid>();
@@ -444,7 +444,8 @@ internal sealed partial class CatalogImportService
                     + $"hangi modelin olduğu seçilemediği için yayın kaydı kurulmadı. Bağlantıları Ürünler sayfasında kontrol edin · {model.Title}.", 1000), cancellationToken);
                 continue;
             }
-            if (ids.Count > 0) await ResolveIssue(tenantId, key, cancellationToken);
+            // No longer ambiguous (one model, or none linked any more): a warning it raised before closes.
+            await ResolveIssue(tenantId, key, cancellationToken);
             productIds.UnionWith(ids);
         }
         return productIds;
