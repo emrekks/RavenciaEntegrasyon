@@ -295,6 +295,124 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // The watch's marker issue as a scan stored it at the given time.
+    private static OperationalIssue WatchMarker(World world, Guid invoiceId, IssueStatus status, DateTimeOffset at) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = world.Tenant.Id,
+        DedupeKey = $"invoice-rejected-watch-unreadable:{invoiceId:N}",
+        Code = InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode,
+        Summary = "Yerine yenisi kesilen, E-Faturam'ın reddettiği bir faturanın günlük durum okuması üst üste yapılamadı.",
+        Status = status,
+        FirstSeenAt = at,
+        LastSeenAt = at,
+        OccurrenceCount = 1
+    };
+
+    // A bell notice of the record's "result unknown" stem (the watch's), as the owner left it.
+    private static PanelNotification WatchNotice(World world, Guid invoiceId, string severity, DateTimeOffset at, bool read = false) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = world.Tenant.Id,
+        ClientKey = InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.ResultUnknown) + "1",
+        Severity = severity,
+        Category = "INVOICE",
+        Title = "characterization",
+        Message = "characterization",
+        CreatedAt = at,
+        UpdatedAt = at,
+        ReadAt = read ? at : null,
+        DismissedAt = read ? at : null
+    };
+
+    private Task<List<PanelNotification>> WatchNoticesAsync(World world, Guid invoiceId) => ReadAsync(read => read.PanelNotifications.AsNoTracking()
+        .Where(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.ResultUnknown)))
+        .OrderBy(item => item.ClientKey).ToListAsync());
+
+    // The owner's notice is written after the scan's save and a failure there is swallowed (InvoiceProblemNotices.RecordAsync),
+    // so a marker can stand without its notice (the write failed, or the process ended between the two). The next scan
+    // writes it then, once: the marker is open and younger than NoticeRetryWindow, and no notice of the watch was written
+    // since the marker. A notice of the same stem from before the marker (the record's earlier life) does not count.
+    [PostgreSqlFact]
+    public async Task Watch_AMarkerStoredWithoutItsNotice_IsAnnouncedOnTheNextScan_Once()
+    {
+        Assert.True(InvoiceRejectedReplacementWatch.NoticeRetryWindow < PanelNotificationPolicy.Retention);
+        foreach (var olderNotice in new[] { false, true })
+        {
+            var world = NewWorld($"ic-watch-lost-notice-{olderNotice}");
+            var invoice = ReplacedRefused(world);
+            var now = WatchLastSecondOfDay;
+            var markerAt = now.AddHours(-1);
+            await WithWorldAsync(world, async () =>
+            {
+                await ScanAsync(world, now);
+                var notices = await WatchNoticesAsync(world, invoice.Id);
+                Assert.Equal(olderNotice ? 2 : 1, notices.Count);
+                var told = notices[^1];
+                Assert.Contains("üç gündür", told.Message, StringComparison.Ordinal);
+                Assert.Equal(PanelNotificationSeverities.Warning, told.Severity);
+                // The marker is not touched.
+                var marker = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.Code == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode));
+                Assert.Equal((IssueStatus.Open, 1, markerAt, markerAt), (marker.Status, marker.OccurrenceCount, marker.FirstSeenAt, marker.LastSeenAt));
+
+                // The next scan (today's read failed too): the notice stands, the owner is not told twice.
+                await ReadAsync(read => read.IntegrationJobs.Where(job => job.TenantId == world.Tenant.Id && job.Status == JobStatus.Pending).ExecuteUpdateAsync(setter => setter.SetProperty(job => job.Status, JobStatus.Dead)));
+                await ScanAsync(world, now.AddMinutes(5));
+                Assert.Equal(olderNotice ? 2 : 1, (await WatchNoticesAsync(world, invoice.Id)).Count);
+            }, db =>
+            {
+                db.Invoices.Add(invoice);
+                db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+                db.IntegrationJobs.AddRange(
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261208", now.AddDays(-3)),
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261209", now.AddDays(-2)),
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261210", now.AddDays(-1)));
+                db.OperationalIssues.Add(WatchMarker(world, invoice.Id, IssueStatus.Open, markerAt));
+                if (olderNotice) db.PanelNotifications.Add(WatchNotice(world, invoice.Id, PanelNotificationSeverities.Info, now.AddDays(-6)));
+            });
+        }
+    }
+
+    // A notice the owner read, dismissed or marked handled (it closed) is never raised again, nor one whose marker the owner
+    // acknowledged or resolved, nor one whose marker is older than the retry window (its notice may have been purged).
+    [PostgreSqlFact]
+    public async Task Watch_ANoticeTheOwnerSawOrClosed_OrAnOldOrSettledMarker_IsNotRaisedAgain()
+    {
+        var now = WatchLastSecondOfDay;
+        var cases = new (string Name, IssueStatus MarkerStatus, DateTimeOffset MarkerAt, string? NoticeSeverity, bool Seen)[]
+        {
+            ("closed", IssueStatus.Open, now.AddHours(-1), PanelNotificationSeverities.Info, false),
+            ("read-dismissed", IssueStatus.Open, now.AddHours(-1), PanelNotificationSeverities.Warning, true),
+            ("acknowledged", IssueStatus.Acknowledged, now.AddHours(-1), null, false),
+            ("resolved", IssueStatus.Resolved, now.AddHours(-1), null, false),
+            ("old-marker", IssueStatus.Open, now - InvoiceRejectedReplacementWatch.NoticeRetryWindow - TimeSpan.FromSeconds(1), null, false),
+        };
+        foreach (var (name, markerStatus, markerAt, noticeSeverity, seen) in cases)
+        {
+            var world = NewWorld($"ic-watch-seen-{name}");
+            var invoice = ReplacedRefused(world);
+            await WithWorldAsync(world, async () =>
+            {
+                await ScanAsync(world, now);
+                var notices = await WatchNoticesAsync(world, invoice.Id);
+                if (noticeSeverity is null) Assert.Empty(notices);
+                else Assert.Equal((noticeSeverity, seen), (Assert.Single(notices).Severity, Assert.Single(notices).ReadAt is not null));
+                var marker = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.Code == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode));
+                Assert.Equal((markerStatus, 1), (marker.Status, marker.OccurrenceCount));
+            }, db =>
+            {
+                db.Invoices.Add(invoice);
+                db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+                db.IntegrationJobs.AddRange(
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261208", now.AddDays(-3)),
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261209", now.AddDays(-2)),
+                    PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261210", now.AddDays(-1)));
+                db.OperationalIssues.Add(WatchMarker(world, invoice.Id, markerStatus, markerAt));
+                if (noticeSeverity is not null) db.PanelNotifications.Add(WatchNotice(world, invoice.Id, noticeSeverity, markerAt, seen));
+            });
+        }
+    }
+
     private sealed record SaveSeen(bool Cancellable, IReadOnlyList<string> AddedIssueCodes);
 
     private sealed class RecordingSaves : SaveChangesInterceptor
