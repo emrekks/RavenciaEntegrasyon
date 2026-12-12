@@ -243,28 +243,47 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
     }
 
-    // Finding I-c: the owner's notice is written mid-scan by its own SaveChangesAsync, called without the scan's
-    // cancellation token, and that save also stores what the scan had gathered until then (here an overdue invoice's
-    // INVOICE_DUE_REVIEW issue); the scan's own last save comes after. Pinned as it is today.
+    // IC-1: the owner's notice never saves the scan mid-way. The scan is stored in its one last save (with the scan's token)
+    // and the notice is written after it; a scan that fails at that save stores nothing, so its retry counts the overdue
+    // invoice once and tells the owner once.
     [PostgreSqlFact]
-    [Trait("Finding", "IC-1")]
-    public async Task Watch_TheOwnersNoticeSavesTheScanSoFar_WithoutTheScansToken()
+    public async Task Watch_TheOwnersNoticeComesAfterTheScansOneSave_AndAFailedScanStoresNothing()
     {
         var world = NewWorld("ic-watch-midsave");
         var invoice = ReplacedRefused(world);
         var overdue = NewInvoice(world, InvoiceStatus.Draft, issued: false);
         var now = WatchLastSecondOfDay;
         overdue.DueAt = now.AddDays(-1);
+        var markerKey = $"invoice-rejected-watch-unreadable:{invoice.Id:N}";
+        var stem = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ResultUnknown);
         await WithWorldAsync(world, async () =>
         {
-            var saves = new RecordingSaves();
+            // The scan fails at its last save (the one with the scan's token): no save came before it, nothing is stored.
+            var failing = new RecordingSaves { FailCancellableSave = true };
             using var cancellation = new CancellationTokenSource();
+            await using (var db = fixture.CreateContextWith(failing))
+            {
+                var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+                await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-scan", cancellation.Token));
+            }
+            var failed = Assert.Single(failing.Saves);
+            Assert.True(failed.Cancellable);
+            Assert.Contains("INVOICE_DUE_REVIEW", failed.AddedIssueCodes);
+            Assert.Contains(InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, failed.AddedIssueCodes);
+            Assert.False(await ReadAsync(read => read.OperationalIssues.AnyAsync(item => item.TenantId == world.Tenant.Id)));
+            Assert.False(await ReadAsync(read => read.PanelNotifications.AnyAsync(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(stem))));
+            Assert.DoesNotContain(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261211", StringComparison.Ordinal));
+
+            // The retry: one save, the overdue invoice counted once, the marker stored and the owner told once.
+            var saves = new RecordingSaves();
             await ScanAsync(world, now, fixture.CreateContextWith(saves), cancellation.Token);
-            var noticeSave = Assert.Single(saves.Saves, save => save.AddedIssueCodes.Contains(InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode));
-            Assert.False(noticeSave.Cancellable);
-            Assert.Contains("INVOICE_DUE_REVIEW", noticeSave.AddedIssueCodes);
-            Assert.True(saves.Saves.IndexOf(noticeSave) < saves.Saves.Count - 1);
-            Assert.True(saves.Saves[^1].Cancellable);
+            Assert.True(Assert.Single(saves.Saves).Cancellable);
+            var due = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == $"invoice-due:{overdue.Id:N}"));
+            Assert.Equal((1, now), (due.OccurrenceCount, due.LastSeenAt));
+            var marker = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == markerKey));
+            Assert.Equal(1, marker.OccurrenceCount);
+            Assert.Single(await ReadAsync(read => read.PanelNotifications.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync()));
+            Assert.Single(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261211", StringComparison.Ordinal));
         }, db =>
         {
             db.Invoices.AddRange(invoice, overdue);
@@ -282,10 +301,14 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     {
         public List<SaveSeen> Saves { get; } = [];
 
+        // The scan's last save (the one with the scan's token) fails, as a scan cut short there does.
+        public bool FailCancellableSave { get; init; }
+
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             Saves.Add(new(cancellationToken.CanBeCanceled, eventData.Context!.ChangeTracker.Entries<OperationalIssue>()
                 .Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.Code).ToList()));
+            if (FailCancellableSave && cancellationToken.CanBeCanceled) throw new InvalidOperationException("The scan fails at its last save.");
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
     }

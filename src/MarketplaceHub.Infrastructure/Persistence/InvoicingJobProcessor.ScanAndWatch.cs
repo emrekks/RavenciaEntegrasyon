@@ -63,10 +63,10 @@ public sealed partial class InvoicingJobProcessor
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
         await QueueDeliveryRetries(tenantId, now, cancellationToken);
-        await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
+        var watchNotices = await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
         await CloseDeliveryJobsSettledElsewhere(tenantId, now, cancellationToken);
         // Catch-up for the cancel paths: stopped delivery jobs of an invoice cancelled for good close here too.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsOfCancelledInvoicesAsync(db, tenantId, null, now, "invoice-due-scan", cancellationToken);
-        await db.SaveChangesAsync(cancellationToken); return true;
+        await db.SaveChangesAsync(cancellationToken); await InvoiceProblemNotices.RecordAsync(db, watchNotices); return true;
     }
 }
