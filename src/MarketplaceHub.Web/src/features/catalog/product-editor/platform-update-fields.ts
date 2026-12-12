@@ -53,7 +53,9 @@ const fieldLabel = new Map(platformUpdateGroups.flatMap(group => group.fields.ma
 type PlatformUpdateRequest = { fields: PlatformUpdateField[]; sends: string[]; extra?: string[] }
 // wholeCard: the marketplace takes the product in one request (price and stock included), so whatever is picked goes as the
 // product request and nothing goes to the separate price and stock send.
-type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean }
+// picturesAlone: the request that goes in place of the one holding Görseller when Görseller is the only product field
+// picked (Hepsiburada since 12 Dec 2026: a narrow ticket-api item with the identity and the pictures, no category needed).
+type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean; picturesAlone?: PlatformUpdateRequest }
 
 // From the adapters (TrendyolWriteComposers, HepsiburadaProductUpdateComposer, PriceInventoryComposer):
 // - Trendyol, approved product: content-bulk-update carries only the picked content fields (title, description,
@@ -62,7 +64,8 @@ type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string;
 //   partial update; no stock code or origin, a null would delete the field), delivery-info-bulk-update (the product card's Teslimat Süresi); price-and-inventory takes the price (list and sale
 //   together) and the stock apart. Trendyol takes no warranty.
 // - Hepsiburada: one product update per hbSku with name, description, barcode, attributes, VAT, warranty, desi and
-//   images; the listing shipping-info upload takes the dispatch time (DispatchTime, the card's Teslimat Süresi) alone;
+//   images (Görseller alone, no other product field picked: a narrow item with hbSku, merchantSku and the pictures,
+//   which needs no category mapping; HepsiburadaProductUpdateComposer.PicturesItem); the listing shipping-info upload takes the dispatch time (DispatchTime, the card's Teslimat Süresi) alone;
 //   inventory-uploads takes the sale price and the stock apart. (The update has a video slot, but the publication never
 //   fills it, so no video goes.)
 // - Shopify: the publication productSet again, under the handle the panel gave the product: title, description, images,
@@ -105,7 +108,8 @@ const profiles: Record<string, PlatformUpdateProfile> = {
       { fields: ['PRICE'], sends: ['Satış Fiyatı'] },
       { fields: ['STOCK'], sends: ['Stok'] }
     ],
-    note: 'Hepsiburada ürün bilgilerini tek pakette alır; teslimat süresi (kargoya veriliş süresi) ayrı istekle gider.'
+    picturesAlone: { fields: ['IMAGES'], sends: ['Görseller'] },
+    note: 'Hepsiburada ürün bilgilerini tek pakette alır; yalnız Görseller seçilirse yalnız görseller gider (kategori eşlemesi gerekmez). Teslimat süresi (kargoya veriliş süresi) ayrı istekle gider.'
   },
   PAZARAMA: {
     requests: [
@@ -210,7 +214,10 @@ export function notTakenSentence(platformCode: string | null | undefined, skippe
 export function platformUpdatePlan(platformCode: string, picked: Iterable<PlatformUpdateField>): PlatformUpdatePlan {
   const profile = profileOf(platformCode)
   const selection = new Set(picked)
-  const requests = (profile?.requests ?? []).filter(request => request.fields.some(field => selection.has(field)))
+  const productPicks = [...selection].filter(field => !salesPartKeys.has(field))
+  const picturesAlone = profile?.picturesAlone && productPicks.length === 1 && productPicks[0] === 'IMAGES' ? profile.picturesAlone : undefined
+  const profileRequests = (profile?.requests ?? []).map(request => picturesAlone && request.fields.includes('IMAGES') ? picturesAlone : request)
+  const requests = profileRequests.filter(request => request.fields.some(field => selection.has(field)))
   const going = new Set(requests.flatMap(request => request.fields))
   const fields = platformUpdateFieldKeys.filter(field => going.has(field))
   const sends = [...new Set(requests.flatMap(request => request.sends))]
