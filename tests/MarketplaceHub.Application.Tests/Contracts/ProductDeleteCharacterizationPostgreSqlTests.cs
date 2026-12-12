@@ -52,47 +52,130 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             db.ProductOptionValues.Add(value);
             db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variants.First(x => x.ProductId == card.Id).Id, OptionId = option.Id, OptionValueId = value.Id });
         }
+        // One order with a line of every card, returned: a return claim, a return line and a return stock decision each.
         var orderId = Guid.CreateVersion7();
-        var lineId = Guid.CreateVersion7();
         db.Orders.Add(new Order { Id = orderId, TenantId = tenantId, ConnectionId = connection.Id, ExternalOrderId = $"k4-{orderId:N}", OrderNumber = $"k4-{orderId:N}", Currency = "TRY", GrossAmount = 630m, NetAmount = 630m, OrderedAt = Start.AddDays(-1), LastRemoteModifiedAt = Start.AddDays(-1), CustomerSnapshotJson = "{\"customerFirstName\":\"Test\"}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED", CreatedAt = Start, UpdatedAt = Start, Version = 1 }.Derived());
-        var soldVariant = variants.First(x => x.ProductId == seeded.Cards[0].Id);
-        db.OrderLines.Add(new OrderLine { Id = lineId, TenantId = tenantId, OrderId = orderId, VariantId = soldVariant.Id, ExternalLineId = "k4-line", Sku = soldVariant.Sku, TitleSnapshot = seeded.Cards[0].Title, OrderedQuantity = 1m, UnitPrice = 630m, VatRate = 10m, RawStatus = "Delivered", Version = 1 });
+        var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, OrderId = orderId, ExternalClaimId = $"k4-claim-{orderId:N}", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start, CreatedAt = Start, UpdatedAt = Start };
+        db.ReturnClaims.Add(claim);
+        var lineIds = new List<Guid>();
+        var returnLines = new List<ReturnLine>();
+        var profiles = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id).ToListAsync();
+        var media = await db.ProductMedia.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
+        foreach (var (card, index) in seeded.Cards.Select((card, index) => (card, index)))
+        {
+            var sold = variants.Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).First();
+            var line = new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = orderId, VariantId = sold.Id, ExternalLineId = $"k4-line-{index}", Sku = sold.Sku, TitleSnapshot = card.Title, OrderedQuantity = 1m, UnitPrice = 630m, VatRate = 10m, RawStatus = "Delivered", Version = 1 };
+            db.OrderLines.Add(line);
+            lineIds.Add(line.Id);
+            returnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, OrderLineId = line.Id, ExternalLineId = $"k4-return-{index}", Quantity = 1m });
+            // What an import, the marketplace reads and the dashboard leave behind for a card.
+            var candidate = new ImportMatchCandidate { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = Guid.CreateVersion7(), StagingRecordId = Guid.CreateVersion7(), ProductId = card.Id, VariantId = sold.Id, MatchRule = "SKU", Status = "PENDING", SafeSummary = "k4", Version = 1 };
+            db.ImportMatchCandidates.Add(candidate);
+            db.ImportDecisions.Add(new ImportDecision { Id = Guid.CreateVersion7(), TenantId = tenantId, CandidateId = candidate.Id, Decision = ImportDecisionKind.Link, LinkProductId = card.Id, LinkVariantId = sold.Id, ActorUserId = Guid.CreateVersion7(), DecidedAt = Start, Version = 1 });
+            db.FieldProvenance.Add(new FieldProvenance { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = candidate.SessionId, ProductId = card.Id, VariantId = sold.Id, FieldName = "Title", StagingRecordId = candidate.StagingRecordId, ValueHash = "k4", AppliedAt = Start });
+            db.ExternalIdentifierAliases.AddRange(
+                new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "PRODUCT", LocalId = card.Id, ExternalId = $"k4-product-{card.Id:N}", CreatedAt = Start },
+                new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "VARIANT", LocalId = sold.Id, ExternalId = $"k4-variant-{sold.Id:N}", CreatedAt = Start });
+            db.ChannelInventoryObservations.Add(new ChannelInventoryObservation { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, VariantId = sold.Id, ExternalLocationId = "MAIN", Quantity = 5m, ObservedAt = Start, Version = 1 });
+            db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, Kind = "STATUS", PreviousStatus = "DRAFT", NewStatus = "ACTIVE", Source = "EDITOR", CorrelationId = "k4", OccurredAt = Start });
+            db.ChannelMediaOrders.Add(new ChannelMediaOrder { Id = Guid.CreateVersion7(), TenantId = tenantId, ProfileId = profiles.Single(x => x.ProductId == card.Id).Id, MediaId = media.Single(x => x.ProductId == card.Id).Id, SortOrder = 0 });
+            db.DashboardLowStockProjections.Add(new DashboardLowStockProjection { TenantId = tenantId, ProductId = card.Id, Title = card.Title, TotalStock = 1m, UpdatedAt = Start });
+        }
+        db.ReturnLines.AddRange(returnLines);
         await db.SaveChangesAsync();
-        return (seeded, lineId);
+        var soldItems = await db.OrderLines.AsNoTracking().Where(x => lineIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.VariantId);
+        foreach (var returnLine in returnLines)
+            db.ReturnStockDispositions.Add(new ReturnStockDisposition { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, ReturnLineId = returnLine.Id, InventoryItemId = items.Single(x => x.VariantId == soldItems[returnLine.OrderLineId]).Id, Disposition = ReturnStockDispositionKind.Pass, Quantity = 1m, IdempotencyKey = $"k4-disposition-{returnLine.Id:N}", Reason = "k4", ActorUserId = Guid.CreateVersion7(), CreatedAt = Start });
+        await db.SaveChangesAsync();
+        return (seeded, lineIds[0]);
     }
 
-    // The rows each table holds for one card (its own, its variants', its inventory's, its offers' and its media's).
-    private async Task<Dictionary<string, int>> RowsAsync(Guid tenantId, Guid productId)
+    // The ids of every row the delete reaches for one card, per table, read before the delete: its own rows, its variants',
+    // its inventory's, its offers', its media's, its profiles' and its import candidates'. The dashboard's low-stock row has
+    // no id of its own and is named by the card. Counted afterwards by these ids alone (RemainingAsync), so a row is seen as
+    // gone only when that very row is gone, not because a variant it was found through went first.
+    private async Task<Dictionary<string, Guid[]>> RowIdsAsync(Guid tenantId, Guid productId)
     {
         await using var db = fixture.CreateContext();
-        var variantIds = db.ProductVariants.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id);
-        var itemIds = db.InventoryItems.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id);
-        var offerIds = db.ChannelOffers.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id);
-        var optionIds = db.ProductOptions.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id);
-        return new Dictionary<string, int>
+        var variantIds = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
+        var itemIds = await db.InventoryItems.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync();
+        var offerIds = await db.ChannelOffers.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync();
+        var optionIds = await db.ProductOptions.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
+        var mediaIds = await db.ProductMedia.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
+        var profileIds = await db.ChannelListingProfiles.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
+        var candidateIds = await db.ImportMatchCandidates.Where(x => x.TenantId == tenantId && (x.ProductId == productId || x.VariantId != null && variantIds.Contains(x.VariantId.Value))).Select(x => x.Id).ToArrayAsync();
+        return new Dictionary<string, Guid[]>
         {
-            ["products"] = await db.Products.CountAsync(x => x.TenantId == tenantId && x.Id == productId),
-            ["product_variants"] = await variantIds.CountAsync(),
-            ["inventory_items"] = await itemIds.CountAsync(),
-            ["stock_ledger_entries"] = await db.StockLedgerEntries.CountAsync(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)),
-            ["stock_reservations"] = await db.StockReservations.CountAsync(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)),
-            ["channel_offers"] = await offerIds.CountAsync(),
-            ["channel_price_history"] = await db.ChannelPriceHistory.CountAsync(x => x.TenantId == tenantId && offerIds.Contains(x.OfferId)),
-            ["channel_listing_profiles"] = await db.ChannelListingProfiles.CountAsync(x => x.TenantId == tenantId && x.ProductId == productId),
-            ["channel_listing_variants"] = await db.ChannelListingVariants.CountAsync(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)),
-            ["marketplace_listing_states"] = await db.MarketplaceListingStates.CountAsync(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)),
-            ["marketplace_variant_links"] = await db.MarketplaceVariantLinks.CountAsync(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)),
-            ["marketplace_product_links"] = await db.MarketplaceProductLinks.CountAsync(x => x.TenantId == tenantId && x.ProductId == productId),
-            ["product_media"] = await db.ProductMedia.CountAsync(x => x.TenantId == tenantId && x.ProductId == productId),
-            ["product_size_charts"] = await db.ProductSizeCharts.CountAsync(x => x.TenantId == tenantId && x.ProductId == productId),
-            ["product_attribute_assignments"] = await db.ProductAttributeAssignments.CountAsync(x => x.TenantId == tenantId && x.ProductId == productId),
-            ["product_options"] = await optionIds.CountAsync(),
-            ["product_option_values"] = await db.ProductOptionValues.CountAsync(x => x.TenantId == tenantId && optionIds.Contains(x.OptionId)),
-            ["variant_option_values"] = await db.VariantOptionValues.CountAsync(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)),
+            ["products"] = await db.Products.Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.Id).ToArrayAsync(),
+            ["product_variants"] = variantIds,
+            ["inventory_items"] = itemIds,
+            ["stock_ledger_entries"] = await db.StockLedgerEntries.Where(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)).Select(x => x.Id).ToArrayAsync(),
+            ["stock_reservations"] = await db.StockReservations.Where(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)).Select(x => x.Id).ToArrayAsync(),
+            ["return_stock_dispositions"] = await db.ReturnStockDispositions.Where(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)).Select(x => x.Id).ToArrayAsync(),
+            ["channel_offers"] = offerIds,
+            ["channel_price_history"] = await db.ChannelPriceHistory.Where(x => x.TenantId == tenantId && offerIds.Contains(x.OfferId)).Select(x => x.Id).ToArrayAsync(),
+            ["channel_inventory_observations"] = await db.ChannelInventoryObservations.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
+            ["channel_listing_profiles"] = profileIds,
+            ["channel_listing_variants"] = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && (profileIds.Contains(x.ProfileId) || variantIds.Contains(x.VariantId))).Select(x => x.Id).ToArrayAsync(),
+            ["channel_media_order"] = await db.ChannelMediaOrders.Where(x => x.TenantId == tenantId && (mediaIds.Contains(x.MediaId) || profileIds.Contains(x.ProfileId))).Select(x => x.Id).ToArrayAsync(),
+            ["marketplace_listing_states"] = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
+            ["marketplace_variant_links"] = await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
+            ["marketplace_product_links"] = await db.MarketplaceProductLinks.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
+            ["product_media"] = mediaIds,
+            ["product_size_charts"] = await db.ProductSizeCharts.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
+            ["product_attribute_assignments"] = await db.ProductAttributeAssignments.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
+            ["product_options"] = optionIds,
+            ["product_option_values"] = await db.ProductOptionValues.Where(x => x.TenantId == tenantId && optionIds.Contains(x.OptionId)).Select(x => x.Id).ToArrayAsync(),
+            ["variant_option_values"] = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
+            ["import_match_candidates"] = candidateIds,
+            ["import_decisions"] = await db.ImportDecisions.Where(x => x.TenantId == tenantId && candidateIds.Contains(x.CandidateId)).Select(x => x.Id).ToArrayAsync(),
+            ["field_provenance"] = await db.FieldProvenance.Where(x => x.TenantId == tenantId && (x.ProductId == productId || x.VariantId != null && variantIds.Contains(x.VariantId.Value))).Select(x => x.Id).ToArrayAsync(),
+            ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.Where(x => x.TenantId == tenantId && (x.EntityType == "PRODUCT" && x.LocalId == productId || x.EntityType == "VARIANT" && variantIds.Contains(x.LocalId))).Select(x => x.Id).ToArrayAsync(),
+            ["product_change_entries"] = await db.ProductChangeEntries.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
+            ["low_stock"] = await db.DashboardLowStockProjections.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.ProductId).ToArrayAsync(),
         };
     }
 
-    // A card of the seed before any delete: 2 variants, listed on 6 marketplaces, linked on 2 (Hepsiburada, n11).
+    // How many of the given rows are still there, each table counted by its own ids.
+    private async Task<Dictionary<string, int>> RemainingAsync(Dictionary<string, Guid[]> rows)
+    {
+        await using var db = fixture.CreateContext();
+        return new Dictionary<string, int>
+        {
+            ["products"] = await db.Products.CountAsync(x => rows["products"].Contains(x.Id)),
+            ["product_variants"] = await db.ProductVariants.CountAsync(x => rows["product_variants"].Contains(x.Id)),
+            ["inventory_items"] = await db.InventoryItems.CountAsync(x => rows["inventory_items"].Contains(x.Id)),
+            ["stock_ledger_entries"] = await db.StockLedgerEntries.CountAsync(x => rows["stock_ledger_entries"].Contains(x.Id)),
+            ["stock_reservations"] = await db.StockReservations.CountAsync(x => rows["stock_reservations"].Contains(x.Id)),
+            ["return_stock_dispositions"] = await db.ReturnStockDispositions.CountAsync(x => rows["return_stock_dispositions"].Contains(x.Id)),
+            ["channel_offers"] = await db.ChannelOffers.CountAsync(x => rows["channel_offers"].Contains(x.Id)),
+            ["channel_price_history"] = await db.ChannelPriceHistory.CountAsync(x => rows["channel_price_history"].Contains(x.Id)),
+            ["channel_inventory_observations"] = await db.ChannelInventoryObservations.CountAsync(x => rows["channel_inventory_observations"].Contains(x.Id)),
+            ["channel_listing_profiles"] = await db.ChannelListingProfiles.CountAsync(x => rows["channel_listing_profiles"].Contains(x.Id)),
+            ["channel_listing_variants"] = await db.ChannelListingVariants.CountAsync(x => rows["channel_listing_variants"].Contains(x.Id)),
+            ["channel_media_order"] = await db.ChannelMediaOrders.CountAsync(x => rows["channel_media_order"].Contains(x.Id)),
+            ["marketplace_listing_states"] = await db.MarketplaceListingStates.CountAsync(x => rows["marketplace_listing_states"].Contains(x.Id)),
+            ["marketplace_variant_links"] = await db.MarketplaceVariantLinks.CountAsync(x => rows["marketplace_variant_links"].Contains(x.Id)),
+            ["marketplace_product_links"] = await db.MarketplaceProductLinks.CountAsync(x => rows["marketplace_product_links"].Contains(x.Id)),
+            ["product_media"] = await db.ProductMedia.CountAsync(x => rows["product_media"].Contains(x.Id)),
+            ["product_size_charts"] = await db.ProductSizeCharts.CountAsync(x => rows["product_size_charts"].Contains(x.Id)),
+            ["product_attribute_assignments"] = await db.ProductAttributeAssignments.CountAsync(x => rows["product_attribute_assignments"].Contains(x.Id)),
+            ["product_options"] = await db.ProductOptions.CountAsync(x => rows["product_options"].Contains(x.Id)),
+            ["product_option_values"] = await db.ProductOptionValues.CountAsync(x => rows["product_option_values"].Contains(x.Id)),
+            ["variant_option_values"] = await db.VariantOptionValues.CountAsync(x => rows["variant_option_values"].Contains(x.Id)),
+            ["import_match_candidates"] = await db.ImportMatchCandidates.CountAsync(x => rows["import_match_candidates"].Contains(x.Id)),
+            ["import_decisions"] = await db.ImportDecisions.CountAsync(x => rows["import_decisions"].Contains(x.Id)),
+            ["field_provenance"] = await db.FieldProvenance.CountAsync(x => rows["field_provenance"].Contains(x.Id)),
+            ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.CountAsync(x => rows["external_identifier_aliases"].Contains(x.Id)),
+            ["product_change_entries"] = await db.ProductChangeEntries.CountAsync(x => rows["product_change_entries"].Contains(x.Id)),
+            ["low_stock"] = await db.DashboardLowStockProjections.CountAsync(x => rows["low_stock"].Contains(x.ProductId)),
+        };
+    }
+
+    private static Dictionary<string, int> Counts(Dictionary<string, Guid[]> rows) => rows.ToDictionary(row => row.Key, row => row.Value.Length);
+
+    // A card of the seed before any delete: 2 variants, listed on 6 marketplaces, linked on 2 (Hepsiburada, n11), and one row
+    // in each table an import, a marketplace read, a return and the dashboard reach.
     private static readonly Dictionary<string, int> SeededCard = new()
     {
         ["products"] = 1,
@@ -100,10 +183,13 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["inventory_items"] = 2,
         ["stock_ledger_entries"] = 4,
         ["stock_reservations"] = 2,
+        ["return_stock_dispositions"] = 1,
         ["channel_offers"] = 12,
         ["channel_price_history"] = 2,
+        ["channel_inventory_observations"] = 1,
         ["channel_listing_profiles"] = 6,
         ["channel_listing_variants"] = 12,
+        ["channel_media_order"] = 1,
         ["marketplace_listing_states"] = 2,
         ["marketplace_variant_links"] = 4,
         ["marketplace_product_links"] = 1,
@@ -113,6 +199,12 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["product_options"] = 1,
         ["product_option_values"] = 1,
         ["variant_option_values"] = 1,
+        ["import_match_candidates"] = 1,
+        ["import_decisions"] = 1,
+        ["field_provenance"] = 1,
+        ["external_identifier_aliases"] = 2,
+        ["product_change_entries"] = 1,
+        ["low_stock"] = 1,
     };
 
     private static IntegrationJob Job(Guid tenantId, Guid connectionId, string type, JobStatus status, string payload, string dedup) => new IntegrationJob
@@ -144,9 +236,10 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         var (otherTenant, _) = await SeedAsync();
         var tenantId = seeded.Tenant.Id;
         var target = seeded.Cards[0];
-        Assert.Equal(SeededCard, await RowsAsync(tenantId, target.Id));
-        var siblingsBefore = await Task.WhenAll(seeded.Cards.Skip(1).Select(card => RowsAsync(tenantId, card.Id)));
-        var otherBefore = await Task.WhenAll(otherTenant.Cards.Select(card => RowsAsync(otherTenant.Tenant.Id, card.Id)));
+        var targetRows = await RowIdsAsync(tenantId, target.Id);
+        Assert.Equal(SeededCard, Counts(targetRows));
+        var siblingRows = await Task.WhenAll(seeded.Cards.Skip(1).Select(card => RowIdsAsync(tenantId, card.Id)));
+        var otherRows = await Task.WhenAll(otherTenant.Cards.Select(card => RowIdsAsync(otherTenant.Tenant.Id, card.Id)));
         Guid targetAsset;
         await using (var read = fixture.CreateContext())
             targetAsset = await read.ProductMedia.Where(x => x.ProductId == target.Id).Select(x => x.FileAssetId).SingleAsync();
@@ -158,14 +251,17 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             Assert.Equal(new ProductDeleteResult(1, 0), deleted.Value);
         }
 
-        Assert.All(await RowsAsync(tenantId, target.Id), row => Assert.Equal(0, row.Value));
-        Assert.Equal(siblingsBefore, await Task.WhenAll(seeded.Cards.Skip(1).Select(card => RowsAsync(tenantId, card.Id))));
-        Assert.Equal(otherBefore, await Task.WhenAll(otherTenant.Cards.Select(card => RowsAsync(otherTenant.Tenant.Id, card.Id))));
+        Assert.All(await RemainingAsync(targetRows), row => Assert.Equal(0, row.Value));
+        foreach (var rows in siblingRows.Concat(otherRows)) Assert.Equal(Counts(rows), await RemainingAsync(rows));
         await using var check = fixture.CreateContext();
         // The order and its line stay; the line only loses its variant.
         var line = await check.OrderLines.AsNoTracking().SingleAsync(x => x.Id == lineId);
         Assert.Null(line.VariantId);
         Assert.Equal(1, await check.Orders.CountAsync(x => x.TenantId == tenantId));
+        Assert.Equal(3, await check.OrderLines.CountAsync(x => x.TenantId == tenantId));
+        // The return and its lines stay too; only the card's return stock decision went with its inventory.
+        Assert.Equal(1, await check.ReturnClaims.CountAsync(x => x.TenantId == tenantId));
+        Assert.Equal(3, await check.ReturnLines.CountAsync(x => x.TenantId == tenantId));
         // The card's picture goes to the purge sweep; the siblings' stay active.
         Assert.Equal(OperationalDataMaintenanceService.PurgePendingStatus, (await check.FileAssets.AsNoTracking().SingleAsync(x => x.Id == targetAsset)).Status);
         Assert.Equal(2, await check.FileAssets.CountAsync(x => x.TenantId == tenantId && x.Status == "ACTIVE"));
@@ -194,7 +290,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             db.IntegrationJobs.Add(waiting);
             await db.SaveChangesAsync();
         }
-        var before = await RowsAsync(tenantId, target.Id);
+        var before = await RowIdsAsync(tenantId, target.Id);
         var function = $"k4_refuse_{target.Id:N}";
         // Names and the id are generated by the test itself (no input), so the statements are built as text.
         var create = $$"""
@@ -210,7 +306,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             await using (var db = fixture.CreateContext(new FrozenClock(Start)))
                 await Assert.ThrowsAnyAsync<Exception>(() => Catalog(db).DeleteProductAsync(tenantId, target.Id, target.Version, CancellationToken.None));
 
-            Assert.Equal(before, await RowsAsync(tenantId, target.Id));
+            Assert.Equal(Counts(before), await RemainingAsync(before));
             await using var check = fixture.CreateContext();
             Assert.NotNull((await check.OrderLines.AsNoTracking().SingleAsync(x => x.Id == lineId)).VariantId);
             Assert.Equal(JobStatus.Pending, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == waiting.Id)).Status);
@@ -298,7 +394,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             db.IntegrationJobs.AddRange(sending, waiting);
             await db.SaveChangesAsync();
         }
-        var before = await RowsAsync(tenantId, target.Id);
+        var before = await RowIdsAsync(tenantId, target.Id);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
@@ -308,19 +404,20 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         }
         Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(14), $"The delete answered after {watch.Elapsed} instead of waiting for the sending job.");
 
-        Assert.Equal(before, await RowsAsync(tenantId, target.Id));
+        Assert.Equal(Counts(before), await RemainingAsync(before));
         await using var check = fixture.CreateContext();
         Assert.Equal(JobStatus.Leased, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == sending.Id)).Status);
         Assert.Equal(JobStatus.Pending, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == waiting.Id)).Status);
     }
 
     // PTT AVM sends a model family as one product carrying every colour card; the send is queued under the card the user
-    // published. Deleting another colour card of that family before the send runs leaves the send waiting: its dedup key
-    // names the published card and its payload holds the deleted card's barcodes, not its ids, so the delete does not see it.
-    // When it runs it sends the deleted card's variants to PTT AVM. Pinned as it is today (12 Dec 2026); not changed here.
+    // published. Deleting another colour card of that family before the send runs leaves the send waiting (its dedup key
+    // names the published card and its payload holds the deleted card's barcodes, not its ids, so the delete does not see
+    // it). When it runs, the processor builds the family again from the database before sending
+    // (ProductJobService.ProductCreate, PttAvmProductPayloadRules.SameVariantBarcodes): the deleted card's barcodes are gone,
+    // so the job is blocked as PRODUCT_PUBLICATION_SUPERSEDED and nothing is sent to PTT AVM.
     [PostgreSqlFact]
-    [Trait("Finding", "FamilySendOutlivesDeletedColourCard")]
-    public async Task DeletingAColourCard_LeavesItsFamilysWaitingPttAvmSend_WhichStillCarriesTheDeletedCardsBarcodes()
+    public async Task DeletingAColourCard_LeavesItsFamilysPttAvmSendWaiting_WhichIsThenBlockedAsSupersededWithoutSendingAnything()
     {
         var (seeded, _) = await SeedAsync();
         var tenantId = seeded.Tenant.Id;
@@ -358,10 +455,22 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             Assert.Equal(new ProductDeleteResult(1, 0), deleted.Value);
         }
 
-        await using var check = fixture.CreateContext();
-        var after = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == sendId);
-        Assert.Equal(JobStatus.Pending, after.Status);
-        Assert.All(deletedBarcodes, barcode => Assert.Contains(barcode, after.PayloadJson, StringComparison.Ordinal));
-        Assert.False(await check.ProductVariants.AnyAsync(x => x.ProductId == deletedCard.Id));
+        IntegrationJob after;
+        await using (var check = fixture.CreateContext())
+        {
+            after = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == sendId);
+            Assert.Equal(JobStatus.Pending, after.Status);
+            Assert.All(deletedBarcodes, barcode => Assert.Contains(barcode, after.PayloadJson, StringComparison.Ordinal));
+            Assert.False(await check.ProductVariants.AnyAsync(x => x.ProductId == deletedCard.Id));
+        }
+
+        // The queue runs the send: the processor refuses it before any call to PTT AVM.
+        var port = new GoldenMarketplace();
+        JobExecutionResult result;
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+            result = await new MarketplaceJobProcessor(db, port, port, port, port, port, port, port, port, null!, port, configuration, new GoldenClock(Start))
+                .ProcessAsync(tenantId, connection.Id, after.JobType, after.PayloadJson, "k4-family", CancellationToken.None, after.Id);
+        Assert.Equal((JobCompletionKind.Blocked, "PRODUCT_PUBLICATION_SUPERSEDED"), (result.Kind, result.ErrorCode));
+        Assert.Empty(port.Calls);
     }
 }
