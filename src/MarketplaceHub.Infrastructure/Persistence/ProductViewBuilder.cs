@@ -206,7 +206,7 @@ internal sealed class ProductViewBuilder(AppDbContext db)
                             saleLink?.SaleState,
                             saleLink?.SaleStateReason,
                             listing?.ActualStatus,
-                            CatalogService.VariantRejectionReason(listing?.ActualStatus, listing?.RejectionCode));
+                            CatalogPublicationService.VariantRejectionReason(listing?.ActualStatus, listing?.RejectionCode));
                     })
                     .ToList();
                 return ListVariantShape(listShape, new ProductVariantView(variant.Id, variant.Sku, variant.Barcode, variant.ModelCode, variant.OptionSignature, variant.Status.ToString().ToUpperInvariant(), variant.Version, variant.Weight, variant.Width, variant.Height, variant.Length, variant.Desi, variant.CostPrice, inventory?.OnHand ?? 0, inventory?.Available ?? 0, inventory?.Version, offer?.Id, offer?.ListPrice, offer?.SalePrice, offer?.Currency, offer?.Status, offer?.PriceVersion, offer?.Version, offer?.VatRate, offer?.VatInclusion, offer?.RoundingMode, offer?.SafetyStock, VariantMediaUrls(mediaUrlsByVariant.GetValueOrDefault(variant.Id), listShape), variantOptionsByVariant.GetValueOrDefault(variant.Id), variantPlatformStatuses, variant.DefaultListPrice, variant.DefaultSalePrice, variantAttributesByVariant.GetValueOrDefault(variant.Id), variant.ProductId));
@@ -238,12 +238,13 @@ internal sealed class ProductViewBuilder(AppDbContext db)
                     var saleLinks = productLinks.Where(x => x.ConnectionId == connectionId && linkedVariantIds.Contains(x.VariantId)).ToList();
                     var updating = ProductListingHealth.IsUpdateInFlight(profile?.ActualStatus);
                     var rejectedVariantCount = profile is null ? 0 : listingsByProfile[profile.Id].Where(x => productVariantIds.Contains(x.VariantId) && x.ActualStatus == ImportedApprovalStates.Rejected).Select(x => x.VariantId).Distinct().Count();
-                    return new ProductPlatformStatusView(connection.DisplayName, status, matchedVariantCount, productVariantIds.Count, CatalogService.IsPlatformUpdateInProgress(profile?.ActualStatus), connection.PlatformCode, missingVariantCount,
+                    return new ProductPlatformStatusView(connection.DisplayName, status, matchedVariantCount, productVariantIds.Count,
+                        CatalogPublicationService.IsPlatformUpdateInProgress(profile?.ActualStatus), connection.PlatformCode, missingVariantCount,
                         saleLinks.Count(x => x.SaleState == ListingSaleState.OnSale),
                         saleLinks.Count(x => x.SaleState == ListingSaleState.OffSale),
                         saleLinks.Count(x => x.SaleState == ListingSaleState.OffSale && x.SaleStateReason == ListingSaleState.StockZero),
                         ListingSaleState.ClosedBeyondStockReasonCounts(saleLinks.Select(x => (x.SaleState, x.SaleStateReason))),
-                        CatalogService.PlatformRejectionReason(status, profile?.LastRejectionCode),
+                        CatalogPublicationService.PlatformRejectionReason(status, profile?.LastRejectionCode),
                         // The variants the marketplace refused or still reviews there (their listing's state), for the
                         // list mark's breakdown; they are in neither the matched nor the missing count. A refused variant of
                         // a card whose update is on its way was sent again: "Onaya Gönderildi", not "Reddedildi", until

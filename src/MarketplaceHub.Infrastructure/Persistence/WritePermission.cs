@@ -427,7 +427,7 @@ internal static class WritePermission
 
         // --- Publication --------------------------------------------------------------------------------------------
 
-        // CatalogService.EnqueuePublicationAsync: a marketplace connection ready for manual product writes, a supported
+        // CatalogPublicationService.EnqueuePublicationAsync: a marketplace connection ready for manual product writes, a supported
         // environment, the writes on in production (and always on Shopify, n11, Pazarama, PTT AVM), Shopify's four verified
         // scopes, Hepsiburada's BASIC mode and its publication evidence, PTT AVM's MANUAL_WRITE.
         public void PublicationService(Chain chain)

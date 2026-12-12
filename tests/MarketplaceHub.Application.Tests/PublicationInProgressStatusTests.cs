@@ -13,7 +13,7 @@ public sealed class PublicationInProgressStatusTests
     [InlineData("approval_pending")]
     [InlineData("BATCH_SUBMITTED")]
     public void Accepted_and_waiting_cards_count_as_in_progress(string status) =>
-        Assert.True(CatalogService.IsPlatformUpdateInProgress(status));
+        Assert.True(CatalogPublicationService.IsPlatformUpdateInProgress(status));
 
     [Theory]
     [InlineData("LIVE")]
@@ -21,5 +21,5 @@ public sealed class PublicationInProgressStatusTests
     [InlineData("UNKNOWN")]
     [InlineData(null)]
     public void Settled_cards_do_not(string? status) =>
-        Assert.False(CatalogService.IsPlatformUpdateInProgress(status));
+        Assert.False(CatalogPublicationService.IsPlatformUpdateInProgress(status));
 }
