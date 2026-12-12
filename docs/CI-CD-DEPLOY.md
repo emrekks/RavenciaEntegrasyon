@@ -952,7 +952,9 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   ile geçici bir birime verilir ve orada betiklerin kullandığı temel host komutları (tar oluşturma/açma, cp, install, chmod, sha256sum,
   gzip, find, flock, mktemp, state dizinine yazma, varsa age) zararsız dosyalarda çalışır (`systemd-sandbox-payload.sh`). Biri düşerse
   adım kırmızı olur ve ikili aramayla hangi ayarın bozduğunu yazar (10-11 Aralık 2026: `RestrictSUIDSGID=yes` → `tar: Function not
-  implemented`). `systemd-run` birim başlatamıyorsa (konteyner koşucusu) adım "SKIPPED" yazar ve GitHub uyarı notu bırakır, sessizce
+  implemented`; ilk gerçek koşuda 12 birimden 5'inde `tar extract` düştü, GitHub koşucusunda da: çekirdeğe özgü değil). Karar: hiçbir
+  `ravencia-*` birimi `RestrictSUIDSGID` taşımaz (birimler `NoNewPrivileges=yes` ve diğer ayarlarla korunur; `test-unit-hardening.sh`
+  denetler). `systemd-run` birim başlatamıyorsa (konteyner koşucusu) adım "SKIPPED" yazar ve GitHub uyarı notu bırakır, sessizce
   geçmez. Mantığı sahte `systemd-run` ile `tests/ops/test-systemd-sandbox-smoke.sh` sınar; gerçek doğrulama Validate'tedir. Yeni bir
   birim ya da ayar eklerken bu adım onu otomatik kapsar.
 - `ops` işi, sunucudaki Docker Compose sürümünü (5.3.1; sunucuda apt'ten gelir ve hold'dadır, ikili dosyanın

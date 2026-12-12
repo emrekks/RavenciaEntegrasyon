@@ -561,9 +561,13 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   (10 Aralık 20:45, 11 Aralık 08:45 UTC) `tar: wal/<parça>.gz: Cannot stat: Function not implemented` ile exit 2 verdi; yani WAL'ın
   sunucu dışı kopyası 10-11 Aralık'ta ÜRETİLEMEDİ ve PITR'nin sunucu dışı ayağı bu düzeltmeye kadar yoktu. Kök neden (sunucuda tek tek
   ölçüldü: Ubuntu, çekirdek 7.0.0-44, GNU tar 1.35): systemd'nin `RestrictSUIDSGID=yes` için kurduğu seccomp süzgeci bu çekirdek/glibc'de
-  tar'ın dosya stat çağrısına ENOSYS döndürüyor; diğer sandbox ayarları sorunsuz. Çözüm: host'ta tar çalıştıran birimlerden
-  (`wal-ship`, `wal-delta`, `wal-basebackup`, `secrets-escrow`, `offsite-copy`) bu ayar çıkarıldı (`tests/ops/test-unit-hardening.sh` yeniden
-  eklenmesini engeller). Neden fark edilmedi: `OnFailure` alarmı yalnız tanımlı bir kanala gider (webhook/SMTP sahipte tanımsızdı),
+  tar'ın dosya stat ve açma çağrılarına ENOSYS döndürüyor (CI'daki duman testi aynısını GitHub koşucusunda da üretti: çekirdek 7.0'a özgü
+  değil); diğer sandbox ayarları sorunsuz. Çözüm: ayar önce host'ta tar çalıştıran birimlerden, sonra duman testi `tar extract` düştüğü için
+  **TÜM `ravencia-*` birimlerinden** çıkarıldı (alert, backup, crowdsec-allowlist, healthwatch, restore-drill dahil); birimler
+  `NoNewPrivileges=yes` ve diğer sertleştirmelerle korunmaya devam eder, `tests/ops/test-unit-hardening.sh` yeniden eklenmesini engeller.
+  Canlıya etkisi: `restore-drill` aylık koşuda host tar'ı ÇALIŞTIRMAZ (yalnız elle `restore-drill.sh --escrow` ve `offsite-drill.sh restore`
+  host'ta tar açar, onlar birim değil kabuk oturumunda koşar), yani aylık birim bu yüzden düşmemişti; yalnız birim içinden `--escrow` kipi
+  çalıştırılsaydı bozuktu. Neden fark edilmedi: `OnFailure` alarmı yalnız tanımlı bir kanala gider (webhook/SMTP sahipte tanımsızdı),
   `healthwatch` başarısız birimlere bakmıyordu; artık `failed_units_problem` ile `ravencia-*` başarısız birimleri alarm listesine girer.
   Kayıt yerleri: `systemctl --failed`, `journalctl -u ravencia-wal-ship`. Doğrulama: düzeltme deploy'dan sonra
   `sudo systemctl start ravencia-wal-ship.service && journalctl -u ravencia-wal-ship -n 20 --no-pager` ve `offsite-extra/wal/wal-archive.tar.age` oluşmalı.

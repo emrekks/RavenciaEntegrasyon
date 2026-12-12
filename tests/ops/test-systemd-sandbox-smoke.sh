@@ -117,9 +117,11 @@ status=0; output="$(FAKE_FAIL_NO_PROPS=1 smoke)" || status=$?
 assert_eq "1" "$status" "a payload failing without a sandbox fails the run"
 assert_contains "$output" "fails even without any sandbox setting" "and blames the payload"
 
-# 6. The real unit files: parsed without error, the tar-running units pass, and a hardening setting reaches the runner.
+# 6. The real unit files: parsed without error, every unit passes a runner that fails on RestrictSUIDSGID=yes (no unit sets it), and a hardening setting reaches the runner.
 status=0; output="$(UNIT_DIR="$repository_root/deploy/systemd" FAKE_BAD="RestrictSUIDSGID=yes" smoke)" || status=$?
-for name in ravencia-wal-ship ravencia-wal-delta ravencia-wal-basebackup ravencia-secrets-escrow ravencia-offsite-copy; do
+assert_eq "0" "$status" "no real unit carries the setting the CI run found to break tar"
+assert_not_contains "$output" "FAIL ravencia" "so none fails"
+for name in ravencia-wal-ship ravencia-healthwatch ravencia-restore-drill ravencia-backup; do
   assert_contains "$output" "ok   $name.service" "$name.service passes with the repository's settings"
 done
 assert_contains "$(cat "$FAKE_LOG")" "NoNewPrivileges=yes" "real settings reach the runner"
