@@ -17,7 +17,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // was), the refusals (they write nothing), and that a save queues nothing whether the connection's external writes are open
 // or closed.
 [Collection("postgres-integration")]
-public sealed class ProductMarketplaceCodesCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class ProductMarketplaceCodesCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
 
