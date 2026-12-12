@@ -199,7 +199,7 @@ public sealed class JobEnqueuerPostgreSqlTests(PostgreSqlTenantIsolationFixture 
     }
 
     // KeyTakenAsync, the first check of the sites that run a check of their own before they add a job
-    // (InvoicingJobProcessor.EnqueueAutomaticJob, ReferenceSnapshotBackfill): the same tenant, type and key in any status.
+    // (InvoiceFollowUpJobs.EnqueueAutomaticJob, ReferenceSnapshotBackfill): the same tenant, type and key in any status.
     [PostgreSqlFact]
     public async Task KeyTakenFindsTheKeyInEveryStatusAndNothingElse()
     {
