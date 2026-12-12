@@ -21,7 +21,7 @@ public sealed class JobStateMachineTests
         { JobStatus.Leased, JobStatus.Succeeded, "JobLeaseService.CompleteAsync" },
         { JobStatus.Leased, JobStatus.Blocked, "JobLeaseService.CompleteAsync" },
         { JobStatus.Leased, JobStatus.ManualReview, "JobLeaseService.CompleteAsync" },
-        { JobStatus.Leased, JobStatus.Dead, "JobLeaseService.CompleteAsync / ReapExpiredAsync" },
+        { JobStatus.Leased, JobStatus.Dead, "JobLeaseService.CompleteAsync / ReapExpiredAsync (also JobStateMachine.RetireLeasedAsync)" },
         { JobStatus.Leased, JobStatus.Cancelled, "JobOperationsService.CancelAsync, CatalogService product delete" },
         { JobStatus.Pending, JobStatus.Dead, "JobLeaseService.ReapExpiredAsync (attempts used up)" },
         { JobStatus.RetryScheduled, JobStatus.Dead, "JobLeaseService.ReapExpiredAsync (attempts used up)" },

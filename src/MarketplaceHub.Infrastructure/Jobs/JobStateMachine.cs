@@ -125,6 +125,22 @@ public static class JobStateMachine
                 .SetProperty(x => x.CompletedAt, now)
                 .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
 
+    // Leased -> Dead in one statement, for a leased job whose tracked state change cannot be used (the lease reaper's
+    // unreapable row, JobLeaseService.RetireUnreapableAsync): only while it is still leased at the version the caller read.
+    // Its lease is cleared and its version bumped; the event is the caller's. Returns how many rows changed (0 or 1).
+    public static Task<int> RetireLeasedAsync(AppDbContext db, Guid jobId, long version, DateTimeOffset now, string code, string summary, CancellationToken cancellationToken) =>
+        db.IntegrationJobs
+            .Where(x => x.Id == jobId && x.Status == JobStatus.Leased && x.Version == version)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, JobStatus.Dead)
+                .SetProperty(x => x.CompletedAt, now)
+                .SetProperty(x => x.LastErrorCode, code)
+                .SetProperty(x => x.LastErrorSummary, summary)
+                .SetProperty(x => x.LeaseTokenHash, (string?)null)
+                .SetProperty(x => x.LeaseExpiresAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.HeartbeatAt, (DateTimeOffset?)null)
+                .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
+
     public static IntegrationOutboxEvent Publish(AppDbContext db, IntegrationJob job, DateTimeOffset now)
     {
         var outboxEvent = NewJobEvent(job, now);
