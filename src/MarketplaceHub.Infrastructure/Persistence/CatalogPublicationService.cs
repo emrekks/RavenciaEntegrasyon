@@ -410,7 +410,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         if (!sections.Succeeded) return ServiceResult<Guid>.Fail(sections.Error!.Code, sections.Error.Message, sections.Error.Status);
         // Pazarama takes the VAT rate alone (no content update API): a pick without it has nothing to send there.
         if (platformCode == PlatformCodes.Pazarama && fields is not null && !fields.Any(field => string.Equals(field?.Trim(), ProductUpdateFields.VatRate, StringComparison.OrdinalIgnoreCase)))
-            return ServiceResult<Guid>.Fail("PRODUCT_UPDATE_FIELDS_UNSUPPORTED", "Pazarama'ya API ile yalnız KDV oranı güncellenebilir.", 422);
+            return ServiceResult<Guid>.Fail(ProductUpdateFields.UnsupportedCode, ProductUpdateFields.NotTakenMessage(PlatformCodes.Pazarama, fields) ?? "Pazarama'ya API ile yalnız KDV oranı gider.", 422);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Pazarama or PlatformCodes.N11) || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Güncelleme için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);

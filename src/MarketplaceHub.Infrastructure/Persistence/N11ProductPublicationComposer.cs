@@ -47,7 +47,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         if (preparingDay is < 1 or > MaxPreparingDay) return Fail("N11_PREPARING_DAY_INVALID", $"Ürün kartındaki teslimat süresi (yoksa N11 bağlantısındaki hazırlık süresi) 1-{MaxPreparingDay} gün arasında olmalıdır.");
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("N11"));
-        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Listing profile etkinleştirilmeden yayın işi oluşturulamaz.");
+        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         var loaded = await LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken);
         if (!loaded.Succeeded) return Relay(loaded);
@@ -174,9 +174,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Refuse<AttributeContext>("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel N11 kategori eşlemesi gerekir.", "categoryId");
+        if (categoryMapping is null) return Refuse<AttributeContext>(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "N11", cancellationToken), "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Refuse<AttributeContext>("LISTING_MAPPING_CONFLICT", "Listing profile kategorisi güncel doğrulanmış N11 eşlemesiyle çelişiyor.", status: 409);
+            return Refuse<AttributeContext>("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış N11 eşlemesiyle çelişiyor.", status: 409);
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Refuse<AttributeContext>("CATEGORY_MAPPING_INVALID", "N11 kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
         // n11 lists products only on leaf categories.

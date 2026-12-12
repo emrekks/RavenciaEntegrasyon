@@ -35,7 +35,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         if (connection is null) return NotFound();
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("Pazarama"));
-        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Listing profile etkinleştirilmeden yayın işi oluşturulamaz.");
+        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -45,11 +45,11 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel Pazarama kategori eşlemesi gerekir.", "categoryId");
+        if (categoryMapping is null) return Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Pazarama", cancellationToken), "categoryId");
         if (!Guid.TryParse(categoryMapping.ExternalId, out var remoteCategoryId) || remoteCategoryId == Guid.Empty)
             return Fail("CATEGORY_MAPPING_INVALID", "Pazarama kategori kimliği bir GUID olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Listing profile kategorisi güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
+            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
         if (!await db.ReferenceItems.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
@@ -69,7 +69,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         if (!Guid.TryParse(brandMapping.ExternalId, out var remoteBrandId) || remoteBrandId == Guid.Empty)
             return Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama marka kimliği bir GUID olmalıdır.", "brandId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Listing profile markası güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
+            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki marka, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
 
         var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"

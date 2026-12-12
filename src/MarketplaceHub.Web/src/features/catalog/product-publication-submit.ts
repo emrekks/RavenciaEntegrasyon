@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import type { ToastReport } from '../../shared/toast-report'
 import { saveResultReport } from './save-result-report'
-import { cardsNote, enqueuedPhrase, familyUpdateFailed, holdsFamilyAsOneProduct, mappingFixHint, productInformationText, refusalLines, skippedPhrase } from './publication-phrases'
+import { cardsNote, enqueuedPhrase, familyRefusalScope, familyUpdateFailed, holdsFamilyAsOneProduct, mappingFixHint, productInformationText, refusalLines, skippedPhrase } from './publication-phrases'
 
 export function productPublicationTargets(isPanelOnlySave: boolean, connectionIds: readonly string[]) {
   return isPanelOnlySave ? [] : [...connectionIds]
@@ -43,6 +43,9 @@ export type PublicationAccepted = ApiAnswer<'postProductsByIdPublicationJobs'>
 // What "Güncelle" queued on one marketplace for a product already there.
 export type MarketplaceUpdateOutcome = {
   platformName: string
+  platformCode?: string
+  /** The server's sentence for picked product fields this marketplace does not take (N11's pictures, Pazarama's content). */
+  notTaken?: string
   queued: { productInformation: boolean; priceInventory: boolean }
   /** How the product information that went is named ("görseller" when only the pictures were picked); "ürün bilgisi" when missing. */
   productInformationLabel?: string
@@ -163,14 +166,15 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   if (!outcome.error) {
     if (queuedText) lines.push(`${name}: ${queuedText}${unchangedText ? `; ${unchangedText}` : ''}.`)
     else if (unchangedText) lines.push(`${name}: ${unchangedText}.`)
-    else if (!familyUpdateFailed(outcome)) lines.push(`${name}: seçilen bilgilerden bu platforma gidecek olan yok; iş açılmadı.`)
+    else if (!familyUpdateFailed(outcome) && !outcome.notTaken) lines.push(`${name}: seçilen bilgilerden bu platforma gidecek olan yok; iş açılmadı.`)
   } else {
     lines.push(`${name}: ${queuedText ? `${queuedText}; ardından ` : ''}aktarım başlatılamadı — ${outcome.error}`)
   }
+  if (outcome.notTaken) lines.push(`${name}: ${outcome.notTaken}`)
   const family = outcome.family
   if (family?.absent.length) lines.push(`${name}: ${family.absent.length} renk bu mağazada yok (${family.absent.join(', ')}); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.`)
   lines.push(...updateSkippedVariantLines(name, outcome.skippedVariants ?? []))
-  lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: ` (${colours.join(', ')})` }))))
+  lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: familyRefusalScope(family, colours, outcome.platformCode).note }))))
   return lines
 }
 

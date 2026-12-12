@@ -25,8 +25,11 @@ internal static class ImportedListingProfiles
 
     // Said when a card has no profile on the connection. The update never makes one (owner decision 6 Nov 2026): a
     // product sync that reads the products' information makes it for a product already on the marketplace.
-    public static string MissingPublicationMessage(string platformName) =>
-        $"Bu ürünün {platformName} yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.";
+    // PttAVM: its product list names no variant codes, so a scan or a product sync does not make the record of a product with
+    // variants (live 12 Dec 2026: 20 records for 822 linked products); pointing at Platformdan Ürün Çek would not help there.
+    public static string MissingPublicationMessage(string platformName) => platformName == "PttAVM"
+        ? "Bu ürünün PttAVM yayın kaydı yok; panel PttAVM'de yalnız yayın kaydı olan ürünü günceller. Varyantlı PttAVM ürünlerinin yayın kaydı bugün kendiliğinden oluşmuyor; değişikliği şimdilik PttAVM satıcı panelinden yapın. Kayıt oluştuğunda güncelleme için ürünün kategorisinin Eşleştirmeler › Kategori Eşleme › PttAVM sekmesinde eşlenmiş olması da gerekir."
+        : $"Bu ürünün {platformName} yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.";
 
     public static bool Supported(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 

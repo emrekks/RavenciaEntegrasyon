@@ -31,7 +31,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         if (connection is null) return NotFound();
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("PttAVM"));
-        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Listing profile etkinleştirilmeden yayın işi oluşturulamaz.");
+        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -41,11 +41,11 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail("CATEGORY_MAPPING_REQUIRED", "Yayın öncesi güncel PttAVM kategori eşlemesi gerekir.", "categoryId");
+        if (categoryMapping is null) return Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "PttAVM", cancellationToken), "categoryId");
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Fail("CATEGORY_MAPPING_INVALID", "PttAVM kategori kimliği sayı olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Listing profile kategorisi güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409);
+            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409);
         if (!await db.ReferenceItems.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))

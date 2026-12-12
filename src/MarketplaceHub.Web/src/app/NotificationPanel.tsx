@@ -8,6 +8,7 @@ import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { formatDateTime, formatIstanbul } from '../shared/format-date'
 import { notificationCenterHref } from '../shared/notification-center'
 import { NotificationStockReturns } from '../shared/notification-stock-returns'
+import { ToastReportView } from '../shared/components/ToastReportView'
 
 type Filter = 'ALL' | 'UNREAD' | 'ERROR'
 
@@ -56,6 +57,7 @@ function NotificationItem({ notification, expanded, onToggle, onOpen }: ItemProp
       {subject && <p className="rv-notification-subject"><span>{notificationSubjectLabels[subject.kind]}</span><b>{subject.label}</b></p>}
       <div className="rv-notification-meta"><span className="rv-notification-source">{source}</span><time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{relativeTime(notification.createdAt)}</time></div>
       {expanded && <div className="rv-notification-detail">
+        {notification.report && <div className="rv-notification-report"><ToastReportView report={notification.report} /></div>}
         <dl>
           {
             facts.map(fact => <div key={

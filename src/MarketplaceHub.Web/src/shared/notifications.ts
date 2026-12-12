@@ -2,6 +2,7 @@ import { formatDateTime } from './format-date'
 import { scopedStorageKey } from './storage-scope'
 import { platformDisplayNames } from './platform-names'
 import { isStillRunning, stillRunningTitle } from './idempotency'
+import { readToastReport, type ToastReport } from './toast-report'
 
 export type NotificationTarget = { href: string; label: string }
 export type NotificationDetail = { label: string; value: string; tone?: 'success' | 'error' }
@@ -63,6 +64,8 @@ export type AppNotification = {
   outcome?: NotificationOutcome
   // A cancellation's products and what each gave back to stock, by order (only the server's cancellation notices).
   stockReturns?: StockReturnOrder[]
+  // A result over several marketplaces as the toast drew it (one block per marketplace); the sentence stays the message.
+  report?: ToastReport
 }
 
 // Context a producer knows about its notification. Everything is optional: a bare sentence still makes a notification.
@@ -91,6 +94,8 @@ export type NotificationContext = {
   actor?: string
   durationMs?: number
   statusChange?: NotificationStatusChange
+  /** The toast's blocks per marketplace (a save's result): the history draws them as the toast did. */
+  report?: ToastReport
 }
 
 export type NotificationInput = NotificationContext & { message: string; kind?: AppNotification['kind'] }
@@ -505,7 +510,8 @@ export function readNotificationHistory(): AppNotification[] {
         durationMs: typeof value.durationMs === 'number' && value.durationMs >= 0 ? Math.round(value.durationMs) : undefined,
         statusChange: readStatusChange(value.statusChange),
         outcome: readNotificationOutcome(value.outcome),
-        stockReturns: readStockReturns(value.stockReturns)
+        stockReturns: readStockReturns(value.stockReturns),
+        report: readToastReport(value.report)
       } satisfies AppNotification]
     })
     return capNotificationHistory(collapseBursts(entries))
@@ -574,6 +580,8 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     durationMs: value.durationMs,
     statusChange: value.statusChange
   }
+  const report = readToastReport(value.report)
+  if (report) notification.report = report
   if (value.record) notification.recorded = true
   const history = readNotificationHistory()
   const latestSame = history.findIndex(existing => notificationGroupKey(existing) === notificationGroupKey(notification) && withinBurst(notification, existing))

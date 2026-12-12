@@ -184,6 +184,29 @@ export type PlatformUpdatePlan = {
   stock: boolean
 }
 
+const notTakenLabel: Partial<Record<PlatformUpdateField, string>> = {
+  TITLE: 'ürün adı', DESCRIPTION: 'açıklama', IMAGES: 'görseller', ATTRIBUTES: 'kategori özellikleri', WARRANTY: 'garanti süresi',
+  DESI: 'desi', DELIVERY: 'teslimat süresi', VAT_RATE: 'KDV oranı'
+}
+const platformNames: Record<string, string> = { TRENDYOL: 'Trendyol', HEPSIBURADA: 'Hepsiburada', N11: 'N11', PAZARAMA: 'Pazarama', PTTAVM: 'PttAVM' }
+const joinTurkish = (parts: string[]) => parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} ve ${parts[parts.length - 1]}`
+
+/**
+ * The sentence for picked product fields a marketplace's API does not take (plan.skipped without price and stock), with
+ * what to do instead; the same words as the API's refusal (ProductUpdateFields.NotTakenMessage). Shopify takes the whole
+ * card whatever is picked, so it never says this.
+ */
+export function notTakenSentence(platformCode: string | null | undefined, skipped: readonly PlatformUpdateField[]) {
+  const code = platformCode?.trim().toUpperCase() ?? ''
+  if (code === 'SHOPIFY') return undefined
+  const what = joinTurkish(platformUpdateFieldKeys.filter(field => skipped.includes(field)).flatMap(field => notTakenLabel[field] ?? []))
+  if (!what) return undefined
+  if (code === 'N11') return `N11 API ile ${what} güncellenmiyor; bunları N11 satıcı panelinden değiştirin. N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider.`
+  if (code === 'PAZARAMA') return `Pazarama API ile ürün içeriği (${what}) güncellenmiyor; bunları Pazarama satıcı panelinden değiştirin. Pazarama'ya API ile yalnız KDV oranı gider.`
+  const name = platformNames[code] ?? (platformCode?.trim() || 'Bu platform')
+  return profileOf(code) ? `${name} API ile ${what} güncellenmiyor.` : `${name} için panelde ürün bilgisi güncellemesi yok.`
+}
+
 export function platformUpdatePlan(platformCode: string, picked: Iterable<PlatformUpdateField>): PlatformUpdatePlan {
   const profile = profileOf(platformCode)
   const selection = new Set(picked)

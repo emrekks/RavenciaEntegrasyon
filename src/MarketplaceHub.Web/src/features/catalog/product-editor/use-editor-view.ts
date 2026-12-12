@@ -1,6 +1,11 @@
 // What the editor's sections show, worked out at render time: publish cards, variant code checks, the picture strip
 // and its family, option groups, publication checks.
 import { useMemo, useState } from 'react'
+import { useQueries } from '@tanstack/react-query'
+import { hubApi } from '../../../shared/api'
+import { queryKeys } from '../../../shared/api/query-keys'
+import { missingUpdateRecordReason, updateRecordRequired } from './update-record'
+import type { PublicationStatus } from './editor-types'
 import { mediaImageKey, mediaStripRefs, mediaUrlsInPreferredOrder, uniqueMediaUrls } from '../product-media-editor'
 import { type VariantCodeMenuProps } from './VariantCodeMenu'
 import { buildSequentialVariantCodes, buildVariantGenerationDefaults, variantCodeChangeConfirmText, type VariantCodeTarget } from '../variant-generation'
@@ -104,10 +109,24 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
       currency: form.currency
     }
   }), [channelPricing, connections.data?.items, fallbackListPrice, fallbackSalePrice, form.currency])
-  const productUpdateTargets = (connections.data?.items ?? []).filter(isProductUpdateConnection).map(connection => ({
+  const updateConnections = (connections.data?.items ?? []).filter(isProductUpdateConnection)
+  // Shopify and PttAVM update the whole family through the opened card's publication record: without one the update is
+  // refused, so the window says so before Gönder. Only a read that answered counts; an unread status blocks nothing.
+  const recordStatuses = useQueries({
+    queries: updateConnections.filter(connection => updateRecordRequired(connection.platformCode)).map(connection => ({
+      queryKey: queryKeys.publicationStatus(editProductId ?? '', connection.id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => hubApi<PublicationStatus>(`/products/${editProductId}/publication-status/${connection.id}`, { cache: 'no-store', signal }),
+      enabled: Boolean(editProductId),
+      staleTime: 30_000,
+      retry: false
+    }))
+  })
+  const recordMissing = new Set(recordStatuses.flatMap(status => status.isSuccess && status.data && !status.data.profileId ? [status.data.connectionId] : []))
+  const productUpdateTargets = updateConnections.map(connection => ({
     connection,
     capabilities: productUpdateCapabilities(connection.platformCode),
-    manualWritesEnabled: pttAvmManualWrites.get(connection.id)
+    manualWritesEnabled: pttAvmManualWrites.get(connection.id),
+    blockReason: recordMissing.has(connection.id) ? missingUpdateRecordReason(connection.platformCode) : undefined
   }))
   // Which colours of the model family "Platformlarda Güncelle" reaches on each store, shown before it is sent.
   const updateFamilyProduct = productToEdit.data

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { notTakenSentence } from './product-editor/platform-update-fields'
 import { productSaveFeedback, type MarketplacePublishOutcome, type MarketplaceUpdateOutcome, type ProductSaveOutcome } from './product-publication-submit'
 
 const notListed = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin."
@@ -183,5 +184,28 @@ describe('result report of a publication', () => {
     const feedback = productSaveFeedback(publication([], { productChanged: true }))
     expect(feedback.report).toBeUndefined()
     expect(feedback.lines).toEqual(['Ürün bilgileri kaydedildi.', 'Yayın için pazaryeri seçilmedi; ürün pazaryerlerine gönderilmedi.'])
+  })
+})
+
+describe('Güncelle with only Görseller on every marketplace (incident 12 Dec 2026)', () => {
+  const hbCategory = "Hepsiburada kategori eşlemesi yok: Eşleştirmeler › Kategori Eşleme › Hepsiburada sekmesinde 'Bluz' kategorisini eşleyin."
+  const nothing = { queued: { productInformation: false, priceInventory: false } }
+  const incident = () => save([
+    { platformName: 'Trendyol', ...sentImages, family: family(19) },
+    { platformName: 'Hepsiburada', ...nothing, platformCode: 'HEPSIBURADA', family: family(0, { queuedCards: 0, failures: new Map([[hbCategory, ['Bej', 'Haki', 'Lacivert', 'Mürdüm', 'Siyah', 'Vizon', 'Yeşil']]]) }) },
+    { platformName: 'N11', ...nothing, platformCode: 'N11', notTaken: notTakenSentence('N11', ['IMAGES']) },
+    { platformName: 'Pazarama', ...nothing, platformCode: 'PAZARAMA', notTaken: notTakenSentence('PAZARAMA', ['IMAGES']) }
+  ])
+
+  it('gives each marketplace its own block, in Turkish, with what to do', () => {
+    const feedback = productSaveFeedback(incident())
+    expect(feedback.title).toBe('Aktarım Kısmen Başladı')
+    const blocks = feedback.report!.blocks
+    expect(blocks.map(block => [block.name, block.status])).toEqual([['Trendyol', 'sending'], ['Hepsiburada', 'not-sent'], ['N11', 'not-sent'], ['Pazarama', 'not-sent']])
+    expect(blocks[1].rows).toMatchObject([{ text: '7 rengin tamamı gönderilmedi', detail: hbCategory }])
+    expect(blocks[2].rows).toEqual([{ text: 'N11 API ile görseller güncellenmiyor', hint: "Bunları N11 satıcı panelinden değiştirin. N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider." }])
+    expect(blocks[3].rows[0].text).toBe('Pazarama API ile ürün içeriği (görseller) güncellenmiyor')
+    const said = JSON.stringify(feedback)
+    expect(said).not.toMatch(/listing profile|gidecek olan yok/iu)
   })
 })
