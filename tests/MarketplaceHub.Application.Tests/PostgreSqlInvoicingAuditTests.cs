@@ -1777,7 +1777,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             // The refused draft keeps its frozen lines for audit but leaves the order's sale slot and is never sent.
             var retired = await verification.Invoices.SingleAsync(row => row.Id == invoice.Id);
             Assert.Equal(("REPLACED", InvoiceStatus.CancelledLocal, false), (retired.SequencePurpose, retired.Status, retired.OrderFiscalGuarded));
-            Assert.Equal(InvoicingBillingService.RedraftedFromOrderCode, retired.LastErrorCode);
+            Assert.Equal(InvoiceWorkspaceWorkflow.RedraftedFromOrderCode, retired.LastErrorCode);
             Assert.Equal(150m, await verification.InvoiceLines.Where(row => row.InvoiceId == invoice.Id).SumAsync(row => row.LineTotal));
             Assert.Equal(JobStatus.Cancelled, (await verification.IntegrationJobs.SingleAsync(row => row.Id == waitingJob.Id)).Status);
             // K2: the job screens hear that the old draft's send was stopped.

@@ -12,6 +12,10 @@ public sealed partial class InvoicingBillingService
     private Task<HashSet<Guid>> NoInvoiceDueCancelledOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
         InvoiceNoInvoiceDueReader.CancelledOrderIdsAsync(db, tenantId, orderIds, cancellationToken);
 
+    // InvoiceNoInvoiceDuePolicy's "cancelled" from the order's lines and packages (its status is checked by the caller).
+    internal async Task<bool> NoInvoiceDueCancelledAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
+        (await NoInvoiceDueCancelledOrderIdsAsync(tenantId, [orderId], cancellationToken)).Contains(orderId);
+
     private static WorkspaceOrderClass WorkspaceOrderClassOf(WorkspacePackageProjection package, WorkspaceOrderProjection order, WorkspaceInvoiceProjection? invoice,
         InvoiceSaleReturnState? returnState, IReadOnlySet<Guid> cancelledOrderIds, IReadOnlySet<Guid> movedOrderIds)
     {

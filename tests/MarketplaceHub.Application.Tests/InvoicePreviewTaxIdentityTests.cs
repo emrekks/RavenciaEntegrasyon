@@ -17,7 +17,7 @@ public sealed class InvoicePreviewTaxIdentityTests
         var customer = JsonSerializer.Serialize(new { customerFirstName = "Ayşe", identityNumber = "10000000146" });
 
         var invoice = TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(customer, address, "EFATURA");
-        var preview = InvoicingBillingService.ReadTaxIdentity(customer, address);
+        var preview = InvoiceWorkspaceWorkflow.ReadTaxIdentity(customer, address);
 
         Assert.Equal("1234567890", invoice.TaxId);
         Assert.Equal(invoice.TaxId, preview);

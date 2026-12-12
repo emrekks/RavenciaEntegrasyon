@@ -222,12 +222,13 @@ public sealed class InvoiceLineResolverTests
 public sealed class InvoiceJobCommandsTests
 {
     [Theory]
-    [InlineData(InvoicingJobTypes.InvoiceSubmit, false)]
-    [InlineData(InvoicingJobTypes.InvoiceSubmit, true)]
-    [InlineData(InvoicingJobTypes.MarketplaceDelivery, false)]
-    [InlineData(InvoicingJobTypes.MarketplaceDelivery, true)]
-    public void Submission_and_delivery_run_in_the_user_lane(string jobType, bool bulk) =>
-        Assert.Equal(JobPriorityPolicy.ForUserLane(bulk), InvoiceJobCommands.InvoiceJobPriority(jobType, bulk));
+    // A single user request runs at -3, a bulk or automatic one at -2 (JobPriorityPolicy.UserAction / BulkUserAction).
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, false, -3)]
+    [InlineData(InvoicingJobTypes.InvoiceSubmit, true, -2)]
+    [InlineData(InvoicingJobTypes.MarketplaceDelivery, false, -3)]
+    [InlineData(InvoicingJobTypes.MarketplaceDelivery, true, -2)]
+    public void Submission_and_delivery_run_in_the_user_lane(string jobType, bool bulk, int expected) =>
+        Assert.Equal(expected, InvoiceJobCommands.InvoiceJobPriority(jobType, bulk));
 
     [Fact]
     public void Other_invoice_jobs_keep_the_default_priority() =>
