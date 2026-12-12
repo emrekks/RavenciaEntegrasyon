@@ -293,6 +293,54 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // CI of 12 Dec 2026: the reaper collects expired leases of every tenant, and a LEASED row with no attempt counted (a seed of
+    // another test; a real lease always counts one) threw in the retry delay, which rolled back the whole pass and threw again on
+    // every later pass. Such a row no longer stops the reaper: it is reaped like a first attempt, and the healthy job beside it
+    // is reaped exactly as before.
+    [PostgreSqlFact]
+    public async Task ALeasedRowWithoutAnAttemptDoesNotStopTheReaperForTheOtherJobs()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-reap-healthy");
+        var (otherTenant, zeroId) = await SeedAsync("phase4-reap-zero");
+        try
+        {
+            await LeaseAsync(jobId, clock);
+            await using (var db = fixture.CreateContext())
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE integration.jobs SET "Status" = 'LEASED', "AttemptCount" = 0, "LeaseTokenHash" = 'lease', "LeaseExpiresAt" = {clock.GetUtcNow().AddMinutes(-1)}
+                    WHERE "Id" = {zeroId}
+                    """);
+            clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
+            var now = clock.GetUtcNow();
+
+            Assert.True(await Leases(clock).ReapExpiredAsync(CancellationToken.None) >= 2);
+
+            await using (var db = fixture.CreateContext())
+            {
+                var healthy = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                Assert.Equal(JobStatus.RetryScheduled, healthy.Status);
+                Assert.Equal("LEASE_EXPIRED", healthy.LastErrorCode);
+                Assert.Equal(1, healthy.AttemptCount);
+                Assert.Null(healthy.LeaseTokenHash);
+                Assert.True(Math.Abs((healthy.AvailableAt - now.Add(JobRetryPolicy.DelayAfterAttempt(1, jobId))).TotalMilliseconds) < 1);
+                Assert.Equal("LEASE_EXPIRED", (await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId)).ErrorCode);
+
+                var zero = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == zeroId);
+                Assert.Equal(JobStatus.RetryScheduled, zero.Status);
+                Assert.Equal("LEASE_EXPIRED", zero.LastErrorCode);
+                Assert.Equal(0, zero.AttemptCount);
+                Assert.Null(zero.LeaseTokenHash);
+                Assert.True(Math.Abs((zero.AvailableAt - now.Add(JobRetryPolicy.DelayAfterAttempt(1, zeroId))).TotalMilliseconds) < 1);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+            await CleanupAsync(otherTenant);
+        }
+    }
+
     private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock, JobLeases.Mask());
 
     private async Task<LeasedJob> LeaseAsync(Guid jobId, TimeProvider clock) =>
