@@ -1,0 +1,553 @@
+using System.Security.Cryptography;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Characterization of the invoice due scan's own bodies (ScanDue, FillMissingIssueDeadlines, the delivery recovery, the
+// delivery retries, the closing of delivery jobs settled elsewhere) and of the follow-up delivery queue it shares with the
+// document fetch (QueueMarketplaceDeliveryAfterDocument), written before they left InvoicingJobProcessor (I-d) and kept
+// unchanged through the move. Every test runs the job as the worker does (ProcessAsync) on a fixed clock and pins the jobs
+// queued (key, payload, correlation, priority, trigger, connection), the issues, the owner's notices and the saves.
+public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
+{
+    private static readonly Dictionary<string, string?> WritesOff = new();
+
+    // A job queued without a trigger of its own reads "scheduled" (IntegrationJobMetadataPolicy.Stamp, invoice job types);
+    // EnqueueAutomaticJob's follow-ups say "user".
+
+    // A whole second (the database keeps microseconds; a whole second compares exactly after the round trip).
+    private DateTimeOffset ScanNow() => DateTimeOffset.FromUnixTimeSeconds(fixture.Now.ToUnixTimeSeconds());
+
+    private async Task<RecordingSaves> DueScanAsync(World world, DateTimeOffset now, IDictionary<string, string?> configuration)
+    {
+        var saves = new RecordingSaves();
+        using var cancellation = new CancellationTokenSource();
+        await using var db = fixture.CreateContextWith(saves);
+        var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().AddInMemoryCollection(configuration).Build(), world.Protection);
+        Assert.True((await processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-due-scan", cancellation.Token)).Succeeded);
+        return saves;
+    }
+
+    // The scan stored everything in its one last save, made with the scan's token.
+    private static void AssertOneScanSave(RecordingSaves saves, params string[] addedIssueCodes)
+    {
+        var save = Assert.Single(saves.Saves);
+        Assert.True(save.Cancellable);
+        Assert.Equal(addedIssueCodes, save.AddedIssueCodes);
+    }
+
+    private Task<List<IntegrationJob>> TenantJobsAsync(World world, string jobType) => ReadAsync(read => read.IntegrationJobs.AsNoTracking()
+        .Where(job => job.TenantId == world.Tenant.Id && job.JobType == jobType).OrderBy(job => job.JobDedupKey).ToListAsync());
+
+    private Task<Invoice> StoredInvoiceAsync(Guid invoiceId) => ReadAsync(read => read.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoiceId));
+
+    private Task<int> NoticeCountAsync(World world) => ReadAsync(read => read.PanelNotifications.CountAsync(item => item.TenantId == world.Tenant.Id));
+
+    private Task<int> OutboxCountAsync(World world) => ReadAsync(read => read.IntegrationOutboxEvents.CountAsync(item => item.TenantId == world.Tenant.Id));
+
+    private static (FileAsset Asset, InvoiceDocument Document) StoredPdf(World world, Invoice invoice, string? permanentUrl, byte[]? content = null)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(content ?? [1, 2, 3]));
+        var asset = new FileAsset
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = world.Tenant.Id,
+            Classification = "INVOICE_DOCUMENT",
+            RelativePath = "characterization/invoice.pdf",
+            MimeType = "application/pdf",
+            SizeBytes = 3,
+            Sha256 = hash,
+            Status = "ACTIVE",
+            CreatedAt = invoice.CreatedAt
+        };
+        var document = new InvoiceDocument
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = world.Tenant.Id,
+            InvoiceId = invoice.Id,
+            DocumentType = "PDF",
+            FileAssetId = asset.Id,
+            Sha256 = hash,
+            PermanentUrl = permanentUrl,
+            CreatedAt = invoice.CreatedAt
+        };
+        return (asset, document);
+    }
+
+    private static MarketplaceDeliveryState DeliveryState(World world, Invoice invoice, ShipmentPackage package, string status, DateTimeOffset updatedAt, long version = 1) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = world.Tenant.Id,
+        InvoiceId = invoice.Id,
+        ConnectionId = package.ConnectionId,
+        PackageId = package.Id,
+        AttemptNumber = 1,
+        ExternalIdempotencyKey = $"characterization-delivery:{Guid.NewGuid():N}",
+        RequestHash = "characterization",
+        DeliveryType = "LINK",
+        Status = status,
+        CreatedAt = updatedAt,
+        UpdatedAt = updatedAt,
+        Version = version
+    };
+
+    // A delivery job of the invoice in the given state; packageId adds the package to its payload as a package-level job.
+    private IntegrationJob DeliveryJob(World world, Guid invoiceId, JobStatus status, DateTimeOffset createdAt, Guid? packageId = null)
+    {
+        var payload = packageId is { } package ? $"{{\"invoiceId\":\"{invoiceId}\",\"packageId\":\"{package}\"}}" : $"{{\"invoiceId\":\"{invoiceId}\"}}";
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(world.Tenant.Id, world.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, payload,
+            $"{InvoicingJobTypes.MarketplaceDelivery}:{invoiceId}:characterization-{Guid.NewGuid():N}", "characterization", createdAt)
+        { CreatedAt = createdAt });
+        job.Status = status;
+        return job;
+    }
+
+    // ---- FillMissingIssueDeadlines ----
+
+    [PostgreSqlFact]
+    public async Task DueScan_FillsAMissingIssueDeadline_FromTheFirstDeliveredTargetPackage_AndLeavesTheVersion()
+    {
+        var world = NewWorld("id-deadline");
+        var now = ScanNow();
+        world.Package.StatusOccurredAt = now.AddDays(-1);
+        var early = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, "id-deadline-early", 60m);
+        early.StatusOccurredAt = now.AddDays(-3);
+        var shipped = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, "id-deadline-shipped", 60m, ShipmentPackageStatus.Shipped);
+        var cancelledPackage = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, "id-deadline-cancelled", 60m, ShipmentPackageStatus.Cancelled);
+        cancelledPackage.StatusOccurredAt = now.AddDays(-20);
+        Invoice Draft(Guid? packageId = null, InvoiceStatus status = InvoiceStatus.Draft, bool issued = false)
+        {
+            var invoice = NewInvoice(world, status, issued: issued);
+            invoice.PackageId = packageId;
+            // Many sale invoices of one order: the one-per-order index (OrderFiscalGuarded) is left out of this world.
+            invoice.OrderFiscalGuarded = false;
+            return invoice;
+        }
+        var orderLevel = Draft();
+        var ownPackage = Draft(world.Package.Id);
+        var onShipped = Draft(shipped.Id);
+        var onCancelledPackage = Draft(cancelledPackage.Id);
+        var cancelled = Draft(status: InvoiceStatus.Cancelled);
+        var cancelledLocal = Draft(status: InvoiceStatus.CancelledLocal);
+        var rejected = Draft(status: InvoiceStatus.Rejected);
+        // Issued and delivered: the delivery retry has nothing to do for it, so the scan queues no job in this world.
+        var issued = Draft(status: InvoiceStatus.Completed, issued: true);
+        var notSale = Draft();
+        notSale.SequencePurpose = "RETURN";
+        var alreadySet = Draft();
+        alreadySet.DueAt = now.AddDays(30);
+        Invoice[] all = [orderLevel, ownPackage, onShipped, onCancelledPackage, cancelled, cancelledLocal, rejected, issued, notSale, alreadySet];
+        await WithWorldAsync(world, async () =>
+        {
+            var before = (await ReadAsync(read => read.Invoices.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id).ToListAsync())).ToDictionary(item => item.Id);
+            var saves = await DueScanAsync(world, now, WritesOff);
+
+            AssertOneScanSave(saves);
+            var after = (await ReadAsync(read => read.Invoices.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id).ToListAsync())).ToDictionary(item => item.Id);
+            // An order-level draft takes the first delivered package of the order (a cancelled package is not read); a
+            // package-level one its own package; InvoiceDueDays after the delivery.
+            Assert.Equal(now.AddDays(-3).AddDays(DashboardMetricPolicy.InvoiceDueDays), after[orderLevel.Id].DueAt);
+            Assert.Equal(now.AddDays(-1).AddDays(DashboardMetricPolicy.InvoiceDueDays), after[ownPackage.Id].DueAt);
+            Assert.Equal(now.AddDays(30), after[alreadySet.Id].DueAt);
+            foreach (var untouched in new[] { onShipped, onCancelledPackage, cancelled, cancelledLocal, rejected, issued, notSale })
+                Assert.Null(after[untouched.Id].DueAt);
+            // Only DueAt moves: the version, the time and every other column stay (the operator's If-Match stays valid).
+            foreach (var invoice in all)
+                Assert.Equal((before[invoice.Id].Version, before[invoice.Id].UpdatedAt, before[invoice.Id].Status, before[invoice.Id].LastErrorCode),
+                    (after[invoice.Id].Version, after[invoice.Id].UpdatedAt, after[invoice.Id].Status, after[invoice.Id].LastErrorCode));
+            Assert.False(await ReadAsync(read => read.OperationalIssues.AnyAsync(item => item.TenantId == world.Tenant.Id)));
+            Assert.Equal(0, await NoticeCountAsync(world));
+            Assert.Empty(await ReadAsync(read => read.IntegrationJobs.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id).ToListAsync()));
+        }, db =>
+        {
+            db.ShipmentPackages.AddRange(early, shipped, cancelledPackage);
+            db.Invoices.AddRange(all);
+        });
+    }
+
+    // The deadline is written at once (a guarded ExecuteUpdate, HookBypassInventory), not by the scan's save: a scan that fails
+    // at its save leaves the filled deadline (and stores nothing else); the retry finds it filled and raises the issue once.
+    [PostgreSqlFact]
+    public async Task DueScan_AnOverdueDraft_GetsItsDeadlineAndItsIssueInOneScan_AndAFailedSaveKeepsTheDeadlineOnly()
+    {
+        var world = NewWorld("id-deadline-overdue");
+        var now = ScanNow();
+        world.Package.StatusOccurredAt = now.AddDays(-10);
+        var draft = NewInvoice(world, InvoiceStatus.Draft, issued: false);
+        var dueAt = now.AddDays(-10).AddDays(DashboardMetricPolicy.InvoiceDueDays);
+        var key = $"invoice-due:{draft.Id:N}";
+        await WithWorldAsync(world, async () =>
+        {
+            var failing = new RecordingSaves { FailCancellableSave = true };
+            using (var cancellation = new CancellationTokenSource())
+            await using (var db = fixture.CreateContextWith(failing))
+            {
+                var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+                await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-due-scan", cancellation.Token));
+            }
+            AssertOneScanSave(failing, "INVOICE_DUE_REVIEW");
+            Assert.Equal(dueAt, (await StoredInvoiceAsync(draft.Id)).DueAt);
+            Assert.False(await ReadAsync(read => read.OperationalIssues.AnyAsync(item => item.TenantId == world.Tenant.Id)));
+
+            var saves = await DueScanAsync(world, now, WritesOff);
+            AssertOneScanSave(saves, "INVOICE_DUE_REVIEW");
+            var issue = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == key));
+            Assert.Equal(("INVOICE_DUE_REVIEW", "Vadesi geçen fatura manuel inceleme bekliyor.", IssueStatus.Open, now, now, 1),
+                (issue.Code, issue.Summary, issue.Status, issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount));
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db => db.Invoices.Add(draft));
+    }
+
+    [PostgreSqlFact]
+    public async Task DueScan_CountsAnOverdueInvoiceOnEveryScan_AndSkipsIssuedCancelledAndRejectedOnes()
+    {
+        var world = NewWorld("id-due");
+        var now = ScanNow();
+        Invoice Overdue(InvoiceStatus status, bool issued = false, int dueInDays = -1)
+        {
+            var invoice = NewInvoice(world, status, issued: issued);
+            invoice.DueAt = now.AddDays(dueInDays);
+            invoice.OrderFiscalGuarded = false;
+            return invoice;
+        }
+        var overdue = Overdue(InvoiceStatus.Draft);
+        var failedBeforeProvider = Overdue(InvoiceStatus.ValidationFailed);
+        Invoice[] skipped =
+        [
+            Overdue(InvoiceStatus.Accepted, issued: true), Overdue(InvoiceStatus.Cancelled), Overdue(InvoiceStatus.CancelledLocal),
+            Overdue(InvoiceStatus.Rejected), Overdue(InvoiceStatus.Draft, dueInDays: 1)
+        ];
+        await WithWorldAsync(world, async () =>
+        {
+            AssertOneScanSave(await DueScanAsync(world, now, WritesOff), "INVOICE_DUE_REVIEW", "INVOICE_DUE_REVIEW");
+            var later = now.AddHours(1);
+            AssertOneScanSave(await DueScanAsync(world, later, WritesOff));
+
+            var issues = await ReadAsync(read => read.OperationalIssues.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id).OrderBy(item => item.DedupeKey).ToListAsync());
+            Assert.Equal(new[] { $"invoice-due:{overdue.Id:N}", $"invoice-due:{failedBeforeProvider.Id:N}" }.Order(StringComparer.Ordinal), issues.Select(item => item.DedupeKey));
+            Assert.All(issues, issue => Assert.Equal((IssueStatus.Open, now, later, 2), (issue.Status, issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount)));
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db => db.Invoices.AddRange([overdue, failedBeforeProvider, .. skipped]));
+    }
+
+    // ---- QueuePendingMarketplaceDeliveryRecovery ----
+
+    [PostgreSqlFact]
+    public async Task Recovery_AnOpenDelivery_IsQueuedPerPackageAndBucket_OnlyWithBothWriteSwitches_AndCountsOneAttempt()
+    {
+        var world = NewWorld("id-recovery");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplaceFailed, "REMOTE_ERROR");
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-recovery.pdf");
+        var state = DeliveryState(world, invoice, world.Package, "RETRYABLE_FAILURE", now.AddMinutes(-10), version: 3);
+        await WithWorldAsync(world, async () =>
+        {
+            AssertOneScanSave(await DueScanAsync(world, now, WritesOff));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal((0, (DateTimeOffset?)null), ((await StoredInvoiceAsync(invoice.Id)).DeliveryRetryAttempts, (await StoredInvoiceAsync(invoice.Id)).DeliveryRetryNextAt));
+
+            var before = await StoredInvoiceAsync(invoice.Id);
+            AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            var bucket = now.ToUnixTimeSeconds() / 300;
+            Assert.Equal($"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:{world.Package.Id}:recovery:3:{bucket}", job.JobDedupKey);
+            Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\",\"packageId\":\"{world.Package.Id}\"}}", job.PayloadJson);
+            Assert.Equal($"invoice-delivery-recovery:{invoice.Id:N}:{world.Package.Id:N}", job.CorrelationId);
+            Assert.Equal((world.Marketplace.Id, JobStatus.Pending, JobPriorityPolicy.ForUserLane(true), "scheduled", now),
+                (job.ConnectionId, job.Status, job.Priority, job.TriggerType, job.AvailableAt));
+            // One automatic attempt: the count goes up and the next waits 15 minutes; status, code and version stay.
+            var after = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((1, now.AddMinutes(15)), (after.DeliveryRetryAttempts, after.DeliveryRetryNextAt));
+            Assert.Equal((before.Status, before.LastErrorCode, before.Version, before.UpdatedAt), (after.Status, after.LastErrorCode, after.Version, after.UpdatedAt));
+
+            // The next scan waits for the attempt's backoff: nothing new, nothing counted.
+            AssertOneScanSave(await DueScanAsync(world, now.AddMinutes(5), OpenWrites));
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal(1, (await StoredInvoiceAsync(invoice.Id)).DeliveryRetryAttempts);
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state); });
+    }
+
+    [PostgreSqlFact]
+    public async Task Recovery_AnAcceptedInvoiceNeverQueued_GetsOneFollowUpDeliveryJob_PerBucket()
+    {
+        var world = NewWorld("id-never-queued");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.Accepted);
+        var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-never-queued.pdf");
+        await WithWorldAsync(world, async () =>
+        {
+            AssertOneScanSave(await DueScanAsync(world, now, WritesOff));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+
+            var before = await StoredInvoiceAsync(invoice.Id);
+            AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal($"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:never-queued:{now.ToUnixTimeSeconds() / 300}", job.JobDedupKey);
+            Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\"}}", job.PayloadJson);
+            Assert.Equal("scheduler-delivery-recovery", job.CorrelationId);
+            Assert.Equal((world.Marketplace.Id, JobStatus.Pending, JobPriorityPolicy.ForFollowUp(null), "user", now),
+                (job.ConnectionId, job.Status, job.Priority, job.TriggerType, job.AvailableAt));
+            var after = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((before.Status, before.LastErrorCode, before.Version, before.DeliveryRetryAttempts, before.DeliveryRetryNextAt),
+                (after.Status, after.LastErrorCode, after.Version, after.DeliveryRetryAttempts, after.DeliveryRetryNextAt));
+
+            // The same bucket again, and the next bucket: the waiting job holds the invoice, no second one.
+            AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
+            AssertOneScanSave(await DueScanAsync(world, now.AddMinutes(5), OpenWrites));
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
+    }
+
+    [PostgreSqlFact]
+    public async Task Recovery_UsedUp_GoesToReviewOnceNoDeliveryJobWaits_WithoutASecondNotice()
+    {
+        foreach (var waitingJob in new[] { true, false })
+        {
+            var world = NewWorld($"id-exhausted-{waitingJob}");
+            var now = ScanNow();
+            var invoice = NewInvoice(world, InvoiceStatus.MarketplaceFailed, "REMOTE_ERROR");
+            invoice.DeliveryRetryAttempts = InvoiceDeliveryAutoRetryPolicy.MaxAttempts;
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-exhausted.pdf");
+            var state = DeliveryState(world, invoice, world.Package, "RETRYABLE_FAILURE", now.AddMinutes(-10));
+            var waiting = DeliveryJob(world, invoice.Id, JobStatus.Pending, now.AddMinutes(-1), world.Package.Id);
+            await WithWorldAsync(world, async () =>
+            {
+                var before = await StoredInvoiceAsync(invoice.Id);
+                AssertOneScanSave(await DueScanAsync(world, now, OpenWrites));
+                var after = await StoredInvoiceAsync(invoice.Id);
+                if (waitingJob)
+                {
+                    // Its last attempt may still settle it: nothing moves while a delivery job of the invoice waits.
+                    Assert.Equal((before.Status, before.LastErrorCode, before.Version), (after.Status, after.LastErrorCode, after.Version));
+                    Assert.Equal(0, await NoticeCountAsync(world));
+                }
+                else
+                {
+                    Assert.Equal((InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted, (DateTimeOffset?)null, now, before.Version + 1),
+                        (after.Status, after.LastErrorCode, after.DeliveryRetryNextAt, after.UpdatedAt, after.Version));
+                    // The used-up attempts were already the "retries stopped" problem before the move (the save that stored the
+                    // last failure told the owner); the move to review keeps that state, so this save adds no notice.
+                    var stopped = InvoiceProblemNotices.StateOf(before.Status, before.LastErrorCode, before.ExternalReference, before.DeliveryRetryAttempts, before.DeliveryRetryNextAt);
+                    Assert.Equal(InvoiceProblemNoticePolicy.State.RetriesStopped, stopped);
+                    Assert.Equal(stopped, InvoiceProblemNotices.StateOf(after.Status, after.LastErrorCode, after.ExternalReference, after.DeliveryRetryAttempts, after.DeliveryRetryNextAt));
+                    Assert.Equal(0, await NoticeCountAsync(world));
+                }
+                // No recovery job is added either way.
+                Assert.Equal(waitingJob ? 1 : 0, (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).Count);
+            }, db =>
+            {
+                db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.MarketplaceDeliveryStates.Add(state);
+                if (waitingJob) db.IntegrationJobs.Add(waiting);
+            });
+        }
+    }
+
+    // ---- QueueDeliveryRetries ----
+
+    [PostgreSqlFact]
+    public async Task Retry_AnIssuedInvoiceWithoutItsDocument_QueuesADocumentFetch_EvenWithTheWriteSwitchesOff()
+    {
+        var world = NewWorld("id-retry-fetch");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.Accepted);
+        await WithWorldAsync(world, async () =>
+        {
+            AssertOneScanSave(await DueScanAsync(world, now, WritesOff));
+            var job = Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.InvoiceDocumentFetch));
+            var retryKey = $"delivery-retry:1:{now.ToUnixTimeSeconds()}";
+            Assert.Equal($"INVOICE_DOCUMENT_FETCH:{invoice.Id}:{retryKey}", job.JobDedupKey);
+            Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\",\"deliveryRetryKey\":\"{retryKey}\"}}", job.PayloadJson);
+            Assert.Equal($"invoice-delivery-retry:{invoice.Id:N}:1", job.CorrelationId);
+            Assert.Equal((world.Provider.Id, JobStatus.Pending, JobPriorityPolicy.ForUserLane(true), "scheduled", now),
+                (job.ConnectionId, job.Status, job.Priority, job.TriggerType, job.AvailableAt));
+            var after = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((1, now.AddMinutes(15), InvoiceStatus.Accepted), (after.DeliveryRetryAttempts, after.DeliveryRetryNextAt, after.Status));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db => db.Invoices.Add(invoice));
+    }
+
+    [PostgreSqlFact]
+    public async Task Retry_AFailedDeliveryThatSentNothing_IsQueuedAfterItsDocument_AndAPassiveMarketplaceSpendsNoAttempt()
+    {
+        foreach (var live in new[] { true, false })
+        {
+            var world = NewWorld($"id-retry-deliver-{live}");
+            if (!live) world.Marketplace.Status = "PASSIVE";
+            var now = ScanNow();
+            var invoice = NewInvoice(world, InvoiceStatus.MarketplaceFailed, "REMOTE_ERROR");
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/id-retry-deliver.pdf");
+            var ended = DeliveryJob(world, invoice.Id, JobStatus.Dead, now.AddHours(-2));
+            await WithWorldAsync(world, async () =>
+            {
+                var before = await StoredInvoiceAsync(invoice.Id);
+                var saves = await DueScanAsync(world, now, OpenWrites);
+                AssertOneScanSave(saves);
+                var jobs = await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery);
+                var after = await StoredInvoiceAsync(invoice.Id);
+                if (live)
+                {
+                    var job = Assert.Single(jobs, item => item.Id != ended.Id);
+                    Assert.Equal($"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:after-document:delivery-retry:1:{now.ToUnixTimeSeconds()}", job.JobDedupKey);
+                    Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\"}}", job.PayloadJson);
+                    Assert.Equal($"invoice-delivery-retry:{invoice.Id:N}:1", job.CorrelationId);
+                    Assert.Equal((world.Marketplace.Id, JobStatus.Pending, JobPriorityPolicy.ForFollowUp(null), "user", now),
+                        (job.ConnectionId, job.Status, job.Priority, job.TriggerType, job.AvailableAt));
+                    Assert.Equal((1, now.AddMinutes(15), InvoiceStatus.MarketplaceFailed, before.LastErrorCode, before.Version),
+                        (after.DeliveryRetryAttempts, after.DeliveryRetryNextAt, after.Status, after.LastErrorCode, after.Version));
+                }
+                else
+                {
+                    // Not queued: the skip's code on the invoice (time and version move), and the attempt is given back.
+                    Assert.Equal(ended.Id, Assert.Single(jobs).Id);
+                    Assert.Equal((0, (DateTimeOffset?)null, InvoiceStatus.MarketplaceFailed, InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode, now, before.Version + 1),
+                        (after.DeliveryRetryAttempts, after.DeliveryRetryNextAt, after.Status, after.LastErrorCode, after.UpdatedAt, after.Version));
+                }
+                var noticeState = InvoiceProblemNotices.StateOf(after.Status, after.LastErrorCode, after.ExternalReference, before.DeliveryRetryAttempts, before.DeliveryRetryNextAt);
+                var beforeState = InvoiceProblemNotices.StateOf(before.Status, before.LastErrorCode, before.ExternalReference, before.DeliveryRetryAttempts, before.DeliveryRetryNextAt);
+                Assert.Equal(noticeState is not null && noticeState != beforeState ? 1 : 0, await NoticeCountAsync(world));
+            }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); db.IntegrationJobs.Add(ended); });
+        }
+    }
+
+    // ---- CloseDeliveryJobsSettledElsewhere ----
+
+    [PostgreSqlFact]
+    public async Task SettledElsewhere_AStoppedDeliveryJobOfAConfirmedPackageIsCancelled_WithItsJobEvent_OthersStay()
+    {
+        var world = NewWorld("id-settled");
+        var now = ScanNow();
+        var second = NewPackage(world.Tenant.Id, world.Marketplace.Id, world.Order.Id, "id-settled-second", 60m);
+        var invoice = NewInvoice(world, InvoiceStatus.MarketplacePending);
+        var confirmed = DeliveryState(world, invoice, world.Package, "CONFIRMED", now.AddHours(-1));
+        var open = DeliveryState(world, invoice, second, "SUBMITTED", now.AddHours(-1));
+        var settled = DeliveryJob(world, invoice.Id, JobStatus.ManualReview, now.AddDays(-1), world.Package.Id);
+        var otherPackage = DeliveryJob(world, invoice.Id, JobStatus.Dead, now.AddDays(-1), second.Id);
+        var invoiceLevel = DeliveryJob(world, invoice.Id, JobStatus.Blocked, now.AddDays(-1));
+        var tooOld = DeliveryJob(world, invoice.Id, JobStatus.ManualReview, now.AddDays(-31), world.Package.Id);
+        await WithWorldAsync(world, async () =>
+        {
+            var outboxBefore = await OutboxCountAsync(world);
+            AssertOneScanSave(await DueScanAsync(world, now, WritesOff));
+            var jobs = (await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery)).ToDictionary(job => job.Id);
+            Assert.Equal((JobStatus.Cancelled, InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, now),
+                (jobs[settled.Id].Status, jobs[settled.Id].LastErrorCode, jobs[settled.Id].CompletedAt));
+            Assert.Equal("Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.", jobs[settled.Id].LastErrorSummary);
+            Assert.Equal(JobStatus.Dead, jobs[otherPackage.Id].Status);
+            Assert.Equal(JobStatus.Blocked, jobs[invoiceLevel.Id].Status);
+            Assert.Equal(JobStatus.ManualReview, jobs[tooOld.Id].Status);
+            Assert.Equal(outboxBefore + 1, await OutboxCountAsync(world));
+            Assert.Equal(0, await NoticeCountAsync(world));
+        }, db =>
+        {
+            db.ShipmentPackages.Add(second);
+            db.Invoices.Add(invoice);
+            db.MarketplaceDeliveryStates.AddRange(confirmed, open);
+            db.IntegrationJobs.AddRange(settled, otherPackage, invoiceLevel, tooOld);
+        });
+    }
+
+    // ---- QueueMarketplaceDeliveryAfterDocument, reached from the document fetch ----
+
+    [PostgreSqlFact]
+    public async Task DocumentFetch_QueuesTheDeliveryAfterTheDocument_UnderTheRetryKey_OrRecordsWhyNot()
+    {
+        foreach (var (writes, retryKey) in new[] { (true, ""), (true, "delivery-retry:2:1765000000"), (false, "") })
+        {
+            var world = NewWorld($"id-after-document-{writes}-{retryKey.Length}");
+            var now = ScanNow();
+            var invoice = NewInvoice(world, InvoiceStatus.Accepted, "EARLIER_ERROR");
+            byte[] content = [7, 7, 7];
+            // The same bytes are stored already, with their link: the fetch keeps that row as it is.
+            var (asset, document) = StoredPdf(world, invoice, "https://documents.example.test/stored.pdf", content);
+            var payload = retryKey.Length == 0 ? $"{{\"invoiceId\":\"{invoice.Id}\"}}" : $"{{\"invoiceId\":\"{invoice.Id}\",\"deliveryRetryKey\":\"{retryKey}\"}}";
+            await WithWorldAsync(world, async () =>
+            {
+                var before = await StoredInvoiceAsync(invoice.Id);
+                var saves = new RecordingSaves();
+                using (var cancellation = new CancellationTokenSource())
+                await using (var db = fixture.CreateContextWith(saves))
+                {
+                    var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                        new ConfigurationBuilder().AddInMemoryCollection(writes ? OpenWrites : WritesOff).Build(), world.Protection);
+                    Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch, payload, "characterization-fetch", cancellation.Token)).Succeeded);
+                }
+                AssertOneScanSave(saves);
+                Assert.Equal("https://documents.example.test/stored.pdf", (await ReadAsync(read => read.InvoiceDocuments.AsNoTracking().SingleAsync(item => item.Id == document.Id))).PermanentUrl);
+                var after = await StoredInvoiceAsync(invoice.Id);
+                var jobs = await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery);
+                if (writes)
+                {
+                    var job = Assert.Single(jobs);
+                    Assert.Equal(retryKey.Length == 0 ? $"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:after-document" : $"INVOICE_MARKETPLACE_DELIVERY:{invoice.Id}:after-document:{retryKey}", job.JobDedupKey);
+                    Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\"}}", job.PayloadJson);
+                    Assert.Equal("characterization-fetch", job.CorrelationId);
+                    Assert.Equal((world.Marketplace.Id, JobStatus.Pending, JobPriorityPolicy.ForFollowUp(null), "user", now),
+                        (job.ConnectionId, job.Status, job.Priority, job.TriggerType, job.AvailableAt));
+                    Assert.Null(after.LastErrorCode);
+                    Assert.Equal((InvoiceStatus.Accepted, now, before.Version + 1), (after.Status, after.UpdatedAt, after.Version));
+                }
+                else
+                {
+                    Assert.Empty(jobs);
+                    // The skip's code replaces the cleared error; the document step's bump and the skip's bump both count.
+                    Assert.Equal((InvoiceStatus.Accepted, InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode, now, before.Version + 2),
+                        (after.Status, after.LastErrorCode, after.UpdatedAt, after.Version));
+                }
+            }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
+        }
+    }
+
+    // ID-1 (found while pinning, not fixed here): FetchDocument's "same bytes already stored" branch fills a missing link
+    // with "existing.PermanentUrl ??= document.PermanentUrl", but AppDbContext refuses every change to an invoice document
+    // ("Invoice documents are immutable"). A document stored once without a link and read again with one therefore fails
+    // its save every time: the link is never stored and no delivery is queued after it. Today's behaviour, pinned.
+    [PostgreSqlFact]
+    [Trait("Finding", "ID-1")]
+    public async Task DocumentFetch_AStoredDocumentWithoutItsLink_FailsItsSave_AndStoresNothing()
+    {
+        var world = NewWorld("id-after-document-no-link");
+        var now = ScanNow();
+        var invoice = NewInvoice(world, InvoiceStatus.Accepted, "EARLIER_ERROR");
+        byte[] content = [8, 8, 8];
+        var (asset, document) = StoredPdf(world, invoice, null, content);
+        await WithWorldAsync(world, async () =>
+        {
+            var before = await StoredInvoiceAsync(invoice.Id);
+            var saves = new RecordingSaves();
+            await using (var db = fixture.CreateContextWith(saves))
+            {
+                var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                    new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection);
+                var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, world.Provider.Id,
+                    InvoicingJobTypes.InvoiceDocumentFetch, $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", CancellationToken.None));
+                Assert.Equal("Invoice documents are immutable.", failure.Message);
+            }
+            // The context refuses before the save reaches the database (no save interceptor runs).
+            Assert.Empty(saves.Saves);
+            Assert.Null((await ReadAsync(read => read.InvoiceDocuments.AsNoTracking().SingleAsync(item => item.Id == document.Id))).PermanentUrl);
+            var after = await StoredInvoiceAsync(invoice.Id);
+            Assert.Equal((before.Status, before.LastErrorCode, before.Version), (after.Status, after.LastErrorCode, after.Version));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+        }, db => { db.Invoices.Add(invoice); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
+    }
+
+    // The provider answers the document read with the given bytes and a permanent link; nothing else is called.
+    private sealed class DocumentProvider(byte[] content) : IInvoiceProviderPort
+    {
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<RemoteInvoiceDocument>.Success(new("PDF", "application/pdf", "invoice.pdf", content, "external-document", "https://documents.example.test/fetched.pdf")));
+
+        public Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}
