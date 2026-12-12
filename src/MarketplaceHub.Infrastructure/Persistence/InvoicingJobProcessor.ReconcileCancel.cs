@@ -15,6 +15,7 @@ public sealed partial class InvoicingJobProcessor
             return await SettleUncertainSubmission(tenantId, connectionId, invoice, payloadJson, correlationId, cancellationToken);
         if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
             return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.");
+        await CloseSupersededStartedAttemptsAsync(tenantId, invoice, cancellationToken);
         var cancellationPending = invoice.Status == InvoiceStatus.CancellationPending;
         var result = await provider.QueryStatusAsync(Context(tenantId, connectionId, correlationId, $"reconcile:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, invoice.InvoiceType), cancellationToken);
         if (!result.IsSuccess)
@@ -124,6 +125,30 @@ public sealed partial class InvoicingJobProcessor
         // Cancelled or refused at the provider: its delivery jobs stopped for review close at once.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, invoice.UpdatedAt, correlationId, cancellationToken);
         return true;
+    }
+
+    // The closing code of a submission attempt left STARTED by a run that lost to a later, accepted attempt of the same invoice.
+    internal const string SupersededAttemptCode = "INVOICE_SUBMISSION_SUPERSEDED";
+
+    // 12 Dec 2026: a run that lost the submission to another run can leave its attempt STARTED for good. Once the invoice is
+    // issued (Submitted or Completed, with the provider's reference) and a later attempt of it was accepted, such an attempt is
+    // closed as UNKNOWN (its own answer was never recorded; the invoice exists under the same UUID either way) with
+    // SupersededAttemptCode. Nothing else of the invoice changes; an invoice in any other state keeps its attempts as they are.
+    private async Task CloseSupersededStartedAttemptsAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken)
+    {
+        if (invoice.Status is not (InvoiceStatus.Submitted or InvoiceStatus.Completed) || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
+        var attempts = await db.InvoiceSubmissionAttempts.Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id).ToListAsync(cancellationToken);
+        var lastAccepted = attempts.Where(x => x.Outcome == "SUCCEEDED").Select(x => (int?)x.AttemptNumber).Max();
+        var superseded = attempts.Where(x => x.Outcome == "STARTED" && x.AttemptNumber < lastAccepted).ToList();
+        if (superseded.Count == 0) return;
+        var now = timeProvider.GetUtcNow();
+        foreach (var attempt in superseded)
+        {
+            attempt.Outcome = "UNKNOWN";
+            attempt.ErrorCode = SupersededAttemptCode;
+            attempt.CompletedAt = now;
+        }
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // Whether the read just filled the invoice number or ETTN the invoice lacked.
