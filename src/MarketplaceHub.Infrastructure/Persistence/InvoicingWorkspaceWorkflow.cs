@@ -140,7 +140,7 @@ public sealed partial class InvoicingBillingService
                 var itemKey = $"{idempotencyKey}:order:{confirmation.OrderId:N}";
                 if (invoice is not null && InvoiceMarketplaceRetryPolicy.CanRetryDelivery(invoice.Status, invoice.LastErrorCode))
                 {
-                    var queuedDelivery = await EnqueueDeliveryAsync(tenantId, invoice.Id, $"{itemKey}:delivery", correlationId, bulk, cancellationToken);
+                    var queuedDelivery = await _jobCommands.EnqueueDeliveryAsync(tenantId, invoice.Id, $"{itemKey}:delivery", correlationId, bulk, cancellationToken);
                     if (!queuedDelivery.Succeeded)
                     {
                         await transaction.RollbackAsync(cancellationToken);
@@ -155,7 +155,7 @@ public sealed partial class InvoicingBillingService
                 // Checked before the in-progress rule: a submission the provider refused before creating
                 // anything sits in Submitting with an error code and is retryable, not in progress.
                 Guid? redraftedInvoiceId = null;
-                if (invoice is not null && InvoicingBillingService.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
+                if (invoice is not null && InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
                 {
                     // A provider number or ETTN means the provider may hold the invoice: it is reconciled, never sent again.
                     if (!string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
@@ -195,7 +195,7 @@ public sealed partial class InvoicingBillingService
                         invoice.UpdatedAt = timeProvider.GetUtcNow();
                         invoice.BumpVersion();
                         await db.SaveChangesAsync(cancellationToken);
-                        var queuedRetry = await EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
+                        var queuedRetry = await _jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit-retry", correlationId, bulk, cancellationToken);
                         if (!queuedRetry.Succeeded)
                         {
                             await transaction.RollbackAsync(cancellationToken);
@@ -270,7 +270,7 @@ public sealed partial class InvoicingBillingService
                     invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == invoice.Id, cancellationToken);
                 }
 
-                var queued = await EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit", correlationId, bulk, cancellationToken);
+                var queued = await _jobCommands.EnqueueSubmitAsync(tenantId, invoice.Id, invoice.Version, $"{itemKey}:submit", correlationId, bulk, cancellationToken);
                 if (!queued.Succeeded)
                 {
                     await transaction.RollbackAsync(cancellationToken);
@@ -309,12 +309,12 @@ public sealed partial class InvoicingBillingService
         // acknowledgement on the request it is refused. With it the invoice is the whole original sale (WholeSaleLines).
         var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
         if (orderCancelled && !target.AcknowledgeNoInvoiceDue)
-            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
+            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
         var wholeSale = orderCancelled;
         if (!wholeSale && !DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
         if (!wholeSale && (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(package.Status)))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         var marketplace = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
         var provider = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.ProviderConnectionId, cancellationToken);
         if (marketplace is null || provider is null || provider.PlatformCode != "TRENDYOL_EFATURAM" || provider.Status is not ("ACTIVE" or "VERIFIED"))
@@ -329,7 +329,7 @@ public sealed partial class InvoicingBillingService
         if (activePackages.Count == 0)
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Siparişte faturalanabilir paket bulunamadı.", 422);
         if (!wholeSale && activePackages.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         if (activePackages.Any(item => item.ConnectionId != order.ConnectionId))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Tek belge güvenli hedeflere ayrıştırılamadığı için fatura kesilmedi.", 422);
         var activePackageIds = activePackages.Select(item => item.Id).ToList();
@@ -337,7 +337,7 @@ public sealed partial class InvoicingBillingService
             .Where(x => x.TenantId == tenantId && activePackageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
         IReadOnlyList<OrderLine> activeLines;
         if (wholeSale) activeLines = InvoiceSaleReturns.WholeSaleLines(sourceLines);
-        else if (!TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var resolvedLines, out var allocationError))
+        else if (!InvoiceLineResolver.TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var resolvedLines, out var allocationError))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
         else activeLines = resolvedLines;
         // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice; an order returned in full gets none. Owner's
@@ -348,7 +348,7 @@ public sealed partial class InvoicingBillingService
         var noInvoiceDueAcknowledged = wholeSale;
         if (InvoiceSaleReturnPolicy.Classify(lineUnits) == InvoiceSaleReturnScope.Full)
         {
-            if (!target.AcknowledgeNoInvoiceDue) return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyReturned);
+            if (!target.AcknowledgeNoInvoiceDue) return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyReturned);
             noInvoiceDueAcknowledged = true;
             returnedUnits = new Dictionary<Guid, decimal>();
             lineUnits = InvoiceSaleReturns.Units(activeLines, returnedUnits);
@@ -371,10 +371,10 @@ public sealed partial class InvoicingBillingService
         // totals the marketplace already lowered stay); the whole sale of a cancelled order keeps the order's own totals.
         // Never a guessed amount (review 1 Dec 2026): units that must leave totals holding a discount no line explains stop it.
         if (!wholeSale && InvoiceSaleReturns.CancelledAmbiguous(sourceLines, resolvedTotals))
-            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var orderTotals = wholeSale ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(sourceLines, resolvedTotals);
         if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returnedUnits), orderTotals))
-            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
         // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
         // in full is not on the invoice, so its rate does not matter.
@@ -396,7 +396,7 @@ public sealed partial class InvoicingBillingService
 
         // A new invoice, or an unsent one that may be drafted again, takes the type the taxpayer lookup gives (cached
         // here; the issuing request asks again). A type that changed redrafts an unsent invoice (UnsentDraftDriftAsync).
-        var recipient = existing is null || CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)
+        var recipient = existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)
             ? await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,
                 new AdapterContext(tenantId, provider.Id, "invoice-preview", $"invoice-preview:{order.Id:N}", timeProvider.GetUtcNow().AddMinutes(1)),
                 marketplace.PlatformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, fresh: false, cancellationToken)
@@ -414,14 +414,14 @@ public sealed partial class InvoicingBillingService
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("EFATURAM_CORPORATE_TAX_ID_REQUIRED", "Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.", 422);
         // The name the invoice is issued to (the invoice address before the account holder), as E-Faturam receives it.
         var customerName = TrendyolEFaturamCanonicalPayload.ResolveRecipientName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, invoiceType)
-            ?? InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
+            ?? InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
         string? deliveryCarrierName = null;
         DateTimeOffset? deliverySentAt = null;
         string? deliverySentAtNote = null;
         string? deliveryBlockedReason = null;
         if (existing is null && invoiceType == "EARSIVFATURA")
         {
-            if (!InvoicingBillingService.IsValidFiscalDeliveryPackage(new(
+            if (!InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(new(
                     package.ExternalPackageId,
                     package.CargoProviderExternalId,
                     package.StatusOccurredAt)))
@@ -430,9 +430,9 @@ public sealed partial class InvoicingBillingService
             {
                 // B14A-09: the preview shows the sent date the draft will freeze (not the package's last status time), and
                 // says so when it is not a recorded "shipped" status.
-                var (fiscalSentAt, shipped) = await FiscalSentAtWithSourceAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken);
+                var (fiscalSentAt, shipped) = await InvoiceDeliveryPolicies.FiscalSentAtWithSourceAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken);
                 deliverySentAt = fiscalSentAt;
-                if (!shipped) deliverySentAtNote = FiscalSentAtNote(package.Status, fiscalSentAt);
+                if (!shipped) deliverySentAtNote = InvoiceDeliveryPolicies.FiscalSentAtNote(package.Status, fiscalSentAt);
                 TrendyolCarrierCatalog.TryResolve(package.CargoProviderExternalId ?? string.Empty, out var carrier);
                 deliveryCarrierName = carrier.Name;
             }
@@ -480,12 +480,12 @@ public sealed partial class InvoicingBillingService
             canCreate = false;
             blockedReason = issueRefusal.Message;
         }
-        else if ((existing is null || CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && unreadableLine)
+        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && unreadableLine)
         {
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message;
         }
-        else if ((existing is null || CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && !vatRateKnown)
+        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && !vatRateKnown)
         {
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.LineVatRateUnknownFor(marketplace.PlatformCode).Message;
@@ -511,16 +511,16 @@ public sealed partial class InvoicingBillingService
                 blockedReason = "Seçilen E-Faturam bağlantısında etkin kimlik bilgisi yok.";
             }
             else if ((nextAction is "CREATE_AND_SUBMIT" or "SUBMIT_RETRY")
-                     && !await WriteGates(tenantId, provider.Id, InvoicingCapabilities.InvoiceSubmit, cancellationToken))
+                     && !await _jobCommands.WriteGates(tenantId, provider.Id, InvoicingCapabilities.InvoiceSubmit, cancellationToken))
             {
                 canCreate = false;
                 blockedReason = "E-Faturam fatura oluşturma izni kapalı veya doğrulanmamış.";
             }
             else if ((nextAction is "CREATE_AND_SUBMIT" or "DELIVERY_ONLY")
-                     && !await WriteGates(tenantId, marketplace.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
+                     && !await _jobCommands.WriteGates(tenantId, marketplace.Id, InvoicingCapabilities.InvoiceDeliver, cancellationToken))
             {
                 canCreate = false;
-                blockedReason = await DeliveryBlockedReasonAsync(tenantId, marketplace.Id, cancellationToken);
+                blockedReason = await _jobCommands.DeliveryBlockedReasonAsync(tenantId, marketplace.Id, cancellationToken);
             }
         }
 
@@ -576,7 +576,7 @@ public sealed partial class InvoicingBillingService
             Totals = new { taxExclusive, Discount = calculated.DiscountTotal, taxTotal, Payable = packageTotal, invoiceType },
             Taxpayer = new { recipient.TaxpayerState, recipient.TargetAlias }
         });
-        var digest = Hash(digestSource);
+        var digest = InvoiceBillingRules.Hash(digestSource);
         var canConfirm = canCreate && (nextAction is "DELIVERY_ONLY" or "SUBMIT_RETRY" or "CREATE_AND_SUBMIT");
         if (existing is not null && existing.PackageId is not null && existing.OrderFiscalGuarded)
         {
@@ -614,7 +614,7 @@ public sealed partial class InvoicingBillingService
     {
         _ when InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode) => "DELIVERY_ONLY",
         InvoiceStatus.Completed => "NONE",
-        _ when CanRetryPreProviderFailure(status, lastErrorCode, externalReference) => "SUBMIT_RETRY",
+        _ when InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference) => "SUBMIT_RETRY",
         InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.Submitted or InvoiceStatus.MarketplacePending => "WAIT",
         _ => "REVIEW"
     };
@@ -641,9 +641,9 @@ public sealed partial class InvoicingBillingService
         try
         {
             using var snapshot = JsonDocument.Parse(receiver is null ? "{}" : _partyProtector.Unprotect(receiver.ProtectedContent));
-            receiverDiffers = SnapshotString(snapshot.RootElement, "CustomerSnapshotJson") != order.CustomerSnapshotJson
-                || SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson") != order.InvoiceAddressSnapshotJson
-                || SnapshotString(snapshot.RootElement, "ShipmentAddressSnapshotJson") != order.ShipmentAddressSnapshotJson;
+            receiverDiffers = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "CustomerSnapshotJson") != order.CustomerSnapshotJson
+                || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson") != order.InvoiceAddressSnapshotJson
+                || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "ShipmentAddressSnapshotJson") != order.ShipmentAddressSnapshotJson;
         }
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {
@@ -657,11 +657,11 @@ public sealed partial class InvoicingBillingService
     // one, may have left an invoice there under this draft's local reference, so such a draft is never redrafted.
     private async Task<bool> ProviderRefusedEveryAttemptAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
         string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.EttnUuid) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
-        && invoice.LastErrorCode != OperatorConfirmedNoRemoteInvoiceCode
+        && invoice.LastErrorCode != InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode
         // B14A-04: an insufficient-credit refusal counts as possibly issued too (MayHaveIssued), so it never opens a
         // redraft under a new UUID.
         && !await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-            .AnyAsync(MayHaveIssued, cancellationToken);
+            .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
 
     // Sets a never-sent draft aside so the order's one fiscal slot can take a draft built from the order as it is now.
     // Its frozen lines and receiver stay for audit (they are immutable); it leaves the sale slot like a replaced
@@ -700,7 +700,7 @@ public sealed partial class InvoicingBillingService
     {
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE" && item.OriginalInvoiceId == null)
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (invoice is null) return NotFound<bool>();
+        if (invoice is null) return InvoicingResults.NotFound<bool>();
         if (invoice.Status is not (InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.ManualReview) || string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu fatura için platform teslimi doğrulanamaz; fatura sağlayıcıda kabul edilmiş ve numaralı olmalıdır.", 409);
         var needle = invoice.Id.ToString();
@@ -730,7 +730,7 @@ public sealed partial class InvoicingBillingService
                     ConnectionId = package.ConnectionId,
                     PackageId = package.Id,
                     ExternalIdempotencyKey = $"operator-confirmed:{invoice.Id:N}:{package.Id:N}",
-                    RequestHash = Hash($"operator-confirmed:{invoice.Id:N}:{package.Id:N}:{invoice.InvoiceNumber}"),
+                    RequestHash = InvoiceBillingRules.Hash($"operator-confirmed:{invoice.Id:N}:{package.Id:N}:{invoice.InvoiceNumber}"),
                     DeliveryType = "LINK",
                     Status = "UNKNOWN",
                     ExternalReference = package.ExternalPackageId,
@@ -797,10 +797,10 @@ public sealed partial class InvoicingBillingService
     {
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE" && item.OriginalInvoiceId == null)
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (invoice is null) return NotFound<bool>();
+        if (invoice is null) return InvoicingResults.NotFound<bool>();
         // E-Faturam 105: a commercial invoice the buyer rejected is never read as cancelled (only an e-Archive is cancelled on
         // the portal): refused before any provider read.
-        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<bool>();
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return InvoicingResults.BuyerRejected<bool>();
         if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.Validating or InvoiceStatus.Ready or InvoiceStatus.Submitting or InvoiceStatus.CancellationPending)
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderimi tamamlanmadı; önce sonucunu netleştirin.", 409);
         if (string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
@@ -875,7 +875,7 @@ public sealed partial class InvoicingBillingService
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Faturanın sağlayıcı kimliği yok; reddedildiği E-Faturam'dan doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         // Without any provider identifier the existing operator confirmation is all there is.
         if (string.IsNullOrWhiteSpace(remoteId)) return (null, false);
-        if (!await ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
+        if (!await _jobCommands.ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Fatura sağlayıcısı bağlantısı durum sorgusuna uygun değil; iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         var remote = await invoiceProvider.QueryStatusAsync(
             new AdapterContext(invoice.TenantId, invoice.ProviderConnectionId, correlationId, $"replace-cancelled-check:{invoice.Id:N}", now.AddMinutes(1)),
@@ -892,7 +892,7 @@ public sealed partial class InvoicingBillingService
             // the accepted path (Reconcile), never silently left refused.
             if (string.Equals(remote.Value.CanonicalStatus, "ACCEPTED", StringComparison.Ordinal))
             {
-                await AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"rejected-read-accepted:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
+                await _jobCommands.AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"rejected-read-accepted:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
                 return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode, InvoiceProviderRejectionPolicy.NowAcceptedRefusal, 409), false);
             }
             return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode,
@@ -906,9 +906,9 @@ public sealed partial class InvoicingBillingService
     {
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE")
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (invoice is null) return NotFound<bool>();
+        if (invoice is null) return InvoicingResults.NotFound<bool>();
         // E-Faturam holds a commercial invoice the buyer rejected (105): "no invoice at the provider" is false there.
-        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<bool>();
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return InvoicingResults.BuyerRejected<bool>();
         if (invoice.Status is not (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.ManualReview))
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderim sonucu belirsiz değil; yeniden gönderim açılamaz.", 409);
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
@@ -937,14 +937,14 @@ public sealed partial class InvoicingBillingService
         foreach (var attempt in attempts.Where(item => item.Outcome == "STARTED"))
         {
             attempt.Outcome = "FAILED";
-            attempt.ErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
+            attempt.ErrorCode = InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode;
             attempt.CompletedAt = now;
         }
         // B14A-06: the owner states the portal shows no invoice under the UUID. A stamp of an earlier day goes (whether or
         // not the send already stopped for it), and the next send is dated when it is sent. Should an earlier attempt have
         // issued it after all, the read that then finds it holds the invoice for the owner (IssueDateUnverifiedCode).
         if (invoice.IssuedAt is { } stamp && InvoiceIssueDatePolicy.IsEarlierDay(stamp, now)) invoice.IssuedAt = null;
-        InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, OperatorConfirmedNoRemoteInvoiceCode);
+        InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode);
         invoice.UpdatedAt = now;
         invoice.BumpVersion();
         db.AuditLogs.Add(new AuditLog

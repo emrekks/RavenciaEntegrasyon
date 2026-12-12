@@ -43,6 +43,10 @@ services:
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"
+      # The worker's 15-minute WAL delta copy to Google Drive (OffsiteWalDeltaWorkerService, RUNBOOK-GERI-ALMA 9a): off unless set.
+      # Turned on together with the host flag deploy/secrets/wal_delta.enabled: MARKETPLACEHUB_WAL_DELTA_DRIVE=true in production.env
+      # and a redeploy; compose passes only the variables named here.
+      OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists

@@ -209,9 +209,9 @@ public sealed class InvoicingDeepAuditTests
     [Fact]
     public void An_unknown_error_code_keeps_the_submission_in_progress()
     {
-        Assert.False(InvoicingBillingService.IsStoppedBeforeProvider(InvoiceStatus.Submitting, "LEASE_EXPIRED", null));
-        Assert.Equal("FATURA_ISLENIYOR", InvoicingBillingService.FiscalSubmissionLabel(InvoiceStatus.Submitting, "LEASE_EXPIRED", null));
-        Assert.True(InvoicingBillingService.IsStoppedBeforeProvider(InvoiceStatus.Submitting, MarketplaceInvoiceCreationPolicy.DisabledErrorCode, null));
+        Assert.False(InvoiceDeliveryPolicies.IsStoppedBeforeProvider(InvoiceStatus.Submitting, "LEASE_EXPIRED", null));
+        Assert.Equal("FATURA_ISLENIYOR", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.Submitting, "LEASE_EXPIRED", null));
+        Assert.True(InvoiceDeliveryPolicies.IsStoppedBeforeProvider(InvoiceStatus.Submitting, MarketplaceInvoiceCreationPolicy.DisabledErrorCode, null));
     }
 
     // G20: the orders page and the invoice workspace label the same fiscal states alike.
@@ -234,7 +234,7 @@ public sealed class InvoicingDeepAuditTests
             IdempotencyKey = "label"
         };
 
-        Assert.Equal(expected, InvoicingBillingService.SharedFiscalLabel(status, errorCode, null));
+        Assert.Equal(expected, InvoiceWorkspaceLabels.SharedFiscalLabel(status, errorCode, null));
         Assert.Equal(expected, InvoiceLabelPolicy.InvoiceLabelForPlatform(invoice, MarketplaceInvoiceStatus.Invoiced, "{}", [], "TRENDYOL"));
     }
 

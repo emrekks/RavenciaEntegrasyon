@@ -36,7 +36,7 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
     private async Task<ServiceResult<InvoiceReviewMarkResult>> MarkOnceAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<Guid, string?> seen, string? note, string correlationId, CancellationToken cancellationToken)
     {
         var packageIds = seen.Keys.ToArray();
-        var candidates = await ReviewCandidatesAsync(tenantId, packageIds, cancellationToken);
+        var candidates = await reviewCandidates(tenantId, packageIds, cancellationToken);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var userName = await db.Users.AsNoTracking().Where(user => user.Id == userId).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken);
         var existing = await db.InvoiceReviewMarks.Where(mark => mark.TenantId == tenantId && packageIds.Contains(mark.PackageId)).ToDictionaryAsync(mark => mark.PackageId, cancellationToken);
@@ -45,9 +45,9 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
         foreach (var candidate in candidates)
         {
             // Only a row that needs review now, in the situation the owner looked at.
-            if (WorkspaceReviewKey(candidate) is not { } key) continue;
+            if (InvoicingBillingService.WorkspaceReviewKey(candidate) is not { } key) continue;
             if (!string.Equals(seen[candidate.Package.Id], key, StringComparison.Ordinal)) { changed++; continue; }
-            var reason = WorkspaceReviewReason(candidate)!;
+            var reason = InvoicingBillingService.WorkspaceReviewReason(candidate)!;
             if (!existing.TryGetValue(candidate.Package.Id, out var mark))
             {
                 mark = new InvoiceReviewMark { Id = Guid.CreateVersion7(), TenantId = tenantId, PackageId = candidate.Package.Id, ReasonKey = key };
@@ -90,7 +90,7 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
             return ServiceResult<InvoiceReviewClearResult>.Fail("INVOICE_REVIEW_SELECTION_INVALID", $"İşaretini kaldırmak için 1 ile {InvoiceReviewPolicy.MaximumBatch} arasında satır seçin.", 400);
         var marks = await db.InvoiceReviewMarks.Where(mark => mark.TenantId == tenantId && ids.Contains(mark.PackageId)).ToListAsync(cancellationToken);
         var currentKeys = marks.Count == 0 ? new Dictionary<Guid, string?>()
-            : (await ReviewCandidatesAsync(tenantId, marks.Select(mark => mark.PackageId).ToArray(), cancellationToken)).ToDictionary(candidate => candidate.Package.Id, WorkspaceReviewKey);
+            : (await reviewCandidates(tenantId, marks.Select(mark => mark.PackageId).ToArray(), cancellationToken)).ToDictionary(candidate => candidate.Package.Id, InvoicingBillingService.WorkspaceReviewKey);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         foreach (var mark in marks)
         {
@@ -158,10 +158,4 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
     };
 
     private static string Clip(string value, int maximum) => value.Length > maximum ? value[..maximum] : value;
-
-    private Task<IReadOnlyList<WorkspaceCandidate>> ReviewCandidatesAsync(Guid tenantId, IReadOnlyCollection<Guid> packageIds, CancellationToken cancellationToken) => reviewCandidates(tenantId, packageIds, cancellationToken);
-
-    private static string? WorkspaceReviewReason(WorkspaceCandidate candidate) => InvoicingBillingService.WorkspaceReviewReason(candidate);
-
-    private static string? WorkspaceReviewKey(WorkspaceCandidate candidate) => InvoicingBillingService.WorkspaceReviewKey(candidate);
 }

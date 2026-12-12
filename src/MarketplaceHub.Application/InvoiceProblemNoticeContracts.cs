@@ -118,7 +118,7 @@ public static class InvoiceProblemNoticePolicy
 
     /// <summary>
     /// The problem state of a sale invoice, or null (no problem: in transit, retried by a job, or settled).
-    /// provenNotIssued: the stored code proves the provider created nothing (InvoicingBillingService.IsStoppedBeforeProvider
+    /// provenNotIssued: the stored code proves the provider created nothing (InvoiceDeliveryPolicies.IsStoppedBeforeProvider
     /// or CanRetryPreProviderFailure); without it a review without a provider reference is an unknown result, not a refusal.
     /// </summary>
     public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool provenNotIssued)
@@ -349,6 +349,7 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_SUBMISSION_OUTCOME_UNKNOWN"] = "Sağlayıcıya gönderim sonucu alınamadı. Faturanın kimliği bilinmiyor: E-Faturam portalından kontrol edin; oluşmadıysa yeniden gönderebilirsiniz.",
         ["INVOICE_SUBMISSION_CANCELLED"] = "Gönderim sırasında bağlantı kesildi. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
         ["INVOICE_SUBMISSION_TRANSPORT_UNKNOWN"] = "Sağlayıcıdan yanıt alınamadı. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
+        ["INVOICE_SUBMISSION_SUPERSEDED"] = "Bu deneme sonuçlanmadan fatura başka bir denemeyle gönderildi; bu deneme için yapılacak bir şey yok.",
         ["INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE"] = "Panel iade ya da düzeltme faturası kesmez.",
         ["INVOICE_RETURN_DOCUMENT_REQUIRED"] = "Faturadaki ürünlerin bir kısmı iade edildi; iade edilen ürünler için iade belgesi gerekli.",
         ["INVOICE_AUTO_DELIVERY_CONNECTION_NOT_LIVE"] = "Pazaryerine gönderilmedi: pazaryeri bağlantısı aktif bir canlı bağlantı değil.",

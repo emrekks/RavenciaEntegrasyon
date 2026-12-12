@@ -210,14 +210,14 @@ public sealed class InvoiceProblemNoticeTests
         var web = File.ReadAllText(Path.Combine(root!.FullName, "src", "MarketplaceHub.Web", "src", "features", "invoicing", "invoice-review-copy.ts"));
         foreach (var state in Enum.GetValues<InvoiceProblemNoticePolicy.State>())
         {
-            var shown = InvoicingBillingService.ProblemDisplayLabel(state);
+            var shown = InvoiceWorkspaceLabels.ProblemDisplayLabel(state);
             if (shown is null) continue;
             Assert.Contains($"'{InvoiceProblemNoticePolicy.StateCode(state)}': {{ status: '{shown}'", web, StringComparison.Ordinal);
         }
-        Assert.Equal("FATURA_INCELEME_GEREKIYOR", InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.ReviewRequired));
-        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.CreationRefused));
-        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.AdjustmentRequired));
-        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(null));
+        Assert.Equal("FATURA_INCELEME_GEREKIYOR", InvoiceWorkspaceLabels.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.ReviewRequired));
+        Assert.Null(InvoiceWorkspaceLabels.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.CreationRefused));
+        Assert.Null(InvoiceWorkspaceLabels.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.AdjustmentRequired));
+        Assert.Null(InvoiceWorkspaceLabels.ProblemDisplayLabel(null));
     }
 
     // The server's reasons are the web table's words (invoice-failure-reasons.ts is the one table): any entry the server

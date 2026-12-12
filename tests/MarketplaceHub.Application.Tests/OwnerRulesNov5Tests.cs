@@ -96,7 +96,7 @@ public sealed class OwnerRulesNov5Tests
         var otherVat = new InvoicePackageCalculation([new(LineA, "Gömlek", null, 2, 60m, 0m, 10m, 10.91m, 120m)], 100m, 0m, 20m, 120m);
         Assert.Contains("KDV", InvoicePreIssueCheck.Describe(invoice, lines, otherVat), StringComparison.Ordinal);
 
-        Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null));
+        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null));
         Assert.Contains("yeniden onaylayın", InvoiceIssuePolicy.DescribeValidationCode(InvoiceIssuePolicy.PreIssueChangedCode), StringComparison.Ordinal);
     }
 

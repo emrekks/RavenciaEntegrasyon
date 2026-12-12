@@ -31,6 +31,7 @@ export function invoiceFailureReason(code: string | null) {
     EFATURAM_SUBMIT_ANSWER_UNREADABLE: 'E-Faturam fatura isteğini kabul etti ama yanıtı okunamadı; fatura oluşmuş olabilir. Sonuç E-Faturam’dan okunana kadar yeniden gönderilmez.',
     INVOICE_SUBMISSION_CANCELLED: 'Gönderim sırasında bağlantı kesildi. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.',
     INVOICE_SUBMISSION_TRANSPORT_UNKNOWN: 'Sağlayıcıdan yanıt alınamadı. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.',
+    INVOICE_SUBMISSION_SUPERSEDED: 'Bu deneme sonuçlanmadan fatura başka bir denemeyle gönderildi; bu deneme için yapılacak bir şey yok.',
     REMOTE_INVOICE_NOT_PRESENT: 'Pazaryeri iletilen faturayı göstermedi; iletim yeniden denenecek.',
     INVOICE_DOCUMENT_MISSING_NOT_DELIVERED: 'Belge alınamadı; fatura pazaryerine iletilmedi.',
     // MarketplaceInvoiceLinkPolicy: the delivery stops instead of sending the panel link in place of E-Faturam's link.

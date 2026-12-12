@@ -56,8 +56,8 @@ internal static class InvoiceProblemNotices
 
     // The stored code proves the provider created nothing (the same two rules the panel's resend gates read).
     internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
-        InvoicingBillingService.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
-        || InvoicingBillingService.CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+        InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
+        || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
 
     // The panel's one problem state of an invoice (InvoiceProblemNoticePolicy.Classify) from its stored fields: the notices,
     // the Faturalar row's InvoiceProblem, the Sorunlu Faturalar card and the PROBLEM tab all read it.

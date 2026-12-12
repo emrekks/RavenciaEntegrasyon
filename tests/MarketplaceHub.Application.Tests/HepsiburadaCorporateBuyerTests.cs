@@ -86,8 +86,8 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Equal((Vkn, true), TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(CorporateCustomer, CorporateInvoiceAddress, "TEMELFATURA"));
         Assert.Equal("ÖRNEK TİCARET LİMİTED ŞİRKETİ", TrendyolEFaturamCanonicalPayload.ResolveRecipientName(CorporateCustomer, CorporateInvoiceAddress, "EARSIVFATURA"));
         Assert.True(TrendyolEFaturamCanonicalPayload.ExplicitBuyerKind(CorporateCustomer, CorporateInvoiceAddress));
-        Assert.Null(InvoicingBillingService.RecipientIdentityRefusal("EARSIVFATURA", CorporateCustomer, CorporateInvoiceAddress));
-        Assert.True(InvoicingBillingService.RecipientTaxIdentityIsValid("EARSIVFATURA", CorporateCustomer, CorporateInvoiceAddress));
+        Assert.Null(InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", CorporateCustomer, CorporateInvoiceAddress));
+        Assert.True(InvoiceDeliveryPolicies.RecipientTaxIdentityIsValid("EARSIVFATURA", CorporateCustomer, CorporateInvoiceAddress));
 
         using var payload = JsonDocument.Parse(TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", CorporateCustomer, CorporateInvoiceAddress)));
         var recipient = payload.RootElement.GetProperty("recipientInfo");
@@ -125,7 +125,7 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Empty(provider.TaxIds);
         Assert.Equal(InvoiceIssuePolicy.RecipientKindUnknown, decision.Refusal);
         Assert.Equal(InvoiceIssuePolicy.RecipientKindUnknown, InvoiceIssuePolicy.Refusal(decision.InvoiceType, "TRY", MicroExportRule.Classify("HEPSIBURADA", null, CorporateCustomer), decision));
-        Assert.Equal(InvoiceIssuePolicy.RecipientKindUnknown, InvoicingBillingService.RecipientIdentityRefusal("EARSIVFATURA", CorporateCustomer, address));
+        Assert.Equal(InvoiceIssuePolicy.RecipientKindUnknown, InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", CorporateCustomer, address));
         Assert.Equal(InvoiceIssuePolicy.RecipientKindUnknownCode,
             Assert.Throws<JsonException>(() => TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", CorporateCustomer, address))).Message);
         Assert.Contains("fatura kesilmedi", InvoiceIssuePolicy.DescribeValidationCode(InvoiceIssuePolicy.RecipientKindUnknownCode), StringComparison.Ordinal);
@@ -144,14 +144,14 @@ public sealed class HepsiburadaCorporateBuyerTests
         var decision = await Resolve(new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered()), "SHOPIFY", customer, address);
         Assert.Equal(InvoiceIssuePolicy.RecipientPlaceholderForCorporate, decision.Refusal);
         Assert.Equal(InvoiceIssuePolicy.RecipientPlaceholderForCorporate, InvoiceIssuePolicy.Refusal("EARSIVFATURA", "TRY", MicroExportRule.Classify("HEPSIBURADA", null, customer), decision));
-        Assert.Equal(InvoiceIssuePolicy.RecipientPlaceholderForCorporate, InvoicingBillingService.RecipientIdentityRefusal("EARSIVFATURA", customer, address));
+        Assert.Equal(InvoiceIssuePolicy.RecipientPlaceholderForCorporate, InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", customer, address));
         Assert.Equal(InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode,
             Assert.Throws<JsonException>(() => TrendyolEFaturamCanonicalPayload.Create(new(1, 2, null), Canonical("EARSIVFATURA", customer, address))).Message);
 
         // The guard does not touch an individual without a VKN, nor a TCKN.
         const string person = """{"address":"Örnek Cadde No:1","name":"Ayşe Örnek","city":"Konya","taxNumber":"10000000146"}""";
         Assert.False(TrendyolEFaturamCanonicalPayload.SendsPlaceholderToCorporateTaxNumber(customer, person, "EARSIVFATURA"));
-        Assert.Null(InvoicingBillingService.RecipientIdentityRefusal("EARSIVFATURA", customer, person));
+        Assert.Null(InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", customer, person));
     }
 
     private static Task<EInvoiceRecipientDecision> Resolve(IInvoiceProviderPort? provider, string platform, string customer, string address) =>

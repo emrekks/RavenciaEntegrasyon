@@ -55,7 +55,7 @@ internal static class InvoiceSaleReturns
 
         var linesByOrder = lines.GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.ToList());
         var packagesByOrder = packages.GroupBy(package => package.OrderId).ToDictionary(group => group.Key, group => group.ToList());
-        var latest = InvoicingBillingService.LatestAllocations(allocations).ToLookup(allocation => allocation.OrderLineId);
+        var latest = InvoiceLineResolver.LatestAllocations(allocations).ToLookup(allocation => allocation.OrderLineId);
         var result = new Dictionary<Guid, IReadOnlyDictionary<Guid, decimal>>();
         foreach (var order in evidenced)
         {
