@@ -64,7 +64,7 @@ public sealed partial class Worker
                 logger.LogInformation(attempt == LeadershipAttempt.HeldElsewhere
                     ? "Another worker leads the scheduler: this worker leaves the startup recovery to it and takes over when the lock is free"
                     : "The scheduler lock could not be tried at startup (database unreachable): the startup recovery runs when this worker takes the lock");
-                TouchHealthFile();
+                heartbeat.Touch();
                 return;
             }
         }

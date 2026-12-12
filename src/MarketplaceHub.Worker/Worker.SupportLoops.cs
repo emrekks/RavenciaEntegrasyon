@@ -60,6 +60,4 @@ public sealed partial class Worker
     }
 
     private Task RunHealthWatchdogAsync(CancellationToken cancellationToken) => heartbeat.RunWatchdogAsync(() => dispatcher?.LastTurnAt, cancellationToken);
-
-    private void TouchHealthFile() => heartbeat.Touch();
 }

@@ -87,7 +87,7 @@ public sealed class WorkerHeartbeatTests : IDisposable
         var worker = new WorkerService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, Config(("Worker:HealthFile", file)), null!);
 
-        typeof(WorkerService).GetMethod("TouchHealthFile", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(worker, null);
+        ((WorkerHeartbeat)typeof(WorkerService).GetField("heartbeat", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(worker)!).Touch();
 
         Assert.True(DateTimeOffset.TryParseExact(await File.ReadAllTextAsync(file), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
     }

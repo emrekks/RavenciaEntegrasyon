@@ -131,7 +131,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
         if (schedulerEnabled) await RecoverAtStartupAsLeaderAsync(stoppingToken);
-        else TouchHealthFile();
+        else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         // Each lane runs Worker:LaneSlots:<lane> concurrent loops. Slots of one lane lease
         // independently (FOR UPDATE SKIP LOCKED); jobs that collide on the same connection
@@ -212,7 +212,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     {
         try
         {
-            TouchHealthFile();
+            heartbeat.Touch();
             var job = await LeaseNextAsync(null, null, stoppingToken);
             if (job is null)
             {
@@ -262,7 +262,7 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
             var scheduled = producer is ScheduledJobProducer startupProducer
                 ? await startupProducer.EnqueueDueAsync(atStartup: true, cancellationToken)
                 : await producer.EnqueueDueAsync(cancellationToken);
-            TouchHealthFile();
+            heartbeat.Touch();
             logger.LogInformation("Worker startup recovery completed; reaped {ReapedJobs} expired jobs and enqueued {ScheduledJobs} due jobs", reaped, scheduled);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
