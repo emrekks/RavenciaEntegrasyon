@@ -38,13 +38,13 @@ export function isInvoiceFailureStatus(value: string | null | undefined) {
  */
 export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { value: string; tone: InvoiceWorkspaceStatusTone } {
   if (item.invoiceStatus === adjustmentRequiredStatus) return { value: item.invoiceStatus, tone: 'warning' }
-  // Display only, as the server's status filter (InvoicingBillingService.IsAcceptedInTransit): an accepted invoice with no
+  // Display only, as the server's status filter (InvoiceWorkspaceLabels.IsAcceptedInTransit): an accepted invoice with no
   // error is on its way, not "İletilemedi"; the row's actions still read the label itself.
   if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }
-  // Display only, as the server's filter (InvoicingBillingService.WorkspaceInvoiceDisplayStatus): a "refused" row whose
+  // Display only, as the server's filter (InvoiceWorkspaceLabels.WorkspaceInvoiceDisplayStatus): a "refused" row whose
   // outcome is unknown reads as its notice does, and a submission a job retries by itself is not "Oluşturulamadı".
   // Review 29 Nov 2026: a "refused"/review label never contradicts the row's problem state (an issued invoice in review is not
-  // "Oluşturulamadı"); the server's filter reads the same rule (InvoicingBillingService.ProblemDisplayLabel).
+  // "Oluşturulamadı"); the server's filter reads the same rule (InvoiceWorkspaceLabels.ProblemDisplayLabel).
   // E-Faturam 105: issued, then rejected by the buyer; never "Oluşturulamadı". Display only: the server's value (and so its
   // filter group and the row's actions) stays FATURA_REDDEDILDI.
   if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceErrorCode === 'REMOTE_STATUS_105') return { value: buyerRejectedInvoiceStatus, tone: 'danger' }

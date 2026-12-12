@@ -1963,11 +1963,13 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
   böylece sipariş yeniden önizlenip onaylanabilir. Kayıt silinmez; pazaryerindeki linki "kaldırılmalı" olarak işaretlenir.
 - Sağlayıcı kimliği olan faturada sahibin sözü yetmez: panel o anda E-Faturam'dan durumu okur. İptal görünüyorsa kayıt
   **İptal Edildi** olur; görünmüyorsa reddeder (`INVOICE_NOT_CANCELLED_AT_PROVIDER`), okunamazsa ya da sağlayıcı
-  bağlantısı okumaya uygun değilse kayıt değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Sağlayıcı kimliği hiç yoksa
-  sahibin sözü esas alınır.
-- Sağlayıcının **reddettiği** fatura yalnız taze okumada 29 ya da 405 görünürse ve e-Fatura ise kenara çekilir (durumu ve
-  kodu kalır, iptal sayılmaz); e-Arşivde bu yol kapalıdır. Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden
-  okunur (`REMOTE_REJECTED_NOW_ACCEPTED`).
+  bağlantısı okumaya uygun değilse kayıt değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Sağlayıcı kimliği olmayan ama
+  fatura numarası olan, reddedilmemiş faturada sahibin sözü esas alınır; durumu zaten İptal Edildi olan kayıtta sağlayıcı
+  okunmaz.
+- Sağlayıcının **reddettiği** fatura kimliksizse değişmez (`INVOICE_PROVIDER_STATUS_UNAVAILABLE`). Taze okuma iptal
+  gösterirse kayıt **İptal Edildi** olur; 29 ya da 405 gösterirse ve fatura e-Fatura ise kenara çekilir (durumu ve kodu kalır,
+  iptal sayılmaz; e-Arşivde bu yol kapalıdır). Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden okunur
+  (`REMOTE_REJECTED_NOW_ACCEPTED`); başka her okumada reddeder.
 - Reddeder: gönderimi ya da iptal isteği bitmemiş fatura, sağlayıcıda hiç oluşmamış fatura (`INVOICE_NOT_ISSUED`; yerine "Sağlayıcıda Fatura
   Yok"), işi sürerken (`INVOICE_JOB_STILL_RUNNING`) ve alıcının reddettiği ticari fatura (`INVOICE_BUYER_REJECTED`).
 

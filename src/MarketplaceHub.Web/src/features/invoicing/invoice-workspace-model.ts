@@ -15,7 +15,7 @@ import { personName } from '../../shared/person-name'
 export const manualInvoiceStatusPlatforms = new Set(['SHOPIFY', 'N11', 'PTTAVM', 'PAZARAMA'])
 
 type InvoiceWorkspaceAnswer = ApiAnswer<'getInvoiceWorkspacePage'>
-// CONTRACT: the API declares saleReturnScope as a string; InvoicingBillingService.WorkspaceSaleReturn writes FULL or PARTIAL.
+// CONTRACT: the API declares saleReturnScope as a string; InvoiceWorkspaceReader.WorkspaceSaleReturn writes FULL or PARTIAL.
 export type InvoiceWorkspace = Omit<InvoiceWorkspaceAnswer['items'][number], 'saleReturnScope'> & { saleReturnScope: SaleReturnScope | null }
 export type InvoiceWorkspacePage = Omit<InvoiceWorkspaceAnswer, 'items'> & { items: InvoiceWorkspace[] }
 export type InvoiceDetail = ApiAnswer<'getInvoicesById'>

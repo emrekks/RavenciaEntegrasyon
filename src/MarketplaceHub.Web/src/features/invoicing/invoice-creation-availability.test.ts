@@ -53,6 +53,13 @@ describe('invoice creation availability', () => {
       expect(isInvoiceCreationAvailable(held, true)).toBe(false)
       expect(isInvoiceCreationActionVisible(held)).toBe(false)
     }
+    // An issued invoice's delivery retry is no submission: the switch does not hold it.
+    for (const invoiceStatus of ['FATURA_PLATFORMA_AKTARILMADI', 'MARKETPLACE_FAILED']) {
+      const delivery = { ...refused, invoiceStatus, invoiceCreationEnabled: false }
+      expect(isInvoiceRetryHeldBySwitch(delivery)).toBe(false)
+      expect(isInvoiceCreationAvailable(delivery, true)).toBe(true)
+      expect(isInvoiceCreationActionVisible(delivery)).toBe(true)
+    }
     // A row without an invoice is held by the creation rules themselves, not by this one.
     expect(isInvoiceRetryHeldBySwitch({ ...refused, invoiceId: null, invoiceCreationEnabled: false })).toBe(false)
     expect(invoiceCreationSwitchOffReason).toBe('Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.')

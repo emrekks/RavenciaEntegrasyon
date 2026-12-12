@@ -9,7 +9,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Faturalar › İadeler › Sıralama "En Yeni / En Eski İade Onayları" (owner, 9 Dec 2026), on a real database: a row is dated
-// by its order's latest return approval (InvoicingBillingService.OrderWorkspacePoolAsync); rows without one come last in
+// by its order's latest return approval (InvoiceWorkspaceReader.OrderWorkspacePoolAsync); rows without one come last in
 // either direction and the pages split the one order without a duplicate or a gap.
 [Collection("postgres-integration")]
 public sealed class InvoiceReturnApprovalSortPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
