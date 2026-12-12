@@ -172,13 +172,13 @@ public sealed partial class CatalogService
             // B14B review: a variant deleted for good (its offers, links and stock history go with it) is the owner's and
             // administrators' to delete, except one of a draft card.
             explicitDeleteCards = [.. existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct()];
-            if (!mayDeleteLive && await PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, [.. variantIdsToDelete], cancellationToken) is { } variantRefusal)
+            if (!mayDeleteLive && await _deletes.PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, [.. variantIdsToDelete], cancellationToken) is { } variantRefusal)
                 return variantRefusal;
             var deletingInventoryIds = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIdsToDelete.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
             if (deletingInventoryIds.Length > 0 && await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && deletingInventoryIds.Contains(x.InventoryItemId), cancellationToken))
                 return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
             var deletingProductIds = existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct().ToArray();
-            var variantDeleteBlock = await StockHistoryDeleteBlockAsync(tenantId, deletingProductIds, [.. variantIdsToDelete], deletingInventoryIds, cancellationToken);
+            var variantDeleteBlock = await _deletes.StockHistoryDeleteBlockAsync(tenantId, deletingProductIds, [.. variantIdsToDelete], deletingInventoryIds, cancellationToken);
             if (variantDeleteBlock is not null)
                 return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", $"Varyant {variantDeleteBlock} bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.");
         }
@@ -193,7 +193,7 @@ public sealed partial class CatalogService
         var (variantsToCreate, variantUpdates) = (save.VariantsToCreate, save.VariantUpdates);
         var (variantIdsToDelete, existingVariants, placeholderIdsToDelete) = (save.VariantIdsToDelete, save.ExistingVariants, save.PlaceholderIdsToDelete);
         if (placeholderIdsToDelete.Count > 0)
-            variantIdsToDelete.AddRange(await RemovablePlaceholderVariantIdsAsync(tenantId, existingVariants, placeholderIdsToDelete, variantIdsToDelete, variantsToCreate.Count,
+            variantIdsToDelete.AddRange(await _deletes.RemovablePlaceholderVariantIdsAsync(tenantId, existingVariants, placeholderIdsToDelete, variantIdsToDelete, variantsToCreate.Count,
                 variantUpdates.Select(update => update.Id).ToHashSet(), cancellationToken));
     }
 
@@ -697,8 +697,8 @@ public sealed partial class CatalogService
         // linked since the check above is not deleted from.
         if (!mayDeleteLive && explicitDeletes.Length > 0)
         {
-            await LockCardsAsync(tenantId, explicitDeleteCards, cancellationToken);
-            if (await PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, explicitDeletes, cancellationToken) is { } lockedRefusal)
+            await _deletes.LockCardsAsync(tenantId, explicitDeleteCards, cancellationToken);
+            if (await _deletes.PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, explicitDeletes, cancellationToken) is { } lockedRefusal)
             {
                 db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
                 return lockedRefusal;
@@ -792,7 +792,7 @@ public sealed partial class CatalogService
             {
                 TenantId = tenantId,
                 ActorUserId = actorUserId,
-                Action = VariantDeletedAuditAction,
+                Action = ProductDeleteService.VariantDeletedAuditAction,
                 TargetType = "ProductVariant",
                 TargetId = removed.Id.ToString("D"),
                 Reason = CatalogText.Truncate($"Kalıcı silindi: {removed.Sku} ({removed.OptionSignature}); ürün {removed.ProductId:D}", 512),

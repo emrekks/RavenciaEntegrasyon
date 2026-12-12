@@ -22,7 +22,7 @@ internal static class HookBypassInventory
         new(P + "CancelledReturnClaimCleanup.cs", ["RemoveAsync"],
             "Removes a return the marketplace cancelled (claim, lines, decisions) in one place with bulk deletes.",
             "The method writes the order's change event itself (outbox), so reports and screens refresh; the claim and its card columns are gone with it."),
-        new(P + "CatalogService.ProductDelete.cs", ["DeleteProductsAsync"],
+        new(P + "ProductDeleteService.cs", ["DeleteProductsAsync"],
             "The owner's card delete removes the card's rows table by table in one transaction (a card, its variants, stock rows, links, media).",
             "The delete announces each deleted card with its own change event in the same transaction (the report cache drops what depended on it) and removes the models its cards leave empty (ProductModelLinks.DeleteCardlessModelsAsync)."),
         new(P + "CatalogService.UpdateProduct.cs", ["DeleteVariantRows"],

@@ -8,8 +8,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class CatalogService
+// Deleting cards for good (one, many, the preview of what it cancels) and the rules a product save's variant delete shares
+// with it: who may delete, the cards' lock, the stock-history block and the removable placeholder rows. CatalogService
+// builds it once over its own DbContext and clock and hands it the ICatalogService delete members.
+internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timeProvider)
 {
+    // Ledger sources written by order and return flows; such a movement is stock history that a delete must keep.
+    private static readonly string[] OrderMovementSourceTypes = ["ORDER_LINE", "RETURN_CLAIM"];
+
+    private static readonly string[] PendingCatalogWriteJobTypes =
+    [
+        MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive, MarketplaceJobTypes.ProductApprovalReconcile,
+        MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch
+    ];
+
+    // Only a job that will still run counts. Blocked is terminal (a refused publication or bulk price/stock
+    // sync stays there for good), so counting it refused the delete forever; such jobs are left as they are.
+    private static readonly JobStatus[] PendingJobStatuses = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
+
+    // Product-scoped job types: the job is about one product (its id in the payload); a job only asks the marketplace
+    // (the approval check) writes nothing there, so it may be stopped even while it runs.
+    private static readonly string[] ReadOnlyProductJobTypes = [MarketplaceJobTypes.ProductApprovalReconcile];
+
     // How long a delete waits for a job that is writing to a marketplace to finish before it refuses.
     private const int RunningJobWaitSeconds = 15;
 
@@ -17,7 +37,7 @@ public sealed partial class CatalogService
     // an active order reservation, has any order or return stock movement (the ledger is history, never purged),
     // or a publication or price/stock job for the product or variant is still pending; the caller archives
     // instead. Returns the Turkish reason ("... bağlı") or null when the delete may proceed.
-    private async Task<string?> StockHistoryDeleteBlockAsync(Guid tenantId, Guid[] productIds, Guid[] variantIds, Guid[] inventoryIds, CancellationToken cancellationToken)
+    internal async Task<string?> StockHistoryDeleteBlockAsync(Guid tenantId, Guid[] productIds, Guid[] variantIds, Guid[] inventoryIds, CancellationToken cancellationToken)
     {
         if (inventoryIds.Length > 0)
         {
@@ -44,7 +64,7 @@ public sealed partial class CatalogService
     // values, no marketplace link, listing state or offer, no order line, no stock movement, reservation or return, no
     // pending job, and at least one other variant stays. Anything else keeps it (the editor then says so); unlike an
     // explicit variant delete, a kept placeholder never fails the save.
-    private async Task<IReadOnlyList<Guid>> RemovablePlaceholderVariantIdsAsync(Guid tenantId, List<ProductVariant> existingVariants, IReadOnlyList<Guid> placeholderIds, IReadOnlyCollection<Guid> deletingIds, int createdCount, IReadOnlySet<Guid> updatedIds, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<Guid>> RemovablePlaceholderVariantIdsAsync(Guid tenantId, List<ProductVariant> existingVariants, IReadOnlyList<Guid> placeholderIds, IReadOnlyCollection<Guid> deletingIds, int createdCount, IReadOnlySet<Guid> updatedIds, CancellationToken cancellationToken)
     {
         var candidates = existingVariants
             .Where(variant => placeholderIds.Contains(variant.Id) && !updatedIds.Contains(variant.Id) && IsPlaceholderSignature(variant.OptionSignature))
@@ -109,7 +129,7 @@ public sealed partial class CatalogService
     // whole card counts; for variants deleted by a product save, the card's own links and those variants. Null: deletable.
     // Decided again under the delete's own lock (DeleteProductsAsync, the save's purge transaction), so a card put on sale
     // or linked meanwhile is not deleted on an earlier answer.
-    private async Task<ServiceResult<T>?> PlainDraftRefusalAsync<T>(Guid tenantId, IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<Guid>? variantIds, CancellationToken cancellationToken)
+    internal async Task<ServiceResult<T>?> PlainDraftRefusalAsync<T>(Guid tenantId, IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<Guid>? variantIds, CancellationToken cancellationToken)
     {
         if (await db.Products.AnyAsync(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status != ProductStatus.Draft, cancellationToken))
             return ServiceResult<T>.Fail(NotDraftDeleteCode, "Satışa açılmış ya da kapatılmış bir ürünü veya varyantını yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.", 403);
@@ -125,7 +145,7 @@ public sealed partial class CatalogService
     }
 
     // The cards of a delete, locked until it commits: the decision above and the delete see the same rows.
-    private Task<int> LockCardsAsync(Guid tenantId, Guid[] productIds, CancellationToken cancellationToken) =>
+    internal Task<int> LockCardsAsync(Guid tenantId, Guid[] productIds, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM catalog.products WHERE "TenantId" = {tenantId} AND "Id" = ANY({productIds}) FOR UPDATE""", cancellationToken);
 
     // The jobs a delete confirmation names: those it will cancel.

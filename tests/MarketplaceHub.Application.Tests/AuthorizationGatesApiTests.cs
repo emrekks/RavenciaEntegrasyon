@@ -105,11 +105,11 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED", HttpStatusCode.Forbidden, "PERMISSION_DENIED", HttpStatusCode.Forbidden), answer);
         }
         // OPERATIONS: a card on sale is refused (its preview still answers), a draft is deleted and audited.
-        Assert.Equal((HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode, HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode, HttpStatusCode.OK),
+        Assert.Equal((HttpStatusCode.Forbidden, ProductDeleteService.NotDraftDeleteCode, HttpStatusCode.Forbidden, ProductDeleteService.NotDraftDeleteCode, HttpStatusCode.OK),
             await DeleteAsync(MembershipRole.Operations, liveBulk.ProductId, liveSingle.ProductId));
         Assert.True(await ProductExistsAsync(liveBulk.ProductId));
         Assert.True(await ProductExistsAsync(liveSingle.ProductId));
-        Assert.Null(await AuditAsync(CatalogService.ProductDeletedAuditAction, liveBulk.ProductId));
+        Assert.Null(await AuditAsync(ProductDeleteService.ProductDeletedAuditAction, liveBulk.ProductId));
         var draftBulk = await SeedProductAsync("draft-b", 10m, ProductStatus.Draft);
         var draftSingle = await SeedProductAsync("draft-s", 10m, ProductStatus.Draft);
         Assert.Equal((HttpStatusCode.OK, null, HttpStatusCode.OK, null, HttpStatusCode.OK), await DeleteAsync(MembershipRole.Operations, draftBulk.ProductId, draftSingle.ProductId));
@@ -117,7 +117,7 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         foreach (var productId in new[] { draftBulk.ProductId, draftSingle.ProductId })
         {
             Assert.False(await ProductExistsAsync(productId));
-            Assert.Equal(operations, (await AuditAsync(CatalogService.ProductDeletedAuditAction, productId))!.ActorUserId);
+            Assert.Equal(operations, (await AuditAsync(ProductDeleteService.ProductDeletedAuditAction, productId))!.ActorUserId);
         }
 
         foreach (var role in new[] { MembershipRole.Owner, MembershipRole.Administrator })
@@ -129,7 +129,7 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             foreach (var productId in new[] { single.ProductId, bulk.ProductId })
             {
                 Assert.False(await ProductExistsAsync(productId));
-                var audit = (await AuditAsync(CatalogService.ProductDeletedAuditAction, productId))!;
+                var audit = (await AuditAsync(ProductDeleteService.ProductDeletedAuditAction, productId))!;
                 Assert.Equal(actor, audit.ActorUserId);
                 Assert.Equal("Product", audit.TargetType);
                 Assert.True(audit.CreatedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
@@ -162,14 +162,14 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         var live = await SeedProductAsync("var-live", 10m, secondVariant: true);
         foreach (var role in new[] { MembershipRole.Accounting, MembershipRole.ReadOnly })
             Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PatchAsync(role, live.ProductId, live.VariantId, null));
-        Assert.Equal((HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode), await PatchAsync(MembershipRole.Operations, live.ProductId, live.VariantId, null));
+        Assert.Equal((HttpStatusCode.Forbidden, ProductDeleteService.NotDraftDeleteCode), await PatchAsync(MembershipRole.Operations, live.ProductId, live.VariantId, null));
         Assert.True(await VariantExistsAsync(live.VariantId));
-        Assert.Null(await AuditAsync(CatalogService.VariantDeletedAuditAction, live.VariantId));
+        Assert.Null(await AuditAsync(ProductDeleteService.VariantDeletedAuditAction, live.VariantId));
 
         var draft = await SeedProductAsync("var-draft", 10m, ProductStatus.Draft, secondVariant: true);
         Assert.Equal((HttpStatusCode.OK, null), await PatchAsync(MembershipRole.Operations, draft.ProductId, draft.VariantId, "DRAFT"));
         Assert.False(await VariantExistsAsync(draft.VariantId));
-        Assert.Equal(await UserIdAsync(MembershipRole.Operations), (await AuditAsync(CatalogService.VariantDeletedAuditAction, draft.VariantId))!.ActorUserId);
+        Assert.Equal(await UserIdAsync(MembershipRole.Operations), (await AuditAsync(ProductDeleteService.VariantDeletedAuditAction, draft.VariantId))!.ActorUserId);
 
         foreach (var role in new[] { MembershipRole.Owner, MembershipRole.Administrator })
         {
@@ -181,7 +181,7 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             var answer = await PatchAsync(role, card.ProductId, card.VariantId, "DRAFT");
             Assert.True(answer.Status == HttpStatusCode.OK, $"{role}: {(int)answer.Status} {answer.Code}");
             Assert.False(await VariantExistsAsync(card.VariantId));
-            var audit = (await AuditAsync(CatalogService.VariantDeletedAuditAction, card.VariantId))!;
+            var audit = (await AuditAsync(ProductDeleteService.VariantDeletedAuditAction, card.VariantId))!;
             Assert.Equal(await UserIdAsync(role), audit.ActorUserId);
             Assert.Equal("ProductVariant", audit.TargetType);
         }
@@ -509,20 +509,20 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
                 using (var single = await operations.SendAsync(Keyed(HttpMethod.Delete, $"/api/v1/products/{card.ProductId}", csrf, version: 1)))
                 {
                     Assert.Equal(HttpStatusCode.Forbidden, single.StatusCode);
-                    Assert.Equal(CatalogService.DraftInUseDeleteCode, await CodeAsync(single));
+                    Assert.Equal(ProductDeleteService.DraftInUseDeleteCode, await CodeAsync(single));
                 }
                 // A tied draft's variant is not deleted through a save either.
                 using (var save = await operations.SendAsync(Keyed(HttpMethod.Patch, $"/api/v1/products/{card.ProductId}", csrf, new { title = await TitleAsync(card.ProductId), description = "", variantIdsToDelete = new[] { card.VariantId }, status = "DRAFT" }, version: 1)))
-                    Assert.Equal((HttpStatusCode.Forbidden, CatalogService.DraftInUseDeleteCode), (save.StatusCode, await CodeAsync(save)));
+                    Assert.Equal((HttpStatusCode.Forbidden, ProductDeleteService.DraftInUseDeleteCode), (save.StatusCode, await CodeAsync(save)));
             }
             // All or nothing: a plain draft with a tied one in the same request is not deleted either.
             using (var mixed = await operations.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { plain.ProductId, imported.ProductId } })))
-                Assert.Equal((HttpStatusCode.Forbidden, CatalogService.DraftInUseDeleteCode), (mixed.StatusCode, await CodeAsync(mixed)));
+                Assert.Equal((HttpStatusCode.Forbidden, ProductDeleteService.DraftInUseDeleteCode), (mixed.StatusCode, await CodeAsync(mixed)));
             Assert.True(await ProductExistsAsync(plain.ProductId));
             using (var alone = await operations.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { plain.ProductId } })))
                 Assert.Equal(HttpStatusCode.OK, alone.StatusCode);
             Assert.False(await ProductExistsAsync(plain.ProductId));
-            Assert.NotNull(await AuditAsync(CatalogService.ProductDeletedAuditAction, plain.ProductId));
+            Assert.NotNull(await AuditAsync(ProductDeleteService.ProductDeletedAuditAction, plain.ProductId));
         }
         foreach (var card in tied) Assert.True(await ProductExistsAsync(card.ProductId));
 
