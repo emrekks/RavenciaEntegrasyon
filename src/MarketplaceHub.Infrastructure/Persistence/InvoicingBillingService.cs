@@ -8,8 +8,9 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The facade of invoicing: the list, drafts and the Faturalar workspace live here; job commands and write gates
-// (InvoiceJobCommands), line resolution (InvoiceLineResolver), link revocation, review marks and return moves are their
-// own classes, built once here over the same DbContext, clock and ports.
+// (InvoiceJobCommands), line resolution (InvoiceLineResolver), the preview and confirmation (InvoiceWorkspaceWorkflow), the
+// owner's statements (InvoiceOwnerStatements), link revocation, review marks and return moves are their own classes, built
+// once here over the same DbContext, clock and ports.
 public sealed partial class InvoicingBillingService : IInvoicingBillingService
 {
     private const int WorkspaceCandidateScanBatchSize = 100_000;
@@ -24,6 +25,8 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly InvoiceLinkRevocationService _linkRevocation;
     private readonly InvoiceReviewMarkService _reviewMarks;
     private readonly InvoiceReturnMoveService _returnMoves;
+    private readonly InvoiceWorkspaceWorkflow _workflow;
+    private readonly InvoiceOwnerStatements _ownerStatements;
 
     public InvoicingBillingService(
         AppDbContext db,
@@ -45,7 +48,24 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
         _linkRevocation = new(db, timeProvider, marketplace, _jobCommands);
         _reviewMarks = new(db, timeProvider, ReviewCandidatesAsync);
         _returnMoves = new(db, timeProvider);
+        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, this);
+        _ownerStatements = new(db, timeProvider, invoiceProvider, _jobCommands);
     }
+
+    public Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken) =>
+        _workflow.PreviewWorkspaceInvoicesAsync(tenantId, request, cancellationToken);
+
+    public Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
+        _workflow.ConfirmWorkspaceInvoicesAsync(tenantId, request, idempotencyKey, correlationId, cancellationToken);
+
+    public Task<ServiceResult<bool>> ConfirmMarketplaceDeliveredAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken) =>
+        _ownerStatements.ConfirmMarketplaceDeliveredAsync(tenantId, orderId, correlationId, cancellationToken);
+
+    public Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken) =>
+        _ownerStatements.ReplaceCancelledInvoiceAsync(tenantId, orderId, correlationId, cancellationToken);
+
+    public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false) =>
+        _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber);
 
     public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);

@@ -17,7 +17,7 @@ public sealed class InvoiceSubmissionStateTests
         Assert.True(InvoiceDeliveryPolicies.IsStoppedBeforeProvider(InvoiceStatus.Submitting, errorCode, null));
         Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, errorCode, null));
         Assert.Equal("FATURA_REDDEDILDI", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.Submitting, errorCode, null));
-        Assert.Equal("SUBMIT_RETRY", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.Submitting, errorCode, null));
+        Assert.Equal("SUBMIT_RETRY", InvoiceWorkspaceWorkflow.ExistingInvoiceNextAction(InvoiceStatus.Submitting, errorCode, null));
     }
 
     [Fact]
@@ -26,8 +26,8 @@ public sealed class InvoiceSubmissionStateTests
         Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, null, null));
         Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.Submitting, "EFATURAM_OPERATION_FORBIDDEN", "remote-1"));
         Assert.Equal("FATURA_ISLENIYOR", InvoiceWorkspaceLabels.FiscalSubmissionLabel(InvoiceStatus.Submitting, null, null));
-        Assert.Equal("WAIT", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.Submitting, null, null));
-        Assert.Equal("WAIT", InvoicingBillingService.ExistingInvoiceNextAction(InvoiceStatus.UnknownResult, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", null));
+        Assert.Equal("WAIT", InvoiceWorkspaceWorkflow.ExistingInvoiceNextAction(InvoiceStatus.Submitting, null, null));
+        Assert.Equal("WAIT", InvoiceWorkspaceWorkflow.ExistingInvoiceNextAction(InvoiceStatus.UnknownResult, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN", null));
     }
 
     [Fact]

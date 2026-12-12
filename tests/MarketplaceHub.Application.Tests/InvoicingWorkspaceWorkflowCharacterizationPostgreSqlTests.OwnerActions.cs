@@ -382,11 +382,11 @@ public sealed class InvoicingWorkspaceWorkflowRulesTests
     [InlineData(InvoiceStatus.ManualReview, "SOMETHING_ELSE", null, "REVIEW")]
     [InlineData(InvoiceStatus.Cancelled, null, "ref", "REVIEW")]
     public void An_existing_invoices_next_action_follows_its_state(InvoiceStatus status, string? code, string? reference, string expected) =>
-        Assert.Equal(expected, InvoicingBillingService.ExistingInvoiceNextAction(status, code, reference));
+        Assert.Equal(expected, InvoiceWorkspaceWorkflow.ExistingInvoiceNextAction(status, code, reference));
 
     [Theory]
     [InlineData("{}", "{}", "—")]
     [InlineData("{}", """{"taxNumber":"9876543217"}""", "9876543217")]
     public void The_previewed_tax_identity_is_the_one_the_invoice_carries(string customer, string address, string expected) =>
-        Assert.Equal(expected, InvoicingBillingService.ReadTaxIdentity(customer, address));
+        Assert.Equal(expected, InvoiceWorkspaceWorkflow.ReadTaxIdentity(customer, address));
 }

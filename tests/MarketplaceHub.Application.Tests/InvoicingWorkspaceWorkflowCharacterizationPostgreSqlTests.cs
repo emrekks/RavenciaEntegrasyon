@@ -7,8 +7,9 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Characterization of InvoicingWorkspaceWorkflow.cs (the owner-approved invoice issue: preview, confirm, and the owner's
-// statements "Pazaryerinde Gördüm", "Portalda İptal Ettim", "Sağlayıcıda Fatura Yok") before the file is split (B8). Each
+// Characterization of the owner-approved invoice issue: preview and confirm (InvoiceWorkspaceWorkflow) and the owner's
+// statements "Pazaryerinde Gördüm", "Portalda İptal Ettim", "Sağlayıcıda Fatura Yok" (InvoiceOwnerStatements), written
+// before they left the InvoicingBillingService facade (B8) and kept unchanged through the move. Each
 // test pins one branch as the code and docs/ISLEYIS-KILAVUZU.md §4.4 describe it today; the expected codes and texts are
 // read from the code and the guide, not copied from a run. A test tagged Finding pins today's behaviour where it may
 // differ from the guide.

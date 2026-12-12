@@ -80,7 +80,7 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Equal(Individual, OrderBuyerTypes.Label(Individual, CorporateCustomer, CorporateInvoiceAddress).Kind);
         Assert.Equal(Corporate, OrderBuyerTypes.Label(null, CorporateCustomer, CorporateInvoiceAddress).Kind);
 
-        // The preview's recipient (InvoicingWorkspaceWorkflow) and the payload agree: the company, its VKN.
+        // The preview's recipient (InvoiceWorkspaceWorkflow) and the payload agree: the company, its VKN.
         Assert.True(TrendyolEFaturamCanonicalPayload.IsCorporateRecipient(CorporateCustomer, CorporateInvoiceAddress, Vkn));
         Assert.Equal((Vkn, true), TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(CorporateCustomer, CorporateInvoiceAddress, "EARSIVFATURA"));
         Assert.Equal((Vkn, true), TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(CorporateCustomer, CorporateInvoiceAddress, "TEMELFATURA"));
