@@ -241,11 +241,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // Finding: the guide (§ Entegrasyonlar, "Faturalama") says the invoice buttons go passive while the connection's switch
-    // is off. For an order with a refused draft the preview still offers the confirmation (CanConfirm) and only the
-    // submission refuses it; the behaviour is pinned as it is today.
+    // The guide (§ Entegrasyonlar, "Faturalama"): while the connection's switch is off the invoice buttons are passive and
+    // waiting submissions stop; issued invoices are not affected. A refused draft sent again is a submission, so its
+    // preview is blocked like a new invoice's (until 12 Dec 2026 it was offered and only the submission refused it).
     [PostgreSqlFact]
-    [Trait("Finding", "preview-offers-retry-while-the-invoice-switch-is-off")]
     public async Task Confirm_OfARefusedDraftWithAProviderNumberOrAClosedCreationSwitchIsBlocked()
     {
         var world = NewWorld("wf-confirm-retry-number");
@@ -258,8 +257,8 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal(("BLOCKED", "REVIEW", "Faturanın sağlayıcıda numarası veya ETTN'si var; yeniden gönderilmedi. Durumu uzlaştırın."), (numbered.Status, numbered.Action, numbered.Message));
         });
 
-        // The marketplace's invoice switch closed after the draft: the preview of an existing draft does not ask it, the
-        // submission does.
+        // The marketplace's invoice switch closed after the draft: the preview of the retry is blocked with the switch's own
+        // message and the confirmation refuses it before anything is queued.
         var closed = NewWorld("wf-confirm-retry-switch");
         await WithWorldAsync(closed, async () =>
         {
@@ -267,11 +266,38 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using (var db = fixture.CreateContext())
                 await db.PlatformConnections.Where(x => x.Id == closed.Marketplace.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.SettingsJson, """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":false}"""));
             var row = await RowAsync(closed);
-            Assert.True(row.CanConfirm, row.BlockedReason);
+            Assert.Equal(("SUBMIT_RETRY", false, MarketplaceInvoiceCreationPolicy.DisabledMessage), (row.NextAction, row.CanConfirm, row.BlockedReason));
             var result = await ConfirmOneAsync(closed, row, "wf-confirm-retry-switch");
-            Assert.Equal(("BLOCKED", "SUBMIT", MarketplaceInvoiceCreationPolicy.DisabledMessage, (Guid?)invoiceId), (result.Status, result.Action, result.Message, result.InvoiceId));
+            Assert.Equal(("BLOCKED", "NONE", MarketplaceInvoiceCreationPolicy.DisabledMessage, (Guid?)invoiceId), (result.Status, result.Action, result.Message, result.InvoiceId));
+            Assert.False(await ReadAsync(db => db.IntegrationJobs.AnyAsync(x => x.TenantId == closed.Tenant.Id)));
             Assert.Equal(InvoiceStatus.Rejected, await ReadAsync(db => db.Invoices.Where(x => x.Id == invoiceId).Select(x => x.Status).SingleAsync()));
         });
+    }
+
+    // The switch on (stated, not only by default): the retry of a refused draft is offered and queued as before. Off: an
+    // issued invoice's delivery is no submission and stays offered ("mevcut faturalar etkilenmez").
+    [PostgreSqlFact]
+    public async Task Confirm_TheInvoiceSwitchGatesRetriesButNotTheDeliveryOfAnIssuedInvoice()
+    {
+        var open = NewWorld("wf-confirm-switch-on");
+        open.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":true}""";
+        await WithWorldAsync(open, async () =>
+        {
+            var invoiceId = await RefusedDraftAsync(open);
+            var row = await RowAsync(open);
+            Assert.Equal(("SUBMIT_RETRY", true, (string?)null), (row.NextAction, row.CanConfirm, row.BlockedReason));
+            var result = await ConfirmOneAsync(open, row, "wf-confirm-switch-on");
+            Assert.Equal(("QUEUED", "SUBMIT_RETRY", (Guid?)invoiceId), (result.Status, result.Action, result.InvoiceId));
+        });
+
+        var issued = NewWorld("wf-confirm-switch-off-delivery");
+        issued.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":false}""";
+        var invoice = NewInvoice(issued, InvoiceStatus.Accepted);
+        await WithWorldAsync(issued, async () =>
+        {
+            var row = await RowAsync(issued);
+            Assert.Equal(("DELIVERY_ONLY", true), (row.NextAction, row.CanConfirm));
+        }, db => db.Invoices.Add(invoice));
     }
 
     // A refused draft the order no longer matches: never created at the provider, it is set aside (CancelledLocal,

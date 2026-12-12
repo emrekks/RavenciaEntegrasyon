@@ -463,18 +463,18 @@ public sealed partial class InvoicingBillingService
             .OrderByDescending(item => item.CreatedAt)
             .Select(item => new { item.Id, item.DocumentType, item.DocumentUrl, item.InvoiceNumber, item.IssuedAt })
             .FirstOrDefaultAsync(cancellationToken);
+        var creationSwitchOff = (existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference))
+            && !MarketplaceInvoiceCreationPolicy.IsEnabled(marketplace.PlatformCode, marketplace.SettingsJson); // a resend is a submission too (the switch, §4.4)
         var canCreate = !remoteInvoicePresent && !manuallyUploaded && !legacyInvoiceConflict && manualDocument is null && deliveryBlockedReason is null
-            && (existing is not null || MarketplaceInvoiceCreationPolicy.IsEnabled(marketplace.PlatformCode, marketplace.SettingsJson))
-            && InvoiceDeliveryEnvironmentPolicy.IsCompatible(provider.Environment, marketplace.Environment);
+            && !creationSwitchOff && InvoiceDeliveryEnvironmentPolicy.IsCompatible(provider.Environment, marketplace.Environment);
         string? blockedReason = canCreate ? null
             : remoteInvoicePresent ? "Pazaryeri siparişinde fatura bulundu veya işleniyor. Yeni mali fatura kesimi kapatıldı; önce platformdaki belgeyi eşitleyin."
             : manuallyUploaded ? "Sipariş fatura yüklendi olarak işaretlenmiş. Yeni mali fatura kesimi kapatıldı; önce fatura durumunu değiştirin."
             : legacyInvoiceConflict ? "Siparişte birden fazla tarihî mali fatura kaydı bulundu. Yeni kesim durduruldu; kayıtlar korunarak incelenmeli."
             : manualDocument is not null ? "Siparişe manuel fatura belgesi eklendi. İkinci mali fatura kesilmedi; aynı belgeyi platforma iletin veya yeni sürümle değiştirin."
             : deliveryBlockedReason is not null ? deliveryBlockedReason
-            : existing is null && !MarketplaceInvoiceCreationPolicy.IsEnabled(marketplace.PlatformCode, marketplace.SettingsJson)
-                ? MarketplaceInvoiceCreationPolicy.DisabledMessage
-                : InvoiceDeliveryEnvironmentPolicy.DescribeMismatch(provider.Environment, marketplace.Environment);
+            : creationSwitchOff ? MarketplaceInvoiceCreationPolicy.DisabledMessage
+            : InvoiceDeliveryEnvironmentPolicy.DescribeMismatch(provider.Environment, marketplace.Environment);
         if (existing is null && InvoiceIssuePolicy.Refusal(invoiceType, order.Currency, MicroExportRule.Classify(marketplace.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson), recipient) is { } issueRefusal)
         {
             canCreate = false;
