@@ -145,7 +145,7 @@ public sealed partial class InvoicingBillingService
     // Faturalar › İncelenecekler (InvoiceReviewPolicy): the one definition of a row that needs the owner's eyes. A problem
     // state of its invoice (the six that also raise bell notices) comes first, then the three row states no notice is raised
     // for: "İncelenecek" (Shopify), "İade Edildi, Fatura Kesilmez" and "İade Belgesi Gerekli".
-    private static string? WorkspaceReviewReason(WorkspaceCandidate candidate)
+    internal static string? WorkspaceReviewReason(WorkspaceCandidate candidate)
     {
         // Owner's rule of 1 Dec 2026: an order that needs no sale invoice (every unit cancelled or returned, nothing issued)
         // is never a review item; it is listed in "İptal ve İade" (InvoiceNoInvoiceDuePolicy).
@@ -158,7 +158,7 @@ public sealed partial class InvoicingBillingService
 
     // The situation a mark is tied to: the reason, with the invoice's code for a problem state and the note's own words for
     // "İade Belgesi Gerekli" (a new return changes the note and so the situation).
-    private static string? WorkspaceReviewKey(WorkspaceCandidate candidate)
+    internal static string? WorkspaceReviewKey(WorkspaceCandidate candidate)
     {
         var reason = WorkspaceReviewReason(candidate);
         return reason switch
