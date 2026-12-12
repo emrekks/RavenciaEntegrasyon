@@ -11,6 +11,7 @@ set -Eeuo pipefail
 #   images                                     image of the running caddy, api and worker, one line each (ship.sh);
 #                                              several running copies of a service: their images comma-joined
 #   host [<since>]                             disk, load, memory, CPU (incl. steal), per-container CPU/memory/IO,
+#                                              the health watch's last-run record (healthwatch.sh last.txt),
 #                                              ravencia-* timers and journal, failed units, backup sets with sizes,
 #                                              CrowdSec simulation/alerts/decisions/metrics
 #   logs <service> <since> [<tail>|-] [<b64>|-] [<max>]
@@ -200,6 +201,10 @@ case "$verb" in
     systemctl list-timers --all --no-pager 'ravencia-*' | head -n 20
     echo "== failed units"
     systemctl --failed --no-pager --no-legend || true
+    # The health watch's record of its last run (healthwatch.sh write_last): the one place a problem stays visible while no
+    # alert channel is configured.
+    echo "== healthwatch (last run)"
+    cat -- /var/lib/ravencia-healthwatch/last.txt 2>/dev/null || echo "no record yet"
     echo "== ravencia unit journal since ${since/T/ }"
     journalctl --no-pager -o short-iso --since "${since/T/ }" -u 'ravencia-*' | grep -vE ' (sudo|sudo-rs)\[| pam_unix\(' | tail -n 150 || true
     echo "== backup sets"

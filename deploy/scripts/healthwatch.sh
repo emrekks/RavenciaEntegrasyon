@@ -10,6 +10,11 @@ set -Eeuo pipefail
 #     connections against max_connections (RAVENCIA_DB_CONNECTION_ALERT_PERCENT,
 #     default 80) and the newest backup set's age (RAVENCIA_BACKUP_MAX_AGE_HOURS,
 #     default 30);
+#   - failed ravencia-* systemd units, the age of the WAL archive published for the off-site copy
+#     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
+#     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 13);
+#   - every run writes <state dir>/last.txt (time, ok or the problems, whether an alert channel exists): the record
+#     that stays when no alert channel is configured, printed by the read-only "host" request;
 #   - self-heal: an API container that Docker reports "unhealthy" on two
 #     consecutive runs is restarted (at most every 30 minutes, and only while
 #     PostgreSQL itself is healthy, since restarting cannot fix a database outage).
@@ -30,7 +35,8 @@ if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 source "$script_dir/lib.sh"
 
 now="$(date -u +%s)"
-uptime_seconds="$(cut -d. -f1 /proc/uptime)"
+# Test hook: RAVENCIA_HEALTHWATCH_UPTIME_FILE (a file in /proc/uptime format; a freshly booted CI runner is "still starting").
+uptime_seconds="$(cut -d. -f1 "${RAVENCIA_HEALTHWATCH_UPTIME_FILE:-/proc/uptime}")"
 if (( uptime_seconds < 600 )); then
   echo "Host booted ${uptime_seconds}s ago; the stack is still starting."
   exit 0
@@ -41,6 +47,22 @@ read_state() {
 }
 write_state() { printf '%s' "$2" > "$state_dir/$1"; }
 alert() { "$script_dir/send-alert.sh" "$1" || echo "Alert delivery failed: $1" >&2; }
+
+# The permanent record of the last run, for when no alert channel is set up (send-alert.sh then says "skipped" and nothing
+# reaches anyone): <state dir>/last.txt = the time, "ok" or "PROBLEMS", the run counter, whether an alert channel exists, and one
+# line per problem. The read-only "host" request (readonly-entrypoint.sh) prints it, so /prod-logs shows it every day.
+# Written through a rename, so a reader never sees half of it. It holds no secret.
+write_last() {
+  local verdict="$1" runs="$2" channels="none configured (alerts are NOT delivered, this file and systemctl --failed are the record)" line
+  shift 2
+  if "${sudo_cmd[@]}" test -s "$repository_root/deploy/secrets/alert_webhook_url.txt" || "${sudo_cmd[@]}" test -s "$repository_root/deploy/secrets/alert_smtp.txt"; then channels="configured"; fi
+  {
+    printf '%s %s (failing runs in a row: %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$runs"
+    printf 'alert channel: %s\n' "$channels"
+    for line in "$@"; do printf -- '- %s\n' "$line"; done
+  } > "$state_dir/.last.txt.new"
+  mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
+}
 
 service_container() {
   "${sudo_cmd[@]}" docker ps -aq \
@@ -105,6 +127,7 @@ if [[ -n "$disk_percent" ]] && (( disk_percent >= disk_limit )); then
 fi
 
 connection_limit_percent="${RAVENCIA_DB_CONNECTION_ALERT_PERCENT:-80}"
+wal_archive_on=0
 postgres_id="$(service_container postgres)"
 if [[ -n "$postgres_id" ]]; then
   # "<client connections> <max_connections>"; empty when PostgreSQL does not answer
@@ -126,12 +149,28 @@ if [[ -n "$postgres_id" ]]; then
             coalesce(last_failed_time > coalesce(last_archived_time, '-infinity'), false) from pg_stat_archiver" 2>/dev/null || true)"
   wal_max_age_minutes="${RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES:-20}"
   if [[ "$archiver" =~ ^on\ (-?[0-9]+)\ ([0-9]+)\ ([tf])$ ]]; then
+    wal_archive_on=1
     archived_ago="${BASH_REMATCH[1]}"
     if [[ "${BASH_REMATCH[3]}" == t ]]; then
       problems+=("WAL archiving is failing (${BASH_REMATCH[2]} failures; wal-archive.sh status)")
     elif (( archived_ago < 0 || archived_ago >= wal_max_age_minutes * 60 )); then
       problems+=("no WAL segment archived for $(( archived_ago < 0 ? -1 : archived_ago / 60 )) min (limit ${wal_max_age_minutes} min)")
     fi
+  fi
+  # The worker's Google Drive copy (the host tenant's "offsite-backup-state", the one the Drive backup page shows): the last
+  # full set copy and the WAL archive it carried, as ages in seconds ("-1" when never). No row, no Drive copy set up: nothing
+  # to judge. The limit is the same as for the host's own WAL publication below (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, 13: two
+  # copies a day, 12 hours apart, plus an hour).
+  drive_state="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -AtF ' ' -c \
+    "select coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastSuccessAt')::timestamptz)::bigint, -1),
+            coalesce(extract(epoch from now() - (s.\"ValueJson\"::jsonb->>'lastWalShippedAt')::timestamptz)::bigint, -1)
+     from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
+     join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
+     where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE'" 2>/dev/null || true)"
+  if [[ "$drive_state" =~ ^(-?[0-9]+)\ (-?[0-9]+)$ ]]; then
+    # Without archive_mode there is no WAL to expect in the copy: its age is then not judged.
+    drive_problem="$(drive_copy_problem "${BASH_REMATCH[1]}" "$(( wal_archive_on ? BASH_REMATCH[2] : 0 ))" "${RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS:-13}")"
+    [[ -z "$drive_problem" ]] || problems+=("$drive_problem")
   fi
 fi
 
@@ -175,6 +214,14 @@ if [[ -n "$backup_mountpoint" ]]; then
   else
     problems+=("no backup set found in marketplacehub_backup_staging")
   fi
+  # The WAL archive published for the off-site copy (wal-archive.sh ship, 08:45 and 20:45 UTC): its .verified marker is
+  # written last, so its write time is the last successful ship. Read with find (as the backup sets above are), not stat.
+  if (( wal_archive_on )); then
+    wal_marker="$("${sudo_cmd[@]}" find "$backup_mountpoint/offsite-extra/wal/.verified" -maxdepth 0 -printf '%T@' 2>/dev/null || true)"
+    wal_marker="${wal_marker%%.*}"
+    wal_problem="$(wal_offsite_host_problem "$wal_marker" "$now" "${RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS:-13}")"
+    [[ -z "$wal_problem" ]] || problems+=("$wal_problem")
+  fi
 fi
 
 # Self-heal the API (Docker's restart policy does not act on "unhealthy").
@@ -206,6 +253,7 @@ if ((${#problems[@]})); then
   failing_runs=$((failing_runs + 1))
   write_state failing_runs "$failing_runs"
   echo "Unhealthy (run $failing_runs): $summary"
+  write_last PROBLEMS "$failing_runs" "${problems[@]}" || echo "Could not write $state_dir/last.txt." >&2
   if (( failing_runs >= 2 && now - last_alert >= 3600 )); then
     alert "Health check failing for ~$(( failing_runs * 5 )) min: $summary"
     write_state last_alert "$now"
@@ -220,4 +268,5 @@ fi
 write_state failing_runs 0
 write_state last_alert 0
 write_state alerted false
+write_last ok 0 || echo "Could not write $state_dir/last.txt." >&2
 echo "Healthy."
