@@ -168,6 +168,45 @@ public static class ProductUpdateFields
     private static readonly IReadOnlySet<string> ShopifySupported = new HashSet<string>([Title, Description, Images], StringComparer.Ordinal);
     private static readonly IReadOnlySet<string> NoneSupported = new HashSet<string>(StringComparer.Ordinal);
 
+    public const string UnsupportedCode = "PRODUCT_UPDATE_FIELDS_UNSUPPORTED";
+
+    // The one sentence the panel shows for picked fields a marketplace's update does not take (the update refuses a pick
+    // with none it takes, UnsupportedCode). Shopify takes the whole card whatever is picked, so it never says this.
+    public static string? NotTakenMessage(string? platformCode, IEnumerable<string>? fields)
+    {
+        var platform = platformCode?.Trim().ToUpperInvariant();
+        if (fields is null || platform == PlatformCodes.Shopify) return null;
+        var supported = SupportedBy(platform);
+        var notTaken = Order.Where(field => !supported.Contains(field) && fields.Any(picked => string.Equals(picked?.Trim(), field, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (notTaken.Count == 0) return null;
+        var what = JoinTurkish(notTaken.Select(field => Labels[field]).ToList());
+        // Display text only: N11 and Pazarama name what their API does take; any other marketplace says the plain fact.
+        if (platform == PlatformCodes.N11)
+            return $"N11 API ile {what} güncellenmiyor; bunları N11 satıcı panelinden değiştirin. "
+                + "N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider.";
+        if (platform == PlatformCodes.Pazarama)
+            return $"Pazarama API ile ürün içeriği ({what}) güncellenmiyor; bunları Pazarama satıcı panelinden değiştirin. "
+                + "Pazarama'ya API ile yalnız KDV oranı gider.";
+        var name = ListingVerificationPolicy.PlatformName(platform);
+        return supported.Count == 0 ? $"{name} için panelde ürün bilgisi güncellemesi yok." : $"{name} API ile {what} güncellenmiyor.";
+    }
+
+    private static readonly string[] Order = [Title, Description, Images, Attributes, Warranty, Desi, Delivery, VatRate];
+    private static readonly Dictionary<string, string> Labels = new(StringComparer.Ordinal)
+    {
+        [Title] = "ürün adı",
+        [Description] = "açıklama",
+        [Images] = "görseller",
+        [Attributes] = "kategori özellikleri",
+        [Warranty] = "garanti süresi",
+        [Desi] = "desi",
+        [Delivery] = "teslimat süresi",
+        [VatRate] = "KDV oranı"
+    };
+
+    private static string JoinTurkish(IReadOnlyList<string> parts) =>
+        parts.Count <= 1 ? string.Concat(parts) : $"{string.Join(", ", parts.Take(parts.Count - 1))} ve {parts[^1]}";
+
     // No list (an older client) is every section, as before; an unknown code is refused rather than ignored.
     public static ServiceResult<ProductUpdateSections> Sections(IReadOnlyCollection<string>? fields)
     {

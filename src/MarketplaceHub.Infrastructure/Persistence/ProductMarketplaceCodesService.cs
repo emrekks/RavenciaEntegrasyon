@@ -5,8 +5,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class CatalogService
+// The product editor's Hepsiburada and Shopify codes: the list of each variant's codes and the save of typed ones.
+// CatalogService builds it once over its own DbContext and clock and hands it the ICatalogService marketplace code members.
+internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvider timeProvider)
 {
+    // Hepsiburada and Shopify address a variant by their own code (hbSku, variant id); the product editor shows
+    // them for every variant of the colour family it edits.
+    private static readonly string[] MarketplaceCodePlatforms = [PlatformCodes.Hepsiburada, PlatformCodes.Shopify];
+
+    // Shopify's variant id as a number, from the id itself, its gid or an admin link ending in /variants/{id}.
+    private static readonly System.Text.RegularExpressions.Regex ShopifyVariantId = new(@"^(?:gid://shopify/ProductVariant/|.*/variants/)?(\d{1,20})(?:[/?#].*)?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+
     public async Task<ServiceResult<ProductMarketplaceCodesView>> GetProductMarketplaceCodesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var product = await CatalogQueries.VisibleProducts(db, tenantId).SingleOrDefaultAsync(x => x.Id == id, cancellationToken);

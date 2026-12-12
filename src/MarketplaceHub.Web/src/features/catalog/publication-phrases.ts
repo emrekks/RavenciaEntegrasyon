@@ -1,4 +1,5 @@
 import type { MarketplaceFamilyUpdate, MarketplacePublishOutcome, MarketplaceUpdateOutcome, PublishGroup } from './product-publication-submit'
+import { updatesFamilyFromOneCard } from './product-editor/update-record'
 
 // The phrases the toast after Kaydet / Yayınla / Güncelle is built from (product-publication-submit.ts writes the lines,
 // save-result-groups.ts the per-marketplace blocks): one place, so both say the same thing.
@@ -132,4 +133,15 @@ export function productInformationText(family: MarketplaceFamilyUpdate | undefin
 // Part of the pick did not go: a colour refused or absent, or variants the server left out of a queued card.
 export function familyUpdateFailed(outcome: MarketplaceUpdateOutcome) {
   return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0)) || Boolean(outcome.skippedVariants?.length)
+}
+
+/**
+ * How a refusal of a family update names the colours it stopped. Where one request carries the whole family (Shopify,
+ * PttAVM) the refusal is the family's, not the opened colour's: no colour is named. A refusal of every colour says
+ * "7 rengin tamamı" instead of listing them; otherwise the colours are named.
+ */
+export function familyRefusalScope(family: MarketplaceFamilyUpdate | undefined, colours: readonly string[], platformCode?: string | null) {
+  if (updatesFamilyFromOneCard(platformCode)) return { note: '', scope: '', items: undefined }
+  if (family && family.cards > 1 && colours.length === family.cards) return { note: ` (${family.cards} rengin tamamı)`, scope: `${family.cards} rengin tamamı`, items: undefined }
+  return { note: ` (${colours.join(', ')})`, scope: colours.length ? `${colours.length} renk` : '', items: colours }
 }

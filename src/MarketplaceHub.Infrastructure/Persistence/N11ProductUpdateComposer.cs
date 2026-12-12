@@ -37,7 +37,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
     public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, IReadOnlyCollection<string>? fields, CancellationToken cancellationToken)
     {
         var picks = Picks(fields);
-        if (!picks.Any) return Fail("PRODUCT_UPDATE_FIELDS_UNSUPPORTED", "Seçilen ürün bilgileri N11'e gönderilemiyor: N11 API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi güncellenir.");
+        if (!picks.Any) return Fail(ProductUpdateFields.UnsupportedCode, ProductUpdateFields.NotTakenMessage(PlatformCodes.N11, fields) ?? "Gönderilecek en az bir ürün bilgisi alanı seçin.");
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", status: 404);
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün güncellenemez.");
@@ -45,7 +45,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         if (connection is null) return Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", status: 404);
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("N11"));
-        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Listing profile etkinleştirilmeden güncelleme işi oluşturulamaz.");
+        if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; güncelleme işi oluşturulamaz.");
 
         // Every listing of the card takes the job's payload hash (the job checks it); only the SKUs n11 holds are sent.
         var listings = await (from listing in db.ChannelListingVariants.AsNoTracking()

@@ -5,12 +5,12 @@ import { ApiRequestError, hubApi } from '../../../shared/api'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { recordProductUpdateNotices, type ProductUpdateAccepted } from './product-update-notices'
 import { type FollowedJob } from '../../../shared/job-outcome'
-import { platformUpdatePlan, productInformationLabel } from './platform-update-fields'
+import { notTakenSentence, platformUpdatePlan, productInformationLabel } from './platform-update-fields'
 import { publishCardPlan } from './publish-card-variants'
 import { isPublicationLive, isSkippedByPublish } from '../publication-status'
 import { familyCardsInPanelOrder } from '../family-card-order'
 import { holdsFamilyAsOneProduct, isNoExternalChanges, type MarketplaceFamilyUpdate, type MarketplacePublishOutcome, type MarketplaceUpdateOutcome, type PublicationAccepted } from '../product-publication-submit'
-import { familyCardName, familyUpdatePlanWithLinks } from './family-update-plan'
+import { familyCardName, familyUpdatePlanWithLinks, updatesFamilyFromOneCard } from './family-update-plan'
 import { AcceptedJob, Product, preferredColorOption, variantOptionEntries } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { type ProductUpdateRequest, type PublicationStatus, type SavedListingProfile, type VariantDraft } from './editor-types'
@@ -69,6 +69,10 @@ export async function sendToMarketplaces({
         // Only what this marketplace takes of the pick goes: the product fields it carries, and the price and/or stock.
         const updatePlatformCode = connections.data?.items.find(item => item.id === connectionId)?.platformCode
         const plan = platformUpdatePlan(updatePlatformCode ?? '', platformUpdate.fields)
+        update.platformCode = updatePlatformCode
+        // Picked product fields this marketplace's API does not take (N11's pictures, Pazarama's content): said with what to
+        // do instead. They are out of the plan, so nothing is sent for them; this is the sentence only.
+        update.notTaken = notTakenSentence(updatePlatformCode, plan.skipped)
         if (plan.productFields.length) {
           // The editor shows the model family as one product, so the product information goes for every colour
           // card of it that is on this marketplace (family-update-plan.ts); a card not there is named, and one
@@ -90,7 +94,8 @@ export async function sendToMarketplaces({
               )
               recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, platformCode: updatePlatformCode, connectionId })
               if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName, colours: familyPlan.familyCards } : {}) })
-              family.queuedCards++
+              // Shopify and PttAVM carry the whole family in the opened card's request: every colour went with it.
+              family.queuedCards = updatesFamilyFromOneCard(updatePlatformCode) ? family.cards : family.queuedCards + 1
               family.queuedVariants += card.variants
               // The variants the server left out of this card's update (not on the marketplace yet), each with its reason.
               if (accepted?.skippedVariants?.length) {

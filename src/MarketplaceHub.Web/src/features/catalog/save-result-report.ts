@@ -1,6 +1,6 @@
 import type { ToastReport, ToastReportBlock, ToastReportRow, ToastReportStatus } from '../../shared/toast-report'
 import {
-  cardsNote, cardsScope, enqueuedPhraseParts, familyUpdateFailed, groupRefusals, holdsFamilyAsOneProduct, mappingFixHint, mappingGapText, skippedPhrase, type Refusal
+  cardsNote, cardsScope, enqueuedPhraseParts, familyRefusalScope, familyUpdateFailed, groupRefusals, holdsFamilyAsOneProduct, mappingFixHint, mappingGapText, skippedPhrase, type Refusal
 } from './publication-phrases'
 import type { MarketplacePublishOutcome, MarketplaceUpdateOutcome, ProductSaveOutcome, ProductUpdateSkippedVariant, PublicationSkippedVariant } from './product-publication-submit'
 
@@ -108,16 +108,23 @@ function addUpdateBlock(blocks: ReportBlocks, outcome: MarketplaceUpdateOutcome)
     const said = withReason('Aktarım başlatılamadı', outcome.error)
     rows.push(row(said.text, { detail: said.detail }))
     problem = true
-  } else if (!queued && !unchanged && !familyUpdateFailed(outcome)) {
+  } else if (!queued && !unchanged && !familyUpdateFailed(outcome) && !outcome.notTaken) {
     rows.push(row('Seçilen bilgilerden gidecek olan yok', { hint: 'İş açılmadı' }))
     problem = true
+  }
+  if (outcome.notTaken) {
+    // The marketplace does not take the picked fields by its API: the first clause is the row, what to do the hint. Not a
+    // failure when something else went.
+    const [said, ...todo] = outcome.notTaken.split(/(?<=;)\s+|(?<=\.)\s+/u)
+    rows.push(row(trimEnd(said).replace(/[;.]$/u, ''), { hint: todo.length ? capitalise(todo.join(' ')) : 'İş açılmadı' }))
+    problem ||= !queued && !unchanged
   }
   if (family?.absent.length) {
     rows.push(row(`${family.absent.length} renk atlandı: bu mağazada yok`, { hint: 'Önce Yayınla ile gönderin', items: family.absent, itemsLabel: 'Renkleri' }))
     problem = true
   }
   rows.push(...skippedVariantRows(skipped))
-  const refusals = [...(family?.failures ?? [])].map(([message, names]): Refusal => ({ message, cards: names, note: ` (${names.join(', ')})`, scope: names.length ? `${names.length} renk` : '', items: names }))
+  const refusals = [...(family?.failures ?? [])].map(([message, names]): Refusal => ({ message, cards: names, ...familyRefusalScope(family, names, outcome.platformCode) }))
   rows.push(...refusalRows(refusals, 'Renkleri'))
   problem ||= skipped.length > 0 || refusals.length > 0
   blocks.add(outcome.platformName, rows, { queued, problem })

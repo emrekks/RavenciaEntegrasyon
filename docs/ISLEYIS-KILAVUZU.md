@@ -1099,8 +1099,8 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
-  bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogService.ProductList.cs` › `BulkSetStatusAsync`;
-  `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogService.BulkField.cs` › `ApplyBulkFieldAsync`).
+  bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogBulkEditService.cs` › `BulkSetStatusAsync`;
+  `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
   Toplu Satışa Kapat zorunlu alana bakmaz.
 - **Klasik içe aktarma** (`/imports`): zorunlu alanı eksik yeni ürün **taslak** açılır (`ImportJobProcessor.cs` › `CreatesDraft`).
   Dosyada **Garanti Süresi (Ay)** ve **Teslimat Süresi (Gün)** sütunları verilebilir (sahip kararı, 13 Kas): garanti 0–240 ay
@@ -1277,7 +1277,7 @@ _Son doğrulama: 9 Aralık 2026._
 Süresi (Ay), Teslimat Süresi (Gün), Satış Durumu, Marka, Kategori, Güvenlik Stoğu, Açıklama (`BulkProductFields.cs` › `BulkProductFields`).
 Yalnız Sahip ve Yönetici kullanabilir.
 
-Kurallar (`CatalogService.BulkField.cs` › `BulkSetFieldAsync`):
+Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
 
 - Model alanları (3.1) modele ve seçilen modellerin **tüm renk kartlarına** yazılır; sonuç "Model İçindeki N Renge Uygulandı"
   der. Aynı model kodunun başka markadaki kartı ayrı modeldir; yalnız kendisi seçildiyse yazılır. **Marka** atamak modeli o
@@ -1291,7 +1291,7 @@ Kurallar (`CatalogService.BulkField.cs` › `BulkSetFieldAsync`):
   ürün düzenleyiciyle aynı tek sınır, `ProductDesi.cs`),
   güvenlik stoğu ≤100.000, açıklama ≤60.000 karakter (`BulkProductFields.cs` › `MaxSafetyStock`).
 - Taslak buradan satışa açılamaz. Garanti "0 = garanti yok" boş olarak saklanır. Satış Durumu'nu Satışa Açık yapmak,
-  zorunlu alanı eksik kapalı kartı açmaz: kart adıyla bildirilir ve bırakılır (`CatalogService.BulkField.cs` › `ApplyBulkFieldAsync`).
+  zorunlu alanı eksik kapalı kartı açmaz: kart adıyla bildirilir ve bırakılır (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
 
 ### 3.9 Kategoriler, özellikler, markalar, seçenekler (panel tarafı)
 

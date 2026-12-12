@@ -51,3 +51,44 @@ export const rowHasMore = (row: ToastReportRow) => Boolean(row.items?.length || 
 
 /** The toggle's text: "Varyantları Göster" / "Varyantları Gizle"; a row with only a long sentence says "Ayrıntıyı". */
 export const rowToggleLabel = (row: ToastReportRow, open: boolean) => `${row.items?.length ? row.itemsLabel ?? 'Ayrıntıyı' : 'Ayrıntıyı'} ${open ? 'Gizle' : 'Göster'}`
+
+/** A notification's result over several marketplaces as the toast drew it (one block per marketplace); the history draws it the same way and the sentence stays the message. */
+export type ToastReportCarrier = { report?: ToastReport }
+
+const reportStatuses = new Set<string>(Object.keys(toastReportStatusLabels))
+const text = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
+
+/**
+ * A stored report as far as it is well formed (the notification history and the center keep the toast's report): a block
+ * without a name or rows, or a row without text, is left out; nothing is made up. Undefined when nothing is left.
+ */
+export function readToastReport(value: unknown): ToastReport | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as { notes?: unknown; blocks?: unknown }
+  if (!Array.isArray(raw.blocks)) return undefined
+  const blocks = raw.blocks.slice(0, 20).flatMap((entry): ToastReportBlock[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const block = entry as { name?: unknown; status?: unknown; rows?: unknown }
+    const name = text(block.name, 80)
+    if (!name || !Array.isArray(block.rows)) return []
+    const rows = block.rows.slice(0, 30).flatMap((item): ToastReportRow[] => {
+      if (!item || typeof item !== 'object') return []
+      const row = item as Record<string, unknown>
+      const rowText = text(row.text, 400)
+      if (!rowText) return []
+      const items = Array.isArray(row.items) ? row.items.flatMap(entry => text(entry, 120) ?? []).slice(0, 100) : []
+      return [{ text: rowText, hint: text(row.hint, 400), items: items.length ? items : undefined, itemsLabel: text(row.itemsLabel, 40), detail: text(row.detail, 2000) }]
+    })
+    if (!rows.length) return []
+    const status = typeof block.status === 'string' && reportStatuses.has(block.status) ? block.status as ToastReportStatus : undefined
+    return [{ name, status, rows }]
+  })
+  if (!blocks.length) return undefined
+  const notes = Array.isArray(raw.notes) ? raw.notes.flatMap(note => text(note, 600) ?? []).slice(0, 10) : []
+  return { notes, blocks }
+}
+
+/** One line for a list: each marketplace with its status ("Trendyol: Gönderiliyor · Shopify: Gönderilmedi"). */
+export function toastReportSummary(report: ToastReport) {
+  return report.blocks.map(block => block.status ? `${block.name}: ${toastReportStatusLabels[block.status]}` : block.name).join(' · ')
+}

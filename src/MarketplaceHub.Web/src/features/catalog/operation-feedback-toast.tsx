@@ -38,11 +38,12 @@ function feedbackLineDetails(lines: readonly string[] | undefined): Notification
 /** The toast's notification: its own title, the sentence, and whatever the screen knows about where and what. */
 export function recordOperationFeedback(feedback: OperationFeedback) {
   const context = feedback.context ?? {}
-  const details = [...feedbackLineDetails(feedback.lines), ...(context.details ?? [])]
+  // A result drawn as blocks keeps the blocks (the history draws them as the toast did) instead of a row per line.
+  const details = [...(feedback.report ? [] : feedbackLineDetails(feedback.lines)), ...(context.details ?? [])]
   // D-8: the wording policy keeps no warning, so a finished warning or partial result is recorded here, as the job
   // outcome notices do; a persistent one is work in progress and stays a toast.
   const record = noticeRecord(feedback.record ?? context.record, `${feedback.title ?? context.title ?? ''} ${feedback.message}`, feedback.kind, feedback.persistent)
-  return appendNotification({ ...context, title: feedback.title ?? context.title, message: feedback.message, kind: feedback.kind, details: details.length > 0 ? details : undefined, record })
+  return appendNotification({ ...context, title: feedback.title ?? context.title, message: feedback.message, kind: feedback.kind, details: details.length > 0 ? details : undefined, report: feedback.report, record })
 }
 
 /** How an operation's feedback looks as a toast. */

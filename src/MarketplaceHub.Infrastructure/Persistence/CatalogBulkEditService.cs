@@ -10,8 +10,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // every variant (where the editor keeps it). Only that field is written and nothing else of the card is checked, so a
 // card missing its prices still takes a desi. Each model is saved on its own: a model changed meanwhile by another save
 // (the version check) is named and left, the rest go through. Nothing is sent to a marketplace; the changed cards' links
-// are marked as holding local changes, as the editor's save does.
-public sealed partial class CatalogService
+// are marked as holding local changes, as the editor's save does. Toplu Satışa Aç / Kapat (BulkSetStatusAsync) moves the
+// same rows as Toplu Değer Ata's Satış Durumu. CatalogService builds this class once over its own DbContext and clock and
+// hands it the ICatalogService bulk edit members.
+internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeProvider)
 {
     public const string BulkFieldAuditAction = "PRODUCT_BULK_FIELD_SET";
     private const string BulkFieldChangedMeanwhile = "İşlem sırasında başka bir kayıtla değişti; yazılmadı. Sayfayı yenileyip tekrar deneyin.";
@@ -266,5 +268,58 @@ public sealed partial class CatalogService
         if (value.Field is not (BulkProductFields.Status or BulkProductFields.SafetyStock) && changedProducts.Count > 0)
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [.. changedProducts.Select(product => product.Id)], CatalogLocalEdits.ProductField, cancellationToken);
         return new(changedProducts.Count, products.Count - changedProducts.Count - left, variantCount, note, skipped);
+    }
+
+    public async Task<ServiceResult<BulkProductStatusResult>> BulkSetStatusAsync(Guid tenantId, BulkProductStatusCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null)
+    {
+        var ids = command.ProductIds.Distinct().ToArray();
+        if (ids.Length is 0 or > 500) return ServiceResult<BulkProductStatusResult>.Fail("BULK_PRODUCT_LIMIT", "Toplu işlemde 1-500 ürün seçilebilir.", 422);
+        if (!Enum.TryParse<ProductStatus>(command.Status, true, out var status) || status == ProductStatus.Draft)
+            return ServiceResult<BulkProductStatusResult>.Fail("BULK_PRODUCT_STATUS_INVALID", "Toplu işlem yalnız ACTIVE veya ARCHIVED durumuna izin verir.", 422);
+
+        var products = await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
+        if (products.Count != ids.Length) return ServiceResult<BulkProductStatusResult>.Fail("BULK_PRODUCT_NOT_FOUND", "Seçilen ürünlerden biri bulunamadı veya bu çalışma alanına ait değil.", 404);
+        // A draft goes on sale only from its editor, with every rule met (ProductDraftPolicy): the bulk change leaves it as it is.
+        products.RemoveAll(product => ProductDraftPolicy.IsDraft(product.Status));
+        // A closed card goes on sale only with every required field (ProductRequiredFields). Owner, 13 Nov 2026: "Eksik
+        // olanı atlasın, bildirsin": the complete cards are opened, each incomplete one is skipped and returned with what
+        // it misses (the panel notifies it).
+        List<RequiredFieldsSkippedProduct> skipped = [];
+        if (status == ProductStatus.Active
+            && await CatalogQueries.IncompleteCardsAsync(db, tenantId, [.. products.Where(product => product.Status != ProductStatus.Active).Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
+        {
+            skipped = [.. incomplete.Select(SkippedFor)];
+            var skippedIds = incomplete.Select(item => item.Product.Id).ToHashSet();
+            products.RemoveAll(product => skippedIds.Contains(product.Id));
+        }
+        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        await ApplyBulkStatusAsync(tenantId, products, status, actorUserId, correlation, timeProvider.GetUtcNow(), cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult<BulkProductStatusResult>.Ok(new(products.Count, skipped));
+    }
+
+    private static RequiredFieldsSkippedProduct SkippedFor(IncompleteCard card) =>
+        new(card.Product.Id, card.Product.Title.Trim(), card.ModelCode, [.. card.Gaps.Select(gap => gap.Label)]);
+
+    // D4 (K8): the bulk change moves the same rows as the editor's status change: the product, its sale rows and its
+    // marketplace links (a local edit). Archive and activate are both status flips only, so an archived product comes
+    // back with its variants and images on activation. Drafts are left out by the caller. Nothing is saved here.
+    private async Task ApplyBulkStatusAsync(Guid tenantId, IReadOnlyList<Product> products, ProductStatus status, Guid? actorUserId, string correlation, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var changedProductIds = products.Where(product => product.Status != status).Select(product => product.Id).ToArray();
+        var variants = changedProductIds.Length == 0
+            ? []
+            : await db.ProductVariants.Where(x => x.TenantId == tenantId && changedProductIds.Contains(x.ProductId) && x.Status != status).ToListAsync(cancellationToken);
+        foreach (var product in products)
+        {
+            if (ProductChangeLog.Status(tenantId, product.Id, null, product.Status, status, ProductChangeSources.BulkEdit, actorUserId, null, correlation, now) is { } change)
+                db.ProductChangeEntries.Add(change);
+            product.Status = status;
+            product.ArchivedAt = status == ProductStatus.Archived ? product.ArchivedAt ?? now : null;
+            product.UpdatedAt = now;
+            product.BumpVersion();
+        }
+        foreach (var variant in variants) { variant.Status = status; variant.UpdatedAt = now; variant.BumpVersion(); }
+        await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, changedProductIds, CatalogLocalEdits.ProductField, cancellationToken);
     }
 }
