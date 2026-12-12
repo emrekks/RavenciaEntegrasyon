@@ -3,7 +3,6 @@ using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -274,7 +273,7 @@ public sealed partial class InvoicingJobProcessor
         if (existing is not null)
         {
             existing.PermanentUrl ??= document.PermanentUrl; if (!inReview) InvoiceStatusTransition.ClearError(invoice); invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
-            await QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, existing.PermanentUrl, correlationId, cancellationToken, retryKey);
+            await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, existing.PermanentUrl, correlationId, cancellationToken, retryKey);
             await db.SaveChangesAsync(cancellationToken); return true;
         }
         await using var content = new MemoryStream(document.Content, writable: false); var assetId = Guid.CreateVersion7(); var stored = await files.SaveAsync(tenantId, $"{assetId:N}-{Path.GetFileName(document.FileName)}", document.MimeType, content, document.Content.LongLength, cancellationToken);
@@ -282,75 +281,7 @@ public sealed partial class InvoicingJobProcessor
         db.InvoiceDocuments.Add(new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, DocumentType = document.DocumentKind, FileAssetId = assetId, Sha256 = hash, ExternalDocumentId = document.ExternalDocumentId, PermanentUrl = document.PermanentUrl, CreatedAt = timeProvider.GetUtcNow() });
         if (!inReview) InvoiceStatusTransition.ClearError(invoice);
         invoice.UpdatedAt = timeProvider.GetUtcNow(); invoice.BumpVersion();
-        await QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, document.PermanentUrl, correlationId, cancellationToken, retryKey);
+        await followUpJobs.QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, document.PermanentUrl, correlationId, cancellationToken, retryKey);
         await db.SaveChangesAsync(cancellationToken); return true;
-    }
-
-    private async Task QueueMarketplaceDeliveryAfterDocument(Guid tenantId, Invoice invoice, string? permanentUrl, string correlationId, CancellationToken cancellationToken, string retryKey = "")
-    {
-        // Only an accepted invoice is delivered; any other status (cancelled, in review...) has its own path. A retry
-        // also delivers one whose earlier delivery failed (MarketplaceFailed) or sent nothing (MarketplacePending without
-        // a delivery state, InvoiceDeliveryRetryReader), never one in review or being cancelled.
-        var retrying = !string.IsNullOrEmpty(retryKey);
-        if (!(invoice.Status == InvoiceStatus.Accepted || retrying && invoice.Status is InvoiceStatus.MarketplaceFailed or InvoiceStatus.MarketplacePending)) return;
-        var packages = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
-        var marketplaceConnectionIds = packages.Select(item => item.ConnectionId).Distinct().ToArray();
-        if (marketplaceConnectionIds.Length == 0)
-        {
-            RecordAutomaticDeliverySkip(invoice, InvoiceMarketplaceAutoDeliveryPolicy.PackageMissingCode);
-            return;
-        }
-        if (marketplaceConnectionIds.Length > 1)
-        {
-            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, "INVOICE_PACKAGE_CONNECTION_MISMATCH");
-            invoice.UpdatedAt = timeProvider.GetUtcNow();
-            invoice.BumpVersion();
-            return;
-        }
-        var marketplaceConnectionId = marketplaceConnectionIds[0];
-        var environments = await db.PlatformConnections.AsNoTracking()
-            .Where(connection => connection.TenantId == tenantId && (connection.Id == invoice.ProviderConnectionId || connection.Id == marketplaceConnectionId))
-            .Select(connection => new { connection.Id, connection.Environment })
-            .ToDictionaryAsync(connection => connection.Id, connection => connection.Environment, cancellationToken);
-        environments.TryGetValue(invoice.ProviderConnectionId, out var providerEnvironment);
-        environments.TryGetValue(marketplaceConnectionId, out var marketplaceEnvironment);
-        if (!InvoiceDeliveryEnvironmentPolicy.IsCompatible(providerEnvironment, marketplaceEnvironment))
-        {
-            InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceDeliveryEnvironmentPolicy.MismatchErrorCode);
-            invoice.UpdatedAt = timeProvider.GetUtcNow();
-            invoice.BumpVersion();
-            return;
-        }
-        // Every marketplace with a delivery adapter is gated the same way (InvoiceMarketplaceAutoDeliveryPolicy). The
-        // hand-kept INVOICE_DELIVER capability record no longer gates it: a stale "Unknown" (n11 after a credential
-        // rotation) silently kept issued invoices off the marketplace.
-        var marketplaceConnection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(connection => connection.TenantId == tenantId && connection.Id == marketplaceConnectionId, cancellationToken);
-        var skip = marketplaceConnection is null
-            ? InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode
-            : InvoiceMarketplaceAutoDeliveryPolicy.SkipReason(
-                marketplaceConnection.PlatformCode,
-                marketplaceConnection.Status,
-                marketplaceConnection.Environment,
-                marketplaceConnection.SettingsJson,
-                configuration.GetValue<bool>("FeatureFlags:ExternalWrites"),
-                configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
-                !string.IsNullOrWhiteSpace(permanentUrl),
-                await ShopifyWriteScopeVerifiedAsync(tenantId, marketplaceConnection, cancellationToken));
-        if ((skip = await WriteGateShadowHooks.InvoiceQueueAsync(db, configuration, tenantId, marketplaceConnection, skip, cancellationToken)) is not null)
-        {
-            RecordAutomaticDeliverySkip(invoice, skip);
-            return;
-        }
-        await EnqueueAutomaticJob(tenantId, marketplaceConnectionId, invoice.Id, InvoicingJobTypes.MarketplaceDelivery, retrying ? $"after-document:{retryKey}" : "after-document", correlationId, cancellationToken);
-    }
-
-    // The invoice stays Accepted; the code tells the invoice screen (and the orders list, IssuedInvoiceNotOnPlatform)
-    // that it was not sent to the marketplace and why. A later delivery clears it.
-    private void RecordAutomaticDeliverySkip(Invoice invoice, string code)
-    {
-        InvoiceStatusTransition.SetErrorCode(invoice, code);
-        invoice.UpdatedAt = timeProvider.GetUtcNow();
-        invoice.BumpVersion();
     }
 }

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -68,7 +67,7 @@ public sealed partial class InvoicingJobProcessor
                     break;
                 }
                 InvoiceStatusTransition.Move(invoice, InvoiceStatus.Accepted, null);
-                await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
+                await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
                 break;
             case not ("REJECTED" or "CANCELLED") when invoice.Status == InvoiceStatus.Rejected && invoice.SequencePurpose != "SALE":
                 // B14A-05: the provider now reads a refused invoice the owner replaced as anything but refused or cancelled
@@ -90,7 +89,7 @@ public sealed partial class InvoicingJobProcessor
                 return true;
             case "ACCEPTED":
                 InvoiceStatusTransition.Move(invoice, InvoiceStatus.Accepted, null);
-                await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
+                await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
                 break;
             case "REJECTED":
                 InvoiceStatusTransition.Move(invoice, cancellationPending ? InvoiceStatus.CancellationRejected : InvoiceStatus.Rejected, $"REMOTE_STATUS_{remote.RawStatus}");
@@ -164,7 +163,7 @@ public sealed partial class InvoicingJobProcessor
             if (invoice.Status == InvoiceStatus.CancellationPending)
                 // Keyed per cancellation request: after a refused cancellation, a new request that the provider answers
                 // "pending" must get its own reconcile, which the first request's key would otherwise block for good.
-                await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, CancellationReconcileSuffix(correlationId), correlationId, cancellationToken);
+                await followUpJobs.EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceReconcile, CancellationReconcileSuffix(correlationId), correlationId, cancellationToken);
         }
         else
         {
@@ -186,28 +185,4 @@ public sealed partial class InvoicingJobProcessor
 
     // One reconcile per cancellation request (its correlation id); a retry of the same cancellation job keeps the key.
     internal static string CancellationReconcileSuffix(string correlationId) => $"after-cancellation:{InvoiceJobReadRules.Hash(correlationId)[..16]}";
-
-    private async Task EnqueueAutomaticJob(Guid tenantId, Guid connectionId, Guid invoiceId, string jobType, string suffix, string correlationId, CancellationToken cancellationToken)
-    {
-        var dedup = $"{jobType}:{invoiceId}:{suffix}";
-        // The key first, then the delivery hold, then the priority lookup: a key already taken costs no further query.
-        if (await Jobs.JobEnqueuer.KeyTakenAsync(db, tenantId, jobType, dedup, cancellationToken)) return;
-        // At most one delivery job of an invoice waits, runs or sits in review at a time, whatever key started it: a
-        // later trigger adds none next to it. The owner's own retry (its key carries "delivery-retry:manual:") is not held
-        // by a job in review, only by one that still runs.
-        if (jobType == InvoicingJobTypes.MarketplaceDelivery
-            && await InvoiceDeliveryJobHygiene.AutomaticDeliveryHeldAsync(db, tenantId, invoiceId, null,
-                reviewHolds: !suffix.Contains(":delivery-retry:manual:", StringComparison.Ordinal), cancellationToken)) return;
-        var payload = JsonSerializer.Serialize(new { invoiceId });
-        // Status check, document and marketplace delivery follow a submission the user waits for, so they run in
-        // the user lane, at the pace of that submission: a single click's chain stays ahead of a bulk confirmation,
-        // and a bulk (or scheduler-started) chain yields to single user actions.
-        var needle = invoiceId.ToString();
-        var submitPriority = await db.IntegrationJobs.AsNoTracking()
-            .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.InvoiceSubmit && job.PayloadJson.Contains(needle))
-            .OrderByDescending(job => job.CreatedAt)
-            .Select(job => (int?)job.Priority)
-            .FirstOrDefaultAsync(cancellationToken);
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, jobType, payload, dedup, correlationId, timeProvider.GetUtcNow()) { Priority = JobPriorityPolicy.ForFollowUp(submitPriority), TriggerType = "user" });
-    }
 }

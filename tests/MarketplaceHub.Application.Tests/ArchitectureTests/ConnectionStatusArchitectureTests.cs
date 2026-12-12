@@ -53,7 +53,7 @@ public sealed partial class ConnectionStatusArchitectureTests(Xunit.Abstractions
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Drafts.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.cs"] = 3,
-        ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryRecovery.cs"] = 2,
+        ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceDueScan.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs"] = 1,

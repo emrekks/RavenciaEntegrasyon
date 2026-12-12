@@ -182,7 +182,7 @@ public sealed partial class HookedTableBulkWriteArchitectureTests(ITestOutputHel
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|catalog.product_change_entries"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|integration.platform_connections"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|integration.sync_cursors"] = 1,
-        ["src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryRecovery.cs|Invoice"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceDueScan.cs|Invoice"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|Order"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|ShipmentPackage"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs|MarketplaceVariantLink"] = 5,
