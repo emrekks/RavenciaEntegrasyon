@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // values are read from the code. The two findings it first pinned (stale leaf flags after a move, a blank name accepted on
 // update) were fixed on 12 Dec 2026 and are tested here as the corrected behaviour.
 [Collection("postgres-integration")]
-public sealed class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
     public async Task Categories_AreCreatedUnderTheirParent_AndADuplicateNameUnderTheSameParentIsRefused()
