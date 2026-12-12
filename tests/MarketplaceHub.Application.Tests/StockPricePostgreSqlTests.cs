@@ -1414,7 +1414,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
             Assert.Equal("MARKETPLACE_CODE_IN_USE", refused.Error?.Code);
             Assert.Contains("OTHER-S", refused.Error!.Message, StringComparison.Ordinal);
-            Assert.True(refused.Error.FieldErrors!.ContainsKey(CatalogService.MarketplaceCodeField(medium.Id, hepsiburada.Id)));
+            Assert.True(refused.Error.FieldErrors!.ContainsKey(ProductMarketplaceCodesService.MarketplaceCodeField(medium.Id, hepsiburada.Id)));
         }
 
         await using (var db = fixture.CreateContext())
