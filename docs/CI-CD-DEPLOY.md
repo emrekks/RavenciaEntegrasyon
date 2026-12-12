@@ -930,7 +930,7 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `backend-postgres`
-  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, sonda `gate`; bunlara bilgilendirici görsel iş `ui-design` ve yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (5 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
@@ -985,9 +985,19 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
   Taban (`layout-baseline.json`) yalnız küçülür. Ölçüm: üç koşu aynı rapor, animasyonlar dondurulup işlemci 6 kat kısılınca da aynı;
   Linux'ta 4–5 dk (en çok 11 dk). Chromium sistem kitaplıklarının kurulumu (apt) geçici hatalara karşı üç kez denenir.
-  `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) işi
-  `continue-on-error` ile **bilgilendiricidir** (Linux'ta 22–28 dk; `gate`'in `needs` listesinde yoktur); çıktıları 7 gün saklanır.
-  İkisi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`).
+  `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
+  (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
+  `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları sırayla 5 paralel dilime dağıtılır
+  (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
+  her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
+  pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Beklenen dilim süresi
+  yaklaşık 7 dk (en çok 9 dk; `timeout-minutes: 20`). `fail-fast: false`: kırmızı bir dilim ötekileri iptal etmez, bir koşu tüm bulguları listeler;
+  her dilimin çıktısı `ui-design-out-<n>` adıyla 7 gün saklanır. Dilimlerin birleşiminin tüm rotalar olduğunu
+  `route-shard.test.mjs` kanıtlar (vitest), kapı kuralını `tests/ops/test-ci-ui-gate.sh` sınar.
+  Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
+  (gate atlananı başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
+  anahtarlıdır, bu yüzden dilimleme istisna listesini etkilemez.
 - Ön yüz `npm run lint` adımı her zaman çalışır.
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
   `fast-deploy.sh` testleri yine koşar.

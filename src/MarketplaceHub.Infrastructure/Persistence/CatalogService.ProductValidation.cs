@@ -75,7 +75,7 @@ public sealed partial class CatalogService
     private async Task<ServiceError?> ValidateVariantOptionsAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<CreateVariantCommand> variants, CancellationToken cancellationToken)
     {
         var keys = variants.SelectMany(x => x.Options?.Keys ?? Array.Empty<string>())
-            .Select(Normalize)
+            .Select(CatalogText.Normalize)
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -87,7 +87,7 @@ public sealed partial class CatalogService
                                            select attribute.Name).ToListAsync(cancellationToken);
         if (configuredOptionNames.Count > 0)
         {
-            var allowed = configuredOptionNames.Select(Normalize).ToHashSet(StringComparer.Ordinal);
+            var allowed = configuredOptionNames.Select(CatalogText.Normalize).ToHashSet(StringComparer.Ordinal);
             if (keys.Any(key => !allowed.Contains(key))) return new("OPTION_MAPPING_REQUIRED", "Ürün seçenekleri Eşleştirmeler › Kategori Eşleme › Ürün Seçenekleri bölümünde tanımlanan başlıklardan seçilmelidir.", 422, new Dictionary<string, string[]> { ["variants"] = ["Seçenek başlıklarını önce kategori eşlemesinde OPTION olarak işaretleyin."] });
         }
         return null;
@@ -97,13 +97,13 @@ public sealed partial class CatalogService
     {
         var optionRows = commands.SelectMany((command, index) => (command.Options ?? new Dictionary<string, string>()).Select(pair => (command, index, pair.Key, pair.Value)))
             .Where(row => !string.IsNullOrWhiteSpace(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
-            .GroupBy(row => Normalize(row.Key), StringComparer.Ordinal)
+            .GroupBy(row => CatalogText.Normalize(row.Key), StringComparer.Ordinal)
             .Take(2)
             .ToList();
         foreach (var optionGroup in optionRows)
         {
             var first = optionGroup.First();
-            var optionKeys = LookupKeys(first.Key);
+            var optionKeys = CatalogText.LookupKeys(first.Key);
             var option = db.ProductOptions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == productId && CatalogKeyNormalizer.SameKey(x.NormalizedKey, optionGroup.Key))
                 ?? await db.ProductOptions.Where(x => x.TenantId == tenantId && x.ProductId == productId && optionKeys.Contains(x.NormalizedKey)).OrderBy(x => x.NormalizedKey == optionGroup.Key ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
             if (option is null)
@@ -113,13 +113,13 @@ public sealed partial class CatalogService
             }
             foreach (var row in optionGroup)
             {
-                var valueKey = Normalize(row.Value);
-                var valueKeys = LookupKeys(row.Value);
+                var valueKey = CatalogText.Normalize(row.Value);
+                var valueKeys = CatalogText.LookupKeys(row.Value);
                 var optionValue = db.ProductOptionValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.OptionId == option.Id && CatalogKeyNormalizer.SameKey(x.NormalizedKey, valueKey))
                     ?? await db.ProductOptionValues.Where(x => x.TenantId == tenantId && x.OptionId == option.Id && valueKeys.Contains(x.NormalizedKey)).OrderBy(x => x.NormalizedKey == valueKey ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
                 if (optionValue is null)
                 {
-                    optionValue = new ProductOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, OptionId = option.Id, Label = row.Value.Trim(), NormalizedKey = valueKey, SortOrder = optionGroup.Select(x => Normalize(x.Value)).Distinct(StringComparer.Ordinal).ToList().IndexOf(valueKey) };
+                    optionValue = new ProductOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, OptionId = option.Id, Label = row.Value.Trim(), NormalizedKey = valueKey, SortOrder = optionGroup.Select(x => CatalogText.Normalize(x.Value)).Distinct(StringComparer.Ordinal).ToList().IndexOf(valueKey) };
                     db.ProductOptionValues.Add(optionValue);
                 }
                 var variant = variants[row.index];

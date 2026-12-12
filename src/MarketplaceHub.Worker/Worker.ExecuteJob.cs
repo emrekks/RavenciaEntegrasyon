@@ -374,7 +374,7 @@ public sealed partial class Worker
                 if (renewed)
                 {
                     lastRenewal = DateTimeOffset.UtcNow;
-                    TouchHealthFile();
+                    heartbeat.Touch();
                     continue;
                 }
 

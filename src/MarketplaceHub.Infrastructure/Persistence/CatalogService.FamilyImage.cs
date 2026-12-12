@@ -16,7 +16,7 @@ public sealed partial class CatalogService
         var brandIds = keyed.Select(view => view.BrandId).Distinct().ToList();
         List<FamilyCandidate> candidates = keyed.Count == 0 ? [] : [.. (await (
                 from variant in db.ProductVariants.AsNoTracking()
-                join product in VisibleProducts(tenantId) on variant.ProductId equals product.Id
+                join product in CatalogQueries.VisibleProducts(db, tenantId) on variant.ProductId equals product.Id
                 where variant.TenantId == tenantId && variant.ModelCode != null && brandIds.Contains(product.BrandId)
                 select new { variant.ProductId, product.BrandId, variant.ModelCode })
             .Distinct()
