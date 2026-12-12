@@ -100,6 +100,7 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
         var state = Backups.OffsiteBackupSettingsService.ReadState(rows.FirstOrDefault(x => x.Key == Backups.OffsiteBackupSettingsService.StateKey));
         if (settings?.Enabled != true || state is null || state.ConnectionId is null) return notices;
         var since = state.AuthInvalidAt ?? (state.AlertSentAt is not null ? state.FailingSince : null);
+        if (since is null && WalDeltaStaleNotice(state, DateTimeOffset.UtcNow) is { } stale) notices.Insert(0, stale);
         if (since is not { } failingSince) return notices;
         var message = state.AuthInvalidAt is not null
             ? $"Google Drive yedeği durdu: {state.AuthError ?? "Google yetkisi geçersiz."} Sistem Ayarları › Google Drive Yedeği'nden Google ile yeniden bağlanın."
@@ -122,6 +123,30 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
         return notices;
     }
 
+
+    // The 15-minute WAL deltas have not reached Drive for WalDeltaRules.StaleAfter (OffsiteWalDeltaCopier.CheckFreshnessAsync),
+    // while the worker still checks (the copy switched off stops the checks and the notice goes). Its own key beside the set
+    // copy's notice, the same code (the panel opens the backup settings); not shown while the set copy's own notice stands.
+    internal static AttentionNoticeView? WalDeltaStaleNotice(Backups.OffsiteBackupSettingsService.State state, DateTimeOffset now) =>
+        state.WalDeltaStaleSince is not { } staleSince || state.WalDeltaStaleCheckedAt is not { } checkedAt || now - checkedAt > Backups.WalDeltaRules.StaleNoticeLife
+            ? null
+            : new AttentionNoticeView(
+                AttentionNoticePolicy.OffsiteBackupKey + "-wal-delta",
+                AttentionNoticePolicy.OffsiteBackupRevision(staleSince),
+                AttentionNoticePolicy.OffsiteBackupFailingCode,
+                "WAL Artıkları Drive'a Gitmiyor",
+                $"15 dakikalık WAL artıkları {(int)Backups.WalDeltaRules.StaleAfter.TotalMinutes} dakikadan uzun süredir Google Drive'a gönderilemedi"
+                    + (state.WalDeltaLastError is { Length: > 0 } error ? $": {error}" : "; sunucu artık yayımlamıyor olabilir (RUNBOOK-GERI-ALMA 9a).")
+                    + " Tam yedek seti günde iki kez gitmeye devam eder.",
+                Guid.Empty,
+                string.Empty,
+                "Google Drive Yedeği",
+                "OFFSITE_BACKUP",
+                1,
+                state.WalDeltaLastRunAt,
+                state.WalDeltaLastSuccessAt,
+                state.WalDeltaLastError,
+                []);
 
     internal static string FailingRevision(DateTimeOffset? lastSuccessAt) =>
         lastSuccessAt is { } success ? success.UtcTicks.ToString(CultureInfo.InvariantCulture) : "never";

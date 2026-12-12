@@ -44,6 +44,9 @@ builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Backups.IBackupEncry
 builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Backups.IBackupSetSource>(_ => new MarketplaceHub.Infrastructure.Backups.BackupSetDirectory(builder.Configuration["OffsiteBackup:BackupRoot"] ?? "/var/lib/marketplacehub/backups"));
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteBackupCopier>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteBackupWorkerService>();
+// The host's 15-minute WAL deltas to the same Drive folder (off unless OffsiteBackup:WalDelta:Enabled; RUNBOOK-GERI-ALMA 9a).
+builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaCopier>();
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaWorkerService>();
 var host = builder.Build();
 
 if (args is ["efaturam-connection-test", var publicIdText]

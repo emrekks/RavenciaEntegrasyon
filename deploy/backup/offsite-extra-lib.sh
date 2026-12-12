@@ -2,7 +2,8 @@
 # Shared by secrets-escrow.sh and wal-archive.sh (VERITABANI-DAGITIM-8 and -9): host-made files that ride along in every
 # off-site copy. Each part is published as <backup volume>/offsite-extra/<part>/ with *.age files, SHA256SUMS and a
 # .verified marker written last; the worker's OffsiteBackupCopier puts a verified part into the Drive copy as
-# <set>/extra/<part>/ and takes only files that are age-encrypted (BackupSetDirectory). Nothing plain is ever written there:
+# <set>/extra/<part>/ and takes only files that are age-encrypted (BackupSetDirectory); wal-delta is the exception: it never
+# rides in a set, the worker's OffsiteWalDeltaCopier sends its files to Drive on their own. Nothing plain is ever written there:
 # every file is encrypted on the way in, to the owner's age PUBLIC key; the server cannot decrypt it.
 #
 # Test hooks: RAVENCIA_EXTRA_BACKUP_ROOT (a directory instead of the Docker volume), RAVENCIA_EXTRA_RECIPIENT (instead of
