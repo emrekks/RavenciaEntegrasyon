@@ -1869,12 +1869,12 @@ _Son doğrulama: 9 Aralık 2026._
   gün**), **İncelenecekler** (sahibin gözüne ihtiyaç duyan her satır; sahip işlediği satırı "Çözüldü Olarak İşaretle" ile
   işaretler, bu yalnız bir işarettir), **İptaller** (bütün ürünleri iptal edilmiş siparişler, faturalı ya da faturasız) ve **İadeler** (faturası olup iade
   adedi olan siparişler ve sahibin elle taşıdıkları). Faturasız tamamen iade edilmiş sipariş Fatura Bekleyen'de "Tam İptal" etiketiyle kalır.
-  Gizlenenler sekmesi kaldırıldı (1 Ara 2026). (`InvoicingBillingService.WorkspaceMaterialize.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
+  Gizlenenler sekmesi kaldırıldı (1 Ara 2026). (`InvoiceWorkspaceReader.cs` › `MatchesWorkspaceTab`; `DashboardModels.cs` › `DashboardMetricPolicy`;
   `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`; `InvoiceReviewContracts.cs` › `InvoiceReviewPolicy`)
 - **Sıralama** sunucuda yapılır (varsayılan "En Yeni Faturalar"; son seçim tarayıcıda saklanır). İadeler sekmesinde ayrıca
   "En Yeni İade Onayları" / "En Eski İade Onayları" vardır (sahip, 9 Ara 2026): satır, siparişin onaylanmış ya da tamamlanmış
   iade taleplerinin en son onay tarihiyle (İadeler sayfasının "En Yeni Onay" tarihi) sıralanır; onayı olmayan satırlar iki
-  yönde de sona gelir, tarih uydurulmaz. Başka sekmeye geçince o sekme varsayılan sırayla açılır. (`InvoicingReturnApprovalSort.cs`
+  yönde de sona gelir, tarih uydurulmaz. Başka sekmeye geçince o sekme varsayılan sırayla açılır. (`InvoiceWorkspaceReader.cs`
   › `OrderWorkspacePoolAsync`; `InvoiceSortSelect.tsx` › `invoiceSortOptionsFor`)
 - Toplu işlemler: "Toplu Fatura Oluştur (n)", "Fatura Durumunu Güncelle (n)" (Shopify siparişleri), İncelenecekler'de "Çözüldü Olarak İşaretle (n)" ve "İşareti Kaldır (n)".
 - **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura
@@ -2105,7 +2105,7 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | **Bekleyen Siparişler** · "N Paket \| M Adet Ürün" | Depoda hazırlanacak/gönderilecek siparişler | NEW, PROCESSING, READY_TO_SHIP, PARTIALLY_CANCELLED, MANUAL_REVIEW; etkin bağlantılar. Hepsiburada'da bir aydan eski, paketsiz ve hâlâ açık görünen sipariş düşülür. Adet = sipariş − iptal (iade düşülmez). (`DashboardModels.cs` › `PendingOrderStatuses`; `DashboardReadService.cs` › `PendingOrderMetricsQuery`) |
 | **Geciken Siparişler** | Bekleyenlerden kargoya verme son zamanı geçmiş olanlar | Son zaman boşsa gecikmiş sayılmaz (`DashboardReadService.cs` › `LateOrderMetricsQuery`) |
 | **Bekleyen İadeler** | Satıcı kararı bekleyen iade talepleri | Yalnız Aksiyon Bekliyor; talep edildi/kargoda olanlar dahil değil |
-| **Faturalar** · "N Bekleyen \| M Yaklaşan" | N: faturası kesilmemiş; M: teslimden **4 gün** geçmiş ve hâlâ fatura bekleyen | `DashboardModels.cs` › `InvoiceReminderStartDays`; `InvoicingBillingService.WorkspaceSummary.cs` › `WorkspaceSummaryCacheEntry` |
+| **Faturalar** · "N Bekleyen \| M Yaklaşan" | N: faturası kesilmemiş; M: teslimden **4 gün** geçmiş ve hâlâ fatura bekleyen | `DashboardModels.cs` › `InvoiceReminderStartDays`; `InvoiceWorkspaceReader.cs` › `WorkspaceSummaryCacheEntry` |
 | **İptal** · "N Sipariş \| K Kısmi İptal" | **Bugün** (İstanbul) iptal edilen siparişler | Satırın iptal zamanı bugünse (yoksa panelde görüldüğü zaman). Sipariş bir kez sayılır. İptal zamanı bilinmeyenler dökümde "Zamanı Bilinmiyor" satırında, karttaki sayıya girmez (`DashboardReadService.cs` › `CancellationsAsync`) |
 | **Düşük Stok** (ayrı kart değil; Aktif Ürün kartının altında "Düşük stok N") | Ürün sayısı | Bir renk grubunda **varyantların en az yarısının** (yukarı yuvarlanır) stoğu ≤ 0 olan ürün. Adet eşiği yok (`ProductStockPolicy.cs` › `IsLowStock`) |
 

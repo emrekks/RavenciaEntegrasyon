@@ -18,7 +18,7 @@ public sealed class InvoiceWorkspaceTabPolicyTests
     [InlineData("FATURA_BEKLIYOR", true, true, false)]
     public void MarketplaceInvoiceObservationTakesPrecedenceForWorkspaceTab(string invoiceStatus, bool canCreateInvoice, bool marketplaceInvoicePresent, bool expectedUninvoiced)
     {
-        Assert.Equal(expectedUninvoiced, InvoicingBillingService.IsWorkspaceInvoiceUninvoiced(
+        Assert.Equal(expectedUninvoiced, InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced(
             invoiceStatus,
             canCreateInvoice,
             marketplaceInvoicePresent));
@@ -27,11 +27,11 @@ public sealed class InvoiceWorkspaceTabPolicyTests
     [Fact]
     public void AnIssuedInvoiceOnItsWayToTheMarketplaceIsWithTheInvoicedOnes()
     {
-        Assert.False(InvoicingBillingService.IsWorkspaceInvoiceUninvoiced("FATURA_ISLENIYOR", canCreateInvoice: false, marketplaceInvoicePresent: false));
-        Assert.True(InvoicingBillingService.IsWorkspaceInvoiceUninvoiced("FATURA_PLATFORMA_AKTARILMADI", canCreateInvoice: false, marketplaceInvoicePresent: false));
+        Assert.False(InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced("FATURA_ISLENIYOR", canCreateInvoice: false, marketplaceInvoicePresent: false));
+        Assert.True(InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced("FATURA_PLATFORMA_AKTARILMADI", canCreateInvoice: false, marketplaceInvoicePresent: false));
     }
 
     [Fact]
     public void AnInvoiceTheMarketplaceHasNotConfirmedStaysWithThoseWithoutAnInvoice() =>
-        Assert.True(InvoicingBillingService.IsWorkspaceInvoiceUninvoiced("FATURA_KONTROLDE", canCreateInvoice: false, marketplaceInvoicePresent: false));
+        Assert.True(InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced("FATURA_KONTROLDE", canCreateInvoice: false, marketplaceInvoicePresent: false));
 }

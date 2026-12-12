@@ -39,13 +39,13 @@ internal static class InvoiceWorkspaceLabels
         // "Oluşturulamadı"; invoice-workspace-status.ts problemDisplayStatus is the same table).
         if (candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "MANUAL_REVIEW" or "REJECTED" or "VALIDATION_FAILED" && candidate.Invoice is { } refused)
         {
-            var problem = InvoicingBillingService.WorkspaceProblem(candidate);
+            var problem = InvoiceWorkspaceReader.WorkspaceProblem(candidate);
             if (ProblemDisplayLabel(problem) is { } shown) return shown;
             if (candidate.InvoiceStatus == "FATURA_REDDEDILDI" && refused.Status == InvoiceStatus.Submitting && problem is null) return SelfRetriedSubmissionLabel;
         }
         if (!candidate.CanCreateInvoice && candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_PLATFORMA_AKTARILMADI" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED")
             return candidate.InvoiceStatus;
-        if (InvoicingBillingService.HasMarketplaceInvoiceObservation(candidate)) return "FATURA_KONTROLDE";
+        if (InvoiceWorkspaceReader.HasMarketplaceInvoiceObservation(candidate)) return "FATURA_KONTROLDE";
         if (candidate.InvoiceStatus == InvoiceLabelPolicy.ShopifyUnconfirmedInvoiceLabel) return candidate.InvoiceStatus;
         if (candidate.CanCreateInvoice || candidate.InvoiceStatus == "FATURA_BEKLIYOR") return "FATURA_BEKLIYOR";
         if (candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_BELIRSIZ" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED") return candidate.InvoiceStatus;

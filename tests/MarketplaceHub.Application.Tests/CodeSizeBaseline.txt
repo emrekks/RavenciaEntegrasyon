@@ -81,8 +81,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationServ
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InventoryService.PanelPriceOffers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Drafts.cs|5
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceMaterialize.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.WorkspaceSummary.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|5

@@ -13,8 +13,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // once here over the same DbContext, clock and ports.
 public sealed partial class InvoicingBillingService : IInvoicingBillingService
 {
-    private const int WorkspaceCandidateScanBatchSize = 100_000;
-
     private readonly AppDbContext db;
     private readonly CursorCodec cursors;
     private readonly TimeProvider timeProvider;
@@ -27,6 +25,7 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly InvoiceReturnMoveService _returnMoves;
     private readonly InvoiceWorkspaceWorkflow _workflow;
     private readonly InvoiceOwnerStatements _ownerStatements;
+    private readonly InvoiceWorkspaceReader _workspaceReader;
 
     public InvoicingBillingService(
         AppDbContext db,
@@ -46,11 +45,21 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
         _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
         _jobCommands = new(db, files, configuration, timeProvider, _lineResolver);
         _linkRevocation = new(db, timeProvider, marketplace, _jobCommands);
-        _reviewMarks = new(db, timeProvider, ReviewCandidatesAsync);
+        _workspaceReader = new(db, timeProvider);
+        _reviewMarks = new(db, timeProvider, _workspaceReader.ReviewCandidatesAsync);
         _returnMoves = new(db, timeProvider);
-        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, this);
+        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, this, _workspaceReader);
         _ownerStatements = new(db, timeProvider, invoiceProvider, _jobCommands);
     }
+
+    public Task<InvoiceWorkspacePageView> WorkspacePageAsync(Guid tenantId, InvoiceWorkspacePageQuery request, CancellationToken cancellationToken) =>
+        _workspaceReader.WorkspacePageAsync(tenantId, request, cancellationToken);
+
+    public Task<IReadOnlyList<InvoiceWorkspaceItemView>> WorkspaceAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        _workspaceReader.WorkspaceAsync(tenantId, cancellationToken);
+
+    public Task<InvoiceWorkspaceSummaryView> WorkspaceSummaryAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        _workspaceReader.WorkspaceSummaryAsync(tenantId, cancellationToken);
 
     public Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken) =>
         _workflow.PreviewWorkspaceInvoicesAsync(tenantId, request, cancellationToken);
@@ -102,17 +111,6 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
 
     public Task<ServiceResult<InvoiceReturnMoveResult>> MoveToReturnsAsync(Guid tenantId, Guid userId, InvoiceReturnMoveCommand command, bool undo, string correlationId, CancellationToken cancellationToken) =>
         _returnMoves.MoveToReturnsAsync(tenantId, userId, command, undo, correlationId, cancellationToken);
-
-    // The menu counters of Faturalar (every open panel page asks, ~3,150 times a day on live in Nov 2026). The full scan
-    // reads every candidate package with its order, invoice, delivery and return state, so its result is kept per tenant
-    // while nothing it reads changed (WorkspaceSummaryStampAsync), at most WorkspaceSummaryCacheLifetime. What is kept
-    // does not depend on the clock: the uninvoiced count and the delivery times of the packages still waiting for an
-    // invoice, from which the due-soon count is taken at each request, so it moves with time exactly as before.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, WorkspaceSummaryCacheEntry> WorkspaceSummaryCache = new();
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> WorkspaceSummaryGates = new();
-
-    internal static readonly TimeSpan WorkspaceSummaryCacheLifetime = TimeSpan.FromMinutes(5);
 
     public async Task<PageResult<InvoiceListView>> ListAsync(Guid tenantId, int limit, string? after, string? status, CancellationToken cancellationToken)
     {

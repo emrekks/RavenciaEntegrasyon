@@ -74,7 +74,7 @@ public sealed class MarketplaceSalesInvoiceLabelTests
     [InlineData("FATURA_BEKLIYOR", true)]
     [InlineData("FATURA_KONTROLDE", false)]
     public void WorkspaceCountsAnUnreportedWaitingPackageAsUninvoiced(string label, bool canCreate) =>
-        Assert.Equal(canCreate, InvoicingBillingService.IsWorkspaceInvoiceUninvoiced(label, canCreate, marketplaceInvoicePresent: label == "FATURA_KONTROLDE"));
+        Assert.Equal(canCreate, InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced(label, canCreate, marketplaceInvoicePresent: label == "FATURA_KONTROLDE"));
 
     [Fact]
     public void N11OrderWithAnInvoiceLinkIsShownForReview()

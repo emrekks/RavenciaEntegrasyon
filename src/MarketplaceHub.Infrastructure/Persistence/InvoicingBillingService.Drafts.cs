@@ -52,7 +52,7 @@ public sealed partial class InvoicingBillingService
         // package left, or every line's quantity cancelled) is drafted only with his "Yine de Kes" on the request, and then
         // for the whole original sale (InvoiceSaleReturns.WholeSaleLines, the order's own totals).
         var wholeSale = command.OriginalInvoiceId is null
-            && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken));
+            && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await _workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken));
         if (wholeSale && !command.AcknowledgeNoInvoiceDue)
             return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyCancelled);
         if (command.OriginalInvoiceId is null && !wholeSale && selectedPackage is not null && !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))
