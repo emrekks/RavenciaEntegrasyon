@@ -408,12 +408,17 @@ wal_offsite_host_problem() {
 # seconds, -1 when never: the last full set copy (lastSuccessAt) and the WAL archive that copy carried (lastWalShippedAt).
 # Nothing to judge without a copy (Drive not set up). A stale copy is reported alone, else a copy without WAL or with an old
 # one (the failure of 10-11 Dec 2026 showed up on the Drive side as "no WAL"). Same limit as the host check.
-#   drive_copy_problem <copy age s or -1> <wal age s or -1> <limit hours>
+# The WAL age is -1 when the field is there but empty (the copy carried no WAL: a real fault), and -2 when the field is not
+# in the record at all (the record was written by a worker version that did not know it: unknown, so not judged until the
+# next copy rewrites the record; 12 Dec 2026, a false alarm for twelve hours otherwise).
+#   drive_copy_problem <copy age s or -1> <wal age s, -1 empty or -2 absent> <limit hours>
 drive_copy_problem() {
   local copy_age="$1" wal_age="$2" limit="${3:-13}"
   (( copy_age >= 0 )) || return 0
   if (( copy_age >= limit * 3600 )); then
     printf 'the last full backup copy on Google Drive is %sh old (limit %sh)' "$(( copy_age / 3600 ))" "$limit"
+  elif (( wal_age == -2 )); then
+    return 0
   elif (( wal_age < 0 )); then
     printf 'the last Google Drive copy carries no WAL archive (extra/wal, ravencia-wal-ship)'
   elif (( wal_age >= limit * 3600 )); then
