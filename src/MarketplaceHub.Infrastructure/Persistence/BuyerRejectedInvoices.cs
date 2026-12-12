@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // E-Faturam 105 (InvoiceProblemNoticePolicy.BuyerRejectedCode): the buyer rejected the commercial invoice. The panel cuts no new
 // one; the owner settles it with the buyer and adds the new invoice as a manual document (Faturalar › Manuel Fatura Ekle).
 // That document is the order's sale invoice from then on, so the rejected record steps aside as a refused record replaced by
-// the owner does (InvoicingWorkspaceWorkflow.ReplaceCancelledInvoiceAsync, B14A-05): SequencePurpose REPLACED, the order's
+// the owner does (InvoiceOwnerStatements.ReplaceCancelledInvoiceAsync, B14A-05): SequencePurpose REPLACED, the order's
 // fiscal slot freed, its status and the provider's code kept (it was never accepted, so it is not recorded as cancelled),
 // with an audit row. A REPLACED record is no sale invoice for the lists, counters, reports and the "invoiced" state.
 public static class BuyerRejectedInvoices

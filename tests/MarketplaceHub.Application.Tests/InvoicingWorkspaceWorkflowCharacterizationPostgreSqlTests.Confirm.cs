@@ -315,7 +315,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal(("QUEUED", "SUBMIT_RETRY", "Sağlayıcıya ulaşmamış fatura güncel siparişten yeniden kuruldu ve önizlemedeki tutarla tekrar sıraya alındı."), (result.Status, result.Action, result.Message));
             Assert.NotEqual(oldId, result.InvoiceId);
             var old = await ReadAsync(db => db.Invoices.AsNoTracking().SingleAsync(x => x.Id == oldId));
-            Assert.Equal((InvoiceStatus.CancelledLocal, "REPLACED", InvoicingBillingService.RedraftedFromOrderCode, $"replaced:{oldId:N}", false),
+            Assert.Equal((InvoiceStatus.CancelledLocal, "REPLACED", InvoiceWorkspaceWorkflow.RedraftedFromOrderCode, $"replaced:{oldId:N}", false),
                 (old.Status, old.SequencePurpose, old.LastErrorCode, old.IdempotencyKey, old.OrderFiscalGuarded));
             var audit = await ReadAsync(db => db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id && x.Action == "INVOICE_UNSENT_DRAFT_REDRAFTED"));
             Assert.Equal((oldId.ToString("D"), "pre-provider:EFATURAM_FISCAL_PAYLOAD_INVALID:payable:120.00->120.00"), (audit.TargetId, audit.Reason));
