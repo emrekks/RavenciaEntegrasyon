@@ -98,6 +98,8 @@ public sealed record ProductUpdateSections(bool Content, bool Variants, bool Del
     // there, not the whole card.
     public bool Trendyol => Content || Variants || Delivery;
     public bool Any => Trendyol || Hepsiburada;
+    // Görseller was the one field picked (owner, 12 Dec 2026): Hepsiburada then gets a narrow request with the pictures alone.
+    public bool PicturesOnly { get; init; }
     // The fields the approved Trendyol content request carries: none when no content field was picked.
     public ProductContentParts ContentFields => Content ? ContentParts ?? ProductContentParts.All : ProductContentParts.None;
     // The fields the approved Trendyol variant request carries beside the barcode: none when no variant field was picked.
@@ -216,7 +218,10 @@ public static class ProductUpdateFields
         if (unknown.Count > 0) return ServiceResult<ProductUpdateSections>.Fail("PRODUCT_UPDATE_FIELD_UNKNOWN", $"Tanınmayan ürün bilgisi alanı: {string.Join(", ", unknown.Take(5))}.", 422);
         var parts = new ProductContentParts(codes.Contains(Title), codes.Contains(Description), codes.Contains(Images), codes.Contains(Attributes));
         var variantParts = new ProductVariantParts(codes.Contains(Desi), codes.Contains(VatRate));
-        var sections = new ProductUpdateSections(parts.Any, variantParts.Any, codes.Contains(Delivery), HepsiburadaFields.Any(codes.Contains), parts.Any ? parts : null, variantParts.Any ? variantParts : null);
+        var sections = new ProductUpdateSections(parts.Any, variantParts.Any, codes.Contains(Delivery), HepsiburadaFields.Any(codes.Contains), parts.Any ? parts : null, variantParts.Any ? variantParts : null)
+        {
+            PicturesOnly = codes.Count == 1 && codes.Contains(Images)
+        };
         return sections.Any ? ServiceResult<ProductUpdateSections>.Ok(sections) : ServiceResult<ProductUpdateSections>.Fail("PRODUCT_UPDATE_FIELDS_REQUIRED", "Gönderilecek en az bir ürün bilgisi alanı seçin.", 422);
     }
 }

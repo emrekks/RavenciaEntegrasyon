@@ -127,4 +127,42 @@ public sealed class HepsiburadaPartialProductUpdateTests
         const string old = """{"JobId":"0192c0de-0000-7000-8000-000000000001","ProductId":"0192c0de-0000-7000-8000-000000000002","ProfileId":"0192c0de-0000-7000-8000-000000000003","Phase":"SUBMIT_CONTENT","Mode":"APPROVED","PayloadHash":"H","UnapprovedPayloadJson":"{}","ApprovedContentPayloadJson":"{}","ApprovedVariantPayloadJson":"{}","ApprovedDeliveryPayloadJson":"{}","ExternalOperationId":null,"SubmittedAt":null}""";
         Assert.Null(JsonSerializer.Deserialize<ProductUpdateJobPayload>(old)!.NotSentVariantIds);
     }
+
+    // Owner, 12 Dec 2026: Görseller alone sends the identity and the pictures, nothing else; the same linked variants go.
+    [Fact]
+    public void PicturesOnly_CarriesTheIdentityAndThePicturesAlone_ForTheSameVariants()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "HBV2" };
+        var whole = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links).Value!;
+        var narrow = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links, picturesOnly: true).Value!;
+
+        Assert.Equal(whole.Linked, narrow.Linked);
+        Assert.Equal(whole.Unlinked, narrow.Unlinked);
+        var payload = Payload(narrow.Items);
+        Assert.True(HepsiburadaHttpClient.ValidProductUpdatePayload(payload, "M1"));
+        Assert.Equal(
+            """{"merchantId":"M1","items":[{"hbSku":"HBV1","merchantSku":"SKU-01","image1":"https://cdn.example.com/SKU-01.jpg"},{"hbSku":"HBV2","merchantSku":"SKU-02","image1":"https://cdn.example.com/SKU-02.jpg"}]}""",
+            payload);
+    }
+
+    [Fact]
+    public void PicturesOnly_ARowWithoutAPictureIsRefused_NeverSentEmpty()
+    {
+        var source = JsonSerializer.Serialize(Variants.Take(1).Select(variant => new { attributes = new Dictionary<string, object> { ["merchantSku"] = variant.Sku } }));
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(source, [Variants[0]], new Dictionary<Guid, string> { [V1] = "HBV1" }, picturesOnly: true);
+
+        Assert.False(composed.Succeeded);
+        Assert.Equal("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", composed.Error!.Code);
+    }
+
+    [Fact]
+    public void PicturesOnly_IsGörsellerAloneAndNothingElse()
+    {
+        Assert.True(ProductUpdateFields.Sections(["IMAGES"]).Value!.PicturesOnly);
+        Assert.True(ProductUpdateFields.Sections([" images ", "ORIGIN"]).Value!.PicturesOnly);
+        Assert.False(ProductUpdateFields.Sections(["IMAGES", "DESCRIPTION"]).Value!.PicturesOnly);
+        Assert.False(ProductUpdateFields.Sections(["IMAGES", "WARRANTY"]).Value!.PicturesOnly);
+        Assert.False(ProductUpdateFields.Sections(null).Value!.PicturesOnly);
+        Assert.False(ProductUpdateSections.All.PicturesOnly);
+    }
 }

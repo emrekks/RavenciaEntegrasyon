@@ -332,6 +332,19 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - The listing read (`listings/merchantid/{m}`) is a price/stock service: a listing that carries no `productName` /
   `description` leaves the title and description unknown (the mapper's stock-code fallback title is not Hepsiburada's).
 
+## Pictures-alone update (12 Dec 2026, owner approved "dar istek")
+- The offline doc asks for only the fields to change, so Hepsiburada's enriched values are not overwritten
+  (`hepsiburada-api-son.md:2817`); the request table (:2722-2737) lists every field but `merchantId`/`hbSku` as one to send
+  when it changes, and image1-image10 take a NEW URL to replace a picture (:2730). Only an attribute sent EMPTY is
+  documented as deleting a value (:2817 sample); a field left out is not documented as cleared.
+- So "Platformlarda Güncelle" with Görseller as the one product field sends `{merchantId, items:[{hbSku, merchantSku,
+  image1..imageN}]}` (`HepsiburadaProductUpdateComposer.PicturesItem`), read from the card as the publication reads them
+  (`HepsiburadaProductPublicationComposer.BuildPicturesAsync`), with no category, attribute, brand, price or stock: it
+  needs no category mapping. Any other product field picked keeps the whole package (golden
+  `Fixtures/Catalog/hepsiburada-update-full-package.golden.json`). A variant without a public picture is refused; an item
+  never goes without image1. Which pictures Hepsiburada keeps beyond the slots sent is not documented: watch the first
+  live pictures-only update (status `MEDIA` field result) before relying on it.
+
 ## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
 - ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no
   hbSku, so it cannot be in the file. Live (RYP003T): 7 colours, 28 variants, 18 linked; a new size on every colour (not
