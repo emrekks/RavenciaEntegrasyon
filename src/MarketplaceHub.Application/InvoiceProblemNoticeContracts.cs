@@ -118,7 +118,7 @@ public static class InvoiceProblemNoticePolicy
 
     /// <summary>
     /// The problem state of a sale invoice, or null (no problem: in transit, retried by a job, or settled).
-    /// provenNotIssued: the stored code proves the provider created nothing (InvoicingBillingService.IsStoppedBeforeProvider
+    /// provenNotIssued: the stored code proves the provider created nothing (InvoiceDeliveryPolicies.IsStoppedBeforeProvider
     /// or CanRetryPreProviderFailure); without it a review without a provider reference is an unknown result, not a refusal.
     /// </summary>
     public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool provenNotIssued)

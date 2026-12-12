@@ -102,7 +102,7 @@ public sealed partial class InvoicingBillingService
                 {
                     invoiceStatuses.Add(normalizedTab == InvoiceReviewPolicy.Tab
                         ? IsReviewMarked(candidate) ? InvoiceReviewPolicy.MarkedFilter : InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!)
-                        : WorkspaceInvoiceDisplayStatus(candidate));
+                        : InvoiceWorkspaceLabels.WorkspaceInvoiceDisplayStatus(candidate));
                     // The row's return chip (Tam İptal, Kısmi İptal, Tam İade, Kısmi İade) is a "Fatura Durumu" option too.
                     if (normalizedTab != InvoiceReviewPolicy.Tab && candidate.OrderClass.ReturnChip is { } chip)
                         invoiceStatuses.Add(InvoiceNoInvoiceDuePolicy.ReturnChipFilter(chip));
@@ -390,7 +390,7 @@ public sealed partial class InvoicingBillingService
             };
             var returnState = returnStates.GetValueOrDefault(order.Id);
             var orderClass = WorkspaceOrderClassOf(package, order, invoice, returnState, cancelledOrderIds, movedOrderIds);
-            var invoiceStatus = orderClass.OrderCancelled && orderClass.NothingIssued ? InvoiceNoInvoiceDuePolicy.CancelledLabel : WorkspaceInvoiceStatus(package, order, invoice, connection);
+            var invoiceStatus = orderClass.OrderCancelled && orderClass.NothingIssued ? InvoiceNoInvoiceDuePolicy.CancelledLabel : InvoiceWorkspaceLabels.WorkspaceInvoiceStatus(package, order, invoice, connection);
             var deliveredAt = package.Status == ShipmentPackageStatus.Delivered ? package.StatusOccurredAt : (DateTimeOffset?)null;
             var dueSoon = InvoiceLabelPolicy.IsAwaitingInvoiceLabel(invoiceStatus) && deliveredAt is not null
                 && now >= deliveredAt.Value.AddDays(DashboardMetricPolicy.InvoiceReminderStartDays);
@@ -405,7 +405,7 @@ public sealed partial class InvoicingBillingService
                 deliveredAt,
                 deliveredAt?.AddDays(DashboardMetricPolicy.InvoiceDueDays),
                 0m,
-                includeCustomerName ? InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson) : string.Empty,
+                includeCustomerName ? InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson) : string.Empty,
                 connection.InvoiceCreationEnabled,
                 returnState,
                 marks.GetValueOrDefault(package.Id),

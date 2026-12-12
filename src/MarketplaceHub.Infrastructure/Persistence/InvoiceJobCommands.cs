@@ -15,18 +15,18 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     internal async Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        if (invoice is null) return NotFound<Guid>();
-        if (invoice.Version != expectedVersion) return Precondition<Guid>(invoice.Version);
+        if (invoice is null) return InvoicingResults.NotFound<Guid>();
+        if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<Guid>(invoice.Version);
         // E-Faturam 105: the buyer rejected the commercial invoice E-Faturam holds; it is never sent again.
-        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<Guid>();
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return InvoicingResults.BuyerRejected<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
             return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları E-Faturam’a gönderilemez.", 422);
         if (await IsMarketplaceInvoiceCreationDisabledAsync(tenantId, invoice.OrderId, cancellationToken))
             return ServiceResult<Guid>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
         // Drafts validated before these gates existed must not reach the provider either.
         if ((invoice.OriginalInvoiceId is not null ? InvoiceIssuePolicy.AdjustmentFlowUnavailable : await SaleIssueRefusalAsync(tenantId, invoice, cancellationToken)) is { } submitRefusal)
-            return Refuse<Guid>(submitRefusal);
-        var safePreProviderRetry = CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
+            return InvoicingResults.Refuse<Guid>(submitRefusal);
+        var safePreProviderRetry = InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
         if (invoice.Status != InvoiceStatus.Ready && !safePreProviderRetry)
             return ServiceResult<Guid>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan E-Faturam gönderimine geçemez.", 409);
         if (invoice.Status == InvoiceStatus.Submitting)
@@ -39,7 +39,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
                 .Select(job => (Guid?)job.Id).FirstOrDefaultAsync(cancellationToken);
             if (activeSubmitJobId is { } activeJobId) return ServiceResult<Guid>.Ok(activeJobId);
         }
-        if (!await WriteGates(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) return CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceSubmit);
+        if (!await WriteGates(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) return InvoicingResults.CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceSubmit);
         var now = timeProvider.GetUtcNow();
         var previousErrorCode = invoice.LastErrorCode;
         InvoiceStatusTransition.Move(invoice, InvoiceStatus.Submitting, null);
@@ -63,12 +63,12 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     public async Task<ServiceResult<Guid>> EnqueueStageCapabilityProbeAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        if (invoice is null) return NotFound<Guid>();
-        if (invoice.Version != expectedVersion) return Precondition<Guid>(invoice.Version);
+        if (invoice is null) return InvoicingResults.NotFound<Guid>();
+        if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<Guid>(invoice.Version);
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtlarında provider testi yapılamaz.", 422);
         if (await IsMarketplaceInvoiceCreationDisabledAsync(tenantId, invoice.OrderId, cancellationToken))
             return ServiceResult<Guid>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
-        var safeReplay = IsSafeStageReplay(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
+        var safeReplay = InvoiceDeliveryPolicies.IsSafeStageReplay(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
         if (invoice.Status != InvoiceStatus.Ready && !safeReplay || invoice.InvoiceType != "EARSIVFATURA" || !string.IsNullOrWhiteSpace(invoice.ExternalReference))
             return ServiceResult<Guid>.Fail("STAGE_INVOICE_FIXTURE_INVALID", "Bu test işlemi yalnız gönderilmemiş, hazır bir test faturasında çalışır.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
@@ -94,7 +94,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     public async Task<ServiceResult<Guid>> EnqueueCancellationAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        if (invoice is null) return NotFound<Guid>();
+        if (invoice is null) return InvoicingResults.NotFound<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtlarında dış iptal işlemi yapılamaz.", 422);
         if (invoice.InvoiceType != "EARSIVFATURA")
             return ServiceResult<Guid>.Fail("EINVOICE_CANCELLATION_WORKFLOW_REQUIRED", "Bu otomatik iptal servisi yalnız E-Arşiv faturalar içindir; E-Fatura için mevzuata uygun itiraz/iptal süreci manuel yürütülmelidir.", 422);
@@ -144,15 +144,15 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
 
     public async Task<ServiceResult<Guid>> EnqueueReconcileAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return NotFound<Guid>();
+        var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return InvoicingResults.NotFound<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları için dış provider eşitlemesi kullanılamaz.", 422);
         if (invoice.Status is not (InvoiceStatus.UnknownResult or InvoiceStatus.Submitted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.CancellationPending))
             return ServiceResult<Guid>.Fail("INVOICE_STATE_INVALID", "Bu durumda provider reconciliation çalıştırılamaz.", 409);
         // Without a provider reference the status query cannot run; the job would only be rejected.
-        if (!CanReconcileWithProvider(invoice.Status, invoice.ExternalReference))
+        if (!InvoiceDeliveryPolicies.CanReconcileWithProvider(invoice.Status, invoice.ExternalReference))
             return ServiceResult<Guid>.Fail("INVOICE_REMOTE_REFERENCE_MISSING",
                 "Sağlayıcıdan fatura referansı alınmadığı için durum sorgulanamaz. E-Faturam portalında bu faturanın olmadığını doğruladıysanız 'Sağlayıcıda Fatura Yok, Yeniden Gönder' işlemini kullanın.", 409);
-        if (!await ReadGate(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken)) return CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceStatusRead);
+        if (!await ReadGate(tenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken)) return InvoicingResults.CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceStatusRead);
         return await AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, idempotencyKey, correlationId, cancellationToken);
     }
 
@@ -164,7 +164,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     // (FAILED) so the job reads the package again before writing.
     internal async Task<ServiceResult<Guid>> EnqueueDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken, bool ownerRetry = false)
     {
-        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return NotFound<Guid>();
+        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return InvoicingResults.NotFound<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları pazaryeri fatura aktarımına gönderilemez.", 422);
         // At most one delivery job of an invoice waits or runs at a time, whatever key asked for it
         // (InvoiceDeliveryJobHygiene): a second request gets that job and changes nothing.
@@ -193,7 +193,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
             return ServiceResult<Guid>.Fail("INVOICE_PERMANENT_LINK_REQUIRED", "Pazaryerine iletim için kalıcı HTTPS fatura bağlantısı henüz hazır değil.", 409);
         // The packages the delivery job targets: one a resend or a split replaced is left out.
         var packages = await InvoicingJobProcessor.DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
-        if (packages.Count == 0) return Invalid<Guid>("packageId", "Faturaya bağlı etkin pazaryeri paketi bulunamadı.");
+        if (packages.Count == 0) return InvoicingResults.Invalid<Guid>("packageId", "Faturaya bağlı etkin pazaryeri paketi bulunamadı.");
         var marketplaceConnectionIds = packages.Select(item => item.ConnectionId).Distinct().ToArray();
         var environments = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && (connection.Id == invoice.ProviderConnectionId || marketplaceConnectionIds.Contains(connection.Id)))
@@ -206,7 +206,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
             if (!InvoiceDeliveryEnvironmentPolicy.IsCompatible(providerEnvironment, marketplaceEnvironment))
                 return ServiceResult<Guid>.Fail(InvoiceDeliveryEnvironmentPolicy.MismatchErrorCode,
                     InvoiceDeliveryEnvironmentPolicy.DescribeMismatch(providerEnvironment, marketplaceEnvironment), 409);
-            if (!await WriteGates(tenantId, connectionId, InvoicingCapabilities.InvoiceDeliver, cancellationToken)) return CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceDeliver);
+            if (!await WriteGates(tenantId, connectionId, InvoicingCapabilities.InvoiceDeliver, cancellationToken)) return InvoicingResults.CapabilityUnknown<Guid>(InvoicingCapabilities.InvoiceDeliver);
         }
         var manualDeliveryRetry = InvoiceMarketplaceRetryPolicy.IsOwnerApprovedRetry(invoice.LastErrorCode);
         var packageIds = packages.Select(item => item.Id).ToArray();
@@ -266,10 +266,10 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
 
     private async Task<ServiceResult<Guid>> RetryDeliveryLockedAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return NotFound<Guid>();
+        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return InvoicingResults.NotFound<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları pazaryeri fatura aktarımına gönderilemez.", 422);
         // The request's key names this attempt; a long one is hashed so the job keys stay within their 256 characters.
-        var retryKey = $"delivery-retry:manual:{(idempotencyKey.Length <= 96 ? idempotencyKey : Hash(idempotencyKey)[..32])}";
+        var retryKey = $"delivery-retry:manual:{(idempotencyKey.Length <= 96 ? idempotencyKey : InvoiceBillingRules.Hash(idempotencyKey)[..32])}";
         var fetchKey = $"{InvoicingJobTypes.InvoiceDocumentFetch}:{invoice.Id}:{retryKey}";
         var deliveryKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:{retryKey}";
         var replay = await db.IntegrationJobs.AsNoTracking()
@@ -308,18 +308,18 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
                                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == order.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                          select new { asset.RelativePath, asset.MimeType, asset.OriginalNameSafe }).SingleOrDefaultAsync(cancellationToken);
-        return row is null ? NotFound<(Stream, string, string)>()
+        return row is null ? InvoicingResults.NotFound<(Stream, string, string)>()
             : ServiceResult<(Stream, string, string)>.Ok((await files.OpenReadAsync(tenantId, row.RelativePath, cancellationToken), row.MimeType, row.OriginalNameSafe ?? $"invoice-{documentId:N}"));
     }
 
     private async Task<ServiceResult<Guid>> EnqueueWrite(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId,
         string jobType, string capability, InvoiceStatus[] states, InvoiceStatus next, CancellationToken cancellationToken)
     {
-        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return NotFound<Guid>();
-        if (invoice.Version != expectedVersion) return Precondition<Guid>(invoice.Version);
+        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return InvoicingResults.NotFound<Guid>();
+        if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<Guid>(invoice.Version);
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtlarında dış fatura işlemi yapılamaz.", 422);
         if (!states.Contains(invoice.Status) || !InvoiceStateMachine.CanTransition(invoice.Status, next)) return ServiceResult<Guid>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan bu işleme geçemez.", 409);
-        if (!await WriteGates(tenantId, invoice.ProviderConnectionId, capability, cancellationToken)) return CapabilityUnknown<Guid>(capability);
+        if (!await WriteGates(tenantId, invoice.ProviderConnectionId, capability, cancellationToken)) return InvoicingResults.CapabilityUnknown<Guid>(capability);
         InvoiceStatusTransition.SetStatus(invoice, next); invoice.UpdatedAt = timeProvider.GetUtcNow();
         if (jobType == InvoicingJobTypes.InvoiceSubmit) invoice.IssuedAt ??= invoice.UpdatedAt; invoice.BumpVersion(); return await AddJob(invoice, jobType, idempotencyKey, correlationId, cancellationToken);
     }
@@ -365,10 +365,10 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         if (ShopifyManualInvoicePolicy.IsManualOnly(connection?.PlatformCode, invoice.SequencePurpose)
             || await IsShopifyManualInvoiceAsync(invoice.TenantId, invoice, cancellationToken)) return [];
         var actions = new List<string>(); if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.ValidationFailed) actions.Add("VALIDATE");
-        if ((invoice.Status == InvoiceStatus.Ready || CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
+        if ((invoice.Status == InvoiceStatus.Ready || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
             && await WriteGates(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceSubmit, cancellationToken)) actions.Add("SUBMIT");
-        if (AllowsStageCapabilityProbe(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.InvoiceType, connection)) actions.Add("STAGE_CAPABILITY_PROBE");
-        if (invoice.Status is (InvoiceStatus.UnknownResult or InvoiceStatus.Submitted) && CanReconcileWithProvider(invoice.Status, invoice.ExternalReference)
+        if (InvoiceDeliveryPolicies.AllowsStageCapabilityProbe(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.InvoiceType, connection)) actions.Add("STAGE_CAPABILITY_PROBE");
+        if (invoice.Status is (InvoiceStatus.UnknownResult or InvoiceStatus.Submitted) && InvoiceDeliveryPolicies.CanReconcileWithProvider(invoice.Status, invoice.ExternalReference)
             && await ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken)) actions.Add("RECONCILE");
         // A delivery stopped for the owner's review (InvoiceMarketplaceRetryPolicy.IsDeliveryReview) is sent again only from here.
         // A cancelled order's invoice is offered no delivery (EnqueueDeliveryAsync refuses it, scan A-2).
@@ -503,7 +503,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     {
         var order = await db.Orders.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == orderId, cancellationToken);
-        if (order is null) return NotFound<Guid>();
+        if (order is null) return InvoicingResults.NotFound<Guid>();
 
         var connection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == order.ConnectionId, cancellationToken);
@@ -522,7 +522,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         if (normalizedKey.Length is < 1 or > 200)
             return ServiceResult<Guid>.Fail("IDEMPOTENCY_KEY_INVALID", "İstek anahtarı geçersiz; sayfayı yenileyip yeniden deneyin.", 400);
         var jobType = MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderInvoiceReconciliation);
-        var dedup = $"workspace-invoice-check:{connection.Id:N}:{order.Id:N}:{Hash(normalizedKey)}";
+        var dedup = $"workspace-invoice-check:{connection.Id:N}:{order.Id:N}:{InvoiceBillingRules.Hash(normalizedKey)}";
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new { connectionId = connection.Id, targetOrderId = order.Id, batchSize = 1 });
         // J4 (KUYRUK-8): a check with this key in any state is the check.
@@ -551,27 +551,4 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     }
 
     private Task<InvoiceIssueRefusal?> SaleIssueRefusalAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) => lineResolver.SaleIssueRefusalAsync(tenantId, invoice, cancellationToken);
-
-    private static ServiceResult<T> Invalid<T>(string field, string message) => InvoicingResults.Invalid<T>(field, message);
-
-    private static ServiceResult<T> Refuse<T>(InvoiceIssueRefusal refusal) => InvoicingResults.Refuse<T>(refusal);
-
-    private static ServiceResult<T> NotFound<T>() => InvoicingResults.NotFound<T>();
-
-    private static ServiceResult<T> BuyerRejected<T>() => InvoicingResults.BuyerRejected<T>();
-
-    private static ServiceResult<T> Precondition<T>(long version) => InvoicingResults.Precondition<T>(version);
-
-    private static ServiceResult<T> CapabilityUnknown<T>(string capability) => InvoicingResults.CapabilityUnknown<T>(capability);
-
-    private static string Hash(string value) => InvoiceBillingRules.Hash(value);
-
-    private static bool IsSafeStageReplay(InvoiceStatus status, string? lastErrorCode, string? externalReference) => InvoiceDeliveryPolicies.IsSafeStageReplay(status, lastErrorCode, externalReference);
-
-    private static bool CanRetryPreProviderFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) => InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
-
-    private static bool CanReconcileWithProvider(InvoiceStatus status, string? externalReference) => InvoiceDeliveryPolicies.CanReconcileWithProvider(status, externalReference);
-
-    private static bool AllowsStageCapabilityProbe(InvoiceStatus status, string? lastErrorCode, string? externalReference, string invoiceType, PlatformConnection? connection) =>
-        InvoiceDeliveryPolicies.AllowsStageCapabilityProbe(status, lastErrorCode, externalReference, invoiceType, connection);
 }

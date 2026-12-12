@@ -13,11 +13,11 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
     public async Task<ServiceResult<MarketplaceLinkRevocationView>> RevokeMarketplaceLinkAsync(Guid tenantId, Guid invoiceId, Guid deliveryStateId, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoiceId, cancellationToken);
-        if (invoice is null) return NotFound<MarketplaceLinkRevocationView>();
+        if (invoice is null) return InvoicingResults.NotFound<MarketplaceLinkRevocationView>();
         var state = await db.MarketplaceDeliveryStates.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoiceId && x.Id == deliveryStateId, cancellationToken);
-        if (state is null) return NotFound<MarketplaceLinkRevocationView>();
+        if (state is null) return InvoicingResults.NotFound<MarketplaceLinkRevocationView>();
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == state.ConnectionId, cancellationToken);
-        if (connection is null) return NotFound<MarketplaceLinkRevocationView>();
+        if (connection is null) return InvoicingResults.NotFound<MarketplaceLinkRevocationView>();
         var package = state.PackageId is { } packageId
             ? await db.ShipmentPackages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken)
             : null;
@@ -76,7 +76,7 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
             Action = "INVOICE_MARKETPLACE_LINK_REVOCATION_STARTED",
             TargetType = "Invoice",
             TargetId = invoiceId.ToString("D"),
-            Reason = $"package:{package.ExternalPackageId};key:{Hash(idempotencyKey)[..16]}",
+            Reason = $"package:{package.ExternalPackageId};key:{InvoiceBillingRules.Hash(idempotencyKey)[..16]}",
             CorrelationId = correlationId,
             CreatedAt = now
         });
@@ -143,7 +143,7 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
             Action = "INVOICE_MARKETPLACE_LINK_REVOKED",
             TargetType = "Invoice",
             TargetId = invoice.Id.ToString("D"),
-            Reason = $"package:{package.ExternalPackageId};{outcome};key:{Hash(idempotencyKey)[..16]}",
+            Reason = $"package:{package.ExternalPackageId};{outcome};key:{InvoiceBillingRules.Hash(idempotencyKey)[..16]}",
             CorrelationId = correlationId,
             CreatedAt = now
         });
@@ -234,8 +234,4 @@ internal sealed class InvoiceLinkRevocationService(AppDbContext db, TimeProvider
     private Task<bool> WriteGates(Guid tenantId, Guid connectionId, string capability, CancellationToken cancellationToken) => jobCommands.WriteGates(tenantId, connectionId, capability, cancellationToken);
 
     private Task<string> DeliveryBlockedReasonAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => jobCommands.DeliveryBlockedReasonAsync(tenantId, connectionId, cancellationToken);
-
-    private static ServiceResult<T> NotFound<T>() => InvoicingResults.NotFound<T>();
-
-    private static string Hash(string value) => InvoiceBillingRules.Hash(value);
 }

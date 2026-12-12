@@ -407,7 +407,7 @@ public static class TrendyolEFaturamCanonicalPayload
             return new(OrderBuyerTypeView.CorporateTaxIdMissing, source == BuyerKindSource.MarketplaceFlag
                 ? "Pazaryeri kurumsal olarak işaretledi, vergi numarası yok — fatura kesilirken sorulacak"
                 : "Şirket adı var, vergi numarası yok — fatura kesilirken sorulacak");
-        // The invoice also checks the number's check digits (InvoicingBillingService.RecipientTaxIdentityIsValid).
+        // The invoice also checks the number's check digits (InvoiceDeliveryPolicies.RecipientTaxIdentityIsValid).
         if (!TurkishTaxIdentity.IsValid(taxId))
             return new(OrderBuyerTypeView.CorporateTaxIdMissing, "Vergi numarası geçersiz — fatura kesilirken sorulacak");
         return new(OrderBuyerTypeView.Corporate, source == BuyerKindSource.MarketplaceFlag ? "Pazaryeri kurumsal olarak işaretledi" : "Vergi numarası var");

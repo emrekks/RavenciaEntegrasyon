@@ -30,8 +30,6 @@ public sealed partial class InvoicingBillingService
     private Task<ServiceResult<Guid>> EnqueueDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken, bool ownerRetry = false) =>
         JobCommands.EnqueueDeliveryAsync(tenantId, id, idempotencyKey, correlationId, bulk, cancellationToken, ownerRetry);
 
-    internal const string RetryDeliveryAction = InvoiceJobCommands.RetryDeliveryAction;
-
     private Task<InvoiceDeliveryRetryView?> DeliveryRetryViewAsync(Invoice invoice, CancellationToken cancellationToken) => JobCommands.DeliveryRetryViewAsync(invoice, cancellationToken);
 
     public Task<ServiceResult<Guid>> RetryDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
@@ -42,8 +40,6 @@ public sealed partial class InvoicingBillingService
 
     private Task<ServiceResult<Guid>> AddJob(Invoice invoice, string jobType, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? connectionId = null, bool manualDeliveryRetry = false, bool bulk = false) =>
         JobCommands.AddJob(invoice, jobType, idempotencyKey, correlationId, cancellationToken, connectionId, manualDeliveryRetry, bulk);
-
-    internal static int InvoiceJobPriority(string jobType, bool bulk = false) => InvoiceJobCommands.InvoiceJobPriority(jobType, bulk);
 
     private Task<IReadOnlyList<string>> AllowedActions(Invoice invoice, PlatformConnection? connection, CancellationToken cancellationToken) => JobCommands.AllowedActions(invoice, connection, cancellationToken);
 

@@ -66,11 +66,11 @@ public sealed class JobPriorityPolicyTests
     [Fact]
     public void ASingleInvoiceRequestKeepsTheUserPriorityAndABulkOneYields()
     {
-        Assert.Equal(JobPriorityPolicy.UserAction, InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.InvoiceSubmit));
-        Assert.Equal(JobPriorityPolicy.UserAction, InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: false));
-        Assert.Equal(JobPriorityPolicy.BulkUserAction, InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.InvoiceSubmit, bulk: true));
-        Assert.Equal(JobPriorityPolicy.BulkUserAction, InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true));
-        Assert.Equal(0, InvoicingBillingService.InvoiceJobPriority(InvoicingJobTypes.InvoiceReconcile, bulk: true));
+        Assert.Equal(JobPriorityPolicy.UserAction, InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.InvoiceSubmit));
+        Assert.Equal(JobPriorityPolicy.UserAction, InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: false));
+        Assert.Equal(JobPriorityPolicy.BulkUserAction, InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.InvoiceSubmit, bulk: true));
+        Assert.Equal(JobPriorityPolicy.BulkUserAction, InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true));
+        Assert.Equal(0, InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.InvoiceReconcile, bulk: true));
     }
 
     [Theory]

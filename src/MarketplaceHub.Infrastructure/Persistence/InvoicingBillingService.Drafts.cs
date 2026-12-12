@@ -15,7 +15,7 @@ public sealed partial class InvoicingBillingService
         // so a second fiscal invoice for the same goods could reach the tax authority. Refused until a real
         // IADE flow (IADE type, original number/date, accepted original) exists.
         if (command.OriginalInvoiceId is not null)
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.AdjustmentFlowUnavailable);
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.AdjustmentFlowUnavailable);
         var existing = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existing is not null) return await GetAsync(tenantId, existing.Id, cancellationToken);
         await using var mutationTransaction = command.OriginalInvoiceId is null && db.Database.CurrentTransaction is null
@@ -41,12 +41,12 @@ public sealed partial class InvoicingBillingService
                     : "Bu siparişte birden fazla eski mali fatura kaydı var. Kayıtlar korunuyor ve yeni kesim inceleme tamamlanana kadar kapalı.", 409);
         }
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == command.OrderId, cancellationToken);
-        if (order is null) return Invalid<InvoiceDetailView>("orderId", "Sipariş bulunamadı.");
+        if (order is null) return InvoicingResults.Invalid<InvoiceDetailView>("orderId", "Sipariş bulunamadı.");
         ShipmentPackage? selectedPackage = null;
         if (command.PackageId is { } packageId)
         {
             selectedPackage = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId && x.OrderId == command.OrderId, cancellationToken);
-            if (selectedPackage is null) return Invalid<InvoiceDetailView>("packageId", "Paket siparişe ait değil.");
+            if (selectedPackage is null) return InvoicingResults.Invalid<InvoiceDetailView>("packageId", "Paket siparişe ait değil.");
         }
         // Owner, 1 Dec 2026 evening (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled (cancelled, no current
         // package left, or every line's quantity cancelled) is drafted only with his "Yine de Kes" on the request, and then
@@ -54,18 +54,18 @@ public sealed partial class InvoicingBillingService
         var wholeSale = command.OriginalInvoiceId is null
             && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken));
         if (wholeSale && !command.AcknowledgeNoInvoiceDue)
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyCancelled);
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyCancelled);
         if (command.OriginalInvoiceId is null && !wholeSale && selectedPackage is not null && !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))
             return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş/paket için satış faturası oluşturulamaz.", 422);
         // D6: an adjustment of an existing invoice stays possible; a new sale invoice is refused.
         if (command.OriginalInvoiceId is null && !wholeSale
             && (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus)
                 || selectedPackage is not null && DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(selectedPackage.Status)))
-            return ServiceResult<InvoiceDetailView>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<InvoiceDetailView>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         var provider = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == command.ProviderConnectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
-        if (provider is null) return Invalid<InvoiceDetailView>("billing", "Aktif fatura bağlantısı bulunamadı.");
+        if (provider is null) return InvoicingResults.Invalid<InvoiceDetailView>("billing", "Aktif fatura bağlantısı bulunamadı.");
         var orderConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == order.ConnectionId, cancellationToken);
-        if (orderConnection is null) return Invalid<InvoiceDetailView>("billing", "Siparişin pazaryeri bağlantısı bulunamadı.");
+        if (orderConnection is null) return InvoicingResults.Invalid<InvoiceDetailView>("billing", "Siparişin pazaryeri bağlantısı bulunamadı.");
         var orderPlatform = orderConnection.PlatformCode;
         // D5: a package superseded by a resent or split one is history, not a live package; the same current-package
         // rule as the order screens and the dashboard keeps it out of the invoice totals and allocations.
@@ -73,19 +73,19 @@ public sealed partial class InvoicingBillingService
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && (wholeSale || x.Status != ShipmentPackageStatus.Cancelled))
             .ToListAsync(cancellationToken);
         if (command.OriginalInvoiceId is null && !wholeSale && activePackagesForOrder.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
-            return ServiceResult<InvoiceDetailView>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<InvoiceDetailView>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         // A package with a product line that could not be read: its lines and amounts are incomplete, so no sale invoice.
         if (command.OriginalInvoiceId is null && activePackagesForOrder.Any(item => item.UnreadableLineCount > 0))
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderLineUnreadableFor(orderPlatform));
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderLineUnreadableFor(orderPlatform));
         var recipient = await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,
             new AdapterContext(tenantId, provider.Id, "invoice-draft", $"invoice-draft:{order.Id:N}", timeProvider.GetUtcNow().AddMinutes(1)),
             orderPlatform, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, fresh: false, cancellationToken);
         var invoiceType = recipient.InvoiceType;
         if (InvoiceIssuePolicy.Refusal(invoiceType, order.Currency, MicroExportRule.Classify(orderPlatform, order.StoreFrontCode, order.CustomerSnapshotJson), recipient) is { } refusal)
-            return Refuse<InvoiceDetailView>(refusal);
+            return InvoicingResults.Refuse<InvoiceDetailView>(refusal);
         if (command.OriginalInvoiceId is null && invoiceType == "EARSIVFATURA")
         {
-            if (!IsValidFiscalDeliveryPackage(selectedPackage is null ? null : new(
+            if (!InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(selectedPackage is null ? null : new(
                     selectedPackage.ExternalPackageId,
                     selectedPackage.CargoProviderExternalId,
                     selectedPackage.StatusOccurredAt)))
@@ -106,10 +106,11 @@ public sealed partial class InvoicingBillingService
             return ServiceResult<InvoiceDetailView>.Fail(MarketplaceInvoiceCreationPolicy.DisabledErrorCode, MarketplaceInvoiceCreationPolicy.DisabledMessage, 422);
         var profile = await ProviderManagedProfile(tenantId, provider.Id, cancellationToken);
         var policy = await ManualPackagePolicy(tenantId, provider.Id, cancellationToken);
-        if (command.OriginalInvoiceId is { } originalId && !await db.Invoices.AnyAsync(x => x.TenantId == tenantId && x.Id == originalId, cancellationToken)) return Invalid<InvoiceDetailView>("originalInvoiceId", "Orijinal fatura bulunamadı.");
+        if (command.OriginalInvoiceId is { } originalId && !await db.Invoices.AnyAsync(x => x.TenantId == tenantId && x.Id == originalId, cancellationToken))
+            return InvoicingResults.Invalid<InvoiceDetailView>("originalInvoiceId", "Orijinal fatura bulunamadı.");
 
         var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (orderLines.Count == 0) return Invalid<InvoiceDetailView>("orderId", "Fatura taslağı için sipariş satırı gerekir.");
+        if (orderLines.Count == 0) return InvoicingResults.Invalid<InvoiceDetailView>("orderId", "Fatura taslağı için sipariş satırı gerekir.");
         Dictionary<Guid, decimal>? packageQuantities = null;
         if (command.OriginalInvoiceId is not null && command.PackageId is { } selectedPackageId)
         {
@@ -118,7 +119,7 @@ public sealed partial class InvoicingBillingService
                 .Select(x => x.Id).ToListAsync(cancellationToken);
             var allPackageAllocations = await db.PackageLineAllocations.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && activePackageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
-            if (!TryResolvePackageInvoiceLines(orderLines, allPackageAllocations, selectedPackageId, activePackageIds.Count,
+            if (!InvoiceLineResolver.TryResolvePackageInvoiceLines(orderLines, allPackageAllocations, selectedPackageId, activePackageIds.Count,
                     out orderLines, out packageQuantities, out var allocationError))
                 return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
         }
@@ -127,7 +128,7 @@ public sealed partial class InvoicingBillingService
         {
             var allocations = await db.PackageLineAllocations.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && activePackagesForOrder.Select(item => item.Id).Contains(x.PackageId)).ToListAsync(cancellationToken);
-            if (!TryResolveWholeOrderInvoiceLines(orderLines, allocations, activePackagesForOrder.Select(item => item.Id).ToArray(), out orderLines, out var allocationError))
+            if (!InvoiceLineResolver.TryResolveWholeOrderInvoiceLines(orderLines, allocations, activePackagesForOrder.Select(item => item.Id).ToArray(), out orderLines, out var allocationError))
                 return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
         }
         var allOrderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).ToListAsync(cancellationToken);
@@ -142,7 +143,7 @@ public sealed partial class InvoicingBillingService
             returnedUnits = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
             if (InvoiceSaleReturnPolicy.Classify(InvoiceSaleReturns.Units(orderLines, returnedUnits)) == InvoiceSaleReturnScope.Full)
             {
-                if (!command.AcknowledgeNoInvoiceDue) return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyReturned);
+                if (!command.AcknowledgeNoInvoiceDue) return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyReturned);
                 noInvoiceDueAcknowledged = true;
                 returnedUnits = new Dictionary<Guid, decimal>();
             }
@@ -152,7 +153,7 @@ public sealed partial class InvoicingBillingService
         // A line the marketplace reported no VAT rate for takes its product card's rate; with neither, nothing is issued.
         var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, orderPlatform, order.ConnectionId, invoicedLines, cancellationToken);
         if (!InvoiceLineVatRates.TryApply(invoicedLines, lineVatRates, out var vatRates))
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.LineVatRateUnknownFor(orderPlatform));
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.LineVatRateUnknownFor(orderPlatform));
         var now = timeProvider.GetUtcNow(); var invoice = new Invoice
         {
             Id = Guid.CreateVersion7(),
@@ -168,7 +169,7 @@ public sealed partial class InvoicingBillingService
             Currency = order.Currency,
             Note = string.Empty,
             IncludeInternetSalesInfo = command.IncludeInternetSalesInfo,
-            DueAt = InvoiceIssueDueAt(activePackagesForOrder.Select(item => (item.Status, item.StatusOccurredAt))),
+            DueAt = InvoiceWorkspaceLabels.InvoiceIssueDueAt(activePackagesForOrder.Select(item => (item.Status, item.StatusOccurredAt))),
             IdempotencyKey = idempotencyKey,
             OriginalInvoiceId = command.OriginalInvoiceId,
             Status = InvoiceStatus.Draft,
@@ -187,10 +188,10 @@ public sealed partial class InvoicingBillingService
         // of a cancelled order and an adjustment keep the totals as they are.
         // Never a guessed amount (review 1 Dec 2026): removed units and a discount no line explains refuse the draft.
         if (!wholeSale && command.OriginalInvoiceId is null && InvoiceSaleReturns.CancelledAmbiguous(allOrderLines, resolvedTotals))
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var orderTotals = wholeSale || command.OriginalInvoiceId is not null ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(allOrderLines, resolvedTotals);
         if (command.OriginalInvoiceId is null && InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(orderLines, returnedUnits), orderTotals))
-            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var remotePayable = orderTotals.PayableAmount;
         var packageGrossAmount = orderTotals.GrossAmount;
         var packageDiscountAmount = orderTotals.DiscountAmount;
@@ -204,11 +205,11 @@ public sealed partial class InvoicingBillingService
             // the E-Faturam connection (read above), so it never applied: an amount that is not positive refuses the draft
             // on every marketplace, Shopify included, and still does. No invoice is ever drafted for zero.
             if (billedPackage.NetAmount <= 0 && await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == billedPackage.OrderId, cancellationToken) != 1)
-                return Invalid<InvoiceDetailView>("packageId", "Paket toplamı henüz Trendyol'dan doğrulanmadı; siparişi yeniden eşitleyin.");
+                return InvoicingResults.Invalid<InvoiceDetailView>("packageId", "Paket toplamı henüz Trendyol'dan doğrulanmadı; siparişi yeniden eşitleyin.");
         }
         else if (remotePayable <= 0)
         {
-            return Invalid<InvoiceDetailView>("orderId", "Sipariş toplamı ve paket toplamları doğrulanamadı; mali fatura kesilmeden önce siparişi yeniden eşitleyin.");
+            return InvoicingResults.Invalid<InvoiceDetailView>("orderId", "Sipariş toplamı ve paket toplamları doğrulanamadı; mali fatura kesilmeden önce siparişi yeniden eşitleyin.");
         }
         IReadOnlyList<InvoicePackageLineSource> sourceLines;
         if (packageQuantities is null)
@@ -223,7 +224,7 @@ public sealed partial class InvoicingBillingService
                 packageQuantities.GetValueOrDefault(line.Id), line.UnitPrice, vatRates[line.Id])).ToArray();
         }
         if (!InvoiceAmounts.TryCalculatePackage(sourceLines, packageGrossAmount, packageDiscountAmount, remotePayable, out var amounts, out var calculationError))
-            return Invalid<InvoiceDetailView>("orderId", calculationError ?? "Fatura kalemleri paket tutarıyla uyuşmuyor.");
+            return InvoicingResults.Invalid<InvoiceDetailView>("orderId", calculationError ?? "Fatura kalemleri paket tutarıyla uyuşmuyor.");
         var lines = amounts!.Lines.Select((line, index) => new InvoiceLine
         {
             Id = Guid.CreateVersion7(),
@@ -257,7 +258,7 @@ public sealed partial class InvoicingBillingService
             FiscalDeliveryPackage = selectedPackage is null ? null : new InvoiceFiscalDeliveryPackageSnapshot(
                 selectedPackage.ExternalPackageId,
                 selectedPackage.CargoProviderExternalId,
-                await FiscalSentAtAsync(db, tenantId, selectedPackage.Id, selectedPackage.StatusOccurredAt, cancellationToken))
+                await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, tenantId, selectedPackage.Id, selectedPackage.StatusOccurredAt, cancellationToken))
         });
         db.InvoicePartySnapshots.Add(Snapshot(invoice, "RECEIVER", receiverJson, now));
         try
@@ -282,7 +283,7 @@ public sealed partial class InvoicingBillingService
             && db.Orders.Any(order => order.TenantId == tenantId && order.Id == x.OrderId
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == order.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")), cancellationToken);
-        if (invoice is null) return NotFound<InvoiceDetailView>();
+        if (invoice is null) return InvoicingResults.NotFound<InvoiceDetailView>();
         var orderNumber = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId).Select(x => x.OrderNumber).SingleAsync(cancellationToken);
         var marketplaceInvoiceNumber = await db.ShipmentPackages.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (invoice.PackageId.HasValue ? x.Id == invoice.PackageId.Value : x.OrderId == invoice.OrderId))
@@ -294,7 +295,7 @@ public sealed partial class InvoicingBillingService
         var attempts = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new InvoiceAttemptView(x.AttemptNumber, x.Outcome, x.ErrorCode, x.StartedAt, x.CompletedAt)).ToListAsync(cancellationToken);
         var deliveries = await db.MarketplaceDeliveries.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new MarketplaceDeliveryView(x.Id, x.DeliveryType, x.Status, x.ExternalReference, x.ErrorCode, x.CreatedAt)).ToListAsync(cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);
-        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, invoice.LastErrorCode, lines, documents, attempts, deliveries, await AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await LinkRevocationViewsAsync(invoice, cancellationToken), await DeliveryRetryViewAsync(invoice, cancellationToken),
+        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, InvoiceWorkspaceLabels.DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, invoice.LastErrorCode, lines, documents, attempts, deliveries, await AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await LinkRevocationViewsAsync(invoice, cancellationToken), await DeliveryRetryViewAsync(invoice, cancellationToken),
             (await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, [invoice.Id], cancellationToken)).GetValueOrDefault(invoice.Id))
         { IssuedAtProvider = !string.IsNullOrWhiteSpace(invoice.ExternalReference) });
     }
@@ -302,7 +303,7 @@ public sealed partial class InvoicingBillingService
     public async Task<ServiceResult<InvoiceDetailView>> ValidateAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
-        if (invoice is null) return NotFound<InvoiceDetailView>(); if (invoice.Version != expectedVersion) return Precondition<InvoiceDetailView>(invoice.Version);
+        if (invoice is null) return InvoicingResults.NotFound<InvoiceDetailView>(); if (invoice.Version != expectedVersion) return InvoicingResults.Precondition<InvoiceDetailView>(invoice.Version);
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
             return ServiceResult<InvoiceDetailView>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify belge kayıtları mali taslak olarak doğrulanamaz; panelde yalnızca yüklenen belge ve manuel durum izlenir.", 422);
         if (!InvoiceStateMachine.CanTransition(invoice.Status, InvoiceStatus.Validating)) return ServiceResult<InvoiceDetailView>.Fail("INVOICE_STATE_INVALID", "Fatura mevcut durumdan doğrulanamaz.", 409);
@@ -315,7 +316,7 @@ public sealed partial class InvoicingBillingService
             // The draft keeps the reason so the workspace shows it; nothing reaches the provider.
             InvoiceStatusTransition.Move(invoice, InvoiceStatus.ValidationFailed, issueRefusal.Code); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();
             await db.SaveChangesAsync(cancellationToken);
-            return Refuse<InvoiceDetailView>(issueRefusal);
+            return InvoicingResults.Refuse<InvoiceDetailView>(issueRefusal);
         }
         var policy = await db.InvoicePolicies.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == invoice.InvoicePolicyId, cancellationToken);
         var lines = await db.InvoiceLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).ToListAsync(cancellationToken);
@@ -346,7 +347,8 @@ public sealed partial class InvoicingBillingService
         if (invoice.Note != InvoiceAmounts.TurkishInvoiceNote(invoice.PayableTotal)) failures.Add("INVOICE_NOTE_MISMATCH");
         var providerConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);
         if (providerConnection is null) failures.Add("ACTIVE_CONNECTION_REQUIRED");
-        else if (!IntegrationRuntimePolicy.IsStage(providerConnection) && (Unapproved(policy.RoundingRule) || Unapproved(policy.DueRule) || Unapproved(policy.AdjustmentRule))) failures.Add("FISCAL_POLICY_UNAPPROVED");
+        else if (!IntegrationRuntimePolicy.IsStage(providerConnection)
+            && (InvoiceBillingRules.Unapproved(policy.RoundingRule) || InvoiceBillingRules.Unapproved(policy.DueRule) || InvoiceBillingRules.Unapproved(policy.AdjustmentRule))) failures.Add("FISCAL_POLICY_UNAPPROVED");
         if (invoice.InvoiceType is not ("TEMELFATURA" or "EARSIVFATURA")) failures.Add("INVOICE_TYPE_INVALID");
         InvoiceFiscalDeliveryPackageSnapshot? deliveryPackage = null;
         var receiverSnapshot = await db.InvoicePartySnapshots.AsNoTracking()
@@ -356,13 +358,13 @@ public sealed partial class InvoicingBillingService
             try
             {
                 using var snapshot = JsonDocument.Parse(_partyProtector.Unprotect(receiverSnapshot.ProtectedContent));
-                deliveryPackage = ReadFiscalDeliveryPackage(snapshot.RootElement);
+                deliveryPackage = InvoiceDeliveryPolicies.ReadFiscalDeliveryPackage(snapshot.RootElement);
                 // The identifier checked here is the one the provider payload will carry.
-                var receiverCustomer = SnapshotString(snapshot.RootElement, "CustomerSnapshotJson");
-                var receiverAddress = SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson");
-                if (RecipientIdentityRefusal(invoice.InvoiceType, receiverCustomer, receiverAddress) is { } recipientRefusal)
+                var receiverCustomer = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "CustomerSnapshotJson");
+                var receiverAddress = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson");
+                if (InvoiceDeliveryPolicies.RecipientIdentityRefusal(invoice.InvoiceType, receiverCustomer, receiverAddress) is { } recipientRefusal)
                     failures.Add(recipientRefusal.Code);
-                else if (!RecipientTaxIdentityIsValid(invoice.InvoiceType, receiverCustomer, receiverAddress))
+                else if (!InvoiceDeliveryPolicies.RecipientTaxIdentityIsValid(invoice.InvoiceType, receiverCustomer, receiverAddress))
                     failures.Add(InvoiceIssuePolicy.RecipientTaxIdInvalidCode);
             }
             catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or JsonException)
@@ -384,15 +386,15 @@ public sealed partial class InvoicingBillingService
                     .SingleOrDefaultAsync(cancellationToken);
                 if (package is not null)
                     deliveryPackage = new(package.ExternalPackageId, package.CargoProviderExternalId,
-                        await FiscalSentAtAsync(db, tenantId, packageId, package.StatusOccurredAt, cancellationToken));
+                        await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, tenantId, packageId, package.StatusOccurredAt, cancellationToken));
             }
 
             if (deliveryPackage is null)
                 failures.Add("EFATURAM_INTERNET_SALE_PACKAGE_REQUIRED");
             // B14A-09: a frozen package without a readable sent date is that, not an unknown carrier.
             else if (deliveryPackage.StatusOccurredAt is null)
-                failures.Add(DeliveryPackageSnapshotInvalidCode);
-            else if (!IsValidFiscalDeliveryPackage(deliveryPackage))
+                failures.Add(InvoiceDeliveryPolicies.DeliveryPackageSnapshotInvalidCode);
+            else if (!InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(deliveryPackage))
                 failures.Add("EFATURAM_CARRIER_CATALOG_MISS");
         }
         InvoiceStatusTransition.Move(invoice, failures.Count == 0 ? InvoiceStatus.Ready : InvoiceStatus.ValidationFailed, failures.FirstOrDefault()); invoice.BumpVersion(); invoice.UpdatedAt = timeProvider.GetUtcNow();

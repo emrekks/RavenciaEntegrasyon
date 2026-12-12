@@ -1,5 +1,4 @@
 using System.Data;
-using System.Linq.Expressions;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
@@ -35,10 +34,6 @@ public sealed partial class InvoicingBillingService(
 
     internal static readonly TimeSpan WorkspaceSummaryCacheLifetime = TimeSpan.FromMinutes(5);
 
-    internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = InvoiceBillingRules.MayHaveIssued;
-
-    internal static readonly IReadOnlySet<string> PreProviderRefusalCodes = InvoiceBillingRules.PreProviderRefusalCodes;
-
     public async Task<PageResult<InvoiceListView>> ListAsync(Guid tenantId, int limit, string? after, string? status, CancellationToken cancellationToken)
     {
         var afterId = Decode(after); var query = db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId
@@ -55,33 +50,15 @@ public sealed partial class InvoicingBillingService(
             : await db.ShipmentPackages.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && packageIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.MarketplaceInvoiceNumber, cancellationToken);
-        var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(x => new InvoiceListView(x.Id, numbers.GetValueOrDefault(x.OrderId, "—"), x.InvoiceType, Status(x.Status), x.Currency, x.PayableTotal, ResolveInvoiceNumber(x.InvoiceNumber, x.PackageId is { } packageId ? marketplaceNumbers.GetValueOrDefault(packageId) : null), x.DueAt, x.CreatedAt, x.Version)).ToList();
+        var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(x => new InvoiceListView(x.Id, numbers.GetValueOrDefault(x.OrderId, "—"), x.InvoiceType, Status(x.Status), x.Currency, x.PayableTotal, InvoiceWorkspaceLabels.ResolveInvoiceNumber(x.InvoiceNumber, x.PackageId is { } packageId ? marketplaceNumbers.GetValueOrDefault(packageId) : null), x.DueAt, x.CreatedAt, x.Version)).ToList();
         return new(items, hasMore ? cursors.Encode(rows[limit - 1].Id) : null, hasMore);
     }
 
-    private InvoicePartySnapshot Snapshot(Invoice invoice, string role, string content, DateTimeOffset now) => new() { Id = Guid.CreateVersion7(), TenantId = invoice.TenantId, InvoiceId = invoice.Id, Role = role, ProtectedContent = _partyProtector.Protect(content), ContentHash = Hash(content), CreatedAt = now };
+    private InvoicePartySnapshot Snapshot(Invoice invoice, string role, string content, DateTimeOffset now) => new() { Id = Guid.CreateVersion7(), TenantId = invoice.TenantId, InvoiceId = invoice.Id, Role = role, ProtectedContent = _partyProtector.Protect(content), ContentHash = InvoiceBillingRules.Hash(content), CreatedAt = now };
 
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
 
-    private static bool Unapproved(string value) => InvoiceBillingRules.Unapproved(value);
-
     private static string Status(InvoiceStatus value) => value.ToString().ToUpperInvariant();
-
-    private static string Hash(string value) => InvoiceBillingRules.Hash(value);
-
-    private static long EventSequence(string sourceEventId) => InvoiceBillingRules.EventSequence(sourceEventId);
-
-    private static ServiceResult<T> Invalid<T>(string field, string message) => InvoicingResults.Invalid<T>(field, message);
-
-    private static ServiceResult<T> Refuse<T>(InvoiceIssueRefusal refusal) => InvoicingResults.Refuse<T>(refusal);
-
-    private static ServiceResult<T> NotFound<T>() => InvoicingResults.NotFound<T>();
-
-    private static ServiceResult<T> BuyerRejected<T>() => InvoicingResults.BuyerRejected<T>();
-
-    private static ServiceResult<T> Precondition<T>(long version) => InvoicingResults.Precondition<T>(version);
-
-    private static ServiceResult<T> CapabilityUnknown<T>(string capability) => InvoicingResults.CapabilityUnknown<T>(capability);
 }
 
 internal sealed record InvoiceFiscalDeliveryPackageSnapshot(string? ExternalPackageId, string? CargoProviderExternalId, DateTimeOffset? StatusOccurredAt);
