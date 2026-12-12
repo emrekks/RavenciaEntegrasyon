@@ -180,13 +180,15 @@ public static class ProductUpdateFields
         var notTaken = Order.Where(field => !supported.Contains(field) && fields.Any(picked => string.Equals(picked?.Trim(), field, StringComparison.OrdinalIgnoreCase))).ToList();
         if (notTaken.Count == 0) return null;
         var what = JoinTurkish(notTaken.Select(field => Labels[field]).ToList());
-        return platform switch
-        {
-            PlatformCodes.N11 => $"N11 API ile {what} güncellenmiyor; bunları N11 satıcı panelinden değiştirin. N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider.",
-            PlatformCodes.Pazarama => $"Pazarama API ile ürün içeriği ({what}) güncellenmiyor; bunları Pazarama satıcı panelinden değiştirin. Pazarama'ya API ile yalnız KDV oranı gider.",
-            _ when supported.Count == 0 => $"{ListingVerificationPolicy.PlatformName(platform)} için panelde ürün bilgisi güncellemesi yok.",
-            _ => $"{ListingVerificationPolicy.PlatformName(platform)} API ile {what} güncellenmiyor."
-        };
+        // Display text only: N11 and Pazarama name what their API does take; any other marketplace says the plain fact.
+        if (platform == PlatformCodes.N11)
+            return $"N11 API ile {what} güncellenmiyor; bunları N11 satıcı panelinden değiştirin. "
+                + "N11'e API ile yalnız açıklama, kategori özellikleri, KDV oranı ve teslimat süresi gider.";
+        if (platform == PlatformCodes.Pazarama)
+            return $"Pazarama API ile ürün içeriği ({what}) güncellenmiyor; bunları Pazarama satıcı panelinden değiştirin. "
+                + "Pazarama'ya API ile yalnız KDV oranı gider.";
+        var name = ListingVerificationPolicy.PlatformName(platform);
+        return supported.Count == 0 ? $"{name} için panelde ürün bilgisi güncellemesi yok." : $"{name} API ile {what} güncellenmiyor.";
     }
 
     private static readonly string[] Order = [Title, Description, Images, Attributes, Warranty, Desi, Delivery, VatRate];

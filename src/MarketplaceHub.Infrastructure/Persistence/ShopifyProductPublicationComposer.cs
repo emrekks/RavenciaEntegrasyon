@@ -222,7 +222,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
     internal const string CategoryMappingRequiredCode = "CATEGORY_MAPPING_REQUIRED";
     // No Shopify record: the product on Shopify was matched from Shopify, not published by the panel (no record is made for
     // a Shopify import), and the panel updates only a product it published there (its owner metafield).
-    internal const string MissingPublicationMessage = "Bu ürünün Shopify yayın kaydı yok: Shopify'daki ürün panelden yayınlanmadı, Shopify'dan eşleştirildi. Panel Shopify'da yalnız kendi yayınladığı ürünü günceller; bu ürünün bilgilerini Shopify yönetim panelinden değiştirin.";
+    internal const string MissingPublicationMessage = "Bu ürünün Shopify yayın kaydı yok: Shopify'daki ürün panelden yayınlanmadı, Shopify'dan eşleştirildi. "
+        + "Panel Shopify'da yalnız kendi yayınladığı ürünü günceller; bu ürünün bilgilerini Shopify yönetim panelinden değiştirin.";
     internal const string CategoryMappingRequiredMessage = "Yayın öncesi güncel Shopify kategori eşlemesi gerekir; ürün kategorisini Eşleştirmeler › Kategori Eşleme › Shopify sekmesinden mağazanın bir ürün türüyle eşleyin.";
 
     // The store's product type the panel category is mapped to: a verified mapping on the current CATEGORIES list whose

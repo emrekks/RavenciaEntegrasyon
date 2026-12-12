@@ -174,7 +174,11 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Refuse<AttributeContext>(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "N11", cancellationToken), "categoryId");
+        if (categoryMapping is null)
+        {
+            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, ListingVerificationPolicy.PlatformName(PlatformCodes.N11), cancellationToken);
+            return Refuse<AttributeContext>(CategoryMappingRequirement.Code, unmapped, "categoryId");
+        }
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
             return Refuse<AttributeContext>("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış N11 eşlemesiyle çelişiyor.", status: 409);
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
