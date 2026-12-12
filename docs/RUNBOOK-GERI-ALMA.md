@@ -557,7 +557,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   --checkpoint=fast` ile `base/<UTC zaman>/base.tar.gz`. Son 2 taban kalır (`KEEP_BASE`); sonra `pg_archivecleanup -b -x .gz`
   en eski tutulan tabanın başlangıç parçasından önceki WAL'ı ve eski yedek-geçmiş dosyalarını siler. Yani arşivde en çok
   ~2 günlük WAL ve 2 taban durur. Başarısız taban yedeği alarm verir (`OnFailure`); o zaman temizlik de olmaz.
-- **Drive'a çıkış (ölçüm, 11 Aralık 2026: şu ana dek hiç başarılı olmadı):** `ravencia-wal-ship.service` kurulduğundan beri her çalışmada
+- **Drive'a çıkış (ölçüm, 11 Aralık 2026: o güne dek hiç başarılı olmadı; düzeltme 12 Aralık 2026'da koda girdi, 19ca90f2c, sonraki ilk başarılı `ship` doğrulanmadı):** `ravencia-wal-ship.service` kurulduğundan beri her çalışmada
   (10 Aralık 20:45, 11 Aralık 08:45 UTC) `tar: wal/<parça>.gz: Cannot stat: Function not implemented` ile exit 2 verdi; yani WAL'ın
   sunucu dışı kopyası 10-11 Aralık'ta ÜRETİLEMEDİ ve PITR'nin sunucu dışı ayağı bu düzeltmeye kadar yoktu. Kök neden (sunucuda tek tek
   ölçüldü: Ubuntu, çekirdek 7.0.0-44, GNU tar 1.35): systemd'nin `RestrictSUIDSGID=yes` için kurduğu seccomp süzgeci bu çekirdek/glibc'de
