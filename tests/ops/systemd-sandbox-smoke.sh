@@ -84,13 +84,21 @@ unit_properties() {
         done
         [[ -n "${kept# }" ]] || continue
         value="${kept# }" ;;
+      User|Group)
+        # An identity, not a sandbox setting: where the account does not exist (the CI runner has no "ubuntu") the unit could not
+        # even start, and the failure would say nothing about hardening. Said out loud, never skipped silently.
+        if { [[ "$name" == User ]] && ! id -u "$value" >/dev/null 2>&1; } || { [[ "$name" == Group ]] && ! getent group "$value" >/dev/null 2>&1; }; then
+          echo "SKIP ${file##*/}: ${name}=${value} not tried (no such ${name,,} on this host), the unit's other settings are." >&2
+          [[ -z "${GITHUB_ACTIONS:-}" ]] || echo "::notice title=systemd sandbox smoke test, setting not tried::${file##*/}: ${name}=${value} (no such ${name,,} on this host)" >&2
+          continue
+        fi ;;
       StateDirectory)
         kept=""
         for path in $value; do kept="$kept smoke-${path}"; done
         value="${kept# }" ;;
     esac
     printf '%s=%s\n' "$name" "$value"
-  done < <(awk '/^\[/ { in_service = ($0 == "[Service]") } in_service && /^(Protect[A-Za-z]*|Restrict[A-Za-z]*|Private[A-Za-z]*|SystemCall[A-Za-z]*|NoNewPrivileges|LockPersonality|MemoryDenyWriteExecute|CapabilityBoundingSet|AmbientCapabilities|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|StateDirectory|User|UMask|DevicePolicy|RemoveIPC|KeyringMode)=/ { print }' "$file")
+  done < <(awk '/^\[/ { in_service = ($0 == "[Service]") } in_service && /^(Protect[A-Za-z]*|Restrict[A-Za-z]*|Private[A-Za-z]*|SystemCall[A-Za-z]*|NoNewPrivileges|LockPersonality|MemoryDenyWriteExecute|CapabilityBoundingSet|AmbientCapabilities|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|StateDirectory|User|Group|UMask|DevicePolicy|RemoveIPC|KeyringMode)=/ { print }' "$file")
 }
 
 # Names the setting that breaks the payload: a binary search for the shortest prefix of the settings that still fails (adding
@@ -125,6 +133,7 @@ for unit in "$unit_dir"/ravencia-*.service; do
   failures=$(( failures + 1 ))
   culprit="$(blame "${properties[@]}")"
   echo "FAIL $name: a basic host command fails under its sandbox. Setting that breaks it: $culprit"
+  if [[ -z "$output" ]]; then output="(no output at all: the payload never ran, the unit did not start, e.g. an identity or path its settings name does not exist here)"; fi
   printf '     %s\n' "${output//$'\n'/$'\n'     }"
   summary_lines+=("- **FAIL**: $name, broken by \`$culprit\`")
 done

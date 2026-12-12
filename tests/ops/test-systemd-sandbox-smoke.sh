@@ -31,6 +31,8 @@ StateDirectory=foo
 ReadWritePaths=/nonexistent-smoke-path
 ProtectSystem=full
 EOF
+# "root" is not an account on every machine this runs on (Git Bash): the current user stands in, so the setting is passed on.
+sed -i "s/^User=root$/User=$(id -un)/" "$work/units/ravencia-a.service"
 cat > "$work/units/ravencia-b.service" <<'EOF'
 [Service]
 ExecStart=/bin/true
@@ -54,7 +56,8 @@ while (($#)); do
 done
 cat > /dev/null
 printf '%s\n' "${props[*]:-}" >> "$FAKE_LOG"
-if [[ -n "${FAKE_FAIL_NO_PROPS:-}" && ${#props[@]} -eq 0 ]]; then echo "SMOKE_FAIL: payload"; exit 1; fi
+if [[ -n "${FAKE_FAIL_NO_OUTPUT:-}" && ${#props[@]} -gt 0 ]]; then exit 1; fi
+if [[ -n "${FAKE_FAIL_NO_PROPS:-}"&& ${#props[@]} -eq 0 ]]; then echo "SMOKE_FAIL: payload"; exit 1; fi
 for property in "${props[@]}"; do
   for bad in ${FAKE_BAD:-}; do
     [[ "$property" == "$bad" ]] && { echo "SMOKE_FAIL: tar create: Function not implemented"; exit 1; }
@@ -142,5 +145,22 @@ case "$(uname -s)" in
     assert_contains "$output" "SMOKE_OK" "and says so" ;;
   *) echo "  skip the healthy-host payload run (not Linux: modes and tools differ; CI runs it)" ;;
 esac
+
+# 8. An identity that does not exist on this host (the CI runner has no "ubuntu", the live host has): User= is not a sandbox
+# setting, so it is reported as not tried, loudly, and the unit's other settings are still tried; an account that exists is passed on.
+mkdir -p "$work/units-identity"
+printf '[Service]\nUser=ravencia-no-such-user-for-smoke\nProtectHome=read-only\n' > "$work/units-identity/ravencia-missing-user.service"
+printf '[Service]\nUser=%s\nProtectHome=read-only\n' "$(id -un)" > "$work/units-identity/ravencia-present-user.service"
+status=0; output="$(UNIT_DIR="$work/units-identity" smoke)" || status=$?
+assert_eq "0" "$status" "a missing account does not fail the unit ($output)"
+assert_contains "$output" "SKIP ravencia-missing-user.service: User=ravencia-no-such-user-for-smoke not tried (no such user on this host)" "the setting not tried is named in the output"
+assert_contains "$output" "ok   ravencia-missing-user.service (1 settings)" "and the unit's remaining setting is still run"
+assert_contains "$output" "ok   ravencia-present-user.service (2 settings)" "an account that exists stays a setting"
+assert_not_contains "$(cat "$FAKE_LOG")" "ravencia-no-such-user-for-smoke" "the missing account is not handed to systemd-run"
+status=0; output="$(GITHUB_ACTIONS=true UNIT_DIR="$work/units-identity" smoke)" || status=$?
+assert_contains "$output" "::notice title=systemd sandbox smoke test, setting not tried::" "on a runner it is also an annotation"
+# A failing unit whose payload never ran says so instead of printing nothing.
+status=0; output="$(FAKE_FAIL_NO_OUTPUT=1 UNIT_DIR="$work/units-identity" smoke)" || status=$?
+assert_contains "$output" "no output at all" "a unit that did not start is explained"
 
 finish "systemd sandbox smoke test (logic)"
