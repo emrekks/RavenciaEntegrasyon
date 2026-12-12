@@ -55,15 +55,15 @@ public static class MarketplaceKnownListingValueStore
     public static IReadOnlyList<(string ExternalVariantId, string? Title, string? Description, decimal? Desi)> ImportValues(string? platformCode, RemoteCatalogProduct snapshot)
     {
         var platform = platformCode?.Trim().ToUpperInvariant();
-        if (platform is not ("TRENDYOL" or "HEPSIBURADA")) return [];
+        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada)) return [];
         var values = new List<(string, string?, string?, decimal?)>();
         string? contentTitle = null, contentDescription = null;
-        if (platform == "TRENDYOL") (contentTitle, contentDescription) = RawTexts(snapshot.RawJson, ["title", "name"], ["description"]);
+        if (platform == PlatformCodes.Trendyol) (contentTitle, contentDescription) = RawTexts(snapshot.RawJson, ["title", "name"], ["description"]);
         foreach (var variant in snapshot.Variants)
         {
             var externalId = Cut(variant.ExternalVariantId);
             if (externalId.Length == 0) continue;
-            var (title, description) = platform == "TRENDYOL" ? (contentTitle, contentDescription) : RawTexts(variant.RawJson, ["productName", "ProductName", "name", "Name", "title", "Title"], ["description", "Description"]);
+            var (title, description) = platform == PlatformCodes.Trendyol ? (contentTitle, contentDescription) : RawTexts(variant.RawJson, ["productName", "ProductName", "name", "Name", "title", "Title"], ["description", "Description"]);
             var desi = ImportedDesi.From(variant.Desi);
             if (title is null && description is null && desi is null) continue;
             values.Add((externalId, title, description, desi));
@@ -119,7 +119,7 @@ public static class MarketplaceKnownListingValueStore
     public static IReadOnlyList<Write> Accepted(string? platformCode, string part, string? requestJson, IEnumerable<RemoteOperationLine> lines, IReadOnlyList<Listing> listings, IReadOnlyCollection<string>? contentNotFound = null)
     {
         var platform = platformCode?.Trim().ToUpperInvariant();
-        if (platform is not ("TRENDYOL" or "HEPSIBURADA") || string.IsNullOrWhiteSpace(requestJson)) return [];
+        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) || string.IsNullOrWhiteSpace(requestJson)) return [];
         var answer = lines.ToList();
         var accepted = answer.Where(line => !string.IsNullOrWhiteSpace(line.ExternalKey))
             .GroupBy(line => line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -138,7 +138,7 @@ public static class MarketplaceKnownListingValueStore
             if (write.SaysAnything) writes[variantId] = write;
         }
 
-        if (platform == "HEPSIBURADA")
+        if (platform == PlatformCodes.Hepsiburada)
         {
             // A Hepsiburada line counts as accepted for the job while the product is still in review (WAITING_APPROVAL,
             // IN_REVIEW …): that is not the value being on Hepsiburada. Only a field its line approves one by one

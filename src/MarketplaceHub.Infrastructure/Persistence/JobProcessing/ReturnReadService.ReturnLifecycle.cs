@@ -26,10 +26,10 @@ internal sealed partial class ReturnReadService
     internal static IQueryable<ReturnClaim> ReturnLifecycleCandidates(IQueryable<ReturnClaim> claims, Guid tenantId, Guid connectionId, string? platformCode)
     {
         claims = claims.Where(claim => claim.TenantId == tenantId && claim.ConnectionId == connectionId);
-        return string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
             ? claims.Where(claim => claim.Status != ReturnClaimStatus.Completed && claim.Status != ReturnClaimStatus.Cancelled
                 && HepsiburadaOpenClaimStatuses.Contains(claim.RawStatus))
-            : string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
                 // A rejected Trendyol return stays open until its package back to the customer leaves: the package and
                 // its tracking link may come without a new lastModifiedDate, so only a read by id sees them.
                 ? claims.Where(claim => claim.Status == ReturnClaimStatus.Requested || claim.Status == ReturnClaimStatus.AwaitingShipment
@@ -86,7 +86,7 @@ internal sealed partial class ReturnReadService
     private async Task<bool> SyncHepsiburadaOpenReturns(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var cursor = await Cursor(tenantId, connectionId, "RETURN_LIFECYCLE", cancellationToken);
-        var open = await ReturnLifecycleCandidates(db.ReturnClaims.AsNoTracking(), tenantId, connectionId, "HEPSIBURADA")
+        var open = await ReturnLifecycleCandidates(db.ReturnClaims.AsNoTracking(), tenantId, connectionId, PlatformCodes.Hepsiburada)
             .Select(claim => new { claim.ExternalClaimId, claim.RawStatus, claim.CreatedAt })
             .ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
@@ -291,9 +291,9 @@ internal sealed partial class ReturnReadService
     internal async Task<bool> SyncOpenReturns(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.Ordinal))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.Ordinal))
             return await SyncHepsiburadaOpenReturns(tenantId, connectionId, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
         {
             await DateTrendyolReturnRequestsAsync(tenantId, connectionId, correlationId, cancellationToken);
             await RereadTrendyolExchangeResendsAsync(tenantId, connectionId, correlationId, cancellationToken);
@@ -312,7 +312,7 @@ internal sealed partial class ReturnReadService
         // Trendyol answers several claims in one request (claimIds, comma separated). A claim the batch did not bring
         // is asked for on its own below, as before; a batch the marketplace refuses as a request falls back to that too.
         var prefetched = new Dictionary<string, RemoteReturnClaim>(StringComparer.OrdinalIgnoreCase);
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && returns is IReturnBatchReadPort batchReader)
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && returns is IReturnBatchReadPort batchReader)
         {
             foreach (var ids in ReturnLifecycleBatchPolicy.ClaimIdRequests(openClaims.Select(claim => claim.ExternalClaimId)))
             {
@@ -364,7 +364,7 @@ internal sealed partial class ReturnReadService
         SyncCursorWrites.MarkSuccess(incompleteCargoCursor, timeProvider.GetUtcNow());
         SyncCursorWrites.MarkSuccess(completeCargoCursor, incompleteCargoCursor.LastSuccessAt);
         await db.SaveChangesAsync(cancellationToken);
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             await DateTrendyolReturnDecisionsAsync(tenantId, connectionId, correlationId, cancellationToken);
         return true;
     }
@@ -516,7 +516,7 @@ internal sealed partial class ReturnReadService
     // read that marketplace's returns with Trendyol's storefronts and paging).
     internal async Task<bool> ReconcileReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
-        if (!string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED",
                 "İade kontrolü yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 3, 1, 90);

@@ -22,7 +22,7 @@ internal sealed partial class CatalogImportService
     internal async Task<bool> ImportCatalogStructure(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA"), cancellationToken);
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada), cancellationToken);
         // J1 (15 Nov 2026): the stops before the read name their cause. Both last: the store's platform and environment do not
         // change under a queued job (a passive store is stopped before this, CONNECTION_INACTIVE), and a run is not recreated.
         if (connection is null || connection.Environment is not ("STAGE" or "PRODUCTION") || connection.Status is not ("ACTIVE" or "VERIFIED"))
@@ -74,7 +74,7 @@ internal sealed partial class CatalogImportService
     private async Task<StructureReport> RunCatalogStructure(Guid tenantId, PlatformConnection connection, bool apply, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var connectionId = connection.Id;
-        var isHepsiburada = connection.PlatformCode == "HEPSIBURADA";
+        var isHepsiburada = connection.PlatformCode == PlatformCodes.Hepsiburada;
         var platformLabel = isHepsiburada ? "Hepsiburada" : "Trendyol";
         var report = new StructureReport { Mode = apply ? "APPLY" : "PREVIEW", Platform = connection.PlatformCode, GeneratedAt = timeProvider.GetUtcNow() };
 
@@ -297,7 +297,7 @@ internal sealed partial class CatalogImportService
         }
 
         var attributes = new Dictionary<string, LocalCategoryAttribute>(StringComparer.Ordinal);
-        var codePrefix = connection.PlatformCode == "HEPSIBURADA" ? "HB" : "TRD";
+        var codePrefix = connection.PlatformCode == PlatformCodes.Hepsiburada ? "HB" : "TRD";
         foreach (var remoteAttribute in candidates.Where(x => valuesByAttribute.ContainsKey(x.ExternalId)))
         {
             var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, category, categoryItem, attributeSnapshot, remoteAttribute, valuesByAttribute[remoteAttribute.ExternalId], importedAttributeLibrary, cancellationToken, codePrefix);
@@ -461,7 +461,7 @@ internal sealed partial class CatalogImportService
     private async Task<string> PlatformLabelAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var code = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        return code is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" ? MarketplaceDisplayNames.Of(code)! : code ?? "Pazar yeri";
+        return code is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify ? MarketplaceDisplayNames.Of(code)! : code ?? "Pazar yeri";
     }
 
     // Explains a "separate category" decision against the most similar panel category.
@@ -575,7 +575,7 @@ internal sealed partial class CatalogImportService
     // Trendyol paths are "A / B / C"; Hepsiburada paths are "A > B > C" and its
     // category name is already the leaf.
     private static string StructureLeafName(string platformCode, ReferenceItem remoteCategory) =>
-        platformCode == "HEPSIBURADA" && !string.IsNullOrWhiteSpace(remoteCategory.Name)
+        platformCode == PlatformCodes.Hepsiburada && !string.IsNullOrWhiteSpace(remoteCategory.Name)
             ? Short(remoteCategory.Name, 160)
             : CategoryLeafName(remoteCategory.Name, remoteCategory.Path);
 

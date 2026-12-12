@@ -202,7 +202,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     // The answer times of the questions asked in the period on Trendyol and Hepsiburada (ReportQuestionTimeView). The
     // conversations of the stores' questions created from a month before the period are read (the table is small) and
     // the asking time is taken from the conversation itself.
-    private static readonly string[] AnswerTimedPlatforms = ["TRENDYOL", "HEPSIBURADA"];
+    private static readonly string[] AnswerTimedPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada];
 
     private async Task<ReportQuestionTimeView?> QuestionTimesAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, ReportPeriod period, CancellationToken cancellationToken)
     {
@@ -334,7 +334,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var clothing = ReportPriceAssumptions.ClothingCategories(mapped.Select(x => (x.LocalId, (string?)x.Path)));
 
         // Hepsiburada's service charges on the period's orders, from its accounting records.
-        var hepsiburada = allowed.Values.Where(channel => channel.PlatformCode == "HEPSIBURADA").Select(channel => channel.Id).ToArray();
+        var hepsiburada = allowed.Values.Where(channel => channel.PlatformCode == PlatformCodes.Hepsiburada).Select(channel => channel.Id).ToArray();
         var numbers = input.Orders.Where(order => hepsiburada.Contains(order.ConnectionId)).Select(order => order.OrderNumber).Distinct(StringComparer.Ordinal).ToArray();
         var feeTypes = ReportPriceAssumptions.HepsiburadaServiceFeeTypes.ToArray();
         var fees = numbers.Length == 0 ? [] : (await db.MarketplaceFinanceTransactions.AsNoTracking()
@@ -646,11 +646,11 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     private async Task<Dictionary<Guid, decimal>?> MarketplaceCommissionsAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         IReadOnlyList<ReportLineRow> lines, CancellationToken cancellationToken)
     {
-        var platforms = allowed.Values.Where(channel => channel.PlatformCode is "HEPSIBURADA" or "N11" or "PAZARAMA").ToDictionary(channel => channel.Id, channel => channel.PlatformCode);
+        var platforms = allowed.Values.Where(channel => channel.PlatformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama).ToDictionary(channel => channel.Id, channel => channel.PlatformCode);
         var own = orders.Where(order => platforms.ContainsKey(order.ConnectionId)).ToList();
         if (own.Count == 0) return null;
         var storeIds = platforms.Keys.ToArray();
-        var hepsiburada = own.Where(order => platforms[order.ConnectionId] == "HEPSIBURADA").Select(order => order.Id).ToArray();
+        var hepsiburada = own.Where(order => platforms[order.ConnectionId] == PlatformCodes.Hepsiburada).Select(order => order.Id).ToArray();
         var packages = new List<(Guid OrderId, string Number)>();
         foreach (var chunk in hepsiburada.Chunk(2_000))
             packages.AddRange((await MarketplaceSalesService.CurrentShipmentPackages(db)
@@ -722,7 +722,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     private async Task<IReadOnlyDictionary<Guid, decimal>> DeclaredDesiAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         CancellationToken cancellationToken)
     {
-        var stores = allowed.Values.Where(channel => channel.PlatformCode == "HEPSIBURADA").Select(channel => channel.Id).ToHashSet();
+        var stores = allowed.Values.Where(channel => channel.PlatformCode == PlatformCodes.Hepsiburada).Select(channel => channel.Id).ToHashSet();
         var orderIds = orders.Where(order => stores.Contains(order.ConnectionId)).Select(order => order.Id).ToArray();
         var result = new Dictionary<Guid, decimal>();
         foreach (var chunk in orderIds.Chunk(2_000))
@@ -743,7 +743,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     private async Task<ReportFinance?> FinanceAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         ReportPeriod period, CancellationToken cancellationToken)
     {
-        var storeIds = allowed.Values.Where(x => x.PlatformCode == "TRENDYOL" && !x.IsTest).Select(x => x.Id).ToArray();
+        var storeIds = allowed.Values.Where(x => x.PlatformCode == PlatformCodes.Trendyol && !x.IsTest).Select(x => x.Id).ToArray();
         if (storeIds.Length == 0) return null;
         var stored = await db.MarketplaceFinanceSyncStates.AsNoTracking()
             .Where(x => x.TenantId == tenantId && storeIds.Contains(x.ConnectionId))

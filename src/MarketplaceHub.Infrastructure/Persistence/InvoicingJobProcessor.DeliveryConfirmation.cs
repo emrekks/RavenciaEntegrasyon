@@ -92,7 +92,7 @@ public sealed partial class InvoicingJobProcessor
                         "Belirsiz fatura iletimi için otomatik denemeler bitti; pazaryeri panelini kontrol edip faturadan Tekrar Gönder ile gönderebilirsiniz.");
             }
         }
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
         {
             var read = await marketplace.QueryDeliveryAsync(
                 Context(tenantId, package.ConnectionId, correlationId, $"delivery-recovery-read:{invoice.Id:N}"),

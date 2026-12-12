@@ -22,7 +22,7 @@ internal sealed partial class OrderReadService
     {
         if (orders is not IOrderRawReadPort raw || cancellationToken.IsCancellationRequested) return;
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        if (platform != "TRENDYOL") return;
+        if (platform != PlatformCodes.Trendyol) return;
         var orderedAt = await db.Orders.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalOrderId == ResendDiagnosticOrderNumber)
             .Select(x => (DateTimeOffset?)x.OrderedAt).FirstOrDefaultAsync(cancellationToken);

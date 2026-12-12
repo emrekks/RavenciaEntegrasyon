@@ -32,10 +32,10 @@ public static class ConnectionDataResetPolicy
 
     public static IReadOnlySet<string> ScopesFor(string platformCode) => platformCode.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => Trendyol,
-        "PAZARAMA" or "PTTAVM" => Marketplace,
-        "HEPSIBURADA" or "N11" => Hepsiburada,
-        "SHOPIFY" => Shopify,
+        PlatformCodes.Trendyol => Trendyol,
+        PlatformCodes.Pazarama or PlatformCodes.PttAvm => Marketplace,
+        PlatformCodes.Hepsiburada or PlatformCodes.N11 => Hepsiburada,
+        PlatformCodes.Shopify => Shopify,
         "TRENDYOL_EFATURAM" => EInvoice,
         _ => None
     };

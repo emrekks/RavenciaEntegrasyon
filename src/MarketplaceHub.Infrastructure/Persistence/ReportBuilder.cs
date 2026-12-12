@@ -201,7 +201,7 @@ public static class ReportBuckets
     public const string UnknownCountry = TurkishProvinces.Unknown;
 
     public static string Country(string platformCode, string? storeFrontCode, string? addressCountryCode, bool claimBuilt) =>
-        platformCode == "TRENDYOL" && string.IsNullOrWhiteSpace(storeFrontCode) && claimBuilt ? UnknownCountry : Country(storeFrontCode, addressCountryCode);
+        platformCode == PlatformCodes.Trendyol && string.IsNullOrWhiteSpace(storeFrontCode) && claimBuilt ? UnknownCountry : Country(storeFrontCode, addressCountryCode);
 
     // An order that went to another country; an unknown country is neither Turkey nor abroad.
     public static bool Abroad(string country) => country != Turkey && country != UnknownCountry;
@@ -313,15 +313,15 @@ public static class ReportBuckets
         if (keptUnits <= 0) return 0m;
         switch (platformCode)
         {
-            case "TRENDYOL":
+            case PlatformCodes.Trendyol:
                 return Rate(commission) is { } trendyolRate ? MoneyRounding.Round(keptAmount * trendyolRate / 100m) : null;
-            case "HEPSIBURADA":
+            case PlatformCodes.Hepsiburada:
                 if (commissionType == "object" && Number(commission) is { } amount && amount >= 0)
                     return MoneyRounding.Round(amount * keptUnits * HepsiburadaCommissionVat);
                 return Rate(commissionRate) is { } hepsiburadaRate ? MoneyRounding.Round(keptAmount * hepsiburadaRate / 100m * HepsiburadaCommissionVat) : null;
-            case "N11":
+            case PlatformCodes.N11:
                 return Rate(commissionRate) is { } n11Rate ? MoneyRounding.Round(keptAmount * n11Rate / 100m) : null;
-            case "PTTAVM":
+            case PlatformCodes.PttAvm:
                 return Rate(komisyon) is { } pttRate ? MoneyRounding.Round(keptAmount * pttRate / 100m) : null;
             default:
                 return null;
@@ -487,7 +487,7 @@ internal static class ReportBuilder
             // withholding − 112.33 cargo − 8.28 fee = 423.71, its allowance). The estimate is kept beside it.
             decimal? estimate = null;
             var real = false;
-            if (isTry && platform is "HEPSIBURADA" or "N11" or "PAZARAMA" && input.OrderCommissions is { } read && read.TryGetValue(order.Id, out var net))
+            if (isTry && platform is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama && input.OrderCommissions is { } read && read.TryGetValue(order.Id, out var net))
             {
                 estimate = lines.Any(fact => fact.Commission is not null) ? lines.Sum(fact => fact.Commission ?? 0m) : null;
                 real = true;
@@ -805,7 +805,7 @@ internal static class ReportBuilder
     {
         var key = code?.Trim();
         if (string.IsNullOrEmpty(key)) return Label(text, null);
-        if (string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             return TrendyolClaimReasons.GetValueOrDefault(key.ToUpperInvariant()) ?? Label(null, key);
         return Label(key, null);
     }
@@ -854,7 +854,7 @@ internal static class ReportBuilder
             var platforms = orders.Where(x => x.Amount <= 0 && x.Currency == Try).GroupBy(x => x.PlatformCode).OrderByDescending(x => x.Count())
                 .Select(x => $"{x.Key} {Count(x.Count())}");
             notes.Add($"{Count(summary.OrdersWithoutAmount)} siparişte tutar yok ({string.Join(", ", platforms)}); adetlerde sayılır, tutarlarda 0 ₺ değil \"tutar yok\" olarak okunmalıdır."
-                + (orders.Any(x => x.PlatformCode == "SHOPIFY" && x.Amount <= 0) ? " Shopify siparişlerinde tutar gelmiyor." : ""));
+                + (orders.Any(x => x.PlatformCode == PlatformCodes.Shopify && x.Amount <= 0) ? " Shopify siparişlerinde tutar gelmiyor." : ""));
         }
         if (summary.OrdersWithoutCity > 0)
         {

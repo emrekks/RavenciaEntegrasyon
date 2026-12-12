@@ -30,7 +30,7 @@ internal sealed partial class ReturnQueryService
     private Task<bool> HasOperationalReturnConnectionAsync(Guid tenantId, CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId
-                && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM")
+                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
                 && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
 
     internal IQueryable<ReturnClaim> ReturnBaseQuery(Guid tenantId) =>
@@ -147,7 +147,7 @@ internal sealed partial class ReturnQueryService
             var order = orders.GetValueOrDefault(claim.OrderId);
             var connection = order is null ? connections.GetValueOrDefault(claim.ConnectionId) : connections.GetValueOrDefault(order.ConnectionId);
             var claimConnection = connections.GetValueOrDefault(claim.ConnectionId);
-            var platformCode = claimConnection?.PlatformCode ?? connection?.PlatformCode ?? "TRENDYOL";
+            var platformCode = claimConnection?.PlatformCode ?? connection?.PlatformCode ?? PlatformCodes.Trendyol;
             var claimLines = returnLines.Where(x => x.ClaimId == claim.Id).ToList();
             var package = packages.FirstOrDefault(x => x.OrderId == claim.OrderId);
             var outboundPackage = packages.FirstOrDefault(x => x.OrderId == claim.OrderId && !string.IsNullOrWhiteSpace(x.CargoTrackingNumber)) ?? package;
@@ -235,11 +235,11 @@ internal sealed partial class ReturnQueryService
     internal static DateTimeOffset? ReturnActionDueAt(string? platformCode, string? rawStatus, DateTimeOffset? actionDueAt, DateTimeOffset? lastRemoteModifiedAt)
     {
         if (actionDueAt is not null) return actionDueAt;
-        var isTrendyolWaitingInAction = string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+        var isTrendyolWaitingInAction = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
             && (string.Equals(rawStatus?.Trim(), "WaitingInAction", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rawStatus?.Trim(), "WAITING_IN_ACTION", StringComparison.OrdinalIgnoreCase));
         if (isTrendyolWaitingInAction) return lastRemoteModifiedAt?.AddHours(48);
-        var isTrendyolRejected = string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+        var isTrendyolRejected = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
             && (string.Equals(rawStatus?.Trim(), "Rejected", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rawStatus?.Trim(), "REJECTED", StringComparison.OrdinalIgnoreCase));
         return isTrendyolRejected ? lastRemoteModifiedAt?.AddDays(7) : null;

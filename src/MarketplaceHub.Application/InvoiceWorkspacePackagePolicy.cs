@@ -8,7 +8,7 @@ public static class InvoiceWorkspacePackagePolicy
         || packagesForOrder == 1;
 
     public static bool ShouldIncludeTrendyolPaymentPlaceholder(string? platformCode, string? externalPackageId, bool hasRealPackageForOrder) =>
-        !string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase)
+        !string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
         || !string.Equals(externalPackageId, "0", StringComparison.Ordinal)
         || !hasRealPackageForOrder;
 }

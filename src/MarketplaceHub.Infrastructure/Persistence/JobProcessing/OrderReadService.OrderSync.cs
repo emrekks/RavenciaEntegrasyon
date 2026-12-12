@@ -160,15 +160,15 @@ internal sealed partial class OrderReadService
             return true;
 
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        if (platform == "SHOPIFY")
+        if (platform == PlatformCodes.Shopify)
             return await SyncShopifyOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
-        if (platform == "N11")
+        if (platform == PlatformCodes.N11)
             return await SyncN11Orders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
-        if (platform == "PAZARAMA")
+        if (platform == PlatformCodes.Pazarama)
             return await SyncPazaramaOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
-        if (platform == "PTTAVM")
+        if (platform == PlatformCodes.PttAvm)
             return await SyncPttAvmOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
-        if (platform == "HEPSIBURADA")
+        if (platform == PlatformCodes.Hepsiburada)
         {
             // A full read whose order part finished and whose month of packages is still being read (a slice ended, a
             // timeout) goes on with the packages: the order baseline is not read again for every package day.
@@ -181,7 +181,7 @@ internal sealed partial class OrderReadService
         // ARC-003 (audit 6 Dec 2026): the rest of this method is Trendyol's read. Any other code (a seventh marketplace
         // whose branch was not added here, the e-invoice provider, a connection that is gone) stops before reading
         // instead of being read as Trendyol.
-        if (platform != "TRENDYOL") throw OrderSyncPlatformUnsupported(platform);
+        if (platform != PlatformCodes.Trendyol) throw OrderSyncPlatformUnsupported(platform);
 
         var request = JobPayloadReader.OrderRead(payloadJson) ?? throw OrderSyncPayloadInvalid();
         var externalOrderId = request.ExternalOrderId;

@@ -46,8 +46,8 @@ internal sealed partial class OrderReadService
     internal async Task<bool> SyncOpenOrders(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isHepsiburada = platformCode == "HEPSIBURADA";
-        var isTrendyol = string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = platformCode == PlatformCodes.Hepsiburada;
+        var isTrendyol = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
         if (isTrendyol) return await SyncTrendyolOpenPackages(tenantId, connectionId, correlationId, cancellationToken);
         var lifecycleBatchSize = OpenOrderLifecyclePolicy.LifecycleBatchSize(
             platformCode,
@@ -112,8 +112,8 @@ internal sealed partial class OrderReadService
             foreach (var cancelled in await HepsiburadaCancelledOrdersToRead(tenantId, connectionId, correlationId, hepsiburadaListedCancellations, cancellationToken, tally))
                 if (!externalOrderIds.Contains(cancelled, StringComparer.Ordinal)) externalOrderIds.Add(cancelled);
         }
-        else if (platformCode == "PAZARAMA" && await SyncPazaramaOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken)
-            || platformCode == "PTTAVM" && await SyncPttAvmOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken))
+        else if (platformCode == PlatformCodes.Pazarama && await SyncPazaramaOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken)
+            || platformCode == PlatformCodes.PttAvm && await SyncPttAvmOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken))
         {
             // The window scan runs no re-read of its own: the orders its pages refused wait on the re-read list for the
             // next order read (scan 2 Dec 2026, SF-2).

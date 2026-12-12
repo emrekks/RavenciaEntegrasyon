@@ -82,15 +82,15 @@ internal sealed partial class ReturnReadService
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         // Quarantined claims are tried again by their number first (ReturnQuarantinePolicy).
         await RereadQuarantinedClaimsAsync(tenantId, connectionId, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             return await SyncShopifyReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
             return await SyncHepsiburadaReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase))
             return await SyncN11Returns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await SyncPazaramaReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
             return await SyncPttAvmReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
 
         var cursor = await Cursor(tenantId, connectionId, "RETURNS", cancellationToken);

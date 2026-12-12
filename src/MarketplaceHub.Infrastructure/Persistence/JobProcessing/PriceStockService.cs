@@ -200,7 +200,7 @@ internal sealed partial class PriceStockService(
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
     // The wait before an unclear answer's values are sent again: PTT AVM refuses the same request within five minutes.
     internal static TimeSpan UnclearAnswerRetryDelay(string platformCode) =>
-        string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30);
+        string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30);
 
     // A batch none of whose lines was taken whole stops (Blocked). When every refused line is one Shopify wrote the stock of and refused the
     // price of (SHOPIFY_STOCK_ONLY_APPLIED; one line, or all of them), "every line refused" would be wrong: it has its own code and text. It
@@ -294,7 +294,7 @@ internal sealed partial class PriceStockService(
             await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:{issueCode}", issueCode, refusal, cancellationToken);
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
-        await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, "PAZARAMA", movedMarks, cancellationToken);
+        await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, PlatformCodes.Pazarama, movedMarks, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
@@ -658,7 +658,7 @@ internal sealed partial class PriceStockService(
         // read observes stock; a disabled, blocked, or merely queued write remains visible as stale until then.
         // Review of 2 Dec 2026: the catch-up scan is a resend of what did not go; on PTT AVM it never carries a product
         // partially (its job says so, so the build at SUBMIT is the same whole one).
-        var pttAvm = string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), "PTTAVM", StringComparison.OrdinalIgnoreCase);
+        var pttAvm = string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
         return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken, pttAvmPartialAllowed: pttAvm ? [] : null, holdFirstPrices: true);
     }
 

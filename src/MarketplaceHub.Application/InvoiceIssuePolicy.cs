@@ -136,11 +136,11 @@ public static class InvoiceIssuePolicy
     // report the rest of the path.
     private static string[][]? VatRatePaths(string? platformCode) => platformCode switch
     {
-        "TRENDYOL" or "N11" => [["vatRate"]],
-        "HEPSIBURADA" => [["vatRate"], ["VatRate"]],
-        "PAZARAMA" => [["product", "vatRate"]],
-        "PTTAVM" => [["KdvOrani"]],
-        "SHOPIFY" => [["taxLines", "rate"]],
+        PlatformCodes.Trendyol or PlatformCodes.N11 => [["vatRate"]],
+        PlatformCodes.Hepsiburada => [["vatRate"], ["VatRate"]],
+        PlatformCodes.Pazarama => [["product", "vatRate"]],
+        PlatformCodes.PttAvm => [["KdvOrani"]],
+        PlatformCodes.Shopify => [["taxLines", "rate"]],
         _ => null
     };
 

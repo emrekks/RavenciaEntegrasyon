@@ -379,6 +379,10 @@ purpose (`TurkeyTime.cs`).
   hourly upkeep activates the same one again. A replaced passive webhook is deleted at Trendyol before its row closes
   (one that cannot be deleted stays PAUSED with a pending record, retried hourly). Webhook'u Kapat and Bağlantıyı Sil delete a passive one too
   (`InstantNotificationService.PauseForInactiveConnectionAsync`, `ActivatePausedTrendyolAsync`, `DisableAsync`).
+- Webhook writes (create, activate, deactivate, delete) obey the external write switches (owner, 11 Dec 2026): with the
+  server flag or the connection's switch off nothing goes to Trendyol; buttons answer `EXTERNAL_WRITES_DISABLED`, the
+  automatic paths leave a note and retry hourly. Only Bağlantıyı Sil removes the webhook with the switches off
+  (`InstantNotificationService.TrendyolWebhookWritesClosed`, `RemoveForDeletedConnectionAsync`). Listing is a read.
 - Product update polling: every 2 min for 10 min, then 5, 15, 30 min; stops after 4 h.
 - Commission tariff workbook ("KomisyonTarifeleriÜrünleri", seller panel → Ürün Komisyon Tarifeleri; no API): one
   row per barcode, band limits `1.Fiyat Alt Limit`, `2.Fiyat Üst/Alt Limit`, `3.Fiyat Üst/Alt Limit`,

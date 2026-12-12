@@ -116,7 +116,7 @@ public static class MarketplaceJobTypes
 
     public static string ForPlatform(string? platformCode, string jobType) => platformCode?.Trim().ToUpperInvariant() switch
     {
-        "SHOPIFY" => jobType switch
+        PlatformCodes.Shopify => jobType switch
         {
             ConnectionTest => ShopifyConnectionTest,
             ProductSync => ShopifyProductSync,
@@ -128,7 +128,7 @@ public static class MarketplaceJobTypes
             WebhookIngest => ShopifyWebhookIngest,
             _ => jobType
         },
-        "HEPSIBURADA" => jobType switch
+        PlatformCodes.Hepsiburada => jobType switch
         {
             ConnectionTest => HepsiburadaConnectionTest,
             ReferenceSync => HepsiburadaReferenceSync,
@@ -145,7 +145,7 @@ public static class MarketplaceJobTypes
         // stock reconciliation and the price/stock writes reuse the shared job types and
         // reach the n11 adapter through the connection's port routing
         // (docs/N11-ENTEGRASYON-PLANI.md).
-        "N11" => jobType switch
+        PlatformCodes.N11 => jobType switch
         {
             ConnectionTest => N11ConnectionTest,
             ReferenceSync => N11ReferenceSync,
@@ -155,7 +155,7 @@ public static class MarketplaceJobTypes
         },
         // Pazarama gets its own read job types phase by phase (docs/PAZARAMA-ENTEGRASYON-PLANI.md);
         // phase 1 is the connection test.
-        "PAZARAMA" => jobType switch
+        PlatformCodes.Pazarama => jobType switch
         {
             ConnectionTest => PazaramaConnectionTest,
             ReferenceSync => PazaramaReferenceSync,
@@ -165,7 +165,7 @@ public static class MarketplaceJobTypes
             _ => jobType
         },
         // PTT AVM takes the same path (docs/PTTAVM-ENTEGRASYON-PLANI.md); phase 1 is the connection test, phase 2 the order reads, phase 3 the category tree.
-        "PTTAVM" => jobType switch
+        PlatformCodes.PttAvm => jobType switch
         {
             ConnectionTest => PttAvmConnectionTest,
             ReferenceSync => PttAvmReferenceSync,
@@ -531,7 +531,7 @@ public static class PttAvmManualWritePolicy
     public const string DisabledCode = "EXTERNAL_WRITE_POLICY_DISABLED";
     public const string DisabledMessage = "PttAVM manuel dış yazmaları kapalı; Entegrasyonlar → Pazaryerine Yazma bölümünden açın.";
 
-    public static bool Applies(string? platformCode) => string.Equals(platformCode?.Trim(), "PTTAVM", StringComparison.OrdinalIgnoreCase);
+    public static bool Applies(string? platformCode) => string.Equals(platformCode?.Trim(), PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
 
     public static PttAvmManualWriteDecision Decide(bool masterWritesEnabled, bool? manualPolicyEnabled) =>
         !masterWritesEnabled ? PttAvmManualWriteDecision.MasterSwitchOff

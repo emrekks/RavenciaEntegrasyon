@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -21,7 +22,7 @@ internal static class ProductImportRetryPolicy
     // The payload flag of a retry job: its completion updates the list instead of adding to it.
     public const string PayloadFlag = "importRetry";
 
-    public static bool Supports(string? platformCode) => platformCode is "TRENDYOL" or "HEPSIBURADA";
+    public static bool Supports(string? platformCode) => platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada;
 
     public sealed record Entry(
         [property: JsonPropertyName("k")] string LookupKey,

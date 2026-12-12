@@ -17,7 +17,7 @@ public static class HepsiburadaStageCertificationPolicy
     private const string ProductUpdatePrefix = "PRODUCT_UPDATE:";
 
     public static bool IsStageHepsiburada(PlatformConnection connection) =>
-        string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
         && IntegrationRuntimePolicy.IsStage(connection);
 
     // The evidence a Hepsiburada product import, update or match decision needs: PRICE_WRITE and

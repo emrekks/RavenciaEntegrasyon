@@ -182,7 +182,7 @@ internal static class InvoiceAdjustmentTracking
                     // stopped: the first send may have reached the marketplace (scan 2 Dec 2026, SF-4). Not on PTT AVM,
                     // which reopens it only after its order read said the invoice is not there.
                     || state.Status == "RETRYABLE_FAILURE" && state.ErrorCode == InvoiceDeliveryAutoRetryPolicy.UncertainResendCode
-                        && !db.PlatformConnections.Any(connection => connection.TenantId == state.TenantId && connection.Id == state.ConnectionId && connection.PlatformCode == "PTTAVM")))
+                        && !db.PlatformConnections.Any(connection => connection.TenantId == state.TenantId && connection.Id == state.ConnectionId && connection.PlatformCode == PlatformCodes.PttAvm)))
             .ToListAsync(cancellationToken);
         foreach (var state in states)
             AppendDeliveryHistory(db, state, RevocationRequiredStatus, state.ExternalReference, LinkRevocationRequiredCode, now);

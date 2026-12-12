@@ -26,7 +26,7 @@ public sealed partial class MarketplaceSalesService(AppDbContext db, CursorCodec
         .Where(package => package.RawStatus != ShipmentPackageSupersession.LocallyUnpackedRawStatus)
         .Where(package => (package.ExternalPackageId != "0"
             || !db.PlatformConnections.Any(connection => connection.TenantId == package.TenantId
-                && connection.Id == package.ConnectionId && connection.PlatformCode == "TRENDYOL")
+                && connection.Id == package.ConnectionId && connection.PlatformCode == PlatformCodes.Trendyol)
             || !db.ShipmentPackages.Any(real => real.TenantId == package.TenantId
                 && real.ConnectionId == package.ConnectionId && real.OrderId == package.OrderId
                 && real.ExternalPackageId != "0" && real.ExternalPackageId != ""))

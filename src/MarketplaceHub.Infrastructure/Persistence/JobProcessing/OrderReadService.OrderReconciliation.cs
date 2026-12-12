@@ -121,7 +121,7 @@ internal sealed partial class OrderReadService
     internal async Task<bool> ReconcileOrders(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isShopify = platformCode == "SHOPIFY";
+        var isShopify = platformCode == PlatformCodes.Shopify;
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 1, 1, 90);
         var batchSize = ReadBoundedInt(payloadJson, "batchSize", 25, 1, 100);
         var end = timeProvider.GetUtcNow();

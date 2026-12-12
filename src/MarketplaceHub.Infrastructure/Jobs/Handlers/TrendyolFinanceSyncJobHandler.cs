@@ -40,7 +40,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
             .Where(x => x.TenantId == request.TenantId && x.Id == request.ConnectionId)
             .Select(x => new { x.PlatformCode, x.Environment })
             .SingleOrDefaultAsync(cancellationToken);
-        if (connection is null || !string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase))
+        if (connection is null || !string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("TRENDYOL_FINANCE_CONNECTION_INVALID", "Finans okuması yalnız Trendyol bağlantısında çalışır."), new());
         if (!string.Equals(connection.Environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase))
             return new(JobExecutionResult.Blocked("TRENDYOL_FINANCE_PRODUCTION_ONLY", "Finans okuması yalnız canlı (production) Trendyol mağazasında çalışır."), new());
@@ -172,7 +172,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
                     Id = Guid.CreateVersion7(),
                     TenantId = request.TenantId,
                     ConnectionId = request.ConnectionId,
-                    PlatformCode = "TRENDYOL",
+                    PlatformCode = PlatformCodes.Trendyol,
                     ExternalId = Short(item.ExternalId, 64)!,
                     RawJson = item.RawJson,
                     FirstSeenAt = now,
@@ -341,7 +341,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
 
     private Task<bool> HasRecordsOfTypeAsync(JobRequest request, string type, CancellationToken cancellationToken) =>
         db.MarketplaceFinanceTransactions.AsNoTracking()
-            .AnyAsync(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.PlatformCode == "TRENDYOL" && x.RequestedType == type, cancellationToken);
+            .AnyAsync(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.PlatformCode == PlatformCodes.Trendyol && x.RequestedType == type, cancellationToken);
 
     private async Task<WindowRead> ReadWindowAsync(JobRequest request, AdapterContext context, DateTimeOffset start, DateTimeOffset end, Counter telemetry,
         SortedSet<string> rejected, CancellationToken cancellationToken)

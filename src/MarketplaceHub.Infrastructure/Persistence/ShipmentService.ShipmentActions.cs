@@ -92,7 +92,7 @@ internal sealed partial class ShipmentService
         var action = command.Action.Trim().ToUpperInvariant();
         var commandPayload = command.PayloadJson;
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platform == "PAZARAMA" && action is "PICKING" or "NOT_SUPPLIED" && IsEmptyJsonObject(commandPayload))
+        if (platform == PlatformCodes.Pazarama && action is "PICKING" or "NOT_SUPPLIED" && IsEmptyJsonObject(commandPayload))
         {
             // Pazarama order items are GUIDs; the adapter sends one status request per item.
             var pazaramaLines = await PackageLinesAsync(tenantId, package.Id, cancellationToken);
@@ -100,18 +100,18 @@ internal sealed partial class ShipmentService
                 return ServiceResult<Guid>.Fail("PICKING_LINES_REQUIRED", "Pazarama işlemi için pakette sipariş kalemi bulunamadı.", 422);
             commandPayload = JsonSerializer.Serialize(new { lines = pazaramaLines.Select(line => new { lineId = line.ExternalLineId, quantity = (int)line.AllocatedQuantity }), status = action == "PICKING" ? "Picking" : "NotSupplied" });
         }
-        if (platform != "PAZARAMA" && action == "PICKING" && IsEmptyJsonObject(commandPayload))
+        if (platform != PlatformCodes.Pazarama && action == "PICKING" && IsEmptyJsonObject(commandPayload))
         {
             var packageLines = await PackageLinesAsync(tenantId, package.Id, cancellationToken);
             if (packageLines.Count == 0 || packageLines.Any(line => !long.TryParse(line.ExternalLineId, out _) || line.AllocatedQuantity != decimal.Truncate(line.AllocatedQuantity) || line.AllocatedQuantity > int.MaxValue))
                 return ServiceResult<Guid>.Fail("PICKING_LINES_REQUIRED", "Paket satırları Trendyol Picking isteği için hazırlanamadı.", 422);
             commandPayload = JsonSerializer.Serialize(new { lines = packageLines.Select(line => new { lineId = long.Parse(line.ExternalLineId), quantity = (int)line.AllocatedQuantity }), @params = new { }, status = "Picking" });
         }
-        var validation = platform == "HEPSIBURADA"
+        var validation = platform == PlatformCodes.Hepsiburada
             ? ValidateHepsiburadaShipmentAction(package, action, commandPayload)
-            : platform == "N11"
+            : platform == PlatformCodes.N11
                 ? ValidateN11ShipmentAction(package, action, commandPayload)
-                : platform == "PAZARAMA"
+                : platform == PlatformCodes.Pazarama
                     ? ValidatePazaramaShipmentAction(package, action, commandPayload)
                     : ValidateShipmentAction(package, action, commandPayload);
         if (validation is not null) return ServiceResult<Guid>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
@@ -140,7 +140,7 @@ internal sealed partial class ShipmentService
         var package = await db.ShipmentPackages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken);
         if (package is null) return NotFound<ShipmentView>();
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platform is not ("TRENDYOL" or "N11" or "PAZARAMA"))
+        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama))
             return ServiceResult<ShipmentView>.Fail("SHIPMENT_ACTION_UNSUPPORTED", "Bu pazaryerinde siparişler panelden anlık işleme alınamıyor.", 422);
         var effectType = $"{platform}_INSTANT_PICKING";
         var normalizedKey = idempotencyKey.Trim();
@@ -161,7 +161,7 @@ internal sealed partial class ShipmentService
         var packageLines = await PackageLinesAsync(tenantId, package.Id, cancellationToken);
         string payload;
         ServiceError? validation;
-        if (platform == "PAZARAMA")
+        if (platform == PlatformCodes.Pazarama)
         {
             // Pazarama order items are GUIDs; the adapter sends one status request per item.
             if (packageLines.Count == 0 || packageLines.Any(line => string.IsNullOrWhiteSpace(line.ExternalLineId) || line.AllocatedQuantity != decimal.Truncate(line.AllocatedQuantity) || line.AllocatedQuantity > int.MaxValue))
@@ -174,7 +174,7 @@ internal sealed partial class ShipmentService
             if (packageLines.Count == 0 || packageLines.Any(line => !long.TryParse(line.ExternalLineId, out _) || line.AllocatedQuantity != decimal.Truncate(line.AllocatedQuantity) || line.AllocatedQuantity > int.MaxValue))
                 return ServiceResult<ShipmentView>.Fail("PICKING_LINES_REQUIRED", "Paket satırları işleme alma isteği için hazırlanamadı.", 422);
             payload = JsonSerializer.Serialize(new { lines = packageLines.Select(line => new { lineId = long.Parse(line.ExternalLineId), quantity = (int)line.AllocatedQuantity }), @params = new { }, status = "Picking" });
-            validation = platform == "N11" ? ValidateN11ShipmentAction(package, action, payload) : ValidateShipmentAction(package, action, payload);
+            validation = platform == PlatformCodes.N11 ? ValidateN11ShipmentAction(package, action, payload) : ValidateShipmentAction(package, action, payload);
         }
         if (validation is not null) return ServiceResult<ShipmentView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
         var stage = await IsStageConnection(tenantId, package.ConnectionId, cancellationToken);
@@ -318,7 +318,7 @@ internal sealed partial class ShipmentService
         // Only Trendyol changes a package's carrier through this request; the other marketplaces
         // have their own flow (Hepsiburada) or none (audit 2026-10-20 S17).
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platform != "TRENDYOL") return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_UNSUPPORTED", "Kargo firması değişikliği panelden yalnız Trendyol paketlerinde yapılabilir.", 422);
+        if (platform != PlatformCodes.Trendyol) return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_UNSUPPORTED", "Kargo firması değişikliği panelden yalnız Trendyol paketlerinde yapılabilir.", 422);
 
         var normalizedKey = idempotencyKey.Trim();
         // A resend of a change that went through answers with the carrier that change asked for
@@ -437,7 +437,7 @@ internal sealed partial class ShipmentService
         if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
         if (await LabelInvoiceGate.BlockReasonAsync(db, CurrentShipmentPackages(), tenantId, package.OrderId, package.Id, cancellationToken) is { } blocked) return ServiceResult<Guid>.Fail(LabelInvoiceGatePolicy.Code, blocked, 409);
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        var hepsiburada = platform == "HEPSIBURADA";
+        var hepsiburada = platform == PlatformCodes.Hepsiburada;
         var requestedFormat = hepsiburada ? (format ?? string.Empty).Trim().ToUpperInvariant() : "ZPL";
         if (hepsiburada && !HepsiburadaLabelFormats.Contains(requestedFormat, StringComparer.OrdinalIgnoreCase))
             return Invalid<Guid>("format", "Hepsiburada etiket biçimi ZPL, BASE64ZPL, PDF, PNG veya JPG olmalıdır.");
@@ -502,7 +502,7 @@ internal sealed partial class ShipmentService
         var capability = capabilityCode.Trim().ToUpperInvariant();
         if (capability is not (MarketplaceCapabilities.LabelRead or MarketplaceCapabilities.LabelWrite)) return Invalid<Guid>("capabilityCode", "Bu Stage canary yalnız LABEL_READ veya LABEL_WRITE için kullanılabilir.");
         if (boxQuantity is < 1 or > 50 || volumetricHeight <= 0 || volumetricHeight > 10000) return Invalid<Guid>("probe", "Koli adedi 1-50, desi/hacim 0-10000 arasında olmalıdır.");
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId && x.PlatformCode == "TRENDYOL", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId && x.PlatformCode == PlatformCodes.Trendyol, cancellationToken);
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)) return ServiceResult<Guid>
             .Fail("STAGE_CONNECTION_REQUIRED", "Bu test işlemi yalnız Trendyol test mağazası bağlantısında çalışır.", 422);
         // LABEL_WRITE sends a Picking request and creates a common label: both are writes, so the switches apply to the test store too.

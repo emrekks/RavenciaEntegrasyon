@@ -77,7 +77,7 @@ internal static class TrendyolFinanceSyncPlan
                 Id = Guid.CreateVersion7(),
                 TenantId = tenantId,
                 ConnectionId = connectionId,
-                PlatformCode = "TRENDYOL",
+                PlatformCode = PlatformCodes.Trendyol,
                 Source = record.Source,
                 ExternalId = record.ExternalId,
                 RequestedType = record.RequestedType,

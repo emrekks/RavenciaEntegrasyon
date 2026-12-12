@@ -7,11 +7,11 @@ public static class PanelPriceOfferPolicy
     // 18 Nov 2026 every stock send carries the price in force on every marketplace (InForce), so the price an opened
     // offer's first stock send carries is the panel's by rule, on n11, Pazarama and PTT AVM as everywhere else.
     public static bool OpensOffers(string? platformCode) =>
-        (platformCode ?? "").Trim().ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM";
+        (platformCode ?? "").Trim().ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     // Platforms that take a sale price only (the web's SALE_PRICE_ONLY_PLATFORMS): their offers keep list = sale.
     public static bool TakesListPrice(string? platformCode) =>
-        (platformCode ?? "").Trim().ToUpperInvariant() is not ("HEPSIBURADA" or "PTTAVM");
+        (platformCode ?? "").Trim().ToUpperInvariant() is not (PlatformCodes.Hepsiburada or PlatformCodes.PttAvm);
 
     // The panel price of a variant as CatalogPricePolicy reads it: the variant's own above zero, else its card's. The list
     // price is the variant's, else the card's, else the sale price; a list price below the sale price is no price to

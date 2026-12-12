@@ -1048,6 +1048,8 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
 .app-shell.stitch-shell main .reports-page .reports-payout-regions { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { display: grid; flex: 1; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul > li { display: grid; min-width: 0; }
+/* Four marketplace cards on a 1001-1241 px screen: two and two, never three and one (an orphan row). */
+@media (min-width: 1001px) and (max-width: 1241px) { .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-platforms > ul:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .app-shell.stitch-shell main .reports-page .reports-payout-region { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; align-content: start; gap: 6px; width: 100%;
   height: 100%; min-height: 0; margin: 0; padding: 16px 18px; overflow: hidden; color: var(--rv-color-ink); text-align: left; text-transform: none; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border);
   border-radius: 12px; transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }

@@ -78,7 +78,7 @@ public sealed partial class CatalogService
                 if (IsPlatformUpdateInProgress(profile?.ActualStatus)
                     || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE")
                     || running.Writes.Contains((connectionId, product.Id))
-                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && connections.Single(x => x.Id == connectionId).PlatformCode != "PTTAVM")
+                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && connections.Single(x => x.Id == connectionId).PlatformCode != PlatformCodes.PttAvm)
                 {
                     if (selectedIds.Contains(product.Id)) skipped++;
                     continue;
@@ -172,7 +172,7 @@ public sealed partial class CatalogService
     private async Task<bool> IsTrendyolUnapprovedImportAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platformCode != "TRENDYOL") return false;
+        if (platformCode != PlatformCodes.Trendyol) return false;
         var linkId = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId).Select(x => x.ExternalId).SingleOrDefaultAsync(cancellationToken);
         if (ProductUpdateComposer.ApprovedContentId(linkId) is not null) return false;
         var imported = await db.ChannelListingProfiles.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId && x.Source == ChannelListingProfileSource.MarketplaceImport, cancellationToken);
@@ -184,7 +184,7 @@ public sealed partial class CatalogService
     }
 
     // The marketplaces where one product carries a model family's every colour card (one request sends them all).
-    private static bool SendsModelFamily(string platformCode) => platformCode is "PTTAVM" or "SHOPIFY";
+    private static bool SendsModelFamily(string platformCode) => platformCode is PlatformCodes.PttAvm or PlatformCodes.Shopify;
 
     public async Task<ServiceResult<Guid>> EnqueuePublicationAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         JobIdOf(await EnqueuePublicationAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, shopifyUpdateOnly: false, cancellationToken));
@@ -234,36 +234,36 @@ public sealed partial class CatalogService
         }
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
-        if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM") || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<PublicationEnqueued>.Fail("ACTIVE_CONNECTION_REQUIRED", "Yayın için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
+        if (connection is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<PublicationEnqueued>.Fail("ACTIVE_CONNECTION_REQUIRED", "Yayın için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<PublicationEnqueued>.Fail("ENVIRONMENT_INVALID", "Yayın yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-        if (connection.PlatformCode == "SHOPIFY")
+        if (connection.PlatformCode == PlatformCodes.Shopify)
         {
             if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Shopify ürün yayınlamak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
             if (!await HasShopifyPublicationEvidenceAsync(connection, cancellationToken)) return ServiceResult<PublicationEnqueued>.Fail("SHOPIFY_PUBLICATION_SCOPES_REQUIRED", "Shopify ürün yayını için PRODUCT_WRITE, INVENTORY_WRITE, PUBLICATION_READ ve PUBLICATION_WRITE izinleri aynı bağlantı/ortamda doğrulanmalıdır.", 422);
         }
-        if (connection.PlatformCode == "HEPSIBURADA")
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase)) return ServiceResult<PublicationEnqueued>.Fail("HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada giriş bilgileri test hesabında doğrulanana kadar ürün yayını başlatılamaz.", 422);
             if (!await HasHepsiburadaPublicationEvidenceAsync(connection, cancellationToken)) return ServiceResult<PublicationEnqueued>.Fail("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "Hepsiburada bağlantısında bu mağaza ve ortam için doğrulanmış fiyat ve stok yazma kanıtı yok; Entegrasyonlar'dan bağlantıyı test edin.", 422);
         }
         // n11 has no sandbox, so write evidence can only follow a first live write; the
         // global and connection write switches are the gate for product create.
-        if (connection.PlatformCode == "N11" && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "N11'de ürün açmak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
-        if (connection.PlatformCode == "PAZARAMA" && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Pazarama'da ürün açmak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
-        if (connection.PlatformCode == "PTTAVM" && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "PttAVM'ye ürün göndermek için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
-        if (connection.PlatformCode == "PTTAVM" && PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, await db.ConnectionSyncPolicies.AsNoTracking()
+        if (connection.PlatformCode == PlatformCodes.N11 && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "N11'de ürün açmak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
+        if (connection.PlatformCode == PlatformCodes.Pazarama && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "Pazarama'da ürün açmak için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
+        if (connection.PlatformCode == PlatformCodes.PttAvm && !WritesEnabled(connection.SettingsJson)) return ServiceResult<PublicationEnqueued>.Fail("EXTERNAL_WRITES_DISABLED", "PttAVM'ye ürün göndermek için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
+        if (connection.PlatformCode == PlatformCodes.PttAvm && PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, await db.ConnectionSyncPolicies.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Manual)
                 .Select(x => (bool?)x.Enabled)
                 .SingleOrDefaultAsync(cancellationToken)) != PttAvmManualWriteDecision.Allowed)
             return ServiceResult<PublicationEnqueued>.Fail(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage, 422);
         // A Shopify product the panel did not open (matched by an import) has another handle: the family's productSet
         // would open a second product beside it instead of adding the missing variants to it.
-        if (connection.PlatformCode == "SHOPIFY" && !shopifyUpdateOnly && await ShopifyCardMatchedOutsidePanelAsync(tenantId, productId, connectionId, cancellationToken))
+        if (connection.PlatformCode == PlatformCodes.Shopify && !shopifyUpdateOnly && await ShopifyCardMatchedOutsidePanelAsync(tenantId, productId, connectionId, cancellationToken))
             return ServiceResult<PublicationEnqueued>.Fail("SHOPIFY_PRODUCT_NOT_PANEL_OWNED", ShopifyMatchedOutsidePanelMessage, 409);
         // Yayınla sends a matched card's variants not on the marketplace yet (PublicationUnsentVariants); n11 keeps its own
         // rule, and PTT AVM and Shopify send the whole family, their adapters adding only what the product lacks.
-        var draftResult = connection.PlatformCode == "SHOPIFY"
+        var draftResult = connection.PlatformCode == PlatformCodes.Shopify
             ? await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken)
             : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true);
         if (!draftResult.Succeeded) return ServiceResult<PublicationEnqueued>.Fail(draftResult.Error!.Code, draftResult.Error.Message, draftResult.Error.Status, draftResult.Error.FieldErrors);
@@ -274,7 +274,7 @@ public sealed partial class CatalogService
         // A PTT AVM family send that finished may still not have done what it should (PTT AVM ignored the variants of an
         // earlier request): a resend goes out again. The adapter reads PTT AVM first and adds only the variants it lacks,
         // and sends nothing when it holds them all.
-        var isPttAvm = connection.PlatformCode == "PTTAVM";
+        var isPttAvm = connection.PlatformCode == PlatformCodes.PttAvm;
         // A card whose variant the marketplace no longer knows goes again even when its payload did not change: the
         // earlier send succeeded, but what it created is gone.
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: !isPttAvm && !await HasMissingVariantAsync(tenantId, productId, connectionId, cancellationToken), cancellationToken))
@@ -397,24 +397,25 @@ public sealed partial class CatalogService
         // not narrow it (price and stock ride along), and the send never creates a product.
         if (await IsDraftProductAsync(tenantId, productId, cancellationToken)) return DraftSendBlocked<Guid>();
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platformCode == "SHOPIFY") return JobIdOf(await EnqueuePublicationAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, shopifyUpdateOnly: true, cancellationToken));
-        if (platformCode == "PTTAVM") return await EnqueuePttAvmProductUpdateAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, fields, cancellationToken);
+        if (platformCode == PlatformCodes.Shopify) return JobIdOf(await EnqueuePublicationAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, shopifyUpdateOnly: true, cancellationToken));
+        if (platformCode == PlatformCodes.PttAvm) return await EnqueuePttAvmProductUpdateAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, fields, cancellationToken);
         var sections = ProductUpdateFields.Sections(fields);
         if (!sections.Succeeded) return ServiceResult<Guid>.Fail(sections.Error!.Code, sections.Error.Message, sections.Error.Status);
         // Pazarama takes the VAT rate alone (no content update API): a pick without it has nothing to send there.
-        if (platformCode == "PAZARAMA" && fields is not null && !fields.Any(field => string.Equals(field?.Trim(), ProductUpdateFields.VatRate, StringComparison.OrdinalIgnoreCase)))
+        if (platformCode == PlatformCodes.Pazarama && fields is not null && !fields.Any(field => string.Equals(field?.Trim(), ProductUpdateFields.VatRate, StringComparison.OrdinalIgnoreCase)))
             return ServiceResult<Guid>.Fail("PRODUCT_UPDATE_FIELDS_UNSUPPORTED", "Pazarama'ya API ile yalnız KDV oranı güncellenebilir.", 422);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
-        if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "PAZARAMA" or "N11") || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Güncelleme için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
+        if (connection is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Pazarama or PlatformCodes.N11) || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Güncelleme için etkin bir mağaza bağlantısı gerekir; bağlantıyı Entegrasyonlar ekranından etkinleştirin.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Güncelleme yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         // Every platform and environment needs both write switches (the server flag and the connection's own), a STAGE connection too.
         if (!WritesEnabled(connection.SettingsJson))
             return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         // n11 has no sandbox: the global and connection write switches are the gate, as for an n11 product create. Its
         // update takes the picked fields one by one (N11ProductUpdateComposer), not the Trendyol request sections.
-        if (connection.PlatformCode == "N11" && !WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "N11'de ürün güncellemek için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
-        var build = connection.PlatformCode == "N11"
+        if (connection.PlatformCode == PlatformCodes.N11 && !WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "N11'de ürün güncellemek için global ve bağlantı dış yazma anahtarları açık olmalıdır.",
+            422);
+        var build = connection.PlatformCode == PlatformCodes.N11
             ? await new N11ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, fields, cancellationToken)
             : await new ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
@@ -434,7 +435,7 @@ public sealed partial class CatalogService
         var now = timeProvider.GetUtcNow();
         var phase = draft.Publication.Mode == "APPROVED" ? "SUBMIT_CONTENT" : "SUBMIT_UNAPPROVED";
         // Trendyol sends the cards of one send together (TrendyolUpdateGroups); other marketplaces keep one request a card.
-        var group = connection.PlatformCode == "TRENDYOL" && sendGroupId is { } groupId && groupId != Guid.Empty ? groupId : (Guid?)null;
+        var group = connection.PlatformCode == PlatformCodes.Trendyol && sendGroupId is { } groupId && groupId != Guid.Empty ? groupId : (Guid?)null;
         var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, productId, profile.Id, phase, draft.Publication.Mode, draft.Publication.PayloadHash, draft.Publication.UnapprovedPayloadJson, draft.Publication.ApprovedContentPayloadJson, draft.Publication.ApprovedVariantPayloadJson, draft.Publication.ApprovedDeliveryPayloadJson, null, null, SendGroupId: group, NotSentVariantIds: draft.SkippedVariantIds is { Count: > 0 } ? draft.SkippedVariantIds : null));
         Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, payload, dedup, correlationId, now) { Id = jobId, EffectIdempotencyKey = $"{dedup}:{NormalizeKey(idempotencyKey)}", Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductUpdate, userInitiated: true), TriggerType = "user", MaxAttempts = 12, CreatedAt = now });
         return await SavePublicationJobAsync(transaction, tenantId, MarketplaceJobTypes.ProductUpdate, dedup, jobId, cancellationToken);
@@ -444,7 +445,7 @@ public sealed partial class CatalogService
     // mapped product, so the job carries the barcodes itself; the connection write switch is the gate.
     public async Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PAZARAMA", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Pazarama, cancellationToken);
         if (connection is null || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Satışa açma/kapatma için aktif veya doğrulanmış bir Pazarama bağlantısı gerekir.", 422);
         if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
         var normalized = barcodes.Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal).ToList();
@@ -475,11 +476,11 @@ public sealed partial class CatalogService
         // colour cards in one marketplace product, so one refresh reads all the cards: each sibling with a publication on
         // this connection gets its own read-only check (one that cannot is skipped).
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
-        if (platformCode is not ("SHOPIFY" or "N11" or "PAZARAMA" or "PTTAVM")) return result;
+        if (platformCode is not (PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm)) return result;
         var product = await EffectiveCatalog.Products(db).SingleAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         var familyIds = await ProductFamilyProductIdsAsync(tenantId, product, cancellationToken);
         // On PTT AVM a card the family's send carried may have no listing profile at all: it is taken into that send.
-        var siblings = platformCode == "PTTAVM" ? familyIds.Where(id => id != productId).ToList() : await db.ChannelListingProfiles.AsNoTracking()
+        var siblings = platformCode == PlatformCodes.PttAvm ? familyIds.Where(id => id != productId).ToList() : await db.ChannelListingProfiles.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && familyIds.Contains(x.ProductId) && x.ProductId != productId)
             .Select(x => x.ProductId)
             .ToListAsync(cancellationToken);
@@ -502,7 +503,7 @@ public sealed partial class CatalogService
         if (connection is null || refusal is not null)
             return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", refusal ?? "Bağlantı bulunamadı; yayın durumu sorgulanamadı.", 422);
         var platformName = PublicationStatusRefreshPolicy.PlatformName(connection.PlatformCode);
-        if (connection.PlatformCode == "PTTAVM" && await AdoptPttAvmFamilySendAsync(tenantId, productId, connectionId, cancellationToken) is { } adoptionRefusal)
+        if (connection.PlatformCode == PlatformCodes.PttAvm && await AdoptPttAvmFamilySendAsync(tenantId, productId, connectionId, cancellationToken) is { } adoptionRefusal)
             return adoptionRefusal;
 
         var profile = await db.ChannelListingProfiles.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
@@ -537,7 +538,7 @@ public sealed partial class CatalogService
 
         // Hepsiburada answers the state of a product import by its tracking id, kept on the last create or update job.
         string? trackingId = null;
-        if (connection.PlatformCode == "HEPSIBURADA")
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             trackingId = productJobs.OrderByDescending(x => x.CreatedAt).Select(x => ExternalOperationIdOf(x.PayloadJson)).FirstOrDefault(id => !string.IsNullOrWhiteSpace(id));
             if (trackingId is null)

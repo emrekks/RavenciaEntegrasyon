@@ -49,14 +49,15 @@ public static class StockResendPolicy
 
     // The price a platform's stock request carries: PTT AVM takes no stock without one; every other platform sends the
     // stock alone and its price mark stays as it is.
-    public static bool SendsPrice(string platformCode) => string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+    public static bool SendsPrice(string platformCode) => string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
 
     // Trendyol, Hepsiburada and Shopify build a stock-only line by holding the price (as "Platformlarda Güncelle" with the
     // stock alone); n11 and Pazarama hold it inside the build.
     public static bool HoldsPriceInRequest(string platformCode) =>
-        platformCode.ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY";
+        platformCode.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify;
 
-    private static readonly (string Code, string Name)[] PlatformNames = [("TRENDYOL", "Trendyol"), ("HEPSIBURADA", "Hepsiburada"), ("N11", "N11"), ("PAZARAMA", "Pazarama"), ("SHOPIFY", "Shopify")];
+    private static readonly (string Code, string Name)[] PlatformNames = [(PlatformCodes.Trendyol, "Trendyol"), (PlatformCodes.Hepsiburada, "Hepsiburada"), (PlatformCodes.N11, "N11"), (PlatformCodes.Pazarama, "Pazarama"), (PlatformCodes.Shopify,
+        "Shopify")];
 
     // What the window says of prices for the marketplaces that will be written (review of 30 Nov 2026: "fiyatlar değişmez"
     // is not true for PTT AVM, where the panel's price goes with the stock).
@@ -64,7 +65,7 @@ public static class StockResendPolicy
     {
         var codes = platformCodes.Select(code => code.ToUpperInvariant()).ToHashSet();
         var stockOnly = PlatformNames.Where(platform => codes.Contains(platform.Code)).Select(platform => platform.Name).ToList();
-        var ptt = codes.Contains("PTTAVM");
+        var ptt = codes.Contains(PlatformCodes.PttAvm);
         if (!ptt) return "Fiyatlar değişmez; yalnız stok gönderilir.";
         var others = stockOnly.Count == 0 ? "" : $"{Join(stockOnly)} fiyatları değişmez, yalnız stok gönderilir. ";
         return others + PttAvmPriceNote;

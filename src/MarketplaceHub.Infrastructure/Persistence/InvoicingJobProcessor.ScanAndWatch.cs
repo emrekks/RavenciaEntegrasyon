@@ -11,7 +11,7 @@ public sealed partial class InvoicingJobProcessor
     // Shopify takes the invoice only with the write_orders scope its connection test recorded; the adapter checks the same.
     private async Task<bool> ShopifyWriteScopeVerifiedAsync(Guid tenantId, PlatformConnection? connection, CancellationToken cancellationToken)
     {
-        if (connection is null || !string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)) return false;
+        if (connection is null || !string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)) return false;
         var evidence = await db.PlatformCapabilities.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.ConnectionId == connection.Id && item.Code == InvoicingCapabilities.InvoiceDeliver)
             .ToListAsync(cancellationToken);

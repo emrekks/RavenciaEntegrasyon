@@ -724,9 +724,9 @@
 @media (max-width: 760px) {
   .app-shell.stitch-shell main section.mapping-page.mapping-page .panel-attribute-records { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 56px; max-height: calc(3 * 56px + 2 * 8px + 2px); overflow-y: auto;
     overscroll-behavior: contain; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .panel-attribute-records > article { min-height: 0; padding: 8px 10px; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .panel-attribute-records > article { min-width: 0; overflow: hidden; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .panel-attribute-records .panel-attribute-record-main { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+  .app-shell.stitch-shell main section.mapping-page .panel-attribute-records > article { min-height: 0; padding: 8px 10px; }
+  .app-shell.stitch-shell main section.mapping-page .panel-attribute-records > article { min-width: 0; overflow: hidden; }
+  .app-shell.stitch-shell main section.mapping-page .panel-attribute-records .panel-attribute-record-main { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .panel-attribute-records .panel-attribute-record-main > :is(strong, small) { display: block; width: auto !important; max-width: 100%; min-width: 0; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .category-library-list { max-height: calc(3 * 36px + 2 * 8px + 2px); overflow-y: auto; overscroll-behavior: contain; }
@@ -740,8 +740,8 @@
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(3) { grid-area: target !important; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(2) { grid-area: platform !important; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(2) .ms-platform { display: inline-flex; align-items: center; gap: 0; font-size: 0; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(5) { grid-area: actions !important; justify-self: end; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(5) .mapping-row-actions > button { height: 36px; min-height: 0; }
+  .app-shell.stitch-shell main section.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(5) { grid-area: actions; justify-self: end; }
+  .app-shell.stitch-shell main section.mapping-page .mapping-saved-table tbody > tr:not(:has(> td.brand-mapping-inline-editor)) > td:nth-child(5) .mapping-row-actions > button { height: 36px; min-height: 0; }
 
   /* Category cards: the platform chip (logo and full name) and the actions (Kategori Özellikleri, ×) share the last line
      while they fit; when they do not (295 px card, long platform name) the actions drop to their own right-aligned
@@ -753,14 +753,14 @@
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-card:not(.brand-mapping-saved-card) .mapping-saved-table tbody > tr > td:nth-child(3) { order: 3; flex: 1 0 100%; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-card:not(.brand-mapping-saved-card) .mapping-saved-table tbody > tr > td:nth-child(2) { order: 4; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-card:not(.brand-mapping-saved-card) .mapping-saved-table tbody > tr > td:nth-child(5) { order: 5; margin-left: auto; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page .mapping-saved-card:not(.brand-mapping-saved-card) .mapping-saved-table tbody > tr > td:nth-child(2) .ms-platform { white-space: nowrap; }
+  .app-shell.stitch-shell main section.mapping-page .mapping-saved-card:not(.brand-mapping-saved-card) .mapping-saved-table tbody > tr > td:nth-child(2) .ms-platform { white-space: nowrap; }
 }
 
 /* Phones and tablets: a category chip shows its whole name on two lines ("Büyük Beden Bluz", "Tesettür Gömlek" were cut
    at 98px); a one-line chip keeps its 36px height. */
 @media (max-width: 1024px) {
-  .app-shell.stitch-shell main section.mapping-page.mapping-page :is(.category-library-list, .category-chip-list) > span { align-self: start; height: auto; padding-block: 1px; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page :is(.category-library-list, .category-chip-list) > span > button:first-child { white-space: normal; text-overflow: clip; line-height: 1.25; overflow-wrap: anywhere; }
+  .app-shell.stitch-shell main section.mapping-page :is(.category-library-list, .category-chip-list) > span { align-self: start; height: auto; padding-block: 1px; }
+  .app-shell.stitch-shell main section.mapping-page :is(.category-library-list, .category-chip-list) > span > button:first-child { white-space: normal; text-overflow: clip; line-height: 1.25; overflow-wrap: anywhere; }
 }
 /* Phones: 36px tap targets (CLAUDE.md "Controls 36 px"): the platform tabs (normal 12px sides; the row slides sideways when six do not fit), the
    category search and remove buttons, and a value's edit and delete buttons. The panel category list shrinks to the
@@ -770,9 +770,9 @@
     max-height: 36px; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .category-library-search-toggle { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
   .app-shell.stitch-shell main section.mapping-page.mapping-page .brand-mapping-saved-card .mapping-icon-button { width: 36px !important; min-width: 36px; height: 36px !important; min-height: 36px !important; }
-  .app-shell.stitch-shell main section.mapping-page.mapping-page :is(.category-library-list, .category-chip-list) > span > :is(.category-library-remove, .category-chip-remove) { width: 36px; min-width: 36px; height: 36px; min-height: 36px;
+  .app-shell.stitch-shell main section.mapping-page :is(.category-library-list, .category-chip-list) > span > :is(.category-library-remove, .category-chip-remove) { width: 36px; min-width: 36px; height: 36px; min-height: 36px;
     margin-block: -2px; }
-  .app-shell.stitch-shell main .panel-attribute-modal-card.panel-attribute-modal-card .panel-attribute-value-editor > div > div > button { height: 36px !important; min-height: 36px !important; }
+  .app-shell.stitch-shell main .panel-attribute-modal-card .panel-attribute-value-editor > div > div > button { height: 36px; min-height: 36px; }
   .app-shell.stitch-shell main section.mapping-page .panel-category-picker { grid-template-rows: auto minmax(0, 1fr); }
 }
 
@@ -808,7 +808,7 @@ html body .app-shell.stitch-shell main section.mapping-page .mapping-label-line 
 .app-shell.stitch-shell main section.mapping-page .library-collapse-inner { display: grid; gap: 12px; min-height: 0; min-width: 0; padding-top: 0; overflow: hidden; visibility: hidden; transition: padding-top 0.22s ease, visibility 0s linear 0.22s; }
 .app-shell.stitch-shell main section.mapping-page .library-collapse.is-open .library-collapse-inner { padding-top: 12px; overflow: visible; visibility: visible; transition: padding-top 0.22s ease, overflow 0s linear 0.22s, visibility 0s; }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell.stitch-shell main section.mapping-page .library-collapse * { transition: none !important; }
+  .app-shell.stitch-shell main section.mapping-page .library-collapse * { transition: none; }
 }
 
 /* The attribute and option libraries fold the same way; their search row sits above the records. */

@@ -32,7 +32,7 @@ public static class OrderQueueQueries
                     && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             .Where(claim => !db.PlatformConnections.Any(connection => connection.TenantId == tenantId
                     && connection.Id == claim.ConnectionId
-                    && connection.PlatformCode == "HEPSIBURADA")
+                    && connection.PlatformCode == PlatformCodes.Hepsiburada)
                 || db.Orders.Any(order => order.TenantId == tenantId
                     && order.Id == claim.OrderId
                     && order.OrderedAt >= lookbackStart

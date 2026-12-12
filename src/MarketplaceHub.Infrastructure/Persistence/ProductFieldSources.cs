@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ public static class ProductFieldSources
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { ModelCode, Sku, Barcode, Title };
 
     // The marketplaces whose publication sends free text for an attribute (Pazarama sends listed value ids only).
-    public static readonly string[] Platforms = ["HEPSIBURADA", "TRENDYOL", "N11"];
+    public static readonly string[] Platforms = [PlatformCodes.Hepsiburada, PlatformCodes.Trendyol, PlatformCodes.N11];
 
     public static string Label(string field) => field switch
     {

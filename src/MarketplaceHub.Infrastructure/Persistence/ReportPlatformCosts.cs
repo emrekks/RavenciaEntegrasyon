@@ -1,3 +1,5 @@
+using MarketplaceHub.Application;
+
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // What a sale costs on a platform whose statement the panel does not read (Hepsiburada, n11, Pazarama, PTT AVM,
@@ -19,7 +21,7 @@ internal static class ReportPlatformCosts
     internal const decimal IyzicoRate = 0.0429m;
     internal const decimal IyzicoFixed = 0.25m;
 
-    public static bool Covers(string platformCode) => platformCode is "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM" or "SHOPIFY";
+    public static bool Covers(string platformCode) => platformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify;
 
     // The costs of one order: amount is what the customer paid, keptVatFree the kept sale without its VAT, desi the
     // parcel's (null when no line has one entered), carrier the package's carrier name.
@@ -28,7 +30,7 @@ internal static class ReportPlatformCosts
         var parcel = desi is > 0 ? desi.Value : DefaultDesi;
         switch (platformCode)
         {
-            case "HEPSIBURADA":
+            case PlatformCodes.Hepsiburada:
                 {
                     // Barem below 400 TL for hepsiJET and Sürat only (43.99 / 75.99 + VAT from 21 Sep 2026), otherwise the
                     // 5 Oct 2026 desi table; a 10.99 + VAT service fee on every delivery.
@@ -43,7 +45,7 @@ internal static class ReportPlatformCosts
                         : Desi(table, parcel);
                     return new(Shipping(cargo * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m);
                 }
-            case "N11":
+            case PlatformCodes.N11:
                 {
                     // Özel Kargo: the Şartlı Ödeme barem below 300 TL up to 10 desi, otherwise the desi table, plus the post
                     // fee; the pazarlama (1 %) and pazaryeri (0.67 %) service fees of the sale, plus VAT.
@@ -52,7 +54,7 @@ internal static class ReportPlatformCosts
                     var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : Desi(N11Table[company], parcel);
                     return new(Shipping(cargo * PostFee * Vat, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m);
                 }
-            case "PAZARAMA":
+            case PlatformCodes.Pazarama:
                 {
                     // The barem below 300 TL up to 10 desi (the standard template, not same-day), otherwise the 7 Oct 2026
                     // desi table, plus the post fee; a 6.90 + VAT integration fee an order (live payouts of Oct 2026: 8.28).
@@ -61,10 +63,10 @@ internal static class ReportPlatformCosts
                     var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : Desi(PazaramaTable[company], parcel);
                     return new(Shipping(cargo * PostFee * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m);
                 }
-            case "PTTAVM":
+            case PlatformCodes.PttAvm:
                 // PTT Kargo at the contract's table (27 Mar 2026, VAT included); a 1.5 % infrastructure fee of the sale.
                 return new(Shipping(PttAvm(parcel), returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m);
-            case "SHOPIFY":
+            case PlatformCodes.Shopify:
                 // The own store: no marketplace, so no withholding tax; the customer pays a return's cargo.
                 return new(ShopifyCargo, 0m, 0m, amount > 0 ? amount * (IyzicoRate + ShopifyFeeRate) + IyzicoFixed : 0m);
             default:
@@ -77,10 +79,10 @@ internal static class ReportPlatformCosts
     // VAT integration fee; PTT AVM a 1.5 % infrastructure fee (VAT included); Shopify none (its card fees are PaymentFee).
     internal static (decimal PerOrder, decimal OfSale) ServiceFee(string platformCode) => platformCode switch
     {
-        "HEPSIBURADA" => (10.99m * Vat, 0m),
-        "N11" => (0m, 0.0167m * Vat),
-        "PAZARAMA" => (6.90m * Vat, 0m),
-        "PTTAVM" => (0m, 0.015m),
+        PlatformCodes.Hepsiburada => (10.99m * Vat, 0m),
+        PlatformCodes.N11 => (0m, 0.0167m * Vat),
+        PlatformCodes.Pazarama => (6.90m * Vat, 0m),
+        PlatformCodes.PttAvm => (0m, 0.015m),
         _ => (0m, 0m)
     };
 
@@ -101,7 +103,7 @@ internal static class ReportPlatformCosts
 
     // A Hepsiburada order whose carrier is not known (or not named): its cargo is the hepsiJET table without a barem, an
     // assumption the report and the order profit say as such (unknown stays unknown, never shown as the carrier's price).
-    internal static bool UnknownCarrier(string platformCode, string? carrier) => platformCode == "HEPSIBURADA" && HepsiburadaCarrier(carrier) == Unknown;
+    internal static bool UnknownCarrier(string platformCode, string? carrier) => platformCode == PlatformCodes.Hepsiburada && HepsiburadaCarrier(carrier) == Unknown;
 
     // C-10: a Hepsiburada parcel over 30 desi whose price docs/KARGO-TARIFELERI-2026.md does not state. The source gives the
     // 31 desi price (not Kolay Gelsin's) and a per-desi charge above 100 desi without the 100 desi price it adds to, so
@@ -111,7 +113,7 @@ internal static class ReportPlatformCosts
     {
         var parcel = desi is > 0 ? desi.Value : DefaultDesi;
         var company = HepsiburadaCarrier(carrier);
-        return platformCode == "HEPSIBURADA" && company != Unknown && parcel > 30m && (parcel > 31m || !HepsiburadaOver30.ContainsKey(company));
+        return platformCode == PlatformCodes.Hepsiburada && company != Unknown && parcel > 30m && (parcel > 31m || !HepsiburadaOver30.ContainsKey(company));
     }
 
     internal static string HepsiburadaCarrier(string? carrier) => Fold(carrier) switch

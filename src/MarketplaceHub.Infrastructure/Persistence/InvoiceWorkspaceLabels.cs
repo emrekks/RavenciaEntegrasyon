@@ -72,7 +72,7 @@ internal static class InvoiceWorkspaceLabels
                 case MarketplaceInvoiceStatus.Received: return "FATURA_KONTROLDE";
                 case MarketplaceInvoiceStatus.Rejected: return "FATURA_REDDEDILDI";
                 case MarketplaceInvoiceStatus.NotInvoiced:
-                    return string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+                    return string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
                         ? InvoiceLabelPolicy.ShopifyUnconfirmedInvoiceLabel
                         : "FATURA_BEKLIYOR";
             }
@@ -140,7 +140,7 @@ internal static class InvoiceWorkspaceLabels
         if (string.IsNullOrWhiteSpace(filter) || filter.Equals("ALL", StringComparison.OrdinalIgnoreCase)) return true;
         var retryable = candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_PLATFORMA_AKTARILMADI" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED";
         var available = candidate.InvoiceCreationEnabled
-            && (candidate.Connection.PlatformCode == "SHOPIFY"
+            && (candidate.Connection.PlatformCode == PlatformCodes.Shopify
                 ? candidate.CanCreateInvoice
                 : providerHasCredential && (candidate.Invoice is null ? candidate.CanCreateInvoice : retryable));
         return filter.Equals("CREATABLE", StringComparison.OrdinalIgnoreCase) ? available

@@ -13,7 +13,7 @@ public sealed class AdReportService(AppDbContext db, TimeProvider timeProvider) 
 {
     public const long MaximumFileBytes = 10 * 1024 * 1024;
     private const long MaximumExpandedBytes = 64 * 1024 * 1024;
-    private const string Trendyol = "TRENDYOL";
+    private const string Trendyol = PlatformCodes.Trendyol;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<ServiceResult<AdReportsView>> LatestAsync(Guid tenantId, CancellationToken cancellationToken)

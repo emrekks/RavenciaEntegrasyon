@@ -5,7 +5,7 @@ namespace MarketplaceHub.Application;
 // and which price earns a lower rate. Nothing is sent to the marketplace.
 public static class CommissionTariffPlatforms
 {
-    public static readonly IReadOnlySet<string> Supported = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "TRENDYOL" };
+    public static readonly IReadOnlySet<string> Supported = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PlatformCodes.Trendyol };
     public static bool Supports(string? platformCode) => platformCode is not null && Supported.Contains(platformCode);
 }
 

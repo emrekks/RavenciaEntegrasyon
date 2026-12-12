@@ -46,7 +46,7 @@ internal sealed partial class ReferenceSyncService
         // list, and a type a panel category is mapped to that no product carries yet (typed on Eşleştirmeler, created by
         // the first publication) stays in the list so its mapping holds.
         var shopifyProductTypes = resourceType == "CATEGORIES"
-            && await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "SHOPIFY", cancellationToken);
+            && await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Shopify, cancellationToken);
         if (shopifyProductTypes)
         {
             var listed = items.Select(x => x.ExternalId).ToHashSet(StringComparer.Ordinal);

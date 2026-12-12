@@ -157,7 +157,7 @@ internal sealed partial class PriceStockService
             if (bad.Count > 0)
             {
                 IReadOnlyCollection<Guid> guardHeld = bad;
-                if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(connection.PlatformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase))
                 {
                     var products = current.Value.Lines.GroupBy(line => line.ExternalVariantId ?? line.Barcode).Where(group => group.Any(line => bad.Contains(line.VariantId))).SelectMany(group => group.Select(line => line.VariantId)).ToHashSet();
                     resend = resend.Where(variant => !products.Contains(variant)).ToArray();
@@ -211,7 +211,7 @@ internal sealed partial class PriceStockService
         // Offers without a MAIN stock row are left out of the request; they stay visible as an issue.
         if (current.Value!.MissingInventorySkus.Count > 0)
             await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(current.Value.MissingInventorySkus), cancellationToken);
-        var isPttAvmSend = string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+        var isPttAvmSend = string.Equals(connection.PlatformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
         var draft = current.Value!;
         if (!string.Equals(draft.PayloadHash, payload.PayloadHash, StringComparison.Ordinal))
         {
@@ -422,12 +422,13 @@ internal sealed partial class PriceStockService
     {
         var (tenantId, connectionId) = (sync.TenantId, sync.ConnectionId);
         var (payload, job, platformCode) = (sync.Payload, sync.Job, sync.PlatformCode);
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
-        var isPttAvm = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
-        var isTrendyol = string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
+        var isPttAvm = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
+        var isTrendyol = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
         // Hepsiburada takes the adapter's inventory-upload cap (1000; 4000 was never confirmed). PTT AVM lines are the variants
         // sent: up to 1000 products of up to 100 variants each.
-        var maximumLineCount = isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : isPttAvm ? PttAvmPriceInventoryRules.MaxItemsPerRequest * PttAvmPriceInventoryRules.MaxVariantsPerProduct : string.Equals(platformCode, "PAZARAMA",
+        var maximumLineCount = isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : isPttAvm ? PttAvmPriceInventoryRules.MaxItemsPerRequest * PttAvmPriceInventoryRules.MaxVariantsPerProduct : string.Equals(platformCode,
+            PlatformCodes.Pazarama,
             StringComparison.OrdinalIgnoreCase) ? PazaramaPriceInventoryRules.MaxItemsPerRequest : 1000;
         var duplicateKeys = isHepsiburada
             ? payload.Lines.Select(x => x.MerchantSku).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count()
@@ -479,7 +480,7 @@ internal sealed partial class PriceStockService
         if (verifyWait is not null) return verifyWait;
         // The request's log rows, settled line by line below and saved with the offers.
         var sendLog = await PriceStockSendLogRecorder.PendingAsync(db, tenantId, job.Id, payload.ExternalOperationId, timeProvider.GetUtcNow(), cancellationToken);
-        if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await RecordPazaramaPriceInventory(tenantId, connectionId, job.Id, payload, offers, lineByBarcode, sendLog, StockCurrent, PriceCurrent, cancellationToken);
         sync.LineByBarcode = lineByBarcode;
         sync.PttAvmAfter = pttAvmAfter;

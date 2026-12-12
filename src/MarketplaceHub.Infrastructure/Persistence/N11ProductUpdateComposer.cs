@@ -41,7 +41,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", status: 404);
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün güncellenemez.");
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "N11", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.N11, cancellationToken);
         if (connection is null) return Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", status: 404);
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("N11"));
@@ -140,7 +140,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
     // No list (an older client) is every field n11 takes; otherwise the picked ones n11 takes.
     internal static N11UpdatePicks Picks(IReadOnlyCollection<string>? fields)
     {
-        var supported = ProductUpdateFields.SupportedBy("N11");
+        var supported = ProductUpdateFields.SupportedBy(PlatformCodes.N11);
         var codes = fields is null ? supported : fields.Select(field => field?.Trim().ToUpperInvariant() ?? "").Where(supported.Contains).ToHashSet(StringComparer.Ordinal);
         return new(codes.Contains(ProductUpdateFields.Description), codes.Contains(ProductUpdateFields.Attributes), codes.Contains(ProductUpdateFields.VatRate), codes.Contains(ProductUpdateFields.Delivery));
     }

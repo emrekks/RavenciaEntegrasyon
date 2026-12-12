@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,7 +28,7 @@ internal static class ImportedListingProfiles
     public static string MissingPublicationMessage(string platformName) =>
         $"Bu ürünün {platformName} yayın kaydı yok. Ürün bu mağazada zaten satışta ise Ürünler sayfasında İçe / Dışa Aktar > Platformdan Ürün Çek ile bu mağaza için ürün bilgilerini okuyan bir çekim çalıştırın (Mevcut Ürünleri Güncelle ya da Tam Katalog Taraması); çekim yayın kaydını oluşturur, sonra güncellemeyi tekrar deneyin. Ürün orada yoksa önce Yayınla ile gönderin.";
 
-    public static bool Supported(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM";
+    public static bool Supported(string? platformCode) => platformCode?.Trim().ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
 
     // The products whose variants are linked under these marketplace codes (a link's id, or the barcode it holds).
     public static async Task<IReadOnlyList<Guid>> ProductIdsForCodesAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)

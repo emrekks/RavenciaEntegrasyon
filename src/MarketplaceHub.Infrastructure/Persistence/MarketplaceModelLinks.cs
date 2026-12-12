@@ -33,21 +33,21 @@ public static class MarketplaceModelLinks
     {
         switch (platformCode?.ToUpperInvariant())
         {
-            case "SHOPIFY":
+            case PlatformCodes.Shopify:
                 return [.. snapshots.Where(x => !string.IsNullOrWhiteSpace(x.ExternalProductId)).Select(x => new Listing(Cut(x.ExternalProductId), null, Variants([x])))];
-            case "TRENDYOL":
+            case PlatformCodes.Trendyol:
                 return [.. snapshots.Where(x => !string.IsNullOrWhiteSpace(x.ProductMainId))
                     .GroupBy(x => Cut(x.ProductMainId!), StringComparer.Ordinal)
                     .Select(group => new Listing(group.Key, null, Variants(group)))];
-            case "N11":
+            case PlatformCodes.N11:
                 return [.. snapshots.Where(x => x.ExternalProductId.Trim().StartsWith("main:", StringComparison.Ordinal) && x.ExternalProductId.Trim().Length > 5)
                     .GroupBy(x => Cut(x.ExternalProductId), StringComparer.Ordinal)
                     .Select(group => new Listing(group.Key, null, Variants(group)))];
-            case "PAZARAMA":
+            case PlatformCodes.Pazarama:
                 return [.. snapshots.Where(x => x.ExternalProductId.Trim().StartsWith("group:", StringComparison.Ordinal) && x.ExternalProductId.Trim().Length > 6)
                     .GroupBy(x => Cut(x.ExternalProductId), StringComparer.Ordinal)
                     .Select(group => new Listing(group.Key, group.Key[6..], Variants(group)))];
-            case "PTTAVM":
+            case PlatformCodes.PttAvm:
                 return [.. snapshots.Where(x => !string.IsNullOrWhiteSpace(x.ExternalProductId))
                     .GroupBy(x => Cut(x.ExternalProductId), StringComparer.Ordinal)
                     .Select(group => new Listing(group.Key, group.Select(x => x.ProductMainId).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) is { } code ? Cut(code) : null, Variants(group)))];

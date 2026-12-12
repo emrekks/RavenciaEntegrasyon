@@ -183,7 +183,7 @@
     border-color: var(--rv-color-primary);
     box-shadow: 0 0 0 1px var(--rv-color-primary);
   }
-  .app-shell.stitch-shell > main > .invoices-page.invoices-page > .invoice-reference-bulk-toolbar.invoice-reference-bulk-toolbar.invoice-reference-bulk-toolbar { margin-bottom: 0; bottom: 70px; } /* above the fixed selection bar */
+  .app-shell.stitch-shell > main > .invoices-page > .invoice-reference-bulk-toolbar { margin-bottom: 0; bottom: 70px; } /* above the fixed selection bar */
 }
 
 /* Phones: the "Filtreleme sonuçları" line is not shown. */
@@ -294,7 +294,7 @@
     align-items: center; gap: 10px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child { display: grid; gap: 2px; min-width: 0; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order small { color: var(--rv-color-muted); font-size: 12.5px; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-buyer { grid-area: buyer; display: flex !important; flex-wrap: wrap; align-items: baseline;
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-buyer { grid-area: buyer; display: flex; flex-wrap: wrap; align-items: baseline;
     gap: 2px 8px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-buyer > strong { font-size: 12.5px; font-weight: 500; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-buyer > strong::before { content: "Alıcı: "; color: var(--rv-color-muted); font-weight: 400; }
@@ -327,10 +327,10 @@
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number .order-number-copy { width: 20px; height: 20px; min-height: 20px; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small { grid-column: 1 / -1 !important; justify-self: start !important;
     text-align: left !important; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small::before { content: "Sipariş Tarihi: "; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small::before { content: "Sipariş Tarihi: "; }
   /* the package number sits under the order date, as on the Siparişler and İadeler cards (phones only) */
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small.invoice-package-no { display: block; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small.invoice-package-no::before { content: "Paket No: "; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small.invoice-package-no { display: block; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small.invoice-package-no::before { content: "Paket No: "; }
 }
 
 /* Wider screens: like the order table, the invoice table keeps a readable width and scrolls sideways inside its panel. */
@@ -342,7 +342,7 @@
 
 /* The platform refresh in the detail footer is a framed button like Kapat and Siparişi Gizle (a later footer rule had
    made it a bare text link); its icon follows the text colour so it shows in the light theme too. */
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-footer button.secondary.invoice-detail-platform-refresh.invoice-detail-platform-refresh { height: 36px; min-height: 36px; color: var(--rv-color-ink);
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-footer button.secondary.invoice-detail-platform-refresh { height: 36px; min-height: 36px; color: var(--rv-color-ink);
   background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-footer button.secondary.invoice-detail-platform-refresh.invoice-detail-platform-refresh:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft));
   border-color: var(--rv-color-border-strong); }
@@ -389,12 +389,12 @@
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number { align-self: center; justify-self: start; min-width: 0; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number > .order-number-copy { display: inline-grid; flex: none; width: 20px;
     min-width: 20px; height: 20px; min-height: 20px; margin: 0; padding: 0; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number > .order-number-copy > .ui-icon { display: block; width: 14px;
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number > .order-number-copy > .ui-icon { display: block; width: 14px;
     height: 14px; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > .invoice-reference-select:checked { background: var(--rv-color-primary);
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > .invoice-reference-select:checked { background: var(--rv-color-primary);
     border-color: var(--rv-color-primary); }
   .app-shell.stitch-shell main .invoices-page .invoice-reference-row { -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > .invoice-reference-select:checked::after { left: 6.5px; top: 3px; width: 4.5px; height: 9px;
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > .invoice-reference-select:checked::after { left: 6.5px; top: 3px; width: 4.5px; height: 9px;
     border-color: #fff; opacity: 1; }
 }
 /* Phones: as on Siparişler and İadeler the number sits 8 px right of the logo (a natural-width mark, not the 112 px desktop box)
@@ -404,7 +404,7 @@
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .order-platform-logo { min-width: 0 !important; width: auto !important;
     max-width: 80px !important; }
   .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .order-reference-platform { min-width: 0; width: auto; }
-  .app-shell.stitch-shell main .invoices-page.invoices-page.invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number { flex-wrap: nowrap; white-space: nowrap; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order .invoice-order-number { flex-wrap: nowrap; white-space: nowrap; }
 }
 
 /* Phones, invoice detail facts (two per row): a long state ("Pazaryerinde Mevcut, Eşleşmedi") wraps inside its badge

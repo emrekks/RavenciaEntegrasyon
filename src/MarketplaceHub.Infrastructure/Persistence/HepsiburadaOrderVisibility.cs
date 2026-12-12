@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -24,7 +25,7 @@ internal static class HepsiburadaOrderVisibility
             keepManualResends && db.ManualResends.Any(record => record.TenantId == tenantId && record.OrderId == order.Id)
             || !db.PlatformConnections.Any(connection => connection.TenantId == tenantId
                 && connection.Id == order.ConnectionId
-                && connection.PlatformCode == "HEPSIBURADA")
+                && connection.PlatformCode == PlatformCodes.Hepsiburada)
             || !(order.OrderedAt < verificationCutoff
                     && (order.DerivedStatus == "UNVERIFIED" || order.DerivedStatus == "NEW" || order.DerivedStatus == "ON_HOLD")
                 && !currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == order.Id && package.Status != ShipmentPackageStatus.Cancelled)));

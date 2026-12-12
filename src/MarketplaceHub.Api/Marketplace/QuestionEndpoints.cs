@@ -10,7 +10,7 @@ namespace MarketplaceHub.Api.Marketplace;
 public static class QuestionEndpoints
 {
     // Every marketplace whose questions the panel reads; "Yenile" queues all of them.
-    internal static readonly string[] QuestionPlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA"];
+    internal static readonly string[] QuestionPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama];
 
     public static IEndpointRouteBuilder MapQuestionEndpoints(this IEndpointRouteBuilder endpoints)
     {

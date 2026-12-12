@@ -21,8 +21,8 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
     internal async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
-            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11"
-                || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"),
+            && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11
+                || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm),
             cancellationToken);
         // KUYRUK-9 (16 Nov 2026): named instead of the generic F3_JOB_REJECTED; still blocked, a missing connection stays missing.
         if (connection is null) throw new JobProcessingException(JobExecutionResult.Blocked("CONNECTION_TEST_TARGET_NOT_FOUND", "Test edilecek mağaza bağlantısı panelde bulunamadı ya da desteklenen bir pazaryerine ait değil; test yapılmadı."));
@@ -43,14 +43,14 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
             connection.LastErrorClass = discovery.Error.Class.ToString(); connection.BumpVersion(); await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(discovery.Error!);
         }
-        if (connection.PlatformCode == "SHOPIFY")
+        if (connection.PlatformCode == PlatformCodes.Shopify)
         {
             connection.ApiVersion = result.Value!.ApiVersion;
             connection.Environment = result.Value.Environment;
             connection.ExternalStoreId = result.Value.ExternalStoreId;
         }
         // PTT AVM: the store the API user belongs to (a store name typed as the Mağaza ID gives way to it).
-        if (connection.PlatformCode == "PTTAVM") connection.ExternalStoreId = result.Value!.ExternalStoreId;
+        if (connection.PlatformCode == PlatformCodes.PttAvm) connection.ExternalStoreId = result.Value!.ExternalStoreId;
         foreach (var _ in discovery.Value!) TrackReceived();
         // The support each capability holds after this test: a probe that could not tell leaves a recent SUPPORTED in place
         // (CapabilityEvidencePolicy.KeepsEarlierSupport), so a transient failure neither downgrades it nor fails the test.
@@ -76,7 +76,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
             if (!CapabilityEvidencePolicy.KeepsEarlierSupport(capability, evidence, now)) CapabilityEvidencePolicy.ApplyEvidence(capability, evidence);
             if (capability.SupportLevel == CapabilitySupportLevel.Supported) supportedAfter.Add(evidence.Code);
         }
-        if (connection.PlatformCode is "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM" && discovery.Value is not null
+        if (connection.PlatformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm && discovery.Value is not null
             && !new[] { MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }.All(supportedAfter.Contains))
         {
             connection.LastErrorCode = $"{connection.PlatformCode}_REQUIRED_READ_CAPABILITY";
@@ -84,9 +84,9 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
             connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.NotSupported, connection.LastErrorCode,
-                $"{(connection.PlatformCode is "N11" or "PAZARAMA" or "PTTAVM" ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Hepsiburada")} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
+                $"{(connection.PlatformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Hepsiburada")} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
         }
-        if (connection.PlatformCode == "SHOPIFY" && discovery.Value is not null
+        if (connection.PlatformCode == PlatformCodes.Shopify && discovery.Value is not null
             && !new[] { MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }.All(code => discovery.Value.Any(item => item.Code == code && item.SupportLevel == "SUPPORTED")))
         {
             connection.LastErrorCode = "SHOPIFY_REQUIRED_READ_SCOPE";

@@ -316,14 +316,14 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             && (!string.IsNullOrWhiteSpace(item.ExternalValueId)
                 ? offeredValues.Contains(($"{category}/{attributeId}", item.ExternalValueId))
                 // Free text, or a product field (ProductFieldSources: the model code, ...) sent as free text.
-                : platformCode != "PAZARAMA" && (!string.IsNullOrWhiteSpace(item.CustomValue) || item.SourceField is { } source && ProductFieldSources.All.Contains(source))
+                : platformCode != PlatformCodes.Pazarama && (!string.IsNullOrWhiteSpace(item.CustomValue) || item.SourceField is { } source && ProductFieldSources.All.Contains(source))
                     && freeText.Contains((snapshotId, attributeId))));
         var verifiedMappings = mappedAttributes.Select(item => new RequiredAttributeMappingReference(item.SnapshotId, item.ExternalId))
             .Concat(attributeSnapshots.SelectMany(snapshot => defaults.Select(x => x.ExternalAttributeId).Distinct()
                 .Where(attributeId => DefaultUsable(snapshot.Id, snapshot.ScopeExternalId, attributeId))
                 .Select(attributeId => new RequiredAttributeMappingReference(snapshot.Id, attributeId))))
             // n11's Marka is always sent from the product brand (N11ProductPublicationComposer), so it needs no mapping either.
-            .Concat(platformCode == "N11" ? attributeSnapshots.Select(snapshot => new RequiredAttributeMappingReference(snapshot.Id, N11ProductPublicationComposer.BrandAttributeId)) : [])
+            .Concat(platformCode == PlatformCodes.N11 ? attributeSnapshots.Select(snapshot => new RequiredAttributeMappingReference(snapshot.Id, N11ProductPublicationComposer.BrandAttributeId)) : [])
             .ToArray();
         var missingByScope = attributeSnapshots.ToDictionary(
             snapshot => snapshot.ScopeExternalId,
@@ -799,7 +799,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             value.Version, value.SourceField);
 
     private Task<bool> IsShopifyAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "SHOPIFY", cancellationToken);
+        db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Shopify, cancellationToken);
 
     // The current list's entry for a typed Shopify product type: the store's own spelling when it already holds the type
     // (by ShopifyProductTypeNames.Key), else a new flat entry added to the list.

@@ -180,7 +180,7 @@ internal sealed class ActionJobService(
     internal async Task MarkHepsiburadaPackageUnpackedAsync(Guid tenantId, Guid connectionId, Guid packageId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        if (platform != "HEPSIBURADA") return;
+        if (platform != PlatformCodes.Hepsiburada) return;
         var package = await db.ShipmentPackages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken);
         if (package is null || ShipmentPackageSupersession.IsLocallyUnpacked(package.RawStatus)) return;
         package.Status = ShipmentPackageStatus.Cancelled;
@@ -210,7 +210,7 @@ internal sealed class ActionJobService(
     private async Task RecordN11ShipmentWriteEvidenceAsync(Guid tenantId, Guid connectionId, string action, CancellationToken cancellationToken)
     {
         if (!N11ShipmentActions.Contains(action, StringComparer.OrdinalIgnoreCase)) return;
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "N11", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.N11, cancellationToken);
         if (connection is null) return;
         var capability = await db.PlatformCapabilities.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ShipmentWrite, cancellationToken);
         if (capability is null || capability.SupportLevel == CapabilitySupportLevel.Supported && capability.VerifiedAt is not null) return;

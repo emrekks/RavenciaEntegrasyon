@@ -43,7 +43,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     // until the question expires. Hepsiburada's "rejected" (status 3) is the question itself closed after the seller
     // reported it ("Sorunuz satıcı tarafından yanıtlanmamıştır … Ret nedeni: Reklam"): nothing is waiting there.
     internal static bool IsOpenRejection(string status, string platformCode, DateTimeOffset? expiresAt, DateTimeOffset now) =>
-        status == "REJECTED" && platformCode != "HEPSIBURADA" && (expiresAt is null || expiresAt > now);
+        status == "REJECTED" && platformCode != PlatformCodes.Hepsiburada && (expiresAt is null || expiresAt > now);
 
     public async Task<MarketplaceQuestionListPage> ListAsync(Guid tenantId, QuestionListQuery query, CancellationToken cancellationToken)
     {
@@ -62,10 +62,10 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             // A closed rejection (see IsOpenRejection) leaves "Cevap Bekleyenler" for "Diğer Durumlar".
             if (filter == "WAITING")
                 rows = rows.Where(row => row.Question.Status == "WAITING_FOR_ANSWER"
-                    || (row.Question.Status == "REJECTED" && row.Connection.PlatformCode != "HEPSIBURADA" && (row.Question.ExpiresAt == null || row.Question.ExpiresAt > now)));
+                    || (row.Question.Status == "REJECTED" && row.Connection.PlatformCode != PlatformCodes.Hepsiburada && (row.Question.ExpiresAt == null || row.Question.ExpiresAt > now)));
             else if (filter == "OTHER")
                 rows = rows.Where(row => statuses.Contains(row.Question.Status)
-                    || (row.Question.Status == "REJECTED" && (row.Connection.PlatformCode == "HEPSIBURADA" || (row.Question.ExpiresAt != null && row.Question.ExpiresAt <= now))));
+                    || (row.Question.Status == "REJECTED" && (row.Connection.PlatformCode == PlatformCodes.Hepsiburada || (row.Question.ExpiresAt != null && row.Question.ExpiresAt <= now))));
             else
                 rows = rows.Where(row => statuses.Contains(row.Question.Status));
         }
@@ -132,7 +132,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     public async Task<QuestionSyncView> SyncConnectionAsync(Guid tenantId, Guid connectionId, string? kind, CancellationToken cancellationToken, JobReadRecorder? reads = null)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == connectionId
-            && (row.PlatformCode == "TRENDYOL" || row.PlatformCode == "HEPSIBURADA" || row.PlatformCode == "N11" || row.PlatformCode == "PAZARAMA"), cancellationToken);
+            && (row.PlatformCode == PlatformCodes.Trendyol || row.PlatformCode == PlatformCodes.Hepsiburada || row.PlatformCode == PlatformCodes.N11 || row.PlatformCode == PlatformCodes.Pazarama), cancellationToken);
         if (connection is null) return new(0, 0, timeProvider.GetUtcNow(), "Pazaryeri bağlantısı bulunamadı.");
         var state = await db.MarketplaceQuestionSyncStates.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == connectionId, cancellationToken);
         var initialHistoryStart = PlatformHistoryLimits.InitialStart(connection.PlatformCode, PlatformHistoryKind.Questions, timeProvider.GetUtcNow());
@@ -145,14 +145,14 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         await db.SaveChangesAsync(cancellationToken);
         try
         {
-            var kinds = connection.PlatformCode is "TRENDYOL" or "N11" or "PAZARAMA" ? new[] { "PRODUCT" } : new[] { "PRODUCT", "ORDER" };
-            var statuses = connection.PlatformCode switch { "TRENDYOL" => TrendyolStatuses, "N11" => N11Statuses, "PAZARAMA" => PazaramaStatuses, _ => HepsiburadaStatuses };
-            var liveStart = connection.PlatformCode is "TRENDYOL" or "N11" or "PAZARAMA" ? now.AddDays(-14) : now.AddDays(-7);
-            var pageBase = connection.PlatformCode is "TRENDYOL" or "N11" ? 0 : 1;
+            var kinds = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? new[] { "PRODUCT" } : new[] { "PRODUCT", "ORDER" };
+            var statuses = connection.PlatformCode switch { PlatformCodes.Trendyol => TrendyolStatuses, PlatformCodes.N11 => N11Statuses, PlatformCodes.Pazarama => PazaramaStatuses, _ => HepsiburadaStatuses };
+            var liveStart = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? now.AddDays(-14) : now.AddDays(-7);
+            var pageBase = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 ? 0 : 1;
             // n11 allows one question list call per minute, so each run reads a single page.
-            var liveBatches = connection.PlatformCode == "N11" ? 1 : connection.PlatformCode == "PAZARAMA" ? 3 : 6;
-            var historyBatches = connection.PlatformCode == "N11" ? 1 : connection.PlatformCode == "PAZARAMA" ? 2 : 3;
-            var pageSize = connection.PlatformCode is "TRENDYOL" or "N11" or "PAZARAMA" ? 50 : 25;
+            var liveBatches = connection.PlatformCode == PlatformCodes.N11 ? 1 : connection.PlatformCode == PlatformCodes.Pazarama ? 3 : 6;
+            var historyBatches = connection.PlatformCode == PlatformCodes.N11 ? 1 : connection.PlatformCode == PlatformCodes.Pazarama ? 2 : 3;
+            var pageSize = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? 50 : 25;
             updated += await ReconcilePendingAnswerSubmissionsAsync(tenantId, connectionId, now, cancellationToken);
             if (initial)
             {
@@ -220,7 +220,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 var kindIndex = Math.Clamp(state.HistoryKindIndex, 0, kinds.Length - 1);
                 var questionKind = kinds[kindIndex];
                 var historyStart = state.HistoryStartedAt!.Value;
-                var historyWindows = connection.PlatformCode == "TRENDYOL"
+                var historyWindows = connection.PlatformCode == PlatformCodes.Trendyol
                     ? WindowsOldestFirst(historyStart, now, TimeSpan.FromDays(14)).Select(historyWindow => ((DateTimeOffset?)historyWindow.Start, (DateTimeOffset?)historyWindow.End)).ToArray()
                     : new[] { ((DateTimeOffset?)historyStart, (DateTimeOffset?)now) };
                 if (historyWindows.Length == 0) { state.HistoryImported = true; break; }
@@ -713,8 +713,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                join state in db.MarketplaceQuestionSyncStates.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { state.TenantId, ConnectionId = state.ConnectionId } into states
                from state in states.DefaultIfEmpty()
                where connection.TenantId == tenantId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-                   && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11"
-                       || connection.PlatformCode == "PAZARAMA")
+                   && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Hepsiburada || connection.PlatformCode == PlatformCodes.N11
+                       || connection.PlatformCode == PlatformCodes.Pazarama)
                select new MarketplaceQuestionSyncStateView(connection.Id, connection.PlatformCode, connection.DisplayName, state != null && state.HistoryImported, state == null ? null : state.HistoryStartedAt,
                    state == null ? "QUEUED" : state.ProgressStatus, state == null ? 0 : state.ImportedCount, state == null ? null : state.LastRunStartedAt,
                    state == null ? null : state.LastSuccessAt, state == null ? null : state.LastError,
@@ -868,7 +868,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     {
         // An empty subject is n11's "no subject" for a question read after the split: its text is never cut.
         if (subject is not null) return (string.IsNullOrWhiteSpace(subject) ? null : subject.Trim(), text);
-        if (!string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase)) return (null, text);
+        if (!string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase)) return (null, text);
         var match = StoredN11Subject.Match(text);
         return match.Success ? (match.Groups["subject"].Value.Trim(), match.Groups["text"].Value) : (null, text);
     }
@@ -899,7 +899,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     }
 
     internal static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> CatchUpWindows(string platformCode, DateTimeOffset start, DateTimeOffset now) =>
-        platformCode == "TRENDYOL" ? WindowsOldestFirst(start, now, TimeSpan.FromDays(14)).ToList() : [(start, now)];
+        platformCode == PlatformCodes.Trendyol ? WindowsOldestFirst(start, now, TimeSpan.FromDays(14)).ToList() : [(start, now)];
 
     private async Task<QuestionCatchUp?> CatchUpAsync(Guid tenantId, Guid connectionId, string platformCode, MarketplaceQuestionSyncState state, DateTimeOffset now, DateTimeOffset liveStart, int pageBase, CancellationToken cancellationToken)
     {
@@ -973,7 +973,7 @@ internal static class QuestionAnswerPolicy
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     public static (int Minimum, int Maximum) LengthLimits(string? platformCode) =>
-        string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) ? (10, 2000) : (1, 2000);
+        string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) ? (10, 2000) : (1, 2000);
 
     public static (string Code, string Message)? Validate(string? platformCode, string answer)
     {

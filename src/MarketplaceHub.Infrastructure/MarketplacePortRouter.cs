@@ -43,13 +43,13 @@ public sealed class MarketplacePortRouter(
 
     internal static object SelectPort(string? platform, object trendyol, object shopify, object? hepsiburada = null, object? n11 = null, object? pazarama = null, object? pttAvm = null) => platform?.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => trendyol,
-        "SHOPIFY" => shopify,
-        "HEPSIBURADA" when hepsiburada is not null => hepsiburada,
-        "N11" when n11 is not null => n11,
-        "PAZARAMA" when pazarama is not null => pazarama,
+        PlatformCodes.Trendyol => trendyol,
+        PlatformCodes.Shopify => shopify,
+        PlatformCodes.Hepsiburada when hepsiburada is not null => hepsiburada,
+        PlatformCodes.N11 when n11 is not null => n11,
+        PlatformCodes.Pazarama when pazarama is not null => pazarama,
         // PTT AVM serves every port it has (phases 1–4 and 6–8; cargo, phase 5, waits for its credentials); any other port is a wiring bug until its phase lands.
-        "PTTAVM" when pttAvm is not null => pttAvm,
+        PlatformCodes.PttAvm when pttAvm is not null => pttAvm,
         _ => throw new InvalidOperationException($"{platform ?? "UNKNOWN"} platformu için adaptör yönlendirmesi tanımlı değil.")
     };
 

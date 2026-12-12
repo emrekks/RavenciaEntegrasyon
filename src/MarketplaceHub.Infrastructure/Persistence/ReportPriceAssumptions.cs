@@ -73,26 +73,26 @@ internal static class ReportPriceAssumptions
             decimal? rate = !takesCommission ? 0m
                 : sample.Count >= MinimumOrders && sales > 0 ? PercentRounding.Percent(commission / sales * 100m) : null;
             // Hepsiburada's rate is without VAT; it charges 20 % VAT on top (ReportBuckets.EstimatedCommission).
-            decimal? beforeVat = channel.PlatformCode == "HEPSIBURADA" && rate is { } charged
+            decimal? beforeVat = channel.PlatformCode == PlatformCodes.Hepsiburada && rate is { } charged
                 ? PercentRounding.Percent(charged / ReportBuckets.HepsiburadaCommissionVat) : null;
             var real = sample.Count(view => !view.Costs.First(cost => cost.Key == "commission").Estimated);
 
             var (cargo, cargoSource) = channel.PlatformCode switch
             {
                 // Trendyol's current tariff from its cargo invoices (ReportCargoSample.Tariff: 98.34 TL in Oct 2026).
-                "TRENDYOL" => (input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? MoneyRounding.Round(perOrder) : (decimal?)null, "invoice"),
-                "SHOPIFY" => (ReportPlatformCosts.ShopifyCargo, "assumption"),
+                PlatformCodes.Trendyol => (input.Finance?.CargoSamples.GetValueOrDefault(channel.Id)?.PerOrder is { } perOrder ? MoneyRounding.Round(perOrder) : (decimal?)null, "invoice"),
+                PlatformCodes.Shopify => (ReportPlatformCosts.ShopifyCargo, "assumption"),
                 _ => (Mode(own.Where(order => order.Amount > 0).Select(order => MoneyRounding.Round(OneWayCargo(order, carriers, desiInput)))), "tariff")
             };
 
             var fee = ReportPlatformCosts.ServiceFee(channel.PlatformCode);
-            var trendyol = channel.PlatformCode == "TRENDYOL";
-            var shopify = channel.PlatformCode == "SHOPIFY";
+            var trendyol = channel.PlatformCode == PlatformCodes.Trendyol;
+            var shopify = channel.PlatformCode == PlatformCodes.Shopify;
             var (serviceFee, serviceFeeRate, feeSource, feeOrders) = (trendyol ? ReportCosts.PlatformServiceFeePerOrder : MoneyRounding.Round(fee.PerOrder),
                 PercentRounding.Percent(fee.OfSale * 100m), "tariff", 0);
             // Hepsiburada: the mean of what its records charged the clothing orders it has billed (a commission record of
             // their own), once there are enough of them.
-            if (channel.PlatformCode == "HEPSIBURADA")
+            if (channel.PlatformCode == PlatformCodes.Hepsiburada)
             {
                 var billed = sample.Where(view => !view.Costs.First(cost => cost.Key == "commission").Estimated).ToList();
                 if (billed.Count >= MinimumOrders)
@@ -125,12 +125,12 @@ internal static class ReportPriceAssumptions
     // The marketplaces the owner sells on, in the order the hint lists them.
     private static int Order(string platformCode) => platformCode switch
     {
-        "TRENDYOL" => 0,
-        "HEPSIBURADA" => 1,
-        "N11" => 2,
-        "PAZARAMA" => 3,
-        "PTTAVM" => 4,
-        "SHOPIFY" => 5,
+        PlatformCodes.Trendyol => 0,
+        PlatformCodes.Hepsiburada => 1,
+        PlatformCodes.N11 => 2,
+        PlatformCodes.Pazarama => 3,
+        PlatformCodes.PttAvm => 4,
+        PlatformCodes.Shopify => 5,
         _ => int.MaxValue
     };
 

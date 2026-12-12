@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,7 +66,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         {
             if (ParsePackageQuantityIssueKey(issue.DedupeKey) is not { } key) continue;
             var tenantId = issue.TenantId!.Value;
-            var isTrendyol = await db.PlatformConnections.AnyAsync(connection => connection.TenantId == tenantId && connection.Id == key.ConnectionId && connection.PlatformCode == "TRENDYOL", cancellationToken);
+            var isTrendyol = await db.PlatformConnections.AnyAsync(connection => connection.TenantId == tenantId && connection.Id == key.ConnectionId && connection.PlatformCode == PlatformCodes.Trendyol, cancellationToken);
             if (!isTrendyol) continue;
             var superseded = await db.ShipmentPackages.AnyAsync(package => package.TenantId == tenantId && package.ConnectionId == key.ConnectionId
                 && package.OriginExternalPackageId == key.ExternalPackageId && package.ExternalPackageId != key.ExternalPackageId, cancellationToken);

@@ -214,7 +214,8 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
 
     private IQueryable<PlatformConnection> ActiveConnections(Guid tenantId) => db.PlatformConnections.AsNoTracking()
         .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED")
-            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM" || x.PlatformCode == "SHOPIFY"))
+            && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
+                || x.PlatformCode == PlatformCodes.Shopify))
         .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName);
 
     // The connections with a run still under way: open, and its job not ended (a job that died leaves the run as it was;
