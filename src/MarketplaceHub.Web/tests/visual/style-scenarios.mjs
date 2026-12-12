@@ -440,4 +440,19 @@ const invoices = [
   { ...fromCapture('invoices-shopify-invoice-status'), name: 'inv-shopify-status', widths: undefined },
 ]
 
-export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...mapping, ...invoices, ...menu].map(soft), ...guard]
+// Eşleştirme windows and rows that the first scenarios did not open (attribute value editor, category attribute window, delete confirmation).
+const mappingStates = [
+  { name: 'map-attr-record', path: '/mappings/categories', act: clickAt('.panel-attribute-record-main', 0, 800) },
+  { name: 'map-attr-record-light', path: '/mappings/categories', act: async page => { await light(page); await page.locator('.panel-attribute-record-main').first().evaluate(element => element.click()); await page.waitForTimeout(800) } },
+  { name: 'map-attr-record-list', path: '/mappings/categories', act: clickAt('.panel-attribute-record-main', 2, 800) },
+  { name: 'map-feature-edit', path: '/mappings/categories', act: clickAt('.mapping-feature-button', 0, 800) },
+  { name: 'map-feature-edit-light', path: '/mappings/categories', act: async page => { await light(page); await page.locator('.mapping-feature-button').first().evaluate(element => element.click()); await page.waitForTimeout(800) } },
+  { name: 'map-delete-confirm', path: '/mappings/categories', act: clickAt('.mapping-delete-button, .mapping-icon-button[aria-label="Eşleştirmeyi sil"]', 0, 700) },
+  { name: 'map-sort-saved', path: '/mappings/categories', act: clickAt('.mapping-sort-button, .mapping-icon-button[aria-label^="Kayıtlı eşleştirmeleri"]', 0, 600) },
+  { name: 'map-option-list-toggle', path: '/mappings/categories', act: clickAt('.library-collapse-toggle', 1, 600) },
+  { name: 'map-attr-list-toggle', path: '/mappings/categories', act: clickAt('.library-collapse-toggle', 2, 600) },
+  { name: 'map-saved-hover-feature', path: '/mappings/categories', hover: '.mapping-feature-button' },
+  { name: 'map-brand-saved-sort', path: '/mappings/categories?view=brands', act: clickAt('.mapping-icon-button', 0, 600) },
+]
+
+export const styleScenarios = [...settings, ...operations, ...toasts, ...sessionExpired, ...[...reports, ...commission, ...dashboard, ...products, ...orders, ...integrations, ...editor, ...mapping, ...mappingStates, ...invoices, ...menu].map(soft), ...guard]
