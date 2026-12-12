@@ -126,6 +126,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
     connection,
     capabilities: productUpdateCapabilities(connection.platformCode),
     manualWritesEnabled: pttAvmManualWrites.get(connection.id),
+    // The loaded product's variants are the whole family's (every colour card), as the server counts them.
     blockReason: pttAvmFamilyUpdateBlockReason(connection.platformCode, productToEdit.data?.variants)
       ?? (recordMissing.has(connection.id) ? missingUpdateRecordReason(connection.platformCode) : undefined)
   }))
