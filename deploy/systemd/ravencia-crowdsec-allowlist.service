@@ -24,7 +24,9 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID=yes: the seccomp filter systemd builds for it answers ENOSYS ("Function not implemented") to the host
+# tar's stat and open calls, measured on the live host (ravencia-wal-ship failed from 10 Dec 2026) and on a GitHub runner.
+# No ravencia unit sets it; NoNewPrivileges=yes and the other settings stay (tests/ops/test-unit-hardening.sh).
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
