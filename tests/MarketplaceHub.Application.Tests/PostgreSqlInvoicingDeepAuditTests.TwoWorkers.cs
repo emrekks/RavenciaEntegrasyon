@@ -165,11 +165,13 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             Assert.Equal(1, provider.SubmitCalls);
             Assert.IsType<DbUpdateConcurrencyException>(resultB);
 
-            // The job's next run (B's conflict is retried) sends nothing either.
+            // The job's next run (B's conflict is retried) sends nothing either and ends as done (12 Dec 2026: it used to
+            // stop as a refusal, "gönderilemedi", on an invoice A had issued).
             await using (var retry = TwoWorkerContext("b", fixture.TimeProvider))
             {
                 var again = await NewProcessor(retry, UnverifiedRead(), provider: provider).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "mw-b-retry", CancellationToken.None);
-                Assert.Equal((JobCompletionKind.Blocked, "INVOICE_SUBMIT_STATE_MISMATCH"), (again.Kind, again.ErrorCode));
+                Assert.Equal((JobCompletionKind.Succeeded, InvoicingJobProcessor.AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi."),
+                    (again.Kind, again.ErrorCode, again.ErrorSummary));
             }
             Assert.Equal(1, provider.SubmitCalls);
 

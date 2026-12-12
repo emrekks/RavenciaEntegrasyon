@@ -17,7 +17,13 @@ public sealed partial class InvoicingJobProcessor
         if (invoice.ProviderConnectionId != connectionId)
             throw new JobProcessingException(JobExecutionResult.Blocked("INVOICE_SUBMIT_CONNECTION_MISMATCH", "Faturanın sağlayıcı bağlantısı job bağlantısıyla eşleşmiyor. Faturayı doğru e-Fatura bağlantısından yeniden kuyruğa alın."));
         if (invoice.Status != InvoiceStatus.Submitting)
-            throw new JobProcessingException(JobExecutionResult.Blocked("INVOICE_SUBMIT_STATE_MISMATCH", $"Fatura gönderilemedi; beklenen durum Submitting, mevcut durum {invoice.Status}. Fatura durumunu kontrol edip güvenli yeniden deneme işlemini kullanın."));
+        {
+            // Another run of this submission issued the invoice (it took the job over, or this run lost the version fence
+            // below to it): the job's work is done, not refused. Anything else stays a refusal; an unknown result stays unknown.
+            if (await IssuedByAnotherRunAsync(tenantId, invoice, cancellationToken))
+                return Finished(AlreadySubmittedCode, "Fatura başka bir işlemle gönderilmiş; yeniden gönderilmedi.");
+            throw new JobProcessingException(JobExecutionResult.Blocked("INVOICE_SUBMIT_STATE_MISMATCH", "Fatura gönderilmedi: fatura artık gönderilmeyi bekleyen durumda değil. Faturanın durumunu Faturalar sayfasından kontrol edin."));
+        }
         var previousAttempt = await db.InvoiceSubmissionAttempts.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
             .OrderByDescending(x => x.AttemptNumber)
@@ -299,6 +305,22 @@ public sealed partial class InvoicingJobProcessor
             return true;
         }
     }
+
+    // The note of a submission job whose invoice another run of it already issued.
+    internal const string AlreadySubmittedCode = "INVOICE_ALREADY_SUBMITTED";
+
+    // The states of an invoice the provider accepted for creation and that went on from there as it should: sent and
+    // awaiting the provider's acceptance, accepted, on its way to or on the marketplace, or delivery refused there (an
+    // issued invoice; the delivery has its own notice). Review, unknown results, refusals, cancellations and adjustments are
+    // not "issued by another run" for a submission job.
+    internal static bool IsIssuedState(InvoiceStatus status) =>
+        status is InvoiceStatus.Submitted or InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.Completed;
+
+    // Issued: one of those states, the provider's reference on the invoice, and a submission attempt the provider answered
+    // with success (the proof of issuing InvoiceCancellationOutcomePolicy.CanRequestFromReview uses too).
+    private async Task<bool> IssuedByAnotherRunAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
+        IsIssuedState(invoice.Status) && !string.IsNullOrWhiteSpace(invoice.ExternalReference)
+        && await db.InvoiceSubmissionAttempts.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Outcome == "SUCCEEDED", cancellationToken);
 
     // The invoice date is the moment it is actually sent: nothing has reached the provider yet, so a date
     // left from the draft or an earlier refused try is replaced. Once the provider holds it, it never changes; nor while an
