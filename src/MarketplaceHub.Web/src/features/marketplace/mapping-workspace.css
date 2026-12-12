@@ -390,7 +390,6 @@
 .app-shell.stitch-shell main section.mapping-page :is(.mapping-saved-tabs, .mapping-category-platform-tabs) > button { height: 30px !important; min-height: 30px !important; padding: 0 12px !important; font-size: 13px; }
 .app-shell.stitch-shell main .mapping-saved-card .mapping-table-status .cm-glyph { display: block; flex: none; }
 .app-shell.stitch-shell main section.mapping-page .mapping-saved-table td.mapping-empty-table-cell { padding: 0; }
-.app-shell.stitch-shell main section.mapping-page .mapping-saved-table .mapping-table-empty { min-height: 120px; margin: 0; color: var(--rv-color-muted); background: none; border: 0; border-radius: 0; font-size: 13px; }
 .app-shell.stitch-shell main section.mapping-page .mapping-saved-card > footer { padding-top: 0; border-top: 0; }
 .app-shell.stitch-shell main .panel-attribute-modal-card .panel-attribute-category-list-loading { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .app-shell.stitch-shell main .panel-attribute-modal-card .panel-attribute-category-skeleton { display: block; height: 40px; margin: 0;
