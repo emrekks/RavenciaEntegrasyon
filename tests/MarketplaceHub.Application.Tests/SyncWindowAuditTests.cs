@@ -266,6 +266,26 @@ public sealed class SyncWindowAuditTests
         Assert.Empty(ListingVerificationService.PttAvmModelVariantsSeen(product with { Variants = [] }, panel));
     }
 
+    // Live 12 Dec 2026: a PttAVM product with variants never got its listing profile. The colour cards with a linked
+    // variant the listed model shows get one; a code shared by two panel models (another brand) is ambiguous: none.
+    [Fact]
+    public void Ptt_model_profile_goes_to_the_listed_colour_cards_and_never_to_an_ambiguous_model()
+    {
+        var product = PttModel(true, "Bordo", "Lacivert", "S");
+        var (family, otherFamily, bordo, lacivert, yesil) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        CatalogImportService.PttAvmLinkedVariant Linked(Guid card, Guid? model, string signature) => new(Guid.NewGuid(), card, model, "FK4530", signature);
+        var linked = new[] { Linked(bordo, family, "Renk: Bordo | Beden: S"), Linked(lacivert, family, "Renk: Lacivert | Beden: S"), Linked(yesil, family, "Renk: Yeşil | Beden: S") };
+
+        var (ids, ambiguous) = CatalogImportService.PttAvmModelProfileProducts(product, linked);
+        Assert.False(ambiguous);
+        Assert.Equal(new[] { bordo, lacivert }.Order(), ids.Order());
+
+        var twoModels = CatalogImportService.PttAvmModelProfileProducts(product, [.. linked, Linked(Guid.NewGuid(), otherFamily, "Renk: Bordo | Beden: S")]);
+        Assert.True(twoModels.Ambiguous);
+        Assert.Empty(twoModels.ProductIds);
+        Assert.Empty(CatalogImportService.PttAvmModelProfileProducts(product, []).ProductIds);
+    }
+
     [Fact]
     public void Pazarama_approved_page_productStatus_values_are_counted()
     {

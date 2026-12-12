@@ -48,6 +48,9 @@ public sealed partial class PttAvmHttpClient
             return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantUnreadableCode, PttAvmProductPayloadRules.RemoteVariantUnreadableMessage(carry.Unreadable), HttpStatusCode.Conflict);
         if (carry.NotCarriable.Count > 0)
             return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantNotCarriableCode, PttAvmProductPayloadRules.RemoteVariantNotCarriableMessage(carry.NotCarriable), HttpStatusCode.Conflict);
+        // A family read back with no variant would go without the variant list, which deletes every variant: never sent.
+        if (PttAvmProductUpdateRules.FamilyVariantsRefusal(draft, carry) is { } noVariants)
+            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, noVariants.Code, noVariants.Message, HttpStatusCode.Conflict);
         if (carry.Variants.Count > 0 && PttAvmProductPayloadRules.MergeRefusal(carry.Variants) is { } refusal)
             return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, refusal.Code, refusal.Message, HttpStatusCode.UnprocessableEntity);
 
@@ -65,7 +68,18 @@ public sealed partial class PttAvmHttpClient
 public static class PttAvmProductUpdateRules
 {
     public const string ProductNotFoundCode = "PTTAVM_PRODUCT_NOT_FOUND";
+    public const string FamilyVariantsNotReadCode = "PTTAVM_FAMILY_VARIANTS_NOT_READ";
     public const string Mode = "PTTAVM";
+
+    // A model family (the panel sends its variants) for which PTT AVM's fresh read gave no variant to carry: the request
+    // would go without Variants, and PTT AVM deletes every variant of a product updated without them (pttavm-api-son.md,
+    // Ürün Ekleme Güncelleme). Whether PTT AVM holds none or the read missed them is unknown, so nothing is sent. A product
+    // without variants (Variants null) keeps its own path.
+    public static (string Code, string Message)? FamilyVariantsRefusal(UpdateDraft draft, VariantCarry carry) =>
+        draft.Variants is { Count: > 0 } && carry.Variants.Count == 0 && carry.Unreadable.Count == 0
+            ? (FamilyVariantsNotReadCode, $"PttAVM'de '{draft.Barcode}' modelinin varyantları okunamadı (PttAVM bu ürün için hiç varyant vermedi). "
+                + "Varyant listesi olmadan giden güncelleme PttAVM'deki bütün varyantları sileceği için gönderilmedi; değişikliği PttAVM satıcı panelinden yapın.")
+            : null;
     public const int MaxWarrantyMonths = 24;
     public const int MaxCourierDeliveryDays = 30;
     public const decimal MaxDesi = 300;

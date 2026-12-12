@@ -1007,7 +1007,8 @@ internal sealed partial class CatalogImportService
             .Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).ToHashSet(StringComparer.Ordinal);
         try
         {
-            var productIds = await ImportedListingProfiles.ProductIdsForCodesAsync(db, tenantId, connectionId, codes, cancellationToken);
+            var productIds = (await ImportedListingProfiles.ProductIdsForCodesAsync(db, tenantId, connectionId, codes, cancellationToken)).ToHashSet();
+            productIds.UnionWith(await PttAvmModelProfileProductIdsAsync(tenantId, connectionId, snapshots, cancellationToken));
             await ImportedListingProfiles.EnsureAsync(db, tenantId, connectionId, productIds, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

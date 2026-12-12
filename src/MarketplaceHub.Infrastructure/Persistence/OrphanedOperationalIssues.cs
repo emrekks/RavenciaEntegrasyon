@@ -77,6 +77,7 @@ public static class OrphanedOperationalIssues
     public const string BarcodeConflictCode = "PRODUCT_BARCODE_CONFLICT";
     public const string ListingObserveCode = "LISTING_VERIFY_OBSERVE";
     public const string PttAvmCodeNotModelCode = "PTTAVM_PRODUCT_CODE_NOT_MODEL";
+    public const string PttAvmProfileModelAmbiguousCode = "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS";
 
     public sealed record Rule(string Name, string Code, string Reason, string Detail, string Where)
     {
@@ -156,6 +157,9 @@ public static class OrphanedOperationalIssues
         .. PriceStockOfferIssueCodes.All.Select(code => ConnectionGoneRule(code, PriceInventoryOfferIssues.KeyPrefix)),
         ConnectionGoneRule(ModelCodeUniquenessPolicy.ChangeConflictCode, "product-sync-model-code-conflict:"),
         ConnectionGoneRule(PttAvmCodeNotModelCode, "pttavm-product-code:"),
+        // pttavm-listing-profile-model:{connection}:{model code} (CatalogImportService.PttAvmModelProfileProductIdsAsync); the
+        // scan resolves it itself once the model is no longer ambiguous.
+        ConnectionGoneRule(PttAvmProfileModelAmbiguousCode, "pttavm-listing-profile-model:"),
         // trendyol-price-refused:{connection:N}:{variant:N} (TrendyolPriceRefusal, 27 Nov 2026): the refused price of a row
         // that goes stock-only. Its variant, its connection, its offer or every code the send could address it by is gone:
         // no send carries the row any more, so the mark is not left behind.

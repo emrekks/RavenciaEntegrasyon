@@ -100,6 +100,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
         : key.StartsWith("product-mapping-unmatched:", StringComparison.Ordinal) ? "PRODUCT_MAPPING_UNMATCHED"
         : key.StartsWith("pttavm-product-link:", StringComparison.Ordinal) ? "PRODUCT_MAPPING_UNMATCHED"
         : key.StartsWith("pttavm-product-code:", StringComparison.Ordinal) ? "PTTAVM_PRODUCT_CODE_NOT_MODEL"
+        : key.StartsWith("pttavm-listing-profile-model:", StringComparison.Ordinal) ? "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS"
         : key.StartsWith("product-web-color-value:", StringComparison.Ordinal) ? "PRODUCT_WEBCOLOR_VALUE_UNMAPPED"
         : key.StartsWith("product-web-color", StringComparison.Ordinal) ? "PRODUCT_WEBCOLOR_MAPPING_REQUIRED"
         : key.StartsWith("product-attribute-value:", StringComparison.Ordinal) ? "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED"
@@ -249,6 +250,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 $"product-sync-import:{deletedConnection.Id}:PZ-4",
                 $"listing-verify-observe:{deletedConnection.Id}",
                 $"pttavm-product-code:{deletedConnection.Id}:PZ-5",
+                $"pttavm-listing-profile-model:{deletedConnection.Id}:FK4530",
                 // A connection id no connection row holds any more.
                 $"product-sync-import:{neverStored}:PZ-6",
                 // QA-005: a stock shortfall notice whose order line is gone (its own test below covers a line that stays).
@@ -264,6 +266,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 $"product-mapping-unmatched:{seed.Ptt.Id}:ptt:PTT-NOT-LINKED",
                 $"pttavm-product-link:{seed.Ptt.Id}:PTT-1",
                 $"pttavm-product-code:{seed.Ptt.Id}:PTT-2",
+                $"pttavm-listing-profile-model:{seed.Ptt.Id}:FK4530",
                 // A failed import is judged by the import alone (it resolves it when it writes the product again).
                 $"product-sync-import:{seed.Trendyol.Id}:999999999",
                 $"listing-verify-observe:{seed.Ptt.Id}",
@@ -317,6 +320,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 [("PRODUCT_BARCODE_CONFLICT", Gone)] = 1,
                 [("PRODUCT_IMPORT_FAILED", Gone)] = 2,
                 [("PTTAVM_PRODUCT_CODE_NOT_MODEL", Gone)] = 1,
+                [("PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS", Gone)] = 1,
                 [("STOCK_ORDER_CONSUMPTION_BLOCKED", Gone)] = 1
             };
             Assert.Equal(closes.Count, expected.Values.Sum());

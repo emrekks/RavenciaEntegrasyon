@@ -125,6 +125,25 @@ public sealed class PttAvmProductUpdateTests
         Assert.DoesNotContain(carry.Variants, x => x.Barcode == "mzdb003yesls");
     }
 
+    // Review of 12 Dec 2026: a family read back with no variant on PTT AVM would go without Variants, and an upsert without
+    // the variant list deletes every variant (pttavm-api-son.md:726). Unknown stays unknown: the family is not sent.
+    [Fact]
+    public void Refusal_AFamilyPttAvmReadsWithoutVariantsIsNeverSentWithoutTheVariantList()
+    {
+        var family = Draft("TITLE");
+        var carry = PttAvmProductUpdateRules.CarryVariants([], family.Variants!);
+        Assert.DoesNotContain("<ept:Variants>", PttAvmProductUpdateRules.ItemsXml(family, carry.Variants));
+
+        var refusal = PttAvmProductUpdateRules.FamilyVariantsRefusal(family, carry);
+        Assert.Equal(PttAvmProductUpdateRules.FamilyVariantsNotReadCode, refusal?.Code);
+        Assert.Contains("bütün varyantları sileceği için gönderilmedi", refusal!.Value.Message);
+        // A family whose variants were carried goes on.
+        Assert.Null(PttAvmProductUpdateRules.FamilyVariantsRefusal(family, PttAvmProductUpdateRules.CarryVariants([new("mzdb003lacs", "Lacivert", "S", null, 3)], family.Variants!)));
+        // A product without variants keeps its path: nothing to carry, nothing refused here.
+        var single = family with { Variants = null };
+        Assert.Null(PttAvmProductUpdateRules.FamilyVariantsRefusal(single, PttAvmProductUpdateRules.CarryVariants([], [])));
+    }
+
     [Fact]
     public void Carry_AVariantThatCannotBeNamedOrRepeatedStopsTheSend()
     {
