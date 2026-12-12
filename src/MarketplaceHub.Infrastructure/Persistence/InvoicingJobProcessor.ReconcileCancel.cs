@@ -64,7 +64,7 @@ public sealed partial class InvoicingJobProcessor
                     || (await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId).Select(x => x.ManualInvoiceStatus).ToListAsync(cancellationToken))
                         .Any(MarketplaceInvoiceStatePolicy.IsManuallyUploaded))
                 {
-                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, ManualDocumentPresentCode);
+                    InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceDeliveryRecoveryRules.ManualDocumentPresentCode);
                     break;
                 }
                 InvoiceStatusTransition.Move(invoice, InvoiceStatus.Accepted, null);

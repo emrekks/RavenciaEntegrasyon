@@ -192,7 +192,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         if (!await db.InvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PermanentUrl != null, cancellationToken))
             return ServiceResult<Guid>.Fail("INVOICE_PERMANENT_LINK_REQUIRED", "Pazaryerine iletim için kalıcı HTTPS fatura bağlantısı henüz hazır değil.", 409);
         // The packages the delivery job targets: one a resend or a split replaced is left out.
-        var packages = await InvoicingJobProcessor.DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
+        var packages = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
         if (packages.Count == 0) return InvoicingResults.Invalid<Guid>("packageId", "Faturaya bağlı etkin pazaryeri paketi bulunamadı.");
         var marketplaceConnectionIds = packages.Select(item => item.ConnectionId).Distinct().ToArray();
         var environments = await db.PlatformConnections.AsNoTracking()

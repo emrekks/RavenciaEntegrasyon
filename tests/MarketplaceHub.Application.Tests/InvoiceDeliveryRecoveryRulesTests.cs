@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 // reached by name (some are private there), so the same table runs unchanged once they move.
 public sealed class InvoiceDeliveryRecoveryRulesTests
 {
-    private static readonly Type Rules = typeof(InvoicingJobProcessor);
+    private static readonly Type Rules = typeof(InvoiceDeliveryRecoveryRules);
 
     private static T Call<T>(string name, Type[] parameters, params object?[] arguments)
     {

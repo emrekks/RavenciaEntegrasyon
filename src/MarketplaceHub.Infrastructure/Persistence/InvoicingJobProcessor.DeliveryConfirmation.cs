@@ -232,7 +232,7 @@ public sealed partial class InvoicingJobProcessor
         var packageIds = invoice.PackageId is { } packageId
             ? new[] { packageId }
             // The packages the delivery targets: one a resend or a split replaced is not waited for.
-            : await DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
+            : await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
         var persistedStates = await db.MarketplaceDeliveryStates
             .Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id && state.PackageId != null && packageIds.Contains(state.PackageId.Value))
             .ToListAsync(cancellationToken);
@@ -293,7 +293,7 @@ public sealed partial class InvoicingJobProcessor
         // a delivery state, InvoiceDeliveryRetryReader), never one in review or being cancelled.
         var retrying = !string.IsNullOrEmpty(retryKey);
         if (!(invoice.Status == InvoiceStatus.Accepted || retrying && invoice.Status is InvoiceStatus.MarketplaceFailed or InvoiceStatus.MarketplacePending)) return;
-        var packages = await DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
+        var packages = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).ToListAsync(cancellationToken);
         var marketplaceConnectionIds = packages.Select(item => item.ConnectionId).Distinct().ToArray();
         if (marketplaceConnectionIds.Length == 0)
         {

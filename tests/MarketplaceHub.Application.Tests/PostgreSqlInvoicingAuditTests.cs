@@ -431,7 +431,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             await using var verification = fixture.CreateContext();
             var closed = await verification.IntegrationJobs.SingleAsync(job => job.Id == stopped.Id);
             Assert.Equal(JobStatus.Cancelled, closed.Status);
-            Assert.Equal(InvoicingJobProcessor.DeliverySettledElsewhereCode, closed.LastErrorCode);
+            Assert.Equal(InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, closed.LastErrorCode);
             Assert.Equal(JobStatus.ManualReview, (await verification.IntegrationJobs.SingleAsync(job => job.Id == unsettled.Id)).Status);
             // The job screens learn that the job closed.
             Assert.True(await verification.IntegrationOutboxEvents.AnyAsync(outbox => outbox.TenantId == seed.Tenant.Id
@@ -705,7 +705,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             Assert.Equal(InvoiceDeliveryGuardPolicy.CancelledJobCode, closedCancelled.LastErrorCode);
             var closedConfirmed = await Read(confirmedWaiting.Id);
             Assert.Equal(JobStatus.Cancelled, closedConfirmed.Status);
-            Assert.Equal(InvoicingJobProcessor.DeliverySettledElsewhereCode, closedConfirmed.LastErrorCode);
+            Assert.Equal(InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, closedConfirmed.LastErrorCode);
             Assert.Equal(JobStatus.Pending, (await Read(openWaiting.Id)).Status);
         }
         finally
@@ -1179,7 +1179,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
             await using var verification = fixture.CreateContext();
             var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
-            Assert.Equal((InvoiceStatus.ManualReview, InvoicingJobProcessor.ManualDocumentPresentCode), (stored.Status, stored.LastErrorCode));
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceDeliveryRecoveryRules.ManualDocumentPresentCode), (stored.Status, stored.LastErrorCode));
             Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id
                 && (job.JobType == InvoicingJobTypes.InvoiceDocumentFetch || job.JobType == InvoicingJobTypes.MarketplaceDelivery)));
             Assert.True(await verification.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id
