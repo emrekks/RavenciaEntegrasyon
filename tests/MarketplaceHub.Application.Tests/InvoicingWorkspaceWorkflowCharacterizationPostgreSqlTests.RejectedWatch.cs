@@ -1,0 +1,289 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Characterization of the refused-and-replaced invoice watch the invoice due scan runs (QueueRejectedReplacementWatch and
+// TellOwnerRejectedWatchUnreadable, B14A-05), written before it left InvoicingJobProcessor (I-c) and kept unchanged through
+// the move. Every test runs the scan as the worker does (ProcessAsync, INVOICE_DUE_SCAN) on a fixed clock, so the move
+// changes none of them. A test tagged Finding pins today's behaviour where it may not be what was meant.
+public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
+{
+    // 23:59:59 in Istanbul (UTC+3) on 11 Dec 2026; one second later it is 12 Dec there.
+    private static readonly DateTimeOffset WatchLastSecondOfDay = new(2026, 12, 11, 20, 59, 59, TimeSpan.Zero);
+
+    private const int WatchPriority = 3;
+
+    // A replaced refused invoice the watch picks: REPLACED, Rejected, known to the provider, and the owner's replacement
+    // audit record at the given time.
+    private Invoice ReplacedRefused(World world)
+    {
+        var invoice = NewInvoice(world, InvoiceStatus.Rejected, "REMOTE_STATUS_405");
+        invoice.SequencePurpose = "REPLACED";
+        return invoice;
+    }
+
+    private static AuditLog ReplacedAudit(Guid tenantId, Guid invoiceId, DateTimeOffset at) => new()
+    {
+        TenantId = tenantId,
+        Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction,
+        TargetType = "Invoice",
+        TargetId = invoiceId.ToString("D"),
+        Reason = "characterization",
+        CorrelationId = "characterization",
+        CreatedAt = at
+    };
+
+    private static string WatchPrefix(Guid invoiceId) => $"{InvoicingJobTypes.InvoiceReconcile}:{invoiceId}:rejected-watch:";
+
+    private async Task ScanAsync(World world, DateTimeOffset now, AppDbContext? context = null, CancellationToken cancellationToken = default)
+    {
+        await using var db = context ?? fixture.CreateContext();
+        var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+        Assert.True((await processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-scan", cancellationToken)).Succeeded);
+    }
+
+    private Task<List<IntegrationJob>> WatchJobsAsync(World world, Guid invoiceId) => ReadAsync(read => read.IntegrationJobs.AsNoTracking()
+        .Where(job => job.TenantId == world.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile && job.JobDedupKey.StartsWith(WatchPrefix(invoiceId)))
+        .OrderBy(job => job.JobDedupKey).ToListAsync());
+
+    // A past watch read of the record in the given state, on a day of its own.
+    private IntegrationJob PastWatchRead(World world, Guid invoiceId, JobStatus status, string day, DateTimeOffset createdAt)
+    {
+        var job = NewJob(world, InvoicingJobTypes.InvoiceReconcile, invoiceId, status, $"{WatchPrefix(invoiceId)}{day}");
+        job.CreatedAt = createdAt;
+        return job;
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_KeyCarriesTheIstanbulDay_AndTheJobIsBuiltAsToday()
+    {
+        var world = NewWorld("ic-watch-key");
+        var invoice = ReplacedRefused(world);
+        await WithWorldAsync(world, async () =>
+        {
+            await ScanAsync(world, WatchLastSecondOfDay);
+            var job = Assert.Single(await WatchJobsAsync(world, invoice.Id));
+            Assert.Equal($"INVOICE_RECONCILE:{invoice.Id}:rejected-watch:20261211", job.JobDedupKey);
+            Assert.Equal($"rejected-watch:{invoice.Id:N}:20261211", job.CorrelationId);
+            Assert.Equal($"{{\"invoiceId\":\"{invoice.Id}\"}}", job.PayloadJson);
+            Assert.Equal((world.Provider.Id, JobStatus.Pending, WatchPriority, WatchLastSecondOfDay), (job.ConnectionId, job.Status, job.Priority, job.AvailableAt));
+            Assert.Equal(JobPriorityPolicy.For(InvoicingJobTypes.InvoiceReconcile, userInitiated: false), job.Priority);
+
+            // The same Istanbul day again: the key is taken, no second read.
+            await ScanAsync(world, WatchLastSecondOfDay);
+            Assert.Single(await WatchJobsAsync(world, invoice.Id));
+
+            // One second later it is the next day in Istanbul (still 11 Dec in UTC); the previous read is not running
+            // (it ended), so the next day's read is queued.
+            await ReadAsync(read => read.IntegrationJobs.Where(item => item.Id == job.Id).ExecuteUpdateAsync(setter => setter.SetProperty(item => item.Status, JobStatus.ManualReview)));
+            await ScanAsync(world, WatchLastSecondOfDay.AddSeconds(1));
+            var keys = (await WatchJobsAsync(world, invoice.Id)).Select(item => item.JobDedupKey).ToArray();
+            Assert.Equal([$"INVOICE_RECONCILE:{invoice.Id}:rejected-watch:20261211", $"INVOICE_RECONCILE:{invoice.Id}:rejected-watch:20261212"], keys);
+        }, db => { db.Invoices.Add(invoice); db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, WatchLastSecondOfDay.AddDays(-1))); });
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_WindowIsThirtyDaysInclusive_AndOnlyReplacedRejectedKnownRecordsAreRead()
+    {
+        var world = NewWorld("ic-watch-window");
+        var atEdge = ReplacedRefused(world);
+        var pastEdge = ReplacedRefused(world);
+        var notRejected = ReplacedRefused(world);
+        notRejected.Status = InvoiceStatus.ManualReview;
+        var notReplaced = NewInvoice(world, InvoiceStatus.Rejected, "REMOTE_STATUS_405");
+        var unknownRemote = ReplacedRefused(world);
+        unknownRemote.ExternalReference = null;
+        unknownRemote.InvoiceNumber = null;
+        var noAudit = ReplacedRefused(world);
+        var now = WatchLastSecondOfDay;
+        await WithWorldAsync(world, async () =>
+        {
+            await ScanAsync(world, now);
+            Assert.Single(await WatchJobsAsync(world, atEdge.Id));
+            foreach (var skipped in new[] { pastEdge, notRejected, notReplaced, unknownRemote, noAudit })
+                Assert.Empty(await WatchJobsAsync(world, skipped.Id));
+        }, db =>
+        {
+            db.Invoices.AddRange(atEdge, pastEdge, notRejected, notReplaced, unknownRemote, noAudit);
+            db.AuditLogs.AddRange(
+                ReplacedAudit(world.Tenant.Id, atEdge.Id, now - InvoiceProviderRejectionPolicy.RejectedReplacementWatch),
+                ReplacedAudit(world.Tenant.Id, pastEdge.Id, now - InvoiceProviderRejectionPolicy.RejectedReplacementWatch - TimeSpan.FromSeconds(1)),
+                ReplacedAudit(world.Tenant.Id, notRejected.Id, now.AddDays(-1)),
+                ReplacedAudit(world.Tenant.Id, notReplaced.Id, now.AddDays(-1)),
+                ReplacedAudit(world.Tenant.Id, unknownRemote.Id, now.AddDays(-1)),
+                // An audit record of another action or with a target that is no id never selects a record.
+                new AuditLog { TenantId = world.Tenant.Id, Action = "INVOICE_SOMETHING_ELSE", TargetType = "Invoice", TargetId = noAudit.Id.ToString("D"), Reason = "x", CorrelationId = "x", CreatedAt = now.AddDays(-1) },
+                new AuditLog { TenantId = world.Tenant.Id, Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction, TargetType = "Invoice", TargetId = "not-a-guid", Reason = "x", CorrelationId = "x", CreatedAt = now.AddDays(-1) });
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_ARunningReadIsNotDoubled()
+    {
+        foreach (var running in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled })
+        {
+            var world = NewWorld($"ic-watch-running-{running}");
+            var invoice = ReplacedRefused(world);
+            var now = WatchLastSecondOfDay;
+            await WithWorldAsync(world, async () =>
+            {
+                await ScanAsync(world, now);
+                var job = Assert.Single(await WatchJobsAsync(world, invoice.Id));
+                Assert.Equal("INVOICE_RECONCILE:" + invoice.Id + ":rejected-watch:20261201", job.JobDedupKey);
+            }, db =>
+            {
+                db.Invoices.Add(invoice);
+                db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-15)));
+                db.IntegrationJobs.Add(PastWatchRead(world, invoice.Id, running, "20261201", now.AddDays(-10)));
+            });
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_ThreeFailedDaysTellTheOwnerOnce_AndTheReadGoesOn()
+    {
+        var world = NewWorld("ic-watch-unreadable");
+        var invoice = ReplacedRefused(world);
+        var now = WatchLastSecondOfDay;
+        var key = $"invoice-rejected-watch-unreadable:{invoice.Id:N}";
+        await WithWorldAsync(world, async () =>
+        {
+            await ScanAsync(world, now);
+            var issue = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == key));
+            Assert.Equal((InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, IssueStatus.Open, 1, now, now),
+                (issue.Code, issue.Status, issue.OccurrenceCount, issue.FirstSeenAt, issue.LastSeenAt));
+            Assert.Equal("Yerine yenisi kesilen, E-Faturam'ın reddettiği bir faturanın günlük durum okuması üst üste yapılamadı.", issue.Summary);
+            var stem = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ResultUnknown);
+            var notice = Assert.Single(await ReadAsync(read => read.PanelNotifications.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync()));
+            Assert.Contains("üç gündür", notice.Message, StringComparison.Ordinal);
+            // Today's read is still queued.
+            Assert.Contains(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261211", StringComparison.Ordinal));
+
+            // The next day: that read failed too; the owner is not told twice, the issue is not touched.
+            await ReadAsync(read => read.IntegrationJobs.Where(job => job.TenantId == world.Tenant.Id && job.Status == JobStatus.Pending).ExecuteUpdateAsync(setter => setter.SetProperty(job => job.Status, JobStatus.Dead)));
+            await ScanAsync(world, now.AddDays(1));
+            var again = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == key));
+            Assert.Equal((1, now), (again.OccurrenceCount, again.LastSeenAt));
+            Assert.Single(await ReadAsync(read => read.PanelNotifications.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync()));
+            Assert.Contains(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261212", StringComparison.Ordinal));
+        }, db =>
+        {
+            db.Invoices.Add(invoice);
+            db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+            db.IntegrationJobs.AddRange(
+                PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261208", now.AddDays(-3)),
+                PastWatchRead(world, invoice.Id, JobStatus.ManualReview, "20261209", now.AddDays(-2)),
+                PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261210", now.AddDays(-1)));
+        });
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_TwoFailedDaysOrASucceededReadAmongTheLastThreeTellNobody()
+    {
+        foreach (var history in new[] { new[] { JobStatus.Dead, JobStatus.Dead }, new[] { JobStatus.Dead, JobStatus.Succeeded, JobStatus.Dead } })
+        {
+            var world = NewWorld($"ic-watch-quiet-{history.Length}");
+            var invoice = ReplacedRefused(world);
+            var now = WatchLastSecondOfDay;
+            await WithWorldAsync(world, async () =>
+            {
+                await ScanAsync(world, now);
+                Assert.False(await ReadAsync(read => read.OperationalIssues.AnyAsync(item => item.TenantId == world.Tenant.Id && item.Code == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode)));
+                Assert.Contains(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261211", StringComparison.Ordinal));
+            }, db =>
+            {
+                db.Invoices.Add(invoice);
+                db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+                for (var day = 0; day < history.Length; day++)
+                    db.IntegrationJobs.Add(PastWatchRead(world, invoice.Id, history[day], $"2026120{day + 1}", now.AddDays(-10 + day)));
+            });
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task Watch_ReadsOnlyTheScannedTenantsRecords()
+    {
+        var world = NewWorld("ic-watch-tenant");
+        var other = NewWorld("ic-watch-tenant-other");
+        var invoice = ReplacedRefused(world);
+        var othersInvoice = ReplacedRefused(other);
+        var now = WatchLastSecondOfDay;
+        await SeedAsync(other, db =>
+        {
+            db.Invoices.Add(othersInvoice);
+            db.AuditLogs.Add(ReplacedAudit(other.Tenant.Id, othersInvoice.Id, now.AddDays(-1)));
+            // The other tenant's audit record naming this tenant's invoice selects nothing here.
+            db.AuditLogs.Add(ReplacedAudit(other.Tenant.Id, invoice.Id, now.AddDays(-1)));
+        });
+        try
+        {
+            await WithWorldAsync(world, async () =>
+            {
+                await ScanAsync(world, now);
+                Assert.Empty(await WatchJobsAsync(world, invoice.Id));
+                Assert.False(await ReadAsync(read => read.IntegrationJobs.AnyAsync(job => job.JobDedupKey.StartsWith(WatchPrefix(othersInvoice.Id)))));
+            }, db => db.Invoices.Add(invoice));
+        }
+        finally
+        {
+            await DeleteTenantAsync(other.Tenant.Id);
+        }
+    }
+
+    // Finding I-c: the owner's notice is written mid-scan by its own SaveChangesAsync, called without the scan's
+    // cancellation token, and that save also stores what the scan had gathered until then (here an overdue invoice's
+    // INVOICE_DUE_REVIEW issue); the scan's own last save comes after. Pinned as it is today.
+    [PostgreSqlFact]
+    [Trait("Finding", "IC-1")]
+    public async Task Watch_TheOwnersNoticeSavesTheScanSoFar_WithoutTheScansToken()
+    {
+        var world = NewWorld("ic-watch-midsave");
+        var invoice = ReplacedRefused(world);
+        var overdue = NewInvoice(world, InvoiceStatus.Draft, issued: false);
+        var now = WatchLastSecondOfDay;
+        overdue.DueAt = now.AddDays(-1);
+        await WithWorldAsync(world, async () =>
+        {
+            var saves = new RecordingSaves();
+            using var cancellation = new CancellationTokenSource();
+            await ScanAsync(world, now, fixture.CreateContextWith(saves), cancellation.Token);
+            var noticeSave = Assert.Single(saves.Saves, save => save.AddedIssueCodes.Contains(InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode));
+            Assert.False(noticeSave.Cancellable);
+            Assert.Contains("INVOICE_DUE_REVIEW", noticeSave.AddedIssueCodes);
+            Assert.True(saves.Saves.IndexOf(noticeSave) < saves.Saves.Count - 1);
+            Assert.True(saves.Saves[^1].Cancellable);
+        }, db =>
+        {
+            db.Invoices.AddRange(invoice, overdue);
+            db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+            db.IntegrationJobs.AddRange(
+                PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261208", now.AddDays(-3)),
+                PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261209", now.AddDays(-2)),
+                PastWatchRead(world, invoice.Id, JobStatus.Dead, "20261210", now.AddDays(-1)));
+        });
+    }
+
+    private sealed record SaveSeen(bool Cancellable, IReadOnlyList<string> AddedIssueCodes);
+
+    private sealed class RecordingSaves : SaveChangesInterceptor
+    {
+        public List<SaveSeen> Saves { get; } = [];
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Saves.Add(new(cancellationToken.CanBeCanceled, eventData.Context!.ChangeTracker.Entries<OperationalIssue>()
+                .Where(entry => entry.State == EntityState.Added).Select(entry => entry.Entity.Code).ToList()));
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
+
+    private sealed class WatchClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}
