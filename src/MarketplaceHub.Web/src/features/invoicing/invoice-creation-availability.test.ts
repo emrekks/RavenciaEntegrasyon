@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceProviderForEnvironment, isInvoiceCreationActionVisible, isInvoiceCreationAvailable } from './invoice-creation-availability'
+import { invoiceCreationSwitchOffReason, invoiceProviderForEnvironment, isInvoiceCreationActionVisible, isInvoiceCreationAvailable, isInvoiceRetryHeldBySwitch } from './invoice-creation-availability'
 
 describe('invoice creation availability', () => {
   it('selects only a credentialed provider from the marketplace environment', () => {
@@ -40,6 +40,22 @@ describe('invoice creation availability', () => {
     expect(isInvoiceCreationAvailable({ ...failed, invoiceStatus: 'COMPLETED' }, true)).toBe(false)
     expect(isInvoiceCreationActionVisible(failed)).toBe(true)
     expect(isInvoiceCreationActionVisible({ ...failed, invoiceStatus: 'COMPLETED' })).toBe(false)
+  })
+
+  it('holds a resend to E-Faturam while the connection invoice switch is off, as the server preview does', () => {
+    const refused = { platformCode: 'HEPSIBURADA', invoiceId: 'invoice-1', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceCreationEnabled: true }
+    expect(isInvoiceRetryHeldBySwitch(refused)).toBe(false)
+    expect(isInvoiceCreationAvailable(refused, true)).toBe(true)
+    expect(isInvoiceCreationActionVisible(refused)).toBe(true)
+    for (const invoiceStatus of ['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED']) {
+      const held = { ...refused, invoiceStatus, invoiceCreationEnabled: false }
+      expect(isInvoiceRetryHeldBySwitch(held)).toBe(true)
+      expect(isInvoiceCreationAvailable(held, true)).toBe(false)
+      expect(isInvoiceCreationActionVisible(held)).toBe(false)
+    }
+    // A row without an invoice is held by the creation rules themselves, not by this one.
+    expect(isInvoiceRetryHeldBySwitch({ ...refused, invoiceId: null, invoiceCreationEnabled: false })).toBe(false)
+    expect(invoiceCreationSwitchOffReason).toBe('Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.')
   })
 
   it('shows a delivery-only retry for an issued invoice that was not confirmed at the marketplace', () => {
