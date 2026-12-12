@@ -69,7 +69,6 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductD
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductEditor.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductList.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductValidation.cs|12
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.ProductViews.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.Publication.cs|26
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.PublicationJobs.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogService.cs|2
@@ -130,6 +129,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductImportFailureRea
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|24
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|6
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/RejectedOrderRereadPolicy.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportCosts.cs|9

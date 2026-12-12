@@ -8,8 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService) is its own class, built once here over the
-// same DbContext, cursor codec and clock; the product card, list, editor and publication code still live in the partial files.
+// The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService) and the product views (ProductViewBuilder) are
+// their own classes, built once here over the same DbContext, cursor codec and clock; the product list, editor and publication
+// code still live in the partial files.
 public sealed partial class CatalogService : ICatalogService
 {
     private readonly AppDbContext db;
@@ -19,6 +20,7 @@ public sealed partial class CatalogService : ICatalogService
     private readonly IMemoryCache countCache;
     private readonly ILogger<CatalogService>? logger;
     private readonly CatalogTaxonomyService _taxonomy;
+    private readonly ProductViewBuilder _viewBuilder;
 
     // Narrow rows for catalog-wide grouping and counting; never saved or shown as they are.
     private static readonly System.Linq.Expressions.Expression<Func<CatalogCard, CatalogCard>> ProductShape = x => new CatalogCard { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
@@ -59,6 +61,7 @@ public sealed partial class CatalogService : ICatalogService
         this.countCache = countCache;
         this.logger = logger;
         _taxonomy = new(db, cursors, timeProvider, requirementsCache);
+        _viewBuilder = new(db);
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>

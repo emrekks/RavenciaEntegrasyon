@@ -129,7 +129,7 @@ public sealed partial class CatalogService
         var familyVariants = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && familyProductIds.Contains(x.ProductId))
             .ToListAsync(cancellationToken);
-        var familyViews = await BuildProductViewsAsync(tenantId, familyProducts, familyVariants, cancellationToken, id);
+        var familyViews = await _viewBuilder.BuildProductViewsAsync(tenantId, familyProducts, familyVariants, cancellationToken, id);
         var primaryView = familyViews.First(x => x.Id == id);
         var allVariants = familyViews.SelectMany(x => x.Variants).ToList();
         var allOptions = familyViews.SelectMany(x => x.Options ?? [])
