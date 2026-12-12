@@ -150,7 +150,8 @@ public sealed class WebhookRegistrationSettlementPostgreSqlTests(PostgreSqlTenan
 
     private static InstantNotificationService Service(AppDbContext db, ScriptedPort port, TimeProvider clock) =>
         new(db, port, Hasher, new EphemeralDataProtectionProvider(),
-            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build(),
+            // Both external write switches on (with the connection's own, SeedAsync): Trendyol's webhook writes obey them.
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build(),
             clock, NullLogger<InstantNotificationService>.Instance);
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId);
@@ -158,7 +159,20 @@ public sealed class WebhookRegistrationSettlementPostgreSqlTests(PostgreSqlTenan
     private async Task<Seed> SeedAsync(string code, string platformCode)
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), DisplayName = "Webhook test mağazası", Environment = "STAGE", ExternalStoreId = "seller-17", Status = "ACTIVE", ApiVersion = "V1", PlatformCode = platformCode, Version = 1 };
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            DisplayName = "Webhook test mağazası",
+            Environment = "STAGE",
+            ExternalStoreId = "seller-17",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            PlatformCode = platformCode,
+            Version = 1,
+            SettingsJson = """{"ExternalWritesEnabled":true}"""
+        };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);

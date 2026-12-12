@@ -411,7 +411,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
     internal async Task<bool> IsShopifyManualInvoiceAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken)
     {
         if (string.Equals(invoice.SequencePurpose, ShopifyManualInvoicePolicy.TrackingSequencePurpose, StringComparison.OrdinalIgnoreCase)) return true;
-        return await db.PlatformConnections.AsNoTracking().AnyAsync(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && connection.PlatformCode == "SHOPIFY", cancellationToken);
+        return await db.PlatformConnections.AsNoTracking().AnyAsync(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && connection.PlatformCode == PlatformCodes.Shopify, cancellationToken);
     }
 
     // A job of this invoice that has not ended: waiting, leased or scheduled for a retry.
@@ -441,7 +441,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         if (string.Equals(capability, InvoicingCapabilities.InvoiceDeliver, StringComparison.Ordinal))
         {
             if (!configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites")) return false;
-            if (string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             {
                 var evidence = await db.PlatformCapabilities.AsNoTracking()
                     .Where(item => item.TenantId == tenantId && item.ConnectionId == connectionId && item.Code == capability)
@@ -451,7 +451,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
         }
         // Hepsiburada invoice delivery is gated by the connection's external write switch like the other marketplaces; the adapter itself
         // reads the package before and after the write, so it needs no separate hand-entered capability evidence.
-        if (string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(capability, InvoicingCapabilities.InvoiceDeliver, StringComparison.Ordinal))
         {
             var evidence = await db.PlatformCapabilities.AsNoTracking().AnyAsync(x =>
@@ -507,7 +507,7 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
 
         var connection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Id == order.ConnectionId, cancellationToken);
-        if (connection is null || connection.PlatformCode is not ("TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" or "N11" or "PTTAVM"))
+        if (connection is null || connection.PlatformCode is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.PttAvm))
             return ServiceResult<Guid>.Fail("INVOICE_MARKETPLACE_UNSUPPORTED", "Bu sipariş için pazaryeri fatura kontrolü desteklenmiyor.", 422);
         if (connection.Status is not ("ACTIVE" or "VERIFIED") || !IntegrationRuntimePolicy.AllowsManualRead(connection))
             return ServiceResult<Guid>.Fail("INVOICE_MARKETPLACE_READ_UNAVAILABLE", "Pazaryeri bağlantısı şu anda salt okunur durum kontrolüne uygun değil.", 409);

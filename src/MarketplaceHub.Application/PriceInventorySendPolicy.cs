@@ -36,7 +36,7 @@ public static class PriceInventorySendPolicy
 
     // How long a submitted price/stock batch is polled before the job goes to manual review.
     public static TimeSpan PollDeadline(string? platformCode) =>
-        string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase) ? PazaramaPollDeadline : DefaultPollDeadline;
+        string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? PazaramaPollDeadline : DefaultPollDeadline;
 
     public sealed record SentFields(bool Quantity, bool Price)
     {

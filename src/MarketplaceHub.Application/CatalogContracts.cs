@@ -95,7 +95,7 @@ public sealed record ProductPlatformStatusView(
     int MatchedVariantCount = 0,
     int VariantCount = 0,
     bool IsChecking = false,
-    string PlatformCode = "TRENDYOL",
+    string PlatformCode = PlatformCodes.Trendyol,
     // Variants the marketplace no longer knows (link NOT_FOUND or REJECTED); they are not in MatchedVariantCount.
     int MissingVariantCount = 0,
     // Matched variants the marketplace says are on sale / closed to sale; the rest of the matched ones are unknown.
@@ -212,7 +212,7 @@ public static class ImportedProfileCardFallbacks
         var platform = platformCode?.Trim().ToUpperInvariant();
         var picked = fields?.Select(field => field?.Trim().ToUpperInvariant()).Where(field => !string.IsNullOrEmpty(field)).ToHashSet(StringComparer.Ordinal);
         var deliverySent = picked is null || picked.Contains(ProductUpdateFields.Delivery);
-        if (platform is "TRENDYOL" or "HEPSIBURADA" or "PTTAVM" && deliverySent && profileDeliveryDays is not > 0 && cardDeliveryDays is not > 0)
+        if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && deliverySent && profileDeliveryDays is not > 0 && cardDeliveryDays is not > 0)
             return $"{productLabel} – {platformName}: Teslimat Süresi boş; ürün kartında doldurun.";
         return null;
     }
@@ -226,13 +226,13 @@ public static class ImportedProfileCardFallbacks
         bool Picked(string field) => picked is null || picked.Contains(field);
         var notices = new List<string>();
         var prefix = $"{productLabel} · {platformName}: pazaryerinden oluşturulan yayın profilinde";
-        if (platform is "TRENDYOL" or "HEPSIBURADA" or "PTTAVM" && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
+        if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
         var hepsiburadaPackage = picked is null
             || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes,
                 ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains);
         // An empty card warranty is never sent (the composer refuses it as a missing Garanti Süresi): nothing to name.
-        if (platform == "HEPSIBURADA" && hepsiburadaPackage && string.IsNullOrWhiteSpace(profileWarranty) && cardWarrantyMonths is int cardWarranty)
+        if (platform == PlatformCodes.Hepsiburada && hepsiburadaPackage && string.IsNullOrWhiteSpace(profileWarranty) && cardWarrantyMonths is int cardWarranty)
             notices.Add($"{prefix} Garanti Süresi yok; ürün kartındaki {cardWarranty} ay gönderildi.");
         return notices;
     }

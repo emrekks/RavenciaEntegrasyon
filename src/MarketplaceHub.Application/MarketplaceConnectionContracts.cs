@@ -146,6 +146,9 @@ public interface IInstantNotificationService
     // clientSecret: the Shopify app's client secret, with which Shopify signs its notifications.
     Task<ServiceResult<InstantNotificationView>> EnableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken, string? clientSecret = null);
     Task<ServiceResult<InstantNotificationView>> DisableAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
+    // Bağlantıyı Sil: DisableAsync for a connection being deleted. The one webhook removal that goes to the marketplace with
+    // the external write switches off (owner, 11 Dec 2026), so a deleted connection's address is not called any more.
+    Task<ServiceResult<InstantNotificationView>> RemoveForDeletedConnectionAsync(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
     // Hepsiburada: makes the last closed definition (the address and password Hepsiburada was given) the active one
     // again, closing a newer one that has received nothing.
     // expectedPreparedAt: the PreviousPreparedAt the panel showed; another definition chosen by now answers 409.

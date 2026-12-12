@@ -14,7 +14,7 @@ public static class OrderReadStallPolicy
     public static readonly TimeSpan Minimum = TimeSpan.FromMinutes(30);
     public const int Intervals = 3;
 
-    public static readonly string[] MarketplacePlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    public static readonly string[] MarketplacePlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
 
     public static TimeSpan Threshold(string platformCode, int intervalSeconds, bool idleBackoffEnabled, int? idleIntervalSeconds)
     {

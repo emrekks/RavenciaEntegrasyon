@@ -291,33 +291,35 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     {
         var connection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
-                && (x.PlatformCode == "TRENDYOL" && x.Status == "ACTIVE"
-                    || (x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM" || x.PlatformCode == "HEPSIBURADA")
+                && (x.PlatformCode == PlatformCodes.Trendyol && x.Status == "ACTIVE"
+                    || (x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm || x.PlatformCode == PlatformCodes.Hepsiburada)
                     && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
                 cancellationToken);
         // Hepsiburada is accepted only for the SIT certification upload of a STAGE connection; any other
         // Hepsiburada connection (PRODUCTION) gets the same refusal as before.
-        if (connection is not null && connection.PlatformCode == "HEPSIBURADA" && !HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) connection = null;
+        if (connection is not null && connection.PlatformCode == PlatformCodes.Hepsiburada && !HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) connection = null;
         if (connection is null) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Fiyat-stok gönderimi için aktif Trendyol veya aktif/doğrulanmış N11, Pazarama ya da PttAVM bağlantısı gerekir.", 422);
-        if (connection.PlatformCode == "HEPSIBURADA") return await EnqueueHepsiburadaStagePriceInventoryAsync(tenantId, connection, idempotencyKey, correlationId, stockCode, cancellationToken);
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada) return await EnqueueHepsiburadaStagePriceInventoryAsync(tenantId, connection, idempotencyKey, correlationId, stockCode, cancellationToken);
         Guid? variantId = null;
         if (!string.IsNullOrWhiteSpace(stockCode))
         {
-            if (connection.PlatformCode is not ("N11" or "PAZARAMA" or "PTTAVM")) return ServiceResult<Guid>.Fail("VALIDATION_FAILED", "Stok koduyla tekil gönderim yalnız N11, Pazarama ve PttAVM bağlantısında kullanılabilir.", 422);
+            if (connection.PlatformCode is not (PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm)) return ServiceResult<Guid>.Fail("VALIDATION_FAILED",
+                "Stok koduyla tekil gönderim yalnız N11, Pazarama ve PttAVM bağlantısında kullanılabilir.", 422);
             var code = stockCode.Trim();
-            variantId = connection.PlatformCode == "PTTAVM"
+            variantId = connection.PlatformCode == PlatformCodes.PttAvm
                 ? await PttAvmSendVariantAsync(tenantId, connectionId, code, cancellationToken)
                 : await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == code)
                     .Select(x => (Guid?)x.VariantId)
                     .SingleOrDefaultAsync(cancellationToken);
-            if (variantId is null && connection.PlatformCode == "PTTAVM") return ServiceResult<Guid>.Fail("PTTAVM_BARCODE_NOT_LINKED", $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce PttAVM ürün eşleştirmesini çalıştırın.", 422);
+            if (variantId is null && connection.PlatformCode == PlatformCodes.PttAvm) return ServiceResult<Guid>.Fail("PTTAVM_BARCODE_NOT_LINKED", $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce PttAVM ürün eşleştirmesini çalıştırın.",
+                422);
             if (variantId is null) return ServiceResult<Guid>
-                .Fail(connection.PlatformCode == "PAZARAMA" ? "PAZARAMA_BARCODE_NOT_LINKED" : "N11_STOCK_CODE_NOT_LINKED",
-                    connection.PlatformCode == "PAZARAMA"
+                .Fail(connection.PlatformCode == PlatformCodes.Pazarama ? "PAZARAMA_BARCODE_NOT_LINKED" : "N11_STOCK_CODE_NOT_LINKED",
+                    connection.PlatformCode == PlatformCodes.Pazarama
                     ? $"'{code}' barkodu panelde bir varyanta bağlı değil. Önce Pazarama ürün eşleştirmesini çalıştırın."
                     : $"'{code}' stok kodu panelde bir varyanta bağlı değil. Önce N11 ürün eşleştirmesini çalıştırın.", 404);
-            if (connection.PlatformCode is not ("PAZARAMA" or "PTTAVM")
+            if (connection.PlatformCode is not (PlatformCodes.Pazarama or PlatformCodes.PttAvm)
                 && !await db.ConnectionSyncPolicies.AsNoTracking()
                     .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                         && x.ResourceType == MarketplaceExternalWritePolicies.Stock && x.Enabled, cancellationToken))
@@ -338,7 +340,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var pricePolicy = await db.ConnectionSyncPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Price, cancellationToken);
         // Pazarama and PTT AVM sends started from the panel are manual: the connection switch is the only gate; the
         // automatic price/stock policies only govern sends the system starts on its own.
-        var manual = connection.PlatformCode is "PAZARAMA" or "PTTAVM";
+        var manual = connection.PlatformCode is PlatformCodes.Pazarama or PlatformCodes.PttAvm;
         if (!manual && pricePolicy is not null && !pricePolicy.Enabled) return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Fiyat dış yazma akışı kapalı.", 422);
         // The request writes stock as well (Trendyol's too), so the stock policy must allow it.
         if (!manual && !await StockWritePolicyAllowsAsync(tenantId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITE_POLICY_DISABLED", "Stok dış yazma akışı kapalı.", 422);
@@ -439,13 +441,13 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (await EffectiveCatalog.Products(db).AnyAsync(x => x.TenantId == tenantId && x.Id == productId && x.Status == ProductStatus.Draft, cancellationToken))
             return ServiceResult<Guid>.Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage, 422);
         if (await db.PlatformConnections.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "PTTAVM",
+            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm,
                 cancellationToken)) return await EnqueuePttAvmProductPriceInventoryAsync(tenantId,
             productId, connectionId, idempotencyKey, correlationId, price, stock, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
-                && ((x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11") && x.Status == "ACTIVE"
-                    || x.PlatformCode == "PAZARAMA" && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
+                && ((x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11) && x.Status == "ACTIVE"
+                    || x.PlatformCode == PlatformCodes.Pazarama && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
                 cancellationToken);
         if (connection is null)
         {

@@ -205,7 +205,7 @@ internal sealed partial class OrderQueryService
             return new OrderListView(
                 order.Id, order.OrderNumber, displayStatus, order.Currency, order.NetAmount, order.OrderedAt,
                 orderLines.Count, orderPackages.Count, order.Version,
-                order.ConnectionId, connection?.PlatformCode ?? "TRENDYOL", connection?.DisplayName ?? "Trendyol",
+                order.ConnectionId, connection?.PlatformCode ?? PlatformCodes.Trendyol, connection?.DisplayName ?? "Trendyol",
                 customer.Name, buyer.OrderType, microExport, dueAt,
                 OpenOrderLifecyclePolicy.ShouldShowShipmentDeadlineWarning(connection?.PlatformCode, displayStatus, dueAt, now,
                     unverifiedWithoutPackage),
@@ -216,7 +216,7 @@ internal sealed partial class OrderQueryService
                 orderLines.Sum(x => OrderLinePresentationPolicy.ActiveQuantity(x.OrderedQuantity, x.CancelledQuantity)), MaskIdentityNumber(customer.TaxOrIdentityNumber),
                 ListAddress(order.ShipmentAddressSnapshotJson), order.GrossAmount, order.DiscountAmount,
                 lineViews, packageViews, invoice?.Id, invoiceDocumentUrl is not null,
-                connection?.PlatformCode == "N11" ? N11OrderInfo(orderLines.Select(x => x.SourceSnapshotJson), order.CustomerSnapshotJson) : null,
+                connection?.PlatformCode == PlatformCodes.N11 ? N11OrderInfo(orderLines.Select(x => x.SourceSnapshotJson), order.CustomerSnapshotJson) : null,
                 shippedAtByOrder.TryGetValue(order.Id, out var shippedAt) ? shippedAt : null,
                 order.LabelPrintedAt,
                 RowMarks(connection?.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson),
@@ -348,7 +348,7 @@ internal sealed partial class OrderQueryService
                             // as the label reads it (an n11 order with an invoice link is shown for review instead).
                             || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId
                                     && UnverifiableInvoicePlatforms.Contains(connection.PlatformCode)
-                                    && (connection.PlatformCode != "N11"
+                                    && (connection.PlatformCode != PlatformCodes.N11
                                         || !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\":\"_%")
                                             && !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\": \"_%")))
                                 && currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
@@ -405,7 +405,7 @@ internal sealed partial class OrderQueryService
                 // Orders cancelled whole, and the cancelled products of orders that stay open (a cancelled split
                 // package, or a line with a cancelled quantity): the list shows only their cancelled lines here.
                 ? order => order.DerivedStatus == "CANCELLED"
-                    || (!db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == "SHOPIFY")
+                    || (!db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify)
                         && currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.Cancelled))
                     || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0)
                 // Every order with some products cancelled but not cancelled whole, delivered ones too (owner's call,
@@ -611,14 +611,14 @@ internal sealed partial class OrderQueryService
                 || currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id
                     && package.RawStatus.ToUpper() == UndeliveredAndReturnedRawStatus
                     && !(package.ExternalPackageId.ToLower().StartsWith(ShopifyRemainderPrefix) && package.ExternalPackageId.ToLower().EndsWith(ShopifyRemainderSuffix)
-                        && db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == "SHOPIFY"))));
+                        && db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify))));
 
     // Shopify's "order:{id}:remainder" placeholder package: never listed on an order row, nor read by its row rules.
     private const string ShopifyRemainderPrefix = "order:";
     private const string ShopifyRemainderSuffix = ":remainder";
 
     internal static bool IsShopifyRemainderPackage(string? platformCode, string externalPackageId) =>
-        string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+        string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
         && externalPackageId.StartsWith(ShopifyRemainderPrefix, StringComparison.OrdinalIgnoreCase)
         && externalPackageId.EndsWith(ShopifyRemainderSuffix, StringComparison.OrdinalIgnoreCase);
 

@@ -54,13 +54,13 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage(ListingVerificationPolicy.PlatformName(platformCode)));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Listing profile etkinleştirilmeden yayın işi oluşturulamaz.");
-        if (platformCode == "HEPSIBURADA")
+        if (platformCode == PlatformCodes.Hepsiburada)
             return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants);
-        if (platformCode == "N11")
+        if (platformCode == PlatformCodes.N11)
             return await new N11ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
-        if (platformCode == "PAZARAMA")
+        if (platformCode == PlatformCodes.Pazarama)
             return await new PazaramaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants);
-        if (platformCode == "PTTAVM")
+        if (platformCode == PlatformCodes.PttAvm)
             return await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")

@@ -17,7 +17,7 @@ internal sealed partial class CatalogImportService
     // variant that found no local variant so it can be fixed by hand. seedOffers (n11)
     // opens the channel offer of a linked variant from the remote price when
     // the variant has none yet; existing offers are never changed.
-    private async Task<bool> MapExistingCatalogProduct(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, bool preferBarcode, CancellationToken cancellationToken, bool crossMatchCodes = false, bool reportUnmatched = false, bool seedOffers = false, ConnectionInventoryPolicy? inventoryPolicy = null, string seedSource = "N11", bool pttAvm = false)
+    private async Task<bool> MapExistingCatalogProduct(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, bool preferBarcode, CancellationToken cancellationToken, bool crossMatchCodes = false, bool reportUnmatched = false, bool seedOffers = false, ConnectionInventoryPolicy? inventoryPolicy = null, string seedSource = PlatformCodes.N11, bool pttAvm = false)
     {
         if (pttAvm) return await MapPttAvmProduct(tenantId, connectionId, snapshot, reportUnmatched, seedOffers, inventoryPolicy, cancellationToken);
         var externalProductId = Short(snapshot.ExternalProductId, 256);
@@ -354,7 +354,7 @@ internal sealed partial class CatalogImportService
                 var seed = remoteVariants.FirstOrDefault(remote => HasOptionValues(variant.OptionSignature, remote.Options)) ?? remoteVariants[0];
                 // A colour or size row's stock is not the variant's, so it never marks the panel stock as already sent.
                 if (PttAvmVariantMapper.IsModelVariantId(seed.ExternalVariantId)) seed = seed with { StockQuantity = null };
-                await SeedChannelOfferAsync(tenantId, connectionId, variant.Id, seed, inventoryPolicy, now, cancellationToken, "PTTAVM");
+                await SeedChannelOfferAsync(tenantId, connectionId, variant.Id, seed, inventoryPolicy, now, cancellationToken, PlatformCodes.PttAvm);
             }
         }
         if (matched == 0) return false;
@@ -407,7 +407,8 @@ internal sealed partial class CatalogImportService
             .ToList();
     }
 
-    private async Task SeedChannelOfferAsync(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken, string source = "N11")
+    private async Task SeedChannelOfferAsync(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken,
+        string source = PlatformCodes.N11)
     {
         if (remote.SalePrice is null && remote.ListPrice is null) return;
         var salePrice = decimal.Round(Math.Max(0m, remote.SalePrice ?? remote.ListPrice ?? 0m), 2, MidpointRounding.AwayFromZero);
@@ -418,8 +419,8 @@ internal sealed partial class CatalogImportService
         {
             // Pazarama refuses an update that repeats the values it already holds. An offer that is still the
             // untouched copy of the remote price and stock counts as sent, so only real changes go out later.
-            if (source == "PAZARAMA") await MarkPazaramaOfferInSyncAsync(tenantId, existing, remote, salePrice, listPrice, cancellationToken);
-            if (source == "PTTAVM") await MarkPttAvmOfferInSyncAsync(tenantId, existing, remote, salePrice, listPrice, cancellationToken);
+            if (source == PlatformCodes.Pazarama) await MarkPazaramaOfferInSyncAsync(tenantId, existing, remote, salePrice, listPrice, cancellationToken);
+            if (source == PlatformCodes.PttAvm) await MarkPttAvmOfferInSyncAsync(tenantId, existing, remote, salePrice, listPrice, cancellationToken);
             return;
         }
         if (salePrice <= 0) return;
@@ -449,8 +450,8 @@ internal sealed partial class CatalogImportService
             Version = 1
         };
         db.ChannelOffers.Add(offer);
-        if (source == "PAZARAMA") await MarkPazaramaOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
-        if (source == "PTTAVM") await MarkPttAvmOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
+        if (source == PlatformCodes.Pazarama) await MarkPazaramaOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
+        if (source == PlatformCodes.PttAvm) await MarkPttAvmOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
         db.ChannelPriceHistory.Add(new ChannelPriceHistory
         {
             Id = Guid.CreateVersion7(),

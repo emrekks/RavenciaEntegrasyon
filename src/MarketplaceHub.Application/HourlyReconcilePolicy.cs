@@ -109,7 +109,7 @@ public static class HourlyReconcilePolicy
     public const int DefaultMinDiffCap = 10;
 
     public static TimeSpan ReadDeadline(string platformCode, int minutes, int hepsiburadaMinutes) =>
-        TimeSpan.FromMinutes(string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase) ? hepsiburadaMinutes : minutes);
+        TimeSpan.FromMinutes(string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase) ? hepsiburadaMinutes : minutes);
 
     public static HourlyStockDirection Direction(decimal? panel, decimal? market) =>
         panel is not { } p || market is not { } m ? HourlyStockDirection.Unknown

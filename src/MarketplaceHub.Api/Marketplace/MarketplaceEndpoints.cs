@@ -61,7 +61,7 @@ public static partial class MarketplaceEndpoints
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var connection = await lookups.ConnectionStateAsync(tenant.TenantId, id, http.RequestAborted);
-            if (connection is null || connection.PlatformCode != "N11") return Problem(http, new("RESOURCE_NOT_FOUND", "N11 bağlantısı bulunamadı.", 404));
+            if (connection is null || connection.PlatformCode != PlatformCodes.N11) return Problem(http, new("RESOURCE_NOT_FOUND", "N11 bağlantısı bulunamadı.", 404));
             if (connection.Status is not ("ACTIVE" or "VERIFIED")) return Problem(http, new("N11_CONNECTION_INACTIVE", "Kargo şablonları yalnız aktif veya doğrulanmış N11 bağlantısından okunur.", 409));
             var result = await n11.ShipmentTemplatesAsync(tenant.TenantId, id, http.RequestAborted);
             return result.IsSuccess ? Results.Ok(result.Value) : Problem(http, MarketplaceErrorStatus.ToServiceError(result.Error));
@@ -73,7 +73,7 @@ public static partial class MarketplaceEndpoints
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, id, http.RequestAborted);
-            if (platform != "PTTAVM") return Problem(http, new("RESOURCE_NOT_FOUND", "PttAVM bağlantısı bulunamadı.", 404));
+            if (platform != PlatformCodes.PttAvm) return Problem(http, new("RESOURCE_NOT_FOUND", "PttAVM bağlantısı bulunamadı.", 404));
             var result = await probe.RunAsync(tenant.TenantId, id, http.RequestAborted);
             await AuditAsync(http, tenant, "PTTAVM_REST_PROBE", id, result.AuditReason());
             return Results.Ok(result);
@@ -293,7 +293,7 @@ public static partial class MarketplaceEndpoints
             var order = await lookups.FindOrderFinanceTargetAsync(tenant.TenantId, id, http.RequestAborted);
             if (order is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Sipariş bulunamadı.", 404));
             var platform = await lookups.ConnectionPlatformAsync(tenant.TenantId, order.ConnectionId, http.RequestAborted);
-            if (platform != "PAZARAMA") return Problem(http, new("ORDER_FINANCE_UNSUPPORTED", "Finans bilgisi yalnız Pazarama siparişlerinde okunur.", 422));
+            if (platform != PlatformCodes.Pazarama) return Problem(http, new("ORDER_FINANCE_UNSUPPORTED", "Finans bilgisi yalnız Pazarama siparişlerinde okunur.", 422));
             var now = clock.GetUtcNow();
             var context = new AdapterContext(tenant.TenantId, order.ConnectionId, http.TraceIdentifier, $"order-finance:{id:N}", now.AddMinutes(1), Operation: IntegrationOperation.Manual);
             var result = await finance.GetOrderFinanceAsync(context, order.OrderNumber, order.OrderedAt.AddDays(-1), now.AddDays(1), http.RequestAborted);

@@ -72,7 +72,7 @@ internal static class ReportOrderProfit
             // An order whose country is unknown (ReportBuckets.UnknownCountry) is neither: no domestic VAT or withholding, no
             // international fee.
             var abroad = ReportBuckets.Abroad(order.Country);
-            var trendyol = order.PlatformCode == "TRENDYOL";
+            var trendyol = order.PlatformCode == PlatformCodes.Trendyol;
             var keptVatFree = domestic ? order.Lines.Sum(ReportCosts.VatFree) : 0m;
             var costs = new List<ReportOrderProfitCostView>();
 
@@ -140,7 +140,7 @@ internal static class ReportOrderProfit
                 serviceFee = MoneyRounding.Round(estimate.ServiceFee);
                 stoppage = MoneyRounding.Round(estimate.Stoppage);
                 paymentFee = MoneyRounding.Round(estimate.PaymentFee);
-                vatFees = order.PlatformCode == "SHOPIFY" ? 0m : estimate.ServiceFee;
+                vatFees = order.PlatformCode == PlatformCodes.Shopify ? 0m : estimate.ServiceFee;
                 costs.Add(new("cargo", "Kargo", orderCargo, true, ReportPlatformCosts.UnknownCarrier(order.PlatformCode, carriers.GetValueOrDefault(id))
                     ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
                     : ReportPlatformCosts.UnstatedDesi(order.PlatformCode, desi, carriers.GetValueOrDefault(id))

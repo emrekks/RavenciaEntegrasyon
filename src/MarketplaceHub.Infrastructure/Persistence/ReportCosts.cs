@@ -322,7 +322,7 @@ internal static class ReportCosts
             platformCargo += cost.Cargo;
             platformFees += cost.ServiceFee;
             // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct.
-            if (order.PlatformCode != "SHOPIFY") platformVatFees += cost.ServiceFee;
+            if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
             financeStores.Add(store);
         }
         foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
@@ -444,7 +444,7 @@ internal static class ReportCosts
         var desiInput = input.Desi ?? ReportDesiInput.None;
         var count = orders.Count(order =>
         {
-            if (order.PlatformCode != "HEPSIBURADA" || order.Currency != "TRY" || order.Amount <= 0) return false;
+            if (order.PlatformCode != PlatformCodes.Hepsiburada || order.Currency != "TRY" || order.Amount <= 0) return false;
             var (desi, _) = ReportParcelDesi.ForOrder(
                 desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
                 order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)),
@@ -558,7 +558,7 @@ internal static class ReportCosts
 
     // The own Shopify store pays no marketplace commission (its card fees are the payment fee, ReportPlatformCosts): a
     // known 0, not a missing one.
-    internal static bool TakesNoCommission(string platformCode) => platformCode == "SHOPIFY";
+    internal static bool TakesNoCommission(string platformCode) => platformCode == PlatformCodes.Shopify;
 
     // A line's commission: the one the marketplace sent (or charged), else its kept sale at its store's rate; a line
     // with nothing kept, or on a platform without a commission, owes none. Null: unknown (no commission on the line and
@@ -594,7 +594,7 @@ internal static class ReportCosts
             : null;
 
     private static bool IsFinanceStore(ReportInput input, Guid connectionId) =>
-        input.Channels.TryGetValue(connectionId, out var channel) && channel.PlatformCode == "TRENDYOL" && !channel.IsTest;
+        input.Channels.TryGetValue(connectionId, out var channel) && channel.PlatformCode == PlatformCodes.Trendyol && !channel.IsTest;
 
     // The VAT inside a VAT-inclusive amount at a rate in percent, and a line's kept sale without its VAT.
     internal static decimal Vat(decimal amount, decimal rate) => rate > 0 ? amount * rate / (100m + rate) : 0m;

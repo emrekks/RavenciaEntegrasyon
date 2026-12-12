@@ -51,8 +51,8 @@ internal sealed partial class ReturnIngestionService
             // is never filled, so those are reported below and skipped.
             var claimOrder = platformCode switch
             {
-                "HEPSIBURADA" => HepsiburadaJsonMapper.OrderFromReturnClaim(remote.RawJson),
-                "TRENDYOL" => TrendyolJsonMapper.OrderFromReturnClaim(remote.RawJson),
+                PlatformCodes.Hepsiburada => HepsiburadaJsonMapper.OrderFromReturnClaim(remote.RawJson),
+                PlatformCodes.Trendyol => TrendyolJsonMapper.OrderFromReturnClaim(remote.RawJson),
                 _ => null
             };
             if (claimOrder is not null)

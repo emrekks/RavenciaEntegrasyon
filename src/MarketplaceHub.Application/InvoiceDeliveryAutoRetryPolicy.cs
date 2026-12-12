@@ -51,13 +51,13 @@ public static class InvoiceDeliveryAutoRetryPolicy
     // SaveLinkSellerInvoice page; Pazarama's "Fatura Linki Güncelleme"), and neither can read a link back: a delivery
     // whose answer was lost (UNKNOWN) is settled by sending the link again, never by waiting for a read that cannot come.
     public static bool ResendReplacesLink(string? platformCode) =>
-        platformCode?.Trim().ToUpperInvariant() is "N11" or "PAZARAMA";
+        platformCode?.Trim().ToUpperInvariant() is PlatformCodes.N11 or PlatformCodes.Pazarama;
 
     // The marketplaces whose uncertain delivery goes to the automatic retry schedule: n11 and Pazarama (a resend replaces
     // the link) and PTT AVM (its order read tells per line whether the invoice is there, IsInvoice; a resend follows only
     // when the read says it is not).
     public static bool RetriesUncertainDelivery(string? platformCode) =>
-        ResendReplacesLink(platformCode) || platformCode?.Trim().ToUpperInvariant() is "PTTAVM";
+        ResendReplacesLink(platformCode) || platformCode?.Trim().ToUpperInvariant() is PlatformCodes.PttAvm;
 
     public const string UncertainResendCode = "UNCERTAIN_DELIVERY_RESEND";
     public const string UncertainResendScheduledCode = "UNCERTAIN_DELIVERY_RESEND_SCHEDULED";

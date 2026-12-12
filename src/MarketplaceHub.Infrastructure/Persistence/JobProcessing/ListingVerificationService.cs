@@ -117,7 +117,7 @@ internal sealed class ListingVerificationService(
                 throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.");
             // An observing run records only when a code was seen; it heals nothing.
             await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe);
-            if (connection.PlatformCode == "PTTAVM") await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, cancellationToken);
+            if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, cancellationToken);
             // The scan reads every listing, so the products it matched get their listing profile as a product sync gives
             // it (ImportedListingProfiles: local rows only, states UNKNOWN). Without this only the products a sync happened
             // to read since 6 Nov 2026 had one, and the update refused every other linked card (live 9 Nov 2026: 914 of
@@ -405,7 +405,7 @@ internal sealed class ListingVerificationService(
                     // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
                     var nightlyRejected = payload.Source == ListingLookupScanSource && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
                     if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && !nightlyRejected)
-                        breakTo = platform != "PTTAVM" || secondNight
+                        breakTo = platform != PlatformCodes.PttAvm || secondNight
                             ? MarketplaceVariantLinkHealth.NotFound
                             : link.HealthStatus is null or MarketplaceVariantLinkHealth.Unverified ? MarketplaceVariantLinkHealth.Suspect : null;
                 }
@@ -519,7 +519,7 @@ internal sealed class ListingVerificationService(
     {
         if (ListingVerificationPolicy.LookupKey(platform, link) is not { } key) return MarketplaceListingLookupOutcome.Unsupported;
         var context = Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}");
-        if (platform == "PTTAVM")
+        if (platform == PlatformCodes.PttAvm)
         {
             if (products is not IListingCodeCheckPort codeCheck) return MarketplaceListingLookupOutcome.Unsupported;
             TrackRequest();

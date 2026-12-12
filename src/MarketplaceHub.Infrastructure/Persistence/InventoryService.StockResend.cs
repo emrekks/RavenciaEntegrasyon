@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public sealed partial class InventoryService
 {
     private const string StockResendAuditAction = "STOCK_RESEND_REQUESTED";
-    private static readonly string[] StockResendPlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    private static readonly string[] StockResendPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
 
     private sealed record StockResendScope(int ModelCount, int CardCount, IReadOnlyList<Guid> VariantIds, IReadOnlyList<Guid> ProductIds);
 
@@ -257,9 +257,9 @@ public sealed partial class InventoryService
     // off (the owner's own switch decides where stock goes; the resend never opens a closed store).
     private string? StockResendSkipReason(PlatformConnection connection, bool automaticWritesOpen)
     {
-        var active = connection.Status == "ACTIVE" || (connection.Status == "VERIFIED" && connection.PlatformCode is "N11" or "PAZARAMA" or "PTTAVM");
+        var active = connection.Status == "ACTIVE" || (connection.Status == "VERIFIED" && connection.PlatformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm);
         if (!active) return "Bağlantı pasif; atlandı.";
-        if (connection.PlatformCode == "HEPSIBURADA" && HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) return "Test mağazası bağlantısı; atlandı.";
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada && HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection)) return "Test mağazası bağlantısı; atlandı.";
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return "Bağlantı ortamı desteklenmiyor; atlandı.";
         if (PanelWritesBlocked(connection) is { } blocked) return blocked.Error!.Message;
         if (!automaticWritesOpen) return "Otomatik fiyat-stok yazması kapalı; atlandı.";

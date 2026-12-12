@@ -37,7 +37,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
 
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "N11", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.N11, cancellationToken);
         if (connection is null) return NotFound();
         var (shipmentTemplate, connectionPreparingDay) = PublishSettings(connection.SettingsJson);
         // The product card's Teslimat Süresi; the connection's preparing day only for a card without one.

@@ -46,13 +46,13 @@ public static class CapabilityEvidencePolicy
 
     public static string OfficialDocumentationHost(string platformCode) => platformCode.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => "developers.trendyol.com",
+        PlatformCodes.Trendyol => "developers.trendyol.com",
         "TRENDYOL_EFATURAM" => "developers.trendyolefaturam.com",
-        "HEPSIBURADA" => "developers.hepsiburada.com",
-        "SHOPIFY" => "shopify.dev",
-        "N11" => "developer.n11.com",
-        "PAZARAMA" => "isortagim.pazarama.com",
-        "PTTAVM" => "developers.pttavm.com",
+        PlatformCodes.Hepsiburada => "developers.hepsiburada.com",
+        PlatformCodes.Shopify => "shopify.dev",
+        PlatformCodes.N11 => "developer.n11.com",
+        PlatformCodes.Pazarama => "isortagim.pazarama.com",
+        PlatformCodes.PttAvm => "developers.pttavm.com",
         _ => throw new ArgumentOutOfRangeException(nameof(platformCode), "Unsupported platform capability evidence scope.")
     };
 
@@ -76,9 +76,9 @@ public static class CapabilityEvidencePolicy
             || source.Scheme != Uri.UriSchemeHttps
             || !source.Host.Equals(OfficialDocumentationHost(connection.PlatformCode), StringComparison.OrdinalIgnoreCase)) return false;
 
-        if (string.Equals(connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
             || !RequiresStageFixtureChecksum(capabilityCode)
-            || string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
                 && capabilityCode.Trim().ToUpperInvariant() is MarketplaceCapabilities.PriceWrite or MarketplaceCapabilities.InventoryWrite or MarketplaceCapabilities.ShipmentWrite or MarketplaceCapabilities.ReturnWrite) return true;
         var checksum = capability.FixtureChecksum;
         return checksum is { Length: 64 } && checksum.All(Uri.IsHexDigit);

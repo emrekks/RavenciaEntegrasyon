@@ -68,7 +68,7 @@ internal sealed class MarketplaceComparisonJob(
             run.TrackRequest();
             var result = await products.ListCatalogAsync(
                 new AdapterContext(tenantId, connectionId, correlationId, $"comparison:{comparison.Id:N}:{comparison.NextCursor ?? "0"}", timeProvider.GetUtcNow().AddMinutes(2)),
-                new(comparison.NextCursor, PageSize), new ProductReadFilter(null, InventoryLevels: connection.PlatformCode == "SHOPIFY" && fields.Contains(MarketplaceComparisonFields.Stock)), cancellationToken);
+                new(comparison.NextCursor, PageSize), new ProductReadFilter(null, InventoryLevels: connection.PlatformCode == PlatformCodes.Shopify && fields.Contains(MarketplaceComparisonFields.Stock)), cancellationToken);
             if (!result.IsSuccess)
             {
                 run.TrackResultFailure(result.Error);
@@ -173,7 +173,7 @@ internal sealed class MarketplaceComparisonJob(
         var links = codes.Length == 0 ? [] : await LinksByCode(db, tenantId, connectionId, codes)
             .Select(x => new LinkCodes(x.VariantId, x.ExternalId, x.ExternalSku, x.ExternalBarcode, x.FulfilledByMarketplace, x.HealthStatus))
             .ToListAsync(cancellationToken);
-        var pttModels = connection.PlatformCode == "PTTAVM"
+        var pttModels = connection.PlatformCode == PlatformCodes.PttAvm
             ? await PttModelVariantsAsync(tenantId, connectionId, listings.Select(item => item.Product), cancellationToken) : new Dictionary<string,
             IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
         var candidateIds = links.Select(link => link.VariantId).Concat(pttModels.Values.SelectMany(list => list.Select(item => item.Id))).Distinct().ToArray();
@@ -224,7 +224,7 @@ internal sealed class MarketplaceComparisonJob(
         // rule its link verification uses (every value of the panel variant listed): its variants are on the marketplace,
         // but their stock and price cannot be read one by one. Never "Pazaryerinde Yok", never "Panelde Eşleşme Yok".
         var listedByValues = new HashSet<RemoteCatalogProduct>(ReferenceEqualityComparer.Instance);
-        if (connection.PlatformCode == "PTTAVM")
+        if (connection.PlatformCode == PlatformCodes.PttAvm)
             foreach (var product in listings.Select(item => item.Product).Distinct(ReferenceEqualityComparer.Instance).Cast<RemoteCatalogProduct>())
             {
                 if (!ListedByValues(product) || product.ProductMainId?.Trim() is not { Length: > 0 } model || !pttModels.TryGetValue(model, out var panelVariants)) continue;
@@ -415,8 +415,8 @@ internal sealed class MarketplaceComparisonJob(
     {
         var target = link is not { } codes ? null : platformCode switch
         {
-            "TRENDYOL" or "PAZARAMA" => Key(codes.ExternalBarcode) ?? Key(codes.ExternalId),
-            "N11" => Key(codes.ExternalSku) ?? Key(codes.ExternalId),
+            PlatformCodes.Trendyol or PlatformCodes.Pazarama => Key(codes.ExternalBarcode) ?? Key(codes.ExternalId),
+            PlatformCodes.N11 => Key(codes.ExternalSku) ?? Key(codes.ExternalId),
             _ => Key(codes.ExternalId)
         };
         var isTarget = target is not null && (Key(variant.ExternalVariantId) == target || Key(variant.Barcode) == target || Key(variant.Sku) == target);
@@ -428,7 +428,7 @@ internal sealed class MarketplaceComparisonJob(
     // A platform's own reason the stock send skips a linked listing: Hepsiburada sends only by a verified merchantSku and
     // hbSku pair (PriceInventoryComposer, HEPSIBURADA_LISTING_LINK_REQUIRED).
     internal static string? PlatformSkipNote(string platformCode, (string ExternalId, string? ExternalSku)? link) =>
-        platformCode == "HEPSIBURADA" && link is { } codes && (string.IsNullOrWhiteSpace(codes.ExternalSku) || !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(codes.ExternalId))
+        platformCode == PlatformCodes.Hepsiburada && link is { } codes && (string.IsNullOrWhiteSpace(codes.ExternalSku) || !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(codes.ExternalId))
             ? MarketplaceComparisonNotes.HepsiburadaLinkUnverified
             : null;
 
@@ -439,9 +439,9 @@ internal sealed class MarketplaceComparisonJob(
         (variant.FulfilledByMarketplace ?? linkFulfilled) == true ? MarketplaceComparisonNotes.MarketplaceFulfilled
         // Shopify's send writes the variant's one active location: the read gives that location's stock (the levels read
         // beside the page); anything the send would refuse there leaves it unknown with the reason.
-        : platformCode == "SHOPIFY" && variant.StockReadNote is { } shopifyNote ? shopifyNote
-        : platformCode == "SHOPIFY" && variant.InventoryLevels is { Count: > 1 } ? MarketplaceComparisonNotes.MultiLocation
-        : platformCode == "SHOPIFY" && variant.InventoryLevels is not { Count: 1 } ? MarketplaceComparisonNotes.ShopifyNoActiveLocation
+        : platformCode == PlatformCodes.Shopify && variant.StockReadNote is { } shopifyNote ? shopifyNote
+        : platformCode == PlatformCodes.Shopify && variant.InventoryLevels is { Count: > 1 } ? MarketplaceComparisonNotes.MultiLocation
+        : platformCode == PlatformCodes.Shopify && variant.InventoryLevels is not { Count: 1 } ? MarketplaceComparisonNotes.ShopifyNoActiveLocation
         : noActiveOffer ? MarketplaceComparisonNotes.NoActiveOffer
         : null;
 
@@ -617,7 +617,7 @@ internal sealed class MarketplaceComparisonJob(
         // Trendyol's listing is its barcode (the price/stock send addresses it); its variantId can name more than one barcode
         // (live 9 Dec 2026: 18 variantIds with 2-53 barcodes each, all but the linked one unknown to the panel). A link
         // holding another barcode is another listing's: matching it by the shared variantId showed each copy as "İkinci İlan".
-        var barcode = platformCode == "TRENDYOL" ? Code(variant.Barcode) : null;
+        var barcode = platformCode == PlatformCodes.Trendyol ? Code(variant.Barcode) : null;
         bool OtherListing(LinkCodes link) => barcode is not null && Code(link.ExternalBarcode) is { } linked && linked != barcode;
         var own = links.Where(link => !OtherListing(link)).ToList();
         var byId = own.Where(link => Key(link.ExternalId) == id).Select(link => link.VariantId).Distinct().ToList();

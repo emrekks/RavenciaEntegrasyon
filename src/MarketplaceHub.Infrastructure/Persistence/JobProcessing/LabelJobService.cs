@@ -44,7 +44,7 @@ internal sealed class LabelJobService(
         if (payload is null || payload.JobId == Guid.Empty || payload.PackageId == Guid.Empty || payload.ActorUserId == Guid.Empty
             || payload.CapabilityCode is not (MarketplaceCapabilities.LabelRead or MarketplaceCapabilities.LabelWrite)) return JobExecutionResult.Blocked("CAPABILITY_PROBE_PAYLOAD_INVALID",
             "Stage capability canary zorunlu alanları geçersiz.");
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL", cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.Trendyol, cancellationToken);
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(connection.ExternalStoreId, "2738",
                 StringComparison.Ordinal)) return JobExecutionResult.Blocked("STAGE_CONNECTION_REQUIRED",
@@ -135,9 +135,10 @@ internal sealed class LabelJobService(
         if (payload is null || payload.JobId == Guid.Empty || payload.ActorUserId == Guid.Empty
             || string.IsNullOrWhiteSpace(payload.Barcode)) return JobExecutionResult.Blocked("STAGE_TEST_ORDER_PAYLOAD_INVALID",
             "Stage test siparişi zorunlu alanları eksik.");
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA"), cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada),
+            cancellationToken);
         if (connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase)
-            || connection.PlatformCode == "TRENDYOL" && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
+            || connection.PlatformCode == PlatformCodes.Trendyol && !string.Equals(connection.ExternalStoreId, "2738", StringComparison.Ordinal))
             return JobExecutionResult.Blocked("STAGE_TEST_ORDER_SCOPE_REQUIRED", "Stage test siparişi yalnız desteklenen Stage bağlantılarında kullanılabilir.");
         // A test order is a write to the test environment: it needs the write switches like any other send (owner decision,
         // 10 Dec 2026: with external writes off no call goes to a marketplace, a Trendyol or Hepsiburada test store included).
@@ -145,7 +146,7 @@ internal sealed class LabelJobService(
             return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalı olduğu için test siparişi oluşturulmadı.");
         var sku = payload.Barcode;
         var importedHepsiburadaSku = payload.HepsiburadaSku?.Trim();
-        if (connection.PlatformCode == "HEPSIBURADA" && !string.IsNullOrEmpty(importedHepsiburadaSku))
+        if (connection.PlatformCode == PlatformCodes.Hepsiburada && !string.IsNullOrEmpty(importedHepsiburadaSku))
         {
             // SIT fallback chosen at enqueue (STAGE only, checked above): the hbSku of an imported product
             // with no LIVE listing. It must still be a linked hbSku with an ACTIVE offer on this connection.
@@ -158,7 +159,7 @@ internal sealed class LabelJobService(
                 return JobExecutionResult.Blocked("HEPSIBURADA_STAGE_SKU_NOT_LINKED", "Test siparişi için seçilen hbSku artık bu Stage bağlantısında ACTIVE teklife bağlı değil.");
             sku = importedHepsiburadaSku;
         }
-        else if (connection.PlatformCode == "HEPSIBURADA")
+        else if (connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             var remoteSkus = await (from listing in db.ChannelListingVariants.AsNoTracking()
                                     join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, ProfileId = listing.ProfileId } equals new { profile.TenantId, ProfileId = profile.Id }
@@ -203,7 +204,7 @@ internal sealed class LabelJobService(
         var attempt = await db.ShipmentDocumentAttempts.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == (job == null ? "" : job.EffectIdempotencyKey), cancellationToken);
         if (job is null || package is null || attempt is null) return JobExecutionResult.Blocked("COMMON_LABEL_STATE_MISSING", "Ortak etiket işi, paket veya deneme kaydı bulunamadı.");
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var hepsiburada = platform == "HEPSIBURADA";
+        var hepsiburada = platform == PlatformCodes.Hepsiburada;
         var requestedFormat = (payload.Format ?? "ZPL").Trim().ToUpperInvariant();
         var validFormat = hepsiburada
             ? requestedFormat is "ZPL" or "BASE64ZPL" or "PDF" or "PNG" or "JPG"
@@ -329,7 +330,7 @@ internal sealed class LabelJobService(
                 FileAssetId = assetId,
                 DocumentKind = "COMMON_LABEL",
                 Format = requestedFormat,
-                Source = hepsiburada ? "HEPSIBURADA" : "TRENDYOL",
+                Source = hepsiburada ? PlatformCodes.Hepsiburada : PlatformCodes.Trendyol,
                 Checksum = checksum,
                 DocumentVersion = version + 1,
                 CreatedAt = timeProvider.GetUtcNow()

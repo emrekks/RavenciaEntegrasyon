@@ -151,12 +151,12 @@ public static class ProductUpdateFields
     // (N11ProductUpdateComposer). Every other marketplace has no product update in the panel yet.
     public static IReadOnlySet<string> SupportedBy(string? platformCode) => platformCode?.Trim().ToUpperInvariant() switch
     {
-        "TRENDYOL" => TrendyolSupported,
-        "HEPSIBURADA" => HepsiburadaSupported,
-        "SHOPIFY" => ShopifySupported,
-        "PAZARAMA" => PazaramaSupported,
-        "N11" => N11Supported,
-        "PTTAVM" => PttAvmProductUpdateFields.Supported,
+        PlatformCodes.Trendyol => TrendyolSupported,
+        PlatformCodes.Hepsiburada => HepsiburadaSupported,
+        PlatformCodes.Shopify => ShopifySupported,
+        PlatformCodes.Pazarama => PazaramaSupported,
+        PlatformCodes.N11 => N11Supported,
+        PlatformCodes.PttAvm => PttAvmProductUpdateFields.Supported,
         _ => NoneSupported
     };
     private static readonly IReadOnlySet<string> TrendyolSupported = new HashSet<string>([.. ContentFields, .. VariantFields, Delivery], StringComparer.Ordinal);

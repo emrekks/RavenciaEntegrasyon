@@ -446,7 +446,7 @@ internal sealed partial class CatalogImportService
     // "SYSTEM:<source>"): the connection's marketplace (ISLEYICI-3, 15 Nov 2026). Before, every observe-only import
     // (Hepsiburada, N11, Pazarama, PTT AVM too) was written as SHOPIFY; the old guess stays only for a connection not found.
     internal static string CatalogImportSource(string? platformCode, bool observeOnly) =>
-        string.IsNullOrWhiteSpace(platformCode) ? observeOnly ? "SHOPIFY" : "TRENDYOL" : platformCode.Trim().ToUpperInvariant();
+        string.IsNullOrWhiteSpace(platformCode) ? observeOnly ? PlatformCodes.Shopify : PlatformCodes.Trendyol : platformCode.Trim().ToUpperInvariant();
 
     // The VAT a catalog import gives an offer (ISLEYICI-2, 15 Nov 2026). A marketplace that does not report it (Shopify
     // never does; a Hepsiburada listing without vatRate) leaves an existing offer's VAT as it was, and a new offer takes the

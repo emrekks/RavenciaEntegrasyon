@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using static MarketplaceHub.Infrastructure.Persistence.OrderSnapshotReader;
 
@@ -146,7 +147,7 @@ internal static class InvoiceLabelPolicy
         string customerJson, IEnumerable<string?> packageRawStatuses, string? platformCode, bool marketplaceDeliveryConfirmed = false)
     {
         var label = InvoiceLabel(invoiceStatus, invoiceNumber, marketplaceStatus, customerJson, packageRawStatuses, marketplaceDeliveryConfirmed);
-        if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
         {
             if (invoiceStatus == InvoiceStatus.Draft) return "FATURA_BEKLIYOR";
             if (invoiceStatus == InvoiceStatus.Completed) return "FATURA_KONTROLDE";
@@ -158,7 +159,7 @@ internal static class InvoiceLabelPolicy
         // n11 gives no invoice state, only the link of an invoice that was attached to the order (empty until
         // one is); Pazarama gives nothing at all. A link means an invoice exists at the marketplace but no local
         // record matches it, so it is shown for review.
-        else if (label == "FATURA_BILINMIYOR" && string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(JsonText(customerJson, "invoiceLink")))
+        else if (label == "FATURA_BILINMIYOR" && string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(JsonText(customerJson, "invoiceLink")))
             return "FATURA_KONTROLDE";
         // n11, PTT AVM and Pazarama never show an invoice uploaded in their seller panel, so an unknown state there
         // cannot be checked from the marketplace: the panel's own record decides (owner, 24 Oct 2026 for n11 / PTT
@@ -177,17 +178,17 @@ internal static class InvoiceLabelPolicy
 
     internal static bool IsAwaitingInvoiceLabel(string? label) => label is "FATURA_BEKLIYOR" or ShopifyUnconfirmedInvoiceLabel;
 
-    internal static readonly string[] UnverifiableInvoicePlatforms = ["N11", "PTTAVM", "PAZARAMA"];
+    internal static readonly string[] UnverifiableInvoicePlatforms = [PlatformCodes.N11, PlatformCodes.PttAvm, PlatformCodes.Pazarama];
 
     internal static bool IsUnverifiableInvoicePlatform(string? platformCode) =>
-        platformCode?.Trim().ToUpperInvariant() is "N11" or "PTTAVM" or "PAZARAMA";
+        platformCode?.Trim().ToUpperInvariant() is PlatformCodes.N11 or PlatformCodes.PttAvm or PlatformCodes.Pazarama;
 
     internal static ShipmentPackage? SelectDisplayPackage(IEnumerable<ShipmentPackage> packages, string? platformCode)
     {
         var ordered = packages.OrderByDescending(x => x.StatusOccurredAt).ThenByDescending(x => x.UpdatedAt).ToList();
         // The package an order card shows is a live one; a cancelled split package only when
         // nothing else is left.
-        if (!string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
             return ordered.FirstOrDefault(x => x.Status != ShipmentPackageStatus.Cancelled) ?? ordered.FirstOrDefault();
 
         var visible = ordered.Where(x => !(x.ExternalPackageId.StartsWith("order:", StringComparison.OrdinalIgnoreCase)

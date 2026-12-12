@@ -82,9 +82,9 @@ internal sealed partial class InvoiceReconciliationService(
     internal async Task<InvoiceCheckRun> ReconcileOrderInvoices(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isShopify = platformCode == "SHOPIFY";
-        var isHepsiburada = platformCode == "HEPSIBURADA";
-        var isTrendyol = platformCode == "TRENDYOL";
+        var isShopify = platformCode == PlatformCodes.Shopify;
+        var isHepsiburada = platformCode == PlatformCodes.Hepsiburada;
+        var isTrendyol = platformCode == PlatformCodes.Trendyol;
         var batchSize = ReadBoundedInt(payloadJson, "batchSize", 50, 1, 250);
         var externalOrderIds = new List<string>();
         var hepsiburadaInvoiceStatusUnavailable = new HashSet<string>(StringComparer.Ordinal);

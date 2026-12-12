@@ -63,7 +63,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         var now = timeProvider.GetUtcNow();
 
         var connectionQuery = db.PlatformConnections.AsNoTracking()
-            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == "SHOPIFY");
+            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify);
         if (connectionId is not null) connectionQuery = connectionQuery.Where(connection => connection.Id == connectionId.Value);
         var connectionIds = await connectionQuery.Select(connection => connection.Id).ToListAsync(cancellationToken);
         if (connectionIds.Count == 0)

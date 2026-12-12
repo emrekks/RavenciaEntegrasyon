@@ -46,19 +46,19 @@ public static class MarketplaceComparisonCells
     public static MarketplaceComparisonCell Compare(string platformCode, string field, Panel panel, RemoteCatalogProduct product, RemoteCatalogVariant variant) => field switch
     {
         MarketplaceComparisonFields.SalePrice => Numbers(field, panel.SalePrice, Price(variant.SalePrice), 2),
-        MarketplaceComparisonFields.ListPrice => Numbers(field, panel.ListPrice, Price(platformCode == "SHOPIFY" ? variant.ListPrice ?? variant.SalePrice : variant.ListPrice), 2),
+        MarketplaceComparisonFields.ListPrice => Numbers(field, panel.ListPrice, Price(platformCode == PlatformCodes.Shopify ? variant.ListPrice ?? variant.SalePrice : variant.ListPrice), 2),
         MarketplaceComparisonFields.Barcode => Codes(field, panel.Barcode, variant.Barcode),
         MarketplaceComparisonFields.StockCode => Codes(field, panel.Sku, variant.Sku),
         MarketplaceComparisonFields.SaleState => SaleState(panel.OfferActive, variant),
         MarketplaceComparisonFields.Title =>
-            Texts(field, platformCode == "HEPSIBURADA" && panel.Title is { } title && !string.IsNullOrWhiteSpace(panel.BrandName)
+            Texts(field, platformCode == PlatformCodes.Hepsiburada && panel.Title is { } title && !string.IsNullOrWhiteSpace(panel.BrandName)
                 ? HepsiburadaProductPublicationComposer.TitleWithBrand(title, panel.BrandName) : panel.Title, product.Title, html: false),
         MarketplaceComparisonFields.Vat => Numbers(field, panel.Vat, variant.VatRate, 2),
         MarketplaceComparisonFields.Brand => Brand(platformCode, panel, product),
         MarketplaceComparisonFields.Category => Mapped(field, panel.CategoryExternalId, product.CategoryExternalId),
         MarketplaceComparisonFields.VariantValues => VariantValues(panel.Colour, panel.Size, variant.Options),
         MarketplaceComparisonFields.ImageCount => Numbers(field, panel.ImageCount, product.ImageUrls.Count == 0 ? null : product.ImageUrls.Count, 0),
-        MarketplaceComparisonFields.Desi => Numbers(field, platformCode == "PTTAVM" && panel.Desi is { } desi ? Math.Ceiling(desi) : panel.Desi, variant.Desi, 2),
+        MarketplaceComparisonFields.Desi => Numbers(field, platformCode == PlatformCodes.PttAvm && panel.Desi is { } desi ? Math.Ceiling(desi) : panel.Desi, variant.Desi, 2),
         MarketplaceComparisonFields.Description => Texts(field, panel.Description, product.Description, html: true),
         _ => Unknown(field, MarketplaceComparisonFields.UnavailableText)
     };
@@ -111,9 +111,9 @@ public static class MarketplaceComparisonCells
 
     private static MarketplaceComparisonCell Brand(string platformCode, Panel panel, RemoteCatalogProduct product)
     {
-        if (platformCode is "TRENDYOL" or "HEPSIBURADA") return Mapped(MarketplaceComparisonFields.Brand, panel.BrandExternalId, product.BrandExternalId);
+        if (platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) return Mapped(MarketplaceComparisonFields.Brand, panel.BrandExternalId, product.BrandExternalId);
         // Shopify's vendor is the brand the publication sends ("Ravencia" when the card has none).
-        var name = platformCode == "SHOPIFY" ? Clean(panel.BrandName) ?? "Ravencia" : panel.BrandName;
+        var name = platformCode == PlatformCodes.Shopify ? Clean(panel.BrandName) ?? "Ravencia" : panel.BrandName;
         return Codes(MarketplaceComparisonFields.Brand, name, product.BrandName);
     }
 

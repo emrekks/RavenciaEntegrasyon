@@ -18,7 +18,7 @@ internal sealed partial class ReturnQueryService
         if (order is null) return NotFound<ReturnDetailView>();
         var externalWritesEnabled = await WritesEnabled(tenantId, claim.ConnectionId, cancellationToken);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == claim.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         var awaitingPreApproval = isHepsiburada && HepsiburadaReturnActionPolicy.IsAwaitingPreApproval(claim.RawStatus);
         // ActionRequired is the provider's decision point. Supported return
         // adapters expose explicit APPROVE/REJECT implementations, so the
@@ -147,7 +147,7 @@ internal sealed partial class ReturnQueryService
             ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource));
     }
 
-    internal static bool IsN11(string? platformCode) => string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsN11(string? platformCode) => string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase);
 
     // Marking a return received only helps where the decision is sent for the whole claim (Hepsiburada, Shopify); elsewhere
     // the approve/reject call needs lines the marketplace itself reports as waiting, so the step would open dead buttons.
@@ -191,7 +191,7 @@ internal sealed partial class ReturnQueryService
         if (reasons?.FirstOrDefault(reason => string.Equals(reason.Id, code, StringComparison.Ordinal)) is { } reason) return reason.EvidenceRequired;
         // The list could not be read (or does not name the reason): Trendyol's
         // documented no-evidence reasons stay optional, everything else needs evidence.
-        return !(string.Equals(platformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase) && code is "1651" or "451" or "2101");
+        return !(string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && code is "1651" or "451" or "2101");
     }
 
     public async Task<ServiceResult<IReadOnlyList<ReturnIssueReason>>> ReturnIssueReasonsAsync(Guid tenantId, Guid id, string correlationId, CancellationToken cancellationToken)

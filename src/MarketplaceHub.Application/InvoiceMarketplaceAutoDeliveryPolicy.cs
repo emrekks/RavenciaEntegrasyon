@@ -10,7 +10,7 @@ namespace MarketplaceHub.Application;
 public static class InvoiceMarketplaceAutoDeliveryPolicy
 {
     /// <summary>The platforms with an invoice delivery adapter (IInvoiceMarketplacePort).</summary>
-    public static readonly string[] DeliveryPlatformCodes = ["TRENDYOL", "HEPSIBURADA", "SHOPIFY", "N11", "PAZARAMA", "PTTAVM"];
+    public static readonly string[] DeliveryPlatformCodes = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.Shopify, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm];
 
     public const string PlatformUnsupportedCode = "INVOICE_AUTO_DELIVERY_PLATFORM_UNSUPPORTED";
     public const string LinkMissingCode = "INVOICE_AUTO_DELIVERY_LINK_MISSING";
@@ -51,7 +51,7 @@ public static class InvoiceMarketplaceAutoDeliveryPolicy
         if (!string.Equals(connectionStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(connectionEnvironment, "PRODUCTION", StringComparison.OrdinalIgnoreCase)) return ConnectionNotLiveCode;
         if (!ConnectionWritesEnabled(connectionSettingsJson)) return ConnectionWritesOffCode;
-        if (string.Equals(platformCode?.Trim(), "SHOPIFY", StringComparison.OrdinalIgnoreCase) && !shopifyWriteScopeVerified) return ShopifyScopeMissingCode;
+        if (string.Equals(platformCode?.Trim(), PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && !shopifyWriteScopeVerified) return ShopifyScopeMissingCode;
         return null;
     }
 

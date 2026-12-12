@@ -33,8 +33,8 @@ internal sealed partial class OrderIngestionService
         // caller already tracked (its cursor, its job) stay tracked.
         var trackedBefore = db.ChangeTracker.Entries().Select(entry => entry.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isShopify = platformCode == "SHOPIFY";
-        var isHepsiburada = platformCode == "HEPSIBURADA";
+        var isShopify = platformCode == PlatformCodes.Shopify;
+        var isHepsiburada = platformCode == PlatformCodes.Hepsiburada;
         // The stream is package-shaped: one order can occur once per package.
         // Merge the page before materializing the order so split-package line
         // quantities are summed instead of the last package overwriting them.
@@ -255,12 +255,12 @@ internal sealed partial class OrderIngestionService
     {
         // Read once per connection (ConnectionPlatformCode), not once per order of a page (ISLEYICI-8).
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        var isShopify = platformCode == "SHOPIFY";
-        var isHepsiburada = platformCode == "HEPSIBURADA";
-        var isTrendyol = platformCode == "TRENDYOL";
+        var isShopify = platformCode == PlatformCodes.Shopify;
+        var isHepsiburada = platformCode == PlatformCodes.Hepsiburada;
+        var isTrendyol = platformCode == PlatformCodes.Trendyol;
         // n11 copies Trendyol's package model (Created, Picking, UnPacked after a split); the Pazarama
         // and PTT AVM mappers translate their item statuses to the same names.
-        var usesTrendyolPackageStatuses = isTrendyol || platformCode is "N11" or "PAZARAMA" or "PTTAVM";
+        var usesTrendyolPackageStatuses = isTrendyol || platformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
         var now = timeProvider.GetUtcNow();
         var order = batch?.OrdersByExternalId.GetValueOrDefault(remote.ExternalOrderId)
             ?? await db.Orders.SingleOrDefaultAsync(x => x.TenantId == tenantId
@@ -784,7 +784,7 @@ internal sealed partial class OrderIngestionService
         // the history ending at 11). A line cancelled or returned while the package keeps its status (another line
         // still waits or stays delivered) then arrives under the event already recorded. Its lines' quantities
         // follow the read, or the cancelled line kept its stock and the returned one read as kept.
-        if (package is not null && !statusChanged && (remotePackage.StatusTimeUnknown || platformCode == "PAZARAMA" || repairedFromReview.Contains(package.Id)) && !remotePackage.IsStatusObservation
+        if (package is not null && !statusChanged && (remotePackage.StatusTimeUnknown || platformCode == PlatformCodes.Pazarama || repairedFromReview.Contains(package.Id)) && !remotePackage.IsStatusObservation
             && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal))
             ApplyReadLineQuantities(tenantId, package, remotePackage, packageObservation.Allocations, safeAllocations, lines, allocationsByKey, eventId);
         if (package is not null && (statusChanged || packageMetadataChanged))
@@ -1027,7 +1027,7 @@ internal sealed partial class OrderIngestionService
         // n11 does not name the origin of a split package and a stream page can
         // hold the UnPacked parent without its children (or the reverse); the
         // link is made on the stored packages so it survives across pages.
-        if (platformCode == "N11")
+        if (platformCode == PlatformCodes.N11)
             foreach (var linked in N11OrderMapper.LinkStoredSplitPackages(packagesByExternalId.Values.ToList()))
             {
                 linked.UpdatedAt = now;

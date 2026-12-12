@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs.Handlers;
 
@@ -24,9 +25,9 @@ internal static class ReportMarketplaceCommissions
     // Where the real commission of an order comes from, as the order's profit names it.
     public static string SourceLabel(string platformCode) => platformCode switch
     {
-        "HEPSIBURADA" => "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
-        "N11" => "N11 hakediş kaydındaki oran ve tahsil edilen tutardan",
-        "PAZARAMA" => "Pazarama finans hareketlerinden",
+        PlatformCodes.Hepsiburada => "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
+        PlatformCodes.N11 => "N11 hakediş kaydındaki oran ve tahsil edilen tutardan",
+        PlatformCodes.Pazarama => "Pazarama finans hareketlerinden",
         _ => "Pazaryerinin finans kayıtlarından"
     };
 
@@ -55,9 +56,9 @@ internal static class ReportMarketplaceCommissions
             var own = byNumber.GetValueOrDefault((order.ConnectionId, order.OrderNumber)) ?? [];
             decimal? commission = order.PlatformCode switch
             {
-                "PAZARAMA" => Pazarama(own),
-                "N11" => N11(own, order.ActiveLines),
-                "HEPSIBURADA" => Hepsiburada(own.Concat(order.Packages.SelectMany(package => byPackage.GetValueOrDefault((order.ConnectionId, package)) ?? [])).ToList(), order.Packages),
+                PlatformCodes.Pazarama => Pazarama(own),
+                PlatformCodes.N11 => N11(own, order.ActiveLines),
+                PlatformCodes.Hepsiburada => Hepsiburada(own.Concat(order.Packages.SelectMany(package => byPackage.GetValueOrDefault((order.ConnectionId, package)) ?? [])).ToList(), order.Packages),
                 _ => null
             };
             if (commission is { } value) result[order.Id] = MoneyRounding.Round(value);

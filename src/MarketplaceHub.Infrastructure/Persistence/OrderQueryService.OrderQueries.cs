@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Text;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Infrastructure.Persistence.InvoiceLabelPolicy;
@@ -18,7 +19,7 @@ internal sealed partial class OrderQueryService
     private Expression<Func<Order, bool>> HasCurrentManualShopifyStatus(Guid tenantId)
     {
         var shopifyConnectionIds = db.PlatformConnections.AsNoTracking()
-            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == "SHOPIFY")
+            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify)
             .Select(connection => connection.Id);
         return order => order.TenantId == tenantId
             && shopifyConnectionIds.Contains(order.ConnectionId)
@@ -40,7 +41,7 @@ internal sealed partial class OrderQueryService
                 && order.OrderedAt >= verificationCutoff
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId
                     && connection.Id == order.ConnectionId
-                    && connection.PlatformCode == "HEPSIBURADA"
+                    && connection.PlatformCode == PlatformCodes.Hepsiburada
                     && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !CurrentShipmentPackages().Any(package => package.TenantId == tenantId && package.OrderId == order.Id && package.Status != ShipmentPackageStatus.Cancelled));
     }
@@ -54,7 +55,7 @@ internal sealed partial class OrderQueryService
                 && order.OrderedAt >= verificationCutoff
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId
                     && connection.Id == order.ConnectionId
-                    && connection.PlatformCode == "HEPSIBURADA"
+                    && connection.PlatformCode == PlatformCodes.Hepsiburada
                     && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !CurrentShipmentPackages().Any(package => package.TenantId == tenantId && package.OrderId == order.Id && package.Status != ShipmentPackageStatus.Cancelled));
     }
@@ -68,7 +69,7 @@ internal sealed partial class OrderQueryService
                 && order.OrderedAt >= verificationCutoff
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId
                     && connection.Id == order.ConnectionId
-                    && connection.PlatformCode == "HEPSIBURADA"
+                    && connection.PlatformCode == PlatformCodes.Hepsiburada
                     && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !CurrentShipmentPackages().Any(package => package.TenantId == tenantId && package.OrderId == order.Id && package.Status != ShipmentPackageStatus.Cancelled));
     }

@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The six signals of "API Sağlığı" per marketplace connection, read-only, from what the hub already stores.
 public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timeProvider) : IApiHealthSignalsService
 {
-    private static readonly string[] MarketplacePlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+    private static readonly string[] MarketplacePlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm, PlatformCodes.Shopify];
     private static readonly string[] Streams = ["ORDERS", "RETURNS", "QUESTIONS"];
     private static readonly JobStatus[] DueStatuses = [JobStatus.Pending, JobStatus.RetryScheduled];
 

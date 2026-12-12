@@ -212,7 +212,7 @@ public static class WebhookPollingPolicy
     {
         "ORDERS" => SafetyNetSeconds,
         "ORDER_RECOVERY" => 3600,
-        "ORDER_LIFECYCLE" when !string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase) => 3600,
+        "ORDER_LIFECYCLE" when !string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase) => 3600,
         _ => null
     };
 

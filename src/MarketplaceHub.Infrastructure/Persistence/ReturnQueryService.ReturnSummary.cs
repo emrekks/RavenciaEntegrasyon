@@ -51,7 +51,7 @@ internal sealed partial class ReturnQueryService
             foreach (var group in await GroupReturnClaimsAsync(claims, claim => claim.ConnectionId, cancellationToken))
             {
                 var connection = connections.GetValueOrDefault(group.Key);
-                ReturnTally.Add(tallies, connection?.PlatformCode ?? "TRENDYOL", group.Count, group.First, group.Last, connection?.DisplayName ?? "Trendyol");
+                ReturnTally.Add(tallies, connection?.PlatformCode ?? PlatformCodes.Trendyol, group.Count, group.First, group.Last, connection?.DisplayName ?? "Trendyol");
             }
             foreach (var card in cards) ReturnTally.Add(tallies, card.PlatformCode, 1, card.ClaimId.ToString("D"), card.ClaimId.ToString("D"), card.PlatformName);
             return tallies;
@@ -130,7 +130,7 @@ internal sealed partial class ReturnQueryService
             var tab = ReturnTabGroup(ReturnStatusWire(group.Status, [], group.Made));
             counts[tab] += group.Count;
             // A claim whose connection is gone reads as Trendyol, as the platform filter's choices do.
-            if (tab == "ACTION_REQUIRED" && actionByPlatform is not null) AddPlatform(actionByPlatform, connectionPlatforms!.GetValueOrDefault(group.ConnectionId) ?? "TRENDYOL", group.Count);
+            if (tab == "ACTION_REQUIRED" && actionByPlatform is not null) AddPlatform(actionByPlatform, connectionPlatforms!.GetValueOrDefault(group.ConnectionId) ?? PlatformCodes.Trendyol, group.Count);
         }
         foreach (var card in set.Extras)
         {
