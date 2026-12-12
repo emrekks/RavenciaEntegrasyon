@@ -300,7 +300,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         {
             var term = search.Trim();
             if (term.Length > 120) term = term[..120];
-            var pattern = $"%{CatalogService.EscapeLike(term)}%";
+            var pattern = $"%{CatalogText.EscapeLike(term)}%";
             var folded = TurkishSearchText.LikePattern(term);
             query = query.Where(x => EF.Functions.ILike(x.Barcode, pattern, LikeEscape)
                 || x.SellerSku != null && EF.Functions.ILike(x.SellerSku, pattern, LikeEscape)
@@ -450,7 +450,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         return string.IsNullOrEmpty(term) ? null : term.Length > 120 ? term[..120] : term;
     }
 
-    private static string Like(string term) => $"%{CatalogService.EscapeLike(term)}%";
+    private static string Like(string term) => $"%{CatalogText.EscapeLike(term)}%";
 
     // The seller's picks as Trendyol's own tariff workbook, ready to be uploaded back on Trendyol's Ürün Komisyon
     // Tarifeleri page: the uploaded file with each picked row's new price in "YENİ TSF (FİYAT GÜNCELLE)" and the tariff's

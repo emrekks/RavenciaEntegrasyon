@@ -159,22 +159,22 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         // Shared rows only: a browser can never write a "new-orders:", "job-alert:" or "cancelled-orders:" key (PanelNotificationPolicy.IsServerKey).
         // The bell's job alerts (JobFailureAlertPolicy, queue phase 1A) ride on the same list: one poll brings both. The read
         // and dismissed marks are this person's (Seen).
-        var pattern = $"{CatalogService.EscapeLike(NewOrderNoticePolicy.KeyPrefix)}%";
-        var alertPattern = $"{CatalogService.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}%";
+        var pattern = $"{CatalogText.EscapeLike(NewOrderNoticePolicy.KeyPrefix)}%";
+        var alertPattern = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}%";
         // Each kind has its own limit (review D1): alerts of an outage never push the order notices out of the list.
         var orders = await Shared(tenantId, userId, pattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
         var alerts = await Shared(tenantId, userId, alertPattern, NewOrderNoticePolicy.ListLimit, cancellationToken);
         // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, "cancelled-orders:") with a limit of its own too.
-        var cancelled = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%", CancelledOrderNoticePolicy.ListLimit, cancellationToken);
+        var cancelled = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%", CancelledOrderNoticePolicy.ListLimit, cancellationToken);
         // "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy, "connection-catchup:"): one per re-activation.
-        var catchUps = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%", NewOrderNoticePolicy.ListLimit, cancellationToken);
+        var catchUps = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%", NewOrderNoticePolicy.ListLimit, cancellationToken);
         // The invoice problem notices (InvoiceProblemNoticePolicy, "invoice-problem:"), open or closed, with a limit of their own.
-        var invoices = await Shared(tenantId, userId, $"{CatalogService.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%", InvoiceProblemNoticePolicy.ListLimit, cancellationToken);
+        var invoices = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%", InvoiceProblemNoticePolicy.ListLimit, cancellationToken);
         // "Sipariş İçeri Alınamadı" (OrderQuarantinePolicy, "order-quarantine:"): one per quarantined order, with a limit of its
         // own, for the roles that can act on it ("Yeniden Oku" and "Görüldü": the owner and administrators).
         var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
             && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
-        var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogService.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
+        var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogText.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
         return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 

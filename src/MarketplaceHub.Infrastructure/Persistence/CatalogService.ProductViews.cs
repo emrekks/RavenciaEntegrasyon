@@ -331,8 +331,8 @@ public sealed partial class CatalogService
     private static bool VariantDataChanged(ProductVariant variant, decimal? storedDesi, UpdateVariantCommand update, IEnumerable<ProductAttributeAssignment> storedAttributes)
     {
         if (!string.Equals(variant.Sku, update.Sku.Trim(), StringComparison.Ordinal)) return true;
-        if (!string.Equals(variant.Barcode, NullTrim(update.Barcode), StringComparison.Ordinal)) return true;
-        if (!string.Equals(variant.ModelCode, NullTrim(update.ModelCode), StringComparison.Ordinal)) return true;
+        if (!string.Equals(variant.Barcode, CatalogText.NullTrim(update.Barcode), StringComparison.Ordinal)) return true;
+        if (!string.Equals(variant.ModelCode, CatalogText.NullTrim(update.ModelCode), StringComparison.Ordinal)) return true;
         // An unsent cost (null) leaves the stored one as it is; the editor sends only a cost the user changed.
         if (update.CostPrice is decimal cost && variant.CostPrice != PositiveOrNull(cost)) return true;
         if (update.Desi is decimal desi && storedDesi != desi) return true;
@@ -341,7 +341,7 @@ public sealed partial class CatalogService
         if (update.Options is not null)
         {
             var stored = VariantOptionSignature.ParseKeyed(variant.OptionSignature);
-            var proposed = VariantOptionSignature.ParseKeyed(Signature(update.Options));
+            var proposed = VariantOptionSignature.ParseKeyed(CatalogText.Signature(update.Options));
             if (stored.Count != proposed.Count || stored.Any(pair => !proposed.TryGetValue(pair.Key, out var value) || !string.Equals(value, pair.Value, StringComparison.Ordinal))) return true;
         }
         if (update.Attributes is not null)

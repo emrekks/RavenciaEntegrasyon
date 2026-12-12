@@ -17,7 +17,7 @@ public sealed partial class CatalogService
     internal async Task<PageResult<ProductView>> ListProductsAsync(Guid tenantId, int limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, bool sqlPaging, CancellationToken cancellationToken)
     {
         var hasPlatformStatusFilter = TryProductPlatformFilter(platform?.Trim() ?? string.Empty, out var platformFilterCode, out var platformFilterState);
-        var query = VisibleProducts(tenantId);
+        var query = CatalogQueries.VisibleProducts(db, tenantId);
         ApplyProductFilters(ref query, tenantId, status, platform);
         // P6 (PRF-015): while the stored model links do not give the model-code rule's grouping, the cards carry the rule's
         // model instead of their link (WithRuleModelsAsync), so the database list below groups them as the rule does.
@@ -209,7 +209,7 @@ public sealed partial class CatalogService
     {
         var main = db.InventoryItems.Where(item => item.TenantId == tenantId && item.LocationCode == "MAIN");
         var variants = db.ProductVariants.Where(variant => variant.TenantId == tenantId);
-        var cards = VisibleProducts(tenantId).Select(product => new
+        var cards = CatalogQueries.VisibleProducts(db, tenantId).Select(product => new
         {
             product.Id,
             product.Status,
@@ -245,7 +245,7 @@ public sealed partial class CatalogService
     // The counts worked out over every card and variant in memory: the reference ProductSummaryAsync is tested against.
     internal async Task<ProductSummaryView> ProductSummaryInMemoryAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        var products = await VisibleProducts(tenantId)
+        var products = await CatalogQueries.VisibleProducts(db, tenantId)
             .Select(x => new { x.Id, x.Status, x.BrandId })
             .ToListAsync(cancellationToken);
         // K7 (partial): only the columns the stock counts need.
@@ -302,7 +302,7 @@ public sealed partial class CatalogService
         // it misses (the panel notifies it).
         List<RequiredFieldsSkippedProduct> skipped = [];
         if (status == ProductStatus.Active
-            && await IncompleteCardsAsync(tenantId, [.. products.Where(product => product.Status != ProductStatus.Active).Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
+            && await CatalogQueries.IncompleteCardsAsync(db, tenantId, [.. products.Where(product => product.Status != ProductStatus.Active).Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
         {
             skipped = [.. incomplete.Select(SkippedFor)];
             var skippedIds = incomplete.Select(item => item.Product.Id).ToHashSet();
@@ -316,9 +316,6 @@ public sealed partial class CatalogService
 
     private static RequiredFieldsSkippedProduct SkippedFor(IncompleteCard card) =>
         new(card.Product.Id, card.Product.Title.Trim(), card.ModelCode, [.. card.Gaps.Select(gap => gap.Label)]);
-
-    private Task<List<IncompleteCard>> IncompleteCardsAsync(Guid tenantId, IReadOnlyList<Guid> productIds, CancellationToken cancellationToken) =>
-        CatalogQueries.IncompleteCardsAsync(db, tenantId, productIds, cancellationToken);
 
     // D4 (K8): the bulk change moves the same rows as the editor's status change: the product, its sale rows and its
     // marketplace links (a local edit). Archive and activate are both status flips only, so an archived product comes
@@ -342,12 +339,10 @@ public sealed partial class CatalogService
         await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, changedProductIds, CatalogLocalEdits.ProductField, cancellationToken);
     }
 
-    private IQueryable<CatalogCard> VisibleProducts(Guid tenantId) => CatalogQueries.VisibleProducts(db, tenantId);
-
     // The search is not applied here: it picks models, not cards (ProductSearchMatches, ListProductsAsync).
     private void ApplyProductFilters(ref IQueryable<CatalogCard> query, Guid tenantId, string? status, string? platform)
     {
-        if (!string.IsNullOrWhiteSpace(status) && TryProductStatus(status, out var parsed))
+        if (!string.IsNullOrWhiteSpace(status) && CatalogText.TryProductStatus(status, out var parsed))
             query = query.Where(x => x.Status == parsed);
 
         if (!string.IsNullOrWhiteSpace(platform))
@@ -371,14 +366,14 @@ public sealed partial class CatalogService
         // K23: "%" and "_" typed by the user are literal characters, not wildcards. The title ignores case the Turkish way
         // (TurkishSearchText): "istanbul" finds "İSTANBUL", "ışık" finds "IŞIK"; the codes are matched as typed.
         search = TurkishSearchText.Bounded(search);
-        var pattern = $"%{EscapeLike(search)}%";
+        var pattern = $"%{CatalogText.EscapeLike(search)}%";
         var folded = TurkishSearchText.LikePattern(search);
         return query.Where(product =>
-            EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, LikeEscape) ||
+            EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, CatalogText.LikeEscape) ||
             db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.ProductId == product.Id &&
-                (EF.Functions.ILike(variant.Sku, pattern, LikeEscape) ||
-                 (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape)) ||
-                 (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape)))));
+                (EF.Functions.ILike(variant.Sku, pattern, CatalogText.LikeEscape) ||
+                 (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, CatalogText.LikeEscape)) ||
+                 (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, CatalogText.LikeEscape)))));
     }
 
     // The catalog's variants matched on a marketplace (a variant link or a listing on one of its active connections) and

@@ -12,7 +12,7 @@ public sealed partial class Worker
             try
             {
                 await ProduceScheduledJobsAsync(stoppingToken);
-                TouchHealthFile();
+                heartbeat.Touch();
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception exception) { logger.LogError(exception, "Worker scheduler loop failed"); }
