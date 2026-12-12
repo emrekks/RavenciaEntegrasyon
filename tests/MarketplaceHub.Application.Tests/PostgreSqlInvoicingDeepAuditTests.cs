@@ -402,7 +402,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
                 Assert.Equal(("FAILED", InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, uuid), (attempt.Outcome, attempt.ErrorCode, attempt.ExternalReference));
                 // Nothing runs by itself: no status read of an uncertain result, no automatic resend.
                 Assert.False(await db.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id));
-                Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference));
+                Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference));
                 version = invoice.Version;
             }
 
@@ -481,7 +481,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
                     Assert.Equal((InvoiceStatus.ManualReview, InvoiceIssueDatePolicy.ReviewCode(errorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode)), (stopped.Status, stopped.LastErrorCode));
                     Assert.True(Math.Abs((stopped.IssuedAt!.Value - firstStamp).TotalMilliseconds) < 1);
                     // Not resendable without the owner's statement.
-                    Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference));
+                    Assert.False(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference));
                 }
                 await AgeInvoiceAsync(seed);
                 await using (var db = fixture.CreateContext())
@@ -920,7 +920,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
                 var view = (await NewBillingService(db, OpenWrites).GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!;
                 Assert.Equal(InvoiceDeliveryAutoRetryPolicy.Scheduled, view.DeliveryRetry?.State);
                 Assert.Equal("FETCH_DOCUMENT", view.DeliveryRetry?.Need);
-                Assert.Contains(InvoicingBillingService.RetryDeliveryAction, view.AllowedActions);
+                Assert.Contains(InvoiceJobCommands.RetryDeliveryAction, view.AllowedActions);
             }
 
             await using (var db = fixture.CreateContext())
@@ -942,7 +942,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
                 Assert.InRange(invoice.DeliveryRetryNextAt!.Value, DateTimeOffset.UtcNow.AddMinutes(10), DateTimeOffset.UtcNow.AddMinutes(16));
                 Assert.Equal(InvoiceStatus.MarketplaceFailed, invoice.Status);
                 Assert.False(await db.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceSubmit));
-                Assert.DoesNotContain(InvoicingBillingService.RetryDeliveryAction, (await NewBillingService(db, OpenWrites).GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!.AllowedActions);
+                Assert.DoesNotContain(InvoiceJobCommands.RetryDeliveryAction, (await NewBillingService(db, OpenWrites).GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!.AllowedActions);
 
                 // That fetch failed too and the attempts are used up.
                 await db.IntegrationJobs.Where(job => job.Id == fetch.Id).ExecuteUpdateAsync(setter => setter.SetProperty(job => job.Status, JobStatus.ManualReview));
@@ -956,7 +956,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
                 var service = NewBillingService(db, OpenWrites);
                 var view = (await service.GetAsync(seed.Tenant.Id, seed.Invoice.Id, CancellationToken.None)).Value!;
                 Assert.Equal(InvoiceDeliveryAutoRetryPolicy.Exhausted, view.DeliveryRetry?.State);
-                Assert.Contains(InvoicingBillingService.RetryDeliveryAction, view.AllowedActions);
+                Assert.Contains(InvoiceJobCommands.RetryDeliveryAction, view.AllowedActions);
                 var manual = await service.RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "y4-manual", "y4-manual", CancellationToken.None);
                 Assert.True(manual.Succeeded, manual.Error?.Message);
                 // The same request again answers the same job.

@@ -104,8 +104,8 @@ public sealed partial class InvoicingBillingService
                     ? candidate.OrderClass.ReturnChip is { } rowChip && InvoiceNoInvoiceDuePolicy.ReturnChipFilter(rowChip) == invoiceStatus
                 : invoiceStatus.StartsWith(InvoiceReviewPolicy.FilterPrefix, StringComparison.Ordinal)
                     ? IsWorkspaceReview(candidate) && InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!) == invoiceStatus
-                    : string.Equals(WorkspaceInvoiceDisplayStatus(candidate), invoiceStatus, StringComparison.OrdinalIgnoreCase));
-        var actionMatch = WorkspaceMatchesInvoiceAction(candidate, request.InvoiceAction, request.ProviderHasCredential);
+                    : string.Equals(InvoiceWorkspaceLabels.WorkspaceInvoiceDisplayStatus(candidate), invoiceStatus, StringComparison.OrdinalIgnoreCase));
+        var actionMatch = InvoiceWorkspaceLabels.WorkspaceMatchesInvoiceAction(candidate, request.InvoiceAction, request.ProviderHasCredential);
         var platformMatch = MatchesWorkspacePlatformFilter(request.PlatformCodes, candidate.Connection.PlatformCode);
         var dateMatch = (!from.HasValue || candidate.Order.OrderedAt >= from.Value)
             && (!to.HasValue || candidate.Order.OrderedAt <= to.Value);
@@ -243,7 +243,7 @@ public sealed partial class InvoicingBillingService
             var packageDetailsForItem = packageDetails.GetValueOrDefault(candidate.Package.Id);
             var customerName = orderSnapshotsForItem is null
                 ? candidate.CustomerName
-                : InvoiceWorkspaceCustomerName(orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson, orderSnapshotsForItem.ShipmentAddressSnapshotJson);
+                : InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson, orderSnapshotsForItem.ShipmentAddressSnapshotJson);
             // Owner, 1 Dec 2026: a cancelled line is not removed; it is listed (struck through, as on Siparişler) after the lines
             // still ordered, with Quantity 0 for a line cancelled whole, and it is left out of the count and the amount.
             var allOrderLines = (linesByOrder.GetValueOrDefault(candidate.Order.Id) ?? [])
@@ -259,7 +259,7 @@ public sealed partial class InvoicingBillingService
                 OrderLinePresentationPolicy.ActiveQuantity(line.OrderedQuantity, line.CancelledQuantity),
                 line.UnitPrice,
                 line.VatRate,
-                WorkspaceLineImage(catalog, line),
+                InvoiceWorkspaceLabels.WorkspaceLineImage(catalog, line),
                 returnedByLine?.GetValueOrDefault(line.Id) ?? 0m,
                 Math.Min(Math.Max(0m, line.CancelledQuantity), Math.Max(0m, line.OrderedQuantity)))).ToList();
             var (saleReturnScope, saleReturnNote) = WorkspaceSaleReturn(candidate, workspaceLines);
@@ -321,7 +321,7 @@ public sealed partial class InvoicingBillingService
                 packageDetailsForItem?.CargoTrackingNumber ?? candidate.Package.CargoTrackingNumber,
                 candidate.Invoice?.Id,
                 candidate.InvoiceStatus,
-                ResolveInvoiceNumber(candidate.Invoice?.InvoiceNumber, packageDetailsForItem?.MarketplaceInvoiceNumber ?? candidate.Package.MarketplaceInvoiceNumber),
+                InvoiceWorkspaceLabels.ResolveInvoiceNumber(candidate.Invoice?.InvoiceNumber, packageDetailsForItem?.MarketplaceInvoiceNumber ?? candidate.Package.MarketplaceInvoiceNumber),
                 candidate.CanCreateInvoice,
                 orderSnapshotsForItem?.ShipmentAddressSnapshotJson ?? candidate.Order.ShipmentAddressSnapshotJson,
                 orderSnapshotsForItem?.InvoiceAddressSnapshotJson ?? candidate.Order.InvoiceAddressSnapshotJson,

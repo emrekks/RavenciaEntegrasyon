@@ -70,11 +70,11 @@ public sealed partial class InvoicingJobProcessor
             var customerSnapshotJson = SnapshotText(snapshotRoot, "CustomerSnapshotJson", order.CustomerSnapshotJson);
             var invoiceAddressSnapshotJson = SnapshotText(snapshotRoot, "InvoiceAddressSnapshotJson", order.InvoiceAddressSnapshotJson);
             var shipmentAddressSnapshotJson = SnapshotText(snapshotRoot, "ShipmentAddressSnapshotJson", order.ShipmentAddressSnapshotJson);
-            var fiscalDeliveryPackage = InvoicingBillingService.ReadFiscalDeliveryPackage(snapshotRoot)
+            var fiscalDeliveryPackage = InvoiceDeliveryPolicies.ReadFiscalDeliveryPackage(snapshotRoot)
                 ?? (package is null ? null : new InvoiceFiscalDeliveryPackageSnapshot(package.ExternalPackageId, package.CargoProviderExternalId,
-                    await InvoicingBillingService.FiscalSentAtAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken)));
+                    await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken)));
             if (invoice.InvoiceType == "EARSIVFATURA"
-                && !InvoicingBillingService.IsValidFiscalDeliveryPackage(fiscalDeliveryPackage))
+                && !InvoiceDeliveryPolicies.IsValidFiscalDeliveryPackage(fiscalDeliveryPackage))
             {
                 await BlockFiscalSubmission(invoice, "INVOICE_DELIVERY_PACKAGE_SNAPSHOT_INVALID",
                     "E-Arşiv için doğrulanmış kargo firması ve gönderim tarihi bulunamadı. Fatura sağlayıcıya gönderilmedi.", cancellationToken);
@@ -176,7 +176,7 @@ public sealed partial class InvoicingJobProcessor
             // date; the owner checks the provider portal (InvoiceIssueDatePolicy).
             var possiblyIssuingCodes = await db.InvoiceSubmissionAttempts.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-                .Where(InvoicingBillingService.MayHaveIssued)
+                .Where(InvoiceBillingRules.MayHaveIssued)
                 .Select(x => x.ErrorCode)
                 .ToListAsync(cancellationToken);
             var earlierAttemptMayHaveIssued = possiblyIssuingCodes.Count > 0;
@@ -443,7 +443,7 @@ public sealed partial class InvoicingJobProcessor
         // invoiceUuid only), so the date stays unverified: the invoice goes to the owner, nothing goes to the marketplace.
         var earlierStarts = await db.InvoiceSubmissionAttempts.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Id != attempt.Id)
-            .Where(InvoicingBillingService.MayHaveIssued)
+            .Where(InvoiceBillingRules.MayHaveIssued)
             .Select(x => x.StartedAt)
             .ToListAsync(cancellationToken);
         if (invoice.IssuedAt is { } stamp && earlierStarts.Any(started => !InvoiceIssueDatePolicy.SameDay(started, stamp)))

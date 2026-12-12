@@ -96,7 +96,7 @@ public sealed class InvoiceIssueGateTests
     [InlineData("EARSIVFATURA", "{\"commercial\":true}", "{\"taxNumber\":\"10000000146\"}", true)]
     [InlineData("EARSIVFATURA", "{\"commercial\":true}", "{\"taxNumber\":\"12345678901\"}", false)]
     public void Recipient_tax_identity_validation_uses_the_identifier_the_payload_sends(string invoiceType, string customer, string address, bool expected) =>
-        Assert.Equal(expected, InvoicingBillingService.RecipientTaxIdentityIsValid(invoiceType, customer, address));
+        Assert.Equal(expected, InvoiceDeliveryPolicies.RecipientTaxIdentityIsValid(invoiceType, customer, address));
 
     [Fact]
     public void Trendyol_commercial_flag_marks_a_corporate_recipient_and_keeps_its_tckn()

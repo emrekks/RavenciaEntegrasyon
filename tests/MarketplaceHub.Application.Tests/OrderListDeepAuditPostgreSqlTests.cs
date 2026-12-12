@@ -720,9 +720,9 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         try
         {
             await using var db = fixture.CreateContext();
-            var sentAt = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.StatusOccurredAt, CancellationToken.None);
+            var sentAt = await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.StatusOccurredAt, CancellationToken.None);
             Assert.True(Math.Abs((sentAt - now.AddDays(-3)).TotalMilliseconds) < 1, $"sentAt {sentAt:O}");
-            var fallback = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.StatusOccurredAt, CancellationToken.None);
+            var fallback = await InvoiceDeliveryPolicies.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.StatusOccurredAt, CancellationToken.None);
             Assert.Equal(unknown.StatusOccurredAt, fallback);
         }
         finally
