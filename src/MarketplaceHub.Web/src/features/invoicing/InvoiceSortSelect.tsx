@@ -18,7 +18,7 @@ export const invoiceSortOptions: SortOption[] = [
 ]
 
 // Owner, 9 Dec 2026 ("İade onay tarihine göre diye de seçenek olsun"): İadeler alone also sorts by the order's latest
-// return approval (InvoicingBillingService.OrderWorkspacePoolAsync); rows without an approval come last either way.
+// return approval (InvoiceWorkspaceReader.OrderWorkspacePoolAsync); rows without an approval come last either way.
 export const returnApprovalSortOptions: SortOption[] = [
   { value: 'RETURN_APPROVED_DESC', label: 'En Yeni İade Onayları' },
   { value: 'RETURN_APPROVED_ASC', label: 'En Eski İade Onayları' }

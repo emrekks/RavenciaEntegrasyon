@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // it is now, and "Onayla ve Faturayı Kes", which builds it again, compares it with the digest the owner saw and only then
 // drafts, validates and queues the invoice (InvoicingBillingService drafts and validates it).
 internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider, IDataProtector partyProtector,
-    InvoiceJobCommands jobCommands, InvoicingBillingService billing)
+    InvoiceJobCommands jobCommands, InvoicingBillingService billing, InvoiceWorkspaceReader workspaceReader)
 {
     public async Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(
         Guid tenantId,
@@ -307,7 +307,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         if (package is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("PACKAGE_NOT_FOUND", "Seçilen paket bu siparişe ait değil.", 404);
         // Owner, 1 Dec 2026 evening: an order whose every line was cancelled can be invoiced after the warning; without the
         // acknowledgement on the request it is refused. With it the invoice is the whole original sale (WholeSaleLines).
-        var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await billing.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
+        var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
         if (orderCancelled && !target.AcknowledgeNoInvoiceDue)
             return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
         var wholeSale = orderCancelled;

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Owner, 9 Dec 2026: "İade onay tarihine göre diye de seçenek olsun". Only İadeler offers the return approval sorts; the
-// server sorts (InvoicingBillingService.OrderWorkspacePoolAsync), another tab reads its default.
+// server sorts (InvoiceWorkspaceReader.OrderWorkspacePoolAsync), another tab reads its default.
 const apiState = vi.hoisted(() => ({ pageRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({

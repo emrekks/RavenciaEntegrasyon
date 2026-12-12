@@ -58,7 +58,7 @@ public sealed class InvoiceSubmissionStateTests
         Assert.Equal("FATURA_BELIRSIZ", InvoiceLabelPolicy.InvoiceLabel(InvoiceStatus.UnknownResult, null, MarketplaceInvoiceStatus.NotInvoiced, "{}", []));
         Assert.Equal("FATURA_REDDEDILDI", InvoiceLabelPolicy.InvoiceLabel(InvoiceStatus.Rejected, null, "{}", []));
         // It stays in the work queue so the operator resolves it.
-        Assert.True(InvoicingBillingService.IsWorkspaceInvoiceUninvoiced("FATURA_BELIRSIZ", canCreateInvoice: false));
+        Assert.True(InvoiceWorkspaceReader.IsWorkspaceInvoiceUninvoiced("FATURA_BELIRSIZ", canCreateInvoice: false));
     }
 
     [Fact]

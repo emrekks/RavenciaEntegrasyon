@@ -9,6 +9,16 @@ export type InvoiceCreationCandidate = {
 export type InvoiceProviderConnection = { id: string; platformCode: string; environment: string; status: string; hasCredential: boolean }
 
 const retryableInvoiceStatuses = new Set(['FATURA_REDDEDILDI', 'FATURA_PLATFORMA_AKTARILMADI', 'REJECTED', 'VALIDATION_FAILED', 'MANUAL_REVIEW', 'MARKETPLACE_FAILED'])
+// The retries that send the invoice to E-Faturam again (a submission), unlike a delivery of an issued invoice.
+const submissionRetryStatuses = new Set(['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED'])
+
+/** The connection's "Faturalama" switch's own text (MarketplaceInvoiceCreationPolicy.DisabledMessage on the server). */
+export const invoiceCreationSwitchOffReason = 'Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.'
+
+/** A resend to E-Faturam the connection's switch holds back, as the server's preview does; an issued invoice's delivery is not held. */
+export function isInvoiceRetryHeldBySwitch(item: InvoiceCreationCandidate) {
+  return Boolean(item.invoiceId) && !item.invoiceCreationEnabled && submissionRetryStatuses.has(item.invoiceStatus.trim().toUpperCase())
+}
 
 function normalizedInvoiceEnvironment(value: string | null | undefined) {
   const environment = value?.trim().toUpperCase()
@@ -29,7 +39,7 @@ export function invoiceProviderForEnvironment<T extends InvoiceProviderConnectio
 export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, providerHasCredential: boolean) {
   // Existing invoices open a read-only preview. The server decides whether
   // delivery or fiscal retry is safe using the original provider and gates.
-  if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase())
+  if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase()) && !isInvoiceRetryHeldBySwitch(item)
   // Trendyol invoice creation is disabled in this workspace. Keep its rows
   // out of direct and bulk invoice creation even if a stale API flag is true.
   if (item.platformCode.trim().toUpperCase() === 'TRENDYOL') return false
@@ -41,7 +51,7 @@ export function isInvoiceCreationAvailable(item: InvoiceCreationCandidate, provi
 
 /** Keeps the invoice action visible for eligible marketplace rows; submission still validates its fiscal provider. */
 export function isInvoiceCreationActionVisible(item: InvoiceCreationCandidate) {
-  if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase())
+  if (item.invoiceId) return retryableInvoiceStatuses.has(item.invoiceStatus.trim().toUpperCase()) && !isInvoiceRetryHeldBySwitch(item)
   return item.platformCode.trim().toUpperCase() !== 'SHOPIFY'
     && item.platformCode.trim().toUpperCase() !== 'TRENDYOL'
     && item.invoiceCreationEnabled
