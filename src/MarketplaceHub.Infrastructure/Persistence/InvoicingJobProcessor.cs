@@ -96,7 +96,7 @@ public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProvi
     {
         if (jobType is not (InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.InvoiceReconcile or InvoicingJobTypes.InvoiceDocumentFetch
                 or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.InvoiceCancellation)) return;
-        if (DeliveryJobTarget(payloadJson) is not { } target) return;
+        if (InvoiceDeliveryRecoveryRules.DeliveryJobTarget(payloadJson) is not { } target) return;
         try
         {
             await InvoiceDeliveryJobHygiene.CloseWaitingJobsAsync(db, tenantId, target.InvoiceId, timeProvider.GetUtcNow(), CancellationToken.None);

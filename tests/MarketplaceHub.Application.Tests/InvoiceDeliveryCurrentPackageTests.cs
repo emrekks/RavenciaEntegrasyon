@@ -99,7 +99,7 @@ public sealed class InvoiceDeliveryCurrentPackageTests(PostgreSqlTenantIsolation
         try
         {
             await using var db = fixture.CreateContext();
-            var orderLevel = await InvoicingJobProcessor.DeliveryTargetPackages(db, seed.Tenant.Id, seed.Invoice).Select(p => p.ExternalPackageId).ToListAsync();
+            var orderLevel = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, seed.Tenant.Id, seed.Invoice).Select(p => p.ExternalPackageId).ToListAsync();
             Assert.Equal([resent.ExternalPackageId], orderLevel);
             var packageLevel = new Invoice
             {
@@ -113,7 +113,7 @@ public sealed class InvoiceDeliveryCurrentPackageTests(PostgreSqlTenantIsolation
                 Note = seed.Invoice.Note,
                 IdempotencyKey = seed.Invoice.IdempotencyKey
             };
-            var own = await InvoicingJobProcessor.DeliveryTargetPackages(db, seed.Tenant.Id, packageLevel).Select(p => p.ExternalPackageId).ToListAsync();
+            var own = await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, seed.Tenant.Id, packageLevel).Select(p => p.ExternalPackageId).ToListAsync();
             Assert.Equal([seed.Package.ExternalPackageId], own);
         }
         finally

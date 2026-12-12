@@ -97,7 +97,7 @@ public sealed class JobHygieneTests
         Assert.Equal(InvoiceDeliveryJobHygiene.ManualReviewClosedCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.ManualReview, false)?.Code);
         Assert.Equal(InvoiceDeliveryGuardPolicy.CancelledJobCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.Cancelled, false)?.Code);
         Assert.Equal(InvoiceDeliveryGuardPolicy.CancelledJobCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.CancelledLocal, false)?.Code);
-        Assert.Equal(InvoicingJobProcessor.DeliverySettledElsewhereCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.MarketplacePending, true)?.Code);
+        Assert.Equal(InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.MarketplacePending, true)?.Code);
         Assert.Equal(InvoiceDeliveryJobHygiene.OwnerConfirmedCode, InvoiceDeliveryJobHygiene.CloseReason(InvoiceStatus.Completed, true, ownerConfirmed: true)?.Code);
         foreach (var status in new[] { InvoiceStatus.Accepted, InvoiceStatus.MarketplacePending, InvoiceStatus.MarketplaceFailed })
             Assert.Null(InvoiceDeliveryJobHygiene.CloseReason(status, false));

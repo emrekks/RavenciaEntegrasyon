@@ -19,11 +19,11 @@ public sealed class BackgroundProcessingAuditTests
         var invoiceId = Guid.NewGuid();
         var packageId = Guid.NewGuid();
 
-        Assert.True(InvoicingJobProcessor.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}"}""", packageId));
-        Assert.True(InvoicingJobProcessor.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}","packageId":"{{packageId}}"}""", packageId));
-        Assert.False(InvoicingJobProcessor.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}","packageId":"{{Guid.NewGuid()}}"}""", packageId));
+        Assert.True(InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}"}""", packageId));
+        Assert.True(InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}","packageId":"{{packageId}}"}""", packageId));
+        Assert.False(InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage($$"""{"invoiceId":"{{invoiceId}}","packageId":"{{Guid.NewGuid()}}"}""", packageId));
         // An unreadable payload is taken as covering the whole invoice.
-        Assert.True(InvoicingJobProcessor.DeliveryJobCoversPackage("not json", packageId));
+        Assert.True(InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage("not json", packageId));
     }
 
     [Fact]

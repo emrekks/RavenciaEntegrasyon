@@ -8,12 +8,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 public sealed partial class InvoicingJobProcessor
 {
-    public const string DeliverySettledElsewhereCode = "INVOICE_DELIVERY_CONFIRMED_BY_ANOTHER_JOB";
-
-    // The draft's code for an order that holds a manual invoice document (CreateDraftAsync), reused when a refused invoice
-    // reads as accepted after one was added (B14A-05 third review).
-    public const string ManualDocumentPresentCode = "MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS";
-
     // A delivery job that stopped for review (or gave up) while another job of the same invoice confirmed the
     // delivery has nothing left to do: it is closed here instead of waiting for an operator. Only targets whose
     // delivery state is CONFIRMED count (the job's package, or every package of an invoice-level job). The stopped
@@ -33,7 +27,7 @@ public sealed partial class InvoicingJobProcessor
                 .Select(job => job.PayloadJson)
                 .Take(500)
                 .ToListAsync(cancellationToken))
-            .Select(payload => DeliveryJobTarget(payload)?.InvoiceId)
+            .Select(payload => InvoiceDeliveryRecoveryRules.DeliveryJobTarget(payload)?.InvoiceId)
             .OfType<Guid>()
             .Distinct()
             .ToList();
@@ -58,7 +52,7 @@ public sealed partial class InvoicingJobProcessor
 
     private async Task CloseSettledDeliveryJobs(Guid tenantId, List<IntegrationJob> stopped, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var targets = stopped.Select(job => (Job: job, Target: DeliveryJobTarget(job.PayloadJson))).Where(x => x.Target is not null).ToList();
+        var targets = stopped.Select(job => (Job: job, Target: InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson))).Where(x => x.Target is not null).ToList();
         var invoiceIds = targets.Select(x => x.Target!.Value.InvoiceId).Distinct().ToArray();
         var states = (await db.MarketplaceDeliveryStates.AsNoTracking()
                 .Where(state => state.TenantId == tenantId && invoiceIds.Contains(state.InvoiceId))
@@ -71,24 +65,8 @@ public sealed partial class InvoicingJobProcessor
                 ? invoiceStates.Any(state => state.PackageId == packageId && state.Status == "CONFIRMED")
                 : invoiceStates.Count > 0 && invoiceStates.All(state => state.Status == "CONFIRMED");
             if (!settled) continue;
-            Jobs.JobStateMachine.Cancel(db, job, now, DeliverySettledElsewhereCode, "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.", Jobs.JobEvent.Publish);
+            Jobs.JobStateMachine.Cancel(db, job, now, InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.", Jobs.JobEvent.Publish);
         }
-    }
-
-    internal static bool DeliveryJobCoversPackage(string payloadJson, Guid packageId) =>
-        DeliveryJobTarget(payloadJson) is not { } target || target.PackageId is null || target.PackageId == packageId;
-
-    internal static (Guid InvoiceId, Guid? PackageId)? DeliveryJobTarget(string payloadJson)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(payloadJson);
-            var root = document.RootElement;
-            if (!root.TryGetProperty("invoiceId", out var invoice) || !invoice.TryGetGuid(out var invoiceId)) return null;
-            Guid? packageId = root.TryGetProperty("packageId", out var package) && package.ValueKind == JsonValueKind.String && package.TryGetGuid(out var parsed) ? parsed : null;
-            return (invoiceId, packageId);
-        }
-        catch (JsonException) { return null; }
     }
 
     // A draft made before its packages were delivered has no issuing deadline; once a package is delivered the deadline
@@ -173,7 +151,7 @@ public sealed partial class InvoicingJobProcessor
         // sends it. The uncertain resend above keeps its own count in the delivery job.
         candidates = candidates.Where(candidate =>
         {
-            if (UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode)) return true;
+            if (InvoiceDeliveryRecoveryRules.UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode)) return true;
             var due = InvoiceDeliveryAutoRetryPolicy.RecoveryDue(candidate.DeliveryRetryAttempts, candidate.DeliveryRetryNextAt, candidate.IssuedAt, now);
             if (due == InvoiceDeliveryAutoRetryPolicy.AutomaticRecovery.Exhausted) exhaustedRecoveries.Add(candidate.Id);
             return due == InvoiceDeliveryAutoRetryPolicy.AutomaticRecovery.Now;
@@ -208,10 +186,10 @@ public sealed partial class InvoicingJobProcessor
         // split replaced is left out), a package-level invoice its own package.
         var orderTargetPackages = neverOrderIds.Length == 0 ? [] : await MarketplaceSalesService.CurrentShipmentPackages(db)
             .Where(package => package.TenantId == tenantId && neverOrderIds.Contains(package.OrderId))
-            .Select(package => new RecoveryTargetPackage(package.Id, package.OrderId, package.ConnectionId, package.Status)).ToListAsync(cancellationToken);
+            .Select(package => new InvoiceDeliveryRecoveryRules.RecoveryTargetPackage(package.Id, package.OrderId, package.ConnectionId, package.Status)).ToListAsync(cancellationToken);
         var ownTargetPackages = neverPackageIds.Length == 0 ? [] : await db.ShipmentPackages.AsNoTracking()
             .Where(package => package.TenantId == tenantId && neverPackageIds.Contains(package.Id))
-            .Select(package => new RecoveryTargetPackage(package.Id, package.OrderId, package.ConnectionId, package.Status)).ToListAsync(cancellationToken);
+            .Select(package => new InvoiceDeliveryRecoveryRules.RecoveryTargetPackage(package.Id, package.OrderId, package.ConnectionId, package.Status)).ToListAsync(cancellationToken);
         // The same gate as the delivery after the document (InvoiceMarketplaceAutoDeliveryPolicy): the documents read
         // above all have their link, and the server switches were checked at the top.
         var liveConnections = await db.PlatformConnections.AsNoTracking()
@@ -266,7 +244,7 @@ public sealed partial class InvoicingJobProcessor
             exhausted.BumpVersion();
         }
 
-        var recoveryKeys = candidates.Select(candidate => RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket)).ToArray();
+        var recoveryKeys = candidates.Select(candidate => InvoiceDeliveryRecoveryRules.RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket)).ToArray();
         var queuedRecoveryKeys = recoveryKeys.Length == 0 ? [] : (await db.IntegrationJobs.AsNoTracking()
             .Where(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery && recoveryKeys.Contains(job.JobDedupKey))
             .Select(job => job.JobDedupKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
@@ -282,7 +260,7 @@ public sealed partial class InvoicingJobProcessor
             if (activeDeliveryJobs.Any(job => job.JobDedupKey.StartsWith(keyPrefix, StringComparison.Ordinal)
                 && InvoiceDeliveryJobHygiene.Holds(job.Status, job.PayloadJson, candidate.PackageId, reviewHolds: true))) continue;
 
-            var dedup = RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket);
+            var dedup = InvoiceDeliveryRecoveryRules.RecoveryDedupKey(candidate.Id, candidate.PackageId, candidate.StateVersion, bucket);
             if (!queuedRecoveryKeys.Add(dedup)) continue;
 
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, candidate.ConnectionId, InvoicingJobTypes.MarketplaceDelivery, payload, dedup,
@@ -292,15 +270,11 @@ public sealed partial class InvoicingJobProcessor
                 Priority = InvoiceJobCommands.InvoiceJobPriority(InvoicingJobTypes.MarketplaceDelivery, bulk: true)
             });
             // One automatic attempt per invoice and pass; the uncertain resend counts its own in the delivery job.
-            if (!UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode) && countedRecoveries.Add(candidate.Id)
+            if (!InvoiceDeliveryRecoveryRules.UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode) && countedRecoveries.Add(candidate.Id)
                 && await db.Invoices.SingleOrDefaultAsync(invoice => invoice.TenantId == tenantId && invoice.Id == candidate.Id, cancellationToken) is { } counted)
                 InvoiceDeliveryRetryReader.RecordAutomaticAttempt(counted, now);
         }
     }
-
-    // An uncertain delivery on n11, Pazarama or PTT AVM: its resend schedule (UncertainResendDue) and count are its own.
-    private static bool UncertainResendRecovery(string stateStatus, string platformCode) =>
-        stateStatus == "UNKNOWN" && InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode);
 
     // Issued sale invoices whose document was never stored, or whose delivery job ended without delivering it, are
     // tried again with backoff (InvoiceDeliveryAutoRetryPolicy): a fetch of the stored invoice's document, then its
@@ -387,22 +361,4 @@ public sealed partial class InvoicingJobProcessor
                 && (invoice.DeliveryRetryNextAt == null || invoice.DeliveryRetryNextAt <= now));
         return afterId is { } after ? query.Where(invoice => invoice.Id.CompareTo(after) > 0) : query;
     }
-
-    // The packages an invoice's marketplace delivery targets: a package-level invoice its own package; an order-level
-    // one the order's current, non-cancelled packages (MarketplaceSalesService.CurrentShipmentPackages, the set the
-    // issuing step checks), so a package a resend or a split replaced is never sent the link. The owner's manual
-    // resend (InvoiceJobCommands.EnqueueDeliveryAsync) uses the same set.
-    internal static IQueryable<ShipmentPackage> DeliveryTargetPackages(AppDbContext db, Guid tenantId, Invoice invoice)
-    {
-        var packages = invoice.PackageId is { } packageId
-            ? db.ShipmentPackages.AsNoTracking().Where(item => item.TenantId == tenantId && item.Id == packageId)
-            : MarketplaceSalesService.CurrentShipmentPackages(db)
-                .Where(item => item.TenantId == tenantId && item.OrderId == invoice.OrderId && item.Status != ShipmentPackageStatus.Cancelled);
-        return packages.OrderBy(item => item.Id);
-    }
-
-    private sealed record RecoveryTargetPackage(Guid Id, Guid OrderId, Guid ConnectionId, ShipmentPackageStatus Status);
-
-    private static string RecoveryDedupKey(Guid invoiceId, Guid packageId, long stateVersion, long bucket) =>
-        $"{InvoicingJobTypes.MarketplaceDelivery}:{invoiceId}:{packageId}:recovery:{stateVersion}:{bucket}";
 }

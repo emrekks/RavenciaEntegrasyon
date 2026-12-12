@@ -22,7 +22,7 @@ public sealed partial class InvoicingJobProcessor
             ? new[] { legacyPackageId }
             : requestedPackageId is { } selectedPackageId
                 ? new[] { selectedPackageId }
-                : await DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
+                : await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
         if (packageIds.Length == 0 || oneTimeAuthorization is not null && packageIds.Length != 1)
             return Rejected("INVOICE_DELIVERY_NO_PACKAGE", "Faturanın gönderileceği paket bulunamadı; pazaryerine gönderilmedi.");
 

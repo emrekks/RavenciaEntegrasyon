@@ -26,7 +26,7 @@ internal static class InvoiceDeliveryJobHygiene
     // invoice): one that is waiting or running, or one stopped for the owner's review when the review counts.
     public static bool Holds(JobStatus status, string payloadJson, Guid? packageId, bool reviewHolds) =>
         (IsWaitingOrRunning(status) || reviewHolds && status == JobStatus.ManualReview)
-        && (packageId is not { } package || InvoicingJobProcessor.DeliveryJobCoversPackage(payloadJson, package));
+        && (packageId is not { } package || InvoiceDeliveryRecoveryRules.DeliveryJobCoversPackage(payloadJson, package));
 
     // Why a waiting delivery job of the invoice has nothing left to do, or null while it still has.
     public static (string Code, string Summary)? CloseReason(InvoiceStatus invoiceStatus, bool targetConfirmed, bool ownerConfirmed = false)
@@ -34,7 +34,7 @@ internal static class InvoiceDeliveryJobHygiene
         if (ownerConfirmed)
             return (OwnerConfirmedCode, "Fatura sizin “İletildi Say” onayınızla pazaryerinde iletildi sayıldı; bekleyen bu iletim işi kapatıldı.");
         if (targetConfirmed)
-            return (InvoicingJobProcessor.DeliverySettledElsewhereCode, "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.");
+            return (InvoiceDeliveryRecoveryRules.DeliverySettledElsewhereCode, "Fatura pazaryerine başka bir işle iletildi ve doğrulandı; bu iş otomatik kapatıldı.");
         if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(invoiceStatus))
             return (InvoiceDeliveryGuardPolicy.CancelledJobCode, "Fatura iptal edildi veya iptal ya da düzeltme sürecinde; bekleyen pazaryeri iletimi kapatıldı.");
         if (invoiceStatus == InvoiceStatus.ManualReview)
@@ -55,7 +55,7 @@ internal static class InvoiceDeliveryJobHygiene
     // invoice's key series, and the invoice's saved status is known and final.
     public static bool StoppedJobClosesForCancelledInvoice(JobStatus jobStatus, string jobDedupKey, string payloadJson, IReadOnlyDictionary<Guid, InvoiceStatus> invoiceStatuses) =>
         jobStatus is JobStatus.ManualReview or JobStatus.Blocked or JobStatus.Dead
-        && InvoicingJobProcessor.DeliveryJobTarget(payloadJson) is { } target
+        && InvoiceDeliveryRecoveryRules.DeliveryJobTarget(payloadJson) is { } target
         && jobDedupKey.StartsWith(KeyPrefix(target.InvoiceId), StringComparison.Ordinal)
         && invoiceStatuses.TryGetValue(target.InvoiceId, out var invoiceStatus)
         && InvoiceCancelledForGood(invoiceStatus);
@@ -73,7 +73,7 @@ internal static class InvoiceDeliveryJobHygiene
                     && (job.Status == JobStatus.ManualReview || job.Status == JobStatus.Blocked || job.Status == JobStatus.Dead))
                 .Select(job => new { job.Id, job.Status, job.JobDedupKey, job.PayloadJson })
                 .ToListAsync(cancellationToken))
-            .Select(job => (job.Id, job.Status, job.JobDedupKey, job.PayloadJson, InvoiceId: InvoicingJobProcessor.DeliveryJobTarget(job.PayloadJson)?.InvoiceId))
+            .Select(job => (job.Id, job.Status, job.JobDedupKey, job.PayloadJson, InvoiceId: InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson)?.InvoiceId))
             .Where(job => job.InvoiceId is { } invoiceId && (invoiceIds is null || invoiceIds.Contains(invoiceId)))
             .ToList();
         if (candidates.Count == 0) return 0;
@@ -91,7 +91,7 @@ internal static class InvoiceDeliveryJobHygiene
         foreach (var job in jobs)
         {
             if (!StoppedJobClosesForCancelledInvoice(job.Status, job.JobDedupKey, job.PayloadJson, statuses)) continue;
-            var invoiceId = InvoicingJobProcessor.DeliveryJobTarget(job.PayloadJson)!.Value.InvoiceId;
+            var invoiceId = InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson)!.Value.InvoiceId;
             var previous = $"{job.Status}:{job.LastErrorCode}";
             var reason = CloseReason(statuses[invoiceId], targetConfirmed: false)!.Value;
             Jobs.JobStateMachine.Cancel(db, job, now, reason.Code, reason.Summary, Jobs.JobEvent.Publish);
@@ -184,7 +184,7 @@ internal static class InvoiceDeliveryJobHygiene
         var closed = 0;
         foreach (var job in jobs)
         {
-            var target = InvoicingJobProcessor.DeliveryJobTarget(job.PayloadJson);
+            var target = InvoiceDeliveryRecoveryRules.DeliveryJobTarget(job.PayloadJson);
             var targetConfirmed = target?.PackageId is { } packageId
                 ? states.Any(state => state.PackageId == packageId && state.Status == "CONFIRMED")
                 : states.Count > 0 && states.All(state => state.Status == "CONFIRMED");
