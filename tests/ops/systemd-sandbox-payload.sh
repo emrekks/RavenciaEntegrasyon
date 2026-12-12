@@ -54,19 +54,25 @@ step "ln -s" ln -s -- "$dir/src/b.txt" "$dir/out/link"
 step "rm -rf" rm -rf -- "$dir/out/copy"
 
 # sha256sum, gzip, find, stat, sort: checksums of what was written, listings of the archive directories.
-step "sha256sum" bash -c 'cd "$1/src" && sha256sum -- a.gz b.txt > "$1/out/SUMS"' _ "$dir"
-step "sha256sum -c" bash -c 'cd "$1/src" && sha256sum -c --quiet "$1/out/SUMS"' _ "$dir"
+sha_write() { (cd "$dir/src" && sha256sum -- a.gz b.txt > "$dir/out/SUMS"); }
+sha_check() { (cd "$dir/src" && sha256sum -c --quiet "$dir/out/SUMS"); }
+find_list() { [[ "$(find "$dir/src" -mindepth 1 -maxdepth 1 -type f -name "*.gz" -printf "%f\n" | sort)" == *a.gz* ]]; }
+find_age() { [[ -n "$(find "$dir/src/b.txt" -maxdepth 0 -printf "%T@")" ]]; }
+find_delete() { touch "$dir/out/.x.incoming" && find "$dir/out" -maxdepth 1 -name ".*.incoming" -delete && [[ ! -e "$dir/out/.x.incoming" ]]; }
+flock_try() { exec 9>>"$dir/out/lock" && flock -n 9; }
+step "sha256sum" sha_write
+step "sha256sum -c" sha_check
 step "gzip -t" gzip -t "$dir/src/a.gz"
 step "gunzip -c" gunzip -c "$dir/src/a.gz"
-step "find -printf" bash -c 'find "$1/src" -mindepth 1 -maxdepth 1 -type f -name "*.gz" -printf "%f\n" | sort | grep -q a.gz' _ "$dir"
-step "find -printf %T@ (a file's age)" bash -c '[[ -n "$(find "$1/src/b.txt" -maxdepth 0 -printf "%T@")" ]]' _ "$dir"
-step "find -delete" bash -c 'touch "$1/out/.x.incoming" && find "$1/out" -maxdepth 1 -name ".*.incoming" -delete && [[ ! -e "$1/out/.x.incoming" ]]' _ "$dir"
+step "find -printf" find_list
+step "find -printf %T@ (a file's age)" find_age
+step "find -delete" find_delete
 step "stat" stat -c %Y -- "$dir/src/b.txt"
 step "date -u" date -u +%Y-%m-%dT%H:%M:%SZ
 
 # flock: the one-job-at-a-time locks (wal-archive.sh, offsite-copy.sh, deploy lock).
 if have flock; then
-  step "flock -n (fd 9)" bash -c 'exec 9>>"$1/out/lock" && flock -n 9' _ "$dir"
+  step "flock -n (fd 9)" flock_try
 fi
 
 # age, when the host has it (the worker container does the encrypting; the host copy only exists for the off-site copy).
