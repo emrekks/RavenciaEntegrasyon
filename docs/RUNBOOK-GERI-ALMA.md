@@ -587,21 +587,42 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
   Worker konteyneri çalışmıyorsa (deploy anı) tur "WAL delta skipped: worker not running" yazıp alarm vermeden atlanır, sonraki tur
   bekleyen parçaları gönderir; şifreleme ya da disk hatası ise çalışmayı düşürür ve alarm verir.
-  Artıkların Drive'a yüklenmesi, saklaması ve geri yüklenmesi worker tarafıdır (ayrı iş); o gelene kadar artıklar yalnız sunucuda
-  durur (yerelde taban yedekle sınırlı) ve pencere yine ~12 saattir. **Açmak (sahip, bir kerelik):**
-  `cd ~/RavenciaEntegrasyon && sudo touch deploy/secrets/wal_delta.enabled && bash deploy/scripts/install-backup-timer.sh`
-  (bayrak yoksa birimler kurulmaz). Doğrulama: `systemctl list-timers ravencia-wal-delta.timer --no-pager`, 15 dk sonra
+- **Artıkların Drive'a çıkışı (worker, `OffsiteWalDeltaCopier`):** ayar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni
+  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
+  (:10, :25, :40, :55 UTC: sunucu zamanlayıcısından 3 dk sonra) `offsite-extra/wal-delta/` klasörüne bakar: `.verified` yoksa
+  (yayın sürüyor ya da bayrak kapalı) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
+  ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
+  klasörünün `wal-delta` alt klasörüne yüklenir; Drive'ın sakladığı boyut ve MD5 yerel dosyayla tutmazsa kopya silinir ve sonraki
+  turda yeniden gönderilir. Sağlaması tutmayan dosya gönderilmez, hata olarak kaydedilir. Tur tam set kopyasıyla aynı `OFFSITE1`
+  kilidini alır (kilit doluysa tur atlanır; iki worker kopyasında da tek gönderim); bir turda 10 dakikadan sonra yeni yükleme
+  başlamaz, kalan dosyalar sonraki turu bekler (tam set kopyası en çok o tur kadar bekler). Hangi artığın gönderildiği
+  `iam.tenant_settings` › `offsite-backup-state` satırında tutulur (`walDeltaSent`; ayrıca `walDeltaLastSuccessAt`: Drive'ın
+  sunucuyla son kez tam eşit olduğu an, `walDeltaLastError`, `walDeltaOnDrive`); yeni tablo ya da göç yoktur. **Tam set kopyası
+  `wal-delta` klasörünü artık eklemez** (12 Aralık 2026'dan beri; `wal` ve `escrow` ekleri aynen gider). **Drive saklaması:**
+  sunucunun sildiği bir artık (yeni taban yedek geldi) ilk görüldüğü an kaydedilir; Drive'daki en yeni set kopyası o andan SONRA
+  yayımlanmış bir `wal` arşivi (yani en az o kadar yeni bir taban) taşıyınca ve o kopya Drive'da duruyorsa silinir. Yalnız worker'ın
+  kendi yüklediği ve ad kalıbına uyan dosyalar silinir; klasördeki başka hiçbir şeye dokunulmaz.
+  **Açmak (sahip; ayar ve bayrak birlikte, bu sırayla):** 1) `echo 'MARKETPLACEHUB_WAL_DELTA_DRIVE=true' | sudo tee -a deploy/secrets/production.env`
+  ve yeniden deploy (Actions › Deploy › `redeploy`); doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`
+  → `true` (klasör yokken worker hiçbir şey göndermez). 2) `cd ~/RavenciaEntegrasyon && sudo touch deploy/secrets/wal_delta.enabled && bash deploy/scripts/install-backup-timer.sh`
+  (bayrak yoksa birimler kurulmaz). Ters sıra (önce bayrak) artıkları birkaç tur yalnız sunucuda bırakır, zararsızdır.
+  Doğrulama: `systemctl list-timers ravencia-wal-delta.timer --no-pager`, 15 dk sonra
   `sudo ls -la $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta/` (`.tar.age`,
   `SHA256SUMS`, `.verified`, `.last-shipped`), `journalctl -u ravencia-wal-delta -n 20 --no-pager` ("WAL delta published" ya da
-  "nothing new") ve `sudo bash deploy/backup/wal-archive.sh delta` elle. **Geri alma (iki adım, sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ
-  (`install-backup-timer.sh` hiçbir zaman devre dışı bırakmaz), `systemctl disable --now` şarttır:
+  "nothing new") ve `sudo bash deploy/backup/wal-archive.sh delta` elle; worker tarafı: `/prod-logs logs worker --since 30m --grep "WAL delta"`
+  ("WAL delta turn: … on Drive …") ve `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
+  **Geri alma (sırayla):** bayrak dosyasını silmek zamanlayıcıyı KAPATMAZ (`install-backup-timer.sh` hiçbir zaman devre dışı
+  bırakmaz), `systemctl disable --now` şarttır:
   `sudo systemctl disable --now ravencia-wal-delta.timer && sudo rm deploy/secrets/wal_delta.enabled`, sonra eski artık klasörünü silin:
-  `sudo rm -rf "$(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta"`. Klasörü
-  silmezseniz kalır: temizliği yalnız `delta` yapar (zamanlayıcı kapalıyken kimse yapmaz) ve içindeki `.verified` yüzünden worker
-  onu her yedek setine eklemeye devam eder. **Geri yükleme (sunucu kaybı):** son Drive setinden `wal-archive.tar.age` (taban + WAL) açılır,
-  üstüne `wal-delta/*.tar.age` artıkları (adlarındaki zaman sırasıyla, her biri `wal/<parça>.gz` dosyaları taşır) aynı `wal/` dizinine
-  açılır ve `restore_command` ile oynatılır; hedef zaman son artığın zamanına kadar olabilir. Bu yol worker tarafı gelince ve özel
-  anahtarla tatbikatla doğrulanmadan canlı kurtarma planına yazılmaz.
+  `sudo rm -rf "$(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_backup_staging)/offsite-extra/wal-delta"`; son olarak
+  `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=false` ve yeniden deploy. Klasör silinmezse kalır (temizliği yalnız `delta`
+  yapar) ama artık hiçbir sete eklenmez; `.verified` durdukça açık worker yeni dosya bulmaz, yalnız bakar. Drive'daki `wal-delta`
+  alt klasörü kendiliğinden silinmez (sahip Drive'dan siler).
+  **Geri yükleme (sunucu kaybı), sıra:** 1) en yeni Drive set kopyasından `extra/wal/wal-archive.tar.age` açılır (taban `base/<zaman>/`
+  + ship anına kadar `wal/`); 2) Drive'daki `wal-delta/*.tar.age` artıkları adlarındaki zaman sırasıyla aynı köke açılır (her biri
+  `wal/<parça>.gz` taşır; ship arşivinde zaten olan parça aynıdır, `tar --skip-old-files` ile atlanır); 3) `restore_command` ile
+  oynatılır; hedef zaman son artığın zamanına kadar olabilir. Bu yol age özel anahtarıyla tatbikatta doğrulanmadan canlı kurtarma
+  planına yazılmaz; süresi ölçülmemiştir.
 - **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
   `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
   bir taban taşır: saklama gün sayısını buna göre seçin.

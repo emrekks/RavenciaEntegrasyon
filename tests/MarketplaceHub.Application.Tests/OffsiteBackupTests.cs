@@ -345,7 +345,7 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
     }
 
     public Task<string> RefreshAccessTokenAsync(GoogleOAuthClient client, string refreshToken, CancellationToken cancellationToken) =>
-        AuthorizationInvalid ? throw new GoogleDriveException("GOOGLE_AUTH_INVALID", "Google yetkisi geçersiz.", authorization: true) : Task.FromResult("access-" + refreshToken);
+        ++Calls > 0 && AuthorizationInvalid ? throw new GoogleDriveException("GOOGLE_AUTH_INVALID", "Google yetkisi geçersiz.", authorization: true) : Task.FromResult("access-" + refreshToken);
 
     public Task RevokeAsync(string token, CancellationToken cancellationToken) { Revoked.Add(token); return Task.CompletedTask; }
     public Task<string?> FindFolderAsync(string accessToken, string name, CancellationToken cancellationToken) => Task.FromResult(Folder);
@@ -356,21 +356,46 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
     public Dictionary<string, DriveObject> MediaFiles { get; } = new(StringComparer.Ordinal);
     public Exception? MediaListFails { get; set; }
 
+    // Other subfolders of the backup folder by name (the WAL deltas' "wal-delta") and what they hold.
+    public Dictionary<string, string> ChildFolders { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Dictionary<string, DriveObject>> ChildFiles { get; } = new(StringComparer.Ordinal);
+    public Exception? UploadFails { get; set; }
+    public Action? BeforeUpload { get; set; }
+    public int Calls { get; private set; }
+
     public Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken) =>
+        ++Calls > 0 && ChildFiles.TryGetValue(folderId, out var child) ? Task.FromResult<IReadOnlyList<DriveObject>>(child.Values.ToList()) :
         folderId == MediaFolder && MediaFolder is not null
             ? MediaListFails is { } failure ? Task.FromException<IReadOnlyList<DriveObject>>(failure) : Task.FromResult<IReadOnlyList<DriveObject>>(MediaFiles.Values.ToList())
             : Task.FromResult<IReadOnlyList<DriveObject>>(Files.Values.ToList());
 
     public int ChildFolderCalls { get; private set; }
-    public Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) { ChildFolderCalls++; return Task.FromResult(MediaFolder); }
-    public Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) => Task.FromResult(MediaFolder = $"{parentId}/{name}");
+    public Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
+    {
+        ChildFolderCalls++;
+        Calls++;
+        return Task.FromResult(name == OffsiteBackupCopier.MediaFolderName ? MediaFolder : ChildFolders.GetValueOrDefault(name));
+    }
+
+    public Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
+    {
+        Calls++;
+        if (name == OffsiteBackupCopier.MediaFolderName) return Task.FromResult(MediaFolder = $"{parentId}/{name}");
+        var id = ChildFolders[name] = $"{parentId}/{name}";
+        ChildFiles[id] = new(StringComparer.Ordinal);
+        return Task.FromResult(id);
+    }
 
     public async Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken)
     {
+        Calls++;
+        BeforeUpload?.Invoke();
+        if (UploadFails is { } failure) throw failure;
         using var buffer = new MemoryStream();
         await writeContent(buffer, cancellationToken);
         var file = new DriveObject("id-" + name + "-" + (++uploads), name, buffer.Length, Convert.ToHexStringLower(MD5.HashData(buffer.ToArray())));
-        if (folderId == MediaFolder && MediaFolder is not null) MediaFiles[name] = file;
+        if (ChildFiles.TryGetValue(folderId, out var child)) child[name] = file;
+        else if (folderId == MediaFolder && MediaFolder is not null) MediaFiles[name] = file;
         else Files[name] = file;
         Uploaded[name] = buffer.ToArray();
         return file;
@@ -378,7 +403,10 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
 
     public Task DeleteAsync(string accessToken, string fileId, CancellationToken cancellationToken)
     {
+        Calls++;
         Deleted.Add(fileId);
+        foreach (var child in ChildFiles.Values)
+            foreach (var key in child.Where(pair => pair.Value.Id == fileId).Select(pair => pair.Key).ToList()) child.Remove(key);
         foreach (var key in Files.Where(pair => pair.Value.Id == fileId).Select(pair => pair.Key).ToList()) Files.Remove(key);
         foreach (var key in MediaFiles.Where(pair => pair.Value.Id == fileId).Select(pair => pair.Key).ToList()) MediaFiles.Remove(key);
         return Task.CompletedTask;

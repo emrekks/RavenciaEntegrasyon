@@ -119,6 +119,17 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("mediaLastRunAt")] public DateTimeOffset? MediaLastRunAt { get; set; }
         [JsonPropertyName("mediaLastError")] public string? MediaLastError { get; set; }
         [JsonPropertyName("mediaTombstones")] public Dictionary<string, DateTimeOffset>? MediaTombstones { get; set; }
+        // When the host published the WAL archive (extra/wal) the last set copy carried (its file's write time); null when
+        // that copy had none. The WAL delta copier's retention keys on it (OffsiteWalDeltaCopier).
+        [JsonPropertyName("lastWalShippedAt")] public DateTimeOffset? LastWalShippedAt { get; set; }
+        // The 15-minute WAL deltas (OffsiteWalDeltaCopier): each one sent to Drive with its size and the MD5 Drive stored, the
+        // ones gone from the host with the time they were first missing, and the last turn's outcome.
+        [JsonPropertyName("walDeltaSent")] public Dictionary<string, WalDeltaSent>? WalDeltaSent { get; set; }
+        [JsonPropertyName("walDeltaTombstones")] public Dictionary<string, DateTimeOffset>? WalDeltaTombstones { get; set; }
+        [JsonPropertyName("walDeltaLastRunAt")] public DateTimeOffset? WalDeltaLastRunAt { get; set; }
+        [JsonPropertyName("walDeltaLastSuccessAt")] public DateTimeOffset? WalDeltaLastSuccessAt { get; set; }
+        [JsonPropertyName("walDeltaLastError")] public string? WalDeltaLastError { get; set; }
+        [JsonPropertyName("walDeltaOnDrive")] public int? WalDeltaOnDrive { get; set; }
         [JsonPropertyName("lastError")] public string? LastError { get; set; }
         [JsonPropertyName("lastErrorAt")] public DateTimeOffset? LastErrorAt { get; set; }
         [JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }
@@ -127,6 +138,13 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("runningSince")] public DateTimeOffset? RunningSince { get; set; }
         [JsonPropertyName("alertSentAt")] public DateTimeOffset? AlertSentAt { get; set; }
         [JsonPropertyName("remoteCopies")] public int? RemoteCopies { get; set; }
+    }
+
+    public sealed class WalDeltaSent
+    {
+        [JsonPropertyName("size")] public long Size { get; set; }
+        [JsonPropertyName("md5")] public string? Md5 { get; set; }
+        [JsonPropertyName("at")] public DateTimeOffset At { get; set; }
     }
 
     // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────
