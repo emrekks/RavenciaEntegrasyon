@@ -131,24 +131,35 @@ public sealed partial class InvoicingJobProcessor
     internal const string SupersededAttemptCode = "INVOICE_SUBMISSION_SUPERSEDED";
 
     // 12 Dec 2026: a run that lost the submission to another run can leave its attempt STARTED for good. Once the invoice is
-    // issued (Submitted or Completed, with the provider's reference) and a later attempt of it was accepted, such an attempt is
-    // closed as UNKNOWN (its own answer was never recorded; the invoice exists under the same UUID either way) with
-    // SupersededAttemptCode. Nothing else of the invoice changes; an invoice in any other state keeps its attempts as they are.
+    // issued (IsIssuedState, the one definition Submit's "issued by another run" uses, with the provider's reference) and a
+    // later attempt of it was accepted, such an attempt is closed as UNKNOWN (its own answer was never recorded; the invoice
+    // exists under the same UUID either way) with SupersededAttemptCode. Nothing else of the invoice changes; an invoice in
+    // any other state keeps its attempts as they are.
     private async Task CloseSupersededStartedAttemptsAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken)
     {
-        if (invoice.Status is not (InvoiceStatus.Submitted or InvoiceStatus.Completed) || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
-        var attempts = await db.InvoiceSubmissionAttempts.Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id).ToListAsync(cancellationToken);
+        if (!IsIssuedState(invoice.Status) || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
+        var attempts = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
+            .Select(x => new { x.Id, x.Outcome, x.AttemptNumber }).ToListAsync(cancellationToken);
         var lastAccepted = attempts.Where(x => x.Outcome == "SUCCEEDED").Select(x => (int?)x.AttemptNumber).Max();
-        var superseded = attempts.Where(x => x.Outcome == "STARTED" && x.AttemptNumber < lastAccepted).ToList();
-        if (superseded.Count == 0) return;
+        var candidates = attempts.Where(x => x.Outcome == "STARTED" && x.AttemptNumber < lastAccepted).Select(x => x.Id).ToArray();
+        if (candidates.Length == 0) return;
+        // Locked and read again: an attempt another writer closed meanwhile (its own run's answer, the owner's statement)
+        // keeps that outcome; only one still STARTED is closed here.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var stillStarted = await db.InvoiceSubmissionAttempts.FromSqlInterpolated($"""
+            SELECT * FROM billing.invoice_submission_attempts
+            WHERE "TenantId" = {tenantId} AND "Id" = ANY({candidates}) AND "Outcome" = 'STARTED'
+            FOR UPDATE
+            """).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
-        foreach (var attempt in superseded)
+        foreach (var attempt in stillStarted)
         {
             attempt.Outcome = "UNKNOWN";
             attempt.ErrorCode = SupersededAttemptCode;
             attempt.CompletedAt = now;
         }
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 
     // Whether the read just filled the invoice number or ETTN the invoice lacked.

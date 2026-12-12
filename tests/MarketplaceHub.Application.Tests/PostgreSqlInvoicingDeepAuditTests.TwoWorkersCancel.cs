@@ -95,18 +95,24 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
-    // Without a race the request goes out as before, once per run: a retry after an answered refusal sends again.
-    [PostgreSqlFact]
-    public async Task ACancellationRetriedAfterAnAnsweredRefusal_IsRequestedAgain()
+    // Without a race the request goes out as before, once per run: a run after an answered refusal sends again, whether the
+    // refusal kept the cancellation pending (409 conflict, retried) or refused it (400/422, CancellationRejected, requested again).
+    [PostgreSqlTheory]
+    [InlineData(AdapterErrorClass.BusinessConflict, 409, InvoiceStatus.CancellationPending)]
+    [InlineData(AdapterErrorClass.Validation, 400, InvoiceStatus.CancellationRejected)]
+    [InlineData(AdapterErrorClass.Validation, 422, InvoiceStatus.CancellationRejected)]
+    public async Task ACancellationRunAfterAnAnsweredRefusal_IsRequestedAgain(AdapterErrorClass errorClass, int httpStatus, InvoiceStatus afterRefusal)
     {
-        var seed = NewSeed("mw-cancel-retry", InvoiceStatus.CancellationPending);
+        var seed = NewSeed($"mw-cancel-retry-{httpStatus}", InvoiceStatus.CancellationPending);
         await SeedAsync(seed);
         try
         {
             var calls = new CancelCalls();
-            var refusing = new CancelProvider(calls) { Answer = AdapterResult<InvoiceCancellationResult>.Failure(new(AdapterErrorClass.BusinessConflict, "EFATURAM_CONFLICT", "Çakışma.", 409, null, null)) };
+            var refusing = new CancelProvider(calls) { Answer = AdapterResult<InvoiceCancellationResult>.Failure(new(errorClass, "EFATURAM_REFUSED", "Reddedildi.", httpStatus, null, null)) };
             await using (var db = fixture.CreateContext())
-                Assert.Equal(JobCompletionKind.Retry, (await NewProcessor(db, null, OpenWrites, refusing).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceCancellation, InvoicePayload(seed), "mw-retry", CancellationToken.None)).Kind);
+                Assert.False((await NewProcessor(db, null, OpenWrites, refusing).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceCancellation, InvoicePayload(seed), "mw-retry", CancellationToken.None)).Succeeded);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(afterRefusal, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
             await using (var db = fixture.CreateContext())
                 Assert.True((await NewProcessor(db, null, OpenWrites, new CancelProvider(calls)).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceCancellation, InvoicePayload(seed), "mw-retry", CancellationToken.None)).Succeeded);
             Assert.Equal(2, calls.Cancels);

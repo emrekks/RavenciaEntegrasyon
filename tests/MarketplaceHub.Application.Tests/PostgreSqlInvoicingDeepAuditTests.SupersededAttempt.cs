@@ -6,7 +6,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // 12 Dec 2026: the invoice's reconcile closes a submission attempt left STARTED by a run that lost to a later, accepted attempt,
-// once the invoice is issued (Submitted or Completed with the provider's reference). Any other attempt or invoice stays as it is.
+// once the invoice is issued (IsIssuedState, with the provider's reference). Any other attempt or invoice stays as it is.
 public sealed partial class PostgreSqlInvoicingDeepAuditTests
 {
     [PostgreSqlTheory]
@@ -16,8 +16,10 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     [InlineData(InvoiceStatus.Submitted, "SUCCEEDED,STARTED", "SUCCEEDED,STARTED")]
     // No accepted attempt: unknown stays unknown.
     [InlineData(InvoiceStatus.Submitted, "STARTED,UNKNOWN", "STARTED,UNKNOWN")]
-    // Other invoice states keep their attempts.
-    [InlineData(InvoiceStatus.Accepted, "STARTED,SUCCEEDED", "STARTED,SUCCEEDED")]
+    [InlineData(InvoiceStatus.Accepted, "STARTED,SUCCEEDED", "UNKNOWN,SUCCEEDED")]
+    [InlineData(InvoiceStatus.MarketplaceFailed, "STARTED,SUCCEEDED", "UNKNOWN,SUCCEEDED")]
+    // An invoice not issued (IsIssuedState) keeps its attempts.
+    [InlineData(InvoiceStatus.Cancelled, "STARTED,SUCCEEDED", "STARTED,SUCCEEDED")]
     [InlineData(InvoiceStatus.ManualReview, "STARTED,SUCCEEDED", "STARTED,SUCCEEDED")]
     public async Task TheReconcileClosesOnlyAStartedAttemptALaterAcceptedOneSuperseded(InvoiceStatus status, string outcomes, string expected)
     {
