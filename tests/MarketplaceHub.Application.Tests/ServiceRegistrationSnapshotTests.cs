@@ -15,6 +15,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ServiceRegistrationSnapshotTests
 {
     private const string SnapshotFile = "ServiceRegistrations.snapshot.txt";
+    private const string WindowsOnlyService = "Microsoft.AspNetCore.DataProtection.IRegistryPolicyResolver";
 
     [Fact]
     public void RegistrationsMatchTheSnapshot()
@@ -49,7 +50,10 @@ public sealed class ServiceRegistrationSnapshotTests
         foreach (var (key, value) in switches) settings[key] = value;
         var services = new ServiceCollection();
         services.AddMarketplaceInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
-        return services.Select((descriptor, index) => $"{index}|{descriptor.Lifetime}|{Name(descriptor.ServiceType)}|{Source(descriptor)}");
+        // ASP.NET Data Protection adds its registry policy reader on Windows only (OperatingSystem.IsWindows()); it is left out
+        // so the list, and every position in it, is the same on a Windows machine and on the Linux CI runner.
+        return services.Where(descriptor => descriptor.ServiceType.FullName != WindowsOnlyService)
+            .Select((descriptor, index) => $"{index}|{descriptor.Lifetime}|{Name(descriptor.ServiceType)}|{Source(descriptor)}");
     }
 
     private static string Source(ServiceDescriptor descriptor)
