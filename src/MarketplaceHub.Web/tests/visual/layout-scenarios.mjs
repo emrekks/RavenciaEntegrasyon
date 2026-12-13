@@ -10,6 +10,8 @@ export const layoutWidths = [1440, 1085, 375]
  * (QA-009: those read the CSS text; this measures that the tables really fit a wide window with the menu pinned).
  */
 export const tableWidths = [1920, 1440, 1262, 1085, 375]
+/** 1231 px: a laptop window with the menu open, a 951 px content area. Siparişler, Faturalar and Ürünler tables fit it (13 Dec 2026: each scrolled 7-16 px sideways and cut a checkbox or the İşlemler button). */
+export const fitWidth = 1231
 export const layoutThemes = ['dark', 'light']
 /**
  * Tablet widths (UX-001, 6 Dec 2026: pages slid sideways at 800-1084 px and no check measured there). Every screen that
@@ -18,8 +20,8 @@ export const layoutThemes = ['dark', 'light']
  */
 export const tabletWidths = [1024, 800]
 
-const listPage = ({ name, path, table, strip = '.rr-metrics', widths }) => ({
-  name, path, widths,
+const listPage = ({ name, path, table, strip = '.rr-metrics', widths, checks }) => ({
+  name, path, widths, checks,
   ready: [`${strip} > *`, `${table} tbody tr`],
   expect: [
     { rule: 'K6', selector: '.rr-filters' },
@@ -28,6 +30,54 @@ const listPage = ({ name, path, table, strip = '.rr-metrics', widths }) => ({
     { rule: 'K11', selector: table },
   ],
 })
+
+// At the 1231 px fit width (runs inside the page): the table wrapper does not scroll sideways (table <= wrapper), the first and last cells are whole inside it,
+// an order cell's "Alıcı: name [tag]" is one line, the Faturalar buyer button keeps the cell padding on both sides, and a product row shows its model code whole without a label.
+export function fitWidthCheck() {
+  const out = []
+  if (innerWidth !== 1231) return out
+  const wrap = document.querySelector('.rr-tblwrap, .invoice-reference-table')
+  if (!wrap) return ['tablo sarmalayıcısı bulunamadı']
+  const table = wrap.querySelector('table') ?? wrap
+  if (table.getBoundingClientRect().width > wrap.clientWidth + 0.5 || wrap.scrollWidth > wrap.clientWidth + 0.5) out.push(`tablo sarmalayıcıya sığmıyor: tablo ${table.getBoundingClientRect().width.toFixed(1)} px, sarmalayıcı ${wrap.clientWidth} px, kaydırma ${wrap.scrollWidth} px`)
+  const lines = [...document.querySelectorAll('.rr-ordercell small.rr-buyer-inline')].filter(el => el.getBoundingClientRect().height > 24)
+  if (lines.length) out.push(`alıcı satırı tek satır değil (${lines.length} satır, ilki ${lines[0].getBoundingClientRect().height.toFixed(0)} px)`)
+  for (const row of document.querySelectorAll('.invoice-reference-row')) {
+    const cell = row.querySelector('.invoice-reference-buyer'); const button = cell?.querySelector('button')
+    if (!cell || !button) continue
+    const c = cell.getBoundingClientRect(); const b = button.getBoundingClientRect(); const style = getComputedStyle(cell)
+    const left = b.left - c.left; const right = c.right - b.right
+    if (left < parseFloat(style.paddingLeft) - 0.5 || right < parseFloat(style.paddingRight) - 1.5) out.push(`alıcı düğmesi hücre boşluğunu aşıyor: sol ${left.toFixed(1)} px, sağ ${right.toFixed(1)} px (boşluk ${style.paddingLeft})`)
+    break
+  }
+  // Sample names of 13, 17 and 22 characters in the first order row (restored afterwards): 13 and 17 show whole (90% of real names are up to 17), 22 stays on one line.
+  const name = document.querySelector('.rr-ordercell small.rr-buyer-inline > .rr-buyer-name')
+  if (name) {
+    const original = name.textContent
+    for (const [text, whole] of [['Zeynep Kaya Yılm'.slice(0, 13), true], ['Mehmet Ali Yıldırım'.slice(0, 17), true], ['Muhammed Emin Karakaya'.slice(0, 22), false]]) {
+      name.textContent = text
+      const line = name.parentElement
+      if (line.getBoundingClientRect().height > 24) out.push(`${text.length} karakterlik alıcı adı tek satır değil (${line.getBoundingClientRect().height.toFixed(0)} px)`)
+      if (whole && name.scrollWidth > name.clientWidth + 0.5) out.push(`${text.length} karakterlik alıcı adı kısalıyor: ${name.clientWidth} px alanda ${name.scrollWidth} px gerekli`)
+      const tag = line.querySelector('.rr-buyer-tag')
+      if (tag && tag.getBoundingClientRect().right > line.getBoundingClientRect().right + 0.5) out.push(`${text.length} karakterlik adta etiket hücreden taşıyor`)
+    }
+    name.textContent = original
+  }
+  const strong = document.querySelector('.invoice-reference-row > .invoice-reference-buyer > strong')
+  if (strong) {
+    const original = strong.textContent
+    strong.textContent = 'Muhammed Emin Karakaya Yıldız'
+    if (strong.getBoundingClientRect().height > 24) out.push(`Faturalar alıcı adı uzun adta tek satır değil (${strong.getBoundingClientRect().height.toFixed(0)} px)`)
+    strong.textContent = original
+  }
+  for (const small of document.querySelectorAll('.rr-prodcell small')) {
+    const code = small.querySelector('b')
+    if (/Model Kodu:/.test(small.textContent)) out.push('ürün hücresinde "Model Kodu:" etiketi var')
+    if (code && (code.scrollWidth > code.clientWidth + 1 || code.getBoundingClientRect().right > small.getBoundingClientRect().right + 1)) out.push(`model kodu kesiliyor: ${code.textContent}`)
+  }
+  return out
+}
 
 // Entegrasyon Durumu on a phone (İşlem Takibi › API Sağlık): every connection is a card of equal columns. Inside a card the cells of one grid
 // row are one height (±1), each value is one line with its dot at its column's left edge, nothing is cut or leaves its cell.
@@ -90,10 +140,11 @@ export function payoutRowsCheck() {
 }
 
 export const layoutScenarios = [
-  listPage({ name: 'orders', path: '/orders', table: 'table.rr-tbl', widths: tableWidths }),
+  listPage({ name: 'orders', path: '/orders', table: 'table.rr-tbl', widths: [...tableWidths, fitWidth], checks: [{ rule: 'K1', run: fitWidthCheck }] }),
   listPage({ name: 'returns', path: '/returns', table: 'table.rr-tbl', widths: tableWidths }),
-  ...[['invoices', '/invoices', tableWidths], ['invoices-cancelled', '/invoices?tab=CANCELLED', [1440, 1262]]].map(([name, path, widths]) => ({
+  ...[['invoices', '/invoices', [...tableWidths, fitWidth]], ['invoices-cancelled', '/invoices?tab=CANCELLED', [1440, 1262]]].map(([name, path, widths]) => ({
     name, path, widths,
+    checks: [{ rule: 'K1', run: fitWidthCheck }],
     ready: ['.invoice-reference-metrics > *', '.invoice-reference-row'],
     expect: [
       { rule: 'K6', selector: '.rr-filters' },
@@ -101,7 +152,7 @@ export const layoutScenarios = [
       { rule: 'K11', selector: '.invoice-reference-head', desktop: true },
     ],
   })),
-  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl' }),
+  listPage({ name: 'products', path: '/products', table: 'table.rr-ptbl', widths: [...layoutWidths, fitWidth], checks: [{ rule: 'K1', run: fitWidthCheck }] }),
   {
     name: 'jobs', path: '/jobs',
     ready: ['.jobs-reference-table tbody tr'],
