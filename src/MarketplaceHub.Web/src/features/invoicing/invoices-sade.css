@@ -415,6 +415,10 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
    sideways, and the Alıcı column (112px) was narrower than its own product-summary button (111px) and left it no cell padding. Up to 1279px the cells
    take 8px padding (as the Siparişler table does at its narrowest) and every minimum is at least the column's measured min-content (head label + funnel, ring + text, the
    product-summary button 111px + 8px each side): 172 + 130 + 132 + 132 + 150 + 104 + 118 = 938px. */
+/* 13 Dec (2): on desktop the buyer name is one line; a name longer than the column ends in an ellipsis (the whole name is in its title). */
+@media (min-width: 1025px) {
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-buyer > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 @media (min-width: 1025px) and (max-width: 1279px) {
   .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-table { --ir-pl: 8px; --ir-pr: 8px; }
   .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(172px, 200px) minmax(130px, 1.2fr) minmax(132px, 1.4fr) minmax(132px, 1.28fr) minmax(150px, 1.62fr) minmax(104px, 1.04fr) minmax(118px, 1.24fr); }

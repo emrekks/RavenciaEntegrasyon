@@ -1291,7 +1291,7 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 /* 5 Dec (2): the buyer column holds a full name (about 20 characters) on one line, so it gets its room from the columns with slack (order, cargo,
    invoice, actions). The Bilgiler column is capped at --rr-cap (thumbnail + a 45-50 character title); a wider table shares what is left among the
    other columns in proportion (--rr-f-*, their content weights), so the table still fills its box. col width = max(own content + padding, share). */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(218px + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(var(--rr-ow, 218px) + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(88px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: max(calc(71px + 2 * var(--rr-op)), calc(var(--rr-f-price) * (100cqw - var(--rr-cap)))); }
@@ -1305,7 +1305,9 @@ main .rr.rr.rr-orders .rr-tblwrap.rr-tblwrap { container: ordtbl / inline-size; 
 main .rr.rr-orders .rr-tbl.rr-tbl { --rr-op-fit: 8px; --rr-cols: 869px; --rr-ncols: 12; }
 /* 13 Dec: with the buyer folded into the order cell (rr-no-buyer, no Alıcı column: 88px + 2 paddings less) the table needs 781px + 10 paddings = 861px,
    not 965px; the six-column minimum made a 951px content area scroll sideways and cut the checkboxes and the Actions column. */
-main .rr.rr-orders .rr-tbl.rr-no-buyer { --rr-cols: 781px; --rr-ncols: 10; }
+/* 13 Dec (2): with the buyer in the order cell its line "Alıcı: name [tag]" needs 211px (the name 97px at the 90th percentile of real names): the order column takes 24px
+   from the product column (the table total stays 861px), so 9 of 10 names show whole. */
+main .rr.rr-orders .rr-tbl.rr-no-buyer { --rr-cols: 781px; --rr-ncols: 10; --rr-ow: 242px; }
 main .rr.rr-orders .rr-tbl.rr-tbl :is(col.rr-c-price, td.rr-price-col) { display: none; }
 main .rr.rr-orders .rr-tbl.rr-tbl:not(.rr-no-buyer) thead th:nth-child(4), main .rr.rr-orders .rr-tbl.rr-tbl.rr-no-buyer thead th:nth-child(3) { display: none; }
 main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-card-only { display: block; }
