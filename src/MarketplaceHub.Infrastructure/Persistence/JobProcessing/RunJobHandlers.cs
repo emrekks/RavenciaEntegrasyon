@@ -216,14 +216,14 @@ internal sealed class ProductJobRunHandler(Func<JobRunContext, JobRunServices> s
 }
 
 // The webhook ingests of every marketplace that sends notices (WebhookIngestService).
-internal sealed class WebhookIngestRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class WebhookIngestRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ShopifyWebhookIngest, MarketplaceJobTypes.HepsiburadaWebhookIngest];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).WebhookIngest.IngestWebhook(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).WebhookIngest.IngestWebhook(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken), request.JobType);
 }
 
 // The connection test of every marketplace (ConnectionTestService).

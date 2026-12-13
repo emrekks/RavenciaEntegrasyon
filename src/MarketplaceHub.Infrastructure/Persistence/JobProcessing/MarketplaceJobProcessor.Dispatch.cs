@@ -155,7 +155,7 @@ public sealed partial class MarketplaceJobProcessor
         ([.. ProductSyncRunHandler.Types], Direct(p => p.ProductSyncHandler)),
         ([.. ReturnReadRunHandler.Types], Bool(p => p.ReturnReadHandler)),
         ([.. CatalogStructureImportRunHandler.Types], Direct(p => p.CatalogStructureImportHandler)),
-        ([.. WebhookIngestRunHandler.Types], Bool(p => p.WebhookIngestHandler)),
+        ([.. WebhookIngestRunHandler.Types], Direct(p => p.WebhookIngestHandler)),
         ([.. ActionJobRunHandler.Types], Bool(p => p.ActionJobHandler)));
 
     // The generic refusal of the bool path when the method named none: the job type is named, so the error screen tells
