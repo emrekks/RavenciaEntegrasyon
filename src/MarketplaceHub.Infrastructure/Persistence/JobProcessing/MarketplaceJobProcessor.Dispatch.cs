@@ -122,10 +122,9 @@ public sealed partial class MarketplaceJobProcessor
     // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
     // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.
     private static readonly DispatchRoute CargoInfoRoute = new(typeof(TrendyolCargoInfoRunHandler),
-        (_, a, _) => Task.FromResult(a.Platform == PlatformCodes.Trendyol
-            ? null
-            : JobExecutionResult.SuccessWithNote("CARGO_INFO_NOT_APPLICABLE", "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok.")),
-        RunBool(p => p.TrendyolCargoInfoHandler));
+        async (p, a, cancellationToken) => a.Platform == PlatformCodes.Trendyol
+            ? await p.TrendyolCargoInfoHandler.HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken)
+            : JobExecutionResult.SuccessWithNote("CARGO_INFO_NOT_APPLICABLE", "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok."));
 
     // ARC-006: the one dispatch table. Every processor job type has exactly one row (a second row for a type throws when the
     // table is built); ProcessAsync decides from this row alone, and a type without a row ends Blocked F3_JOB_REJECTED, as

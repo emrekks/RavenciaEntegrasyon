@@ -43,7 +43,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
 
         [MarketplaceJobTypes.OrderReconciliation] = "DirectThenBool:OrderReadRunHandler",
         [MarketplaceJobTypes.OrderInvoiceReconciliation] = "DirectThenBool:OrderInvoiceReconciliationRunHandler",
-        [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = "DirectThenBool:TrendyolCargoInfoRunHandler",
+        [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = "Direct:TrendyolCargoInfoRunHandler",
 
         [MarketplaceJobTypes.ConnectionTest] = "Direct:ConnectionTestRunHandler",
         [MarketplaceJobTypes.ShopifyConnectionTest] = "Direct:ConnectionTestRunHandler",

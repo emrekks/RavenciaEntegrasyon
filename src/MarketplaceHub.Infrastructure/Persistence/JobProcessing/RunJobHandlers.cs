@@ -102,14 +102,14 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
 
 // Trendyol's cargo-info check (OrderReadService.ReconcileTrendyolCargoInfo); another store's job ends in the dispatch
 // table with its "not applicable" note before it gets here.
-internal sealed class TrendyolCargoInfoRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class TrendyolCargoInfoRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).OrderRead.ReconcileTrendyolCargoInfo(request.TenantId, request.ConnectionId, request.CorrelationId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).OrderRead.ReconcileTrendyolCargoInfo(request.TenantId, request.ConnectionId, request.CorrelationId, cancellationToken), request.JobType);
 }
 
 // The listing verification scan and the single-code lookups it queues (ListingVerificationService); both answer with a
