@@ -13,6 +13,7 @@ import { marketplaceProductSearchUrl } from './marketplace-product-link'
 import { Button, EmptyState, LoadingState, Tabs, UiIcon } from '../../shared/components'
 import { ListEmptyState } from '../../shared/components/EmptyState'
 import { platformLogoClass, platformLogoSource } from '../../shared/platform-logos'
+import { platformDisplayNames, readsQuestions } from '../../shared/platform-names'
 import { productImageFallbackUrls } from '../marketplace/product-image-lookups'
 import { questionDeadline, questionDeadlineLabel } from './question-time'
 import { visibleQuestionConversation, type QuestionConversation } from './question-conversation'
@@ -54,7 +55,7 @@ export function questionSyncIsStale(states: Array<{ lastSuccessAt?: string | nul
 type Template = ApiAnswer<'getQuestionTemplates'>[number]
 type Connection = ApiAnswer<'getConnections'>['items'][number]
 // The connections whose customer questions the panel reads: active Trendyol, Hepsiburada, N11 and Pazarama stores.
-const questionConnections = (page: { items: Connection[] }) => page.items.filter(item => ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA'].includes(item.platformCode) && ['ACTIVE', 'VERIFIED'].includes(item.status.toUpperCase()))
+const questionConnections = (page: { items: Connection[] }) => page.items.filter(item => readsQuestions(item.platformCode) && ['ACTIVE', 'VERIFIED'].includes(item.status.toUpperCase()))
 type SyncState = ApiAnswer<'getQuestionsSyncState'>[number]
 type QuestionListPage = ApiAnswer<'getQuestions'>
 type QuestionStatus = 'WAITING' | 'ANSWERED' | 'EXPIRED' | 'OTHER' | 'ALL'
@@ -124,7 +125,8 @@ export function formatShortDate(value?: string | null, now: Date = new Date()) {
   return `${dayOfMonth}.${month} · ${time}`
 }
 
-function displayPlatform(code: string) { return code === 'HEPSIBURADA' ? 'Hepsiburada' : code === 'N11' ? 'N11' : code === 'PAZARAMA' ? 'Pazarama' : 'Trendyol' }
+// A question platform’s name; any other code reads as Trendyol, as the first question screen did.
+function displayPlatform(code: string) { return readsQuestions(code) ? platformDisplayNames[code] : 'Trendyol' }
 function QuestionProductImage({ src, connectionId, sku, barcode, modelCode, productName }: { src?: string | null; connectionId: string; sku?: string | null; barcode?: string | null; modelCode?: string | null; productName: string }) {
   // The CDN's small copy first, the original if that fails, then the panel's own product images.
   const sources = [...new Set([src ? thumbnailUrl(src) : null, src, ...productImageFallbackUrls([barcode, sku, modelCode], connectionId, productName), ...(productName.trim() ? productImageFallbackUrls([], connectionId, productName) : [])].filter((value): value is string => Boolean(value)))]

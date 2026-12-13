@@ -55,7 +55,7 @@ public static class MarketplaceKnownListingValueStore
     public static IReadOnlyList<(string ExternalVariantId, string? Title, string? Description, decimal? Desi)> ImportValues(string? platformCode, RemoteCatalogProduct snapshot)
     {
         var platform = platformCode?.Trim().ToUpperInvariant();
-        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada)) return [];
+        if (PlatformProfile.TryOf(platform) is not { KeepsKnownListingValues: true }) return [];
         var values = new List<(string, string?, string?, decimal?)>();
         string? contentTitle = null, contentDescription = null;
         if (platform == PlatformCodes.Trendyol) (contentTitle, contentDescription) = RawTexts(snapshot.RawJson, ["title", "name"], ["description"]);
@@ -119,7 +119,7 @@ public static class MarketplaceKnownListingValueStore
     public static IReadOnlyList<Write> Accepted(string? platformCode, string part, string? requestJson, IEnumerable<RemoteOperationLine> lines, IReadOnlyList<Listing> listings, IReadOnlyCollection<string>? contentNotFound = null)
     {
         var platform = platformCode?.Trim().ToUpperInvariant();
-        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada) || string.IsNullOrWhiteSpace(requestJson)) return [];
+        if (PlatformProfile.TryOf(platform) is not { KeepsKnownListingValues: true } || string.IsNullOrWhiteSpace(requestJson)) return [];
         var answer = lines.ToList();
         var accepted = answer.Where(line => !string.IsNullOrWhiteSpace(line.ExternalKey))
             .GroupBy(line => line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase)

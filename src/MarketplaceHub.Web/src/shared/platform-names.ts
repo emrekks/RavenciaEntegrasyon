@@ -8,6 +8,19 @@ export const TRENDYOL_EFATURAM_CODE = 'TRENDYOL_EFATURAM'
 export const platformDisplayOrder = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'] as const
 export type MarketplaceCode = typeof platformDisplayOrder[number]
 
+/** Whether a code is exactly one of the six marketplaces (the stored upper-case code; no trimming, no case folding). */
+export function isMarketplaceCode(code: string | null | undefined): code is MarketplaceCode {
+  return (platformDisplayOrder as readonly string[]).includes(code ?? '')
+}
+
+/** The marketplaces whose customer questions the panel reads, as the API’s platform table has them (PlatformProfile.Questions). */
+export const questionPlatformCodes: readonly MarketplaceCode[] = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA']
+
+/** Whether the panel reads the customer questions of an exact stored code. */
+export function readsQuestions(code: string | null | undefined): code is MarketplaceCode {
+  return (questionPlatformCodes as readonly string[]).includes(code ?? '')
+}
+
 export const platformDisplayNames: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, string> = {
   TRENDYOL: 'Trendyol',
   HEPSIBURADA: 'Hepsiburada',

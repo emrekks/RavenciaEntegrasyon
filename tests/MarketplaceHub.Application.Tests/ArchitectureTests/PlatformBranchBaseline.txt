@@ -15,7 +15,7 @@ src/MarketplaceHub.Application/InvoiceIssuePolicy.cs|5
 src/MarketplaceHub.Application/InvoiceMarketplaceAutoDeliveryPolicy.cs|1
 src/MarketplaceHub.Application/InvoiceWorkspacePackagePolicy.cs|1
 src/MarketplaceHub.Application/InvoicingContracts.cs|9
-src/MarketplaceHub.Application/ListingVerificationPolicy.cs|8
+src/MarketplaceHub.Application/ListingVerificationPolicy.cs|7
 src/MarketplaceHub.Application/MappingConflictRules.cs|1
 src/MarketplaceHub.Application/MarketplaceComparisonPolicy.cs|8
 src/MarketplaceHub.Application/MarketplaceContracts.cs|7
@@ -61,6 +61,7 @@ src/MarketplaceHub.Infrastructure/Persistence/InventoryService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceAdjustmentTracking.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceDeliveryPolicies.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceDocumentUploadService.cs|2
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceJobCommands.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceLabelPolicy.cs|4
@@ -68,7 +69,6 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceLabels.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|6
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|1
@@ -106,10 +106,10 @@ src/MarketplaceHub.Infrastructure/Persistence/LocalReconciliationPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ManualOrderInvoiceDocumentService.Delivery.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonCells.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonService.cs|6
-src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|228
-src/MarketplaceHub.Infrastructure/Persistence/MarketplaceKnownListingValueStore.cs|5
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs|224
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceKnownListingValueStore.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelLinks.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|26
+src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|5
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceSalesService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductPublicationComposer.cs|1
@@ -129,7 +129,7 @@ src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer
 src/MarketplaceHub.Infrastructure/Persistence/ProductImportRetryPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|4
-src/MarketplaceHub.Infrastructure/Persistence/ProductUpdatePreviewService.cs|2
+src/MarketplaceHub.Infrastructure/Persistence/ProductUpdatePreviewService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|6
 src/MarketplaceHub.Infrastructure/Persistence/PttAvmProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|3

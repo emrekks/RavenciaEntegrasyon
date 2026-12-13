@@ -1,4 +1,4 @@
-import { comparePlatformCodes, platformDisplayNames, platformDisplayOrder } from '../../shared/platform-names'
+import { comparePlatformCodes, isMarketplaceCode, platformDisplayNames, platformDisplayOrder } from '../../shared/platform-names'
 
 export const orderMarketplacePlatformCodes = platformDisplayOrder
 
@@ -107,7 +107,7 @@ export function isMarketplacePlatformSelected(selectedCodes: string[] | null, pl
 }
 
 export function supportsSyncPolicyManagement(platformCode: string) {
-  return platformCode === 'TRENDYOL' || platformCode === 'SHOPIFY' || platformCode === 'HEPSIBURADA' || platformCode === 'N11' || platformCode === 'PAZARAMA' || platformCode === 'PTTAVM'
+  return isMarketplaceCode(platformCode)
 }
 
 export function supportsSyncPolicy(platformCode: string, resourceType: string) {

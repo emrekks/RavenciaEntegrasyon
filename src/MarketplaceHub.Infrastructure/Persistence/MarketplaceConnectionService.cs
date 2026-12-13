@@ -629,7 +629,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             // marketplace snapshot. Checking for remaining rows is not reliable:
             // reference snapshots can survive an operational data reset while the
             // connection is still missing orders/products/returns.
-            queueActivationBootstrap = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm
+            queueActivationBootstrap = ActiveIntegrationScope.IsMarketplace(connection.PlatformCode)
                 && connection.Status is not ("ACTIVE" or "VERIFIED");
             connection.Status = "ACTIVE";
         }
@@ -1244,7 +1244,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     {
         var platform = platformCode.Trim().ToUpperInvariant();
         var reads = new List<InitialDataSyncJobPlanItem>();
-        if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama)
+        if (PlatformProfile.TryOf(platform)?.Questions is not null)
             reads.Add(new(MarketplaceJobTypes.QuestionSync, "questions", JsonSerializer.Serialize(new { connectionId, kind = (string?)null })));
         // The finance reads run on production stores only (each handler refuses the others).
         var finance = platform switch
@@ -1266,7 +1266,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     {
         var platform = platformCode.Trim().ToUpperInvariant();
         var jobs = new List<InitialDataSyncJobPlanItem>();
-        if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm)) return jobs;
+        if (!ActiveIntegrationScope.IsMarketplace(platform)) return jobs;
         // The marketplace lists the panel needs before mapping and publishing (ConnectionReferencePlan): the category
         // tree everywhere (Shopify: the store's own product types; PTT AVM: a tree only), the brand list on Trendyol and
         // Pazarama (product create needs the brand mapping). The tree read then queues the field and value lists of the
@@ -1295,7 +1295,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var normalizedPlatform = platformCode.Trim().ToUpperInvariant();
         // n11, Pazarama, PTT AVM and Shopify returns are part of the first import too, instead of waiting for the first
         // scheduled read.
-        if (normalizedPlatform is not (PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm)) return null;
+        if (!ActiveIntegrationScope.IsMarketplace(normalizedPlatform)) return null;
         return (
             MarketplaceJobTypes.ForPlatform(normalizedPlatform, MarketplaceJobTypes.ReturnSync),
             JsonSerializer.Serialize(new { connectionId, forceFull = true }));
