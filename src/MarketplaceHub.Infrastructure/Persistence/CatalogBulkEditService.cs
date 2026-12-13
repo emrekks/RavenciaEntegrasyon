@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // card missing its prices still takes a desi. Each model is saved on its own: a model changed meanwhile by another save
 // (the version check) is named and left, the rest go through. Nothing is sent to a marketplace; the changed cards' links
 // are marked as holding local changes, as the editor's save does. Toplu Satışa Aç / Kapat (BulkSetStatusAsync) moves the
-// same rows as Toplu Değer Ata's Satış Durumu. CatalogService builds this class once over its own DbContext and clock and
+// same rows as Toplu Değer Ata's Satış Durumu. DI builds one a scope (AddCatalogClasses) over the scope's DbContext and clock and
 // hands it the ICatalogService bulk edit members.
 internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeProvider)
 {

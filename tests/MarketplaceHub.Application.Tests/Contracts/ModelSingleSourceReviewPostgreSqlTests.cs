@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 [Collection("postgres-integration")]
 public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private CatalogService Service(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Service(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     // M1: an editor save that deletes a variant runs serializable. Its model fields are written in its own transaction, so
     // when the model row cannot be written (another session holds it) the save answers "nothing saved, try again" and no

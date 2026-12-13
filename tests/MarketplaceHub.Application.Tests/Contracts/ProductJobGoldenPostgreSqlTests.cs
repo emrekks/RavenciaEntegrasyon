@@ -67,7 +67,7 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             foreach (var link in await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == Seeded.Tenant.Id).ToListAsync()) Known[link.Id] = $"link-{Known[link.ConnectionId]}-{Known[link.VariantId]}";
         }
 
-        public CatalogService Catalog(AppDbContext db) => new(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        public CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
         public async Task<JobExecutionResult> RunAsync(string label, IntegrationJob job, GoldenMarketplace port)
         {

@@ -82,7 +82,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
             await seed.SaveChangesAsync();
         }
         await using var db = fixture.CreateContext();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var modelCode = $"AC{Guid.NewGuid():N}"[..10].ToUpperInvariant();
         static Dictionary<string, string> Options(string color, string size) => new() { ["Renk"] = color, ["Beden"] = size };
         var mavi = await service.CreateProductAsync(tenant.Id, new CreateProductCommand("Bluz Mavi", "Açıklama", null, null, [new CreateVariantCommand($"{modelCode}-M-L", $"{modelCode}M1", modelCode, Options("Mavi", "L"), DefaultListPrice: 100m, DefaultSalePrice: 100m)], VatRate: 10m, VatInclusion: "INCLUDED"), CancellationToken.None);
@@ -142,7 +142,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
             await seed.SaveChangesAsync();
         }
         await using var db = fixture.CreateContext();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var modelCode = $"FV{Guid.NewGuid():N}"[..10].ToUpperInvariant();
         var mavi = await service.CreateProductAsync(tenant.Id, new CreateProductCommand("Bluz Mavi", "Açıklama", null, null, [new CreateVariantCommand($"{modelCode}-M-L", $"{modelCode}M1", modelCode, new Dictionary<string, string> { ["Renk"] = "Mavi", ["Beden"] = "L" }, DefaultListPrice: 100m, DefaultSalePrice: 100m)], VatRate: 10m, VatInclusion: "INCLUDED"), CancellationToken.None);
         Assert.True(mavi.Succeeded, mavi.Error?.Message);
@@ -209,7 +209,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
             await seed.SaveChangesAsync();
         }
         await using var db = fixture.CreateContext();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var modelCode = $"FW{Guid.NewGuid():N}"[..10].ToUpperInvariant();
         var mavi = await service.CreateProductAsync(tenant.Id, new CreateProductCommand("Bluz Mavi", "Açıklama", null, null, [new CreateVariantCommand($"{modelCode}-M-L", $"{modelCode}M1", modelCode, new Dictionary<string, string> { ["Renk"] = "Mavi", ["Beden"] = "L" }, DefaultListPrice: 100m, DefaultSalePrice: 100m)], VatRate: 10m, VatInclusion: "INCLUDED"), CancellationToken.None);
         Assert.True(mavi.Succeeded, mavi.Error?.Message);

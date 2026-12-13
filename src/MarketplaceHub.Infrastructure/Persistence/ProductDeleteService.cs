@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Deleting cards for good (one, many, the preview of what it cancels) and the rules a product save's variant delete shares
 // with it: who may delete, the cards' lock, the stock-history block and the removable placeholder rows. CatalogService
-// builds it once over its own DbContext and clock and hands it the ICatalogService delete members.
+// is built by DI one a scope (AddCatalogClasses) over the scope's DbContext and clock; the facade hands it the ICatalogService delete members.
 internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timeProvider)
 {
     // Ledger sources written by order and return flows; such a movement is stock history that a delete must keep.

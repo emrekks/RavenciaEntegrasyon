@@ -2,27 +2,17 @@ using System.Data;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder), the
 // publication (CatalogPublicationService), the delete (ProductDeleteService), the marketplace codes
 // (ProductMarketplaceCodesService), the bulk edits (CatalogBulkEditService), the product list (CatalogProductQueryService) and
-// the product editor (ProductEditorReadService, ProductEditorSaveService) are their own classes, built once here over the same
-// DbContext, configuration, cursor codec, count cache, logger and clock.
-public sealed partial class CatalogService : ICatalogService
+// the product editor (ProductEditorReadService, ProductEditorSaveService) are their own classes, scoped in DI like this
+// facade (DependencyInjection.AddCatalogClasses): one of each a scope over the scope's DbContext, clock, caches and logger.
+internal sealed partial class CatalogService : ICatalogService
 {
-    private readonly AppDbContext db;
-    private readonly CursorCodec cursors;
-    private readonly IConfiguration configuration;
-    private readonly TimeProvider timeProvider;
-    private readonly IMemoryCache countCache;
-    private readonly ILogger<CatalogService>? logger;
     private readonly CatalogTaxonomyService _taxonomy;
-    private readonly ProductViewBuilder _viewBuilder;
     private readonly CatalogPublicationService _publication;
     private readonly ProductDeleteService _deletes;
     private readonly ProductMarketplaceCodesService _marketplaceCodes;
@@ -31,23 +21,18 @@ public sealed partial class CatalogService : ICatalogService
     private readonly ProductEditorReadService _editorReads;
     private readonly ProductEditorSaveService _editorSaves;
 
-    public CatalogService(AppDbContext db, CursorCodec cursors, IConfiguration configuration, TimeProvider timeProvider, IMemoryCache countCache, CategoryRequirementsCache? requirementsCache = null, ILogger<CatalogService>? logger = null)
+    public CatalogService(CatalogTaxonomyService taxonomy, CatalogPublicationService publication, ProductDeleteService deletes,
+        ProductMarketplaceCodesService marketplaceCodes, CatalogBulkEditService bulkEdits, CatalogProductQueryService productQueries,
+        ProductEditorReadService editorReads, ProductEditorSaveService editorSaves)
     {
-        this.db = db;
-        this.cursors = cursors;
-        this.configuration = configuration;
-        this.timeProvider = timeProvider;
-        this.countCache = countCache;
-        this.logger = logger;
-        _taxonomy = new(db, cursors, timeProvider, requirementsCache);
-        _viewBuilder = new(db);
-        _publication = new(db, configuration, timeProvider);
-        _deletes = new(db, timeProvider);
-        _marketplaceCodes = new(db, timeProvider);
-        _bulkEdits = new(db, timeProvider);
-        _productQueries = new(db, cursors, countCache, _viewBuilder, logger);
-        _editorReads = new(db, _viewBuilder);
-        _editorSaves = new(db, timeProvider, _deletes, _editorReads);
+        _taxonomy = taxonomy;
+        _publication = publication;
+        _deletes = deletes;
+        _marketplaceCodes = marketplaceCodes;
+        _bulkEdits = bulkEdits;
+        _productQueries = productQueries;
+        _editorReads = editorReads;
+        _editorSaves = editorSaves;
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>

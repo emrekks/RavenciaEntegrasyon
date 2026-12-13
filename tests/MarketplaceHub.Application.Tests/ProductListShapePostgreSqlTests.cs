@@ -64,7 +64,7 @@ public sealed class ProductListShapePostgreSqlTests(PostgreSqlTenantIsolationFix
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var detail = (await service.GetProductAsync(tenant.Id, product.Id, CancellationToken.None)).Value!;
         var card = Assert.Single((await service.ListProductsAsync(tenant.Id, 20, null, null, null, null, null, null, CancellationToken.None)).Items);
 

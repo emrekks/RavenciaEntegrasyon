@@ -30,7 +30,7 @@ public sealed class ProductRequiredFieldsPostgreSqlTests(PostgreSqlTenantIsolati
         return new(tenant, brand, category);
     }
 
-    private CatalogService Catalog(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private static CreateProductCommand Complete(Seed seed, string sku, string status = "ACTIVE", int? warranty = 0, decimal desi = 1m) =>
         new("Bluz", "Açıklama", seed.Brand.Id, seed.Category.Id, [new CreateVariantCommand(sku, $"{sku}B", $"{sku}-M", Desi: desi, DefaultListPrice: 120m, DefaultSalePrice: 100m)],

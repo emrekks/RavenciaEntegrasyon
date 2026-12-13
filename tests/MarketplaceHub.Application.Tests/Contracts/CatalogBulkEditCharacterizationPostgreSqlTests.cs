@@ -22,7 +22,7 @@ public sealed class CatalogBulkEditCharacterizationPostgreSqlTests(PostgreSqlTen
     private static readonly DateTimeOffset Seeded = Start.AddDays(-1);
 
     private static CatalogService Catalog(AppDbContext db) =>
-        new(db, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
     private sealed record Seed(Tenant Tenant, PlatformConnection Connection, Product A, Product B, Product Draft, Dictionary<Guid, Guid[]> VariantsOf, Dictionary<Guid, Guid[]> OffersOf, Dictionary<Guid, Guid> LinkOf);
 
