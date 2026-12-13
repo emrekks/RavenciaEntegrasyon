@@ -1,4 +1,6 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -105,4 +107,275 @@ internal sealed partial class CatalogAttributeService(
 
     private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
         new IssueRecorder(db).RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
+
+    internal async Task<LocalCategoryAttribute> EnsureMappedAttribute(
+        Guid tenantId,
+        Guid connectionId,
+        Category category,
+        ReferenceItem remoteCategory,
+        ReferenceSnapshot attributeSnapshot,
+        ReferenceItem remoteAttribute,
+        IReadOnlyList<ReferenceItem> values,
+        IDictionary<string, AttributeDefinition> importedAttributeLibrary,
+        CancellationToken cancellationToken,
+        string codePrefix = "TRD")
+    {
+        var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
+        var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, cancellationToken);
+        await EnsureAttributeMappingAsync(tenantId, connectionId, remoteCategory, attributeSnapshot, remoteAttribute, attribute, cancellationToken);
+
+        // Web Color is a marketplace presentation field, not a second local
+        // option group. Its many-to-one value mapping is maintained explicitly
+        // in the mapping workspace (for example Mürdüm -> Mor), so importing
+        // the remote list must not create marketplace-named values under the
+        // panel's Renk attribute or overwrite those custom mappings.
+        if (IsWebColorOptionKey(remoteAttribute.Name))
+            return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+
+        if (values.Count == 0) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+        await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, cancellationToken);
+        return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+    }
+
+    // The panel attribute a marketplace field lands on: the one the import already chose for its name, one of the same name,
+    // one of the same code or of the same option axis, else a new one; a Web Color field retires the legacy ones.
+    private async Task<AttributeDefinition> EnsureAttributeDefinitionAsync(Guid tenantId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
+        IReadOnlyList<ReferenceItem> values, IDictionary<string, AttributeDefinition> importedAttributeLibrary, string codePrefix, CancellationToken cancellationToken)
+    {
+        var optionAxis = VariantOptionAxis(remoteAttribute.Name);
+        var canonicalName = IsWebColorOptionKey(remoteAttribute.Name) ? "Renk" : optionAxis switch
+        {
+            "COLOR" => "Renk",
+            "SIZE" => "Beden",
+            _ => Short(remoteAttribute.Name, 160)
+        };
+        var code = Short($"{codePrefix}_{remoteCategory.ExternalId}_{remoteAttribute.ExternalId}", 96);
+        var dataType = values.Count > 0
+            ? (remoteAttribute.AllowsMultipleValues == true ? AttributeDataType.MultiSelect : AttributeDataType.SingleSelect)
+            : AttributeDataType.Text;
+        var attributeKey = NormalizeCatalogKey(canonicalName, 160);
+        var attribute = importedAttributeLibrary.TryGetValue(attributeKey, out var sharedAttribute)
+            ? sharedAttribute
+            : db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && NormalizeCatalogKey(x.Name, 160) == attributeKey)
+                ?? (await db.AttributeDefinitions
+                    .Where(x => x.TenantId == tenantId && x.IsActive)
+                    .OrderBy(x => x.CreatedAt)
+                    .ThenBy(x => x.Id)
+                    .ToListAsync(cancellationToken))
+                    .FirstOrDefault(x => NormalizeCatalogKey(x.Name, 160) == attributeKey)
+                ?? db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Code == code)
+                ?? await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken);
+        if (values.Count == 0 && attribute is not null && (attribute.DataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect))
+            dataType = attribute.DataType;
+        if (attribute is null && optionAxis is not null)
+        {
+            var existingAttributes = await db.AttributeDefinitions
+                .Where(x => x.TenantId == tenantId && x.IsActive)
+                .OrderBy(x => x.CreatedAt)
+                .ToListAsync(cancellationToken);
+            attribute = db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && VariantOptionAxis(x.Name) == optionAxis)
+                ?? existingAttributes.FirstOrDefault(x => VariantOptionAxis(x.Name) == optionAxis);
+        }
+        if (attribute is null)
+        {
+            attribute = new AttributeDefinition
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                Code = code,
+                Name = canonicalName,
+                DataType = dataType,
+                SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect
+                ? "SINGLE" : null,
+                IsActive = true,
+                CreatedAt = timeProvider.GetUtcNow(),
+                UpdatedAt = timeProvider.GetUtcNow(),
+                Version = 1
+            };
+            db.AttributeDefinitions.Add(attribute);
+        }
+        else
+        {
+            attribute.Name = canonicalName;
+            attribute.DataType = dataType;
+            attribute.SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect ? "SINGLE" : null;
+            attribute.IsActive = true;
+            attribute.UpdatedAt = timeProvider.GetUtcNow();
+            attribute.BumpVersion();
+        }
+        importedAttributeLibrary[attributeKey] = attribute;
+
+        if (IsWebColorOptionKey(remoteAttribute.Name))
+        {
+            var legacyColorAttributes = await db.AttributeDefinitions
+                .Where(x => x.TenantId == tenantId && x.IsActive && x.Id != attribute.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var legacyColorAttribute in legacyColorAttributes.Where(x => IsWebColorOptionKey(x.Name)))
+            {
+                legacyColorAttribute.IsActive = false;
+                legacyColorAttribute.UpdatedAt = timeProvider.GetUtcNow();
+                legacyColorAttribute.BumpVersion();
+            }
+        }
+        return attribute;
+    }
+
+    // The category's requirement of the attribute, opened or refreshed. Returns its role.
+    private async Task<string> EnsureAttributeRequirementAsync(Guid tenantId, Category category, ReferenceItem remoteAttribute, AttributeDefinition attribute,
+        CancellationToken cancellationToken)
+    {
+        // The same canonical option can be represented by multiple marketplace
+        // fields. Reuse a requirement already added in this import context
+        // before querying the database, otherwise two pending inserts can
+        // violate the category/attribute uniqueness constraint on SaveChanges.
+        var requirement = db.CategoryAttributeRequirements.Local.FirstOrDefault(x =>
+                x.TenantId == tenantId
+                && x.CategoryId == category.Id
+                && x.AttributeId == attribute.Id)
+            ?? await db.CategoryAttributeRequirements.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.CategoryId == category.Id && x.AttributeId == attribute.Id, cancellationToken);
+        // Web Color may share the panel Renk source with the real Renk
+        // option. Never let that presentation field demote an existing
+        // variant-option requirement to a plain attribute.
+        var role = requirement?.Role == "OPTION" || IsVariantOptionName(remoteAttribute.Name) ? "OPTION" : "ATTRIBUTE";
+        if (requirement is null)
+            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                CategoryId = category.Id,
+                AttributeId = attribute.Id,
+                IsRequired = remoteAttribute.IsRequired == true,
+                AllowsCustomValue = remoteAttribute.AllowsCustomValue == true,
+                IsPanelScoped = true,
+                DisplayOrder = remoteAttribute.SortOrder ?? 0,
+                Role = role,
+                Version = 1
+            });
+        else
+        {
+            requirement.IsRequired = remoteAttribute.IsRequired == true;
+            requirement.AllowsCustomValue = remoteAttribute.AllowsCustomValue == true;
+            requirement.DisplayOrder = remoteAttribute.SortOrder ?? requirement.DisplayOrder;
+            requirement.Role = role;
+            requirement.IsPanelScoped = true;
+            requirement.BumpVersion();
+        }
+        return role;
+    }
+
+    // The attribute mapping of the marketplace field in its category, opened or verified again.
+    private async Task EnsureAttributeMappingAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceSnapshot attributeSnapshot,
+        ReferenceItem remoteAttribute, AttributeDefinition attribute, CancellationToken cancellationToken)
+    {
+        // Several marketplace fields (for example the real color slicer and
+        // Web Color) can intentionally share the same panel attribute. Their
+        // external field is part of the mapping identity, so both mappings
+        // must be retained even when they are pending in this save batch.
+        var attributeMapping = db.AttributeMappings.Local.FirstOrDefault(x =>
+                x.TenantId == tenantId
+                && x.ConnectionId == connectionId
+                && x.LocalId == attribute.Id
+                && x.ScopeExternalId == remoteCategory.ExternalId
+                && x.ExternalId == remoteAttribute.ExternalId)
+            ?? await db.AttributeMappings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && x.LocalId == attribute.Id && x.ScopeExternalId == remoteCategory.ExternalId && x.ExternalId == remoteAttribute.ExternalId,
+                cancellationToken);
+        if (attributeMapping is null)
+            db.AttributeMappings.Add(new AttributeMapping
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                SnapshotId = attributeSnapshot.Id,
+                LocalId = attribute.Id,
+                ScopeExternalId = remoteCategory.ExternalId,
+                ExternalId = remoteAttribute.ExternalId,
+                Status = "VERIFIED",
+                VerifiedAt = timeProvider.GetUtcNow(),
+                Version = 1
+            });
+        else
+        {
+            attributeMapping.SnapshotId = attributeSnapshot.Id;
+            attributeMapping.ExternalId = remoteAttribute.ExternalId;
+            attributeMapping.Status = "VERIFIED";
+            attributeMapping.VerifiedAt = timeProvider.GetUtcNow();
+            attributeMapping.BumpVersion();
+        }
+    }
+
+    // The field's values under the attribute, and their value mappings where the value scope has a current snapshot.
+    private async Task EnsureAttributeValuesAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
+        AttributeDefinition attribute, IReadOnlyList<ReferenceItem> values, CancellationToken cancellationToken)
+    {
+        // The attribute's stored values, its value scope's current snapshot and the scope's stored value mappings are read
+        // once for the whole value list (a Trendyol attribute can list hundreds of values and the import rebuilds every
+        // category context per model, live 12 Nov 2026: ~4,000 queries per model). Each value below picks from them what
+        // its own queries used to return (StoredAttributeValues); nothing in this loop saves, so the rows stay as read.
+        var valueScope = $"{remoteCategory.ExternalId}/{remoteAttribute.ExternalId}";
+        var storedValues = await StoredAttributeValues.ReadAsync(db, tenantId, attribute.Id, values.SelectMany(remoteValue => CatalogLookupKeys(remoteValue.Name, 320)), cancellationToken);
+        var valueSnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "ATTRIBUTE_VALUES"
+                && x.ScopeExternalId == valueScope && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt).FirstOrDefaultAsync(cancellationToken);
+        var storedMappings = valueSnapshot is null
+            ? null
+            : await StoredAttributeValueMappings.ReadAsync(db, tenantId, connectionId, valueScope, cancellationToken);
+        foreach (var remoteValue in values)
+        {
+            var normalizedValue = NormalizeCatalogKey(remoteValue.Name, 320);
+            var valueKeys = CatalogLookupKeys(remoteValue.Name, 320);
+            var value = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == attribute.Id && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalizedValue, 320))
+                ?? storedValues.Track(storedValues.First(valueKeys, normalizedValue));
+            if (value is null)
+            {
+                value = new AttributeValue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    AttributeId = attribute.Id,
+                    Value = Short(remoteValue.Name, 320),
+                    NormalizedValue = normalizedValue,
+                    SortOrder = remoteValue.SortOrder ?? 0,
+                    IsActive = true,
+                    Version = 1
+                };
+                db.AttributeValues.Add(value);
+            }
+            else
+            {
+                value.Value = Short(remoteValue.Name, 320);
+                value.SortOrder = remoteValue.SortOrder ?? value.SortOrder;
+                value.IsActive = true;
+                value.BumpVersion();
+            }
+            if (valueSnapshot is null || storedMappings is null) continue;
+            var valueMapping = db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
+                ?? storedMappings.Track(storedMappings.Exact(value.Id, remoteValue.ExternalId));
+            valueMapping ??= db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
+                ?? storedMappings.Track(storedMappings.FirstByLocalId(remoteValue.ExternalId));
+            if (valueMapping is null)
+                db.AttributeValueMappings.Add(new AttributeValueMapping
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    SnapshotId = valueSnapshot.Id,
+                    LocalId = value.Id,
+                    ScopeExternalId = valueScope,
+                    ExternalId = remoteValue.ExternalId,
+                    Status = "VERIFIED",
+                    VerifiedAt = timeProvider.GetUtcNow(),
+                    Version = 1
+                });
+            else
+            {
+                valueMapping.SnapshotId = valueSnapshot.Id;
+                valueMapping.ExternalId = remoteValue.ExternalId;
+                valueMapping.Status = "VERIFIED";
+                valueMapping.VerifiedAt = timeProvider.GetUtcNow();
+                valueMapping.BumpVersion();
+            }
+        }
+    }
 }
