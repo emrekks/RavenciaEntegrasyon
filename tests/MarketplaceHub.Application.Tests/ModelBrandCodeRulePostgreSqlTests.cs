@@ -361,10 +361,10 @@ public sealed class ModelBrandCodeRulePostgreSqlTests(PostgreSqlTenantIsolationF
         var timeout = new Npgsql.PostgresException("canceling statement due to lock timeout", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.LockNotAvailable);
         foreach (var exception in new Exception[] { timeout, new DbUpdateException("save", timeout), new InvalidOperationException("strategy", new DbUpdateException("save", timeout)) })
         {
-            var conflict = CatalogService.SaveConflict<ProductView>(exception);
+            var conflict = ProductEditorRules.SaveConflict<ProductView>(exception);
             Assert.Equal((409, "SAVE_CONFLICT_RETRY"), (conflict?.Error?.Status, conflict?.Error?.Code));
         }
-        Assert.Null(CatalogService.SaveConflict<ProductView>(new Npgsql.PostgresException("other", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.UndefinedTable)));
+        Assert.Null(ProductEditorRules.SaveConflict<ProductView>(new Npgsql.PostgresException("other", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.UndefinedTable)));
     }
 
     // The rule the holder check mirrors (LinkBrand), pinned on the reconcile: a card without a brand that reaches a code (an

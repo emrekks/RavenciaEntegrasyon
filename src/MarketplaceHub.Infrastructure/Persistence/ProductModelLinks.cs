@@ -406,7 +406,7 @@ public static class ProductModelLinks
             }
             // KATALOG-14 phase D5a/b: the model's fields (ModelMirror) are written in the save's own transaction (the caller's
             // or the one SaveChanges opened), a serializable caller's too (the editor's save that deletes a variant): a write
-            // that fails fails the save, which the caller answers as "nothing saved, try again" (CatalogService.SaveConflict).
+            // that fails fails the save, which the caller answers as "nothing saved, try again" (ProductEditorRules.SaveConflict).
             // KATALOG-14 D5 B2a review (M1): they were once written after a serializable caller's commit; a failure there left
             // the owner's edit on the cards only while every reader reads the model, a silent lost edit. A concurrent write of
             // the same model row now makes the serializable save fail with a serialization or lock conflict instead (409).

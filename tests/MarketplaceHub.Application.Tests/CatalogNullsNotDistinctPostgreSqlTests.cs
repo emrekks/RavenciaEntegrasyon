@@ -49,14 +49,14 @@ public sealed class CatalogNullsNotDistinctPostgreSqlTests(PostgreSqlTenantIsola
     public void AStockCodeTakenElsewhereKeepsItsOwnMessage()
     {
         var taken = new PostgresException("duplicate key", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, tableName: "product_variants");
-        var result = CatalogService.SaveConflict<ProductView>(new DbUpdateException("save", taken));
+        var result = ProductEditorRules.SaveConflict<ProductView>(new DbUpdateException("save", taken));
         Assert.NotNull(result);
         Assert.Equal("VARIANT_CODE_CONFLICT_REVIEW_REQUIRED", result.Error?.Code);
     }
 
     private static void AssertConcurrentSaveMessage(PostgresException duplicate)
     {
-        var result = CatalogService.SaveConflict<ProductView>(new DbUpdateException("save", duplicate));
+        var result = ProductEditorRules.SaveConflict<ProductView>(new DbUpdateException("save", duplicate));
         Assert.NotNull(result);
         Assert.Equal("SAVE_CONFLICT_RETRY", result.Error?.Code);
         Assert.Equal(409, result.Error?.Status);

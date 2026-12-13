@@ -1,56 +1,425 @@
 using System.Data;
+using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using static MarketplaceHub.Infrastructure.Persistence.ProductEditorRules;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
+// The product editor's save side (K8, 13 Dec 2026): a new card (CreateProductAsync), the editor's save (UpdateProductAsync)
+// with its checks and the model fields it gives every colour card, the quick price edit and the listing profile.
 // The product editor's save (UpdateProductAsync), split on 9 Dec 2026 into named steps over a ProductSave state. Statements, their order,
 // saves, version bumps, locks, transactions, messages and codes are those of the one method it was; only the place of each changed.
-public sealed partial class CatalogService
+// CatalogService builds it once over its own DbContext, clock and product delete service; a save answers with the card's
+// editor view read by ProductEditorReadService.
+internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider timeProvider, ProductDeleteService deletes, ProductEditorReadService reads)
 {
-    // One product save as it moves through UpdateProductAsync's steps (split from one method on 9 Dec 2026, behaviour unchanged):
-    // what the save is, the stored card it applies to, and what each step leaves for the next.
-    private sealed class ProductSave
+    private readonly ProductDeleteService _deletes = deletes;
+    private readonly ProductEditorReadService _reads = reads;
+
+    public async Task<ServiceResult<ProductView>> CreateProductAsync(Guid tenantId, CreateProductCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null)
     {
-        public required Guid TenantId { get; init; }
-        public required Guid Id { get; init; }
-        public required long ExpectedVersion { get; init; }
-        public required UpdateProductCommand Command { get; init; }
-        public required Guid? ActorUserId { get; init; }
-        public required bool MayDeleteLive { get; init; }
-        public required string Correlation { get; init; }
-        public HashSet<Guid> PriceChangedProductIds { get; } = [];
-        public Product Product { get; set; } = null!;
-        public decimal? EffectiveListPrice { get; set; }
-        public decimal? EffectiveSalePrice { get; set; }
-        public ProductStatus? RequestedStatus { get; set; }
-        public bool KeepsDraft { get; set; }
-        public EditorModelValues ModelShared { get; set; } = null!;
-        public IReadOnlyList<CreateVariantCommand> VariantsToCreate { get; set; } = null!;
-        public IReadOnlyList<UpdateVariantCommand> VariantUpdates { get; set; } = null!;
-        public List<Guid> FamilyVariantProductIds { get; set; } = null!;
-        public List<Guid> VariantIdsToDelete { get; set; } = null!;
-        public Guid[] ExplicitDeletes { get; set; } = null!;
-        public Guid[] ExplicitDeleteCards { get; set; } = null!;
-        public List<Guid> PlaceholderIdsToDelete { get; set; } = null!;
-        public List<ProductVariant> ExistingVariants { get; set; } = null!;
-        public Dictionary<Guid, decimal?> StoredDesi { get; set; } = null!;
-        public HashSet<Guid> ChangedVariantIds { get; set; } = null!;
-        public DateTimeOffset UpdatedAt { get; set; }
-        public List<ProductAttributeAssignment> StoredVariantAttributes { get; set; } = null!;
-        public List<Guid> NewVariantProductIds { get; set; } = [];
-        public List<(Guid Id, string Color)> NewColorCards { get; set; } = [];
-        public IReadOnlyList<ProductAttributeCommand> GlobalAssignments { get; set; } = null!;
-        public ProductStatus PreviousStatus { get; set; }
-        public ProductStatus ProductStatus { get; set; }
-        public bool StatusChanged { get; set; }
-        public HashSet<Guid> FamilyStatusProductIds { get; set; } = null!;
-        public HashSet<Guid> FamilyProductIdsToProtect { get; set; } = null!;
-        public HashSet<Guid> EmptiedFamilyProductIds { get; set; } = null!;
-        public EditorModelValues OpenedValues { get; set; } = null!;
-        public DateTimeOffset ChangedAt { get; set; }
+        if (command.DefaultListPrice is < 0 || command.DefaultSalePrice is < 0) return CatalogResults.Invalid<ProductView>("prices", "Fiyat negatif olamaz.");
+        if (command.WarrantyMonths is < 0 or > 240) return CatalogResults.Invalid<ProductView>("warrantyMonths", "Garanti süresi 0-240 ay arasında olmalıdır.");
+        if (command.DeliveryDays is { } deliveryDays && !ProductDeliveryDays.IsValid(deliveryDays)) return CatalogResults.Invalid<ProductView>("deliveryDays", ProductDeliveryDays.InvalidMessage);
+        // Taslak Olarak Kaydet: the card is kept before it is complete, so what a marketplace needs (KDV, the category's
+        // required attributes) may still be missing. Malformed values, the stock codes and their uniqueness are checked as always.
+        if (!CatalogText.TryParseEditorStatus(command.Status, out var requestedStatus)) return CatalogResults.Invalid<ProductView>("status", CatalogText.StatusInvalidMessage);
+        var draft = requestedStatus == ProductStatus.Draft;
+        // KDV Oranı and KDV Dahil mi are required on a new card: a marketplace offer starts from them, never from a guess.
+        if (command.VatRate is null && !draft) return CatalogResults.Invalid<ProductView>("vatRate", VatRateRequired);
+        if (command.VatRate is not null && string.IsNullOrWhiteSpace(command.VatInclusion)) return CatalogResults.Invalid<ProductView>("vatInclusion", VatInclusionRequired);
+        if (ValidateProductVat(command.VatRate, command.VatInclusion) is { } vatError) return CatalogResults.Invalid<ProductView>(vatError.Field, vatError.Message);
+        if (command.TrendyolWebColorValueId is Guid webColorValueId && webColorValueId != Guid.Empty
+            && !await db.AttributeValues.AnyAsync(x => x.TenantId == tenantId && x.Id == webColorValueId && x.IsActive, cancellationToken))
+            return CatalogResults.Invalid<ProductView>("trendyolWebColorValueId", "Trendyol Web Color değeri bulunamadı.");
+        if (command.DefaultListPrice is decimal listPrice && command.DefaultSalePrice is decimal salePrice && listPrice < salePrice) return CatalogResults.Invalid<ProductView>("prices", "Liste fiyatı satış fiyatından küçük olamaz.");
+        if (command.Variants.Any(variant => variant.DefaultListPrice is < 0 || variant.DefaultSalePrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Varyant fiyatı negatif olamaz.");
+        if (command.Variants.Any(variant => variant.DefaultListPrice is decimal variantList && variant.DefaultSalePrice is decimal variantSale && variantList < variantSale))
+            return CatalogResults.Invalid<ProductView>("variants", "Varyant liste fiyatı satış fiyatından küçük olamaz.");
+        var validation = await ValidateProductReferencesAsync(tenantId, command.Title, command.CategoryId, command.BrandId, cancellationToken);
+        if (validation is not null) return ServiceResult<ProductView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
+        if (command.Variants.Count == 0) return CatalogResults.Invalid<ProductView>("variants", "Ürün en az bir satış varyantı ister.");
+        if (command.Variants.Count > 1000) return CatalogResults.Invalid<ProductView>("variants", "Tek ürün kaydında en fazla 1000 varyant oluşturulabilir.");
+        if (command.Variants.Any(variant => !OpeningStockValid(variant.OnHand))) return CatalogResults.Invalid<ProductView>("stock", OpeningStockInvalid);
+        if (command.Variants.Any(variant => variant.Desi is > ProductDesi.Maximum)) return CatalogResults.Invalid<ProductView>(ProductRequiredFields.Desi, ProductDesi.TooLargeMessage);
+        // A card created on sale or closed carries every required field (ProductRequiredFields); an incomplete one is kept
+        // only as a draft (Taslak Olarak Kaydet, or the editor's Ürünü Oluştur turning it into one).
+        if (requestedStatus is ProductStatus.Active or ProductStatus.Archived
+            && ProductRequiredFields.Missing(new ProductRequiredFields.Card(command.Title, command.BrandId, command.CategoryId, command.WarrantyMonths is not null, command.DeliveryDays is not null,
+                command.DefaultListPrice, command.DefaultSalePrice, [.. command.Variants.Select(variant => new ProductRequiredFields.Row(variant.Sku, variant.Barcode, variant.ModelCode,
+                    variant.Desi, variant.DefaultListPrice, variant.DefaultSalePrice))])) is { Count: > 0 } createGaps)
+            return ProductRequiredFields.Refusal<ProductView>(createGaps);
+
+        var globalAssignments = command.Attributes ?? [];
+        var createAttributes = await AttributeLookupAsync(tenantId, globalAssignments.Concat(command.Variants.SelectMany(variant => variant.Attributes ?? [])), cancellationToken);
+        var globalAttributeValidation = await ValidateAttributeValuesAsync(tenantId, globalAssignments, cancellationToken, createAttributes);
+        if (globalAttributeValidation is not null) return ServiceResult<ProductView>.Fail(globalAttributeValidation.Code, globalAttributeValidation.Message, globalAttributeValidation.Status, globalAttributeValidation.FieldErrors);
+        foreach (var variant in command.Variants)
+        {
+            var variantAttributeValidation = await ValidateAttributeValuesAsync(tenantId, variant.Attributes ?? [], cancellationToken, createAttributes);
+            if (variantAttributeValidation is not null) return ServiceResult<ProductView>.Fail(variantAttributeValidation.Code, variantAttributeValidation.Message, variantAttributeValidation.Status, variantAttributeValidation.FieldErrors);
+        }
+        var optionValidation = await ValidateVariantOptionsAsync(tenantId, command.CategoryId, command.Variants, cancellationToken);
+        if (optionValidation is not null) return ServiceResult<ProductView>.Fail(optionValidation.Code, optionValidation.Message, optionValidation.Status, optionValidation.FieldErrors);
+        if (command.CategoryId is Guid categoryId && !draft)
+        {
+            var requiredAttributeIds = await db.CategoryAttributeRequirements.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired)
+                .Select(x => x.AttributeId)
+                .ToListAsync(cancellationToken);
+            var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
+            for (var index = 0; index < command.Variants.Count; index++)
+            {
+                var supplied = globalIds.Concat((command.Variants[index].Attributes ?? []).Select(x => x.AttributeId)).ToHashSet();
+                if (requiredAttributeIds.Any(id => !supplied.Contains(id)))
+                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik.", 422,
+                        new Dictionary<string, string[]> { ["variants"] = [$"{index + 1}. varyant için tüm zorunlu özellikleri seçin."] });
+            }
+        }
+
+        // KATALOG-1: the model code is the model's, one value on every row of the card.
+        if (MixedModelCodes<ProductView>(command.Variants.Select(x => x.ModelCode)) is { } createMixed) return createMixed;
+        // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds. Checked
+        // before the stock codes, which the editor generates from the model code and would clash first.
+        if (await ModelCodeOwnership.FindAsync(db, tenantId, command.BrandId, command.Variants.Select(x => x.ModelCode), cancellationToken) is { } modelCodeHolder)
+        {
+            var modelCodeMessage = ModelCodeUniquenessPolicy.Message(modelCodeHolder.Title);
+            return ServiceResult<ProductView>.Fail(ModelCodeUniquenessPolicy.ConflictCode, modelCodeMessage, 409, new Dictionary<string, string[]> { [ModelCodeUniquenessPolicy.Field] = [modelCodeMessage] });
+        }
+        var normalizedSkus = command.Variants.Select(x => CatalogText.Normalize(x.Sku)).ToArray();
+        if (normalizedSkus.Any(string.IsNullOrWhiteSpace) || normalizedSkus.Distinct().Count() != normalizedSkus.Length) return CatalogResults.Invalid<ProductView>("variants", "SKU boş veya tekrarlı olamaz.");
+        var createSkuClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId), [.. command.Variants.Select(x => x.Sku)], [], cancellationToken);
+        if (createSkuClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("SKU_CONFLICT_REVIEW_REQUIRED", "Stok kodu başka bir üründe kullanılıyor", createSkuClashes);
+        var normalizedBarcodes = command.Variants.Select(x => CatalogText.NormalizeBarcode(x.Barcode)).OfType<string>().ToArray();
+        if (normalizedBarcodes.Distinct().Count() != normalizedBarcodes.Length) return CatalogResults.Conflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkodlar ürün içinde benzersiz olmalıdır.");
+        var createBarcodeClashes = await VariantCodeAvailability.FindAsync(db, db.ProductVariants.Where(x => x.TenantId == tenantId), [],
+            [.. command.Variants.Select(x => x.Barcode).OfType<string>().Where(x => !string.IsNullOrWhiteSpace(x))], cancellationToken);
+        if (createBarcodeClashes.Count > 0) return CatalogResults.CodeConflict<ProductView>("BARCODE_CONFLICT_REVIEW_REQUIRED", "Barkod başka bir üründe kullanılıyor", createBarcodeClashes);
+
+        var now = timeProvider.GetUtcNow();
+        var productStatus = requestedStatus ?? ProductStatus.Draft;
+        var product = new Product
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            Title = command.Title.Trim(),
+            Description = command.Description.Trim(),
+            BrandId = command.BrandId,
+            CategoryId = command.CategoryId,
+            DefaultListPrice = command.DefaultListPrice,
+            DefaultSalePrice = command.DefaultSalePrice,
+            WarrantyMonths = command.WarrantyMonths,
+            DeliveryDays = command.DeliveryDays ?? ProductDeliveryDays.Default,
+            TrendyolWebColorValueId = command.TrendyolWebColorValueId is Guid createWebColor && createWebColor != Guid.Empty ? createWebColor : null,
+            VatRate = command.VatRate,
+            VatInclusion = command.VatRate is null ? null : NormalizeVatInclusion(command.VatInclusion),
+            Status = productStatus,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        if (command.Variants.Any(variant => variant.CostPrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Maliyet negatif olamaz.");
+        var variants = command.Variants.Select((variant, index) => new ProductVariant
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ProductId = product.Id,
+            SortOrder = index,
+            Sku = variant.Sku.Trim(),
+            SkuNormalized = CatalogText.Normalize(variant.Sku),
+            Barcode = CatalogText.NullTrim(variant.Barcode),
+            BarcodeNormalized = CatalogText.NormalizeBarcode(variant.Barcode),
+            ModelCode = CatalogText.NullTrim(variant.ModelCode),
+            OptionSignature = CatalogText.Signature(variant.Options),
+            Status = productStatus,
+            Weight = PositiveOrNull(variant.Weight),
+            Width = PositiveOrNull(variant.Width),
+            Height = PositiveOrNull(variant.Height),
+            Length = PositiveOrNull(variant.Length),
+            Desi = PositiveOrNull(variant.Desi),
+            CostPrice = PositiveOrNull(variant.CostPrice),
+            DefaultListPrice = variant.DefaultListPrice,
+            DefaultSalePrice = variant.DefaultSalePrice,
+            CreatedAt = now,
+            UpdatedAt = now
+        }).ToList();
+        db.Products.Add(product);
+        db.ProductVariants.AddRange(variants);
+        db.ProductAttributeAssignments.AddRange(globalAssignments.Select(x => Assignment(tenantId, product.Id, null, x)));
+        for (var index = 0; index < variants.Count; index++) db.ProductAttributeAssignments.AddRange((command.Variants[index].Attributes ?? []).Select(x => Assignment(tenantId, product.Id, variants[index].Id, x)));
+        await PersistVariantOptionsAsync(tenantId, product.Id, variants, command.Variants, cancellationToken);
+        await EnsureMainInventoryAsync(tenantId, variants, command.Variants.Select(x => x.OnHand).ToList(), actorUserId,
+            string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId, now, cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (SaveConflict<ProductView>(exception) is { } createConflict)
+        {
+            // KATALOG-5: a stock code or barcode another save took between the checks above and this one.
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return createConflict;
+        }
+        return await _reads.GetProductAsync(tenantId, product.Id, cancellationToken);
+    }
+
+    private bool GiveEditorModelValues(Product card, EditorModelValues current, EditorModelValues values, IReadOnlyCollection<string> fields, bool warranty = true)
+    {
+        var given = false;
+        if (fields.Contains(ProductFamilySharedFields.Description) && current.Description != values.Description) { db.GiveModelDescription(card, values.Description); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.Category) && current.CategoryId != values.CategoryId) { db.GiveModelCategory(card, values.CategoryId); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.Vat) && (current.VatRate, current.VatInclusion) != (values.VatRate, values.VatInclusion)) { db.GiveModelVat(card, values.VatRate, values.VatInclusion); given = true; }
+        if (warranty && fields.Contains(ProductFamilySharedFields.Warranty) && current.WarrantyMonths != values.WarrantyMonths) { db.GiveModelWarranty(card, values.WarrantyMonths); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.DeliveryDays) && current.DeliveryDays != values.DeliveryDays) { db.GiveModelDeliveryDays(card, values.DeliveryDays); given = true; }
+        return given;
+    }
+
+    // False: a colour card changed since the editor read it (FAMILY_CHANGED); nothing of the family was written.
+    private async Task<bool> ApplyFamilySharedFieldsAsync(Guid tenantId, Product opened, EditorModelValues openedValues, UpdateProductCommand command, IReadOnlyCollection<Guid> familyProductIds, CancellationToken cancellationToken)
+    {
+        var fields = (command.FamilySharedFields ?? []).Where(ProductFamilySharedFields.IsKnown).ToHashSet(StringComparer.Ordinal);
+        if (fields.Count == 0) return true;
+        var siblingIds = familyProductIds.Where(productId => productId != opened.Id).ToArray();
+        var siblings = await db.Products.Where(x => x.TenantId == tenantId && siblingIds.Contains(x.Id)).ToListAsync(cancellationToken);
+        // What each sibling shows today (its model's values, EffectiveCatalog): a field is given only where it differs.
+        var siblingValues = (await EffectiveCatalog.CardsAsync(db, tenantId, siblingIds, cancellationToken)).ToDictionary(x => x.Key, x => EditorValuesOf(x.Value));
+        var signatures = await db.ProductVariants.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && (siblingIds.Contains(x.ProductId) || x.ProductId == opened.Id))
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => new { x.ProductId, x.OptionSignature }).ToListAsync(cancellationToken);
+        string? ColorOf(Guid productId) => signatures.Where(x => x.ProductId == productId).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color));
+        var openedColor = ColorOf(opened.Id);
+
+        var sharedAttributes = fields.Contains(ProductFamilySharedFields.Attributes) && command.Attributes is not null;
+        var siblingAssignments = sharedAttributes
+            ? await db.ProductAttributeAssignments.Where(x => x.TenantId == tenantId && siblingIds.Contains(x.ProductId) && x.VariantId == null).ToListAsync(cancellationToken)
+            : [];
+        var attributeIds = sharedAttributes ? command.Attributes!.Select(x => x.AttributeId).Concat(siblingAssignments.Select(x => x.AttributeId)).Distinct().ToArray() : [];
+        var colorAttributeIds = attributeIds.Length == 0
+            ? []
+            : (await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && attributeIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync(cancellationToken))
+                .Where(x => VariantOptionSignature.IsColorName(x.Name) || VariantOptionSignature.IsWebColorName(x.Name)).Select(x => x.Id).ToHashSet();
+        var sharedValues = sharedAttributes ? command.Attributes!.Where(x => !colorAttributeIds.Contains(x.AttributeId)).ToList() : [];
+        // The number as ModelAttributesAsync writes it: the database gives numeric(19,4) (5.0000), the editor 5.
+        static string AttributeKey(Guid attributeId, Guid? valueId, string? text, decimal? number, bool? flag) => $"{attributeId:N}|{valueId:N}|{text?.Trim()}|{number?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}|{flag}";
+
+        // Whether the save changes a shared field of this sibling; with write, it also writes it.
+        bool Apply(Product sibling, bool write)
+        {
+            var changed = false;
+            void Set<T>(string field, T current, T value, Action<T> writer)
+            {
+                if (!fields.Contains(field) || EqualityComparer<T>.Default.Equals(current, value)) return;
+                if (write) writer(value);
+                changed = true;
+            }
+            Set(ProductFamilySharedFields.Title, sibling.Title, ProductFamilySharedFields.TitleFor(command.Title, openedColor, ColorOf(sibling.Id)), value => sibling.Title = value);
+            Set(ProductFamilySharedFields.Brand, sibling.BrandId, opened.BrandId, value => sibling.BrandId = value);
+            // KATALOG-14 D5 step C: the model fields are given to the sibling's model (the sibling brings them, as its written
+            // column did). An empty warranty (a draft saved with it emptied) reaches only a draft sibling: a colour on sale
+            // or closed keeps its own, as it may never be left without one (review, 16 Nov 2026).
+            var current = siblingValues.GetValueOrDefault(sibling.Id) ?? new EditorModelValues("", null, null, null, null, null);
+            var warranty = openedValues.WarrantyMonths is not null || ProductDraftPolicy.IsDraft(sibling.Status);
+            if (write ? GiveEditorModelValues(sibling, current, openedValues, fields, warranty) : EditorModelValuesDiffer(current, openedValues, fields, warranty))
+                changed = true;
+            if (sharedAttributes)
+            {
+                var currentAssignments = siblingAssignments.Where(x => x.ProductId == sibling.Id && !colorAttributeIds.Contains(x.AttributeId)).ToList();
+                var currentKeys = currentAssignments.Select(x => AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Order(StringComparer.Ordinal);
+                var sharedKeys = sharedValues.Select(x => AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Order(StringComparer.Ordinal);
+                if (!currentKeys.SequenceEqual(sharedKeys, StringComparer.Ordinal))
+                {
+                    if (write)
+                    {
+                        db.ProductAttributeAssignments.RemoveRange(currentAssignments);
+                        db.ProductAttributeAssignments.AddRange(sharedValues.Select(x => Assignment(tenantId, sibling.Id, null, x)));
+                    }
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        // WEB-SAYFALAR-2: the editor sends the Version of every colour card as it read them. A card whose shared field
+        // this save would change and that changed since (another save, an import) is not overwritten with values the
+        // editor never saw: the whole save is refused (FAMILY_CHANGED) and nothing is written. A card the save leaves as
+        // it is (only its stock or offers changed meanwhile, or it already holds the values) does not stop it. A card that
+        // joined the model after the editor read it (absent from the versions) was never seen either: refused alike.
+        if (command.LoadedFamilyVersions is { } loaded
+            && siblings.Any(sibling => (!loaded.TryGetValue(sibling.Id, out var version) || version != sibling.Version) && Apply(sibling, write: false)))
+            return false;
+
+        var changedIds = new List<Guid>();
+        foreach (var sibling in siblings)
+        {
+            if (!Apply(sibling, write: true)) continue;
+            sibling.UpdatedAt = opened.UpdatedAt;
+            sibling.BumpVersion();
+            changedIds.Add(sibling.Id);
+        }
+        // A card of the same model code under another brand (KENE01) is not of this model: the save never re-brands it or
+        // writes to it, even though every editor save names the brand (owner, 14 Nov 2026: such a code is only warned
+        // about, PRODUCT_MODEL_AMBIGUOUS; he fixes it himself).
+        if (changedIds.Count > 0) await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, changedIds, CatalogLocalEdits.ProductField, cancellationToken);
+        return true;
+    }
+
+    public async Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command, CancellationToken cancellationToken,
+        Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true)
+    {
+        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        var save = new ProductSave { TenantId = tenantId, Id = id, ExpectedVersion = expectedVersion, Command = command, ActorUserId = actorUserId, MayDeleteLive = mayDeleteLive, Correlation = correlation };
+        if (await LoadProductToUpdate(save, cancellationToken) is { } notLoaded) return notLoaded;
+        var product = save.Product;
+        if (CheckCardFields(save) is { } cardRefused) return cardRefused;
+        if (await CheckModelFieldsAndReferences(save, cancellationToken) is { } fieldsRefused) return fieldsRefused;
+        if (CheckVariantFields(save) is { } rowsRefused) return rowsRefused;
+        await LoadFamilyVariants(save, cancellationToken);
+        var familyVariantProductIds = save.FamilyVariantProductIds;
+        if (await CheckVariantDeletes(save, cancellationToken) is { } deleteRefused) return deleteRefused;
+        await RemovePlaceholderRows(save, cancellationToken);
+        if (await CheckRequiredFields(save, cancellationToken) is { } requiredRefused) return requiredRefused;
+        if (CheckModelCodes(save) is { } codeRefused) return codeRefused;
+        if (CheckCodesInSave(save) is { } duplicateRefused) return duplicateRefused;
+        if (CheckVariantRows(save) is { } rowRefused) return rowRefused;
+        if (save.VariantUpdates.Count > 0 && await ApplyVariantUpdates(save, cancellationToken) is { } updateRefused) return updateRefused;
+        if (save.VariantsToCreate.Count > 0 && await CreateVariants(save, cancellationToken) is { } createRefused) return createRefused;
+        await PlanFamilyStatus(save, cancellationToken);
+        await using var variantPurgeTransaction = await BeginVariantPurgeTransaction(save, cancellationToken);
+        if (await PurgeDeletedVariants(save, cancellationToken) is { } purgeRefused) return purgeRefused;
+        WriteCard(save);
+        var openedValues = save.OpenedValues;
+        await ReplaceCardAttributes(save, cancellationToken);
+        if (!await ApplyFamilySharedFieldsAsync(tenantId, product, openedValues, command, familyVariantProductIds, cancellationToken))
+        {
+            // Nothing is saved: the tracked changes and the given model fields are dropped and a started variant purge rolls
+            // back on dispose.
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return CatalogResults.Conflict<ProductView>(FamilyChangedCode, FamilyChangedMessage);
+        }
+        await MarkMarketplaceLinksDirtyAsync(tenantId, id, cancellationToken);
+        await ProtectFamilyProducts(save, cancellationToken);
+        var changedAt = save.ChangedAt;
+        // Ürün Hareketleri: the information fields this save changed on the card, its model family and their variants.
+        await ProductFieldChangeRecorder.RecordAsync(db, tenantId, ProductChangeSources.Editor, actorUserId, correlation, changedAt, cancellationToken);
+        // KATALOG-5: a row another save changed meanwhile (the version check), a code another save took, or a serializable
+        // conflict of the variant purge is the user's "changed meanwhile, try again", not a 500. Nothing is saved.
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            if (variantPurgeTransaction is not null) await variantPurgeTransaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return CatalogResults.Precondition<ProductView>(product.Version);
+        }
+        catch (Exception exception) when (SaveConflict<ProductView>(exception) is { } updateConflict)
+        {
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return updateConflict;
+        }
+        await LinkSavedModelAsync(tenantId, id, familyVariantProductIds, command, cancellationToken);
+        return await _reads.GetProductAsync(tenantId, id, cancellationToken);
+    }
+
+    // Model Kaydı Faz 1: after an editor save the family's model link is checked again (a variant the save deleted by SQL
+    // is not seen by AppDbContext), and the model takes the shared fields the save wrote to every card (write-through).
+    // The save itself already stands: a failure here only leaves the link or the model's fields for the next save.
+    private async Task LinkSavedModelAsync(Guid tenantId, Guid productId, IReadOnlyCollection<Guid> familyProductIds, UpdateProductCommand command, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var now = timeProvider.GetUtcNow();
+            var keys = await ProductModelLinks.KeysOfProductsAsync(db, tenantId, [.. familyProductIds.Append(productId).Distinct()], cancellationToken);
+            await ProductModelLinks.ReconcileAsync(db, tenantId, keys, now, cancellationToken);
+            if (!(command.FamilySharedFields ?? []).Any(ProductFamilySharedFields.IsKnown)) return;
+            try { await ProductModelLinks.WriteFieldsAsync(db, tenantId, productId, command.ClearWarrantyMonths && command.WarrantyMonths is null, now, cancellationToken); }
+            catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }
+            if ((command.FamilySharedFields ?? []).Contains(ProductFamilySharedFields.Attributes, StringComparer.Ordinal) && command.Attributes is not null)
+                await ProductModelLinks.WriteAttributesAsync(db, tenantId, productId, now, cancellationToken);
+        }
+        // KATALOG-6: the failure is recorded as a PRODUCT_MODEL_LINK_FAILED issue instead of vanishing.
+        catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }
+    }
+
+    // The panel's own price of one variant (the editor's Liste/Satış Fiyatı). It is what a new marketplace offer starts
+    // from (bulk publish) and what the list shows where no marketplace price exists; no channel offer changes and nothing
+    // is queued for a marketplace. A card with a single variant keeps its card price equal, as the editor shows that one.
+    // The product version moves too, so an editor opened before this change cannot save the old price over it.
+    public async Task<ServiceResult<VariantDefaultPricesView>> UpdateVariantDefaultPricesAsync(Guid tenantId, Guid userId, Guid variantId, long expectedVersion,
+        UpdateVariantDefaultPricesCommand command, string correlationId, CancellationToken cancellationToken)
+    {
+        if (command.SalePrice <= 0) return CatalogResults.Invalid<VariantDefaultPricesView>("salePrice", "Satış fiyatı sıfırdan büyük olmalıdır.");
+        if (command.ListPrice < command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Liste fiyatı satış fiyatından küçük olamaz.");
+        if (command.ListPrice > MaxDefaultPrice) return CatalogResults.Invalid<VariantDefaultPricesView>("listPrice", "Fiyat çok büyük.");
+        if (decimal.Round(command.ListPrice, 2) != command.ListPrice || decimal.Round(command.SalePrice, 2) != command.SalePrice) return CatalogResults.Invalid<VariantDefaultPricesView>("prices", "Fiyat en fazla iki ondalık basamak içerebilir.");
+        var variant = await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == variantId, cancellationToken);
+        if (variant is null) return CatalogResults.NotFound<VariantDefaultPricesView>();
+        if (variant.Version != expectedVersion) return CatalogResults.Precondition<VariantDefaultPricesView>(variant.Version);
+        var product = await db.Products.SingleAsync(x => x.TenantId == tenantId && x.Id == variant.ProductId, cancellationToken);
+        var previous = (variant.DefaultListPrice, variant.DefaultSalePrice);
+        if (previous == (command.ListPrice, command.SalePrice)) return ServiceResult<VariantDefaultPricesView>.Ok(new(variant.Id, variant.ProductId, variant.DefaultListPrice, variant.DefaultSalePrice, variant.Version, product.Version));
+        var now = timeProvider.GetUtcNow();
+        variant.DefaultListPrice = command.ListPrice; variant.DefaultSalePrice = command.SalePrice; variant.UpdatedAt = now; variant.BumpVersion();
+        var singleVariant = !await db.ProductVariants.AnyAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.Id != variant.Id, cancellationToken);
+        if (singleVariant) { product.DefaultListPrice = command.ListPrice; product.DefaultSalePrice = command.SalePrice; }
+        product.UpdatedAt = now; product.BumpVersion();
+        static string Money(decimal? value) => value is decimal amount ? amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
+        var reason = string.IsNullOrWhiteSpace(command.Reason) ? "Panel ana fiyatı" : command.Reason.Trim();
+        if (reason.Length > 160) reason = reason[..160];
+        var source = reason == ProductActivityPolicy.BulkPriceReason ? ProductChangeSources.BulkEdit : ProductChangeSources.PriceEdit;
+        if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, previous, (command.ListPrice, command.SalePrice), source, userId, correlationId, now, reason) is { } priceChange)
+            db.ProductChangeEntries.Add(priceChange);
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = tenantId,
+            ActorUserId = userId,
+            Action = "VARIANT_DEFAULT_PRICE_CHANGED",
+            TargetType = "ProductVariant",
+            TargetId = variant.Id.ToString("D"),
+            Reason = CatalogText.Truncate($"{reason}: {variant.Sku} liste {Money(previous.DefaultListPrice)} → {Money(command.ListPrice)}, satış {Money(previous.DefaultSalePrice)} → {Money(command.SalePrice)}", 512),
+            CorrelationId = correlationId,
+            CreatedAt = now
+        });
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            var current = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => x.Version).SingleOrDefaultAsync(cancellationToken);
+            return CatalogResults.Precondition<VariantDefaultPricesView>(current);
+        }
+        return ServiceResult<VariantDefaultPricesView>.Ok(new(variant.Id, variant.ProductId, variant.DefaultListPrice, variant.DefaultSalePrice, variant.Version, product.Version));
+    }
+
+    private const decimal MaxDefaultPrice = 100_000_000m;
+
+    private Task MarkMarketplaceLinksDirtyAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) =>
+        CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, [productId], CatalogLocalEdits.ProductField, cancellationToken);
+
+    public async Task<ServiceResult<ListingProfileView>> UpsertListingProfileAsync(Guid tenantId, Guid productId, Guid connectionId, long? expectedVersion, UpsertListingProfileCommand command, CancellationToken cancellationToken)
+    {
+        if (!await db.Products.AnyAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken)
+            || !await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken))
+            return CatalogResults.NotFound<ListingProfileView>();
+        var profile = await db.ChannelListingProfiles.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
+        if (profile is null)
+        {
+            if (expectedVersion is not null) return CatalogResults.NotFound<ListingProfileView>();
+            profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = productId, ConnectionId = connectionId, DesiredStatus = "DRAFT", ActualStatus = "UNKNOWN" };
+            db.ChannelListingProfiles.Add(profile);
+        }
+        else if (expectedVersion is null || profile.Version != expectedVersion)
+            return expectedVersion is null ? ServiceResult<ListingProfileView>.Fail("PRECONDITION_REQUIRED", "Kaydın sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.", 428)
+                : CatalogResults.Precondition<ListingProfileView>(profile.Version);
+        profile.TitleOverride = CatalogText.NullTrim(command.TitleOverride); profile.DescriptionOverride = CatalogText.NullTrim(command.DescriptionOverride);
+        profile.ExternalCategoryId = CatalogText.NullTrim(command.ExternalCategoryId); profile.ExternalBrandId = CatalogText.NullTrim(command.ExternalBrandId);
+        profile.DeliveryTimeDays = command.DeliveryTimeDays; profile.Enabled = command.Enabled;
+        if (expectedVersion is not null) profile.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult<ListingProfileView>.Ok(ProductEditorReadService.MapProfile(profile));
     }
 
     // The stored card the save applies to; a card that is gone is not found, one changed since the editor read it is a precondition failure (412).
@@ -875,6 +1244,233 @@ public sealed partial class CatalogService
                 sibling.BumpVersion();
             }
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, tenantId, familyProductIdsToProtect, CatalogLocalEdits.ProductField, cancellationToken);
+        }
+    }
+
+    private async Task<ServiceError?> ValidateProductReferencesAsync(Guid tenantId, string title, Guid? categoryId, Guid? brandId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 320) return new("PRODUCT_VALIDATION_FAILED", "Ürün başlığı geçersizdir.", 422, new Dictionary<string, string[]> { ["title"] = ["Başlık zorunludur ve en fazla 320 karakterdir."] });
+        if (categoryId is Guid category && !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.Id == category && x.IsActive && x.IsLeaf, cancellationToken))
+            return new("CATEGORY_LEAF_REQUIRED", "Yalnız etkin yaprak kategori seçilebilir.", 422,
+            new Dictionary<string, string[]> { ["categoryId"] = ["Kategori etkin bir yaprak olmalıdır."] });
+        if (brandId is Guid brand && !await db.Brands.AnyAsync(x => x.TenantId == tenantId && x.Id == brand && x.IsActive, cancellationToken))
+            return new("BRAND_ACTIVE_REQUIRED", "Seçilen marka etkin değildir.", 422, new Dictionary<string, string[]> { ["brandId"] = ["Etkin marka seçin."] });
+        return null;
+    }
+
+    // requireAll: false for a draft, which may still lack the category's required attributes (the values sent are checked).
+    private async Task<ServiceError?> ValidateAttributesAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<ProductAttributeCommand> assignments, CancellationToken cancellationToken, bool requireAll = true)
+    {
+        var valueValidation = await ValidateAttributeValuesAsync(tenantId, assignments, cancellationToken);
+        if (valueValidation is not null) return valueValidation;
+        if (categoryId is Guid category && requireAll)
+        {
+            var required = await db.CategoryAttributeRequirements.AsNoTracking().Where(x => x.TenantId == tenantId && x.CategoryId == category && x.IsPanelScoped && x.Role != "OPTION" && x.IsRequired)
+                .Select(x => x.AttributeId).ToListAsync(cancellationToken);
+            var supplied = assignments.Select(x => x.AttributeId).ToHashSet();
+            if (required.Any(id => !supplied.Contains(id))) return new("REQUIRED_ATTRIBUTE_MISSING", "Kategori için zorunlu özellikler eksik.", 422, new Dictionary<string, string[]> { ["attributes"] = ["Tüm zorunlu kategori özelliklerini girin."] });
+        }
+        return null;
+    }
+
+    // KATALOG-9: the attribute definitions and selection values a save names, read once for all its rows (two queries)
+    // instead of once per row and once per value.
+    private sealed record AttributeLookup(Dictionary<Guid, AttributeDefinition> Definitions, HashSet<(Guid AttributeId, Guid ValueId)> Values);
+
+    private async Task<AttributeLookup> AttributeLookupAsync(Guid tenantId, IEnumerable<ProductAttributeCommand> assignments, CancellationToken cancellationToken)
+    {
+        var all = assignments.ToList();
+        var ids = all.Select(x => x.AttributeId).Distinct().ToArray();
+        var valueIds = all.Where(x => x.ValueId is not null).Select(x => x.ValueId!.Value).Distinct().ToArray();
+        var definitions = ids.Length == 0 ? [] : await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.IsActive).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var values = valueIds.Length == 0
+            ? []
+            : (await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && valueIds.Contains(x.Id) && x.IsActive).Select(x => new { x.AttributeId, x.Id }).ToListAsync(cancellationToken))
+                .Select(x => (x.AttributeId, x.Id)).ToHashSet();
+        return new(definitions, values);
+    }
+
+    private async Task<ServiceError?> ValidateAttributeValuesAsync(Guid tenantId, IReadOnlyList<ProductAttributeCommand> assignments, CancellationToken cancellationToken, AttributeLookup? lookup = null)
+    {
+        if (assignments.Count == 0) return null;
+        lookup ??= await AttributeLookupAsync(tenantId, assignments, cancellationToken);
+        var ids = assignments.Select(x => x.AttributeId).Distinct().ToArray();
+        var definitions = lookup.Definitions;
+        if (ids.Any(id => !definitions.ContainsKey(id))) return new("ATTRIBUTE_INVALID", "Etkin olmayan veya bulunmayan ürün özelliği var.", 422,
+            new Dictionary<string, string[]> { ["attributes"] = ["Tüm özellikler etkin ve aynı tenant içinde olmalıdır."] });
+        foreach (var group in assignments.GroupBy(x => x.AttributeId))
+        {
+            var definition = definitions[group.Key];
+            if (definition.DataType != AttributeDataType.MultiSelect && group.Count() > 1) return new("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{definition.Name}' yalnız bir değer kabul eder.", 422);
+            var selectedValues = group.Where(x => x.ValueId is not null).Select(x => x.ValueId!.Value).ToList();
+            if (selectedValues.Distinct().Count() != selectedValues.Count) return new("ATTRIBUTE_VALUE_DUPLICATE", $"'{definition.Name}' içinde aynı değer tekrarlanamaz.", 422);
+        }
+        foreach (var assignment in assignments)
+        {
+            var textValue = string.IsNullOrWhiteSpace(assignment.TextValue) ? null : assignment.TextValue;
+            var count = new object?[] { assignment.ValueId, textValue, assignment.NumberValue, assignment.BooleanValue }.Count(x => x is not null);
+            if (count != 1) return new("ATTRIBUTE_TYPED_VALUE_REQUIRED", "Her özellik ataması tam bir tipli değer ister.", 422,
+                new Dictionary<string, string[]> { ["attributes"] = ["valueId, textValue, numberValue, booleanValue alanlarından tam biri dolu olmalıdır."] });
+            var definition = definitions[assignment.AttributeId];
+            var typeMatches = definition.DataType switch
+            {
+                AttributeDataType.Text => textValue is not null,
+                AttributeDataType.Number => assignment.NumberValue is not null,
+                AttributeDataType.Boolean => assignment.BooleanValue is not null,
+                AttributeDataType.SingleSelect or AttributeDataType.MultiSelect => assignment.ValueId is not null,
+                _ => false
+            };
+            if (!typeMatches) return new("ATTRIBUTE_TYPE_MISMATCH", "Özellik değeri tanımlı veri tipiyle eşleşmiyor.", 422);
+            if (assignment.ValueId is Guid valueId && !lookup.Values.Contains((assignment.AttributeId, valueId))) return new("ATTRIBUTE_VALUE_INVALID", "Seçim değeri özelliğe ait veya etkin değil.", 422);
+        }
+        return null;
+    }
+
+    private async Task<ServiceError?> ValidateVariantOptionsAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<CreateVariantCommand> variants, CancellationToken cancellationToken)
+    {
+        var keys = variants.SelectMany(x => x.Options?.Keys ?? Array.Empty<string>())
+            .Select(CatalogText.Normalize)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (keys.Length > 2) return new("OPTION_LIMIT_EXCEEDED", "Bir ürün en fazla 2 seçenek grubu kullanabilir.", 422, new Dictionary<string, string[]> { ["variants"] = ["Seçenek gruplarını en fazla 2 başlıkla sınırlayın."] });
+        if (categoryId is not Guid category) return null;
+        var configuredOptionNames = await (from requirement in db.CategoryAttributeRequirements.AsNoTracking()
+                                           join attribute in db.AttributeDefinitions.AsNoTracking() on new { requirement.TenantId, requirement.AttributeId } equals new { attribute.TenantId, AttributeId = attribute.Id }
+                                           where requirement.TenantId == tenantId && requirement.CategoryId == category && requirement.Role == "OPTION"
+                                           select attribute.Name).ToListAsync(cancellationToken);
+        if (configuredOptionNames.Count > 0)
+        {
+            var allowed = configuredOptionNames.Select(CatalogText.Normalize).ToHashSet(StringComparer.Ordinal);
+            if (keys.Any(key => !allowed.Contains(key)))
+                return new("OPTION_MAPPING_REQUIRED", "Ürün seçenekleri Eşleştirmeler › Kategori Eşleme › Ürün Seçenekleri bölümünde tanımlanan başlıklardan seçilmelidir.", 422,
+                new Dictionary<string, string[]> { ["variants"] = ["Seçenek başlıklarını önce kategori eşlemesinde OPTION olarak işaretleyin."] });
+        }
+        return null;
+    }
+
+    private async Task PersistVariantOptionsAsync(Guid tenantId, Guid productId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<CreateVariantCommand> commands, CancellationToken cancellationToken)
+    {
+        var optionRows = commands.SelectMany((command, index) => (command.Options ?? new Dictionary<string, string>()).Select(pair => (command, index, pair.Key, pair.Value)))
+            .Where(row => !string.IsNullOrWhiteSpace(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
+            .GroupBy(row => CatalogText.Normalize(row.Key), StringComparer.Ordinal)
+            .Take(2)
+            .ToList();
+        foreach (var optionGroup in optionRows)
+        {
+            var first = optionGroup.First();
+            var optionKeys = CatalogText.LookupKeys(first.Key);
+            var option = db.ProductOptions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == productId && CatalogKeyNormalizer.SameKey(x.NormalizedKey, optionGroup.Key))
+                ?? await db.ProductOptions.Where(x => x.TenantId == tenantId && x.ProductId == productId && optionKeys.Contains(x.NormalizedKey))
+                    .OrderBy(x => x.NormalizedKey == optionGroup.Key ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+            if (option is null)
+            {
+                option = new ProductOption { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = productId, Label = first.Key.Trim(), NormalizedKey = optionGroup.Key, SortOrder = optionRows.IndexOf(optionGroup) };
+                db.ProductOptions.Add(option);
+            }
+            foreach (var row in optionGroup)
+            {
+                var valueKey = CatalogText.Normalize(row.Value);
+                var valueKeys = CatalogText.LookupKeys(row.Value);
+                var optionValue = db.ProductOptionValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.OptionId == option.Id && CatalogKeyNormalizer.SameKey(x.NormalizedKey, valueKey))
+                    ?? await db.ProductOptionValues.Where(x => x.TenantId == tenantId && x.OptionId == option.Id && valueKeys.Contains(x.NormalizedKey))
+                        .OrderBy(x => x.NormalizedKey == valueKey ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+                if (optionValue is null)
+                {
+                    optionValue = new ProductOptionValue
+                    {
+                        Id = Guid.CreateVersion7(),
+                        TenantId = tenantId,
+                        OptionId = option.Id,
+                        Label = row.Value.Trim(),
+                        NormalizedKey = valueKey,
+                        SortOrder = optionGroup.Select(x => CatalogText.Normalize(x.Value)).Distinct(StringComparer.Ordinal).ToList().IndexOf(valueKey)
+                    };
+                    db.ProductOptionValues.Add(optionValue);
+                }
+                var variant = variants[row.index];
+                var variantOption = db.VariantOptionValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id)
+                    ?? await db.VariantOptionValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id, cancellationToken);
+                if (variantOption is null)
+                    db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id });
+                else variantOption.OptionValueId = optionValue.Id;
+            }
+        }
+    }
+
+    // The new colour cards of a family save (ProductFamilyNewColorCard): each takes the opened card's product fields as this
+    // save leaves them and its card attributes, a colour attribute (Renk on the card) with the new colour's own value, or
+    // left out when that attribute has no such value. They are added to the same SaveChanges as their variants.
+    private async Task AddNewColorCardsAsync(Guid tenantId, Product opened, UpdateProductCommand command, IReadOnlyList<ProductVariant> openedRows,
+        IReadOnlyList<ProductAttributeCommand> openedAttributes, IReadOnlyList<(Guid Id, string Color)> cards, ProductStatus status, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var openedColors = openedRows.Select(row => ProductFamilyColorOrder.ColorOf(row.OptionSignature)).OfType<string>().DistinctBy(color => CatalogKeyNormalizer.Key(color, 120)).ToList();
+        var openedColor = openedColors.Count == 1 ? openedColors[0] : null;
+        var attributeIds = openedAttributes.Select(attribute => attribute.AttributeId).Distinct().ToArray();
+        var attributeNames = attributeIds.Length == 0 ? [] : await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && attributeIds.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync(cancellationToken);
+        var colorAttributeIds = attributeNames.Where(x => VariantOptionSignature.IsColorName(x.Name) || VariantOptionSignature.IsWebColorName(x.Name)).Select(x => x.Id).ToHashSet();
+        var colorValues = colorAttributeIds.Count == 0 ? [] : await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && colorAttributeIds.Contains(x.AttributeId) && x.IsActive)
+            .Select(x => new { x.Id, x.AttributeId, x.Value, x.SortOrder }).ToListAsync(cancellationToken);
+        // KATALOG-14 D5 step B2a: a value the command leaves out is the model's (EffectiveCatalog, as stored before this save),
+        // never the opened card's copy.
+        var shared = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == opened.Id)
+            .Select(x => new { x.WarrantyMonths, x.DeliveryDays, x.VatRate, x.VatInclusion }).SingleAsync(cancellationToken);
+        foreach (var (cardId, color) in cards)
+        {
+            db.Products.Add(new Product
+            {
+                Id = cardId,
+                TenantId = tenantId,
+                Title = ProductFamilyNewColorCard.Title(command.Title, openedColor, color),
+                Description = command.Description.Trim(),
+                BrandId = command.BrandId,
+                CategoryId = command.CategoryId,
+                DefaultListPrice = command.DefaultListPrice ?? opened.DefaultListPrice,
+                DefaultSalePrice = command.DefaultSalePrice ?? opened.DefaultSalePrice,
+                WarrantyMonths = WarrantyAfterSave(command, shared.WarrantyMonths),
+                DeliveryDays = command.DeliveryDays ?? shared.DeliveryDays ?? ProductDeliveryDays.Default,
+                TrendyolWebColorValueId = null,
+                VatRate = command.VatRate ?? shared.VatRate,
+                VatInclusion = command.VatRate is not null ? NormalizeVatInclusion(command.VatInclusion ?? shared.VatInclusion) : shared.VatInclusion,
+                Status = status,
+                ArchivedAt = status == ProductStatus.Archived ? now : null,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            var colorAttributesDone = new HashSet<Guid>();
+            foreach (var attribute in openedAttributes)
+            {
+                if (!colorAttributeIds.Contains(attribute.AttributeId))
+                {
+                    db.ProductAttributeAssignments.Add(Assignment(tenantId, cardId, null, attribute));
+                    continue;
+                }
+                // A colour attribute holds the new card's one colour, however many values the opened card had in it.
+                if (!colorAttributesDone.Add(attribute.AttributeId)) continue;
+                if (attribute.ValueId is null && !string.IsNullOrWhiteSpace(attribute.TextValue))
+                {
+                    db.ProductAttributeAssignments.Add(Assignment(tenantId, cardId, null, attribute with { TextValue = color }));
+                    continue;
+                }
+                var value = colorValues.Where(x => x.AttributeId == attribute.AttributeId && CatalogKeyNormalizer.SameKey(x.Value, color, 320)).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).FirstOrDefault();
+                if (value is not null) db.ProductAttributeAssignments.Add(Assignment(tenantId, cardId, null, attribute with { ValueId = value.Id, TextValue = null }));
+            }
+        }
+    }
+
+    // Every new variant gets its MAIN stock row; an opening stock is saved with it, together with its opening ledger row
+    // (Açılış Stoğu), in the same save. A new variant sells nowhere yet, so nothing goes to a marketplace.
+    private async Task EnsureMainInventoryAsync(Guid tenantId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<decimal?> openingStocks, Guid? actorUserId, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var location = await db.InventoryLocations.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == "MAIN", cancellationToken);
+        if (location is null) { location = new InventoryLocation { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "MAIN", Name = "Ana Depo", Status = "ACTIVE", Priority = 1 }; db.InventoryLocations.Add(location); }
+        for (var index = 0; index < variants.Count; index++)
+        {
+            var variant = variants[index];
+            var opening = decimal.Round(index < openingStocks.Count ? openingStocks[index] ?? 0m : 0m, 4, MidpointRounding.ToEven);
+            var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = opening, Reserved = 0, Available = InventoryProjection.Available(opening, 0) };
+            db.InventoryItems.Add(item);
+            if (OpeningStockLedger.FromEditor(tenantId, item.Id, variant.Id, opening, actorUserId, correlationId, now) is { } openingRow) db.StockLedgerEntries.Add(openingRow);
         }
     }
 }
