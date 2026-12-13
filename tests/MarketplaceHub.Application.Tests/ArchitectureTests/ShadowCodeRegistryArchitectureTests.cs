@@ -28,7 +28,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     [
         new("offer-write-shadow",
             [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
-            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing",
+            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
+            + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
             "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
             new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",

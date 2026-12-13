@@ -474,7 +474,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
-        var model = isTrendyol ? await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connection.PlatformCode, rows.Select(row => row.Offer.Id), cancellationToken) : OfferWriteModelDecider.Legacy;
+        var model = isTrendyol ? await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), cancellationToken) : OfferWriteModelDecider.Legacy;
         foreach (var row in rows)
         {
             if (row.Inventory is not { } inventory) continue;
@@ -525,7 +525,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 if (!fields.Quantity && !price)
                 {
                     // A refused price with no stock change has nothing to send; nothing is settled.
-                    if (!priceRefused) settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion));
+                    if (!priceRefused && !model.HoldsBack(row.Offer.Id)) settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion));
                     continue;
                 }
                 quantityOmitted = !fields.Quantity;

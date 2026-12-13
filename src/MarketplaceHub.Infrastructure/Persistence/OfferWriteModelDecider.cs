@@ -29,13 +29,27 @@ internal sealed class OfferWriteModelDecider
 
     public bool DecidesFromModel => observations is not null;
 
-    public static async Task<OfferWriteModelDecider> ForBuildAsync(AppDbContext db, OfferWriteObservations? observations, Guid tenantId, string platformCode, IEnumerable<Guid> offerIds, CancellationToken cancellationToken)
+    // The offers of this build the no-code rule held back: not sent and not settled, so their marks stay due and they go once
+    // their code arrives (a settle would mark them sent at values never sent).
+    private readonly HashSet<Guid> heldBack = [];
+
+    public bool HoldsBack(Guid offerId) => heldBack.Contains(offerId);
+
+    // offers: the build's rows. Only those whose marks are not current are read: the build skips the others before it decides
+    // (the mark shortcut), so a catch-up pass over the whole catalogue reads the few that changed, not every offer.
+    public static async Task<OfferWriteModelDecider> ForBuildAsync(AppDbContext db, OfferWriteObservations? observations, Guid tenantId, string platformCode,
+        IEnumerable<(ChannelOffer Offer, InventoryItem? Inventory)> offers, CancellationToken cancellationToken)
     {
         var shadow = OfferWriteShadow.Current;
         if (observations is not { CurrentIsDecision: true } || !shadow.DecidesFromModel(platformCode)) return Legacy;
-        var read = await shadow.ReadDecisionRowsAsync(db, tenantId, offerIds.Distinct().ToArray(), cancellationToken);
+        var due = offers.Where(row => row.Inventory is { } inventory && !MarksCurrent(row.Offer, inventory)).Select(row => row.Offer.Id).Distinct().ToArray();
+        var read = await shadow.ReadDecisionRowsAsync(db, tenantId, due, cancellationToken);
         return new(read ?? new Dictionary<Guid, OfferWriteState>(), observations, shadow, read is null);
     }
+
+    // The build's own shortcut (PriceInventoryComposer, standard build): both marks current, no line and nothing decided.
+    internal static bool MarksCurrent(ChannelOffer offer, InventoryItem inventory) =>
+        offer.LastPriceHash == PriceInventoryComposer.StandardPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion;
 
     // The fields a Trendyol line sends (the legacy rule: PriceInventorySendPolicy.TrendyolFields), decided as above.
     public PriceInventorySendPolicy.SentFields TrendyolFields(ChannelOffer offer, string code, OfferDesired desired, string priceHash, long projectionVersion)
@@ -47,6 +61,7 @@ internal sealed class OfferWriteModelDecider
         var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, new(legacy.Quantity, legacy.Price && desired.PriceKnown));
         observations.ModelDecided(offer.Id, choice);
         shadow.Count(choice);
+        if (choice.Cause == OfferWriteDecision.NoCode) heldBack.Add(offer.Id);
         return new(choice.Fields.Stock, choice.Fields.Price);
     }
 

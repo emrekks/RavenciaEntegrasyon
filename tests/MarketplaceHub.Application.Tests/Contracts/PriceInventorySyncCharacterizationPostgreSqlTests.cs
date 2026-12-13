@@ -48,6 +48,12 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
 
     public static TheoryData<string> Scenarios => new(ScenarioNames);
 
+    // Resends, a manual send and a batch withdrawn before its build: no automatic send decision, the model is not consulted.
+    private static readonly HashSet<string> TrendyolWithoutAutomaticDecision = new(StringComparer.Ordinal)
+    {
+        "trendyol-full-batch-withdrawn", "trendyol-repeat-request", "trendyol-resend-guard", "trendyol-resend-rebuilt", "trendyol-resend-waits-for-orders"
+    };
+
     [PostgreSqlTheory]
     [MemberData(nameof(Scenarios))]
     public async Task AScenarioSendsAndStoresTheSameThings(string scenario)
@@ -91,7 +97,10 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
         Assert.Equal(0L, deciding.DecisionNoCode);
         // Only Trendyol builds consult the model.
-        if (!scenario.StartsWith("trendyol-", StringComparison.Ordinal)) Assert.Equal((0L, 0L), (deciding.DecidedByModel, deciding.DecisionFellBack));
+        var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
+        if (!scenario.StartsWith("trendyol-", StringComparison.Ordinal) || TrendyolWithoutAutomaticDecision.Contains(scenario)) Assert.Equal(0L, consulted);
+        // Every other Trendyol scenario has an automatic build that decided per offer: the model path really ran.
+        else Assert.True(consulted > 0, $"{scenario}: no offer was decided from the model");
     }
 
     private Task<World> Scenario(string scenario) => scenario switch
@@ -711,7 +720,9 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             var jobId = Run.NewId();
             Run.Known[jobId] = $"job-{Run.Known.Values.Count(name => name.StartsWith("job", StringComparison.Ordinal)) + 1}";
             await using var db = Context();
-            var draft = await new PriceInventoryComposer(db).BuildAsync(TenantId, ConnectionId, build, CancellationToken.None);
+            // With a platform deciding from the model (F2) the queued draft is built as the automatic dispatch builds it: a send decision.
+            var decisions = OfferWriteShadow.Current.DecidesFromModel(PlatformCodes.Trendyol) ? new OfferWriteObservations() : null;
+            var draft = await new PriceInventoryComposer(db, decisions).BuildAsync(TenantId, ConnectionId, build, CancellationToken.None);
             Assert.True(draft.Succeeded, draft.Error?.Code);
             var payload = new PriceInventoryJobPayload(jobId, ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, VariantId: build.VariantId, ProductId: build.ProductId,
                 Manual: !build.Automatic, Automatic: build.Automatic, Trigger: trigger, HoldPrice: build.HoldPrice, HoldStock: build.HoldStock, ResendVariantIds: build.ResendVariantIds?.ToList(), ResendRideAlong: build.ResendRideAlong,
