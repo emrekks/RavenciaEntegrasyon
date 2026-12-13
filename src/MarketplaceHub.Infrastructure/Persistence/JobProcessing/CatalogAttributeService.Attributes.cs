@@ -318,6 +318,28 @@ internal sealed partial class CatalogAttributeService
         CancellationToken cancellationToken,
         string codePrefix = "TRD")
     {
+        var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
+        var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, cancellationToken);
+        await EnsureAttributeMappingAsync(tenantId, connectionId, remoteCategory, attributeSnapshot, remoteAttribute, attribute, cancellationToken);
+
+        // Web Color is a marketplace presentation field, not a second local
+        // option group. Its many-to-one value mapping is maintained explicitly
+        // in the mapping workspace (for example Mürdüm -> Mor), so importing
+        // the remote list must not create marketplace-named values under the
+        // panel's Renk attribute or overwrite those custom mappings.
+        if (IsWebColorOptionKey(remoteAttribute.Name))
+            return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+
+        if (values.Count == 0) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+        await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, cancellationToken);
+        return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+    }
+
+    // The panel attribute a marketplace field lands on: the one the import already chose for its name, one of the same name,
+    // one of the same code or of the same option axis, else a new one; a Web Color field retires the legacy ones.
+    private async Task<AttributeDefinition> EnsureAttributeDefinitionAsync(Guid tenantId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
+        IReadOnlyList<ReferenceItem> values, IDictionary<string, AttributeDefinition> importedAttributeLibrary, string codePrefix, CancellationToken cancellationToken)
+    {
         var optionAxis = VariantOptionAxis(remoteAttribute.Name);
         var canonicalName = IsWebColorOptionKey(remoteAttribute.Name) ? "Renk" : optionAxis switch
         {
@@ -393,7 +415,13 @@ internal sealed partial class CatalogAttributeService
                 legacyColorAttribute.BumpVersion();
             }
         }
+        return attribute;
+    }
 
+    // The category's requirement of the attribute, opened or refreshed. Returns its role.
+    private async Task<string> EnsureAttributeRequirementAsync(Guid tenantId, Category category, ReferenceItem remoteAttribute, AttributeDefinition attribute,
+        CancellationToken cancellationToken)
+    {
         // The same canonical option can be represented by multiple marketplace
         // fields. Reuse a requirement already added in this import context
         // before querying the database, otherwise two pending inserts can
@@ -430,7 +458,13 @@ internal sealed partial class CatalogAttributeService
             requirement.IsPanelScoped = true;
             requirement.BumpVersion();
         }
+        return role;
+    }
 
+    // The attribute mapping of the marketplace field in its category, opened or verified again.
+    private async Task EnsureAttributeMappingAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceSnapshot attributeSnapshot,
+        ReferenceItem remoteAttribute, AttributeDefinition attribute, CancellationToken cancellationToken)
+    {
         // Several marketplace fields (for example the real color slicer and
         // Web Color) can intentionally share the same panel attribute. Their
         // external field is part of the mapping identity, so both mappings
@@ -466,16 +500,12 @@ internal sealed partial class CatalogAttributeService
             attributeMapping.VerifiedAt = timeProvider.GetUtcNow();
             attributeMapping.BumpVersion();
         }
+    }
 
-        // Web Color is a marketplace presentation field, not a second local
-        // option group. Its many-to-one value mapping is maintained explicitly
-        // in the mapping workspace (for example Mürdüm -> Mor), so importing
-        // the remote list must not create marketplace-named values under the
-        // panel's Renk attribute or overwrite those custom mappings.
-        if (IsWebColorOptionKey(remoteAttribute.Name))
-            return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
-
-        if (values.Count == 0) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+    // The field's values under the attribute, and their value mappings where the value scope has a current snapshot.
+    private async Task EnsureAttributeValuesAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
+        AttributeDefinition attribute, IReadOnlyList<ReferenceItem> values, CancellationToken cancellationToken)
+    {
         // The attribute's stored values, its value scope's current snapshot and the scope's stored value mappings are read
         // once for the whole value list (a Trendyol attribute can list hundreds of values and the import rebuilds every
         // category context per model, live 12 Nov 2026: ~4,000 queries per model). Each value below picks from them what
@@ -545,7 +575,6 @@ internal sealed partial class CatalogAttributeService
                 valueMapping.BumpVersion();
             }
         }
-        return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
     }
 
     internal async Task EnsureExactWebColorValueMappings(
