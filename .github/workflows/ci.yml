@@ -110,8 +110,8 @@ jobs:
       - name: Shadow code review dates
         run: bash .claude/scripts/shadow-registry-warn.sh
 
-      # A commit titled "refactor:" claims to be a pure move: move-purity.sh must agree (allowed: using, declaration, partial).
-      # An impure move fails the job; commits with any other title are not looked at.
+      # A commit titled as a move ("refactor:", "K7: move ...", "Move ...", "(pure move)") claims to be a pure move: move-purity.sh
+      # must agree (allowed: using, declaration, partial). An impure move fails the job; other titles are not looked at.
       - name: Refactor commits are pure moves
         env:
           PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

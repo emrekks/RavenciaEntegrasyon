@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# .claude/scripts/move-purity-gate.sh and its wiring in Validate: only commits titled "refactor:" are checked, a pure move
+# .claude/scripts/move-purity-gate.sh and its wiring in Validate: only commits titled as moves are checked, a pure move
 # passes, an impure one fails the gate, and the `ops` job of ci.yml runs the script with the pushed range.
 set -Eeuo pipefail
 
@@ -59,14 +59,14 @@ CS
 git add --all
 git commit --quiet -m "refactor: split A into two files"
 run_gate 0 "a pure refactor commit passes" "$base" HEAD
-assert_contains "$out" "1 refactor commit(s) checked, 0 impure" "the pure commit was checked"
+assert_contains "$out" "1 move commit(s) checked, 0 impure" "the pure commit was checked"
 
 # An impure commit that is not titled refactor: is not looked at.
 sed -i 's/return 2;/return 3;/' src/B.cs
 git add --all
 git commit --quiet -m "Change Two"
 run_gate 0 "a non-refactor commit is not checked" "$base" HEAD
-assert_contains "$out" "1 refactor commit(s) checked" "only the refactor commit counts"
+assert_contains "$out" "1 move commit(s) checked" "only the refactor commit counts"
 
 # The same change titled refactor: fails the gate.
 sed -i 's/return 3;/return 4;/' src/B.cs
@@ -81,6 +81,34 @@ echo note > note.txt
 git add --all
 git commit --quiet -m "refactor: tidy notes"
 run_gate 0 "a refactor commit without C# passes" "$base" HEAD
+
+# Titles that say "move" without the refactor: prefix are claims too (seventh scoring, 13 Dec 2026): a plan slice id followed by
+# "move", a plain "Move ...", and "(pure move)" anywhere. Each is one impure commit on its own branch from the base.
+impure_commit() {
+  git checkout --quiet -B "title-check" "$base"
+  sed -i 's/return 2;/return 5;/' src/A.cs
+  git add --all
+  git commit --quiet -m "$1"
+}
+for subject in "K7: move Two out of A" "I-e: move Two out of A" "Move Two out of A" "Split A into stages (pure move)"; do
+  impure_commit "$subject"
+  run_gate 1 "an impure commit titled \"$subject\" fails" "$base" HEAD
+  assert_contains "$out" "is titled as a move but is not a pure move" "\"$subject\" is explained"
+done
+# Honest titles of a change that moves and rewires, and words that merely contain "move", are not claims.
+for subject in "Re-home Two into B and wire it" "Break Two out of A" "Remove the second number" "Fix: remove Two" "Movement of Two"; do
+  impure_commit "$subject"
+  run_gate 0 "\"$subject\" is not checked" "$base" HEAD
+  assert_contains "$out" "0 move commit(s) checked" "\"$subject\" was not looked at"
+done
+# A pure move under a plain "Move" title passes.
+git checkout --quiet -B "title-check" "$base"
+printf 'namespace Demo;\npublic sealed partial class A\n{\n    public int Two() { return 2; }\n}\n' > src/C.cs
+printf 'namespace Demo;\npublic sealed partial class A\n{\n    public int One() { return 1; }\n}\n' > src/A.cs
+git add --all
+git commit --quiet -m "Move Two into its own file"
+run_gate 0 "a pure commit titled \"Move ...\" passes" "$base" HEAD
+assert_contains "$out" "1 move commit(s) checked, 0 impure" "the pure Move commit was checked"
 
 # A missing base falls back to origin/main; with no origin it is a usage error, not a silent pass.
 run_gate 2 "no usable base is an error" "" HEAD
@@ -97,7 +125,7 @@ git add --all
 git commit --quiet -m "Add notes"
 run_gate 1 "an old impure refactor commit counts for a push to main" "$base" HEAD
 PURITY_SKIP_MAIN=1 run_gate 0 "off main, commits origin/main already holds are skipped" "$base" HEAD
-assert_contains "$out" "0 refactor commit(s) checked" "none was checked"
+assert_contains "$out" "0 move commit(s) checked" "none was checked"
 sed -i 's/return 11;/return 12;/' src/A.cs
 git add --all
 git commit --quiet -m "refactor: new impure commit"
