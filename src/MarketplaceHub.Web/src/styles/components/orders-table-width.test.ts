@@ -71,6 +71,25 @@ describe('Siparişler desktop table width', () => {
     expect(compact).toContain('.rr-pline .rr-desk-qty { display: inline;')
   })
 
+  // 13 Dec: with the buyer folded into the order cell (no Alıcı column, a 1025-1247 px window) the table drops that column's 88 px + 2 paddings, so a 951 px content
+  // area (949 px table, 1231 px window) holds it without scrolling; with the column (from 1248 px) the table needs 965 px = a 967 px content area.
+  it('sizes the table without the buyer column from its own columns, so it fits a 949 px table', () => {
+    const compact = block.slice(block.indexOf('@container ordtbl'))
+    const six = number(/--rr-cols: (\d+)px; --rr-ncols: 12/)
+    const noBuyer = /rr-no-buyer \{ --rr-cols: (\d+)px; --rr-ncols: (\d+); \}/.exec(compact)
+    expect(Number(noBuyer?.[1])).toBe(six - 88)
+    expect(Number(noBuyer?.[2])).toBe(10)
+    expect(Number(noBuyer?.[1]) + Number(noBuyer?.[2]) * 8).toBeLessThanOrEqual(949)
+    expect(six + 12 * 8).toBeLessThanOrEqual(1248 - 281 - 2)
+    const page = fs.readFileSync(new URL('../../features/marketplace/orders/OrdersPage.tsx', testFileUrl), 'utf8')
+    expect(page).toContain('(min-width: 1025px) and (max-width: 1247px)')
+  })
+
+  it('keeps Alıcı, name and tag of the order cell on one line: the name shortens, label and tag stay', () => {
+    expect(block).toContain('small.rr-buyer-inline.rr-buyer-inline { display: flex; align-items: center; white-space: nowrap;')
+    expect(block).toContain('.rr-buyer-name { flex: 0 1 auto; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; }')
+  })
+
   it('shows the quantity note only in the compact table (the phone cards show the price row alone)', () => {
     expect(css).toContain('.rr-pline .rr-desk-qty { display: none; }')
   })

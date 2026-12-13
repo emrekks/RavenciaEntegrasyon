@@ -469,8 +469,13 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
    column included); the head's filter funnel sits in the flow next to the title instead of in a reserved right gutter. */
 @media (min-width: 1025px) {
 :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > thead > tr > th,
-:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: 14px !important; padding-right: 14px !important; }
+:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: var(--rr-pcell, 14px) !important; padding-right: var(--rr-pcell, 14px) !important; }
 :root body :is(main .rr.rr-products, .rr-layer) .rr-ptbl > thead > tr > th .rr-hf > .rr-anchor { position: static; transform: none; }
+}
+/* 13 Dec: up to a 1261px window (menu open: a 980px content area) the cells take 12px side padding and the table needs 932px (960px at 14px): a 951px content area (1231px
+   window) is 949px of table, and 960px scrolled it 11px sideways and cut the İşlemler button. */
+@media (min-width: 1025px) and (max-width: 1261px) {
+main .rr.rr-products .rr-ptbl { --rr-pcell: 12px; min-width: 932px; }
 }
 
 /* A job whose total is not known yet: a sliding stretch instead of a made-up percent. */
