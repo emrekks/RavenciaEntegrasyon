@@ -122,6 +122,7 @@ internal static class GoldenMessageTexts
         ["PRODUCT_UPDATE_NEXT_PHASE#1"] = "N11 ürün güncellemesinin sonraki batch fazı hazırlanıyor.",
         ["PRODUCT_UPDATE_NEXT_PHASE#2"] = "Boş ürün güncelleme fazı atlandı.",
         ["PRODUCT_UPDATE_NEXT_PHASE#3"] = "Trendyol ürün güncellemesinin sonraki batch fazı hazırlanıyor.",
+        ["PRODUCT_UPDATE_NEXT_PHASE#4"] = "Hepsiburada ürün güncellemesinin sonraki batch fazı hazırlanıyor.",
         ["PTTAVM_REQUIRED_READ_CAPABILITY"] = "PttAVM bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.",
         ["RATE_LIMITED"] = "İade kaydından oluşturulan kısmi sipariş Trendyol'dan tamamlanamadı; otomatik taramada tekrar denenecek. golden: RATE_LIMITED",
         ["REMOTE_5XX#1"] = "Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. golden: REMOTE_5XX",
