@@ -135,9 +135,13 @@ internal sealed partial class OrderQueryService
         // query is the expensive part, the figures from a few hundred ids are not). The tab's list is a few hundred orders at most.
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var members = new Dictionary<string, TabMember[]>(StringComparer.Ordinal);
+        // The micro-export card counts them in the one tab it asked for, under the same filters: its count is the number of
+        // the orders it reads for their countries (the same query; it was run twice, once to count).
+        var (micro, microCountries) = includeMicro ? await MicroExportCountsAsync(tenantId, orders, options with { Status = requested[0] }, cancellationToken) : (0, null);
         foreach (var tab in requested)
         {
-            if (!includeMicro && ReadsItsOrders(tab, options))
+            if (includeMicro) counts[tab] = micro;
+            else if (ReadsItsOrders(tab, options))
             {
                 members[tab] = await TabMembersAsync(orders, options, tab, cancellationToken);
                 counts[tab] = members[tab].Length;
@@ -145,8 +149,6 @@ internal sealed partial class OrderQueryService
             else counts[tab] = await orders(options with { Status = tab }).CountAsync(cancellationToken);
         }
         int Count(string tab) => counts.GetValueOrDefault(tab);
-        // The micro-export card counts them in the one tab it asked for, under the same filters.
-        var (micro, microCountries) = includeMicro ? await MicroExportCountsAsync(orders, options with { Status = requested[0] }, cancellationToken) : (0, null);
         // The Geciken card's stores (the late orders per store), and the Yeniden Gönderim card's, which asks for the RESENT
         // tab over the resends not handed to the carrier (resentNotShipped=true); the tab counters skip them otherwise.
         var lateStores = members.TryGetValue("LATE", out var late) ? OrdersByConnection(late) : null;
@@ -248,9 +250,15 @@ internal sealed partial class OrderQueryService
         return exchangeOrderIds.GroupBy(id => storeOf[id]).ToDictionary(group => group.Key.ToString("D"), group => group.Count());
     }
 
-    private async Task<(int Count, IReadOnlyDictionary<string, int> Countries)> MicroExportCountsAsync(Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, CancellationToken cancellationToken)
+    // The tab's orders under the list's other filters first (the micro-export filter is one more condition on each order,
+    // OrderListQuery.MicroExport), then the rule over those only (OrderMicroExportRules.IdsAmong). As one query the rule
+    // decoded every order's snapshot of the tenant: 205 ms of the 209 ms count on live (13 Dec 2026), the tab alone 30-45 ms.
+    private async Task<(int Count, IReadOnlyDictionary<string, int> Countries)> MicroExportCountsAsync(Guid tenantId, Func<OrderListQuery, IQueryable<Order>> tabOrders, OrderListQuery options, CancellationToken cancellationToken)
     {
-        var rows = await tabOrders(options with { MicroExport = true })
+        var candidates = await tabOrders(options with { MicroExport = null }).Select(order => order.Id).ToArrayAsync(cancellationToken);
+        if (candidates.Length == 0) return (0, new Dictionary<string, int>());
+        var microIds = OrderMicroExportRules.IdsAmong(db, tenantId, MicroExportState.MicroExport, candidates);
+        var rows = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && microIds.Contains(order.Id))
             .Select(order => new { order.InvoiceAddressSnapshotJson, order.StoreFrontCode }).ToListAsync(cancellationToken);
         return (rows.Count, MicroExportCountryCounts(rows.Select(row => (row.InvoiceAddressSnapshotJson, row.StoreFrontCode))));
     }
