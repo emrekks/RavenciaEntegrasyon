@@ -6,7 +6,9 @@ import { appendNotification, productNotificationSubject } from '../../../shared/
 // instead (Teslimat Süresi, Garanti Süresi), the server says so and the panel keeps it in the notification center.
 export type ProductUpdateAccepted = ApiAnswer<'postProductsByIdUpdateJobs'>
 
-export function recordProductUpdateNotices(accepted: ProductUpdateAccepted | null | undefined, context: { productId: string; productName: string; modelCode?: string | null; platformCode?: string | null; connectionId: string }) {
+type NoticeContext = { productId: string; productName: string; modelCode?: string | null; colour?: string | null; platformCode?: string | null; connectionId: string }
+
+export function recordProductUpdateNotices(accepted: ProductUpdateAccepted | null | undefined, context: NoticeContext) {
   const notices = (accepted?.notices ?? []).map(notice => notice.trim()).filter(notice => notice.length > 0)
   for (const message of notices) {
     appendNotification({
@@ -18,7 +20,7 @@ export function recordProductUpdateNotices(accepted: ProductUpdateAccepted | nul
       platformCode: context.platformCode ?? undefined,
       connectionId: context.connectionId,
       jobId: accepted?.jobId,
-      subject: productNotificationSubject({ id: context.productId, name: context.productName, modelCode: context.modelCode })
+      subject: productNotificationSubject({ id: context.productId, name: context.productName, modelCode: context.modelCode, colour: context.colour })
     })
   }
   return notices.length

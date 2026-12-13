@@ -1,4 +1,4 @@
-import type { FollowedJob, JobOutcome } from './job-outcome'
+import { shortReasons, type FollowedJob, type JobOutcome } from './job-outcome'
 import type { ToastReport, ToastReportRow, ToastReportStatus } from './toast-report'
 
 // The second toast of a product save (what the marketplace answered to the jobs the first toast named) in the same
@@ -13,6 +13,23 @@ const capitalise = (text: string) => text ? text.charAt(0).toLocaleUpperCase('tr
 const row = (text: string, extra: Omit<ToastReportRow, 'text'> = {}): ToastReportRow => ({ text: capitalise(text), ...extra })
 const withReason = (text: string, reason: string, extra: Omit<ToastReportRow, 'text' | 'detail'> = {}) =>
   reason.length <= inlineReasonMax ? row(`${text}: ${reason}`, extra) : row(text, { ...extra, detail: reason })
+
+/** The refusals of several jobs as one list: the same reason from every colour card is one entry with all its variant codes. */
+function mergeRefusals(outcomes: readonly JobOutcome[]) {
+  const groups = new Map<string, string[]>()
+  for (const outcome of outcomes) for (const refusal of outcome.refusals ?? []) {
+    const codes = groups.get(refusal.reason) ?? []
+    for (const code of refusal.codes) if (!codes.includes(code)) codes.push(code)
+    groups.set(refusal.reason, codes)
+  }
+  return [...groups].map(([reason, codes]) => ({ reason, codes }))
+}
+
+/** A short pointer for a reason that names an image by its place ("3. görsel"): where Hepsiburada counted it, nothing about what it holds. */
+function refusalHint(reason: string) {
+  const place = /(\d+)\.\s*görsel/u.exec(reason)?.[1]
+  return place ? `Gönderilen görsel sırasındaki ${place}. görselin linki; kartın görsellerini aynı sırayla kontrol edin` : undefined
+}
 
 /** "7 rengin tamamı" when every colour of the product went, "3 renk" when only some did. */
 function colourCount(count: number, total: number | undefined) {
@@ -54,9 +71,16 @@ function cardRows(members: ReadonlyArray<{ job: FollowedJob; outcome: JobOutcome
   if (replaced.length === members.length) return [row(replacedLine)]
   if (done.length) rows.push(row(done.length > 1 || bad.length || other.length ? `${colourCount(done.length, total)} ${doneWord}` : `Ürün ${doneWord}`))
   if (bad.length) {
-    const reasons = [...new Set(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))].join('; ')
     const names = bad.map(member => member.job.card || 'Renksiz kart')
-    rows.push(withReason(`${colourCount(bad.length, total)} ${failedWord}`, reasons, { items: names, itemsLabel: 'Renkleri' }))
+    const refusals = mergeRefusals(bad.map(member => member.outcome))
+    if (refusals.length) {
+      // The reasons come from the jobs' per-variant answers: one row per reason with how many variants it hit, the codes behind the toggle.
+      rows.push(row(`${colourCount(bad.length, total)} ${failedWord}`, { items: names, itemsLabel: 'Renkleri' }))
+      for (const refusal of refusals) rows.push(row(`${refusal.codes.length} varyant: ${refusal.reason}`, { hint: refusalHint(refusal.reason), items: refusal.codes, itemsLabel: 'Varyantları' }))
+    } else {
+      const reasons = shortReasons(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))
+      rows.push(withReason(`${colourCount(bad.length, total)} ${failedWord}`, reasons, { items: names, itemsLabel: 'Renkleri' }))
+    }
   }
   for (const member of other) rows.push(lineRow(member.job.platformName, member.outcome.line))
   return rows

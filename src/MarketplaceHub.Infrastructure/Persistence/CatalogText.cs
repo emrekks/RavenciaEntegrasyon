@@ -48,14 +48,9 @@ internal static class CatalogText
         return Enum.IsDefined(result);
     }
 
-    // A defined status NAME in any case (surrounding blanks allowed): Enum.TryParse alone would also take a number ("7",
-    // "-1", "2") or a comma list ("Archived, Active"), and an undefined value would reach products.Status.
-    internal static bool TryProductStatus(string value, out ProductStatus result)
-    {
-        if (Enum.GetNames<ProductStatus>().Contains(value.Trim(), StringComparer.OrdinalIgnoreCase)) return Enum.TryParse(value, true, out result);
-        result = default;
-        return false;
-    }
+    // A defined status NAME in any case (surrounding blanks allowed); a number or a comma list is refused, so an undefined
+    // value never reaches products.Status (EnumNames.TryParse).
+    internal static bool TryProductStatus(string value, out ProductStatus result) => EnumNames.TryParse(value, out result);
 
     // KATALOG-4: the status a product create or save asks for. Null keeps the card's (a create: draft); ACTIVE, ARCHIVED or
     // DRAFT in any case; any other text is refused rather than read as a draft.

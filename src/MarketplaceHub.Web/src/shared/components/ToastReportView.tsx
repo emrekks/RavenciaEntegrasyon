@@ -8,15 +8,15 @@ function ReportRow({ row, onToggle }: { row: ToastReportRow; onToggle: (open: bo
   const more = rowHasMore(row)
   return <li className="rv-toast-row">
     <span className="rv-toast-row-text">{row.text}</span>
+    {row.hint && <span className="rv-toast-row-hint">{row.hint}</span>}
     {more && <button
       type="button"
       className="app-toast-more rv-toast-row-more"
       aria-expanded={open}
       aria-controls={detailId}
       onClick={() => { setOpen(!open); onToggle(!open) }}>{rowToggleLabel(row, open)}</button>}
-    {row.hint && <span className="rv-toast-row-hint">{row.hint}</span>}
     {more && <div id={detailId} className="rv-toast-row-detail" hidden={!open}>
-      {row.items?.length ? <p>{row.items.join(', ')}</p> : null}
+      {row.items?.length ? <p className="rv-toast-row-items">{row.items.join(', ')}</p> : null}
       {row.detail && <p>{row.detail}</p>}
     </div>}
   </li>

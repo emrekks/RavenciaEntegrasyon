@@ -33,6 +33,17 @@ public sealed class ImportedProfileCardFallbacksTests
     }
 
     [Fact]
+    public void Hepsiburada_PicturesOnlyRequest_NamesNoWarrantyOrDeliveryNotice()
+    {
+        // Görseller alone sends only hbSku, merchantSku and the image fields (13 Dec 2026): no warranty went, none is claimed.
+        Assert.Empty(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images]));
+        Assert.Empty(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 24, ["images", " ORIGIN "]));
+        // Images with another field is the package again: the warranty note stays.
+        Assert.Contains(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images, ProductUpdateFields.Title]),
+            notice => notice.EndsWith("Garanti Süresi yok; ürün kartındaki 0 ay gönderildi.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EmptyCardDelivery_StopsTheUpdate_NamingProductMarketplaceAndField()
     {
         Assert.Equal("RYP003T – Trendyol: Teslimat Süresi boş; ürün kartında doldurun.", ImportedProfileCardFallbacks.EmptyCardField("TRENDYOL", "Trendyol", "RYP003T", Imported, null, null, null));
