@@ -385,7 +385,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   ve aynısı api için; 3 gün ve en az bir gece ile saatlik turda sıfır fark çıkmadan hiçbir kapı `WritePermission`'a bağlanmaz.
   **Çıkış koşulu:** gölge ölçüm kodudur, kalıcı değildir. 3 gün (en az bir gece ve bir saatlik turu içeren) fark 0 görülürse sıradaki faz, gönderim yollarının kapılarını `WritePermission.cs` › `Evaluate`'e bağlamaktır
   (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
-  bu yüzden sahibin onayıyla başlar; eşiğin kendisini (3 gün fark 0) bir test ölçmez, ama gözden geçirme tarihini ve satır tavanını `ShadowCodeRegistryArchitectureTests` tutar (tarih geçince test düşer). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
+  bu yüzden sahibin onayıyla başlar; eşiğin kendisini (3 gün fark 0) bir test ölçmez, ama gözden geçirme tarihini ve satır tavanını `ShadowCodeRegistryArchitectureTests` tutar (tarih geçince 7 gün boyunca CI uyarı verir, sonra test düşer). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
   (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
@@ -742,7 +742,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Başka satıcıya ait teslimat 200 ile cevaplanır, kaydedilir, işlenmez (`WEBHOOK_MERCHANT_MISMATCH`). Aynı teslimat ikinci
   kez gelirse yeni iş açılmaz (`MarketplaceWebhookService.cs` › `ReceiveAsync`).
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
-  webhook'ları yeniden etkinleştirir (`Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`).
+  webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
@@ -751,7 +751,7 @@ _Son doğrulama: 9 Aralık 2026._
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`;
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
-  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`;
+  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`;
   `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
@@ -907,7 +907,7 @@ Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklene
 2. **F1 → F2 geçidi:** ayna açıkken saatlik taramanın iki sayısının (stok ve fiyat ayrışması) ardışık en az 3 gün 0 kalması ya da kalan her teklifin tek tek açıklanması, ve aynı aralıkta `MIRROR_DIVERGED` satırı çıkmaması.
    Ölçüm canlıda salt okunur SQL'le yapılır (`/prod-sql`; tarama sorgusu `OfferWriteMirrorAudit.cs` › `Sql`). Karar: sahip; F2'yi başlatmak da onun onayıyla olur.
 3. **Silinme:** F2 canlıda doğrulanıp okuyucular modele geçtikten sonra gölge (`OfferWriteShadow`), ayna, `OfferWriteMirrorAuditor` ve ölçüm tablosu silinir; o zamana dek gölge açık kalır; ayna kodda kapalı varsayılır, canlıda açıktır.
-   Eşiklerin kendisini (3 gün sıfır fark) bir test ölçmez, geçiş kararı sahibindedir; ama ölçüm kodunun unutulmasını bir test engeller: `ShadowCodeRegistryArchitectureTests` bu ailenin (gölge ve ayna) gözden geçirme tarihini ve satır tavanını tek tabloda tutar; tarih geçince test düşer (ya sonraki faza geçilir ya tarih gerekçesiyle ileri alınır), satır sayısı tavanı aşamaz ve `Shadow`/`Mirror` adlı kayıtsız yeni bir kaynak dosyası kabul edilmez.
+   Eşiklerin kendisini (3 gün sıfır fark) bir test ölçmez, geçiş kararı sahibindedir; ama ölçüm kodunun unutulmasını bir test engeller: `ShadowCodeRegistryArchitectureTests` bu ailenin (gölge ve ayna) gözden geçirme tarihini ve satır tavanını tek tabloda tutar; tarih geçince 7 gün uyarı verir, sonra test düşer (ya sonraki faza geçilir ya tarih gerekçesiyle ileri alınır), satır sayısı tavanı aşamaz ve `Shadow`/`Mirror` adlı kayıtsız yeni bir kaynak dosyası kabul edilmez.
 - **Bilinen eksik (11 Aralık 2026 ölçümü):** bir şeritte çakışan gönderimler (zamanlanmış bir uzlaştırma sürerken aynı şeride gelen elle stok değişiklikleri) şeridi `AMBIGUOUS` bırakır ve şerit kendiliğinden
   "güvenilir"e dönmez; değer eşit ve `LastSent*` ile uyumlu olduğundan saatlik tarama bunu ayrışma saymaz (0 görür), ama model bu şeridi "güvenilmez, gönderilmeli" sayar (`OfferWriteStateMachine.cs` › `NeedsSend`).
   Ölçüm günü 39 teklifte (Trendyol, Shopify, Pazarama) böyle şerit vardı. F2'de bu teklifler gereksiz yeniden gönderilirdi: F2 öncesi ele alınmalıdır (çıkış koşulundaki "kalan her teklifin tek tek açıklanması" kalemi budur).
@@ -923,7 +923,7 @@ _Son doğrulama: 11 Aralık 2026._
 
 **Meşru kiracısız yollar.** Bütün kiracıları gezen döngüler, süpürmeler, bakım geçişleri, kiracıyı bulan aramalar (oturum, webhook adresi) ve kiracı süzgeçli ebeveyne id ile bağlı okumalar üretim kodunda, tek kaynak olan `TenantFilterShadowKnownPaths.cs` içinde (kategori + gerekçe; donmuş, değişmez, O(1) arama) listelidir; canlı kayıt ve testler aynı listeyle hüküm verir. Listeye giriş eklemek gerekçe ister (mimari test boş ya da kısa gerekçeyi, aynı anahtarın iki kez yazılmasını, modelde olmayan varlığı ve artık var olmayan çağıran yöntemi reddeder); önce sorgu bakılır, kayıp kiracı koşulu hatadır, kasıtlı yol gerekçesiyle eklenir. `TenantScope.AllTenants("neden")` tüm-kiracı okumasını kodda adlandırmak içindir. Varlık envanteri `TenantEntityInventory.txt` dosyasında sabittir (`TenantEntityInventoryTests`): yeni ya da `TenantId`'si değişen varlık envantere girmeden test geçmez.
 
-**Çıkış koşulu.** Gölge ölçüm kodudur. Canlıda 3 gün boyunca "bilinmeyen süzgeçsiz çift" (listede olmayan varlık + yöntem) 0 görülürse sıradaki faz F2'dir: varlık varlık `HasQueryFilter` (önce ortam kiracı kapsamı ve uyuşmazlık teşhisi, sonra en az riskli varlıklar), ardından F3: elle koşulların dosya dosya kaldırılması. F2 ve F3 sahibin onayıyla başlar; bu iş yalnız F0-F1'dir. Gözden geçirme tarihi ve satır tavanı `ShadowCodeRegistryArchitectureTests` tablosundadır (tarih geçince test düşer; sıradaki faza geçilir ya da tarih gerekçesiyle ileri alınır). Sayı özet satırından okunur: api ve worker için ayrı ayrı `unknown` sayısı (satırın `since start` kısmındaki ikinci sayı, `unknown pairs:` listesi) 3 gün boyunca 0 olmalı; her yeniden başlatma sayacı sıfırlar, bu yüzden bakılacak satır her süreçte kapanıştaki (`at shutdown`) ve son beş dakikalık satırdır; uyarı satırı ("a query on …") gelirse tek tek incelenir ve saat 3 güne yeniden başlar.
+**Çıkış koşulu.** Gölge ölçüm kodudur. Canlıda 3 gün boyunca "bilinmeyen süzgeçsiz çift" (listede olmayan varlık + yöntem) 0 görülürse sıradaki faz F2'dir: varlık varlık `HasQueryFilter` (önce ortam kiracı kapsamı ve uyuşmazlık teşhisi, sonra en az riskli varlıklar), ardından F3: elle koşulların dosya dosya kaldırılması. F2 ve F3 sahibin onayıyla başlar; bu iş yalnız F0-F1'dir. Gözden geçirme tarihi ve satır tavanı `ShadowCodeRegistryArchitectureTests` tablosundadır (tarih geçince 7 gün uyarı verir, sonra test düşer; sıradaki faza geçilir ya da tarih gerekçesiyle ileri alınır). Sayı özet satırından okunur: api ve worker için ayrı ayrı `unknown` sayısı (satırın `since start` kısmındaki ikinci sayı, `unknown pairs:` listesi) 3 gün boyunca 0 olmalı; her yeniden başlatma sayacı sıfırlar, bu yüzden bakılacak satır her süreçte kapanıştaki (`at shutdown`) ve son beş dakikalık satırdır; uyarı satırı ("a query on …") gelirse tek tek incelenir ve saat 3 güne yeniden başlar.
 
 **Kör noktalar ("0 fark" bunlar için kanıt DEĞİLDİR).**
 - `TenantId` geçen her koşul süzgeç sayılır, koşulun türüne bakılmaz: `x.TenantId != t` ya da `a || x.TenantId == t` gibi bir koşul gerçekte süzmediği hâlde "süzülmüş" sayılır.
@@ -2012,7 +2012,7 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 **İade ve fatura**
 
 - **İade faturası panelde kesilmez** (6 Kas kuralı): asıl faturaya bağlı istek reddedilir — "Panel iade ya da düzeltme faturası kesmez (sahip kararı, 6 Kasım 2026)…"
-  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoicingBillingService.Drafts.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
+  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoiceDraftService.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
   `SATIS`.
 - **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura yalnız müşteride kalan adetler için
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
@@ -2733,7 +2733,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.Upkeep.cs` › `RunExternalEffectSweepAsync`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
 
 ### 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -2815,7 +2815,7 @@ _Son doğrulama: 9 Aralık 2026._
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
   6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
-- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `Worker.Upkeep.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
 ### 6.10 İşlem Takibi sayfası
@@ -2993,7 +2993,7 @@ yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `
 `SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
 çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).
 `InvoiceStatusWriterArchitectureTests` derlenmiş derlemelerdeki `Invoice` ayarlayıcı çağrılarını okur (tür bazlıdır, değişken adı
-gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoicingBillingService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
+gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoiceDraftService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
 `SetProperty`, `Property(...).CurrentValue` ve `UPDATE billing.invoices` yazımları kaynak metinde taranır.
 
 ---

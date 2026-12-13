@@ -5,8 +5,13 @@ using Npgsql;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+// How the worker hands a leased job to its runner and reads a runner's exception as a job result, moved out of Worker unchanged
+// (class split W2). Worker.ExecuteLeasedJobAsync calls it directly.
+internal static class WorkerJobDispatch
 {
+    private static readonly string[] ConnectionFaultMessages =
+        ["connection is not open", "connection was closed", "connection is broken", "connection has been closed", "transient failure", "while reading from stream", "exception while connecting"];
+
     // Which runner takes a job type (one place, tested over every known type in WorkerJobRouteTests); null: none.
     internal enum JobRoute { Import, FactoryReset, ProductMedia, Marketplace, Invoicing }
 
@@ -20,7 +25,7 @@ public sealed partial class Worker
         _ => null
     };
 
-    private static async Task<JobExecutionResult> DispatchAsync(IServiceProvider services, LeasedJob job, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult> DispatchAsync(IServiceProvider services, LeasedJob job, CancellationToken cancellationToken)
     {
         switch (RouteOf(job.JobType))
         {
@@ -117,4 +122,6 @@ public sealed partial class Worker
                 return postgres.IsTransient || postgres.SqlState == PostgresErrorCodes.QueryCanceled ? null : postgres;
         return null;
     }
+
+    private sealed record ImportJobPayload(Guid SessionId, string Operation);
 }

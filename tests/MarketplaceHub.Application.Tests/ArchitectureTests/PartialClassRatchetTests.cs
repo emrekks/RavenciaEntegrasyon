@@ -13,17 +13,17 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     private static readonly Dictionary<string, int> FileBaseline = new(StringComparer.Ordinal)
     {
         ["CatalogService"] = 8,
-        ["InvoicingBillingService"] = 2,
+        ["InvoicingBillingService"] = 1,
         ["InvoicingJobProcessor"] = 8,
-        ["Worker"] = 9,
+        ["Worker"] = 7,
     };
 
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
     {
         ["CatalogService"] = 2830,
-        ["InvoicingBillingService"] = 546,
+        ["InvoicingBillingService"] = 145,
         ["InvoicingJobProcessor"] = 2761,
-        ["Worker"] = 1866,
+        ["Worker"] = 1452,
     };
 
     [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|Worker)\b")]

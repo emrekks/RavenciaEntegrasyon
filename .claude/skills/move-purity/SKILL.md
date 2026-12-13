@@ -1,6 +1,6 @@
 ---
 name: move-purity
-description: Checks that a "pure move / split / extract" commit only moved C# code - compares the code lines of the old and the new files as multisets (comments and blanks dropped) and lists unbraced if/else/loop bodies whose scope may have shifted. Use when reviewing or before committing a refactor that must not change behaviour; it is a review aid, not a CI gate.
+description: Checks that a "pure move / split / extract" commit only moved C# code - compares the code lines of the old and the new files as multisets (comments and blanks dropped) and lists unbraced if/else/loop bodies whose scope may have shifted. Use when reviewing or before committing a refactor that must not change behaviour; CI runs it over every commit titled "refactor:" (.claude/scripts/move-purity-gate.sh in Validate's ops job), so such a title claims a pure move.
 ---
 
 # Move purity

@@ -7,16 +7,14 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The facade of invoicing: the list, drafts and the Faturalar workspace live here; job commands and write gates
-// (InvoiceJobCommands), line resolution (InvoiceLineResolver), the preview and confirmation (InvoiceWorkspaceWorkflow), the
-// owner's statements (InvoiceOwnerStatements), link revocation, review marks and return moves are their own classes, built
-// once here over the same DbContext, clock and ports.
+// The facade of invoicing: the list lives here; drafts, the detail read and validation (InvoiceDraftService), job commands
+// and write gates (InvoiceJobCommands), line resolution (InvoiceLineResolver), the preview and confirmation
+// (InvoiceWorkspaceWorkflow), the owner's statements (InvoiceOwnerStatements), link revocation, review marks and return moves
+// are their own classes, built once here over the same DbContext, clock and ports.
 public sealed partial class InvoicingBillingService : IInvoicingBillingService
 {
     private readonly AppDbContext db;
     private readonly CursorCodec cursors;
-    private readonly TimeProvider timeProvider;
-    private readonly IInvoiceProviderPort invoiceProvider;
     private readonly IDataProtector _partyProtector;
     private readonly InvoiceLineResolver _lineResolver;
     private readonly InvoiceJobCommands _jobCommands;
@@ -26,6 +24,7 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly InvoiceWorkspaceWorkflow _workflow;
     private readonly InvoiceOwnerStatements _ownerStatements;
     private readonly InvoiceWorkspaceReader _workspaceReader;
+    private readonly InvoiceDraftService _drafts;
 
     public InvoicingBillingService(
         AppDbContext db,
@@ -39,8 +38,6 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     {
         this.db = db;
         this.cursors = cursors;
-        this.timeProvider = timeProvider;
-        this.invoiceProvider = invoiceProvider;
         _lineResolver = new(db, timeProvider, invoiceProvider, dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1"));
         _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
         _jobCommands = new(db, files, configuration, timeProvider, _lineResolver);
@@ -48,9 +45,19 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
         _workspaceReader = new(db, timeProvider);
         _reviewMarks = new(db, timeProvider, _workspaceReader.ReviewCandidatesAsync);
         _returnMoves = new(db, timeProvider);
-        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, this, _workspaceReader);
+        _drafts = new(db, timeProvider, invoiceProvider, _partyProtector, _lineResolver, _jobCommands, _linkRevocation, _workspaceReader);
+        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, _drafts, _workspaceReader);
         _ownerStatements = new(db, timeProvider, invoiceProvider, _jobCommands);
     }
+
+    public Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken) =>
+        _drafts.CreateDraftAsync(tenantId, command, idempotencyKey, cancellationToken);
+
+    public Task<ServiceResult<InvoiceDetailView>> GetAsync(Guid tenantId, Guid id, CancellationToken cancellationToken) =>
+        _drafts.GetAsync(tenantId, id, cancellationToken);
+
+    public Task<ServiceResult<InvoiceDetailView>> ValidateAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken) =>
+        _drafts.ValidateAsync(tenantId, id, expectedVersion, cancellationToken);
 
     public Task<InvoiceWorkspacePageView> WorkspacePageAsync(Guid tenantId, InvoiceWorkspacePageQuery request, CancellationToken cancellationToken) =>
         _workspaceReader.WorkspacePageAsync(tenantId, request, cancellationToken);
@@ -128,15 +135,11 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
             : await db.ShipmentPackages.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && packageIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.MarketplaceInvoiceNumber, cancellationToken);
-        var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(x => new InvoiceListView(x.Id, numbers.GetValueOrDefault(x.OrderId, "—"), x.InvoiceType, Status(x.Status), x.Currency, x.PayableTotal, InvoiceWorkspaceLabels.ResolveInvoiceNumber(x.InvoiceNumber, x.PackageId is { } packageId ? marketplaceNumbers.GetValueOrDefault(packageId) : null), x.DueAt, x.CreatedAt, x.Version)).ToList();
+        var hasMore = rows.Count > limit; var items = rows.Take(limit).Select(x => new InvoiceListView(x.Id, numbers.GetValueOrDefault(x.OrderId, "—"), x.InvoiceType, InvoiceDraftService.Status(x.Status), x.Currency, x.PayableTotal, InvoiceWorkspaceLabels.ResolveInvoiceNumber(x.InvoiceNumber, x.PackageId is { } packageId ? marketplaceNumbers.GetValueOrDefault(packageId) : null), x.DueAt, x.CreatedAt, x.Version)).ToList();
         return new(items, hasMore ? cursors.Encode(rows[limit - 1].Id) : null, hasMore);
     }
 
-    private InvoicePartySnapshot Snapshot(Invoice invoice, string role, string content, DateTimeOffset now) => new() { Id = Guid.CreateVersion7(), TenantId = invoice.TenantId, InvoiceId = invoice.Id, Role = role, ProtectedContent = _partyProtector.Protect(content), ContentHash = InvoiceBillingRules.Hash(content), CreatedAt = now };
-
     private Guid Decode(string? cursor) => cursors.TryDecode(cursor, out var id) ? id : throw new ArgumentException("Cursor geçersiz veya süresi dolmuş.", nameof(cursor));
-
-    private static string Status(InvoiceStatus value) => value.ToString().ToUpperInvariant();
 }
 
 internal sealed record InvoiceFiscalDeliveryPackageSnapshot(string? ExternalPackageId, string? CargoProviderExternalId, DateTimeOffset? StatusOccurredAt);

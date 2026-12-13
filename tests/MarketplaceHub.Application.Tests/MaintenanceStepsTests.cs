@@ -78,7 +78,7 @@ public sealed class MaintenanceStepsTests
             "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair", "offer-write-shadow",
             "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
             "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
-        ], MarketplaceHub.Worker.Worker.JobRetentionSteps);
-        Assert.Equal(["send-log-repair"], MarketplaceHub.Worker.Worker.TolerantJobRetentionSteps);
+        ], MarketplaceHub.Worker.WorkerUpkeepLoops.JobRetentionSteps);
+        Assert.Equal(["send-log-repair"], MarketplaceHub.Worker.WorkerUpkeepLoops.TolerantJobRetentionSteps);
     }
 }

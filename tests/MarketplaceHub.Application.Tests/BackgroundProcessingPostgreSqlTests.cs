@@ -27,7 +27,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
 
         try
         {
-            var conflict = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateConcurrencyException("conflict"));
+            var conflict = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateConcurrencyException("conflict"));
             for (var round = 1; round <= JobConflictPolicy.DeferredVersionConflicts + 1; round++)
             {
                 await using var db = fixture.CreateContext();

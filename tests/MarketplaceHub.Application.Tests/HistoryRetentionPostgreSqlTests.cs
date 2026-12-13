@@ -233,8 +233,8 @@ public sealed class HistoryRetentionPolicyTests
     [Fact]
     public void TheWorkerReadsTheRetentionSettingsAsText()
     {
-        // Worker is a partial class (Worker.cs and the Worker.<Topic>.cs files): the text of all of them.
-        var worker = string.Concat(Directory.EnumerateFiles(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Worker"), "Worker.*cs").Order(StringComparer.Ordinal).Select(File.ReadAllText));
+        // Worker is a partial class (Worker.cs and the Worker.<Topic>.cs files) with classes of its own (WorkerUpkeepLoops reads the retention settings): the text of all of them.
+        var worker = string.Concat(Directory.EnumerateFiles(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Worker"), "Worker*.cs").Order(StringComparer.Ordinal).Select(File.ReadAllText));
         Assert.Contains("HistoryRetentionPolicy.Period(table, configuration[setting], out var invalid)", worker, StringComparison.Ordinal);
         Assert.DoesNotContain("GetValue<int?>(HistoryRetentionPolicy", worker, StringComparison.Ordinal);
     }

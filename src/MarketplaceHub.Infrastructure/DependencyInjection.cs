@@ -30,7 +30,18 @@ public static class DependencyInjection
         var credentialKey = Convert.FromBase64String(RequiredSecret(configuration, "Security:CredentialKey"));
         var filesRoot = PrivateFileStorage.RootFrom(configuration);
         var keysRoot = configuration["DataProtection:KeysRoot"] ?? Path.Combine(AppContext.BaseDirectory, "dp-keys");
+        AddPersistenceAndIdentity(services, configuration, connection, keysRoot);
+        AddPlatformServices(services, configuration, connection, credentialKey);
+        AddCatalogAndReportServices(services);
+        AddMarketplaceAdapters(services, configuration, connection);
+        AddMarketplacePortsAndJobs(services);
+        AddInvoicingServices(services, configuration);
+        AddFilesAndBootstrap(services, configuration, filesRoot);
+        return services;
+    }
 
+    private static void AddPersistenceAndIdentity(IServiceCollection services, IConfiguration configuration, string connection, string keysRoot)
+    {
         // ARC-011 F1: the tenant filter shadow (counts queries compiled without a TenantId condition; decides and changes nothing).
         // Default on; Database:TenantFilterShadow:Enabled=false adds no interceptor at all.
         var tenantFilterShadow = configuration.GetValue(TenantFilterShadow.SwitchKey, true);
@@ -74,6 +85,10 @@ public static class DependencyInjection
         {
             throw new InvalidOperationException("A Data Protection key-encryption certificate is required outside PILOT_LOCAL.");
         }
+    }
+
+    private static void AddPlatformServices(IServiceCollection services, IConfiguration configuration, string connection, byte[] credentialKey)
+    {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new TokenHasher(credentialKey));
         services.AddSingleton<TotpService>();
@@ -127,6 +142,10 @@ public static class DependencyInjection
         services.AddScoped<ManualOrderInvoiceDocumentService>();
         services.AddScoped<IAttentionNoticeService, AttentionNoticeService>();
         services.AddScoped<IPanelNotificationService, PanelNotificationService>();
+    }
+
+    private static void AddCatalogAndReportServices(IServiceCollection services)
+    {
         // Sistem Ayarları › Google Drive Yedeği: the owner's OAuth client and Drive authorization (API), the copy (worker).
         // Google's resumable upload answers 308 without a Location, so redirects are never followed.
         services.AddHttpClient(Backups.GoogleDriveApi.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(5))
@@ -159,6 +178,10 @@ public static class DependencyInjection
         services.AddScoped<IWritePermissionService, WritePermissionService>();
         services.AddScoped<IApiHealthSignalsService, ApiHealthSignalsService>();
         services.AddScoped<IReferenceDataService, ReferenceDataService>();
+    }
+
+    private static void AddMarketplaceAdapters(IServiceCollection services, IConfiguration configuration, string connection)
+    {
         services.Configure<TrendyolOptions>(configuration.GetSection(TrendyolOptions.SectionName));
         services.Configure<ShopifyOptions>(configuration.GetSection(ShopifyOptions.SectionName));
         services.Configure<HepsiburadaOptions>(configuration.GetSection(HepsiburadaOptions.SectionName));
@@ -224,6 +247,10 @@ public static class DependencyInjection
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("PttAvmRest"))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddScoped<PttAvmRestReadProbe>();
+    }
+
+    private static void AddMarketplacePortsAndJobs(IServiceCollection services)
+    {
         services.AddScoped<MarketplacePortRouter>();
         services.AddScoped<IConnectionPort>(provider => provider.GetRequiredService<MarketplacePortRouter>());
         services.AddScoped<IReferenceDataPort>(provider => provider.GetRequiredService<MarketplacePortRouter>());
@@ -263,6 +290,10 @@ public static class DependencyInjection
         services.AddScoped<IN11SettlementPort>(provider => provider.GetRequiredService<MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient>());
         services.AddScoped<IJobHandler, MarketplaceHub.Infrastructure.Jobs.Handlers.ConnectionFullResetJobHandler>();
         services.AddScoped<IMarketplaceJobProcessor, MarketplaceJobProcessor>();
+    }
+
+    private static void AddInvoicingServices(IServiceCollection services, IConfiguration configuration)
+    {
         services.Configure<TrendyolEFaturamOptions>(configuration.GetSection(TrendyolEFaturamOptions.SectionName));
         services.AddHttpClient("TrendyolEFaturam", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() =>
@@ -291,6 +322,10 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceInlineRunner, InvoiceInlineRunner>();
         services.AddScoped<IConnectionTestInlineRunner, ConnectionTestInlineRunner>();
         services.AddScoped<IInstantOrderReadRunner, InstantOrderReadRunner>();
+    }
+
+    private static void AddFilesAndBootstrap(IServiceCollection services, IConfiguration configuration, string filesRoot)
+    {
         services.AddSingleton<IPrivateFileStorage>(new PrivateFileStorage(filesRoot));
         services.AddSingleton(provider => new ProductMediaRenditions(filesRoot, provider.GetService<Microsoft.Extensions.Logging.ILogger<ProductMediaRenditions>>()));
         // The picture archive (ProductMediaArchiveService): its files beside the tenant's other private files, read through the
@@ -315,7 +350,6 @@ public static class DependencyInjection
         services.AddScoped<BootstrapService>();
         services.Configure<LocalDevelopmentSeedOptions>(configuration.GetSection("LocalDevelopmentSeed"));
         services.AddScoped<LocalDevelopmentSeedService>();
-        return services;
     }
 
     // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker

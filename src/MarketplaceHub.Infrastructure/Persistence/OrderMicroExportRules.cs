@@ -25,14 +25,19 @@ internal static class OrderMicroExportRules
     private static string Strings(IEnumerable<string> fields) =>
         $"NULLIF(concat_ws('|', {string.Join(", ", fields.Select(field => $"CASE WHEN left(r.\"{field}\"::text, 1) = '\"' THEN r.\"{field}\"::text END"))}), '')";
 
-    // {0} the tenant, {1} the state (MicroExportState as a number). The patterns and lists are the rule's constants.
-    private static readonly string StateSql = $"""
+    // {0} the tenant, {1} the state (MicroExportState as a number), in StateAmongSql {2} the orders to classify. The
+    // patterns and lists are the rule's constants.
+    private static readonly string StateSql = StateText("");
+
+    private static readonly string StateAmongSql = StateText(""" AND o."Id" = ANY({2})""");
+
+    private static string StateText(string orders) => $"""
         SELECT b."Id" AS "Value"
         FROM (
             SELECT o."Id", o."StoreFrontCode" AS sf, c."PlatformCode" AS platform, (o."CustomerSnapshotJson" || '') AS t
             FROM sales.orders AS o
             LEFT JOIN integration.platform_connections AS c ON c."Id" = o."ConnectionId"
-            WHERE o."TenantId" = {"{0}"}
+            WHERE o."TenantId" = {"{0}"}{orders}
             OFFSET 0) AS b
         CROSS JOIN LATERAL (
             SELECT CASE WHEN b.platform = '{MicroExportRule.Trendyol}' AND strpos(b.t, '{MicroExportRule.NulEscape}') = 0 AND pg_input_is_valid(b.t, 'json')
@@ -66,6 +71,13 @@ internal static class OrderMicroExportRules
     /// <summary>The tenant's orders the rule gives this answer, as a subquery the database runs.</summary>
     internal static IQueryable<Guid> Ids(AppDbContext db, Guid tenantId, MicroExportState state) =>
         db.Database.SqlQuery<Guid>(FormattableStringFactory.Create(StateSql, tenantId, (int)state));
+
+    /// <summary>Of the given orders of the tenant, those the rule gives this answer. The rule decodes each order's
+    /// snapshot; Ids decodes every order of the tenant (live 13 Dec 2026: 205 ms of the card's 209 ms count, 2,648 orders
+    /// decoded for a tab of 31), so a caller that knows its few candidates classifies only those. The answer is per order
+    /// (its snapshot, storefront and marketplace), so it is the same for each of them.</summary>
+    internal static IQueryable<Guid> IdsAmong(AppDbContext db, Guid tenantId, MicroExportState state, Guid[] orderIds) =>
+        db.Database.SqlQuery<Guid>(FormattableStringFactory.Create(StateAmongSql, tenantId, (int)state, orderIds));
 
     /// <summary>The orders the rule calls micro export: the "Mikro İhracat" region, filter and card.</summary>
     internal static Expression<Func<Order, bool>> InDatabase(AppDbContext db, Guid tenantId) => Is(db, tenantId, MicroExportState.MicroExport);

@@ -38,6 +38,9 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
         // P6 review (9 Dec 2026), when FormattableStringFactory.Create joined the scan.
         ["src/MarketplaceHub.Infrastructure/Persistence/OrderMicroExportRules.cs|StateSql"] =
             "static readonly text of MicroExportRule's fixed patterns and field/storefront lists (Letters, Field, Strings, Quoted over literals) and enum numbers; tenant {0} and state {1} are parameters",
+        // PERF review (13 Dec 2026): the same text (StateText) with one constant condition more.
+        ["src/MarketplaceHub.Infrastructure/Persistence/OrderMicroExportRules.cs|StateAmongSql"] =
+            "StateSql's text (StateText) with the constant ' AND o.\"Id\" = ANY({2})'; tenant {0}, state {1} and the order ids {2} are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(sql)"] =
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(countSql)"] =

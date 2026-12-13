@@ -817,8 +817,9 @@ bash deploy/scripts/install-fail2ban-sshd.sh --check   # hiçbir şey değiştir
 ```
 
 Betik tekrar çalıştırılabilir; değişen dosya `sshd.local.bak-<zaman>` olarak yedeklenir, test reddederse eskisi geri konur ve reload edilmez.
-Yeni sunucuda RUNBOOK-FELAKET adım 12 çalıştırır. `healthwatch.sh`'a bağlanması önerilir ama yapılmadı: `--check` journal tarar ve başarısız-giriş
-deseni fail2ban süzgecinin kendisi değil bir yaklaşıktır, yanlış alarm riskini sahibin görmesi gerekir (OPS önerisi: önce elle haftalık, sonra karar).
+Yeni sunucuda RUNBOOK-FELAKET adım 12 çalıştırır. `healthwatch.sh` her 5 dakikada `--check` çalıştırır (okuma-yalnız): hapishane durmuş/yoksa ya da
+hiçbir girişi görmüyorsa `last.txt`'te "fail2ban sshd jail: PROBLEM: ..." satırı çıkar (iki ardışık turdan sonra uyarı); fail2ban hiç kurulu değilse yalnız not
+düşer. Başarısız-giriş deseni fail2ban süzgecinin kendisi değil bir yaklaşıktır; yanlış alarm görülürse sahibine sorulur.
 
 ## Elle uygulanacaklar (bu değişikliklerden sonra bir kez)
 

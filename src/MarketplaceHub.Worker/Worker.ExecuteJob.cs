@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using static MarketplaceHub.Worker.WorkerJobDispatch;
 
 namespace MarketplaceHub.Worker;
 
