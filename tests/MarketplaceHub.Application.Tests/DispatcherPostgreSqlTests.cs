@@ -682,7 +682,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 ["Worker:EnableScheduler"] = "false",
                 ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-dispatch-e2e-{Guid.NewGuid():N}")
             }).Build();
-            var worker = new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, configuration, new Lifetime());
+            var worker = WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, configuration, new Lifetime());
             var started = System.Diagnostics.Stopwatch.StartNew();
             await worker.StartAsync(CancellationToken.None);
             try

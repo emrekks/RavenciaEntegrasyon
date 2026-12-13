@@ -426,12 +426,11 @@ public sealed class QuotaAwareWorkTests
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(leases)
             .BuildServiceProvider();
-        return new MarketplaceHub.Worker.Worker(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
-            Config(("Worker:QuotaAwareWork:Enabled", "true")), null!)
-        {
-            QuotaLinesForPark = lines,
-            QuotaPressureForPark = pressure
-        };
+        var worker = WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
+            Config(("Worker:QuotaAwareWork:Enabled", "true")), null!);
+        worker.QuotaLinesForPark = lines;
+        worker.QuotaPressureForPark = pressure;
+        return worker;
     }
 
     // A lease service whose hand-back answers park(job) and a processor that counts its runs.
@@ -476,7 +475,7 @@ public sealed class QuotaAwareWorkTests
     }
 
     internal static MarketplaceHub.Worker.Worker NewWorker(IConfiguration configuration) =>
-        new(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+        WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance, configuration, null!);
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>

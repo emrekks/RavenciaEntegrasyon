@@ -256,7 +256,7 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
         };
         foreach (var (key, value) in settings ?? []) values[key] = value;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-        return new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, configuration, new Lifetime());
+        return WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, configuration, new Lifetime());
     }
 
     private static async Task Eventually(Func<bool> condition, string what)

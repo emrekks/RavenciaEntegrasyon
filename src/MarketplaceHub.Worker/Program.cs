@@ -25,7 +25,7 @@ builder.Services.AddMarketplaceInfrastructure(builder.Configuration);
 // Queue phase 4: heartbeats, completions and releases on a small pool of their own (Worker:Resilience:LeaseControlPool).
 builder.Services.AddLeaseControlDatabase(builder.Configuration);
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(40));
-builder.Services.AddHostedService<Worker>();
+builder.Services.AddWorkerService();
 // Audit SEC-001: logs once at start which database role the worker uses, a warning while it is a superuser.
 builder.Services.AddHostedService<DatabaseRoleCheck>();
 // The dashboard snapshot is rebuilt here, debounced per tenant, instead of in the API's realtime dispatcher.
