@@ -2012,7 +2012,7 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 **İade ve fatura**
 
 - **İade faturası panelde kesilmez** (6 Kas kuralı): asıl faturaya bağlı istek reddedilir — "Panel iade ya da düzeltme faturası kesmez (sahip kararı, 6 Kasım 2026)…"
-  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoicingBillingService.Drafts.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
+  (`INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE`, `InvoiceDraftService.cs` › `InvoiceIssuePolicy.AdjustmentFlowUnavailable`; `InvoiceIssuePolicy.cs` › `AdjustmentFlowUnavailable`). Belge türü sabit
   `SATIS`.
 - **Henüz faturalanmamış siparişte iade** (`InvoiceSaleReturns.cs` › `InvoiceSaleReturns`): fatura yalnız müşteride kalan adetler için
   kesilir; tamamı iade edildiyse kesilmez (sahibin uyarıyı onaylaması dışında); açık talepteki adetler faturaya girer; değişim iade sayılmaz.
@@ -2993,7 +2993,7 @@ yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `
 `SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
 çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).
 `InvoiceStatusWriterArchitectureTests` derlenmiş derlemelerdeki `Invoice` ayarlayıcı çağrılarını okur (tür bazlıdır, değişken adı
-gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoicingBillingService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
+gizleyemez): yardımcı dışında yalnız yeni fatura kuran yöntem (`InvoiceDraftService.CreateDraftAsync`) bu alanları ayarlayabilir; toplu
 `SetProperty`, `Property(...).CurrentValue` ve `UPDATE billing.invoices` yazımları kaynak metinde taranır.
 
 ---

@@ -23,7 +23,7 @@ public sealed partial class InvoiceStatusWriterArchitectureTests
 
     // The methods that build a NEW invoice (an object initializer sets its first status): an invoice that does not exist yet has no
     // state a notice could compare. Each is `Type.Method` of the product; a new one is a review decision.
-    private static readonly string[] BuildsANewInvoice = ["InvoicingBillingService.CreateDraftAsync"];
+    private static readonly string[] BuildsANewInvoice = ["InvoiceDraftService.CreateDraftAsync"];
 
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null)!).ToDictionary(opCode => opCode.Value);
