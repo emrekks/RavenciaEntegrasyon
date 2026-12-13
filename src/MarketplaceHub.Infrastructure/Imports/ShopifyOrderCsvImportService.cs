@@ -19,34 +19,9 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         string correlationId,
         CancellationToken cancellationToken)
     {
-        string contents;
-        try
-        {
-            using var reader = new StreamReader(csv, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
-            var buffer = new char[8192];
-            var text = new StringBuilder();
-            var charLimit = MaximumBytes;
-            while (true)
-            {
-                var count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken);
-                if (count == 0) break;
-                if (text.Length + count > charLimit)
-                    return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_TOO_LARGE", "Shopify CSV dosyası en fazla 10 MiB olabilir.", 413);
-                text.Append(buffer, 0, count);
-            }
-            contents = text.ToString();
-        }
-        catch (DecoderFallbackException)
-        {
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_ENCODING_INVALID", "Dosya UTF-8 CSV biçiminde okunamadı.", 422);
-        }
-
-        ShopifyOrderCsvParseResult parsed;
-        try { parsed = ShopifyOrderCsvParser.Parse(new StringReader(contents)); }
-        catch (FormatException exception)
-        {
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_INVALID", exception.Message, 422);
-        }
+        var read = await ReadCsvAsync(csv, cancellationToken);
+        if (read.Refusal is { } readRefusal) return readRefusal;
+        var parsed = read.Value;
 
         var invalidOrders = parsed.Orders.Where(order => order.ValidationIssue is not null).ToArray();
         var validOrders = parsed.Orders.Where(order => order.ValidationIssue is null).ToArray();
@@ -62,15 +37,9 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         var ambiguousCount = 0;
         var now = timeProvider.GetUtcNow();
 
-        var connectionQuery = db.PlatformConnections.AsNoTracking()
-            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify);
-        if (connectionId is not null) connectionQuery = connectionQuery.Where(connection => connection.Id == connectionId.Value);
-        var connectionIds = await connectionQuery.Select(connection => connection.Id).ToListAsync(cancellationToken);
-        if (connectionIds.Count == 0)
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail(
-                connectionId is null ? "SHOPIFY_CONNECTION_NOT_FOUND" : "SHOPIFY_CONNECTION_INVALID",
-                connectionId is null ? "Bu işletmeye ait Shopify bağlantısı bulunamadı." : "Seçilen bağlantı bu işletmeye ait bir Shopify bağlantısı değil.",
-                connectionId is null ? 404 : 422);
+        var connections = await ShopifyConnectionIdsAsync(tenantId, connectionId, cancellationToken);
+        if (connections.Refusal is { } connectionRefusal) return connectionRefusal;
+        var connectionIds = connections.Value;
 
         // The order jobs write the same orders: the import takes their per-connection "orders"
         // lock (a short wait, then optimistically), and a write that still collides with a sync
@@ -216,6 +185,70 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             else await transaction.RollbackAsync(cancellationToken);
         }
 
+        return ImportResult(parsed, invalidOrders, unmatchedOrders, unmatchedOrderNumbers, issues, matchedCount, updatedCount, updatedLineCount, ambiguousCount,
+            unmatchedLineCount, now);
+    }
+
+    // A stage of the import: stops with a refusal, or goes on with its value.
+    private readonly record struct ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult>? Refusal, T Value)
+    {
+        public static implicit operator ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult> refusal) => new(refusal, default!);
+    }
+
+    // The file read as UTF-8 within 10 MiB and parsed; a file too large, not UTF-8 or refused by the parser stops the import.
+    private static async Task<ImportStage<ShopifyOrderCsvParseResult>> ReadCsvAsync(Stream csv, CancellationToken cancellationToken)
+    {
+        string contents;
+        try
+        {
+            using var reader = new StreamReader(csv, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+            var buffer = new char[8192];
+            var text = new StringBuilder();
+            var charLimit = MaximumBytes;
+            while (true)
+            {
+                var count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken);
+                if (count == 0) break;
+                if (text.Length + count > charLimit)
+                    return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_TOO_LARGE", "Shopify CSV dosyası en fazla 10 MiB olabilir.", 413);
+                text.Append(buffer, 0, count);
+            }
+            contents = text.ToString();
+        }
+        catch (DecoderFallbackException)
+        {
+            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_ENCODING_INVALID", "Dosya UTF-8 CSV biçiminde okunamadı.", 422);
+        }
+
+        ShopifyOrderCsvParseResult parsed;
+        try { parsed = ShopifyOrderCsvParser.Parse(new StringReader(contents)); }
+        catch (FormatException exception)
+        {
+            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_INVALID", exception.Message, 422);
+        }
+        return new(null, parsed);
+    }
+
+    // The tenant's Shopify connections (the chosen one only); none stops the import.
+    private async Task<ImportStage<List<Guid>>> ShopifyConnectionIdsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken)
+    {
+        var connectionQuery = db.PlatformConnections.AsNoTracking()
+            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify);
+        if (connectionId is not null) connectionQuery = connectionQuery.Where(connection => connection.Id == connectionId.Value);
+        var connectionIds = await connectionQuery.Select(connection => connection.Id).ToListAsync(cancellationToken);
+        if (connectionIds.Count == 0)
+            return ServiceResult<ShopifyOrderCsvImportResult>.Fail(
+                connectionId is null ? "SHOPIFY_CONNECTION_NOT_FOUND" : "SHOPIFY_CONNECTION_INVALID",
+                connectionId is null ? "Bu işletmeye ait Shopify bağlantısı bulunamadı." : "Seçilen bağlantı bu işletmeye ait bir Shopify bağlantısı değil.",
+                connectionId is null ? 404 : 422);
+        return new(null, connectionIds);
+    }
+
+    // The answer: the orders not matched (the invalid ones too), the notices that fit, and the counts.
+    private static ServiceResult<ShopifyOrderCsvImportResult> ImportResult(ShopifyOrderCsvParseResult parsed, ShopifyOrderCsvOrder[] invalidOrders,
+        List<ShopifyOrderCsvOrder> unmatchedOrders, List<string> unmatchedOrderNumbers, List<string> issues, int matchedCount, int updatedCount, int updatedLineCount,
+        int ambiguousCount, int unmatchedLineCount, DateTimeOffset now)
+    {
         unmatchedOrderNumbers.AddRange(invalidOrders.Select(order => order.OrderNumber));
         var historicalUnmatchedCount = ShopifyOrderHistoryPolicy.CountOrdersRequiringAllOrdersScope(
             unmatchedOrders.Select(order => order.CreatedAt),

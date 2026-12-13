@@ -670,6 +670,68 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
         Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.MultiLocation), (rows.Single(x => x.VariantId == seed.Safety.Id).Outcome, rows.Single(x => x.VariantId == seed.Safety.Id).Note));
     }
 
+    // Characterisation of one page's recording (RecordPage), recorded from the code before it was broken into stages: three
+    // pages on Trendyol with the stock, sale price and title fields. A listing under another code that a later page's
+    // better listing replaces (its row becomes the second listing), a stand-in awaiting approval that a live listing
+    // replaces (its row goes), a variant only awaiting approval, a weaker later listing, a passive offer, an archived
+    // listing whose difference the send skips, a listing without stock in the answer on a passive offer, a listing the
+    // panel does not know and one not on sale that it does not know. Every stored row and every count is pinned.
+    [PostgreSqlFact]
+    public async Task Golden_a_three_page_read_records_every_row_as_before()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.VariantId == seed.Higher.Id || x.VariantId == seed.NoStock.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+        Guid runId;
+        await using (var db = fixture.CreateContext())
+        {
+            var started = await new MarketplaceComparisonService(db, clock).StartAsync(seed.Tenant.Id, null,
+                new([seed.Connection.Id], [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice, MarketplaceComparisonFields.Title]), "golden", "test", CancellationToken.None);
+            Assert.True(started.Succeeded, started.Error?.Message);
+            runId = started.Value!.Runs[0].Id;
+        }
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>>
+        {
+            new List<RemoteCatalogProduct>
+            {
+                RemoteCoded("OLD-S", "SC-SAFETY", null, 4m), Remote(seed.Higher.Barcode!, 2m),
+                Remote(seed.Lower.Barcode!, 7m) with { IsPendingApproval = true }, Remote("869188888888", 1m) with { IsPendingApproval = true }
+            },
+            new List<RemoteCatalogProduct>
+            {
+                Remote(seed.Safety.Barcode!, 4m), RemoteCoded(seed.Lower.Barcode!, "SC-LOWER", seed.Lower.Barcode, 3m, archived: true),
+                Remote(seed.Missing.Barcode!, 5m) with { IsPendingApproval = true }
+            },
+            new List<RemoteCatalogProduct> { RemoteCoded("DUP-S", "SC-SAFETY", null, 1m), Remote(seed.NoStock.Barcode!, null), Remote("869199999999", 9m) }
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Pages = pages }, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var skus = await check.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.Sku);
+        string Related(string? ids) => ids is null ? "" : string.Join(',', ids.Split(',').Select(id => skus[Guid.Parse(id)]));
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        var actual = new List<string>
+        {
+            $"{comparison.Status}|{comparison.PagesRead}|{comparison.ListingsRead}|{comparison.Same}|{comparison.Different}|{comparison.Unreadable}|{comparison.Unmatched}|{comparison.Missing}|{comparison.Skipped}|{comparison.PassiveOffer}|{comparison.SecondListing}|{comparison.NotApproved}|{comparison.ListShifts}|{comparison.Error}"
+        };
+        actual.AddRange((await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync())
+            .Select(x => $"{x.Outcome}|{x.Field}|{x.Direction}|{(x.VariantId is { } id ? skus[id] : "")}|{x.Sku}|{x.Barcode}|{x.Title}|{x.ModelCode}|{x.PanelValue}|{x.MarketplaceValue}|{x.Difference?.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{x.Note}|{x.ExternalCode}|{Related(x.RelatedVariantIds)}|{x.Brand}|{x.Colour}|{x.Size}|{x.PrimaryRank}|{x.Cells}|{x.DifferingFields}")
+            .Order(StringComparer.Ordinal));
+        var expected = """"
+            COMPLETED|3|7|0|1|1|1|0|1|1|2|1|0|
+            DIFFERENT|STOCK||SC-SAFETY|SC-SAFETY|869100000002|Ürün SC-SAFETY||4|4|0.0000||869100000002|||||3|[{"field":"STOCK","outcome":"SAME","panel":"4","marketplace":"4","note":null},{"field":"SALE_PRICE","outcome":"SAME","panel":"120.00","marketplace":"120.00","note":null},{"field":"TITLE","outcome":"DIFFERENT","panel":"\u00DCr\u00FCn SC-SAFETY","marketplace":"\u0130lan 869100000002","note":null}]|,TITLE,
+            NOT_APPROVED|||SC-MISSING|SC-MISSING|869100000005|Ürün SC-MISSING|||||Onaylanmamış ilan; pazaryeri onay durumunu belirtmedi|869100000005|||||-1||
+            PASSIVE_OFFER|STOCK||SC-HIGHER|SC-HIGHER|869100000001|Ürün SC-HIGHER||0|2|2.0000|Paneldeki teklif pasif: stok gönderilmiyor|869100000001|||||3|[{"field":"STOCK","outcome":"DIFFERENT","panel":"0","marketplace":"2","note":null},{"field":"SALE_PRICE","outcome":"SAME","panel":"120.00","marketplace":"120.00","note":null},{"field":"TITLE","outcome":"DIFFERENT","panel":"\u00DCr\u00FCn SC-HIGHER","marketplace":"\u0130lan 869100000001","note":null}]|,STOCK,TITLE,
+            SECOND_LISTING|||SC-SAFETY|SC-SAFETY|869100000002|Ürün SC-SAFETY|||1||Aynı varyantın ikinci ilanı; asıl ilan: 869100000002|DUP-S|SC-SAFETY||||||
+            SECOND_LISTING|||SC-SAFETY|SC-SAFETY|869100000002|Ürün SC-SAFETY|||4||Aynı varyantın ikinci ilanı; asıl ilan: 869100000002|OLD-S|SC-SAFETY|||||[{"field":"STOCK","outcome":"SAME","panel":"4","marketplace":"4","note":null},{"field":"SALE_PRICE","outcome":"SAME","panel":"120.00","marketplace":"120.00","note":null},{"field":"TITLE","outcome":"DIFFERENT","panel":"\u00DCr\u00FCn SC-SAFETY","marketplace":"\u0130lan OLD-S","note":null}]|,TITLE,
+            SKIPPED|STOCK|MARKETPLACE_LOWER|SC-LOWER|SC-LOWER|869100000003|Ürün SC-LOWER||10|3|-7.0000|İlan pazaryerinde arşivde: stok gönderimi satışı açmaz|869100000003|||||2|[{"field":"STOCK","outcome":"DIFFERENT","panel":"10","marketplace":"3","note":null},{"field":"SALE_PRICE","outcome":"SAME","panel":"120.00","marketplace":"120.00","note":null},{"field":"TITLE","outcome":"DIFFERENT","panel":"\u00DCr\u00FCn SC-LOWER","marketplace":"\u0130lan 869100000003","note":null}]|,STOCK,TITLE,
+            UNMATCHED||MARKETPLACE_ON_SALE||869199999999|869199999999|İlan 869199999999|M-869199999999||9||Panelde eşleşen varyant yok|869199999999|||||||
+            UNREADABLE|STOCK||SC-NOSTOCK|SC-NOSTOCK|869100000004|Ürün SC-NOSTOCK||6|||Bu pazaryerinde aktif teklif yok|869100000004|||||3|[{"field":"STOCK","outcome":"UNREADABLE","panel":"6","marketplace":null,"note":"Pazaryeri yan\u0131t\u0131nda stok yok"},{"field":"SALE_PRICE","outcome":"SAME","panel":"120.00","marketplace":"120.00","note":null},{"field":"TITLE","outcome":"DIFFERENT","panel":"\u00DCr\u00FCn SC-NOSTOCK","marketplace":"\u0130lan 869100000004","note":null}]|
+            """".Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        Assert.Equal(expected, actual);
+    }
+
     private static RemoteCatalogProduct RemoteCoded(string id, string sku, string? barcode, decimal? stock, bool archived = false) =>
         new($"P-{id}", $"M-{id}", $"İlan {id}", "", null, null, null, null, [],
             [new RemoteCatalogVariant(id, sku, barcode, $"M-{id}", new Dictionary<string, string>(), archived, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");

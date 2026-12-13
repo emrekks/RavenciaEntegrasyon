@@ -62,6 +62,58 @@ public sealed class ShopifyOrderCsvImportPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // Characterisation of ImportAsync, recorded from the code before it was broken into stages: every refusal (a file over
+    // 10 MiB, one that is not UTF-8, one the parser refuses, one without an order, a connection that is not the tenant's
+    // Shopify connection, a tenant without one) with its code, text and status, and the result of a file with a matched
+    // order, a line that matches none, an order with an invalid amount, an order the panel does not have and a row without
+    // an order number, then the same file again.
+    [PostgreSqlFact]
+    public async Task Golden_refusals_and_import_results_are_as_before()
+    {
+        var (tenantId, userId, connectionId, _, _, _) = await SeedAsync();
+        try
+        {
+            var actual = new List<string>();
+            async Task RunAsync(string step, Guid tenant, Guid? connection, byte[] file)
+            {
+                await using var db = fixture.CreateContext();
+                var result = await new ShopifyOrderCsvImportService(db, TimeProvider.System).ImportAsync(tenant, userId, connection, new MemoryStream(file), $"csv-{step}", CancellationToken.None);
+                actual.Add(result.Error is { } error
+                    ? $"{step}|refused|{error.Code}|{error.Message}|{error.Status}"
+                    : $"{step}|ok|{System.Text.Json.JsonSerializer.Serialize(result.Value, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })}");
+            }
+            await RunAsync("too-large", tenantId, connectionId, Encoding.UTF8.GetBytes(new string('a', 10 * 1024 * 1024 + 1)));
+            await RunAsync("not-utf8", tenantId, connectionId, [0x4E, 0x61, 0x6D, 0x65, 0x0D, 0x0A, 0xC3, 0x28]);
+            await RunAsync("header-only", tenantId, connectionId, Encoding.UTF8.GetBytes("Name,Currency\r\n"));
+            await RunAsync("no-orders", tenantId, connectionId, Encoding.UTF8.GetBytes(Csv[..Csv.IndexOf('\n')] + "\n,TRY,140.00,10.00,Elbise,150.00,SKU-A,,\r\n"));
+            await RunAsync("other-connection", tenantId, Guid.CreateVersion7(), Encoding.UTF8.GetBytes(Csv));
+            await RunAsync("no-connection", Guid.CreateVersion7(), null, Encoding.UTF8.GetBytes(Csv));
+            const string mixed = "Name,Currency,Total,Discount Amount,Lineitem name,Lineitem price,Lineitem sku,Billing Name,Billing City\r\n"
+                + "#CSV1,TRY,140.00,10.00,Elbise,150.00,SKU-A,Ada Örnek,İstanbul\r\n"
+                + "#CSV1,TRY,140.00,10.00,Ceket,90.00,SKU-Z,Ada Örnek,İstanbul\r\n"
+                + "#CSV2,TRY,abc,10.00,Elbise,150.00,SKU-B,Can Örnek,Ankara\r\n"
+                + "#CSV9,TRY,140.00,10.00,Elbise,150.00,SKU-Q,Deniz Örnek,Bursa\r\n"
+                + ",TRY,140.00,10.00,Elbise,150.00,SKU-A,,\r\n";
+            await RunAsync("mixed", tenantId, connectionId, Encoding.UTF8.GetBytes(mixed));
+            await RunAsync("mixed-again", tenantId, null, Encoding.UTF8.GetBytes(mixed));
+            var expected = """"
+                too-large|refused|SHOPIFY_CSV_TOO_LARGE|Shopify CSV dosyası en fazla 10 MiB olabilir.|413
+                not-utf8|refused|SHOPIFY_CSV_ENCODING_INVALID|Dosya UTF-8 CSV biçiminde okunamadı.|422
+                header-only|refused|SHOPIFY_CSV_INVALID|Shopify CSV dosyasında başlık ve en az bir sipariş satırı bulunmalı.|422
+                no-orders|refused|SHOPIFY_CSV_NO_ORDERS|CSV dosyasında sipariş numarası olan bir sipariş satırı bulunamadı.|422
+                other-connection|refused|SHOPIFY_CONNECTION_INVALID|Seçilen bağlantı bu işletmeye ait bir Shopify bağlantısı değil.|422
+                no-connection|refused|SHOPIFY_CONNECTION_NOT_FOUND|Bu işletmeye ait Shopify bağlantısı bulunamadı.|404
+                mixed|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":1,"UpdatedOrders":1,"UpdatedLines":1,"UnmatchedOrders":2,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9","#CSV2"],"Issues":["#CSV2: 'Total' alanında geçersiz tutar var.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."]}
+                mixed-again|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":1,"UpdatedOrders":0,"UpdatedLines":0,"UnmatchedOrders":2,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9","#CSV2"],"Issues":["#CSV2: 'Total' alanında geçersiz tutar var.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."]}
+                """".Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private async Task<(Guid TenantId, Guid UserId, Guid ConnectionId, Guid PlainId, Guid InvoicedId, Guid EmptyId)> SeedAsync()
     {
         var now = DateTimeOffset.UtcNow;
