@@ -27,6 +27,15 @@ internal interface IRunDirectJobHandler : IRunJobHandler
     Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
 }
 
+// ARC-006: the result of a service method that still answers done / not done. Every refusal such a method can name throws
+// its own result (KUYRUK-9, J1); a "not done" without one ends as it did on the bool path: Blocked F3_JOB_REJECTED, the job
+// type named (MarketplaceJobProcessor.BoolPathRejected).
+internal static class RunOutcome
+{
+    public static async Task<JobExecutionResult> Of(Task<bool> done, string jobType) =>
+        await done ? JobExecutionResult.Success() : MarketplaceJobProcessor.BoolPathRejected(jobType);
+}
+
 // The order reads (OrderReadService): new orders (ORDERS_HOT, no baseline), the order history (ORDERS_RECOVERY, baseline
 // allowed), the open-order scans and the order reconciliation; Trendyol's windowed reconciliation is the direct path.
 internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler, IRunDirectJobHandler
@@ -278,12 +287,12 @@ internal sealed class ReferenceSyncRunHandler(Func<JobRunContext, JobRunServices
 }
 
 // CatalogStructureImport: the category and attribute structure read (CatalogImportService.ImportCatalogStructure).
-internal sealed class CatalogStructureImportRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class CatalogStructureImportRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.CatalogStructureImport];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).CatalogImport.ImportCatalogStructure(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).CatalogImport.ImportCatalogStructure(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken), request.JobType);
 }

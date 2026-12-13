@@ -83,7 +83,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.HepsiburadaReturnSync] = "Bool:ReturnReadRunHandler",
         [MarketplaceJobTypes.ReturnStatusSync] = "Bool:ReturnReadRunHandler",
         [MarketplaceJobTypes.ReturnReconciliation] = "Bool:ReturnReadRunHandler",
-        [MarketplaceJobTypes.CatalogStructureImport] = "Bool:CatalogStructureImportRunHandler",
+        [MarketplaceJobTypes.CatalogStructureImport] = "Direct:CatalogStructureImportRunHandler",
         [MarketplaceJobTypes.WebhookIngest] = "Bool:WebhookIngestRunHandler",
         [MarketplaceJobTypes.ShopifyWebhookIngest] = "Bool:WebhookIngestRunHandler",
         [MarketplaceJobTypes.HepsiburadaWebhookIngest] = "Bool:WebhookIngestRunHandler",
