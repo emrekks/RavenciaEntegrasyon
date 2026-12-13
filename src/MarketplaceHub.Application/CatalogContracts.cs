@@ -228,9 +228,12 @@ public static class ImportedProfileCardFallbacks
         var prefix = $"{productLabel} · {platformName}: pazaryerinden oluşturulan yayın profilinde";
         if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
-        var hepsiburadaPackage = picked is null
+        // Görseller alone is the narrow request (ProductUpdateFields.Sections.PicturesOnly): hbSku, merchantSku and the images
+        // go, no warranty, so none is named. The retired ORIGIN pick counts for nothing, as in Sections.
+        var picturesOnly = picked is not null && picked.Where(code => code != "ORIGIN").SequenceEqual([ProductUpdateFields.Images]);
+        var hepsiburadaPackage = !picturesOnly && (picked is null
             || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes,
-                ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains);
+                ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains));
         // An empty card warranty is never sent (the composer refuses it as a missing Garanti Süresi): nothing to name.
         if (platform == PlatformCodes.Hepsiburada && hepsiburadaPackage && string.IsNullOrWhiteSpace(profileWarranty) && cardWarrantyMonths is int cardWarranty)
             notices.Add($"{prefix} Garanti Süresi yok; ürün kartındaki {cardWarranty} ay gönderildi.");

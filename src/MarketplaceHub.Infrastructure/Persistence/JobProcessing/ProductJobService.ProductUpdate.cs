@@ -280,14 +280,27 @@ internal sealed partial class ProductJobService
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
     }
 
-    // " Reddedilen: SKU (reason); …" from the refused listings' own rejection text; empty when none was refused.
+    // " Reddedilen: SKU (reason); …" from the refused listings' own rejection text; empty when none was refused. Too long to
+    // read, it is cut between two refused variants and ends " … +N" (a cut inside a code, "SLR007VC;", named nothing).
     internal static string UpdateRejectionReasons(IEnumerable<ChannelListingVariant> listings)
     {
         var parts = listings.Where(listing => listing.ActualStatus == "UPDATE_REJECTED")
             .Select(listing => $"{listing.ExternalSku ?? listing.ExternalBarcode ?? "?"} ({listing.RejectionCode ?? "gerekçe yok"})").ToList();
         if (parts.Count == 0) return string.Empty;
-        var text = " Reddedilen: " + string.Join("; ", parts);
-        return text.Length <= 900 ? text : text[..897] + "…";
+        const string head = " Reddedilen: ";
+        const int limit = 900;
+        var text = head + string.Join("; ", parts);
+        if (text.Length <= limit) return text;
+        var kept = new List<string>();
+        var length = head.Length;
+        foreach (var part in parts)
+        {
+            var tail = $" … +{parts.Count - kept.Count - 1}".Length;
+            if (length + part.Length + 2 + tail > limit) break;
+            kept.Add(part);
+            length += part.Length + 2;
+        }
+        return head + string.Join("; ", kept) + $" … +{parts.Count - kept.Count}";
     }
 
     // An update that left variants out (Hepsiburada: not on Hepsiburada yet) says so on its row instead of a plain success.

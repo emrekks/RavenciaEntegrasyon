@@ -8,7 +8,7 @@ import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { Button, EmptyState, UiIcon } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
 import { formatDateTime, formatIstanbul } from '../../shared/format-date'
-import { describeNotification, notificationItemList } from '../../shared/notification-describe'
+import { describeNotification, notificationItemGroups } from '../../shared/notification-describe'
 import { composeNotice } from '../../shared/notice-copy'
 import { NotificationStockReturns } from '../../shared/notification-stock-returns'
 import { markAllNotificationsRead, markNotificationRead } from '../../shared/notifications'
@@ -43,7 +43,7 @@ function centerBody(row: CenterNotification) {
 function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNotification; expanded: boolean; onToggle: () => void; onOpen: (href: string) => void; onRead: () => void }) {
   const card = useMemo(() => centerNotificationCard(row), [row])
   const facts = expanded && card ? describeNotification(card) : []
-  const itemList = card ? notificationItemList(card) : { total: 0, shown: [], more: 0 }
+  const itemList = card ? notificationItemGroups(card) : { total: 0, groups: [], more: 0 }
   const unread = !row.readAt
   const source = row.storeName ?? null
   return <article className={`ncl-row is-${row.severity.toLowerCase()}${unread ? ' is-unread' : ''}`}>
@@ -75,22 +75,15 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
           {row.updatedAt !== row.createdAt && <div><dt>Son Güncelleme</dt><dd>{formatDateTime(row.updatedAt)}</dd></div>}
           {row.readAt && <div><dt>Okundu</dt><dd>{formatDateTime(row.readAt)}</dd></div>}
         </dl>
-        {
-          itemList.total > 1 && <ul className="ncl-items">
-            {
-              itemList.shown.map((
-                item,
-                index
-              ) => <li key={
-                `${item.id ?? item.label}:${index}`
-              }>
-                {item.href ? <button type="button" className="ncl-link" onClick={() => onOpen(item.href!)}>{item.label}</button> : item.label}
-                {item.note && <em className={`is-${item.result}`}> · {item.note}</em>}
-              </li>)
-            }
-            {itemList.more > 0 && <li className="ncl-more-items">+{itemList.more} daha</li>}
-          </ul>
-        }
+        {itemList.total > 1 && <ul className="ncl-items">
+          {itemList.groups.map(group => <li key={group.key}>
+            {group.entries.length === 1 && group.entries[0].href ? <button type="button" className="ncl-link" onClick={() => onOpen(group.entries[0].href!)}>{group.name}</button> : group.name}
+            {group.code && <span className="ncl-item-code"> {group.code}</span>}
+            {group.entries.length === 1 && group.entries[0].note && <em className={`is-${group.entries[0].result}`}> · {group.entries[0].note}</em>}
+            {group.entries.length > 1 && <span className="ncl-item-colours"> · {group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}: {group.entries.map((entry, index) => <span key={`${entry.id ?? index}`}>{index > 0 && ', '}{entry.href ? <button type="button" className="ncl-link" onClick={() => onOpen(entry.href!)}>{entry.colour ?? index + 1}</button> : entry.colour ?? index + 1}</span>)}</span>}
+          </li>)}
+          {itemList.more > 0 && <li className="ncl-more-items">+{itemList.more} daha</li>}
+        </ul>}
       </div>}
       <div className="ncl-actions">
         {row.href && <button type="button" className="ncl-btn" onClick={() => onOpen(row.href!)}><span>{row.actionLabel ?? 'Sayfaya Git'}</span><UiIcon name="arrowRight" size={14} /></button>}
