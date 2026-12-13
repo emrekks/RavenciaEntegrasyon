@@ -1,0 +1,186 @@
+using System.Globalization;
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// ARC-020 (owner's rule of 2 Dec 2026: an old error drops once a later run of the same resource succeeded). A price/stock send
+// that ended blocked or dead stayed "Hata" in İşlem Takibi for good although later sends of the panel's values went through
+// (live 13 Dec 2026: Hepsiburada sends of 1-2 Dec beside 518 later successes); PublicationJobSupersession and
+// ProductWriteSupersession only close product jobs. It is closed the same way: CANCELLED with SUPERSEDED_BY_LATER_SEND and a
+// plain summary; its attempts keep the old error, and its problem record closes AUTO in the issue sync (OpenJobFailures no
+// longer lists it). Nothing is sent and no offer, mark, stock or price changes.
+// "Covers", strictly: the job's payload names its lines (offer and barcode, with the fields each carried); for EVERY line and
+// every field it carried (stock unless QuantityOmitted, price unless PriceOmitted), a send-log row of another
+// PRICE_INVENTORY_SYNC job of the same tenant and connection that SUCCEEDED, for the same offer and barcode, carrying that
+// field, APPLIED or SUPERSEDED (taken by the marketplace, as IND-007 judges an unclear request), written after the job had
+// ended. UNCHANGED does not count (a repeat refusal proves no write). A job whose lines cannot be read is left.
+// Never touched:
+// - a job awaiting review (MANUAL_REVIEW: the owner's mark or Çözüldü decides, OpenJobFailures);
+// - a job the marketplace refused for these very values (PriceInventoryOutboxPolicy.RefusedValues): its failed status keeps
+//   the automatic send from sending the refused values again, which a cancelled job would not;
+// - a job ended less than PriceInventoryOutboxPolicy.AutomaticResendAfter ago: until then its failed status holds the values'
+//   key back from the automatic send, which a cancelled job would not (after it, both give the key up the same way);
+// - a block of the owner's settings or one a newer job replaced (no problem, OpenJobFailures);
+// - a job whose ExternalEffect record is open or closed UNRESOLVED (the request may or may not have been applied), and one
+//   that ended with an unclear outcome unless its record was closed SUPERSEDED (PriceInventoryEffectSupersession's proof);
+// - a full-stock-reconcile batch while its run may still read the batch's status (it is a run's current batch, or its
+//   connection has a run running or paused).
+// Idempotent: a closed job is not BLOCKED or DEAD any more. Every query carries the tenant.
+public static class PriceInventoryJobSupersession
+{
+    public const string Code = "SUPERSEDED_BY_LATER_SEND";
+
+    // The sync cursor that keeps where each connection's sweep stopped (FailedJobSweep).
+    internal const string CursorResource = "PRICE_INVENTORY_SUPERSESSION";
+
+    private static readonly string[] ConfirmedResults = [PriceStockSendResults.Applied, PriceStockSendResults.Superseded];
+
+    // No problem at all (OpenJobFailures): a block of the owner's settings, a job a newer one replaced.
+    private static readonly string[] SkippedCodes = [.. OpenJobFailures.SettingBlockCodes, .. OpenJobFailures.ReplacedCodes];
+
+    private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // A later confirmed send-log row: the offer and code it went to, when, and which fields it carried.
+    public sealed record ConfirmedRow(Guid OfferId, string Barcode, DateTimeOffset At, bool Stock, bool Price);
+
+    // The effect record of the failed job's request; Exists false when it has none (never sent, or released as not applied).
+    public sealed record EffectState(bool Exists, DateTimeOffset? CompletedAt, string? Outcome);
+
+    public static bool IsClosableFailure(JobStatus status, string? errorCode) =>
+        status is JobStatus.Blocked or JobStatus.Dead
+        && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal) && !PriceInventoryOutboxPolicy.RefusedValues(errorCode));
+
+    // Whether the request's outcome is settled enough to close the job: no record, or one closed as anything but UNRESOLVED;
+    // an unclear request only with its record closed SUPERSEDED (every line confirmed by a later send, IND-007).
+    public static bool EffectSettled(string? errorCode, EffectState effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var unclear = string.Equals(errorCode, PriceStockService.OutcomeUnknownCode, StringComparison.Ordinal);
+        if (!effect.Exists) return !unclear;
+        if (effect.CompletedAt is null || string.Equals(effect.Outcome, ExternalEffectReconcilePolicy.UnresolvedOutcome, StringComparison.Ordinal)) return false;
+        return !unclear || string.Equals(effect.Outcome, ExternalEffectReconcilePolicy.SupersededOutcome, StringComparison.Ordinal);
+    }
+
+    // When the later sends covered every line and field of the failed job (the latest of the earliest covering rows), or null
+    // when a line or field is not covered, or the job names no line. Rows must have been written after endedAt.
+    public static DateTimeOffset? CoveredAt(IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<ConfirmedRow> rows, DateTimeOffset endedAt)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (lines.Count == 0) return null;
+        var later = rows.Where(row => row.At > endedAt).ToList();
+        DateTimeOffset? coveredAt = null;
+        foreach (var line in lines)
+        {
+            foreach (var stock in new[] { true, false })
+            {
+                if (stock ? line.QuantityOmitted : line.PriceOmitted) continue;
+                var first = later.Where(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && (stock ? row.Stock : row.Price))
+                    .Select(row => (DateTimeOffset?)row.At).Min();
+                if (first is null) return null;
+                if (coveredAt is null || first > coveredAt) coveredAt = first;
+            }
+        }
+        return coveredAt;
+    }
+
+    public static IReadOnlyList<PriceInventoryPushLine> LinesOf(string payloadJson)
+    {
+        try { return JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions)?.Lines ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    // Plain words only (owner, 7 Nov 2026): no job id, no raw code; the earlier error stays in the job's attempts.
+    public static string Summary(DateTimeOffset coveredAt)
+    {
+        var local = TimeZoneInfo.ConvertTime(coveredAt, Istanbul);
+        return $"Aynı ürünlerin bu mağazadaki sonraki fiyat ve stok gönderimi ({local.ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))}) başarılı oldu; bu eski hata kaydı kapatıldı.";
+    }
+
+    // Closes the superseded failures; returns how many. A pass reads a bounded number of failures, each connection's from
+    // where its last pass stopped (FailedJobSweep).
+    internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken, Guid? tenantId = null)
+    {
+        var byTenant = new Dictionary<Guid, int>();
+        var skipped = SkippedCodes;
+        var closed = await FailedJobSweep.PagesAsync(db, CursorResource,
+            x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.Dead) && x.JobType == MarketplaceJobTypes.PriceInventorySync
+                && (x.LastErrorCode == null || !skipped.Contains(x.LastErrorCode)),
+            now, page => CloseSupersededAsync(db, page, byTenant, now, cancellationToken), cancellationToken, tenantId);
+        // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
+        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
+        return closed;
+    }
+
+    private static async Task<int> CloseSupersededAsync(AppDbContext db, IReadOnlyList<FailedJobSweep.FailedJob> page, Dictionary<Guid, int> byTenant, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var closed = 0;
+        var settledBefore = (now - PriceInventoryOutboxPolicy.AutomaticResendAfter).ToUniversalTime();
+        foreach (var group in page.GroupBy(x => (x.TenantId, x.ConnectionId)))
+        {
+            var (tenantId, connectionId) = group.Key;
+            var ids = group.Select(x => x.Id).ToArray();
+            var jobs = await db.IntegrationJobs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.CompletedAt != null && x.CompletedAt <= settledBefore)
+                .Select(x => new { x.Id, x.Status, x.LastErrorCode, CompletedAt = x.CompletedAt!.Value, x.JobDedupKey, x.EffectIdempotencyKey, x.PayloadJson })
+                .ToListAsync(cancellationToken);
+            if (jobs.Count == 0) continue;
+            var reconcileBusy = await ReconcileBusyAsync(db, tenantId, connectionId, cancellationToken);
+            var currentBatches = (await db.FullStockReconcileRuns.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.CurrentJobId != null && ids.Contains(x.CurrentJobId.Value))
+                    .Select(x => x.CurrentJobId!.Value).ToListAsync(cancellationToken))
+                .ToHashSet();
+            var keys = jobs.Where(x => x.EffectIdempotencyKey != null).Select(x => x.EffectIdempotencyKey!).Distinct(StringComparer.Ordinal).ToArray();
+            var effects = (await db.ExternalEffectRecords.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.EffectType == MarketplaceJobTypes.PriceInventorySync && keys.Contains(x.IdempotencyKey))
+                    .Select(x => new { x.IdempotencyKey, x.CompletedAt, x.Outcome }).ToListAsync(cancellationToken))
+                .GroupBy(x => x.IdempotencyKey, StringComparer.Ordinal)
+                .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
+            foreach (var job in jobs)
+            {
+                if (!IsClosableFailure(job.Status, job.LastErrorCode) || currentBatches.Contains(job.Id)) continue;
+                if (reconcileBusy && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal)) continue;
+                var effect = job.EffectIdempotencyKey is { } key && effects.TryGetValue(key, out var found)
+                    ? new EffectState(true, found.CompletedAt, found.Outcome)
+                    : new EffectState(false, null, null);
+                if (!EffectSettled(job.LastErrorCode, effect)) continue;
+                var lines = LinesOf(job.PayloadJson);
+                if (lines.Count == 0) continue;
+                var coveredAt = CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt);
+                if (coveredAt is null) continue;
+                var one = await Jobs.JobStateMachine.CancelWhereAsync(
+                    db.IntegrationJobs.Where(x => x.Id == job.Id && x.TenantId == tenantId && x.Status == job.Status),
+                    now, Code, Summary(coveredAt.Value), keepEarlierCompletedAt: true, cancellationToken);
+                closed += one;
+                byTenant[tenantId] = byTenant.GetValueOrDefault(tenantId) + one;
+            }
+        }
+        return closed;
+    }
+
+    // The confirmed rows of other succeeded price/stock jobs of the connection for the job's offers, logged after it ended.
+    private static async Task<List<ConfirmedRow>> ConfirmedRowsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyList<PriceInventoryPushLine> lines,
+        DateTimeOffset endedAt, CancellationToken cancellationToken)
+    {
+        var offerIds = lines.Select(line => line.OfferId).Distinct().ToArray();
+        var after = endedAt.ToUniversalTime();
+        var confirmed = ConfirmedResults;
+        return await (from row in db.PriceStockSendLogs.AsNoTracking()
+                      join later in db.IntegrationJobs.AsNoTracking() on new { row.TenantId, Id = row.JobId } equals new { later.TenantId, later.Id }
+                      where row.TenantId == tenantId && row.ConnectionId == connectionId && offerIds.Contains(row.OfferId) && row.JobId != jobId
+                          && row.CreatedAt > after && confirmed.Contains(row.Result)
+                          && later.ConnectionId == connectionId && later.JobType == MarketplaceJobTypes.PriceInventorySync && later.Status == JobStatus.Succeeded
+                      select new ConfirmedRow(row.OfferId, row.Barcode, row.CreatedAt, row.NewQuantity != null, row.NewSalePrice != null))
+            .ToListAsync(cancellationToken);
+    }
+
+    // A run of the connection still running or paused may read a batch's status when it goes on (PriceStockService.FullStockReconcile).
+    private static Task<bool> ReconcileBusyAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.FullStockReconcileRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+            && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken);
+}
