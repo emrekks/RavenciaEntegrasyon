@@ -304,6 +304,8 @@ GET    /api/v1/public/manual-invoice-documents/{token}/content | gate=Open | sam
 GET    /api/v1/public/manual-invoice-documents/{token}/invoice.pdf | gate=Open | sameOrigin=no | anon=404 | owner=404 | cross=404
 GET    /api/v1/public/product-media/{assetId:guid}/content | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 HEAD   /api/v1/public/product-media/{assetId:guid}/content | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+GET    /api/v1/public/product-media/{assetId:guid}/content-1800.jpg | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+HEAD   /api/v1/public/product-media/{assetId:guid}/content-1800.jpg | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/public/product-media/{assetId:guid}/content.jpg | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 HEAD   /api/v1/public/product-media/{assetId:guid}/content.jpg | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/public/product-media/{assetId:guid}/content.png | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

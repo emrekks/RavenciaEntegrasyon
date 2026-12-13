@@ -105,6 +105,9 @@ public sealed class ClientNetworkAndRateLimitTests
         // The public picture's typed addresses and HEAD count as picture content too; the signed-in one has no typed address.
         Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.jpg", address).Request));
         Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.png", address, method: "HEAD").Request));
+        Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content-1800.jpg", address, method: "HEAD").Request));
+        Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content-1801.jpg", address).Request));
+        Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/files/product-media/{asset:D}/content-1800.jpg", address).Request));
         Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.exe", address).Request));
         Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/files/product-media/{asset:D}/content.jpg", address).Request));
     }

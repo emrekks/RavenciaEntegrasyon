@@ -83,15 +83,107 @@ public sealed class ProductMediaRenditionTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    // The live picture Hepsiburada refused on 13 Dec 2026: a 2400x3600 baseline JPEG with an ICC profile (APP2) and EXIF.
+    internal static byte[] IccJpeg(int width, int height)
+    {
+        using var colour = (Image.Black(width, height, bands: 3) + new double[] { 200, Random.Shared.Next(256), 40 }).Cast(Enums.BandFormat.Uchar);
+        using var tagged = colour.Mutate(image => image.Set(GValue.RefStrType, "exif-ifd0-Artist", "Ravencia test"));
+        return tagged.JpegsaveBuffer(q: 90, profile: "p3", keep: Enums.ForeignKeep.All);
+    }
+
+    // The APPn and SOFn markers before the scan, in order.
+    internal static List<byte> JpegMarkers(byte[] jpeg)
+    {
+        Assert.True(jpeg is [0xFF, 0xD8, ..], "not a JPEG");
+        var markers = new List<byte>();
+        for (var at = 2; at + 3 < jpeg.Length && jpeg[at] == 0xFF;)
+        {
+            var marker = jpeg[at + 1];
+            markers.Add(marker);
+            if (marker == 0xDA) break;
+            at += 2 + (jpeg[at + 2] << 8 | jpeg[at + 3]);
+        }
+        return markers;
+    }
+
+    [Fact]
+    public void The_marketplace_copy_of_a_large_ICC_JPEG_is_a_plain_baseline_JPEG_of_at_most_1800_px()
+    {
+        var source = IccJpeg(2400, 3600);
+        Assert.Contains((byte)0xE2, JpegMarkers(source));
+        Assert.Contains((byte)0xE1, JpegMarkers(source));
+
+        var copy = ProductMediaRenditions.RenderMarketplaceJpeg(source);
+        Assert.Equal((1200, 1800, "jpegload_buffer"), Measure(copy));
+        var markers = JpegMarkers(copy);
+        Assert.DoesNotContain((byte)0xE1, markers);
+        Assert.DoesNotContain((byte)0xE2, markers);
+        Assert.Contains((byte)0xC0, markers);
+        using var image = Image.NewFromBuffer(copy);
+        Assert.Equal(3, image.Bands);
+        Assert.Equal(Enums.Interpretation.Srgb, image.Interpretation);
+        Assert.DoesNotContain("icc-profile-data", image.GetFields());
+        Assert.DoesNotContain("exif-data", image.GetFields());
+    }
+
+    [Fact]
+    public void The_marketplace_copy_keeps_the_aspect_never_grows_and_puts_a_transparent_PNG_on_white()
+    {
+        // A wide picture is bounded by its width; a small one keeps its size.
+        Assert.Equal((1800, 900, "jpegload_buffer"), Measure(ProductMediaRenditions.RenderMarketplaceJpeg(IccJpeg(3000, 1500))));
+        Assert.Equal((800, 1200, "jpegload_buffer"), Measure(ProductMediaRenditions.RenderMarketplaceJpeg(IccJpeg(800, 1200))));
+        Assert.Equal((1200, 1800, "jpegload_buffer"), Measure(ProductMediaRenditions.RenderMarketplaceJpeg(Png(1200, 1800))));
+
+        using var transparent = Image.Black(40, 60, bands: 4);
+        var copy = ProductMediaRenditions.RenderMarketplaceJpeg(transparent.PngsaveBuffer());
+        using var flat = Image.NewFromBuffer(copy);
+        Assert.Equal((40, 60, 3), (flat.Width, flat.Height, flat.Bands));
+        Assert.True(flat.Avg() > 250, "transparency goes onto white");
+    }
+
+    [Fact]
+    public async Task The_marketplace_copy_is_written_once_and_deleted_with_the_thumbnails_and_a_broken_picture_is_reported()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-renditions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var renditions = new ProductMediaRenditions(root);
+            var (tenant, asset) = (Guid.NewGuid(), Guid.NewGuid());
+            var reads = 0;
+            Task<byte[]> Read(CancellationToken _) { reads++; return Task.FromResult(IccJpeg(2400, 3600)); }
+            Assert.Null(renditions.TryOpenMarketplace(tenant, asset));
+            Assert.True(await renditions.TryEnsureMarketplaceAsync(tenant, asset, Read, CancellationToken.None));
+            Assert.True(await renditions.TryEnsureMarketplaceAsync(tenant, asset, Read, CancellationToken.None));
+            Assert.Equal(1, reads);
+            using (var stored = renditions.TryOpenMarketplace(tenant, asset))
+            using (var buffer = new MemoryStream())
+            {
+                Assert.NotNull(stored);
+                await stored.CopyToAsync(buffer);
+                Assert.Equal((1200, 1800), Size(buffer.ToArray()));
+            }
+            Assert.True(File.Exists(Path.Combine(root, tenant.ToString("N"), "renditions", $"{asset:N}-m1800.jpg")));
+
+            renditions.Delete(tenant, asset);
+            Assert.Null(renditions.TryOpenMarketplace(tenant, asset));
+
+            var broken = Guid.NewGuid();
+            Assert.False(await renditions.TryEnsureMarketplaceAsync(tenant, broken, _ => Task.FromResult(new byte[] { 0xFF, 0xD8, 0xFF, 1, 2, 3 }), CancellationToken.None));
+            Assert.Null(renditions.TryOpenMarketplace(tenant, broken));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }
 
 [Collection("postgres-integration")]
 public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live, bool jpeg = false)
+    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live, bool jpeg = false, byte[]? jpegBytes = null)
     {
-        var bytes = ProductMediaRenditionTests.Png(1024, 1536);
-        if (jpeg)
+        var bytes = jpegBytes ?? ProductMediaRenditionTests.Png(1024, 1536);
+        jpeg |= jpegBytes is not null;
+        if (jpeg && jpegBytes is null)
         {
             using var picture = NetVips.Image.NewFromBuffer(bytes);
             bytes = picture.JpegsaveBuffer();
@@ -269,6 +361,71 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         // An unknown id too.
         using var unknown = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/v1/public/product-media/{Guid.CreateVersion7():D}/content.jpg"));
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    // Live 13 Dec 2026: Hepsiburada fetched a 2400x3600 ICC JPEG whole under .../content.jpg and still refused it.
+    // .../content-1800.jpg serves the plain JPEG copy (GET and HEAD, its own public immutable tag, 304), with the bare
+    // address's check; the original addresses keep serving the original bytes.
+    [PostgreSqlFact]
+    public async Task Hepsiburadas_address_serves_the_plain_1800_px_JPEG_copy_and_the_old_addresses_stay_the_original()
+    {
+        var original = ProductMediaRenditionTests.IccJpeg(2400, 3600);
+        var (assetId, sha) = await SeedAsync(live: true, jpegBytes: original);
+        using var anonymous = fixture.Host!.CreateClient();
+        var bare = $"/api/v1/public/product-media/{assetId:D}/content";
+        var copyPath = $"/api/v1/public/product-media/{assetId:D}/content-1800.jpg";
+        var tag = $"\"{sha}-m1800\"";
+
+        using (var head = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, copyPath)))
+        {
+            Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+            Assert.Equal("image/jpeg", head.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(tag, head.Headers.ETag?.Tag);
+            Assert.Empty(await head.Content.ReadAsByteArrayAsync());
+        }
+        byte[] copy;
+        using (var got = await anonymous.SendAsync(Get(copyPath)))
+        {
+            Assert.Equal(HttpStatusCode.OK, got.StatusCode);
+            Assert.Equal("image/jpeg", got.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(tag, got.Headers.ETag?.Tag);
+            Assert.Equal(["immutable", "max-age=31536000", "public"], ProductMediaRenditionTests.CacheControl(got));
+            Assert.Equal("nosniff", ProductMediaRenditionTests.Header(got, "X-Content-Type-Options"));
+            copy = await got.Content.ReadAsByteArrayAsync();
+        }
+        Assert.Equal((1200, 1800, "jpegload_buffer"), ProductMediaRenditionTests.Measure(copy));
+        Assert.DoesNotContain((byte)0xE2, ProductMediaRenditionTests.JpegMarkers(copy));
+        Assert.DoesNotContain((byte)0xE1, ProductMediaRenditionTests.JpegMarkers(copy));
+        using (var headAgain = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, copyPath)))
+            Assert.Equal(copy.Length, headAgain.Content.Headers.ContentLength);
+        using (var revalidated = await anonymous.SendAsync(Get(copyPath, tag)))
+            Assert.Equal(HttpStatusCode.NotModified, revalidated.StatusCode);
+        // The original's tag is not the copy's.
+        using (var stale = await anonymous.SendAsync(Get(copyPath, $"\"{sha}\"")))
+            Assert.Equal(HttpStatusCode.OK, stale.StatusCode);
+
+        foreach (var path in new[] { bare, bare + ".jpg" })
+        {
+            using var unchanged = await anonymous.SendAsync(Get(path));
+            Assert.Equal(HttpStatusCode.OK, unchanged.StatusCode);
+            Assert.Equal($"\"{sha}\"", unchanged.Headers.ETag?.Tag);
+            Assert.Equal(original, await unchanged.Content.ReadAsByteArrayAsync());
+        }
+
+        // A PNG gets a JPEG copy too; a draft never sent and an unknown id are refused.
+        var (pngId, _) = await SeedAsync(live: true);
+        using (var png = await anonymous.SendAsync(Get($"/api/v1/public/product-media/{pngId:D}/content-1800.jpg")))
+        {
+            Assert.Equal(HttpStatusCode.OK, png.StatusCode);
+            Assert.Equal((1024, 1536, "jpegload_buffer"), ProductMediaRenditionTests.Measure(await png.Content.ReadAsByteArrayAsync()));
+        }
+        var (draftId, _) = await SeedAsync(live: false, jpegBytes: ProductMediaRenditionTests.IccJpeg(400, 600));
+        foreach (var id in new[] { draftId, Guid.CreateVersion7() })
+            foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+            {
+                using var hidden = await anonymous.SendAsync(new HttpRequestMessage(method, $"/api/v1/public/product-media/{id:D}/content-1800.jpg"));
+                Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            }
     }
 
     [PostgreSqlFact]

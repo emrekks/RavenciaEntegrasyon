@@ -291,9 +291,13 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var directUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
         if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url)))
             return (null, new("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."));
+        var publicBaseUrl = configuration["Marketplace:PublicBaseUrl"];
         var pictureUrls = relevantMedia
-            // A stored picture goes under its typed address (.../content.jpg|.png): Hepsiburada refused the bare one (13 Dec 2026).
-            .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildTypedPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id, item.MimeType)))
+            // A stored picture goes as its plain JPEG copy (.../content-1800.jpg): Hepsiburada refused the bare address and a
+            // 2400x3600 JPEG with an ICC profile (13 Dec 2026).
+            .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL"
+                ? item.RelativePath.Trim()
+                : ProductPublicationComposer.BuildMarketplaceJpegPublicProductMediaUrl(publicBaseUrl, item.Id, item.MimeType)))
             .ToList();
         string[] imageUrls = [.. ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, pictures.SizeChartAssetId), limit: 5)];
         return imageUrls.Length == 0

@@ -35,6 +35,8 @@ pictures=(
   "/api/v1/public/product-media/$id/content.jpg"
   "/api/v1/public/product-media/$id/content.png"
   "/api/v1/public/product-media/$id/content.jpg?redacted"
+  "/api/v1/public/product-media/$id/content-1800.jpg"
+  "/api/v1/public/product-media/$id/content-1800.jpg?redacted"
 )
 for path in "${pictures[@]}"; do
   if grep -qE -- "$rule" <<<"$path"; then pass "picture: $path"; else fail "picture not whitelisted: $path"; fi
@@ -43,6 +45,10 @@ near_misses=(
   "/api/v1/public/product-media/x/content"
   "/api/v1/public/product-media/$id/content.gif"
   "/api/v1/public/product-media/$id/content.jpg.php"
+  "/api/v1/public/product-media/$id/content-1800.png"
+  "/api/v1/public/product-media/$id/content-1801.jpg"
+  "/api/v1/public/product-media/$id/content-1800.jpg.php"
+  "/api/v1/public/product-media/$id/content.jpg-1800.jpg"
   "/api/v1/public/product-media/$id/content/../../invoice-documents/t/content"
   "/api/v1/public/product-media/$id/other"
   "/api/v1/public/product-media/${id^^}/content"

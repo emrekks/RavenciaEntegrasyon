@@ -41,6 +41,23 @@ public static partial class CatalogEndpoints
         catch (FileNotFoundException) { return Results.NotFound(); }
     }
 
+    // .../content-1800.jpg (Hepsiburada): the same check as the bare address, then the picture's plain JPEG copy
+    // (ProductMediaRenditions.RenderMarketplaceJpeg, made on the first request and kept beside the thumbnails). A picture
+    // that cannot be rendered is 404, never the original under a JPEG name. Its own tag (sha-m1800), cached like the original.
+    private static async Task<IResult> PublicMarketplaceJpegAsync(Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions)
+    {
+        var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
+        if (asset is null || PublicProductMediaAddress.Extension(asset.MimeType) is null) return Results.NotFound();
+        var entityTag = $"\"{asset.Sha256}-m{ProductMediaRenditions.MarketplaceLongEdge}\"";
+        if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
+        var copy = renditions.TryOpenMarketplace(asset.TenantId, assetId);
+        if (copy is null && await renditions.TryEnsureMarketplaceAsync(asset.TenantId, assetId, token => ReadStoredBytesAsync(storage, asset.TenantId, asset.RelativePath, token), http.RequestAborted))
+            copy = renditions.TryOpenMarketplace(asset.TenantId, assetId);
+        if (copy is null) return Results.NotFound();
+        ProductMediaCaching.Apply(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
+        return Results.File(copy, "image/jpeg", enableRangeProcessing: false);
+    }
+
     // The products list leaves out its empty (null) fields: a 20-family page carried ~29,500 of them. The list screens
     // read every optional field with ?? / ?. / != null, so a missing one reads as null there; GET /products/{id} keeps
     // them (the editor tells null from a value).
@@ -253,6 +270,10 @@ public static partial class CatalogEndpoints
         foreach (var (extension, mimeType) in PublicProductMediaAddress.Types)
             api.MapMethods($"/public/product-media/{{assetId:guid}}/content.{extension}", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
                 PublicProductMediaAsync(assetId, extension, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile(mimeType);
+        // Hepsiburada's address since 13 Dec 2026 (BuildMarketplaceJpegPublicProductMediaUrl): the plain JPEG copy.
+        api.MapMethods($"/public/product-media/{{assetId:guid}}/{PublicProductMediaAddress.MarketplaceJpegName}", PublicProductMediaMethods,
+            (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions) =>
+                PublicMarketplaceJpegAsync(assetId, http, lookups, storage, renditions)).RequireGate(ApiGate.Open).ProducesFile("image/jpeg");
         api.MapGet("/files/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions, IHttpClientFactory clients) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

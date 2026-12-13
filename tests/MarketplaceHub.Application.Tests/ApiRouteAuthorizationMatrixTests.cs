@@ -331,6 +331,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "HEAD   /api/v1/public/product-media/{assetId:guid}/content.jpg Open",
         "GET    /api/v1/public/product-media/{assetId:guid}/content.png Open",
         "HEAD   /api/v1/public/product-media/{assetId:guid}/content.png Open",
+        "GET    /api/v1/public/product-media/{assetId:guid}/content-1800.jpg Open",
+        "HEAD   /api/v1/public/product-media/{assetId:guid}/content-1800.jpg Open",
         "GET    /api/v1/question-templates SignedIn",
         "POST   /api/v1/question-templates Operations",
         "PUT    /api/v1/question-templates/{id:guid} Operations",

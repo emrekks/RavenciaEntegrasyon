@@ -8180,6 +8180,19 @@ export interface ApiOperations {
     response: Blob
     errorStatus: 400 | 404 | 429 | 500
   }
+  getPublicProductMediaByAssetIdContent1800Jpg: {
+    method: "GET"
+    path: "/api/v1/public/product-media/{assetId}/content-1800.jpg"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
   getPublicProductMediaByAssetIdContentJpg: {
     method: "GET"
     path: "/api/v1/public/product-media/{assetId}/content.jpg"
@@ -8911,6 +8924,19 @@ export interface ApiOperations {
   headPublicProductMediaByAssetIdContent: {
     method: "HEAD"
     path: "/api/v1/public/product-media/{assetId}/content"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
+  headPublicProductMediaByAssetIdContent1800Jpg: {
+    method: "HEAD"
+    path: "/api/v1/public/product-media/{assetId}/content-1800.jpg"
     pathParams: {
       assetId: string
     }

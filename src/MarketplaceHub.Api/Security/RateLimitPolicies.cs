@@ -51,7 +51,7 @@ public static class RateLimitPolicies
                 ? RateLimitPartition.GetFixedWindowLimiter($"network:{ClientNetwork.PartitionKey(context)}", _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = Window, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter(string.Empty));
 
-    // GET/HEAD /api/v1/public/product-media/{id}/content (also .../content.jpg|.png, PublicProductMediaAddress) and
+    // GET/HEAD /api/v1/public/product-media/{id}/content (also .../content.jpg|.png|-1800.jpg, PublicProductMediaAddress) and
     // /api/v1/files/product-media/{id}/content.
     internal static bool IsMediaContent(HttpRequest request)
     {
@@ -60,7 +60,8 @@ public static class RateLimitPolicies
         if (!isPublic && !request.Path.StartsWithSegments("/api/v1/files/product-media", StringComparison.OrdinalIgnoreCase, out rest)) return false;
         if (rest.Value is not { } tail || tail.Split('/', StringSplitOptions.RemoveEmptyEntries) is not [_, var last]) return false;
         return string.Equals(last, "content", StringComparison.OrdinalIgnoreCase)
-            || isPublic && PublicProductMediaAddress.Types.Any(type => string.Equals(last, "content." + type.Extension, StringComparison.OrdinalIgnoreCase));
+            || isPublic && (string.Equals(last, PublicProductMediaAddress.MarketplaceJpegName, StringComparison.OrdinalIgnoreCase)
+                || PublicProductMediaAddress.Types.Any(type => string.Equals(last, "content." + type.Extension, StringComparison.OrdinalIgnoreCase)));
     }
 
     // The session cookie, hashed, names the bucket: the session is not looked up yet when the limiter runs.

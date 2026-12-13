@@ -691,16 +691,17 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return url.Length <= 512 ? url : null;
     }
 
-    // Hepsiburada's address of a stored picture: the same public address ending in its file type (.../content.jpg or
-    // .../content.png), which the public endpoint serves with the same check (live 13 Dec 2026: Hepsiburada refused the
-    // bare .../content). A type the endpoint does not serve keeps the bare address. Only Hepsiburada uses it: the other
-    // marketplaces keep the bare address they already hold, since a changed address reads as a new picture there.
-    internal static string? BuildTypedPublicProductMediaUrl(string? publicBaseUrl, Guid assetId, string? mimeType)
+    // Hepsiburada's address of a stored JPEG or PNG: .../content-1800.jpg, the same picture as a plain sRGB JPEG of at
+    // most 1800 px without metadata, served with the bare address's check (live 13 Dec 2026: Hepsiburada refused the bare
+    // .../content, then a 2400x3600 JPEG with an ICC profile under .../content.jpg). A type the endpoint does not serve
+    // keeps the bare address. Only Hepsiburada uses it: the other marketplaces keep the bare address they already hold,
+    // since a changed address reads as a new picture there.
+    internal static string? BuildMarketplaceJpegPublicProductMediaUrl(string? publicBaseUrl, Guid assetId, string? mimeType)
     {
         var url = BuildPublicProductMediaUrl(publicBaseUrl, assetId);
-        if (url is null || PublicProductMediaAddress.Extension(mimeType) is not { } extension) return url;
-        var typed = $"{url}.{extension}";
-        return typed.Length <= 512 ? typed : null;
+        if (url is null || PublicProductMediaAddress.Extension(mimeType) is null) return url;
+        var jpeg = $"{url[..^"content".Length]}{PublicProductMediaAddress.MarketplaceJpegName}";
+        return jpeg.Length <= 512 ? jpeg : null;
     }
 
     // sizeChartUrl: the card's size chart, which goes last and stays the last picture sent even when the list is

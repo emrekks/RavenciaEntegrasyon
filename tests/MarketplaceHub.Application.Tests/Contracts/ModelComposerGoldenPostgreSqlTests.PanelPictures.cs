@@ -8,14 +8,15 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // Pictures stored in the panel (PRODUCT_MEDIA) go to the marketplaces as the panel's public address. Live 13 Dec 2026
 // (SLR007VCD): Hepsiburada refused the extensionless .../content address of an uploaded size chart on every variant
 // ("MEDIA: 3. görsel için verilen linkte geçerli bir görsel yer almalıdır.") while Trendyol had taken the same address
-// 19 times. Hepsiburada now gets the same picture under an address ending in its file type (.../content.jpg|.png);
+// 19 times; then (same day) a 2400x3600 ICC JPEG under .../content.jpg. Hepsiburada now gets the plain JPEG copy
+// (.../content-1800.jpg, ProductMediaRenditions.RenderMarketplaceJpeg) of a stored JPEG or PNG;
 // every other marketplace keeps today's address (a changed address would read as a new picture there), pinned here.
 public sealed partial class ModelComposerGoldenPostgreSqlTests
 {
     private const string PanelBaseUrl = "https://panel.example.test";
 
     [PostgreSqlFact]
-    public async Task PanelStoredPicturesKeepTheirAddressEverywhereButHepsiburadaWhichGetsTheFileType()
+    public async Task PanelStoredPicturesKeepTheirAddressEverywhereButHepsiburadaWhichGetsThePlainJpegCopy()
     {
         var seeded = await SeedAsync(fixture, "same");
         await AddStoredPicturesAsync(fixture, seeded);
@@ -28,18 +29,21 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests
         string Address(Guid assetId, string suffix) => $"{PanelBaseUrl}/api/v1/public/product-media/{assetId:D}/content{suffix}";
         var hepsiburada = payloads.Where(payload => payload.StartsWith("HEPSIBURADA ", StringComparison.Ordinal)).ToList();
         var others = payloads.Except(hepsiburada).ToList();
-        // Hepsiburada: publication, whole update and pictures-alone update all carry the typed address, never the bare one.
+        // Hepsiburada: publication, whole update and pictures-alone update all carry the plain JPEG copy, never the bare
+        // or the typed address.
         foreach (var kind in new[] { " publication: ", " update: ", " update [IMAGES]: " })
         {
-            Assert.Contains(hepsiburada, payload => payload.StartsWith("HEPSIBURADA card0", StringComparison.Ordinal) && payload.Contains(kind, StringComparison.Ordinal) && payload.Contains(Address(jpeg, ".jpg"), StringComparison.Ordinal));
-            Assert.Contains(hepsiburada, payload => payload.StartsWith("HEPSIBURADA card1", StringComparison.Ordinal) && payload.Contains(kind, StringComparison.Ordinal) && payload.Contains(Address(png, ".png"), StringComparison.Ordinal));
+            Assert.Contains(hepsiburada, payload => payload.StartsWith("HEPSIBURADA card0", StringComparison.Ordinal) && payload.Contains(kind, StringComparison.Ordinal) && payload.Contains(Address(jpeg, "-1800.jpg"), StringComparison.Ordinal));
+            Assert.Contains(hepsiburada, payload => payload.StartsWith("HEPSIBURADA card1", StringComparison.Ordinal) && payload.Contains(kind, StringComparison.Ordinal) && payload.Contains(Address(png, "-1800.jpg"), StringComparison.Ordinal));
         }
+        Assert.All(hepsiburada, payload => Assert.DoesNotContain("/content.", payload, StringComparison.Ordinal));
         Assert.All(hepsiburada, payload => Assert.DoesNotContain("/content\\", payload, StringComparison.Ordinal));
         Assert.All(hepsiburada, payload => Assert.DoesNotContain("/content\"", payload, StringComparison.Ordinal));
-        // Every other marketplace: today's bare address, never a typed one.
+        // Every other marketplace: today's bare address, never a typed one nor the JPEG copy.
         foreach (var platform in new[] { "TRENDYOL", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
             Assert.Contains(others, payload => payload.StartsWith(platform + " ", StringComparison.Ordinal) && payload.Contains(Address(jpeg, ""), StringComparison.Ordinal));
         Assert.All(others, payload => Assert.DoesNotContain("/content.", payload, StringComparison.Ordinal));
+        Assert.All(others, payload => Assert.DoesNotContain("/content-", payload, StringComparison.Ordinal));
 
         ContractFixture.MatchesGolden("Catalog/model-composers-panel-pictures.golden.json", Normalize(payloads, seeded));
     }

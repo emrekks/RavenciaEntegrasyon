@@ -357,17 +357,29 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - Documented: the image URL must be reachable, is tried 5 times, png and jpg only (offline `hepsiburada-api-son.md:520`);
   every sample image URL ends in `.jpg`, and invoice links must be `.pdf` addressed (:80). Neither HEAD nor an extension
   rule is written down: the cause is HEAD 405 or the missing extension (probable, not proven).
-- Since then Hepsiburada (publication, whole update, pictures alone) gets the stored picture as
-  `.../content.jpg` / `.../content.png` by its stored type (`ProductPublicationComposer.BuildTypedPublicProductMediaUrl`);
-  the public endpoint answers GET and HEAD on the bare and the typed address with one check (a typed address serves only
-  its own type). Every other marketplace keeps the bare `.../content` (golden
+- Since then the public endpoint answers GET and HEAD on the bare and the typed address `.../content.jpg` /
+  `.../content.png` with one check (a typed address serves only its own type). Every other marketplace keeps the bare
+  `.../content` (golden
   `Fixtures/Catalog/model-composers-panel-pictures.golden.json`). Caddy now logs `/api/v1/public/product-media/*`, so the
   next refusal shows Hepsiburada's requests (`/prod-logs journal caddy --grep product-media`). Marketplace fetches that
   got the picture are dropped from CrowdSec's HTTP scenarios (`deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml`).
 - A product job sends the payload stored in it (`integration.jobs.PayloadJson`, the URLs included):
   `JobOperationsService.RetryAsync` re-queues the same job. A job refused before this change (SLR007VCD, 13 Dec) sent
-  again from the jobs screen still carries the bare address; a new "Platformlarda Güncelle -> Görseller" send builds
-  the typed one.
+  again from the jobs screen still carries the address it was built with; a new "Platformlarda Güncelle -> Görseller"
+  send builds the current one.
+- Live 13 Dec 2026 12:44-12:47Z (a new pictures-alone update with the typed address): `MEDIA` REJECTED again, "3. görsel
+  için verilen linkte geçerli bir görsel yer almalıdır". Caddy's access log shows Hepsiburada (193.28.225.x, browser-like
+  User-Agents) fetched `.../content.jpg` twice with GET, 200 `image/jpeg`, all 744,220 bytes. So reachability, HEAD,
+  extension and content type are ruled out. The refused file: baseline JFIF 2400x3600 (8.6 MP) with an embedded ICC
+  profile (APP2); image1/image2 of the same items, Trendyol CDN JPEGs of 1200x1800 (~1.7 MB), were taken. Hepsiburada
+  documents no maximum pixel size or metadata rule (offline `hepsiburada-api-son.md`): that it refuses the pixel size or
+  the ICC profile is a hypothesis, not proven. Source: the live job's status read and Caddy's log of that window.
+- Since then Hepsiburada (publication, whole update, pictures alone) gets a stored JPEG or PNG as
+  `.../content-1800.jpg` (`ProductPublicationComposer.BuildMarketplaceJpegPublicProductMediaUrl`): a plain 8-bit sRGB
+  baseline JPEG (q 90), long edge at most 1800 px (aspect kept, never upscaled), transparency on white, no ICC/EXIF/XMP
+  (`ProductMediaRenditions.RenderMarketplaceJpeg`), made on the first fetch and kept as `{tenant}/renditions/{id}-m1800.jpg`,
+  tag `"{sha256}-m1800"`, public immutable, GET and HEAD, the bare address's check. The `.../content[.jpg|.png]`
+  addresses still serve the original (stored job payloads hold them).
 
 ## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
 - ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no
