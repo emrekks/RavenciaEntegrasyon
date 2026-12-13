@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // count and the paging, read page by page with a cursor; the summary cards; a cursor that cannot be read; another tenant's
 // cards never listed or counted; and the same answers while a stored model link does not follow the model-code rule.
 [Collection("postgres-integration")]
-public sealed class ProductListCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class ProductListCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string Cdn = "https://cdn.example.test/";
     private static readonly string[] ListingStates = ["LIVE", "REJECTED", "APPROVAL_PENDING", "MANUAL_REVIEW", "LIVE", "QUEUED"];
