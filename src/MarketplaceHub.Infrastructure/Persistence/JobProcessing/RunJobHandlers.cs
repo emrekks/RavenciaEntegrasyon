@@ -275,15 +275,15 @@ internal sealed class ProductSyncRunHandler(Func<JobRunContext, JobRunServices> 
 
 // The reference list reads of every marketplace with their follow-ups (ReferenceSyncService.SyncReferenceJob). The brand
 // list is read whole and the user maps it.
-internal sealed class ReferenceSyncRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class ReferenceSyncRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.HepsiburadaReferenceSync,
         MarketplaceJobTypes.N11ReferenceSync, MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.PttAvmReferenceSync];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).ReferenceSync.SyncReferenceJob(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).ReferenceSync.SyncReferenceJob(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken), request.JobType);
 }
 
 // CatalogStructureImport: the category and attribute structure read (CatalogImportService.ImportCatalogStructure).
