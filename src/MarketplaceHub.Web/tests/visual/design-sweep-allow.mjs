@@ -18,7 +18,6 @@ export const designAllow = [
   "K1|reports-products|1920|page|div.reports-table-wrap",
   "K1|reports-profit|1262|page|div.reports-table-wrap",
   "K1|returns|1262|page|div.rr-tblwrap",
-  "K6|jobs-bildirimler|1262|page|div.rr-fld",
   "K9|reports-products|402|page|div",
   "K9|reports-profit|1262|page|div",
   "K9|reports-profit|402|page|div",
