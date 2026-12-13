@@ -405,7 +405,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 |---|---|---|
 | Sipariş Akışları | Sipariş Çekimi · Sipariş Geçmişi Taraması · Açık Sipariş Takibi | `ORDERS`, `ORDER_RECOVERY`, `ORDER_LIFECYCLE` |
 | İade Akışları | İade Çekimi · Açık İade Takibi | `RETURNS`, `RETURN_LIFECYCLE` |
-| Kontrol Akışları | Güncel Sipariş Kontrolü (son 24 saat) / Geniş Sipariş Kontrolü (son 90 gün) (Shopify'da 90 günlük olan üç günde bir çalışır; pencere yine 90 gündür) · Güncel İade Kontrolü (son 24 saat) / Geniş İade Kontrolü (son 90 gün) (Orta kademe 3 Ara 2026'da kalktı: iş üretmez, ekranda görünmez, kayıtlı satırı silinmez; bir bağlantıda kısa ve günlük kapalı, orta açıksa orta çalışmayı sürdürür, `ScheduledJobProducer.cs` › `RetiredMediumReconcileRuns`) · Bekleyen Stok ve Fiyat Gönderimi · Stok ve Fiyat Kontrolü (gece turu; ayrı satır, bkz. 2.5) · Yayın Kontrolü (gece çalışır) | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
+| Kontrol Akışları | Güncel Sipariş Kontrolü (son 24 saat) / Geniş Sipariş Kontrolü (son 90 gün) (Shopify'da 90 günlük olan üç günde bir çalışır; pencere yine 90 gündür) · Güncel İade Kontrolü (son 24 saat) / Geniş İade Kontrolü (son 90 gün) (Orta kademe 3 Ara 2026'da kalktı: iş üretmez, ekranda görünmez, kayıtlı satırı silinmez; bir bağlantıda kısa ve günlük kapalı, orta açıksa orta çalışmayı sürdürür, `ScheduledJobProducer.PolicyCatalog.cs` › `RetiredMediumReconcileRuns`) · Bekleyen Stok ve Fiyat Gönderimi · Stok ve Fiyat Kontrolü (gece turu; ayrı satır, bkz. 2.5) · Yayın Kontrolü (gece çalışır) | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
 | Faturalama Akışları | Fatura Durumu Takibi | `ORDER_INVOICE_RECONCILIATION` |
 | Finans Akışları | Cari Hesap ve Masraf Çekimi | `FINANCE` |
 | Referans Veri Akışları | Kategori ve Marka Listeleri | `REFERENCE_DATA` |
@@ -429,16 +429,16 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
   (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`).
 - **Tekrar Payı**: okuma penceresinin geriye taşması; kaçan kayıt güvenliğidir.
 - **Jitter** panelde görünmez; kaydederken panel değeri olduğu gibi geri yollar (`IntegrationPages.tsx` › `saveSyncPolicy`;
-  değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.cs` › `StableJitterSeconds`).
+  değer her bağlantı ve akış için sabit hesaplanır, `ScheduledJobProducer.PolicyCatalog.cs` › `StableJitterSeconds`).
 - Kullanıcı Kontrol Sıklığını değiştirip kaydederse akış "kullanıcı tanımlı" olur ve uygulama varsayılanları ona bir daha
-  dokunmaz; yalnız aç/kapa yapmak bunu değiştirmez (`ScheduledJobProducer.cs` › `MarksUserDefined`, `ShouldUpgradeToDefault`).
+  dokunmaz; yalnız aç/kapa yapmak bunu değiştirmez (`ScheduledJobProducer.PolicyCatalog.cs` › `MarksUserDefined`, `ShouldUpgradeToDefault`).
 - **Aralığı 1 gün ya da daha uzun akışlar yalnız 14:00–17:00 İstanbul arasında** çalışır; bir gün kaçarsa sonraki fırsatta
   (`ScheduleCadencePolicies.cs` › `DailyScheduleWindowPolicy`). İstisnalar: Yayın Kontrolü (gece çalışır) 03:00–06:00 İstanbul
   (`ListingVerificationPolicy.cs` › `WindowStart`); Kategori ve Marka Listeleri her bağlantı için kimliğinden türeyen sabit
   bir anda 06:00–10:00 İstanbul arasında okunur (`SchedulerTimingPolicies.cs` › `ReferenceReadSchedulePolicy`).
-- Sipariş akışı kod varsayılanı 180 sn'dir, altı pazaryerinde 120 sn'ye indirilir (`ScheduledJobProducer.cs` › `DefaultPolicies`;
+- Sipariş akışı kod varsayılanı 180 sn'dir, altı pazaryerinde 120 sn'ye indirilir (`ScheduledJobProducer.PolicyCatalog.cs` › `DefaultPolicies`;
   `ScheduledOrderPollingCadencePolicy.cs` › `UnnotifiedOrderIntervalSeconds`). İade akışının kod varsayılanı da 180 sn'dir, ama iade okuması hiçbir
-  zaman 10 dakikadan sık yapılmaz; canlı değer 10 dk (`ScheduledJobProducer.cs` › `DefaultPolicies`; `ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`).
+  zaman 10 dakikadan sık yapılmaz; canlı değer 10 dk (`ScheduledJobProducer.PolicyCatalog.cs` › `DefaultPolicies`; `ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`).
 
 **Canlı varsayılanlar** (canlı: `integration.connection_sync_policies`, 12 Kas 2026; hiçbiri kullanıcı ayarı değil).
 "—" = o pazaryerinde akış yok.
@@ -457,7 +457,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraf Çekimi | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
 | Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
-| Bekleyen Stok ve Fiyat Gönderimi | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Bekleyen Stok ve Fiyat Gönderimi) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Bekleyen Stok ve Fiyat Gönderimi satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.cs` › `StockRetryEnabled`) |||||
+| Bekleyen Stok ve Fiyat Gönderimi | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Bekleyen Stok ve Fiyat Gönderimi) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Bekleyen Stok ve Fiyat Gönderimi satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.PolicyCatalog.cs` › `StockRetryEnabled`) |||||
 | Yayın Kontrolü (gece çalışır) | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
 | Kargo ve Etiket İşlemleri / İade Kararları (izin) | Açık | Açık | Açık | Açık | **Kapalı** | Açık |
