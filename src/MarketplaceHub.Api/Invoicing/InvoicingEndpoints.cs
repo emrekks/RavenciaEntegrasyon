@@ -19,7 +19,15 @@ public static partial class InvoicingEndpoints
     public static IEndpointRouteBuilder MapInvoicingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Working);
+        MapPublicInvoiceDocuments(api);
+        MapInvoiceListAndWorkspace(api);
+        MapInvoices(api);
+        return endpoints;
+    }
 
+    // The public, token-bound invoice document links the marketplaces open.
+    private static void MapPublicInvoiceDocuments(RouteGroupBuilder api)
+    {
         // The same document-bound link with a .pdf file name, for marketplaces (n11) that only accept
         // invoice links ending in a document extension. The stored link stays the /content form.
         api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
@@ -41,8 +49,11 @@ public static partial class InvoicingEndpoints
         // The same manual document under a .pdf file name, for n11, Pazarama and PTT AVM, which take only links that end
         // in a document extension (ManualOrderInvoiceDocumentLink.PdfAlias). The stored link stays the /content form.
         api.MapGet("/public/manual-invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, OpenPublicManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Open).ProducesFile("application/pdf");
+    }
 
-
+    // The invoice list and the Faturalar workspace: its page, marks, moves, manual documents, preview and confirm.
+    private static void MapInvoiceListAndWorkspace(RouteGroupBuilder api)
+    {
         api.MapGet("/invoices",
             async (HttpContext http, IInvoicingBillingService service, int? limit, string? after, string? status) => Tenant(http) is { } tenant
             ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, status, http.RequestAborted)) : Unauthorized(http))
@@ -170,6 +181,11 @@ public static partial class InvoicingEndpoints
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).Produces<IReadOnlyList<InvoiceWorkspacePreviewItem>>().Idempotent(WriteReasons.ReadOnly);
         api.MapPost("/invoice-workspace/confirm", ConfirmWorkspaceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceWorkspaceConfirmResult>();
+    }
+
+    // One invoice: create, read, validate, its jobs, the link revocation, its documents and the Shopify status.
+    private static void MapInvoices(RouteGroupBuilder api)
+    {
         api.MapPost("/invoices",
             async (CreateInvoiceCommand command, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
             && RequireIdempotency(http) is null
@@ -249,7 +265,6 @@ public static partial class InvoicingEndpoints
             async (Guid invoiceId, Guid documentId, HttpContext http, IInvoicingBillingService service) => Tenant(http) is { } tenant
             ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, documentId, http.RequestAborted), http) : Unauthorized(http))
             .RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        return endpoints;
     }
 
     internal sealed record ShopifyInvoiceStatusCommand(string Status);

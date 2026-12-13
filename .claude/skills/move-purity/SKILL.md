@@ -1,6 +1,6 @@
 ---
 name: move-purity
-description: Checks that a "pure move / split / extract" commit only moved C# code - compares the code lines of the old and the new files as multisets (comments and blanks dropped) and lists unbraced if/else/loop bodies whose scope may have shifted. Use when reviewing or before committing a refactor that must not change behaviour; CI runs it over every commit titled "refactor:" (.claude/scripts/move-purity-gate.sh in Validate's ops job), so such a title claims a pure move.
+description: Checks that a "pure move / split / extract" commit only moved C# code - compares the code lines of the old and the new files as multisets (comments and blanks dropped) and lists unbraced if/else/loop bodies whose scope may have shifted. Use when reviewing or before committing a refactor that must not change behaviour; CI runs it over every commit titled as a move ("refactor:", "K7: move ...", "Move ...", "(pure move)"; .claude/scripts/move-purity-gate.sh in Validate's ops job), so such a title claims a pure move.
 ---
 
 # Move purity
@@ -35,3 +35,18 @@ shifted scope shows). It never changes the exit code; read each CHANGED line.
   (fixed by `c359a4e16`). So it points at the place; the judgement and the characterization test stay with the reviewer.
 - Use it on the commit that claims to be a move; keep the characterization tests in the commit before it (the move commit then
   has no test change).
+
+## Titles: only a pure move may be called a move
+
+Validate's `move-purity-gate.sh` checks every new commit whose subject says it is a move and fails the push when the commit is not
+pure. A subject says so when it matches `^(refactor(\(.+\))?:|[A-Z][0-9a-z-]*: move |Move )` or contains `(pure move)`:
+`refactor: ...`, `refactor(scope): ...`, `K7: move ...`, `I-e: move ...`, `Move ...`, `Split X into stages (pure move)`.
+
+- A commit that moves code AND changes any line (a new constructor or field, a call routed through the new class, a wrapped or
+  renamed line, a split method's new signature and call) is not a pure move: do not title it as one. Say what it does:
+  `Break X out of Y and wire it`, `Re-home X in Y`, `Split X into stages` (without "(pure move)").
+- Better still, make it two commits: the pure move first (titled as a move, passes the gate; `partial` and `using static` keep
+  the callers unchanged), then the wiring under its own title.
+- On 13 Dec 2026 a dry run of the gate over the day's history (`90085834c..7700d33c9`) checked 10 such commits and found all 10
+  impure (K7/K8 slices, the worker and invoice draft moves, five method splits titled "(pure move)"): every one rewired as it
+  moved. They stay on main (a push to main only checks its own `before..sha`), but the same titles fail from now on.

@@ -8,7 +8,8 @@
 //   - a CSS file the baseline does not know (a new file) must hold no rule outside an `@layer`;
 //   - the older feature stylesheets keep their count of unlayered rules only as a record that falls as they are migrated.
 // A fix that lowers a count lowers the baseline with it (`node scripts/check-css-growth.mjs --write-baseline`, which refuses to
-// raise any number: `--allow-raise` is for a person who has decided to start a new measure); the numbers only go down.
+// raise any number: `--allow-raise` is for a person who has decided to start a new measure, and every raise needs an entry with
+// its reason in css-baseline-raises.json, which Validate's ops job checks: .claude/scripts/css-baseline-raise-gate.sh); the numbers only go down.
 //
 //   node scripts/check-css-growth.mjs                  check (npm run check:css, run in CI after lint)
 //   node scripts/check-css-growth.mjs --write-baseline record the current counts (only after lowering them)

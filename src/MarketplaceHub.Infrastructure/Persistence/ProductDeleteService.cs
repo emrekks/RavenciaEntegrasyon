@@ -247,7 +247,58 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             .Union(db.ProductSizeCharts.AsNoTracking().Where(x => x.TenantId == tenantId && targetIds.Contains(x.ProductId) && x.LastGeneratedAssetId != null).Select(x => x.LastGeneratedAssetId!.Value))
             .ToListAsync(cancellationToken);
 
-        await db.Database.ExecuteSqlInterpolatedAsync($$"""
+        await PurgeProductRowsAsync(tenantId, targetIds, cancellationToken);
+        // KATALOG-14 phase D5b review: a model whose last card went is deleted in the delete's own transaction (with its
+        // open warnings settled), so a reconcile that fails afterwards leaves no stale model for a re-import to reuse.
+        await ProductModelLinks.DeleteCardlessModelsAsync(db, tenantId, [.. products.Select(x => x.FamilyId).OfType<Guid>().Distinct()], timeProvider.GetUtcNow(), cancellationToken);
+        // The deletes above raise no change events of their own (AppDbContext announces only added and changed rows), so
+        // each deleted product is announced here, in the same transaction: the report cache (ReportCache) drops the
+        // reports its order lines' costs and names were read into, and the open panels refresh.
+        var deletedAt = timeProvider.GetUtcNow();
+        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        foreach (var product in products)
+        {
+            var skus = variantRows.Where(x => x.ProductId == product.Id).Select(x => x.Sku).ToList();
+            var reason = $"Kalıcı silindi: {product.Title}; {skus.Count} varyant ({string.Join(", ", skus.Take(5))}{(skus.Count > 5 ? ", …" : "")}); "
+                + $"bu silmede {products.Count} kart, {pendingJobs.Count} bekleyen iş iptal edildi";
+            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = CatalogText.Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
+        }
+        foreach (var product in products)
+            db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ResourceType = "products",
+                OperationType = "deleted",
+                AggregateType = "Product",
+                AggregateId = product.Id,
+                AggregateVersion = product.Version,
+                PayloadJson = JsonSerializer.Serialize(new { aggregateType = "Product", aggregateId = product.Id, version = product.Version }),
+                CreatedAt = deletedAt,
+                NextAttemptAt = deletedAt
+            });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        // Outside the serializable delete so the check of other owners cannot fail it; a file a failure here leaves
+        // ACTIVE is found by the hourly orphan sweep (FileAssetReferences.MarkOrphansAsync).
+        try { await FileAssetReferences.MarkForPurgeAsync(db, tenantId, fileAssetIds, timeProvider.GetUtcNow(), cancellationToken); }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException) { }
+        // Model Kaydı Faz 1: the models of the deleted cards (a model whose last card went is deleted, a group left under
+        // one brand is linked); outside the serializable delete for the same reason, a failure leaves only a stale model.
+        try { await ProductModelLinks.ReconcileAsync(db, tenantId, modelKeys, timeProvider.GetUtcNow(), cancellationToken); }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }
+        // Y5 (scan 23 Nov 2026): the open issues of the deleted cards' variants (Web Color, attribute values, offers, PttAVM
+        // links) are resolved now, outside the serializable delete; one a failure here leaves is closed by the daily pass.
+        try { await OrphanedOperationalIssues.ResolveAsync(db, tenantId, timeProvider.GetUtcNow(), batchSize: 500, maxBatches: 200, OrphanedOperationalIssues.DeleteActor, cancellationToken, subjectGoneOnly: true); }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException) { }
+        return ServiceResult<ProductDeleteResult>.Ok(new(products.Count, pendingJobs.Count));
+    }
+
+    // Every row of the cards, table by table in one batch inside the delete's transaction: the order lines only lose their
+    // variant; import, provenance, offers, stock, listing, link, media, attribute, option, variant and dashboard rows and the
+    // cards themselves go.
+    private Task<int> PurgeProductRowsAsync(Guid tenantId, Guid[] targetIds, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($$"""
             CREATE TEMP TABLE IF NOT EXISTS purge_product_ids ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
             TRUNCATE purge_product_ids;
             INSERT INTO purge_product_ids ("Id") SELECT unnest({{targetIds}});
@@ -343,49 +394,4 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             USING purge_product_ids p
             WHERE x."TenantId"={{tenantId}} AND x."Id"=p."Id";
             """, cancellationToken);
-        // KATALOG-14 phase D5b review: a model whose last card went is deleted in the delete's own transaction (with its
-        // open warnings settled), so a reconcile that fails afterwards leaves no stale model for a re-import to reuse.
-        await ProductModelLinks.DeleteCardlessModelsAsync(db, tenantId, [.. products.Select(x => x.FamilyId).OfType<Guid>().Distinct()], timeProvider.GetUtcNow(), cancellationToken);
-        // The deletes above raise no change events of their own (AppDbContext announces only added and changed rows), so
-        // each deleted product is announced here, in the same transaction: the report cache (ReportCache) drops the
-        // reports its order lines' costs and names were read into, and the open panels refresh.
-        var deletedAt = timeProvider.GetUtcNow();
-        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
-        foreach (var product in products)
-        {
-            var skus = variantRows.Where(x => x.ProductId == product.Id).Select(x => x.Sku).ToList();
-            var reason = $"Kalıcı silindi: {product.Title}; {skus.Count} varyant ({string.Join(", ", skus.Take(5))}{(skus.Count > 5 ? ", …" : "")}); "
-                + $"bu silmede {products.Count} kart, {pendingJobs.Count} bekleyen iş iptal edildi";
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = CatalogText.Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
-        }
-        foreach (var product in products)
-            db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                ResourceType = "products",
-                OperationType = "deleted",
-                AggregateType = "Product",
-                AggregateId = product.Id,
-                AggregateVersion = product.Version,
-                PayloadJson = JsonSerializer.Serialize(new { aggregateType = "Product", aggregateId = product.Id, version = product.Version }),
-                CreatedAt = deletedAt,
-                NextAttemptAt = deletedAt
-            });
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        // Outside the serializable delete so the check of other owners cannot fail it; a file a failure here leaves
-        // ACTIVE is found by the hourly orphan sweep (FileAssetReferences.MarkOrphansAsync).
-        try { await FileAssetReferences.MarkForPurgeAsync(db, tenantId, fileAssetIds, timeProvider.GetUtcNow(), cancellationToken); }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException) { }
-        // Model Kaydı Faz 1: the models of the deleted cards (a model whose last card went is deleted, a group left under
-        // one brand is linked); outside the serializable delete for the same reason, a failure leaves only a stale model.
-        try { await ProductModelLinks.ReconcileAsync(db, tenantId, modelKeys, timeProvider.GetUtcNow(), cancellationToken); }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }
-        // Y5 (scan 23 Nov 2026): the open issues of the deleted cards' variants (Web Color, attribute values, offers, PttAVM
-        // links) are resolved now, outside the serializable delete; one a failure here leaves is closed by the daily pass.
-        try { await OrphanedOperationalIssues.ResolveAsync(db, tenantId, timeProvider.GetUtcNow(), batchSize: 500, maxBatches: 200, OrphanedOperationalIssues.DeleteActor, cancellationToken, subjectGoneOnly: true); }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException) { }
-        return ServiceResult<ProductDeleteResult>.Ok(new(products.Count, pendingJobs.Count));
-    }
 }

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -12,7 +10,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration, ILogger<ScheduledJobProducer>? logger = null) : IScheduledJobProducer
+public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration, ILogger<ScheduledJobProducer>? logger = null) : IScheduledJobProducer
 {
     private readonly ILogger log = logger ?? NullLogger<ScheduledJobProducer>.Instance;
 
@@ -42,20 +40,20 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             await ScheduledReadSupersession.RetryCredentialReviewsAsync(db, timeProvider.GetUtcNow(), cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
-        // Old publish and approval failures of a product that a later publish or approval on the same connection has
-        // replaced leave the job queue and the review counts (also the ones from before this pass existed).
-        try
+        // Old failures a later success answers leave the job queue and the review counts, each pass on its own (one failing
+        // never stops the others): publishes and approvals a later one of the same profile replaced; product writes a later
+        // write of the same type and product replaced; price/stock sends whose every line and field later successful sends of
+        // the connection confirmed (ARC-020: nothing is sent, no value changes). Invoice jobs are never touched.
+        foreach (var close in new Func<Task<int>>[]
+                 {
+                     () => PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
+                     () => ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
+                     () => PriceInventoryJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken)
+                 })
         {
-            await PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
+            try { await close(); }
+            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
-        // Old failed product writes (update, publish, archive) that a later write of the same type for the same product on
-        // the same connection has replaced are closed too; price, stock and invoice jobs are never touched.
-        try
-        {
-            await ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
         // Marketplace lists a connection supports but has never read (at startup and hourly; once a day per gap).
         if (includeDefaults)
         {
@@ -1106,245 +1104,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             await db.SaveChangesAsync(cancellationToken);
     }
 
-    internal static IReadOnlyList<PolicyDefaults> DefaultPolicies(IConfiguration configuration) =>
-    [
-        new("ORDERS", configuration.GetValue("MarketplaceSync:Orders:IntervalSeconds", 180), configuration.GetValue("MarketplaceSync:Orders:SafetyWindowSeconds", 600), configuration.GetValue("MarketplaceSync:Orders:JitterSeconds", 5)),
-        new("ORDER_RECOVERY", configuration.GetValue("MarketplaceSync:OrderRecovery:IntervalSeconds", 900),
-            configuration.GetValue("MarketplaceSync:OrderRecovery:SafetyWindowSeconds", 600),
-            configuration.GetValue("MarketplaceSync:OrderRecovery:JitterSeconds", 30)),
-        new("ORDER_LIFECYCLE", configuration.GetValue("MarketplaceSync:OrderLifecycle:IntervalSeconds", 180), 0, configuration.GetValue("MarketplaceSync:OrderLifecycle:JitterSeconds", 10)),
-        new("ORDER_CARGO_INFO", configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:IntervalSeconds", 300), 0, configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:JitterSeconds", 15)),
-        new("ORDER_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortJitterSeconds", 30)),
-        // The medium order and return reconciliation rows are retired (3 Dec 2026): no default (IsRetiredMediumReconcilePolicy).
-        new("ORDER_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:OrderReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:DailyJitterSeconds", 900)),
-        new("ORDER_INVOICE_RECONCILIATION", configuration.GetValue("MarketplaceSync:OrderInvoiceReconciliation:IntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:OrderInvoiceReconciliation:JitterSeconds", 30)),
-        new("RETURNS", configuration.GetValue("MarketplaceSync:Returns:IntervalSeconds", 180), configuration.GetValue("MarketplaceSync:Returns:SafetyWindowSeconds", 900), configuration.GetValue("MarketplaceSync:Returns:JitterSeconds", 10)),
-        new("RETURN_LIFECYCLE", configuration.GetValue("MarketplaceSync:ReturnLifecycle:IntervalSeconds", 180), 0, configuration.GetValue("MarketplaceSync:ReturnLifecycle:JitterSeconds", 10)),
-        new("RETURN_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:ReturnReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:ReturnReconciliation:ShortJitterSeconds", 30)),
-        new("RETURN_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:ReturnReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:ReturnReconciliation:DailyJitterSeconds", 900)),
-        new("REFERENCE_DATA", configuration.GetValue("MarketplaceSync:ReferenceData:IntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:ReferenceData:JitterSeconds", 60)),
-        new("QUESTIONS", configuration.GetValue("MarketplaceSync:Questions:IntervalSeconds", 120), 0, 0),
-        // Trendyol's accounting records and Pazarama's order money movements (production stores only, see EnqueueDueAsync).
-        // Every six hours since 4 Nov 2026: the payout view shows what is due, a day old was too stale.
-        new("FINANCE", configuration.GetValue("MarketplaceSync:TrendyolFinance:IntervalSeconds", 21_600), 0, configuration.GetValue("MarketplaceSync:TrendyolFinance:JitterSeconds", 900)),
-        // "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9): one stock retry row. The retired medium and daily rows get no
-        // default any more; rows already saved stay as they are (configuration is not data) and are not scheduled.
-        new(StockRetryPolicy, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortJitterSeconds", 30)),
-        // The nightly link verification of every connection (03:00-06:00 Istanbul, ListingVerificationPolicy).
-        new(ListingVerificationPolicy.ResourceType, ListingVerificationPolicy.DefaultIntervalSeconds, 0, configuration.GetValue("MarketplaceSync:ListingVerify:JitterSeconds", ListingVerificationPolicy.DefaultJitterSeconds)),
-        new(MarketplaceExternalWritePolicies.Price, 0, 0, 0),
-        new(MarketplaceExternalWritePolicies.Stock, 0, 0, 0),
-        new(MarketplaceExternalWritePolicies.Shipment, 0, 0, 0),
-        new(MarketplaceExternalWritePolicies.Return, 0, 0, 0),
-        new(MarketplaceExternalWritePolicies.Manual, 0, 0, 0)
-    ];
-
-    // The application default of one policy of a platform (after the platform's cadence), or null when the
-    // resource has no default. A user resetting a policy to its default gets these values.
-    public static (int IntervalSeconds, int OverlapSeconds, int JitterSeconds)? DefaultPolicyValues(IConfiguration configuration, string platformCode, string resourceType)
-    {
-        var defaults = DefaultPolicies(configuration).FirstOrDefault(policy => policy.ResourceType == resourceType);
-        if (defaults is null) return null;
-        var cadence = ScheduledOrderPollingCadencePolicy.ForPlatform(platformCode, resourceType, defaults.IntervalSeconds, defaults.JitterSeconds);
-        return (cadence.IntervalSeconds, defaults.OverlapSeconds, cadence.JitterSeconds);
-    }
-
-    // A save marks a policy as the user's own only when it changes the cadence: saving the values it already
-    // had (for example only switching it on or off) keeps it following the application defaults.
-    public static bool MarksUserDefined(bool alreadyUserDefined, (int IntervalSeconds, int OverlapSeconds, int JitterSeconds)? current, (int IntervalSeconds, int OverlapSeconds, int JitterSeconds) saved) =>
-        alreadyUserDefined || current is null || current.Value != saved;
-
-    internal static bool ShouldUpgradeToDefault(ConnectionSyncPolicy current, string platformCode) =>
-        !current.UserDefined && IsKnownDefault(current, platformCode);
-
-    internal static bool IsKnownDefault(ConnectionSyncPolicy current, string platformCode)
-    {
-        // The first generic read default; write flows never had it (theirs is "immediately", 0/0/0).
-        if (current.IntervalSeconds == 300 && (current.OverlapSeconds == 60 || current.OverlapSeconds == 120) && current.JitterSeconds == 15)
-            return !MarketplaceExternalWritePolicies.IsPolicy(current.ResourceType);
-        return current.ResourceType switch
-        {
-            "ORDERS" => current.IntervalSeconds == 30 && current.OverlapSeconds == 600 && current.JitterSeconds == 2
-                || current.IntervalSeconds == 60 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 5)
-                // Two minutes since 30 Oct 2026 (ScheduledOrderPollingCadencePolicy.UnnotifiedOrderIntervalSeconds); Shopify's jitter is 30.
-                || current.IntervalSeconds == 120 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 5 || current.JitterSeconds == 30)
-                || current.IntervalSeconds == 180 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 5 || current.JitterSeconds == 30)
-                || current.IntervalSeconds == 480 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 30)
-                || current.IntervalSeconds == 540 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 30)
-                || current.IntervalSeconds == 900 && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 30),
-            "ORDER_RECOVERY" => (current.IntervalSeconds == 900 || current.IntervalSeconds == 2700 || current.IntervalSeconds == 3600) && current.OverlapSeconds == 600 && (current.JitterSeconds == 0 || current.JitterSeconds == 30),
-            "QUESTIONS" => (current.IntervalSeconds == 60 || current.IntervalSeconds == 120) && current.OverlapSeconds == 0 && current.JitterSeconds == 0,
-            "RETURNS" => current.IntervalSeconds == 60 && current.OverlapSeconds == 900 && current.JitterSeconds == 5
-                || (current.IntervalSeconds == 180 || current.IntervalSeconds == 600) && current.OverlapSeconds == 900 && (current.JitterSeconds == 0 || current.JitterSeconds == 10),
-            "ORDER_LIFECYCLE" => (current.IntervalSeconds == 120 || current.IntervalSeconds == 180) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 10)
-                || (current.IntervalSeconds == 480 || current.IntervalSeconds == 540 || current.IntervalSeconds == 1800) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 10),
-            "ORDER_CARGO_INFO" => (current.IntervalSeconds == 300 || current.IntervalSeconds == 1800) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 15),
-            "RETURN_LIFECYCLE" => (current.IntervalSeconds == 180 || current.IntervalSeconds == 1800) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 10),
-            "ORDER_RECONCILE_SHORT" => (current.IntervalSeconds == 900 || current.IntervalSeconds == 2700 || current.IntervalSeconds == 3600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 30),
-            "RETURN_RECONCILE_SHORT" => (current.IntervalSeconds == 900 || current.IntervalSeconds == 3600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 30),
-            "STOCK_RECONCILE_SHORT" => current.IntervalSeconds == 900 && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 30),
-            "ORDER_RECONCILE_MEDIUM" => (current.IntervalSeconds == 3600 || current.IntervalSeconds == 10_800 || current.IntervalSeconds == 21_600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 120),
-            "RETURN_RECONCILE_MEDIUM" => (current.IntervalSeconds == 3600 || current.IntervalSeconds == 21_600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 120),
-            "STOCK_RECONCILE_MEDIUM" => current.IntervalSeconds == 3600 && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 120),
-            "ORDER_RECONCILE_DAILY" => (current.IntervalSeconds == 86_400 || current.IntervalSeconds == 259_200) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 900),
-            "RETURN_RECONCILE_DAILY" or "STOCK_RECONCILE_DAILY" => current.IntervalSeconds == 86_400 && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 900),
-            "ORDER_INVOICE_RECONCILIATION" => current.OverlapSeconds == 0 && (platformCode == PlatformCodes.Hepsiburada
-                ? current.IntervalSeconds == 900 && (current.JitterSeconds == 0 || current.JitterSeconds == 30)
-                    || current.IntervalSeconds == 300 && (current.JitterSeconds == 0 || current.JitterSeconds == 10)
-                : (current.IntervalSeconds == 900 || platformCode == PlatformCodes.Shopify && current.IntervalSeconds == ScheduledOrderPollingCadencePolicy.ShopifyInvoiceReconciliationIntervalSeconds)
-                    && (current.JitterSeconds == 0 || current.JitterSeconds == 30)),
-            "REFERENCE_DATA" => current.IntervalSeconds == 86_400 && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 60),
-            "FINANCE" => (current.IntervalSeconds == 86_400 || current.IntervalSeconds == 21_600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 900),
-            ListingVerificationPolicy.ResourceType => current.IntervalSeconds == ListingVerificationPolicy.DefaultIntervalSeconds && current.OverlapSeconds == 0 && current.JitterSeconds == ListingVerificationPolicy.DefaultJitterSeconds,
-            _ => false
-        };
-    }
-
-    private static int StableJitterSeconds(Guid connectionId, string resourceType, int maximum)
-    {
-        if (maximum <= 0) return 0;
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{connectionId:N}:{resourceType}"));
-        return (int)(BitConverter.ToUInt32(digest, 0) % (uint)(maximum + 1));
-    }
-
-    private static int ScheduledPolicyPriority(string resourceType) => resourceType switch
-    {
-        "ORDERS" => 0,
-        "ORDER_RECOVERY" => 10,
-        "ORDER_LIFECYCLE" => 20,
-        "ORDER_CARGO_INFO" => 34,
-        "ORDER_RECONCILE_SHORT" => 30,
-        "ORDER_RECONCILE_MEDIUM" => 31,
-        "ORDER_RECONCILE_DAILY" => 32,
-        "ORDER_INVOICE_RECONCILIATION" => 33,
-        "RETURNS" => 40,
-        "RETURN_LIFECYCLE" => 50,
-        "RETURN_RECONCILE_SHORT" => 60,
-        "RETURN_RECONCILE_MEDIUM" => 61,
-        "RETURN_RECONCILE_DAILY" => 62,
-        "REFERENCE_DATA" => 65,
-        "STOCK_RECONCILE_SHORT" => 70,
-        "STOCK_RECONCILE_MEDIUM" => 71,
-        "STOCK_RECONCILE_DAILY" => 72,
-        "FINANCE" => 80,
-        ListingVerificationPolicy.ResourceType => 90,
-        _ => 100
-    };
-
-    private static bool IsOrderBackgroundJob(string jobType) =>
-        jobType is MarketplaceJobTypes.OrderRecoverySync
-            or MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation
-            or MarketplaceJobTypes.ShopifyOrderRecoverySync
-            or MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync
-            or MarketplaceJobTypes.OrderReconciliation
-            or MarketplaceJobTypes.ShopifyOrderReconciliation
-            or MarketplaceJobTypes.OrderInvoiceReconciliation
-            or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation
-            or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation;
-
-    // RETURNS reads the store's returns (read_returns) at the common return cadence (ReturnCadencePolicy); approving
-    // or declining stays behind RETURN_WRITE. It was missing until 6 Nov 2026, so no Shopify return was ever read.
-    internal static bool IsShopifyReadPolicy(string resourceType) => resourceType is
-        "ORDERS"
-        or "ORDER_RECOVERY"
-        or "ORDER_LIFECYCLE"
-        or "ORDER_RECONCILE_SHORT"
-        or "ORDER_RECONCILE_MEDIUM"
-        or "ORDER_RECONCILE_DAILY"
-        or "ORDER_INVOICE_RECONCILIATION"
-        or "RETURNS"
-        or ListingVerificationPolicy.ResourceType;
-
-    internal static bool SupportsShopifyPolicy(string resourceType) =>
-        IsShopifyReadPolicy(resourceType) || IsStockReconcilePolicy(resourceType) || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
-
-    // FINANCE reads the accounting records (muhasebe, mpfinance-external) of production stores, read only.
-    internal static bool SupportsHepsiburadaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE"
-        or "ORDER_INVOICE_RECONCILIATION" or "RETURNS" or "RETURN_LIFECYCLE" or "REFERENCE_DATA" or "QUESTIONS" or "FINANCE"
-        or ListingVerificationPolicy.ResourceType
-        || IsStockReconcilePolicy(resourceType)
-        || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
-
-    // n11 flows join as their integration phases go live. Stock reconciliation carries
-    // sales from other channels and panel edits to n11; it only writes while the
-    // connection's external writes and its STOCK_WRITE policy are enabled.
-    // FINANCE reads the settlements (hakediş) through the SOAP SettlementService, read only (production stores).
-    // RETURNS reads claims through the SOAP ReturnService; RETURN_WRITE sends approvals only.
-    internal static bool SupportsN11ScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "REFERENCE_DATA"
-            or "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM" or "ORDER_RECONCILE_DAILY" or "RETURNS" or "QUESTIONS" or "FINANCE"
-            or "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY" or ListingVerificationPolicy.ResourceType
-        || resourceType is MarketplaceExternalWritePolicies.Price or MarketplaceExternalWritePolicies.Stock or MarketplaceExternalWritePolicies.Shipment or MarketplaceExternalWritePolicies.Return;
-
-    // Pazarama runs the order reads: new orders (ORDERS), the history scan (ORDER_RECOVERY) and the
-    // open-order status scan (ORDER_LIFECYCLE), because the order list has no change filter, plus the
-    // category/attribute/brand references and the daily money movements of the recent orders (FINANCE, production
-    // stores only). The write flows are listed so the policies exist (and stay off) for the later phases.
-    internal static bool SupportsPazaramaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType
-        || IsStockReconcilePolicy(resourceType)
-        || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
-
-    // PTT AVM runs the order reads: new orders (ORDERS), the history scan (ORDER_RECOVERY) and the open-order
-    // status scan (ORDER_LIFECYCLE), because the order list has no change filter, plus the daily category tree
-    // (REFERENCE_DATA) and the returned order lines (RETURNS, read only). The write flows are listed so the
-    // policies exist (and stay off) for the later phases.
-    internal static bool SupportsPttAvmScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or ListingVerificationPolicy.ResourceType
-        || IsStockReconcilePolicy(resourceType)
-        || MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType);
-
-    // The reference lists the REFERENCE_DATA policy keeps fresh. Trendyol and Pazarama products name a brand from
-    // the marketplace's own list (808k and 104k brands); the other marketplaces take the brand by its name.
-    internal static string[] ScheduledReferenceResources(string platformCode) =>
-        ConnectionReferencePlan.SupportsBrands(platformCode) ? ["CATEGORIES", "BRANDS"] : ["CATEGORIES"];
-
-    // The lists to read again: those never fetched and those fetched too long ago. The category tree keeps its rule
-    // (fresh for the interval and jitter). A brand list counts as fresh for its own interval (a week at least,
-    // ReferenceReadSchedulePolicy.BrandListInterval) less the daily window, so a read that ends a little later every time
-    // cannot slide out of the window and skip a turn.
-    internal static IReadOnlyList<string> StaleReferenceResources(IReadOnlyList<string> resources, IReadOnlyDictionary<string, DateTimeOffset> fetchedAt, int intervalSeconds, int jitterSeconds, DateTimeOffset now)
-    {
-        var interval = TimeSpan.FromSeconds(intervalSeconds);
-        var brandInterval = TimeSpan.FromSeconds(ReferenceReadSchedulePolicy.ListIntervalSeconds("BRANDS", intervalSeconds));
-        var brandFreshFor = DailyScheduleWindowPolicy.Applies(intervalSeconds) ? brandInterval - (DailyScheduleWindowPolicy.WindowEnd - DailyScheduleWindowPolicy.WindowStart) : brandInterval;
-        return resources.Where(resource => !fetchedAt.TryGetValue(resource, out var at)
-            || at <= now - (resource == "CATEGORIES" ? interval + TimeSpan.FromSeconds(jitterSeconds) : brandFreshFor)).ToArray();
-    }
-
-    // PTT AVM's manual switch starts on: before it existed, its manual sends were gated by the master switch alone.
-    // The automatic price and stock writes start off on every marketplace (owner decision A): someone switches them on.
-    internal static bool DefaultPolicyEnabled(string platformCode, string resourceType) =>
-        resourceType == MarketplaceExternalWritePolicies.Manual
-            ? platformCode == PlatformCodes.PttAvm
-            : resourceType == "ORDER_CARGO_INFO"
-            ? platformCode == PlatformCodes.Trendyol
-            : resourceType is MarketplaceExternalWritePolicies.Price or MarketplaceExternalWritePolicies.Stock
-            ? false
-            : !((platformCode is PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && MarketplaceExternalWritePolicies.IsPolicy(resourceType));
-
-    // F: the stock reconcile schedule runs for every marketplace; it is queued only while the connection's automatic
-    // price/stock writes are open, so a closed connection gets no reconcile job at all.
-    internal static bool IsStockReconcilePolicy(string resourceType) => resourceType is "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY";
-
-    // "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.3): the short row is the one stock retry flow. The medium and
-    // daily rows ran the very same pass less often; they are retired: they queue nothing and cannot be started, but their
-    // saved rows are neither removed nor changed, so a revert brings the three flows back as they were.
-    internal const string StockRetryPolicy = "STOCK_RECONCILE_SHORT";
-
-    internal static bool IsRetiredStockPolicy(string resourceType) => resourceType is "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY";
-
-    // Whether the stock retry flow runs (§9.5): the short row as it is or, for a connection that kept only a retired row on,
-    // that row, so its retry is not lost (short || medium || daily). Once someone saves the retry row it is the user's own
-    // (every save of this row marks it UserDefined) and only its own value counts.
-    internal static bool StockRetryEnabled(bool retryEnabled, bool retryUserDefined, bool retiredRowOn) =>
-        retryEnabled || !retryUserDefined && retiredRowOn;
-
-    // The medium order and return reconciliation (3 days, every 6 hours) is retired (owner decision, 3 Dec 2026): the short
-    // (1 day, hourly) and daily (90 days) rows cover its window. Its saved rows are neither removed nor changed
-    // (configuration is not data) and get no default; they queue nothing, except on a connection that left only the medium
-    // row on (short and daily of the same flow off), so no connection is left without a reconciliation.
-    internal static bool IsRetiredMediumReconcilePolicy(string resourceType) => resourceType is "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM";
-
-    internal static bool RetiredMediumReconcileRuns(bool shortOn, bool dailyOn) => !shortOn && !dailyOn;
-
     private (string JobType, string DedupPrefix, string PayloadJson)? Definition(string resourceType, Guid connectionId, string platformCode) => resourceType switch
     {
         "ORDERS" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderSync), $"scheduled:orders:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, externalOrderId = (string?)null })),
@@ -1493,7 +1252,4 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         IntegrationJobFactory.New(NewJobRequest(tenantId, connectionId, type, dedup, payload, availableAt, correlationId));
 
     private static int Priority(string type) => JobPriorityPolicy.For(type, userInitiated: false);
-
-    internal sealed record PolicyDefaults(string ResourceType, int IntervalSeconds, int OverlapSeconds, int JitterSeconds);
-
 }
