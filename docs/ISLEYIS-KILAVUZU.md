@@ -742,7 +742,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Başka satıcıya ait teslimat 200 ile cevaplanır, kaydedilir, işlenmez (`WEBHOOK_MERCHANT_MISMATCH`). Aynı teslimat ikinci
   kez gelirse yeni iş açılmaz (`MarketplaceWebhookService.cs` › `ReceiveAsync`).
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
-  webhook'ları yeniden etkinleştirir (`Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`).
+  webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
@@ -751,7 +751,7 @@ _Son doğrulama: 9 Aralık 2026._
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`;
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
-  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `Worker.Upkeep.cs` › `RunWebhookUpkeepAsync`;
+  saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`;
   `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
@@ -2733,7 +2733,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`Worker.Upkeep.cs` › `RunExternalEffectSweepAsync`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
 
 ### 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -2815,7 +2815,7 @@ _Son doğrulama: 9 Aralık 2026._
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
   6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
-- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `Worker.Upkeep.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
 ### 6.10 İşlem Takibi sayfası

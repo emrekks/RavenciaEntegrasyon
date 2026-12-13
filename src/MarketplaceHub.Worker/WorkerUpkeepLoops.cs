@@ -1,13 +1,29 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using static MarketplaceHub.Worker.WorkerPeriodic;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+// The scheduler leader's upkeep loops (retention, issue upkeep, model and card repairs, webhook upkeep, the effect sweep and the
+// job failure alerts), moved out of Worker unchanged. Worker builds it on its own scope factory, logger and configuration and
+// lists its loops in SchedulerLoops under the same names.
+internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration)
 {
+    // The hourly job retention pass's steps, in the order they run (MaintenanceSteps; each its own try). The send log repair
+    // is tolerated: as before 6 Dec 2026 its failure is logged under its name and does not fail the pass (it is a repair of
+    // display rows, settled again next hour); every other step's failure fails the pass after the last step.
+    internal static readonly IReadOnlyList<string> JobRetentionSteps =
+    [
+        "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair", "offer-write-shadow",
+        "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
+        "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
+    ];
+
+    internal static readonly IReadOnlySet<string> TolerantJobRetentionSteps = new HashSet<string>(StringComparer.Ordinal) { "send-log-repair" };
+
     // Hourly purge of old finished jobs and processed webhook inbox rows so the queue tables stop growing forever.
-    private Task RunJobRetentionAsync(CancellationToken stoppingToken)
+    internal Task RunJobRetentionAsync(CancellationToken stoppingToken)
     {
         var succeededRetention = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Worker:JobRetention:SucceededDays", 14), 1, 365));
         var failedRetention = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Worker:JobRetention:FailedDays", 30), 1, 365));
@@ -91,7 +107,7 @@ public sealed partial class Worker
     // happening now; a recurrence reopens the same record. A resolved issue is deleted a month after it was
     // resolved and last seen (many issue keys carry event ids or timestamps, so they would otherwise pile up
     // forever); an issue resolved in this pass is not deleted in the same pass.
-    private Task RunIssueRetentionAsync(CancellationToken stoppingToken)
+    internal Task RunIssueRetentionAsync(CancellationToken stoppingToken)
     {
         var staleAfter = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Worker:IssueRetention:StaleDays", 30), 7, 365));
         var resolvedRetention = TimeSpan.FromDays(Math.Clamp(configuration.GetValue("Worker:IssueRetention:ResolvedDays", 30), 7, 365));
@@ -137,7 +153,7 @@ public sealed partial class Worker
     // missing listings, failing syncs) follow the live state: opened, reopened, their "Görüldü" kept in step with the
     // jobs' marks, closed when the condition cleared (OperationalIssueSync). Panel records only. Worker:IssueSync:Enabled
     // false stops it (read at worker start).
-    private Task RunIssueSyncAsync(CancellationToken stoppingToken) =>
+    internal Task RunIssueSyncAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -154,7 +170,7 @@ public sealed partial class Worker
     // KATALOG-6: half an hour after start and then daily, every card is linked to its model again (a link that failed after
     // a save no longer waits for the next save of that model) and every model takes its cards' shared values
     // (ProductModelScan). It writes no card and sends nothing to a marketplace.
-    private Task RunProductModelScanAsync(CancellationToken stoppingToken) =>
+    internal Task RunProductModelScanAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(30), TimeSpan.FromHours(24), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -168,7 +184,7 @@ public sealed partial class Worker
     // then every six hours, return claims whose Returns page card columns are missing or differ from the rule are written
     // again (ReturnCardColumns.RepairAsync), so a write that bypassed the save hook heals. Until then the page computes
     // that tenant's cards as before. It writes nothing else and sends nothing to a marketplace.
-    private Task RunReturnCardColumnsRepairAsync(CancellationToken stoppingToken) =>
+    internal Task RunReturnCardColumnsRepairAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(3), TimeSpan.FromHours(6), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -183,7 +199,7 @@ public sealed partial class Worker
     // Garanti Süresi (15 Nov 2026): two minutes after start and then daily, the cards on sale or closed whose warranty is
     // empty are counted and warned about (ProductWarranty.CountEmptyAsync), since one means some writer empties the
     // warranty of a card that is not a draft. Nothing is written (KATALOG-14 D5 step B2b retired the one-time repair).
-    private Task RunProductWarrantyRepairAsync(CancellationToken stoppingToken) =>
+    internal Task RunProductWarrantyRepairAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(2), TimeSpan.FromHours(24), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -196,7 +212,7 @@ public sealed partial class Worker
     // Trendyol passivates a webhook whose deliveries keep failing (for example while the server is
     // off at night). Shortly after start and then hourly, registered webhooks found passive are
     // reactivated; the startup recovery's incremental reads cover what was missed meanwhile.
-    private Task RunWebhookUpkeepAsync(CancellationToken stoppingToken) =>
+    internal Task RunWebhookUpkeepAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(1), TimeSpan.FromHours(1), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -208,7 +224,7 @@ public sealed partial class Worker
         }, exception => logger.LogError(exception, "Webhook upkeep pass failed"), stoppingToken, "webhook-upkeep");
 
     // Every two minutes, marketplace actions whose outcome is still open get a verification job.
-    private Task RunExternalEffectSweepAsync(CancellationToken stoppingToken) =>
+    internal Task RunExternalEffectSweepAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -221,7 +237,7 @@ public sealed partial class Worker
     // summary. Worker:JobFailureAlerts:Enabled (appsettings.json, true) false stops it, read at worker start, so turning it
     // off is a release (docs/RUNBOOK-GERI-ALMA.md); Worker:JobFailureAlerts:LookbackMinutes (360, 10..1440) is how far back a
     // pass looks, so a worker that was down catches up.
-    private Task RunJobFailureAlertsAsync(CancellationToken stoppingToken)
+    internal Task RunJobFailureAlertsAsync(CancellationToken stoppingToken)
     {
         var lookback = TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Worker:JobFailureAlerts:LookbackMinutes", 360), 10, 1440));
         return RunPeriodicAsync(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), async token =>

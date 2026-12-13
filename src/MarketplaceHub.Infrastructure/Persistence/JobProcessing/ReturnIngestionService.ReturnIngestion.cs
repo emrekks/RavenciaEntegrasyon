@@ -38,6 +38,49 @@ internal sealed partial class ReturnIngestionService
             return;
         }
 
+        var order = await ClaimOrderAsync(tenantId, connectionId, remote, cancellationToken);
+        if (order is null)
+        {
+            await RecordIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", "RETURN_ORDER_NOT_FOUND", "Return claim yerel order ile eşleşmedi; sessiz kayıt oluşturulmadı.", cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            run.ReadReturnFailReason = "Bağlı sipariş panelde bulunamadı; talep kaydedilmedi.";
+            return;
+        }
+        // A previous scan may have reconstructed the order after recording the
+        // diagnostic. Resolve that stale diagnostic on the next successful read.
+        await ResolveIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", cancellationToken);
+        var now = timeProvider.GetUtcNow(); var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalClaimId == remote.ExternalClaimId, cancellationToken);
+        var storedStatusUnknown = claim is not null && (claim.Status == ReturnClaimStatus.Unknown || MarketplaceReturnStatus.Canonicalize(claim.RawStatus) == ReturnClaimStatus.Unknown);
+        // Freshness is decided once for the whole read: an older snapshot than the one stored changes neither the
+        // claim's status, its lines, its open decisions nor a pending "Stoğa Ekle"; only non-empty cargo facts merge.
+        LogExchangeReplacementInfo(remote);
+        var remoteIsFresh = claim is null || !IsStaleReturnObservation(claim.LastRemoteModifiedAt, remote.LastModifiedAt);
+        if (claim is null)
+        {
+            claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim);
+            run.InsertedCount++;
+            run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Return, tenantId, connectionId, remote.ExternalClaimId, claim.Id,
+                remote.RequestedAt, now);
+        }
+        else
+        {
+            await ApplyReadToStoredClaimAsync(tenantId, connectionId, claim, remote, target, lineStatusOverrides, allLinesKnown, remoteIsFresh, now, cancellationToken);
+        }
+        if (!remoteIsFresh)
+        {
+            // An older snapshot: its lines, its status word and its outcome are history the stored read already
+            // replaced, so they neither rewrite a line nor settle a decision or a pending stock choice.
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+        await NoteUnknownReturnStatusAsync(tenantId, connectionId, remote, target, storedStatusUnknown, cancellationToken);
+        var lineStatuses = await UpsertReturnLinesAsync(tenantId, connectionId, claim, order, remoteLines, cancellationToken);
+        await SettleClaimReadAsync(tenantId, claim, target, remote.RawStatus, lineStatuses, now, cancellationToken);
+    }
+
+    // The claim's order in the panel; when the panel lacks it, the order a Trendyol or Hepsiburada claim carries is stored first.
+    private async Task<Order?> ClaimOrderAsync(Guid tenantId, Guid connectionId, RemoteReturnClaim remote, CancellationToken cancellationToken)
+    {
         var order = await db.Orders.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.ExternalOrderId == remote.ExternalOrderId || x.OrderNumber == remote.ExternalOrderId), cancellationToken);
         if (order is null)
         {
@@ -64,150 +107,161 @@ internal sealed partial class ReturnIngestionService
                 order = await db.Orders.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.ExternalOrderId == remote.ExternalOrderId || x.OrderNumber == remote.ExternalOrderId), cancellationToken);
             }
         }
-        if (order is null)
-        {
-            await RecordIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", "RETURN_ORDER_NOT_FOUND", "Return claim yerel order ile eşleşmedi; sessiz kayıt oluşturulmadı.", cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
-            run.ReadReturnFailReason = "Bağlı sipariş panelde bulunamadı; talep kaydedilmedi.";
-            return;
-        }
-        // A previous scan may have reconstructed the order after recording the
-        // diagnostic. Resolve that stale diagnostic on the next successful read.
-        await ResolveIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", cancellationToken);
-        var now = timeProvider.GetUtcNow(); var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalClaimId == remote.ExternalClaimId, cancellationToken);
-        var storedStatusUnknown = claim is not null && (claim.Status == ReturnClaimStatus.Unknown || MarketplaceReturnStatus.Canonicalize(claim.RawStatus) == ReturnClaimStatus.Unknown);
-        var remoteCargoProvider = string.IsNullOrWhiteSpace(remote.CargoProviderName) ? null : remote.CargoProviderName.Trim();
-        var remoteCargoTracking = string.IsNullOrWhiteSpace(remote.CargoTrackingNumber) ? null : remote.CargoTrackingNumber.Trim();
-        // Freshness is decided once for the whole read: an older snapshot than the one stored changes neither the
-        // claim's status, its lines, its open decisions nor a pending "Stoğa Ekle"; only non-empty cargo facts merge.
-        // Review, 18 Nov 2026: whether a Trendyol exchange claim carries the exchange package block at all (no content, no
-        // customer data), so its live shape can be checked in the worker's log.
+        return order;
+    }
+
+    // Review, 18 Nov 2026: whether a Trendyol exchange claim carries the exchange package block at all (no content, no
+    // customer data), so its live shape can be checked in the worker's log.
+    private void LogExchangeReplacementInfo(RemoteReturnClaim remote)
+    {
         if (remote.ReplacementInfoPresent is { } replacementPresent && remote.CustomerRequest == ReturnCustomerRequestPolicy.Change)
             (db.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<ReturnIngestionService>()
                 .LogInformation("Exchange claim {ExternalClaimId} read: replacementOutboundpackageinfo present={Present}, package id={HasPackageId}", remote.ExternalClaimId, replacementPresent, remote.ReplacementPackage is not null);
-        var remoteIsFresh = claim is null || !IsStaleReturnObservation(claim.LastRemoteModifiedAt, remote.LastModifiedAt);
-        if (claim is null)
-        {
-            claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim);
-            run.InsertedCount++;
-            run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Return, tenantId, connectionId, remote.ExternalClaimId, claim.Id,
-                remote.RequestedAt, now);
-        }
-        else
-        {
-            var claimChanged = false;
-            var previousRawStatus = claim.RawStatus;
-            var previousClaimStatus = claim.Status;
-            // A partial line decision waits for the lines' own statuses, except on a marketplace that decides the whole
-            // claim (Shopify, Hepsiburada; ReturnDecisionScope): it never reports a line apart, so the claim follows what
-            // the marketplace says on the next read instead of waiting forever (report item 8).
-            var partialLineDecisionPending = string.Equals(claim.RawStatus, "PARTIAL_LINE_DECISION_PENDING", StringComparison.Ordinal) && !allLinesKnown
-                && !ReturnDecisionScope.IsWholeClaim(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken));
-            if (remoteIsFresh && !partialLineDecisionPending && (lineStatusOverrides || ReturnClaimStateMachine.CanTransition(claim.Status, target)))
-            {
-                // CanTransition allows staying in the same status; a read that brings the same status, raw status and
-                // change time is not an update (no Version or UpdatedAt bump).
-                claimChanged = ReturnStatusObservationChanges(claim, target, remote.RawStatus, remote.LastModifiedAt);
-                claim.Status = target;
-                claim.RawStatus = remote.RawStatus;
-                claim.LastRemoteModifiedAt = remote.LastModifiedAt ?? claim.LastRemoteModifiedAt;
-            }
-            else if (remoteIsFresh && !partialLineDecisionPending && AwaitsMarketplaceAfterSellerReceipt(claim.RawStatus, target))
-            {
-                // SIPARIS-STOK-1: the seller marked the return received (Teslim Aldım, a whole-claim marketplace) and the
-                // marketplace still reports it as requested or on its way. That is not a refused transition: the claim
-                // stays Aksiyon Bekliyor with its RECEIVED_BY_SELLER mark (so the next read does not raise it either),
-                // and only the marketplace's change time is kept.
-                if (remote.LastModifiedAt is not null && claim.LastRemoteModifiedAt != remote.LastModifiedAt)
-                {
-                    claim.LastRemoteModifiedAt = remote.LastModifiedAt;
-                    claimChanged = true;
-                }
-            }
-            else if (remoteIsFresh && !partialLineDecisionPending
-                && (claim.Status != target || !string.Equals(claim.RawStatus, remote.RawStatus, StringComparison.Ordinal) || (remote.LastModifiedAt is not null && claim.LastRemoteModifiedAt != remote.LastModifiedAt)))
-            {
-                // A refused transition still records what the marketplace
-                // reports, so the claim is not re-read as unchanged forever;
-                // the marketplace's own outcome (approved, rejected, completed)
-                // is authoritative even where the local workflow would refuse it.
-                var authoritative = ReturnClaimStateMachine.IsAuthoritativeRemoteOutcome(claim.Status, target);
-                var previousStatus = claim.Status;
-                if (authoritative) claim.Status = target;
-                claim.RawStatus = remote.RawStatus;
-                claim.LastRemoteModifiedAt = remote.LastModifiedAt ?? claim.LastRemoteModifiedAt;
-                claimChanged = true;
-                if (previousStatus != target)
-                    await RecordIssue(tenantId, $"return-transition:{claim.Id:N}:{Wire(target)}", "RETURN_STATUS_TRANSITION_REFUSED",
-                        authoritative
-                            ? $"{claim.ExternalClaimId} numaralı iade pazaryerinde {remote.RawStatus} olarak sonuçlandı; paneldeki {Wire(previousStatus)} durumu pazaryerine göre güncellendi."
-                            : $"{claim.ExternalClaimId} numaralı iade için pazaryeri {remote.RawStatus} bildirdi ancak paneldeki {Wire(previousStatus)} durumundan bu geçiş yapılamıyor; ham durum güncellendi.",
-                        cancellationToken);
-            }
-            if (remoteIsFresh)
-            {
-                if (!string.Equals(claim.ReasonCode, remote.ReasonCode, StringComparison.Ordinal)) { claim.ReasonCode = remote.ReasonCode; claimChanged = true; }
-                if (!string.Equals(claim.ReasonText, remote.ReasonText, StringComparison.Ordinal)) { claim.ReasonText = remote.ReasonText; claimChanged = true; }
-                var (dueAt, dueEstimated) = ReturnActionDuePolicy.Next(claim.ActionDueAt, claim.ActionDueAtEstimated, previousRawStatus, remote.ActionDueAt, remote.ActionDueAtEstimated, remote.RawStatus);
-                if (claim.ActionDueAt != dueAt || claim.ActionDueAtEstimated != dueEstimated) { claim.ActionDueAt = dueAt; claim.ActionDueAtEstimated = dueEstimated; claimChanged = true; }
-            }
+    }
 
-            // Cargo may be returned by a historical/status replay with an old
-            // or missing lastModifiedDate. Merge non-empty cargo independently
-            // of the claim timestamp, but never replace known values with null.
-            if (remoteCargoProvider is not null && !string.Equals(claim.CargoProviderName, remoteCargoProvider, StringComparison.Ordinal)) { claim.CargoProviderName = remoteCargoProvider; claimChanged = true; }
-            if (remoteCargoTracking is not null && !string.Equals(claim.CargoTrackingNumber, remoteCargoTracking, StringComparison.Ordinal)) { claim.CargoTrackingNumber = remoteCargoTracking; claimChanged = true; }
-            var remoteCargoTrackingLink = SafeReturnTrackingLink(remote.CargoTrackingLink);
-            if (remoteCargoTrackingLink is not null && !string.Equals(claim.CargoTrackingLink, remoteCargoTrackingLink, StringComparison.Ordinal)) { claim.CargoTrackingLink = remoteCargoTrackingLink; claimChanged = true; }
-            var (packageState, decidedAt) = NextReturnOutcomeFacts(claim.RejectedPackageState, claim.DecidedAt, previousClaimStatus, claim.Status, remote.RejectedPackageState, remote.DecidedAt);
-            if (!string.Equals(claim.RejectedPackageState, packageState, StringComparison.Ordinal)) { claim.RejectedPackageState = packageState; claimChanged = true; }
-            if (claim.DecidedAt != decidedAt) { claim.DecidedAt = decidedAt; claimChanged = true; }
-            // The request date does not change with the claim's state, so any read that brings it fills or corrects it
-            // (also an older snapshot); a read without it leaves the stored date.
-            if (remote.RequestedAt?.ToUniversalTime() is { } requestedAt && claim.RequestedAt != requestedAt) { claim.RequestedAt = requestedAt; claimChanged = true; }
-            // The refunded amount the marketplace reports (Hepsiburada refundAmount, read only on a Refunded claim): a read
-            // that brings it sets it; a refunded read without it leaves the stored amount (unknown is never "nothing
-            // refunded"). A fresh read of a claim no longer refunded (rejected, reversed) drops it, so an old refund is never
-            // shown; an older snapshot changes nothing (it neither drops nor brings back an amount).
-            var nextRefundAmount = !remoteIsFresh ? claim.RefundAmount
-                : remote.RefundAmount is { } refundAmount ? refundAmount
-                : string.Equals(remote.RawStatus.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase) ? claim.RefundAmount
-                : null;
-            if (claim.RefundAmount != nextRefundAmount) { claim.RefundAmount = nextRefundAmount; claimChanged = true; }
-            // What the customer asked for is kept once known; a read that does not say it leaves it as it is.
-            if (remote.CustomerRequest is { } customerRequest && !string.Equals(claim.CustomerRequest, customerRequest, StringComparison.Ordinal)) { claim.CustomerRequest = customerRequest; claimChanged = true; }
-            // The exchange package Trendyol names (getClaims replacementOutboundpackageinfo) is kept once read; a read without
-            // it leaves what is known (unknown is never "no package").
-            if (remote.ReplacementPackage is { } replacement && ApplyReplacementPackage(claim, replacement)) claimChanged = true;
-            // How the claim was closed, as the marketplace says it (Hepsiburada's finalizedWith); a read that says nothing keeps it.
-            if (remote.ResolvedWith is { } resolvedWith && (!string.Equals(claim.ResolvedWith, resolvedWith, StringComparison.Ordinal) || claim.ResolvedWithSource is not null))
-            { claim.ResolvedWith = resolvedWith; claim.ResolvedWithSource = null; claimChanged = true; }
-            // The owner's "Değişim Onaylandı" mark stands only on a rejected claim: one the marketplace reopened or accepted
-            // loses it, and the owner is told (review, 18 Nov 2026).
-            if (ReturnCustomerRequestPolicy.ManualMarkLapses(claim.ResolvedWithSource, claim.Status))
-            {
-                var shipMarkRemoved = ExchangeResendRules.ClearManualExchangeMark(claim); claimChanged = true;
-                await RecordIssue(tenantId, $"return-exchange-mark-lapsed:{claim.Id:N}", "RETURN_EXCHANGE_MARK_LAPSED",
-                    $"{claim.ExternalClaimId} numaralı iade elle Değişim Onaylandı olarak işaretlenmişti; pazaryeri iadeyi artık reddedilmiş göstermiyor ({remote.RawStatus}). İşaret kaldırıldı."
-                        + (shipMarkRemoved ? ExchangeResendRules.ShipMarkAlsoRemovedText : ""), cancellationToken);
-            }
-            if (claimChanged) { claim.UpdatedAt = now; claim.BumpVersion(); run.UpdatedCount++; }
-        }
-        if (!remoteIsFresh)
+    // A read of a claim already stored: its status, the facts a fresh read brings, the facts any read merges, and a lapsed
+    // manual exchange mark; the claim's version moves once when anything changed.
+    private async Task ApplyReadToStoredClaimAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, RemoteReturnClaim remote, ReturnClaimStatus target,
+        bool lineStatusOverrides, bool allLinesKnown, bool remoteIsFresh, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var previousRawStatus = claim.RawStatus;
+        var previousClaimStatus = claim.Status;
+        var claimChanged = await ApplyStatusReadAsync(tenantId, connectionId, claim, remote, target, lineStatusOverrides, allLinesKnown, remoteIsFresh, cancellationToken);
+        if (remoteIsFresh) claimChanged |= ApplyFreshClaimFacts(claim, remote, previousRawStatus);
+        claimChanged |= ApplyMergedClaimFacts(claim, remote, remoteIsFresh, previousClaimStatus);
+        // The owner's "Değişim Onaylandı" mark stands only on a rejected claim: one the marketplace reopened or accepted
+        // loses it, and the owner is told (review, 18 Nov 2026).
+        if (ReturnCustomerRequestPolicy.ManualMarkLapses(claim.ResolvedWithSource, claim.Status))
         {
-            // An older snapshot: its lines, its status word and its outcome are history the stored read already
-            // replaced, so they neither rewrite a line nor settle a decision or a pending stock choice.
-            await db.SaveChangesAsync(cancellationToken);
-            return;
+            var shipMarkRemoved = ExchangeResendRules.ClearManualExchangeMark(claim); claimChanged = true;
+            await RecordIssue(tenantId, $"return-exchange-mark-lapsed:{claim.Id:N}", "RETURN_EXCHANGE_MARK_LAPSED",
+                $"{claim.ExternalClaimId} numaralı iade elle Değişim Onaylandı olarak işaretlenmişti; pazaryeri iadeyi artık reddedilmiş göstermiyor ({remote.RawStatus}). İşaret kaldırıldı."
+                    + (shipMarkRemoved ? ExchangeResendRules.ShipMarkAlsoRemovedText : ""), cancellationToken);
         }
-        // A status word the panel does not know leaves the claim Unknown, without Onayla/Reddet (report item 9); the
-        // issue tells the owner which word came, and the next read with a known word closes it.
+        if (claimChanged) { claim.UpdatedAt = now; claim.BumpVersion(); run.UpdatedCount++; }
+    }
+
+    // The claim's status, raw status and marketplace change time after a read; true when one of them changed.
+    private async Task<bool> ApplyStatusReadAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, RemoteReturnClaim remote, ReturnClaimStatus target,
+        bool lineStatusOverrides, bool allLinesKnown, bool remoteIsFresh, CancellationToken cancellationToken)
+    {
+        var claimChanged = false;
+        // A partial line decision waits for the lines' own statuses, except on a marketplace that decides the whole
+        // claim (Shopify, Hepsiburada; ReturnDecisionScope): it never reports a line apart, so the claim follows what
+        // the marketplace says on the next read instead of waiting forever (report item 8).
+        var partialLineDecisionPending = string.Equals(claim.RawStatus, "PARTIAL_LINE_DECISION_PENDING", StringComparison.Ordinal) && !allLinesKnown
+            && !ReturnDecisionScope.IsWholeClaim(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken));
+        if (remoteIsFresh && !partialLineDecisionPending && (lineStatusOverrides || ReturnClaimStateMachine.CanTransition(claim.Status, target)))
+        {
+            // CanTransition allows staying in the same status; a read that brings the same status, raw status and
+            // change time is not an update (no Version or UpdatedAt bump).
+            claimChanged = ReturnStatusObservationChanges(claim, target, remote.RawStatus, remote.LastModifiedAt);
+            claim.Status = target;
+            claim.RawStatus = remote.RawStatus;
+            claim.LastRemoteModifiedAt = remote.LastModifiedAt ?? claim.LastRemoteModifiedAt;
+        }
+        else if (remoteIsFresh && !partialLineDecisionPending && AwaitsMarketplaceAfterSellerReceipt(claim.RawStatus, target))
+        {
+            // SIPARIS-STOK-1: the seller marked the return received (Teslim Aldım, a whole-claim marketplace) and the
+            // marketplace still reports it as requested or on its way. That is not a refused transition: the claim
+            // stays Aksiyon Bekliyor with its RECEIVED_BY_SELLER mark (so the next read does not raise it either),
+            // and only the marketplace's change time is kept.
+            if (remote.LastModifiedAt is not null && claim.LastRemoteModifiedAt != remote.LastModifiedAt)
+            {
+                claim.LastRemoteModifiedAt = remote.LastModifiedAt;
+                claimChanged = true;
+            }
+        }
+        else if (remoteIsFresh && !partialLineDecisionPending
+            && (claim.Status != target || !string.Equals(claim.RawStatus, remote.RawStatus, StringComparison.Ordinal) || (remote.LastModifiedAt is not null && claim.LastRemoteModifiedAt != remote.LastModifiedAt)))
+        {
+            // A refused transition still records what the marketplace
+            // reports, so the claim is not re-read as unchanged forever;
+            // the marketplace's own outcome (approved, rejected, completed)
+            // is authoritative even where the local workflow would refuse it.
+            var authoritative = ReturnClaimStateMachine.IsAuthoritativeRemoteOutcome(claim.Status, target);
+            var previousStatus = claim.Status;
+            if (authoritative) claim.Status = target;
+            claim.RawStatus = remote.RawStatus;
+            claim.LastRemoteModifiedAt = remote.LastModifiedAt ?? claim.LastRemoteModifiedAt;
+            claimChanged = true;
+            if (previousStatus != target)
+                await RecordIssue(tenantId, $"return-transition:{claim.Id:N}:{Wire(target)}", "RETURN_STATUS_TRANSITION_REFUSED",
+                    authoritative
+                        ? $"{claim.ExternalClaimId} numaralı iade pazaryerinde {remote.RawStatus} olarak sonuçlandı; paneldeki {Wire(previousStatus)} durumu pazaryerine göre güncellendi."
+                        : $"{claim.ExternalClaimId} numaralı iade için pazaryeri {remote.RawStatus} bildirdi ancak paneldeki {Wire(previousStatus)} durumundan bu geçiş yapılamıyor; ham durum güncellendi.",
+                    cancellationToken);
+        }
+        return claimChanged;
+    }
+
+    // What only a fresh read changes: the reason and the action deadline; true when one of them changed.
+    private static bool ApplyFreshClaimFacts(ReturnClaim claim, RemoteReturnClaim remote, string previousRawStatus)
+    {
+        var claimChanged = false;
+        if (!string.Equals(claim.ReasonCode, remote.ReasonCode, StringComparison.Ordinal)) { claim.ReasonCode = remote.ReasonCode; claimChanged = true; }
+        if (!string.Equals(claim.ReasonText, remote.ReasonText, StringComparison.Ordinal)) { claim.ReasonText = remote.ReasonText; claimChanged = true; }
+        var (dueAt, dueEstimated) = ReturnActionDuePolicy.Next(claim.ActionDueAt, claim.ActionDueAtEstimated, previousRawStatus, remote.ActionDueAt, remote.ActionDueAtEstimated, remote.RawStatus);
+        if (claim.ActionDueAt != dueAt || claim.ActionDueAtEstimated != dueEstimated) { claim.ActionDueAt = dueAt; claim.ActionDueAtEstimated = dueEstimated; claimChanged = true; }
+        return claimChanged;
+    }
+
+    // What any read merges, an older snapshot too, each by its own rule: cargo, outcome, request date, refunded amount,
+    // the customer's request, the exchange package and how the claim was closed; true when one of them changed.
+    private static bool ApplyMergedClaimFacts(ReturnClaim claim, RemoteReturnClaim remote, bool remoteIsFresh, ReturnClaimStatus previousClaimStatus)
+    {
+        var claimChanged = false;
+        var remoteCargoProvider = string.IsNullOrWhiteSpace(remote.CargoProviderName) ? null : remote.CargoProviderName.Trim();
+        var remoteCargoTracking = string.IsNullOrWhiteSpace(remote.CargoTrackingNumber) ? null : remote.CargoTrackingNumber.Trim();
+        // Cargo may be returned by a historical/status replay with an old
+        // or missing lastModifiedDate. Merge non-empty cargo independently
+        // of the claim timestamp, but never replace known values with null.
+        if (remoteCargoProvider is not null && !string.Equals(claim.CargoProviderName, remoteCargoProvider, StringComparison.Ordinal)) { claim.CargoProviderName = remoteCargoProvider; claimChanged = true; }
+        if (remoteCargoTracking is not null && !string.Equals(claim.CargoTrackingNumber, remoteCargoTracking, StringComparison.Ordinal)) { claim.CargoTrackingNumber = remoteCargoTracking; claimChanged = true; }
+        var remoteCargoTrackingLink = SafeReturnTrackingLink(remote.CargoTrackingLink);
+        if (remoteCargoTrackingLink is not null && !string.Equals(claim.CargoTrackingLink, remoteCargoTrackingLink, StringComparison.Ordinal)) { claim.CargoTrackingLink = remoteCargoTrackingLink; claimChanged = true; }
+        var (packageState, decidedAt) = NextReturnOutcomeFacts(claim.RejectedPackageState, claim.DecidedAt, previousClaimStatus, claim.Status, remote.RejectedPackageState, remote.DecidedAt);
+        if (!string.Equals(claim.RejectedPackageState, packageState, StringComparison.Ordinal)) { claim.RejectedPackageState = packageState; claimChanged = true; }
+        if (claim.DecidedAt != decidedAt) { claim.DecidedAt = decidedAt; claimChanged = true; }
+        // The request date does not change with the claim's state, so any read that brings it fills or corrects it
+        // (also an older snapshot); a read without it leaves the stored date.
+        if (remote.RequestedAt?.ToUniversalTime() is { } requestedAt && claim.RequestedAt != requestedAt) { claim.RequestedAt = requestedAt; claimChanged = true; }
+        // The refunded amount the marketplace reports (Hepsiburada refundAmount, read only on a Refunded claim): a read
+        // that brings it sets it; a refunded read without it leaves the stored amount (unknown is never "nothing
+        // refunded"). A fresh read of a claim no longer refunded (rejected, reversed) drops it, so an old refund is never
+        // shown; an older snapshot changes nothing (it neither drops nor brings back an amount).
+        var nextRefundAmount = !remoteIsFresh ? claim.RefundAmount
+            : remote.RefundAmount is { } refundAmount ? refundAmount
+            : string.Equals(remote.RawStatus.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase) ? claim.RefundAmount
+            : null;
+        if (claim.RefundAmount != nextRefundAmount) { claim.RefundAmount = nextRefundAmount; claimChanged = true; }
+        // What the customer asked for is kept once known; a read that does not say it leaves it as it is.
+        if (remote.CustomerRequest is { } customerRequest && !string.Equals(claim.CustomerRequest, customerRequest, StringComparison.Ordinal)) { claim.CustomerRequest = customerRequest; claimChanged = true; }
+        // The exchange package Trendyol names (getClaims replacementOutboundpackageinfo) is kept once read; a read without
+        // it leaves what is known (unknown is never "no package").
+        if (remote.ReplacementPackage is { } replacement && ApplyReplacementPackage(claim, replacement)) claimChanged = true;
+        // How the claim was closed, as the marketplace says it (Hepsiburada's finalizedWith); a read that says nothing keeps it.
+        if (remote.ResolvedWith is { } resolvedWith && (!string.Equals(claim.ResolvedWith, resolvedWith, StringComparison.Ordinal) || claim.ResolvedWithSource is not null))
+        { claim.ResolvedWith = resolvedWith; claim.ResolvedWithSource = null; claimChanged = true; }
+        return claimChanged;
+    }
+
+    // A status word the panel does not know leaves the claim Unknown, without Onayla/Reddet (report item 9); the
+    // issue tells the owner which word came, and the next read with a known word closes it.
+    private async Task NoteUnknownReturnStatusAsync(Guid tenantId, Guid connectionId, RemoteReturnClaim remote, ReturnClaimStatus target, bool storedStatusUnknown, CancellationToken cancellationToken)
+    {
         var unknownStatusIssueKey = $"return-status-unknown:{connectionId:N}:{remote.ExternalClaimId}";
         if (target == ReturnClaimStatus.Unknown)
             await RecordIssue(tenantId, unknownStatusIssueKey, "RETURN_STATUS_UNKNOWN",
                 $"{remote.ExternalClaimId} numaralı iade için pazaryeri tanınmayan bir durum bildirdi ({(string.IsNullOrWhiteSpace(remote.RawStatus) ? "boş" : remote.RawStatus)}); iade \"Bilinmiyor\" olarak bırakıldı ve panelden işlem açılmadı. Kararı pazaryeri panelinden kontrol edin.", cancellationToken);
         else if (storedStatusUnknown)
             await ResolveIssue(tenantId, unknownStatusIssueKey, cancellationToken);
+    }
+
+    // The claim's lines as the read brings them, each matched to its order line; the stored raw status of every line the
+    // read names, for the open decisions.
+    private async Task<Dictionary<Guid, string?>> UpsertReturnLinesAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, Order order, IReadOnlyList<RemoteReturnLine> remoteLines, CancellationToken cancellationToken)
+    {
         var lineStatuses = new Dictionary<Guid, string?>();
         // The claim's open "line not linked" notices, read once per claim.
         var unlinkedPrefix = ReturnLineUnlinkedIssueKey(connectionId, claim.ExternalClaimId, "");
@@ -216,70 +270,80 @@ internal sealed partial class ReturnIngestionService
                 .Select(x => x.DedupeKey).ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var remoteLine in remoteLines)
+            await UpsertReturnLineAsync(tenantId, connectionId, claim, order, remoteLine, openUnlinkedIssues, lineStatuses, cancellationToken);
+        return lineStatuses;
+    }
+
+    private async Task UpsertReturnLineAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, Order order, RemoteReturnLine remoteLine, HashSet<string> openUnlinkedIssues,
+        Dictionary<Guid, string?> lineStatuses, CancellationToken cancellationToken)
+    {
+        var candidateIds = new[] { remoteLine.ExternalOrderLineId }
+            .Concat(remoteLine.AlternateExternalOrderLineIds ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        OrderLine? orderLine = null;
+        foreach (var candidateId in candidateIds)
         {
-            var candidateIds = new[] { remoteLine.ExternalOrderLineId }
-                .Concat(remoteLine.AlternateExternalOrderLineIds ?? [])
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            OrderLine? orderLine = null;
-            foreach (var candidateId in candidateIds)
-            {
-                orderLine = await db.OrderLines.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.OrderId == order.Id && x.ExternalLineId == candidateId, cancellationToken);
-                if (orderLine is not null) break;
-            }
-            // A claimed line the order does not have is reported instead of dropped without a trace.
-            var unlinkedIssueKey = ReturnLineUnlinkedIssueKey(connectionId, claim.ExternalClaimId, remoteLine.ExternalLineId);
-            if (orderLine is null)
-            {
-                await RecordIssue(tenantId, unlinkedIssueKey, "RETURN_LINE_ORDER_LINE_NOT_FOUND",
-                    candidateIds.Length == 0
-                        ? $"{claim.ExternalClaimId} numaralı iadenin bir kaleminin siparişteki hangi kaleme ait olduğu bildirilmedi (doğrulanmamış iade kalemi); iade bu kalem olmadan kaydedildi."
-                        : $"{claim.ExternalClaimId} numaralı iadenin bir kalemi siparişteki kalemlerle eşleşmedi; iade bu kalem olmadan kaydedildi.", cancellationToken);
-                continue;
-            }
-            // The line now matches an order line (the order was read after the claim): the earlier "not linked" notice
-            // no longer holds (audit 14 Nov 2026: five stayed open after their lines were linked).
-            if (openUnlinkedIssues.Contains(unlinkedIssueKey)) await ResolveIssue(tenantId, unlinkedIssueKey, cancellationToken);
-            var line = await db.ReturnLines.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClaimId == claim.Id && x.ExternalLineId == remoteLine.ExternalLineId, cancellationToken);
-            // A line whose returned quantity the marketplace did not say is not stored with a guessed quantity: an issue
-            // is recorded, and a quantity read earlier is kept (report item 10).
-            var quantityIssueKey = $"return-line-quantity:{connectionId:N}:{claim.ExternalClaimId}:{remoteLine.ExternalLineId}";
-            if (remoteLine.Quantity <= 0)
-            {
-                await RecordIssue(tenantId, quantityIssueKey, "RETURN_LINE_QUANTITY_UNKNOWN",
-                    $"{claim.ExternalClaimId} numaralı iadenin bir kaleminde adet bilinmiyor; pazaryeri iade adedini göndermedi. Kalem adetsiz kaydedilmedi, iade kararını pazaryeri panelinden kontrol edin.", cancellationToken);
-                if (line is not null) lineStatuses[line.Id] = line.RawStatus;
-                continue;
-            }
-            // The issue only stands for a line that was never stored; resolving it on the line's first store keeps the
-            // lookup off every later read.
-            if (line is null) await ResolveIssue(tenantId, quantityIssueKey, cancellationToken);
-            if (line is null) db.ReturnLines.Add(line = new ReturnLine
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                ClaimId = claim.Id,
-                OrderLineId = orderLine.Id,
-                ExternalLineId = remoteLine.ExternalLineId,
-                Quantity = remoteLine.Quantity,
-                RawStatus = remoteLine.RawStatus,
-                AcceptDetail = remoteLine.AcceptDetail,
-                MarketplaceNote = remoteLine.Note,
-                Resolved = remoteLine.Resolved,
-                AcceptedBySeller = remoteLine.AcceptedBySeller
-            });
-            else
-            {
-                line.Quantity = remoteLine.Quantity;
-                if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus;
-                line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote;
-                line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller
-                ?? line.AcceptedBySeller;
-            }
-            lineStatuses[line.Id] = line.RawStatus;
+            orderLine = await db.OrderLines.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.OrderId == order.Id && x.ExternalLineId == candidateId, cancellationToken);
+            if (orderLine is not null) break;
         }
-        await ReconcileReturnDecisionAsync(tenantId, claim.Id, target, remote.RawStatus, lineStatuses, now, cancellationToken);
+        // A claimed line the order does not have is reported instead of dropped without a trace.
+        var unlinkedIssueKey = ReturnLineUnlinkedIssueKey(connectionId, claim.ExternalClaimId, remoteLine.ExternalLineId);
+        if (orderLine is null)
+        {
+            await RecordIssue(tenantId, unlinkedIssueKey, "RETURN_LINE_ORDER_LINE_NOT_FOUND",
+                candidateIds.Length == 0
+                    ? $"{claim.ExternalClaimId} numaralı iadenin bir kaleminin siparişteki hangi kaleme ait olduğu bildirilmedi (doğrulanmamış iade kalemi); iade bu kalem olmadan kaydedildi."
+                    : $"{claim.ExternalClaimId} numaralı iadenin bir kalemi siparişteki kalemlerle eşleşmedi; iade bu kalem olmadan kaydedildi.", cancellationToken);
+            return;
+        }
+        // The line now matches an order line (the order was read after the claim): the earlier "not linked" notice
+        // no longer holds (audit 14 Nov 2026: five stayed open after their lines were linked).
+        if (openUnlinkedIssues.Contains(unlinkedIssueKey)) await ResolveIssue(tenantId, unlinkedIssueKey, cancellationToken);
+        var line = await db.ReturnLines.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ClaimId == claim.Id && x.ExternalLineId == remoteLine.ExternalLineId, cancellationToken);
+        // A line whose returned quantity the marketplace did not say is not stored with a guessed quantity: an issue
+        // is recorded, and a quantity read earlier is kept (report item 10).
+        var quantityIssueKey = $"return-line-quantity:{connectionId:N}:{claim.ExternalClaimId}:{remoteLine.ExternalLineId}";
+        if (remoteLine.Quantity <= 0)
+        {
+            await RecordIssue(tenantId, quantityIssueKey, "RETURN_LINE_QUANTITY_UNKNOWN",
+                $"{claim.ExternalClaimId} numaralı iadenin bir kaleminde adet bilinmiyor; pazaryeri iade adedini göndermedi. Kalem adetsiz kaydedilmedi, iade kararını pazaryeri panelinden kontrol edin.", cancellationToken);
+            if (line is not null) lineStatuses[line.Id] = line.RawStatus;
+            return;
+        }
+        // The issue only stands for a line that was never stored; resolving it on the line's first store keeps the
+        // lookup off every later read.
+        if (line is null) await ResolveIssue(tenantId, quantityIssueKey, cancellationToken);
+        if (line is null) db.ReturnLines.Add(line = new ReturnLine
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ClaimId = claim.Id,
+            OrderLineId = orderLine.Id,
+            ExternalLineId = remoteLine.ExternalLineId,
+            Quantity = remoteLine.Quantity,
+            RawStatus = remoteLine.RawStatus,
+            AcceptDetail = remoteLine.AcceptDetail,
+            MarketplaceNote = remoteLine.Note,
+            Resolved = remoteLine.Resolved,
+            AcceptedBySeller = remoteLine.AcceptedBySeller
+        });
+        else
+        {
+            line.Quantity = remoteLine.Quantity;
+            if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus;
+            line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote;
+            line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller
+            ?? line.AcceptedBySeller;
+        }
+        lineStatuses[line.Id] = line.RawStatus;
+    }
+
+    // What a fresh read settles: the open decisions, a pending "Stoğa Ekle" and a Hepsiburada exchange's invoice resend.
+    private async Task SettleClaimReadAsync(Guid tenantId, ReturnClaim claim, ReturnClaimStatus target, string remoteRawStatus, Dictionary<Guid, string?> lineStatuses, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await ReconcileReturnDecisionAsync(tenantId, claim.Id, target, remoteRawStatus, lineStatuses, now, cancellationToken);
         // A "Stoğa Ekle" kept while the approval was unclear is applied once this read shows the lines approved, or
         // dropped when it shows them rejected; committed with the read, under the lines' locks.
         var claimId = claim.Id;

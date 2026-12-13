@@ -75,6 +75,39 @@ internal sealed partial class InvoiceReconciliationService(
         run.ReadRecorder.Add("INVOICE", new JobReadRecord(package.ExternalPackageId, package.MarketplaceInvoiceNumber, package.MarketplaceInvoiceStatus.ToString(), changed ? JobReadOutcomes.Updated : JobReadOutcomes.Unchanged));
     }
 
+    // The orders one run checks, the cursor position each finished order moves to, and the Trendyol sweep's share of them.
+    private sealed class InvoiceCheckBatch
+    {
+        public List<string> ExternalOrderIds { get; set; } = [];
+        public List<string?> CursorAfterOrder { get; set; } = [];
+        public SyncCursor? InvoiceCursor { get; set; }
+        public SyncCursor? UnresolvedCursor { get; set; }
+        public List<string> UnresolvedCursorAfterOrder { get; set; } = [];
+        public HashSet<string> SweepOrderIds { get; } = new(StringComparer.Ordinal);
+        public bool SweepFinishesWithBatch { get; set; }
+    }
+
+    // One run of the check: what it reads, its batch, and what its orders changed or failed so far.
+    private sealed class InvoiceCheck(Guid tenantId, Guid connectionId, string correlationId, Guid? jobId, bool isShopify, bool isHepsiburada, bool isTrendyol, InvoiceCheckBatch batch)
+    {
+        public Guid TenantId => tenantId;
+        public Guid ConnectionId => connectionId;
+        public string CorrelationId => correlationId;
+        public Guid? JobId => jobId;
+        public bool IsShopify => isShopify;
+        public bool IsHepsiburada => isHepsiburada;
+        public bool IsTrendyol => isTrendyol;
+        public InvoiceCheckBatch Batch => batch;
+        public HashSet<string> HepsiburadaInvoiceStatusUnavailable { get; } = new(StringComparer.Ordinal);
+        public IReadOnlySet<Guid> BatchObservedPackages { get; set; } = new HashSet<Guid>();
+        public object[] KeptCursors { get; set; } = [];
+        public int TotalOrders => batch.ExternalOrderIds.Count;
+        public int ChangedOrders { get; set; }
+        // Whether the order being read had its invoice state read fail (a counted adapter failure of that read; the
+        // opportunistic hydration of a claim-built order before it does not count).
+        public bool CurrentOrderFailed { get; set; }
+    }
+
     // Unfinished: a Trendyol run stopped at its slice budget with orders left; it continues shortly. FailedOrders: the orders
     // of this run whose invoice state read failed (a counted adapter failure; a NotFound the check keeps quiet, or a failed
     // hydration of a claim-built order, is not one), out of
@@ -86,174 +119,17 @@ internal sealed partial class InvoiceReconciliationService(
         var isHepsiburada = platformCode == PlatformCodes.Hepsiburada;
         var isTrendyol = platformCode == PlatformCodes.Trendyol;
         var batchSize = ReadBoundedInt(payloadJson, "batchSize", 50, 1, 250);
-        var externalOrderIds = new List<string>();
-        var hepsiburadaInvoiceStatusUnavailable = new HashSet<string>(StringComparer.Ordinal);
         var now = timeProvider.GetUtcNow();
-        Guid? targetedOrderId = null;
-        try
+        var batch = await SelectInvoiceCheckBatchAsync(tenantId, connectionId, TargetedOrderId(payloadJson), isHepsiburada, isTrendyol, batchSize, now, cancellationToken);
+        var check = new InvoiceCheck(tenantId, connectionId, correlationId, jobId, isShopify, isHepsiburada, isTrendyol, batch)
         {
-            using var payload = JsonDocument.Parse(payloadJson);
-            if (payload.RootElement.TryGetProperty("targetOrderId", out var targetOrderElement)
-                && targetOrderElement.ValueKind == JsonValueKind.String
-                && targetOrderElement.TryGetGuid(out var parsedTargetOrderId))
-                targetedOrderId = parsedTargetOrderId;
-        }
-        catch (JsonException)
-        {
-            // The normal scheduled payload is valid and has no targetOrderId.
-        }
-        var eligibleOrders = targetedOrderId is { } requestedOrderId
-            ? db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId
-                && order.ConnectionId == connectionId
-                && order.Id == requestedOrderId
-                && order.ExternalOrderId != null
-                && !DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus)
-                && db.ShipmentPackages.Any(package => package.TenantId == tenantId
-                    && package.ConnectionId == connectionId
-                    && package.OrderId == order.Id
-                    && package.Status != ShipmentPackageStatus.Cancelled))
-            : DueInvoiceReconciliationOrders(tenantId, connectionId, now);
-        SyncCursor? invoiceCursor = null;
-        List<string?> cursorAfterOrder = [];
-        SyncCursor? unresolvedCursor = null;
-        List<string> unresolvedCursorAfterOrder = [];
-        var sweepOrderIds = new HashSet<string>(StringComparer.Ordinal);
-        var sweepFinishesWithBatch = false;
-        if (targetedOrderId is not null)
-        {
-            externalOrderIds = await eligibleOrders.OrderBy(order => order.Id)
-                .Select(order => order.ExternalOrderId)
-                .Take(1)
-                .ToListAsync(cancellationToken);
-        }
-        else if (isHepsiburada)
-        {
-            // Order detail is the only documented source for hasInvoice. Rotate
-            // by immutable order ID: UpdatedAt changes during every upsert and
-            // would move reconciled orders ahead of the cursor indefinitely.
-            invoiceCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
-            var afterOrderId = HepsiburadaInvoiceReconciliationBatchPolicy.ReadCursor(invoiceCursor.OpaqueCursor)?.OrderId;
-            var afterCursorQuery = eligibleOrders;
-            if (afterOrderId is { } cursorOrderId)
-                afterCursorQuery = afterCursorQuery.Where(order => order.Id.CompareTo(cursorOrderId) > 0);
-            var afterCursor = await afterCursorQuery
-                .OrderBy(order => order.Id)
-                .Select(order => new HepsiburadaInvoiceOrderCandidate(order.Id, order.ExternalOrderId))
-                .Take(batchSize)
-                .ToListAsync(cancellationToken);
-
-            IReadOnlyCollection<HepsiburadaInvoiceOrderCandidate> wrapped = [];
-            if (afterOrderId is { } wrapOrderId && afterCursor.Count < batchSize)
-            {
-                wrapped = await eligibleOrders
-                    .Where(order => order.Id.CompareTo(wrapOrderId) <= 0)
-                    .OrderBy(order => order.Id)
-                    .Select(order => new HepsiburadaInvoiceOrderCandidate(order.Id, order.ExternalOrderId))
-                    .Take(batchSize - afterCursor.Count)
-                    .ToListAsync(cancellationToken);
-            }
-
-            var selected = HepsiburadaInvoiceReconciliationBatchPolicy.Select(afterCursor, wrapped, batchSize);
-            externalOrderIds = selected.Select(candidate => candidate.ExternalOrderId).ToList();
-            cursorAfterOrder = selected.Select(HepsiburadaInvoiceReconciliationBatchPolicy.WriteCursor).ToList<string?>();
-        }
-        else if (isTrendyol)
-        {
-            // Orders whose local invoice still waits for its confirmation are read on every run. The other
-            // shipped or delivered packages still uninvoiced on Trendyol are read in one sweep
-            // every six hours; the sweep keeps its position, so a cut-short run resumes it.
-            // Scan 25 Nov 2026 (A-3): the waiting orders rotate on their own cursor (the run's
-            // ORDER_INVOICE_RECONCILIATION row, as on the other platforms) and wrap at the end, so more than
-            // a batch of them no longer keeps the same first orders. While a sweep is due they take at most
-            // the batch less TrendyolInvoiceReconciliationPolicy.SweepReservedSlots, so a long waiting list never
-            // leaves the sweep without room; otherwise they take the whole batch.
-            invoiceCursor = await Cursor(tenantId, connectionId, TrendyolInvoiceReconciliationPolicy.SweepCursorResource, cancellationToken);
-            var sweepDue = TrendyolInvoiceReconciliationPolicy.SweepDue(invoiceCursor.OpaqueCursor, invoiceCursor.LastSuccessAt, now);
-            var unresolvedLimit = TrendyolInvoiceReconciliationPolicy.WaitingLimit(batchSize, sweepDue);
-            unresolvedCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
-            var unresolvedAfterOrderId = OrderInvoiceReconciliationBatchPolicy.ReadCursor(unresolvedCursor.OpaqueCursor);
-            var unresolvedQuery = TrendyolUnresolvedInvoiceOrders(tenantId, connectionId);
-            var unresolvedAfterCursorQuery = unresolvedQuery;
-            if (unresolvedAfterOrderId is { } unresolvedCursorOrderId)
-                unresolvedAfterCursorQuery = unresolvedAfterCursorQuery.Where(order => order.Id.CompareTo(unresolvedCursorOrderId) > 0);
-            var unresolvedAfterCursor = await unresolvedAfterCursorQuery
-                .OrderBy(order => order.Id)
-                .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
-                .Take(unresolvedLimit)
-                .ToListAsync(cancellationToken);
-            IReadOnlyCollection<OrderInvoiceReconciliationCandidate> unresolvedWrapped = [];
-            if (unresolvedAfterOrderId is { } unresolvedWrapOrderId && unresolvedAfterCursor.Count < unresolvedLimit)
-            {
-                unresolvedWrapped = await unresolvedQuery
-                    .Where(order => order.Id.CompareTo(unresolvedWrapOrderId) <= 0)
-                    .OrderBy(order => order.Id)
-                    .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
-                    .Take(unresolvedLimit - unresolvedAfterCursor.Count)
-                    .ToListAsync(cancellationToken);
-            }
-            var unresolved = OrderInvoiceReconciliationBatchPolicy.Select(unresolvedAfterCursor, unresolvedWrapped, unresolvedLimit);
-            externalOrderIds = unresolved.Select(candidate => candidate.ExternalOrderId).ToList();
-            cursorAfterOrder = unresolved.Select(_ => (string?)null).ToList();
-            unresolvedCursorAfterOrder = unresolved.Select(candidate => OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId)).ToList();
-            var sweepRoom = batchSize - unresolved.Count;
-            if (sweepRoom > 0 && sweepDue)
-            {
-                var unresolvedIds = unresolved.Select(candidate => candidate.OrderId).ToList();
-                var sweepQuery = TrendyolInvoiceSweepOrders(tenantId, connectionId, now).Where(order => !unresolvedIds.Contains(order.Id));
-                if (OrderInvoiceReconciliationBatchPolicy.ReadCursor(invoiceCursor.OpaqueCursor) is { } sweepPosition)
-                    sweepQuery = sweepQuery.Where(order => order.Id.CompareTo(sweepPosition) > 0);
-                var sweep = await sweepQuery
-                    .OrderBy(order => order.Id)
-                    .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
-                    .Take(sweepRoom)
-                    .ToListAsync(cancellationToken);
-                foreach (var candidate in sweep)
-                {
-                    externalOrderIds.Add(candidate.ExternalOrderId);
-                    cursorAfterOrder.Add(OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId));
-                    sweepOrderIds.Add(candidate.ExternalOrderId);
-                }
-                sweepFinishesWithBatch = sweep.Count < sweepRoom;
-            }
-        }
-        else
-        {
-            // Unknown Trendyol/Shopify invoice payloads cannot be advanced by
-            // MarketplaceInvoiceObservedAt. Rotate on stable order IDs so one
-            // unchanged first page cannot starve the rest of the catalog.
-            invoiceCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
-            var afterOrderId = OrderInvoiceReconciliationBatchPolicy.ReadCursor(invoiceCursor.OpaqueCursor);
-            var afterCursorQuery = eligibleOrders;
-            if (afterOrderId is { } cursorOrderId)
-                afterCursorQuery = afterCursorQuery.Where(order => order.Id.CompareTo(cursorOrderId) > 0);
-            var afterCursor = await afterCursorQuery
-                .OrderBy(order => order.Id)
-                .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
-                .Take(batchSize)
-                .ToListAsync(cancellationToken);
-
-            IReadOnlyCollection<OrderInvoiceReconciliationCandidate> wrapped = [];
-            if (afterOrderId is { } wrapOrderId && afterCursor.Count < batchSize)
-            {
-                wrapped = await eligibleOrders
-                    .Where(order => order.Id.CompareTo(wrapOrderId) <= 0)
-                    .OrderBy(order => order.Id)
-                    .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
-                    .Take(batchSize - afterCursor.Count)
-                    .ToListAsync(cancellationToken);
-            }
-
-            var selected = OrderInvoiceReconciliationBatchPolicy.Select(afterCursor, wrapped, batchSize);
-            externalOrderIds = selected.Select(candidate => candidate.ExternalOrderId).ToList();
-            cursorAfterOrder = selected.Select(candidate => OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId)).ToList<string?>();
-        }
-
-        // A rolled-back checkpoint keeps the positions it moved, so the retry and the next save carry them.
-        object[] keptCursors = [.. new object?[] { invoiceCursor, unresolvedCursor }.OfType<object>()];
-        var batchObservedPackages = isTrendyol && sweepOrderIds.Count > 0
-            ? await ReadTrendyolSweepPackageBatches(tenantId, connectionId, correlationId, sweepOrderIds, now, cancellationToken)
+            // A rolled-back checkpoint keeps the positions it moved, so the retry and the next save carry them.
+            KeptCursors = [.. new object?[] { batch.InvoiceCursor, batch.UnresolvedCursor }.OfType<object>()]
+        };
+        check.BatchObservedPackages = isTrendyol && batch.SweepOrderIds.Count > 0
+            ? await ReadTrendyolSweepPackageBatches(tenantId, connectionId, correlationId, batch.SweepOrderIds, now, cancellationToken)
             : [];
-        var totalOrders = externalOrderIds.Count;
+        var totalOrders = check.TotalOrders;
         // The orders whose invoice state could not be read, as their own issues stood before this run (UnreadableOrderKeysAsync).
         var unreadableBefore = await UnreadableOrderKeysAsync(tenantId, connectionId, isTrendyol, now, retire: false, cancellationToken);
         // A Trendyol package lookup can scan the order stream page by page, so one order may take
@@ -272,47 +148,229 @@ internal sealed partial class InvoiceReconciliationService(
             totalOrders == 0 ? "Kontrol edilecek sipariş bulunamadı" : $"0 / {totalOrders:N0} sipariş kontrol edildi",
             cancellationToken);
 
-        var changedOrders = 0;
-        // Whether the order being read had its invoice state read fail (a counted adapter failure of that read; the
-        // opportunistic hydration of a claim-built order before it does not count).
-        var currentOrderFailed = false;
-        async Task ReconcileOrderInvoiceAsync(string externalOrderId)
+        var (processedOrders, failedOrders, stoppedByTimeBudget) = await RunInvoiceCheckLoopAsync(check, timeBudget, batchStartedAt, cancellationToken);
+        var newlyFailed = await FinishInvoiceCheckAsync(check, processedOrders, stoppedByTimeBudget, now, unreadableBefore, cancellationToken);
+        return new InvoiceCheckRun(isTrendyol && stoppedByTimeBudget, failedOrders, processedOrders, newlyFailed);
+    }
+
+    // The order a check was asked for alone (the order page's own check), when the payload names one.
+    private static Guid? TargetedOrderId(string payloadJson)
+    {
+        Guid? targetedOrderId = null;
+        try
         {
-            if (isTrendyol)
-            {
-                // Historical return claims can create a deliberately partial
-                // order projection. Hydrate those rows from the full read-only
-                // order contract before reconciling package invoice data.
-                if (!await HydrateTrendyolReturnClaimOrder(tenantId, connectionId, externalOrderId, correlationId, cancellationToken))
-                    return;
-                var failuresBefore = run.FailedCount;
-                await ReconcileTrendyolPackageInvoices(tenantId, connectionId, externalOrderId, correlationId, sweepOrderIds.Contains(externalOrderId), batchObservedPackages, cancellationToken);
-                if (run.FailedCount > failuresBefore) currentOrderFailed = true;
-                return;
-            }
+            using var payload = JsonDocument.Parse(payloadJson);
+            if (payload.RootElement.TryGetProperty("targetOrderId", out var targetOrderElement)
+                && targetOrderElement.ValueKind == JsonValueKind.String
+                && targetOrderElement.TryGetGuid(out var parsedTargetOrderId))
+                targetedOrderId = parsedTargetOrderId;
+        }
+        catch (JsonException)
+        {
+            // The normal scheduled payload is valid and has no targetOrderId.
+        }
+        return targetedOrderId;
+    }
 
-            TrackRequest();
-            var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-invoice-reconciliation:{externalOrderId}"), externalOrderId, cancellationToken);
-            if (!result.IsSuccess)
-            {
-                if (result.Error?.Class != AdapterErrorClass.NotFound) TrackResultFailure(result.Error);
-                // NotFound too: the order's invoice state stays unread (it keeps its issue below).
-                currentOrderFailed = true;
-                await RecordIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", result.Error!.Code,
-                    $"Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
-                return;
-            }
+    // The run's orders: the one asked for, or a batch by the platform's own rotation.
+    private async Task<InvoiceCheckBatch> SelectInvoiceCheckBatchAsync(Guid tenantId, Guid connectionId, Guid? targetedOrderId, bool isHepsiburada, bool isTrendyol, int batchSize, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var eligibleOrders = targetedOrderId is { } requestedOrderId
+            ? db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId
+                && order.ConnectionId == connectionId
+                && order.Id == requestedOrderId
+                && order.ExternalOrderId != null
+                && !DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus)
+                && db.ShipmentPackages.Any(package => package.TenantId == tenantId
+                    && package.ConnectionId == connectionId
+                    && package.OrderId == order.Id
+                    && package.Status != ShipmentPackageStatus.Cancelled))
+            : DueInvoiceReconciliationOrders(tenantId, connectionId, now);
+        var batch = new InvoiceCheckBatch();
+        if (targetedOrderId is not null)
+        {
+            batch.ExternalOrderIds = await eligibleOrders.OrderBy(order => order.Id)
+                .Select(order => order.ExternalOrderId)
+                .Take(1)
+                .ToListAsync(cancellationToken);
+        }
+        else if (isHepsiburada)
+            await SelectHepsiburadaBatchAsync(batch, eligibleOrders, tenantId, connectionId, batchSize, cancellationToken);
+        else if (isTrendyol)
+            await SelectTrendyolBatchAsync(batch, tenantId, connectionId, batchSize, now, cancellationToken);
+        else
+            await SelectRotatingBatchAsync(batch, eligibleOrders, tenantId, connectionId, batchSize, cancellationToken);
+        return batch;
+    }
 
-            TrackReceived();
-            var updatedBefore = run.UpdatedCount;
-            if (isHepsiburada && !await MergeHepsiburadaOrderInvoiceState(tenantId, connectionId, result.Value!, cancellationToken))
-                hepsiburadaInvoiceStatusUnavailable.Add(externalOrderId);
-            await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: isShopify);
-            // "İşlenen" counts orders, not rows: one order read once is processed once, however many of its rows moved.
-            if (run.UpdatedCount > updatedBefore) changedOrders++;
-            await ResolveIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", cancellationToken);
+    private async Task SelectHepsiburadaBatchAsync(InvoiceCheckBatch batch, IQueryable<Order> eligibleOrders, Guid tenantId, Guid connectionId, int batchSize, CancellationToken cancellationToken)
+    {
+        // Order detail is the only documented source for hasInvoice. Rotate
+        // by immutable order ID: UpdatedAt changes during every upsert and
+        // would move reconciled orders ahead of the cursor indefinitely.
+        batch.InvoiceCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
+        var afterOrderId = HepsiburadaInvoiceReconciliationBatchPolicy.ReadCursor(batch.InvoiceCursor.OpaqueCursor)?.OrderId;
+        var afterCursorQuery = eligibleOrders;
+        if (afterOrderId is { } cursorOrderId)
+            afterCursorQuery = afterCursorQuery.Where(order => order.Id.CompareTo(cursorOrderId) > 0);
+        var afterCursor = await afterCursorQuery
+            .OrderBy(order => order.Id)
+            .Select(order => new HepsiburadaInvoiceOrderCandidate(order.Id, order.ExternalOrderId))
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyCollection<HepsiburadaInvoiceOrderCandidate> wrapped = [];
+        if (afterOrderId is { } wrapOrderId && afterCursor.Count < batchSize)
+        {
+            wrapped = await eligibleOrders
+                .Where(order => order.Id.CompareTo(wrapOrderId) <= 0)
+                .OrderBy(order => order.Id)
+                .Select(order => new HepsiburadaInvoiceOrderCandidate(order.Id, order.ExternalOrderId))
+                .Take(batchSize - afterCursor.Count)
+                .ToListAsync(cancellationToken);
         }
 
+        var selected = HepsiburadaInvoiceReconciliationBatchPolicy.Select(afterCursor, wrapped, batchSize);
+        batch.ExternalOrderIds = selected.Select(candidate => candidate.ExternalOrderId).ToList();
+        batch.CursorAfterOrder = selected.Select(HepsiburadaInvoiceReconciliationBatchPolicy.WriteCursor).ToList<string?>();
+    }
+
+    private async Task SelectTrendyolBatchAsync(InvoiceCheckBatch batch, Guid tenantId, Guid connectionId, int batchSize, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // Orders whose local invoice still waits for its confirmation are read on every run. The other
+        // shipped or delivered packages still uninvoiced on Trendyol are read in one sweep
+        // every six hours; the sweep keeps its position, so a cut-short run resumes it.
+        // Scan 25 Nov 2026 (A-3): the waiting orders rotate on their own cursor (the run's
+        // ORDER_INVOICE_RECONCILIATION row, as on the other platforms) and wrap at the end, so more than
+        // a batch of them no longer keeps the same first orders. While a sweep is due they take at most
+        // the batch less TrendyolInvoiceReconciliationPolicy.SweepReservedSlots, so a long waiting list never
+        // leaves the sweep without room; otherwise they take the whole batch.
+        var invoiceCursor = batch.InvoiceCursor = await Cursor(tenantId, connectionId, TrendyolInvoiceReconciliationPolicy.SweepCursorResource, cancellationToken);
+        var sweepDue = TrendyolInvoiceReconciliationPolicy.SweepDue(invoiceCursor.OpaqueCursor, invoiceCursor.LastSuccessAt, now);
+        var unresolvedLimit = TrendyolInvoiceReconciliationPolicy.WaitingLimit(batchSize, sweepDue);
+        var unresolvedCursor = batch.UnresolvedCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
+        var unresolvedAfterOrderId = OrderInvoiceReconciliationBatchPolicy.ReadCursor(unresolvedCursor.OpaqueCursor);
+        var unresolvedQuery = TrendyolUnresolvedInvoiceOrders(tenantId, connectionId);
+        var unresolvedAfterCursorQuery = unresolvedQuery;
+        if (unresolvedAfterOrderId is { } unresolvedCursorOrderId)
+            unresolvedAfterCursorQuery = unresolvedAfterCursorQuery.Where(order => order.Id.CompareTo(unresolvedCursorOrderId) > 0);
+        var unresolvedAfterCursor = await unresolvedAfterCursorQuery
+            .OrderBy(order => order.Id)
+            .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
+            .Take(unresolvedLimit)
+            .ToListAsync(cancellationToken);
+        IReadOnlyCollection<OrderInvoiceReconciliationCandidate> unresolvedWrapped = [];
+        if (unresolvedAfterOrderId is { } unresolvedWrapOrderId && unresolvedAfterCursor.Count < unresolvedLimit)
+        {
+            unresolvedWrapped = await unresolvedQuery
+                .Where(order => order.Id.CompareTo(unresolvedWrapOrderId) <= 0)
+                .OrderBy(order => order.Id)
+                .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
+                .Take(unresolvedLimit - unresolvedAfterCursor.Count)
+                .ToListAsync(cancellationToken);
+        }
+        var unresolved = OrderInvoiceReconciliationBatchPolicy.Select(unresolvedAfterCursor, unresolvedWrapped, unresolvedLimit);
+        batch.ExternalOrderIds = unresolved.Select(candidate => candidate.ExternalOrderId).ToList();
+        batch.CursorAfterOrder = unresolved.Select(_ => (string?)null).ToList();
+        batch.UnresolvedCursorAfterOrder = unresolved.Select(candidate => OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId)).ToList();
+        var sweepRoom = batchSize - unresolved.Count;
+        if (sweepRoom > 0 && sweepDue)
+        {
+            var unresolvedIds = unresolved.Select(candidate => candidate.OrderId).ToList();
+            var sweepQuery = TrendyolInvoiceSweepOrders(tenantId, connectionId, now).Where(order => !unresolvedIds.Contains(order.Id));
+            if (OrderInvoiceReconciliationBatchPolicy.ReadCursor(invoiceCursor.OpaqueCursor) is { } sweepPosition)
+                sweepQuery = sweepQuery.Where(order => order.Id.CompareTo(sweepPosition) > 0);
+            var sweep = await sweepQuery
+                .OrderBy(order => order.Id)
+                .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
+                .Take(sweepRoom)
+                .ToListAsync(cancellationToken);
+            foreach (var candidate in sweep)
+            {
+                batch.ExternalOrderIds.Add(candidate.ExternalOrderId);
+                batch.CursorAfterOrder.Add(OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId));
+                batch.SweepOrderIds.Add(candidate.ExternalOrderId);
+            }
+            batch.SweepFinishesWithBatch = sweep.Count < sweepRoom;
+        }
+    }
+
+    private async Task SelectRotatingBatchAsync(InvoiceCheckBatch batch, IQueryable<Order> eligibleOrders, Guid tenantId, Guid connectionId, int batchSize, CancellationToken cancellationToken)
+    {
+        // Unknown Trendyol/Shopify invoice payloads cannot be advanced by
+        // MarketplaceInvoiceObservedAt. Rotate on stable order IDs so one
+        // unchanged first page cannot starve the rest of the catalog.
+        batch.InvoiceCursor = await Cursor(tenantId, connectionId, "ORDER_INVOICE_RECONCILIATION", cancellationToken);
+        var afterOrderId = OrderInvoiceReconciliationBatchPolicy.ReadCursor(batch.InvoiceCursor.OpaqueCursor);
+        var afterCursorQuery = eligibleOrders;
+        if (afterOrderId is { } cursorOrderId)
+            afterCursorQuery = afterCursorQuery.Where(order => order.Id.CompareTo(cursorOrderId) > 0);
+        var afterCursor = await afterCursorQuery
+            .OrderBy(order => order.Id)
+            .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        IReadOnlyCollection<OrderInvoiceReconciliationCandidate> wrapped = [];
+        if (afterOrderId is { } wrapOrderId && afterCursor.Count < batchSize)
+        {
+            wrapped = await eligibleOrders
+                .Where(order => order.Id.CompareTo(wrapOrderId) <= 0)
+                .OrderBy(order => order.Id)
+                .Select(order => new OrderInvoiceReconciliationCandidate(order.Id, order.ExternalOrderId))
+                .Take(batchSize - afterCursor.Count)
+                .ToListAsync(cancellationToken);
+        }
+
+        var selected = OrderInvoiceReconciliationBatchPolicy.Select(afterCursor, wrapped, batchSize);
+        batch.ExternalOrderIds = selected.Select(candidate => candidate.ExternalOrderId).ToList();
+        batch.CursorAfterOrder = selected.Select(candidate => OrderInvoiceReconciliationBatchPolicy.WriteCursor(candidate.OrderId)).ToList<string?>();
+    }
+
+    // One order's invoice state: Trendyol's packages, or the order detail of the others.
+    private async Task ReconcileOrderInvoiceAsync(InvoiceCheck check, string externalOrderId, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, correlationId) = (check.TenantId, check.ConnectionId, check.CorrelationId);
+        if (check.IsTrendyol)
+        {
+            // Historical return claims can create a deliberately partial
+            // order projection. Hydrate those rows from the full read-only
+            // order contract before reconciling package invoice data.
+            if (!await HydrateTrendyolReturnClaimOrder(tenantId, connectionId, externalOrderId, correlationId, cancellationToken))
+                return;
+            var failuresBefore = run.FailedCount;
+            await ReconcileTrendyolPackageInvoices(tenantId, connectionId, externalOrderId, correlationId, check.Batch.SweepOrderIds.Contains(externalOrderId), check.BatchObservedPackages, cancellationToken);
+            if (run.FailedCount > failuresBefore) check.CurrentOrderFailed = true;
+            return;
+        }
+
+        TrackRequest();
+        var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-invoice-reconciliation:{externalOrderId}"), externalOrderId, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            if (result.Error?.Class != AdapterErrorClass.NotFound) TrackResultFailure(result.Error);
+            // NotFound too: the order's invoice state stays unread (it keeps its issue below).
+            check.CurrentOrderFailed = true;
+            await RecordIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", result.Error!.Code,
+                $"Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
+            return;
+        }
+
+        TrackReceived();
+        var updatedBefore = run.UpdatedCount;
+        if (check.IsHepsiburada && !await MergeHepsiburadaOrderInvoiceState(tenantId, connectionId, result.Value!, cancellationToken))
+            check.HepsiburadaInvoiceStatusUnavailable.Add(externalOrderId);
+        await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: check.IsShopify);
+        // "İşlenen" counts orders, not rows: one order read once is processed once, however many of its rows moved.
+        if (run.UpdatedCount > updatedBefore) check.ChangedOrders++;
+        await ResolveIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", cancellationToken);
+    }
+
+    // The batch's orders one by one within the time budget, each checkpointed with its cursor position.
+    private async Task<(int ProcessedOrders, int FailedOrders, bool StoppedByTimeBudget)> RunInvoiceCheckLoopAsync(InvoiceCheck check, TimeSpan timeBudget, DateTimeOffset batchStartedAt, CancellationToken cancellationToken)
+    {
+        var (batch, isTrendyol, totalOrders) = (check.Batch, check.IsTrendyol, check.TotalOrders);
+        var externalOrderIds = batch.ExternalOrderIds;
         var processedOrders = 0;
         var failedOrders = 0;
         var stoppedByTimeBudget = false;
@@ -324,10 +382,10 @@ internal sealed partial class InvoiceReconciliationService(
                 break;
             }
 
-            currentOrderFailed = false;
+            check.CurrentOrderFailed = false;
             try
             {
-                await ReconcileOrderInvoiceAsync(externalOrderIds[index]);
+                await ReconcileOrderInvoiceAsync(check, externalOrderIds[index], cancellationToken);
             }
             finally
             {
@@ -336,54 +394,61 @@ internal sealed partial class InvoiceReconciliationService(
                 {
                     var percent = totalOrders == 0 ? 100 : Math.Min(99, (int)Math.Floor(processedOrders * 100d / totalOrders));
                     await UpdateOrderInvoiceReconciliationProgressAsync(
-                        tenantId,
-                        jobId,
+                        check.TenantId,
+                        check.JobId,
                         processedOrders,
                         totalOrders,
                         percent,
                         $"{processedOrders:N0} / {totalOrders:N0} sipariş kontrol edildi",
                         cancellationToken,
-                        isTrendyol ? null : changedOrders);
+                        isTrendyol ? null : check.ChangedOrders);
                 }
             }
 
             // Checkpoint: the finished order's changes and the cursor position are saved together.
             var checkpointSaved = true;
             var cursorMoved = false;
-            if (invoiceCursor is not null && index < cursorAfterOrder.Count && cursorAfterOrder[index] is { } position)
+            if (batch.InvoiceCursor is not null && index < batch.CursorAfterOrder.Count && batch.CursorAfterOrder[index] is { } position)
             {
-                SyncCursorWrites.SetCursor(invoiceCursor, position);
-                invoiceCursor.BumpVersion();
+                SyncCursorWrites.SetCursor(batch.InvoiceCursor, position);
+                batch.InvoiceCursor.BumpVersion();
                 cursorMoved = true;
             }
-            if (unresolvedCursor is not null && index < unresolvedCursorAfterOrder.Count)
+            if (batch.UnresolvedCursor is not null && index < batch.UnresolvedCursorAfterOrder.Count)
             {
-                SyncCursorWrites.SetCursor(unresolvedCursor, unresolvedCursorAfterOrder[index]);
-                unresolvedCursor.BumpVersion();
+                SyncCursorWrites.SetCursor(batch.UnresolvedCursor, batch.UnresolvedCursorAfterOrder[index]);
+                batch.UnresolvedCursor.BumpVersion();
                 cursorMoved = true;
             }
             if (cursorMoved || isTrendyol)
-                checkpointSaved = await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
+                checkpointSaved = await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, check.KeptCursors);
 
             // A newer write landed on this order's invoice rows meanwhile: read the order once more against it.
             if (!checkpointSaved && !cancellationToken.IsCancellationRequested)
             {
-                await ReconcileOrderInvoiceAsync(externalOrderIds[index]);
-                await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
+                await ReconcileOrderInvoiceAsync(check, externalOrderIds[index], cancellationToken);
+                await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, check.KeptCursors);
             }
-            if (currentOrderFailed) failedOrders++;
+            if (check.CurrentOrderFailed) failedOrders++;
         }
+        return (processedOrders, failedOrders, stoppedByTimeBudget);
+    }
 
-        if (isHepsiburada)
+    // After the batch: Hepsiburada's missing-invoice list, the end of a finished Trendyol sweep, the last saves, the
+    // unreadable orders' summary and the final progress. True when an order newly joined the unreadable ones.
+    private async Task<bool> FinishInvoiceCheckAsync(InvoiceCheck check, int processedOrders, bool stoppedByTimeBudget, DateTimeOffset now, HashSet<string> unreadableBefore, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, isTrendyol, invoiceCursor, totalOrders) = (check.TenantId, check.ConnectionId, check.IsTrendyol, check.Batch.InvoiceCursor, check.TotalOrders);
+        if (check.IsHepsiburada)
         {
-            if (hepsiburadaInvoiceStatusUnavailable.Count == 0)
+            if (check.HepsiburadaInvoiceStatusUnavailable.Count == 0)
                 await ResolveIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:invoice-status-contract", cancellationToken);
             // The missing-invoice list is read every run: it also names orders the panel lacks.
-            await ReconcileHepsiburadaMissingInvoiceStatuses(tenantId, connectionId, correlationId, hepsiburadaInvoiceStatusUnavailable, cancellationToken);
+            await ReconcileHepsiburadaMissingInvoiceStatuses(tenantId, connectionId, check.CorrelationId, check.HepsiburadaInvoiceStatusUnavailable, cancellationToken);
         }
 
         // The sweep is complete once its last orders are read; the next one starts six hours later.
-        if (isTrendyol && invoiceCursor is not null && sweepFinishesWithBatch && !stoppedByTimeBudget && !cancellationToken.IsCancellationRequested)
+        if (isTrendyol && invoiceCursor is not null && check.Batch.SweepFinishesWithBatch && !stoppedByTimeBudget && !cancellationToken.IsCancellationRequested)
         {
             SyncCursorWrites.SetCursor(invoiceCursor, null);
             SyncCursorWrites.MarkSuccess(invoiceCursor, timeProvider.GetUtcNow());
@@ -391,17 +456,17 @@ internal sealed partial class InvoiceReconciliationService(
         }
 
         if (invoiceCursor is not null || isTrendyol)
-            await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
+            await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, check.KeptCursors);
         var newlyFailed = false;
         if (!cancellationToken.IsCancellationRequested)
         {
             newlyFailed = await NoteUnreadableOrdersAsync(tenantId, connectionId, isTrendyol, now, unreadableBefore, cancellationToken);
-            await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
+            await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, check.KeptCursors);
         }
 
         await UpdateOrderInvoiceReconciliationProgressAsync(
             tenantId,
-            jobId,
+            check.JobId,
             processedOrders,
             totalOrders,
             100,
@@ -411,9 +476,8 @@ internal sealed partial class InvoiceReconciliationService(
                     ? $"{processedOrders:N0} / {totalOrders:N0} sipariş kontrol edildi; süre sınırı nedeniyle kalanlar sonraki taramada"
                     : $"{totalOrders:N0} / {totalOrders:N0} sipariş kontrol edildi",
             cancellationToken,
-            isTrendyol ? null : changedOrders);
-
-        return new InvoiceCheckRun(isTrendyol && stoppedByTimeBudget, failedOrders, processedOrders, newlyFailed);
+            isTrendyol ? null : check.ChangedOrders);
+        return newlyFailed;
     }
 
     // Owner, 4 Dec 2026: an order the check keeps failing to read must not raise a problem on every run. Each such order keeps
