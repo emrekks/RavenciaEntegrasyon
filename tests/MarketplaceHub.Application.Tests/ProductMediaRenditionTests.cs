@@ -88,20 +88,26 @@ public sealed class ProductMediaRenditionTests
 [Collection("postgres-integration")]
 public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live)
+    private async Task<(Guid AssetId, string Sha256)> SeedAsync(bool live, bool jpeg = false)
     {
         var bytes = ProductMediaRenditionTests.Png(1024, 1536);
+        if (jpeg)
+        {
+            using var picture = NetVips.Image.NewFromBuffer(bytes);
+            bytes = picture.JpegsaveBuffer();
+        }
+        var (extension, mime) = jpeg ? ("jpg", "image/jpeg") : ("png", "image/png");
         var sha = Convert.ToHexString(SHA256.HashData(bytes));
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var storage = scope.ServiceProvider.GetRequiredService<IPrivateFileStorage>();
         var assetId = Guid.CreateVersion7();
         using var content = new MemoryStream(bytes);
-        var stored = await storage.SaveAsync(fixture.TenantId, $"{assetId:N}.png", "image/png", content, bytes.Length, CancellationToken.None);
+        var stored = await storage.SaveAsync(fixture.TenantId, $"{assetId:N}.{extension}", mime, content, bytes.Length, CancellationToken.None);
         var now = DateTimeOffset.UtcNow;
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = $"Görsel {assetId:N}", Description = "", VatRate = 10m, VatInclusion = "INCLUDED", DefaultListPrice = 0m, DefaultSalePrice = 0m, CreatedAt = now, UpdatedAt = now, Version = 1 };
         db.Products.Add(product);
-        db.FileAssets.Add(new FileAsset { Id = assetId, TenantId = fixture.TenantId, Classification = "PRODUCT_MEDIA", RelativePath = stored, OriginalNameSafe = "kapak.png", MimeType = "image/png", SizeBytes = bytes.Length, Sha256 = sha, Status = "ACTIVE", CreatedAt = now });
+        db.FileAssets.Add(new FileAsset { Id = assetId, TenantId = fixture.TenantId, Classification = "PRODUCT_MEDIA", RelativePath = stored, OriginalNameSafe = $"kapak.{extension}", MimeType = mime, SizeBytes = bytes.Length, Sha256 = sha, Status = "ACTIVE", CreatedAt = now });
         db.ProductMedia.Add(new ProductMedia { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = product.Id, FileAssetId = assetId, MediaRole = "GALLERY", SortOrder = 0, Status = "ACTIVE" });
         if (live)
         {
@@ -194,6 +200,75 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         var (draftId, draftSha) = await SeedAsync(live: false);
         using var hidden = await anonymous.SendAsync(Get($"/api/v1/public/product-media/{draftId:D}/content", $"\"{draftSha}\""));
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+    }
+
+    // Live 13 Dec 2026: Hepsiburada refused the extensionless public address ("3. görsel için verilen linkte geçerli bir
+    // görsel yer almalıdır") that answered HEAD with 405. The same picture answers HEAD like GET (no body) and is also
+    // served under its file type (.../content.png here), with the same checks: a draft is refused on every address, and
+    // the wrong type is not served.
+    [PostgreSqlFact]
+    public async Task The_public_picture_answers_HEAD_and_its_typed_address_with_the_same_bytes_and_checks()
+    {
+        var (assetId, sha) = await SeedAsync(live: true);
+        using var anonymous = fixture.Host!.CreateClient();
+        var bare = $"/api/v1/public/product-media/{assetId:D}/content";
+        using var got = await anonymous.SendAsync(Get(bare));
+        Assert.Equal(HttpStatusCode.OK, got.StatusCode);
+        var bytes = await got.Content.ReadAsByteArrayAsync();
+
+        foreach (var path in new[] { bare, bare + ".png" })
+        {
+            using (var head = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, path)))
+            {
+                Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+                Assert.Equal("image/png", head.Content.Headers.ContentType?.MediaType);
+                Assert.Equal(bytes.Length, head.Content.Headers.ContentLength);
+                Assert.Equal($"\"{sha}\"", head.Headers.ETag?.Tag);
+                Assert.Equal(["immutable", "max-age=31536000", "public"], ProductMediaRenditionTests.CacheControl(head));
+                Assert.Equal("nosniff", ProductMediaRenditionTests.Header(head, "X-Content-Type-Options"));
+                Assert.Empty(await head.Content.ReadAsByteArrayAsync());
+            }
+            using var typed = await anonymous.SendAsync(Get(path));
+            Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
+            Assert.Equal("image/png", typed.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("nosniff", ProductMediaRenditionTests.Header(typed, "X-Content-Type-Options"));
+            Assert.Equal(bytes, await typed.Content.ReadAsByteArrayAsync());
+            using var revalidated = await anonymous.SendAsync(Get(path, $"\"{sha}\""));
+            Assert.Equal(HttpStatusCode.NotModified, revalidated.StatusCode);
+        }
+        // A PNG is not served as a JPEG, nor under a type the endpoint does not know.
+        foreach (var wrong in new[] { ".jpg", ".jpeg", ".gif", ".PNG.jpg", ".png/x" })
+        {
+            using var refused = await anonymous.SendAsync(Get(bare + wrong));
+            Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        }
+
+        // A draft never sent is refused on every address and method alike.
+        var (draftId, _) = await SeedAsync(live: false);
+        foreach (var path in new[] { $"/api/v1/public/product-media/{draftId:D}/content", $"/api/v1/public/product-media/{draftId:D}/content.png" })
+            foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+            {
+                using var hidden = await anonymous.SendAsync(new HttpRequestMessage(method, path));
+                Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            }
+        // A JPEG answers under .jpg (and HEAD), not under .png.
+        var (jpegId, _) = await SeedAsync(live: true, jpeg: true);
+        var jpegPath = $"/api/v1/public/product-media/{jpegId:D}/content";
+        using (var bareJpeg = await anonymous.SendAsync(Get(jpegPath)))
+        using (var typedJpeg = await anonymous.SendAsync(Get(jpegPath + ".jpg")))
+        using (var headJpeg = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, jpegPath + ".jpg")))
+        using (var asPng = await anonymous.SendAsync(Get(jpegPath + ".png")))
+        {
+            Assert.Equal(HttpStatusCode.OK, typedJpeg.StatusCode);
+            Assert.Equal("image/jpeg", typedJpeg.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(await bareJpeg.Content.ReadAsByteArrayAsync(), await typedJpeg.Content.ReadAsByteArrayAsync());
+            Assert.Equal(HttpStatusCode.OK, headJpeg.StatusCode);
+            Assert.Equal("image/jpeg", headJpeg.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(HttpStatusCode.NotFound, asPng.StatusCode);
+        }
+        // An unknown id too.
+        using var unknown = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/api/v1/public/product-media/{Guid.CreateVersion7():D}/content.jpg"));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
     [PostgreSqlFact]

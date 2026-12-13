@@ -102,6 +102,11 @@ public sealed class ClientNetworkAndRateLimitTests
         Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/files/product-media/{asset:D}/content", address).Request));
         Assert.False(RateLimitPolicies.IsMediaContent(Request("/api/v1/files/product-media-url", address).Request));
         Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/files/product-media/{asset:D}/content", address, method: "POST").Request));
+        // The public picture's typed addresses and HEAD count as picture content too; the signed-in one has no typed address.
+        Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.jpg", address).Request));
+        Assert.True(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.png", address, method: "HEAD").Request));
+        Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/public/product-media/{asset:D}/content.exe", address).Request));
+        Assert.False(RateLimitPolicies.IsMediaContent(Request($"/api/v1/files/product-media/{asset:D}/content.jpg", address).Request));
     }
 
     private static DefaultHttpContext Request(string path, string address, string? cookie = null, string method = "GET")

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
 using MarketplaceHub.Api.Marketplace;
+using MarketplaceHub.Infrastructure.Files;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace MarketplaceHub.Api.Security;
@@ -50,12 +51,17 @@ public static class RateLimitPolicies
                 ? RateLimitPartition.GetFixedWindowLimiter($"network:{ClientNetwork.PartitionKey(context)}", _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = Window, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter(string.Empty));
 
-    // GET /api/v1/public/product-media/{id}/content and /api/v1/files/product-media/{id}/content.
-    internal static bool IsMediaContent(HttpRequest request) =>
-        (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
-        && (request.Path.StartsWithSegments("/api/v1/public/product-media", StringComparison.OrdinalIgnoreCase, out var rest)
-            || request.Path.StartsWithSegments("/api/v1/files/product-media", StringComparison.OrdinalIgnoreCase, out rest))
-        && rest.Value is { } tail && tail.Split('/', StringSplitOptions.RemoveEmptyEntries) is [_, var last] && string.Equals(last, "content", StringComparison.OrdinalIgnoreCase);
+    // GET/HEAD /api/v1/public/product-media/{id}/content (also .../content.jpg|.png, PublicProductMediaAddress) and
+    // /api/v1/files/product-media/{id}/content.
+    internal static bool IsMediaContent(HttpRequest request)
+    {
+        if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method)) return false;
+        var isPublic = request.Path.StartsWithSegments("/api/v1/public/product-media", StringComparison.OrdinalIgnoreCase, out var rest);
+        if (!isPublic && !request.Path.StartsWithSegments("/api/v1/files/product-media", StringComparison.OrdinalIgnoreCase, out rest)) return false;
+        if (rest.Value is not { } tail || tail.Split('/', StringSplitOptions.RemoveEmptyEntries) is not [_, var last]) return false;
+        return string.Equals(last, "content", StringComparison.OrdinalIgnoreCase)
+            || isPublic && PublicProductMediaAddress.Types.Any(type => string.Equals(last, "content." + type.Extension, StringComparison.OrdinalIgnoreCase));
+    }
 
     // The session cookie, hashed, names the bucket: the session is not looked up yet when the limiter runs.
     internal static string StepPartition(HttpContext context)

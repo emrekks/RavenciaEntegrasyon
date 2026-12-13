@@ -345,6 +345,25 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   never goes without image1. Which pictures Hepsiburada keeps beyond the slots sent is not documented: watch the first
   live pictures-only update (status `MEDIA` field result) before relying on it.
 
+## Panel-hosted picture address (13 Dec 2026)
+- Live 13 Dec 2026 00:27Z, SLR007VCD (7 colours, 42 variants, pictures-alone update): every variant came back `MEDIA`
+  REJECTED "3. görsel için verilen linkte geçerli bir görsel yer almalıdır." within 2 minutes (status read). image1/2 were
+  Trendyol CDN addresses ending in `.jpg` (taken); image3 was the panel's own
+  `https://panel.ravencia.com/api/v1/public/product-media/{id}/content`: GET 200 `image/jpeg`, 744,220 bytes, baseline
+  JFIF 2400x3600, 3 components (sRGB ICC), no redirect, 200 with an empty User-Agent too; but HEAD answered 405
+  (`Allow: GET`) and the address has no file extension. First time Hepsiburada was sent that address; Trendyol took it in
+  19 PRODUCT_UPDATE jobs (14 Nov-12 Dec). CrowdSec had no decision (HTTP scenarios in simulation), the media rate limit is
+  6000/min. Caddy did not log `/api/v1/public/*` then, so what Hepsiburada requested is not known.
+- Documented: the image URL must be reachable, is tried 5 times, png and jpg only (offline `hepsiburada-api-son.md:520`);
+  every sample image URL ends in `.jpg`, and invoice links must be `.pdf` addressed (:80). Neither HEAD nor an extension
+  rule is written down: the cause is HEAD 405 or the missing extension (probable, not proven).
+- Since then Hepsiburada (publication, whole update, pictures alone) gets the stored picture as
+  `.../content.jpg` / `.../content.png` by its stored type (`ProductPublicationComposer.BuildTypedPublicProductMediaUrl`);
+  the public endpoint answers GET and HEAD on the bare and the typed address with one check (a typed address serves only
+  its own type). Every other marketplace keeps the bare `.../content` (golden
+  `Fixtures/Catalog/model-composers-panel-pictures.golden.json`). Caddy now logs `/api/v1/public/product-media/*`, so the
+  next refusal shows Hepsiburada's requests (`/prod-logs journal caddy --grep product-media`).
+
 ## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
 - ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no
   hbSku, so it cannot be in the file. Live (RYP003T): 7 colours, 28 variants, 18 linked; a new size on every colour (not

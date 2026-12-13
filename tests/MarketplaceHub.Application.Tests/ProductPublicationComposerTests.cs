@@ -58,6 +58,23 @@ public sealed class ProductPublicationComposerTests
             ProductPublicationComposer.BuildPublicProductMediaUrl("https://panel.ravencia.com", assetId));
     }
 
+    // Hepsiburada's address names the file type (live 13 Dec 2026: the bare .../content was refused); a type the
+    // public endpoint does not serve keeps the bare address, and an unusable base still gives none.
+    [Theory]
+    [InlineData("image/jpeg", "/content.jpg")]
+    [InlineData("IMAGE/JPEG", "/content.jpg")]
+    [InlineData("image/png", "/content.png")]
+    [InlineData("image/webp", "/content")]
+    [InlineData("image/remote", "/content")]
+    [InlineData(null, "/content")]
+    public void LocalProductMedia_TypedAddressNamesTheFileType(string? mimeType, string ending)
+    {
+        var assetId = Guid.Parse("0190abcd-1234-7123-8123-123456789abc");
+        Assert.Equal($"https://panel.ravencia.com/api/v1/public/product-media/{assetId:D}{ending}",
+            ProductPublicationComposer.BuildTypedPublicProductMediaUrl("https://panel.ravencia.com", assetId, mimeType));
+        Assert.Null(ProductPublicationComposer.BuildTypedPublicProductMediaUrl("http://panel.ravencia.com", assetId, mimeType));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
