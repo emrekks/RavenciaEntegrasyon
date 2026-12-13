@@ -28,7 +28,7 @@ public static class DependencyInjection
     {
         var connection = WithMaxPoolSize(WithoutJit(RequiredSecret(configuration, "ConnectionStrings:AppDb")), configuration["Database:MaxPoolSize"]);
         var credentialKey = Convert.FromBase64String(RequiredSecret(configuration, "Security:CredentialKey"));
-        var filesRoot = configuration["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "private-files");
+        var filesRoot = PrivateFileStorage.RootFrom(configuration);
         var keysRoot = configuration["DataProtection:KeysRoot"] ?? Path.Combine(AppContext.BaseDirectory, "dp-keys");
 
         // ARC-011 F1: the tenant filter shadow (counts queries compiled without a TenantId condition; decides and changes nothing).

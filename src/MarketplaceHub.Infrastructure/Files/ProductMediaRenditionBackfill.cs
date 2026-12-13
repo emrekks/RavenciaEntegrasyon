@@ -8,9 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Files;
 
-// Gives the product photos stored before thumbnails existed their small copies, once per worker start: it walks the
-// active uploaded photos newest first, one at a time, and skips those that already have both copies, so a later
-// start only checks file names. It never blocks a deploy (it starts after the worker is up) and a picture it
+// Gives the stored product photos the copies they lack (the panel's two thumbnails and Hepsiburada's plain JPEG copy,
+// ProductMediaRenditions), once per worker start: it walks the active uploaded photos newest first, one at a time, and
+// skips those that already have every copy, so a later start only checks file names. It never blocks a deploy (it starts after the worker is up) and a picture it
 // cannot read is logged and left to the original.
 public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, ProductMediaRenditions renditions, IPrivateFileStorage storage, TimeProvider timeProvider, ILogger<ProductMediaRenditionBackfill> logger) : BackgroundService
 {
@@ -28,7 +28,7 @@ public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, P
             var watch = Stopwatch.StartNew();
             await using var scope = scopes.CreateAsyncScope();
             var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), storage, renditions, Pause, timeProvider, stoppingToken);
-            logger.LogInformation("Product media rendition backfill finished: {Checked} photos checked, {Generated} given thumbnails, {Failed} failed, in {ElapsedSeconds:0.0} s",
+            logger.LogInformation("Product media rendition backfill finished: {Checked} photos checked, {Generated} given copies, {Failed} failed, in {ElapsedSeconds:0.0} s",
                 outcome.Checked, outcome.Generated, outcome.Failed, watch.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -45,14 +45,14 @@ public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, P
         int generated = 0, failed = 0;
         foreach (var asset in assets)
         {
-            if (renditions.HasAll(asset.TenantId, asset.Id)) continue;
-            var made = await renditions.TryEnsureAsync(asset.TenantId, asset.Id, async token =>
+            if (renditions.HasAll(asset.TenantId, asset.Id) && renditions.HasMarketplace(asset.TenantId, asset.Id)) continue;
+            var made = await renditions.TryEnsureEveryAsync(asset.TenantId, asset.Id, async token =>
             {
                 await using var original = await storage.OpenReadAsync(asset.TenantId, asset.RelativePath, token);
                 using var buffer = new MemoryStream();
                 await original.CopyToAsync(buffer, token);
                 return buffer.ToArray();
-            }, cancellationToken);
+            }, marketplace: true, cancellationToken);
             if (made) generated++; else failed++;
             if (pause > TimeSpan.Zero) await Task.Delay(pause, timeProvider, cancellationToken);
         }

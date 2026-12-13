@@ -5,21 +5,30 @@ using NetVips;
 namespace MarketplaceHub.Infrastructure.Files;
 
 // Small WebP copies of an uploaded product photo for the panel's frames: 168x252 for the list, order, return and
-// editor thumbnails (54-92 px wide, sharp up to 3x density) and 480x720 for the preview. The original stays as it
-// was and is what marketplaces get (/public/product-media/). A copy lives beside its tenant's files as
-// {tenant}/renditions/{asset}-w{width}.webp; a file asset never changes (a new upload is a new id), so the copy is
-// written once and served as immutable. Copies are made at upload, by the worker's one-time backfill and, when one
-// is still missing, on the first request that asks for it.
-// The marketplace copy ({asset}-m1800.jpg) is the picture Hepsiburada gets (PublicProductMediaAddress.MarketplaceJpegName):
-// a plain sRGB JPEG, long edge at most 1800 px, no ICC/EXIF. Live 13 Dec 2026 Hepsiburada fetched a 2400x3600 JPEG
-// with an ICC profile (200, all bytes) and refused it as "geçerli bir görsel" while 1200x1800 pictures passed. It is
-// made on the first request that asks for it, under the same gate.
+// editor thumbnails (54-92 px wide, sharp up to 3x density) and 480x720 for the preview. A copy lives beside its tenant's
+// files as {tenant}/renditions/{asset}-w{width}.webp; a file asset never changes (a new upload is a new id), so the copy
+// is written once and served as immutable. Copies are made at upload, by the worker's background fill at start and,
+// when one is still missing, on the first request that asks for it.
+// The marketplace copy ({asset}-m1800v{version}.jpg) is the picture Hepsiburada gets (PublicProductMediaAddress.MarketplaceJpegName);
+// every other marketplace gets the original. It is a plain sRGB JPEG, long edge at most 1800 px, no ICC/EXIF. Live 13 Dec
+// 2026 Hepsiburada fetched a 2400x3600 JPEG with an ICC profile (200, all bytes) and refused it as "geçerli bir görsel"
+// while 1200x1800 pictures passed; it then refused this copy too, as the picture (a size chart) breaks its content
+// rules, so size and ICC were not the cause (marketplace-docs hepsiburada.md). It is made with the thumbnails (upload, worker fill); the first request or the
+// Hepsiburada composer makes a missing one. MarketplaceRenderVersion names the render in the file and its tag: a change
+// to RenderMarketplaceJpeg raises it, so no immutable copy of the old render is served again.
 public sealed class ProductMediaRenditions
 {
     public static readonly IReadOnlyList<int> Widths = [168, 480];
     public const int MarketplaceLongEdge = 1800;
-    // A 4-core host: at most two pictures are decoded at once, each on one libvips thread.
-    private readonly SemaphoreSlim _gate = new(2, 2);
+    public const int MarketplaceRenderVersion = 1;
+    // "m1800v1": the marketplace copy's file and tag suffix.
+    public static readonly string MarketplaceCopyName = $"m{MarketplaceLongEdge}v{MarketplaceRenderVersion}";
+    // A 4-core host: at most two pictures are decoded at once in the process (every instance shares the gate), each on
+    // one libvips thread.
+    private static readonly SemaphoreSlim Gate = new(2, 2);
+    // One picture is rendered by one caller at a time: a second request for the same asset waits here and then finds the
+    // copy written (striped by asset id, so the set never grows).
+    private static readonly SemaphoreSlim[] AssetLocks = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
     private readonly string _root;
     private readonly ILogger _logger;
     private static readonly Lazy<bool> Configured = new(Configure);
@@ -38,6 +47,8 @@ public sealed class ProductMediaRenditions
 
     public bool HasAll(Guid tenantId, Guid assetId) => Widths.All(width => Exists(tenantId, assetId, width));
 
+    public bool HasMarketplace(Guid tenantId, Guid assetId) => File.Exists(MarketplacePath(tenantId, assetId));
+
     public Stream? TryOpen(Guid tenantId, Guid assetId, int width) => Open(FullPath(tenantId, assetId, width));
 
     public Stream? TryOpenMarketplace(Guid tenantId, Guid assetId) => Open(MarketplacePath(tenantId, assetId));
@@ -49,53 +60,62 @@ public sealed class ProductMediaRenditions
         catch (DirectoryNotFoundException) { return null; }
     }
 
-    // Writes the missing copies from the original's bytes. False (logged) when the picture cannot be read or
-    // rendered; the caller then serves the original. Cancellation still throws.
-    public async Task<bool> TryEnsureAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken)
+    // The panel's thumbnails, from the original's bytes. False (logged) when the picture cannot be read or rendered; the
+    // caller then serves the original. Cancellation still throws.
+    public Task<bool> TryEnsureAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken) =>
+        EnsureAsync(tenantId, assetId, readOriginal, thumbnails: true, marketplace: false, cancellationToken);
+
+    // The marketplace copy alone: false (logged) when the picture cannot be read or rendered; the public endpoint then
+    // answers 404 and the Hepsiburada composer stops (the original is what the marketplace refused). Cancellation throws.
+    public Task<bool> TryEnsureMarketplaceAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken) =>
+        EnsureAsync(tenantId, assetId, readOriginal, thumbnails: false, marketplace: true, cancellationToken);
+
+    // Upload and the worker's fill: the thumbnails and, for a JPEG or PNG (marketplace), the marketplace copy, from one
+    // read of the original, so Hepsiburada's first fetch does not wait for a render. False (logged) when a copy failed.
+    public Task<bool> TryEnsureEveryAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool marketplace, CancellationToken cancellationToken) =>
+        EnsureAsync(tenantId, assetId, readOriginal, thumbnails: true, marketplace, cancellationToken);
+
+    private async Task<bool> EnsureAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool thumbnails, bool marketplace, CancellationToken cancellationToken)
     {
-        if (HasAll(tenantId, assetId)) return true;
-        await _gate.WaitAsync(cancellationToken);
+        bool Complete() => (!thumbnails || HasAll(tenantId, assetId)) && (!marketplace || HasMarketplace(tenantId, assetId));
+        if (Complete()) return true;
+        var assetLock = AssetLocks[(int)((uint)assetId.GetHashCode() % (uint)AssetLocks.Length)];
+        await assetLock.WaitAsync(cancellationToken);
         try
         {
-            var missing = Widths.Where(width => !Exists(tenantId, assetId, width)).ToList();
-            if (missing.Count == 0) return true;
-            var source = await readOriginal(cancellationToken);
-            foreach (var width in missing)
-                await WriteAsync(FullPath(tenantId, assetId, width), Render(source, width), cancellationToken);
-            return true;
+            // A caller that waited for the same picture finds the copies the first one wrote.
+            if (Complete()) return true;
+            await Gate.WaitAsync(cancellationToken);
+            try
+            {
+                var source = await readOriginal(cancellationToken);
+                if (thumbnails)
+                    foreach (var width in Widths.Where(width => !Exists(tenantId, assetId, width)))
+                        await WriteAsync(FullPath(tenantId, assetId, width), Render(source, width), cancellationToken);
+                if (marketplace && !HasMarketplace(tenantId, assetId))
+                {
+                    await WriteAsync(MarketplacePath(tenantId, assetId), RenderMarketplaceJpeg(source), cancellationToken);
+                    DeleteFiles(OldMarketplacePaths(tenantId, assetId));
+                }
+                return true;
+            }
+            finally { Gate.Release(); }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _logger.LogWarning(exception, "Product media rendition failed for asset {AssetId}", assetId);
             return false;
         }
-        finally { _gate.Release(); }
+        finally { assetLock.Release(); }
     }
 
-    // Writes the marketplace copy when it is missing, as TryEnsureAsync does: false (logged) when the picture cannot be
-    // read or rendered, and the caller answers 404 (the original is what the marketplace refused). Cancellation throws.
-    public async Task<bool> TryEnsureMarketplaceAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken)
-    {
-        var target = MarketplacePath(tenantId, assetId);
-        if (File.Exists(target)) return true;
-        await _gate.WaitAsync(cancellationToken);
-        try
-        {
-            if (File.Exists(target)) return true;
-            await WriteAsync(target, RenderMarketplaceJpeg(await readOriginal(cancellationToken)), cancellationToken);
-            return true;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _logger.LogWarning(exception, "Product media marketplace copy failed for asset {AssetId}", assetId);
-            return false;
-        }
-        finally { _gate.Release(); }
-    }
+    // Every copy of the picture, the older renders of the marketplace copy included.
+    public void Delete(Guid tenantId, Guid assetId) =>
+        DeleteFiles(Widths.Select(width => FullPath(tenantId, assetId, width)).Append(MarketplacePath(tenantId, assetId)).Concat(OldMarketplacePaths(tenantId, assetId)));
 
-    public void Delete(Guid tenantId, Guid assetId)
+    private static void DeleteFiles(IEnumerable<string> paths)
     {
-        foreach (var path in Widths.Select(width => FullPath(tenantId, assetId, width)).Append(MarketplacePath(tenantId, assetId)))
+        foreach (var path in paths)
         {
             try { File.Delete(path); }
             catch (DirectoryNotFoundException) { }
@@ -112,7 +132,8 @@ public sealed class ProductMediaRenditions
 
     // Fits the picture inside 1800x1800 keeping its aspect (never upscaled), turns it into 8-bit sRGB (an embedded
     // profile is applied, transparency goes onto white) and writes a baseline JPEG without any metadata (no ICC, EXIF,
-    // XMP). The thumbnail loader shrinks while it decodes, as for the panel's copies.
+    // XMP). The thumbnail loader shrinks while it decodes, as for the panel's copies. A change to the output raises
+    // MarketplaceRenderVersion.
     public static byte[] RenderMarketplaceJpeg(byte[] source)
     {
         RefuseUntrusted(source);
@@ -160,5 +181,10 @@ public sealed class ProductMediaRenditions
     }
 
     private string MarketplacePath(Guid tenantId, Guid assetId) =>
-        Path.Combine(_root, tenantId.ToString("N"), "renditions", $"{assetId:N}-m{MarketplaceLongEdge}.jpg");
+        Path.Combine(_root, tenantId.ToString("N"), "renditions", $"{assetId:N}-{MarketplaceCopyName}.jpg");
+
+    // The renders before MarketplaceRenderVersion: {asset}-m1800.jpg (13 Dec 2026, before the version) and v1 to v(n-1).
+    private IEnumerable<string> OldMarketplacePaths(Guid tenantId, Guid assetId) =>
+        Enumerable.Range(1, MarketplaceRenderVersion - 1).Select(version => $"v{version}").Prepend("")
+            .Select(suffix => Path.Combine(_root, tenantId.ToString("N"), "renditions", $"{assetId:N}-m{MarketplaceLongEdge}{suffix}.jpg"));
 }

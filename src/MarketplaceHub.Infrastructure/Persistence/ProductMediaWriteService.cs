@@ -78,9 +78,10 @@ public sealed partial class ProductMediaWriteService(AppDbContext db, IPrivateFi
                 if (asset is null) throw;
             }
         }
-        // The thumbnails the panel shows (168 and 480 px WebP). A failure is logged and does not refuse the upload:
-        // the first request for a missing copy makes it.
-        await renditions.TryEnsureAsync(tenantId, asset.Id, _ => Task.FromResult(bytes), cancellationToken);
+        // The thumbnails the panel shows (168 and 480 px WebP) and Hepsiburada's plain JPEG copy (an upload is a JPEG or a
+        // PNG), so its first fetch does not wait for a render. A failure is logged and does not refuse the upload: the first
+        // request for a missing copy makes it, and the Hepsiburada composer stops on a picture whose copy cannot be made.
+        await renditions.TryEnsureEveryAsync(tenantId, asset.Id, _ => Task.FromResult(bytes), marketplace: true, cancellationToken);
         var isCustomProductGallery = variantId is null
             && await db.ProductMedia.AnyAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.VariantId == null
                 && x.Status == "ACTIVE" && x.MediaRole.StartsWith("ORDERED_"), cancellationToken);

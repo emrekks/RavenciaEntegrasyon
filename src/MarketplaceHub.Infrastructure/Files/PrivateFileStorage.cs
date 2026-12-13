@@ -1,9 +1,13 @@
 using MarketplaceHub.Application;
+using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Files;
 
 public sealed class PrivateFileStorage(string root) : IPrivateFileStorage
 {
+    // The private files' folder (Storage:Root, the app_files volume on the host), shared by the API and the worker.
+    public static string RootFrom(IConfiguration configuration) => configuration["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "private-files");
+
     private readonly string _root = Path.GetFullPath(root);
     private static readonly HashSet<string> AllowedMimeTypes = new(StringComparer.OrdinalIgnoreCase)
         { "application/pdf", "text/csv", "application/json", "image/jpeg", "image/png", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };

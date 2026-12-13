@@ -163,7 +163,9 @@ public sealed class ProductMediaRenditionTests
                 await stored.CopyToAsync(buffer);
                 Assert.Equal((1200, 1800), Size(buffer.ToArray()));
             }
-            Assert.True(File.Exists(Path.Combine(root, tenant.ToString("N"), "renditions", $"{asset:N}-m1800.jpg")));
+            // The file carries the render version.
+            Assert.True(File.Exists(Path.Combine(root, tenant.ToString("N"), "renditions", $"{asset:N}-m1800v1.jpg")));
+            Assert.Equal("m1800v1", ProductMediaRenditions.MarketplaceCopyName);
 
             renditions.Delete(tenant, asset);
             Assert.Null(renditions.TryOpenMarketplace(tenant, asset));
@@ -171,6 +173,91 @@ public sealed class ProductMediaRenditionTests
             var broken = Guid.NewGuid();
             Assert.False(await renditions.TryEnsureMarketplaceAsync(tenant, broken, _ => Task.FromResult(new byte[] { 0xFF, 0xD8, 0xFF, 1, 2, 3 }), CancellationToken.None));
             Assert.Null(renditions.TryOpenMarketplace(tenant, broken));
+            // A missing original is reported too, not thrown.
+            Assert.False(await renditions.TryEnsureMarketplaceAsync(tenant, broken, _ => throw new FileNotFoundException(), CancellationToken.None));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    // The copy of 13 Dec 2026 before the render version ({asset}-m1800.jpg) is never served again: the versioned copy is
+    // written beside it, the old file goes then, and Delete removes it too.
+    [Fact]
+    public async Task An_unversioned_marketplace_copy_is_not_served_and_goes_on_the_next_render_and_on_delete()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-renditions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var renditions = new ProductMediaRenditions(root);
+            var (tenant, asset, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            var folder = Path.Combine(root, tenant.ToString("N"), "renditions");
+            Directory.CreateDirectory(folder);
+            string Legacy(Guid id) => Path.Combine(folder, $"{id:N}-m1800.jpg");
+            await File.WriteAllBytesAsync(Legacy(asset), [1, 2, 3]);
+            await File.WriteAllBytesAsync(Legacy(other), [1, 2, 3]);
+
+            Assert.False(renditions.HasMarketplace(tenant, asset));
+            Assert.Null(renditions.TryOpenMarketplace(tenant, asset));
+            Assert.True(await renditions.TryEnsureMarketplaceAsync(tenant, asset, _ => Task.FromResult(Png(600, 900)), CancellationToken.None));
+            Assert.False(File.Exists(Legacy(asset)));
+            Assert.True(renditions.HasMarketplace(tenant, asset));
+
+            renditions.Delete(tenant, other);
+            Assert.False(File.Exists(Legacy(other)));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    // Upload and the worker's fill: the thumbnails and the marketplace copy from one read of the original; a second call
+    // reads nothing. Without marketplace (a type Hepsiburada does not get the copy of) only the thumbnails are made.
+    [Fact]
+    public async Task Every_copy_is_made_from_one_read_and_the_marketplace_copy_only_when_asked()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-renditions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var renditions = new ProductMediaRenditions(root);
+            var (tenant, asset, thumbnailsOnly) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            var reads = 0;
+            Task<byte[]> Read(CancellationToken _) { reads++; return Task.FromResult(IccJpeg(2400, 3600)); }
+            Assert.True(await renditions.TryEnsureEveryAsync(tenant, asset, Read, marketplace: true, CancellationToken.None));
+            Assert.True(await renditions.TryEnsureEveryAsync(tenant, asset, Read, marketplace: true, CancellationToken.None));
+            Assert.Equal(1, reads);
+            Assert.True(renditions.HasAll(tenant, asset));
+            Assert.True(renditions.HasMarketplace(tenant, asset));
+
+            // The thumbnails exist: a later marketplace ask renders the copy alone, and a thumbnail ask reads nothing.
+            Assert.True(await renditions.TryEnsureEveryAsync(tenant, thumbnailsOnly, Read, marketplace: false, CancellationToken.None));
+            Assert.True(renditions.HasAll(tenant, thumbnailsOnly));
+            Assert.False(renditions.HasMarketplace(tenant, thumbnailsOnly));
+            Assert.True(await renditions.TryEnsureAsync(tenant, thumbnailsOnly, Read, CancellationToken.None));
+            Assert.Equal(2, reads);
+            Assert.True(await renditions.TryEnsureMarketplaceAsync(tenant, thumbnailsOnly, Read, CancellationToken.None));
+            Assert.Equal(3, reads);
+            Assert.True(renditions.HasMarketplace(tenant, thumbnailsOnly));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    // Hepsiburada's first fetches of a new picture come together (HEAD and GET, several items): one renders, the others
+    // wait for it and serve its file. A slow read holds the first inside the render while the rest arrive.
+    [Fact]
+    public async Task Concurrent_first_requests_for_one_picture_render_it_once()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-renditions", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var renditions = new ProductMediaRenditions(root);
+            var (tenant, asset) = (Guid.NewGuid(), Guid.NewGuid());
+            var source = IccJpeg(1200, 1800);
+            var reads = 0;
+            var release = new TaskCompletionSource();
+            async Task<byte[]> Read(CancellationToken token) { Interlocked.Increment(ref reads); await release.Task.WaitAsync(token); return source; }
+            var calls = Enumerable.Range(0, 6).Select(_ => Task.Run(() => renditions.TryEnsureMarketplaceAsync(tenant, asset, Read, CancellationToken.None))).ToArray();
+            await Task.Delay(200);
+            release.SetResult();
+            Assert.All(await Task.WhenAll(calls), Assert.True);
+            Assert.Equal(1, reads);
+            Assert.True(renditions.HasMarketplace(tenant, asset));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -374,7 +461,8 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         using var anonymous = fixture.Host!.CreateClient();
         var bare = $"/api/v1/public/product-media/{assetId:D}/content";
         var copyPath = $"/api/v1/public/product-media/{assetId:D}/content-1800.jpg";
-        var tag = $"\"{sha}-m1800\"";
+        // The tag carries the render version, so a later render is a new tag.
+        var tag = $"\"{sha}-m1800v1\"";
 
         using (var head = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, copyPath)))
         {
@@ -403,6 +491,9 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         // The original's tag is not the copy's.
         using (var stale = await anonymous.SendAsync(Get(copyPath, $"\"{sha}\"")))
             Assert.Equal(HttpStatusCode.OK, stale.StatusCode);
+        // Nor is the tag of the render before the version.
+        using (var unversioned = await anonymous.SendAsync(Get(copyPath, $"\"{sha}-m1800\"")))
+            Assert.Equal(HttpStatusCode.OK, unversioned.StatusCode);
 
         foreach (var path in new[] { bare, bare + ".jpg" })
         {
@@ -454,7 +545,10 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
             using var uploaded = await admin.SendAsync(request);
             Assert.Equal(HttpStatusCode.Created, uploaded.StatusCode);
             var assetId = (await uploaded.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("fileAssetId").GetGuid();
-            Assert.True(fixture.Host.Services.GetRequiredService<ProductMediaRenditions>().HasAll(fixture.TenantId, assetId));
+            var renditions = fixture.Host.Services.GetRequiredService<ProductMediaRenditions>();
+            Assert.True(renditions.HasAll(fixture.TenantId, assetId));
+            // Hepsiburada's copy is made with them, so its first fetch does not wait for a render.
+            Assert.True(renditions.HasMarketplace(fixture.TenantId, assetId));
         }
     }
 
@@ -474,9 +568,37 @@ public sealed class ProductMediaContentEndToEndTests(ApiEndToEndFixture fixture)
         await using var copy = renditions.TryOpen(fixture.TenantId, assetId, 168)!;
         var written = File.GetLastWriteTimeUtc(((FileStream)copy).Name);
 
+        Assert.True(renditions.HasMarketplace(fixture.TenantId, assetId));
+
         var second = await ProductMediaRenditionBackfill.RunAsync(db, storage, renditions, TimeSpan.Zero, TimeProvider.System, CancellationToken.None);
         Assert.Equal(0, second.Generated);
         Assert.Equal(first.Checked, second.Checked);
         Assert.Equal(written, File.GetLastWriteTimeUtc(((FileStream)copy).Name));
+    }
+
+    // A picture stored before the marketplace copy existed has its thumbnails only: the fill gives it the copy and leaves
+    // the thumbnails as they were.
+    [PostgreSqlFact]
+    public async Task The_backfill_gives_a_photo_with_thumbnails_its_marketplace_copy()
+    {
+        var (assetId, _) = await SeedAsync(live: false, jpegBytes: ProductMediaRenditionTests.IccJpeg(2400, 3600));
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var storage = scope.ServiceProvider.GetRequiredService<IPrivateFileStorage>();
+        var renditions = scope.ServiceProvider.GetRequiredService<ProductMediaRenditions>();
+        renditions.Delete(fixture.TenantId, assetId);
+        Assert.True(await renditions.TryEnsureAsync(fixture.TenantId, assetId, _ => Task.FromResult(ProductMediaRenditionTests.IccJpeg(2400, 3600)), CancellationToken.None));
+        Assert.False(renditions.HasMarketplace(fixture.TenantId, assetId));
+        DateTime ThumbnailWritten() { using var thumbnail = (FileStream)renditions.TryOpen(fixture.TenantId, assetId, 168)!; return File.GetLastWriteTimeUtc(thumbnail.Name); }
+        var written = ThumbnailWritten();
+
+        var outcome = await ProductMediaRenditionBackfill.RunAsync(db, storage, renditions, TimeSpan.Zero, TimeProvider.System, CancellationToken.None);
+        Assert.True(outcome.Generated >= 1);
+        Assert.True(renditions.HasMarketplace(fixture.TenantId, assetId));
+        Assert.Equal(written, ThumbnailWritten());
+        using var copy = renditions.TryOpenMarketplace(fixture.TenantId, assetId)!;
+        using var buffer = new MemoryStream();
+        await copy.CopyToAsync(buffer);
+        Assert.Equal((1200, 1800), ProductMediaRenditionTests.Size(buffer.ToArray()));
     }
 }

@@ -371,15 +371,23 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   için verilen linkte geçerli bir görsel yer almalıdır". Caddy's access log shows Hepsiburada (193.28.225.x, browser-like
   User-Agents) fetched `.../content.jpg` twice with GET, 200 `image/jpeg`, all 744,220 bytes. So reachability, HEAD,
   extension and content type are ruled out. The refused file: baseline JFIF 2400x3600 (8.6 MP) with an embedded ICC
-  profile (APP2); image1/image2 of the same items, Trendyol CDN JPEGs of 1200x1800 (~1.7 MB), were taken. Hepsiburada
-  documents no maximum pixel size or metadata rule (offline `hepsiburada-api-son.md`): that it refuses the pixel size or
-  the ICC profile is a hypothesis, not proven. Source: the live job's status read and Caddy's log of that window.
-- Since then Hepsiburada (publication, whole update, pictures alone) gets a stored JPEG or PNG as
+  profile (APP2); image1/image2 of the same items, Trendyol CDN JPEGs of 1200x1800 (~1.7 MB), were taken. Source: the
+  live job's status read and Caddy's log of that window.
+- Size and ICC are ruled out too (live 13 Dec 2026 13:42-13:45Z): Hepsiburada fetched the plain 1200x1800 JPEG copy
+  without metadata (`.../content-1800.jpg`, 266,972 bytes, 200, twice) and refused it with the same `MEDIA` message.
+  The picture is a size chart (logo, text, frame, drawing), which Hepsiburada's picture rules forbid (offline docs,
+  "Gönderilecek Olan Görsellerde Dikkat Edilmesi Gereken Kurallar"). So "geçerli bir görsel yer almalıdır" also comes
+  back for a reachable, well-formed picture whose CONTENT breaks those rules: read it as "not accepted", not as "not
+  reachable" or "bad file". Source: Caddy's log of that window and the job's status read.
+- Hepsiburada (publication, whole update, pictures alone) gets a stored JPEG or PNG as
   `.../content-1800.jpg` (`ProductPublicationComposer.BuildMarketplaceJpegPublicProductMediaUrl`): a plain 8-bit sRGB
   baseline JPEG (q 90), long edge at most 1800 px (aspect kept, never upscaled), transparency on white, no ICC/EXIF/XMP
-  (`ProductMediaRenditions.RenderMarketplaceJpeg`), made on the first fetch and kept as `{tenant}/renditions/{id}-m1800.jpg`,
-  tag `"{sha256}-m1800"`, public immutable, GET and HEAD, the bare address's check. The `.../content[.jpg|.png]`
-  addresses still serve the original (stored job payloads hold them).
+  (`ProductMediaRenditions.RenderMarketplaceJpeg`), kept as `{tenant}/renditions/{id}-m1800v1.jpg`, tag
+  `"{sha256}-m1800v1"` (the `v1` is `MarketplaceRenderVersion`, raised when the render changes), public immutable, GET
+  and HEAD, the bare address's check. The copy is made at upload and by the worker's fill at start (a missing one on the
+  first fetch); the composer makes a missing one before it builds the file and stops with `PRODUCT_MEDIA_COPY_FAILED`
+  ("'SKU' için N. görselin Hepsiburada kopyası ... hazırlanamadı") when it cannot, rather than send an address that
+  answers 404. The `.../content[.jpg|.png]` addresses still serve the original (stored job payloads hold them).
 
 ## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
 - ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no

@@ -42,13 +42,14 @@ public static partial class CatalogEndpoints
     }
 
     // .../content-1800.jpg (Hepsiburada): the same check as the bare address, then the picture's plain JPEG copy
-    // (ProductMediaRenditions.RenderMarketplaceJpeg, made on the first request and kept beside the thumbnails). A picture
-    // that cannot be rendered is 404, never the original under a JPEG name. Its own tag (sha-m1800), cached like the original.
+    // (ProductMediaRenditions.RenderMarketplaceJpeg, made at upload or by the worker's fill and kept beside the thumbnails;
+    // a missing one is made here). A picture that cannot be rendered is 404, never the original under a JPEG name (the
+    // Hepsiburada composer stops on such a picture). Its own tag (sha-m1800v{render version}), cached like the original.
     private static async Task<IResult> PublicMarketplaceJpegAsync(Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions)
     {
         var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
-        if (asset is null || PublicProductMediaAddress.Extension(asset.MimeType) is null) return Results.NotFound();
-        var entityTag = $"\"{asset.Sha256}-m{ProductMediaRenditions.MarketplaceLongEdge}\"";
+        if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
+        var entityTag = $"\"{asset.Sha256}-{ProductMediaRenditions.MarketplaceCopyName}\"";
         if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
         var copy = renditions.TryOpenMarketplace(asset.TenantId, assetId);
         if (copy is null && await renditions.TryEnsureMarketplaceAsync(asset.TenantId, assetId, token => ReadStoredBytesAsync(storage, asset.TenantId, asset.RelativePath, token), http.RequestAborted))
@@ -261,10 +262,11 @@ public static partial class CatalogEndpoints
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapGet("/products/{id:guid}/publication-status/{connectionId:guid}", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Result(await service.GetPublicationStatusAsync(tenant.TenantId, id, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<PublicationStatusView>();
-        // The picture a marketplace fetches, under three addresses with one check: .../content (every marketplace) and
-        // .../content.jpg|.png (Hepsiburada, ProductPublicationComposer.BuildTypedPublicProductMediaUrl), each answering
-        // GET and HEAD alike (HEAD: the same headers, no body). Live 13 Dec 2026: Hepsiburada refused the bare address,
-        // which answered HEAD with 405. A typed address serves only a picture of that type.
+        // The picture a marketplace fetches, with one check on every address: .../content (every marketplace but
+        // Hepsiburada) and .../content.jpg|.png (Hepsiburada's address of 13 Dec 2026, still served for the job payloads
+        // that carry it) serve the original; .../content-1800.jpg below is Hepsiburada's plain JPEG copy. Each answers GET
+        // and HEAD alike (HEAD: the same headers, no body); live 13 Dec 2026 Hepsiburada refused the bare address, which
+        // answered HEAD with 405. A typed address serves only a picture of that type.
         api.MapMethods("/public/product-media/{assetId:guid}/content", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
             PublicProductMediaAsync(assetId, null, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile("image/jpeg", "image/png");
         foreach (var (extension, mimeType) in PublicProductMediaAddress.Types)

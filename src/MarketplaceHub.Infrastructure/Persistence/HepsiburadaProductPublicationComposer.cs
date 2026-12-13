@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Files;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
@@ -11,6 +12,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, IConfiguration configuration)
 {
+    // The marketplace copies and the originals in the folder the public address serves them from (ProductMediaRenditions
+    // shares its render gate and per-picture locks across instances); each picture is checked once per build.
+    private readonly ProductMediaRenditions _copies = new(PrivateFileStorage.RootFrom(configuration));
+    private readonly PrivateFileStorage _storage = new(PrivateFileStorage.RootFrom(configuration));
+    private readonly Dictionary<Guid, bool> _copyReady = [];
+
     internal static readonly HashSet<string> ReservedAttributeKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "merchantSku", "VaryantGroupID", "Barcode", "UrunAdi", "UrunAciklamasi", "Marka",
@@ -142,7 +149,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             if (offer.VatRate < 0 || offer.VatRate > 100 || decimal.Truncate(offer.VatRate) != offer.VatRate)
                 return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır.");
 
-            var picked = VariantPictures(pictures, variant.Id, variant.Sku);
+            var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
             if (picked.Refusal is { } pictureRefusal) return Fail(pictureRefusal.Code, pictureRefusal.Message);
             var imageUrls = picked.Urls!;
 
@@ -278,8 +285,38 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     }
 
     // One variant's picture URLs (at most five, the size chart last), or why none can go. Never an empty list: a variant
-    // without a public picture is refused (PRODUCT_MEDIA_PUBLIC_URL_REQUIRED).
-    private (string[]? Urls, PictureRefusal? Refusal) VariantPictures(CardPictures pictures, Guid variantId, string sku)
+    // without a public picture is refused (PRODUCT_MEDIA_PUBLIC_URL_REQUIRED). A stored picture goes as its plain JPEG copy,
+    // so the copy must exist: it is made here when missing (ProductMediaRenditions: the same render, gate and file the
+    // public address serves), and a picture whose copy cannot be made stops the send (PRODUCT_MEDIA_COPY_FAILED) rather
+    // than give Hepsiburada an address that answers 404. No fallback to the original, which Hepsiburada refused.
+    private async Task<(string[]? Urls, PictureRefusal? Refusal)> VariantPicturesAsync(Guid tenantId, CardPictures pictures, Guid variantId, string sku, CancellationToken cancellationToken)
+    {
+        var (urls, refusal, copied) = VariantPictures(pictures, variantId, sku);
+        if (urls is null) return (null, refusal);
+        for (var index = 0; index < urls.Length; index++)
+        {
+            if (!copied.TryGetValue(urls[index], out var media)) continue;
+            if (!_copyReady.TryGetValue(media.Id, out var ready))
+                _copyReady[media.Id] = ready = await _copies.TryEnsureMarketplaceAsync(tenantId, media.Id, token => ReadOriginalAsync(tenantId, media.RelativePath, token), cancellationToken);
+            if (!ready) return (null, new("PRODUCT_MEDIA_COPY_FAILED", CopyFailedMessage(sku, index + 1)));
+        }
+        return (urls, null);
+    }
+
+    internal static string CopyFailedMessage(string sku, int position) =>
+        $"'{sku}' için {position}. görselin Hepsiburada kopyası (1800 px JPEG) hazırlanamadı: görsel dosyası okunamıyor ya da bozuk. "
+        + "Açılmayan bir görsel bağlantısı gönderilmez; görseli ürün kartında yeniden yükleyip tekrar deneyin.";
+
+    private async Task<byte[]> ReadOriginalAsync(Guid tenantId, string relativePath, CancellationToken cancellationToken)
+    {
+        await using var original = await _storage.OpenReadAsync(tenantId, relativePath, cancellationToken);
+        using var buffer = new MemoryStream();
+        await original.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
+    // copied: the stored pictures that go as their JPEG copy, by the address sent.
+    private (string[]? Urls, PictureRefusal? Refusal, Dictionary<string, CardMedia> Copied) VariantPictures(CardPictures pictures, Guid variantId, string sku)
     {
         var relevantMedia = PublicationVariantMedia.For(pictures.Media, variantId, x => x.VariantId, x => x.Id, pictures.SizeChartAssetId, pictures.Colours, pictures.ChartRow);
         // Only uploaded files have a verified MIME type; a registered URL is stored as image/remote and
@@ -287,10 +324,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (relevantMedia.Any(item => item.Classification == "PRODUCT_MEDIA"
             && !string.Equals(item.MimeType, "image/jpeg", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(item.MimeType, "image/png", StringComparison.OrdinalIgnoreCase)))
-            return (null, new("PRODUCT_MEDIA_MIME_INVALID", $"'{sku}' ürün görselleri JPEG veya PNG olmalıdır."));
+            return (null, new("PRODUCT_MEDIA_MIME_INVALID", $"'{sku}' ürün görselleri JPEG veya PNG olmalıdır."), []);
         var directUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
         if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url)))
-            return (null, new("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."));
+            return (null, new("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."), []);
         var publicBaseUrl = configuration["Marketplace:PublicBaseUrl"];
         var pictureUrls = relevantMedia
             // A stored picture goes as its plain JPEG copy (.../content-1800.jpg): Hepsiburada refused the bare address and a
@@ -299,10 +336,13 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
                 ? item.RelativePath.Trim()
                 : ProductPublicationComposer.BuildMarketplaceJpegPublicProductMediaUrl(publicBaseUrl, item.Id, item.MimeType)))
             .ToList();
+        var copied = new Dictionary<string, CardMedia>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, picture) in relevantMedia.Zip(pictureUrls))
+            if (item.Classification == "PRODUCT_MEDIA" && picture.Url is { } url && PublicProductMediaAddress.Extension(item.MimeType) is not null) copied.TryAdd(url, item);
         string[] imageUrls = [.. ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, pictures.SizeChartAssetId), limit: 5)];
         return imageUrls.Length == 0
-            ? (null, new("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{sku}' için en az bir herkese açık HTTPS ürün görseli gerekir."))
-            : (imageUrls, null);
+            ? (null, new("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{sku}' için en az bir herkese açık HTTPS ürün görseli gerekir."), copied)
+            : (imageUrls, null, copied);
     }
 
     // "Platformlarda Güncelle" with Görseller alone (owner, 12 Dec 2026): the rows of the card's variants with their
@@ -332,7 +372,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         for (var variantIndex = 0; variantIndex < cardVariants.Count; variantIndex++)
         {
             var variant = cardVariants[variantIndex];
-            var picked = VariantPictures(pictures, variant.Id, variant.Sku);
+            var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
             if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
             var attributes = new Dictionary<string, object?>(StringComparer.Ordinal) { ["merchantSku"] = sellerSkus[variantIndex] };
             for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
