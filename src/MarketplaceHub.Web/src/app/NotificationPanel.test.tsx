@@ -115,6 +115,41 @@ describe('notification panel', () => {
     expect(onNavigate).toHaveBeenCalledWith('/products/p1')
   })
 
+  // Owner, 13 Dec 2026: seven colour cards of one model were seven identical lines; now one row names the colours.
+  it('lists the colour cards of one model on one row with a link per colour', () => {
+    const onNavigate = vi.fn()
+    const colours = ['Yeşil', 'Siyah', 'Bordo', 'Lacivert', 'Gri', 'Bej', 'Ekru']
+    const panel = render([{
+      id: 'd', message: 'Hepsiburada: pazaryerinden oluşturulan yayın profilinde Teslimat Süresi yok; ürün kartındaki 2 gün gönderildi.', kind: 'info', createdAt: now, read: false,
+      title: 'Ürün Kartındaki Değer Gönderildi', platformCode: 'HEPSIBURADA', operation: 'Platformlarda Güncelle', actor: 'emre', source: 'Ürünler', count: 7, jobId: 'job-1', href: '/products',
+      items: colours.map((colour, index) => ({ kind: 'product' as const, id: `p${index}`, label: 'Kadın V Yaka Bluz (SLR007VCD)', href: `/products/p${index}`, colour }))
+    }], onNavigate)
+    act(() => panel.querySelector<HTMLButtonElement>('.rv-notification-more')?.click())
+    expect(panel.querySelectorAll('.rv-notification-items li')).toHaveLength(1)
+    expect(panel.querySelector('.rv-notification-item-name')?.textContent).toBe('Kadın V Yaka Bluz')
+    expect(panel.querySelector('.rv-notification-item-code')?.textContent).toBe('SLR007VCD')
+    const chips = Array.from(panel.querySelectorAll<HTMLButtonElement>('.rv-notification-item-chips button'))
+    expect(chips.map(chip => chip.textContent)).toEqual(colours)
+    act(() => chips[2].click())
+    expect(onNavigate).toHaveBeenCalledWith('/products/p2')
+    // One count of the records (in the list's head), not two; the repeats and the job read plainly.
+    expect(panel.textContent).not.toContain('Etkilenen Kayıt:')
+    expect(panel.querySelector('.rv-notification-items-head')?.textContent).toBe('Etkilenen Kayıtlar7 ürün')
+    expect(panel.textContent).toContain('7 kez tekrarlandı')
+    expect(panel.querySelector('.rv-notification-detail > .rv-notification-go')?.textContent).toBe('İşlem Takibi’nde Aç')
+    expect(panel.querySelector('.rv-notification-small-facts')?.textContent).toContain('Hepsiburada')
+  })
+
+  it('names only a count for colour cards saved before colours were kept', () => {
+    const panel = render([{
+      id: 'e', message: 'x', kind: 'info', createdAt: now, read: false, title: 'Bildirim', count: 3,
+      items: Array.from({ length: 3 }, (_, index) => ({ kind: 'product' as const, id: `p${index}`, label: 'Bluz (SLR007)', href: `/products/p${index}` }))
+    }])
+    act(() => panel.querySelector<HTMLButtonElement>('.rv-notification-more')?.click())
+    expect(panel.querySelector('.rv-notification-item-chips > span')?.textContent).toBe('3 kayıt')
+    expect(Array.from(panel.querySelectorAll('.rv-notification-item-chips button')).map(chip => chip.textContent)).toEqual(['1', '2', '3'])
+  })
+
   it('still renders a notification saved before titles and platforms existed', () => {
     const panel = render([{ id: 'c', message: 'Yayın durumunu sorgulamak için etkin Trendyol, Hepsiburada, Shopify veya N11 bağlantısı gerekir.', kind: 'error', createdAt: now, read: true, href: '/products', actionLabel: 'Ürünlere Git' }])
     expect(panel.querySelector('.rv-notification-title')?.textContent).toBe('Yayın Durumu Sorgulanamadı')

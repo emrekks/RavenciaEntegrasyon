@@ -104,6 +104,35 @@ export function notificationItemList(notification: AppNotification) {
   }
 }
 
+export type NotificationItemEntry = NotificationSubject & { note: string | null }
+/** One row of "Etkilenen Kayıtlar": records that share a label (a model's colour cards) as one row. */
+export type NotificationItemGroup = { key: string; name: string; code: string | null; entries: NotificationItemEntry[]; colours: string[] | null }
+
+/** "Kadın Bluz (SLR007VCD)" as its name and model code; a label without a trailing (code) is all name. */
+function splitItemLabel(label: string) {
+  const match = /^(.*\S)\s+\(([^()]+)\)$/u.exec(label)
+  return match ? { name: match[1], code: match[2] } : { name: label, code: null }
+}
+
+/**
+ * The records a notification touched, one row per label: the colour cards of one model share their label, so seven colours
+ * are one row. `colours` lists them when every entry of a multi-entry row has one; a notification saved before colours
+ * were kept has none, and its row says only how many records it is ("7 kayıt").
+ */
+export function notificationItemGroups(notification: AppNotification, limit = NOTIFICATION_ITEMS_SHOWN) {
+  const items = notification.items ?? []
+  const groups = new Map<string, NotificationItemGroup>()
+  for (const item of items) {
+    const key = `${item.kind}:${item.label}`
+    const entry: NotificationItemEntry = { ...item, note: item.result ? `${resultWords[item.result]}${item.reason ? `: ${item.reason.replace(/[.\s]+$/u, '')}` : ''}` : null }
+    const group = groups.get(key)
+    if (group) group.entries.push(entry)
+    else groups.set(key, { key, ...splitItemLabel(item.label), entries: [entry], colours: null })
+  }
+  const all = Array.from(groups.values()).map(group => ({ ...group, colours: group.entries.length > 1 && group.entries.every(entry => entry.colour) ? group.entries.map(entry => entry.colour!) : null }))
+  return { total: items.length, groups: all.slice(0, limit), more: Math.max(0, all.length - limit) }
+}
+
 export type NotificationPresentation = {
   title: string
   summary: string
@@ -229,7 +258,7 @@ export function describeNotification(notification: AppNotification): Notificatio
   const extra = sentence.split(' · ').map(part => part.trim()).filter(Boolean).slice(1).join(' · ')
   if (extra) facts.push({ label: 'Açıklama', value: extra })
   if (presentation.count > 1) {
-    facts.push({ label: 'Tekrar', value: `${presentation.count} kez` })
+    facts.push({ label: 'Tekrar', value: `${presentation.count} kez tekrarlandı` })
     // The full sentence of the latest one, when the summary shows the collapsed count instead.
     if (notification.groupMessage && presentation.items.length > 1) facts.push({ label: 'Son Bildirim', value: sentence })
   }

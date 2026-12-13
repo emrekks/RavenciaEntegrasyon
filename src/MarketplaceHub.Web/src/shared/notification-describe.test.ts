@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveNotificationTitle, describeNotification, platformNamedIn, presentNotification } from './notification-describe'
+import { notificationItemGroups, deriveNotificationTitle, describeNotification, platformNamedIn, presentNotification } from './notification-describe'
 import type { AppNotification } from './notifications'
 
 const make = (message: string, kind: AppNotification['kind'], href?: string, extra: Partial<AppNotification> = {}): AppNotification => ({ id: '1', message, kind, createdAt: '2026-10-13T00:00:00Z', read: false, href, ...extra })
@@ -56,5 +56,32 @@ describe('titles of notifications without one', () => {
     }))
     expect(presentation.summary).toBe('2 ürün için Pazarama yayın durumu sorgulanamadı.')
     expect(presentation.count).toBe(3)
+  })
+
+  describe('the records of a burst', () => {
+    const label = 'Kadın V Yaka Çizgi Desen Baskılı Bluz (SLR007VCD)'
+    const colours = ['Yeşil', 'Siyah', 'Bordo', 'Lacivert', 'Gri', 'Bej', 'Ekru']
+    const burst = (withColour: boolean) => make('x', 'info', undefined, { items: colours.map((colour, index) => ({ kind: 'product' as const, id: `p${index}`, label, href: `/products/p${index}`, ...(withColour ? { colour } : {}) })) })
+
+    it('puts the colour cards of one model on one row that names the colours', () => {
+      const list = notificationItemGroups(burst(true))
+      expect(list.total).toBe(7)
+      expect(list.groups).toHaveLength(1)
+      expect(list.groups[0]).toMatchObject({ name: 'Kadın V Yaka Çizgi Desen Baskılı Bluz', code: 'SLR007VCD', colours })
+      expect(list.groups[0].entries.map(entry => entry.href)).toHaveLength(7)
+    })
+
+    it('falls back to a plain count for a notification saved before colours were kept', () => {
+      const [group] = notificationItemGroups(burst(false)).groups
+      expect(group.colours).toBeNull()
+      expect(group.entries).toHaveLength(7)
+    })
+
+    it('keeps different models on rows of their own and counts the rows past the limit', () => {
+      const many = make('x', 'info', undefined, { items: Array.from({ length: 14 }, (_, index) => ({ kind: 'product' as const, label: `Ürün ${index}` })) })
+      const list = notificationItemGroups(many)
+      expect(list.groups).toHaveLength(10)
+      expect(list.more).toBe(4)
+    })
   })
 })

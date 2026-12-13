@@ -11,7 +11,7 @@ export type NotificationDetail = { label: string; value: string; tone?: 'success
 export type NotificationSubjectKind = 'product' | 'order' | 'package' | 'invoice' | 'return' | 'connection' | 'job' | 'mapping' | 'question' | 'import' | 'account'
 /** What happened to one record of a batch: done, left out (already in that state) or refused with its reason. */
 export type NotificationItemResult = 'success' | 'skipped' | 'error'
-export type NotificationSubject = { kind: NotificationSubjectKind; id?: string; label: string; href?: string; result?: NotificationItemResult; reason?: string }
+export type NotificationSubject = { kind: NotificationSubjectKind; id?: string; label: string; href?: string; result?: NotificationItemResult; reason?: string; /** The colour card of a model (its cards share the label) */ colour?: string }
 export type NotificationStatusChange = { from?: string; to: string }
 /** The outcome a producer states itself (the Ayrıntı's "Sonuç"), instead of the one read from the notification's tone. */
 export type NotificationOutcome = { value: string; tone?: 'success' | 'error' }
@@ -150,12 +150,12 @@ export const notificationLinks = {
   job: (search: string) => `/jobs?ara=${encodeURIComponent(search)}`
 }
 
-export function productNotificationSubject(product: { id?: string | null; name?: string | null; modelCode?: string | null }): NotificationSubject | null {
+export function productNotificationSubject(product: { id?: string | null; name?: string | null; modelCode?: string | null; colour?: string | null }): NotificationSubject | null {
   const name = product.name?.trim()
   const model = product.modelCode?.trim()
   const label = name && model && !name.includes(model) ? `${name} (${model})` : name || model
   if (!label) return null
-  return { kind: 'product', id: product.id ?? undefined, label, href: product.id ? notificationLinks.product(product.id) : undefined }
+  return { kind: 'product', id: product.id ?? undefined, label, href: product.id ? notificationLinks.product(product.id) : undefined, colour: product.colour?.trim() || undefined }
 }
 
 // Most notifications are plain sentences, so the destination is derived from what they talk about.
@@ -252,7 +252,7 @@ function readSubject(value: unknown): NotificationSubject | undefined {
     kind: entry.kind as NotificationSubjectKind,
     label: entry.label.slice(0, 160),
     result: entry.result === 'success' || entry.result === 'skipped' || entry.result === 'error' ? entry.result : undefined,
-    reason: typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim().slice(0, 200) : undefined,
+    reason: typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim().slice(0, 200) : undefined, colour: typeof entry.colour === 'string' && entry.colour.trim() ? entry.colour.trim().slice(0, 60) : undefined,
     id: typeof entry.id === 'string' ? entry.id.slice(0, 80) : undefined,
     href: typeof entry.href === 'string' && entry.href.startsWith('/') ? entry.href.slice(0, 300) : undefined
   }
