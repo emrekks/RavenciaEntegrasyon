@@ -36,14 +36,15 @@ export const selectors = {
   controls: 'button, a.rr-btn, select, .rr-trigger, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"])',
   /**
    * K3: controls that have their own size by design: tabs (46 px bar), the top bar and the phone dock, icon buttons,
-   * the summary cards' own buttons, segment items inside their 36 px bar, and the small controls inside table rows.
-   * Raporlar: the period segment's items sit inside its 36 px bar (.reports-segmented, measured 36 px at every width), and
-   * a Hakediş marketplace card is one big button by its approved design (UX audit 6 Dec 2026, 06-ux §3.1 c, d).
+   * the summary cards' own buttons and the small controls inside table rows. Segment items (Raporlar period segment, Jobs
+   * category segment) are NOT listed here: segmentItem() below measures them against their own 36 px bar, so a bar that is
+   * not 36 px high (or a lone row of small buttons) is caught instead of being exempt by class name (UX-008, 13 Dec 2026).
+   * A Hakediş marketplace card is one big button by its approved design (UX audit 6 Dec 2026, 06-ux §3.1 d).
    */
   controlExempt: [
     '.rv-topbar', '.rv-dock-layer', '.rv-dock', '.rv-tabs', '[role="tab"]', '.rr-icon-btn', '.rv-icon-button',
-    '.modal-close', '.rr-metrics', '.invoice-reference-metrics', '.jobs-category-segment > button', 'td', 'th',
-    '.reports-segmented > button', '.reports-payout-region',
+    '.modal-close', '.rr-metrics', '.invoice-reference-metrics', 'td', 'th',
+    '.reports-payout-region',
     '.invoice-reference-row', '.invoice-reference-head', '.rr-reminder', '.rr-metric-chip', 'textarea',
   ].join(', '),
   /** K4: cards and windows (besides the controls) whose corners must be 7, 12 or 14 px. */
@@ -410,6 +411,9 @@ export function auditLayout(cfg) {
 
   run('K11', () => {
     const near = (a, b) => b === undefined || Math.abs(a - b) <= tol
+    // A cell takes a column unless it is display: none; a visibility: hidden, transparent or zero-width cell still holds its column,
+    // so skipping it by "shown" counted every later cell one column early (UX-008).
+    const inGrid = cell => css(cell).display !== 'none'
     for (const table of matching('table')) {
       const head = table.tHead && [...table.tHead.rows].filter(shown).at(-1)
       if (!head) continue
@@ -417,7 +421,7 @@ export function auditLayout(cfg) {
       const ends = []
       let index = 0
       for (const cell of head.cells) {
-        if (!shown(cell)) continue
+        if (!inGrid(cell)) continue
         const r = cell.getBoundingClientRect()
         starts[index] = r.left; index += cell.colSpan; ends[index - 1] = r.right
       }
@@ -427,9 +431,10 @@ export function auditLayout(cfg) {
           if (!shown(row)) continue
           let column = 0
           for (const cell of row.cells) {
-            if (!shown(cell)) continue
+            if (!inGrid(cell)) continue
             const r = cell.getBoundingClientRect()
             const last = column + cell.colSpan - 1
+            if (column >= index && !seen.has('extra')) { seen.add('extra'); add('K11', cell, `hücre (sütun ${column + 1}) başlığın bittiği yerden sonra: başlıkta ${index} sütun var`) }
             const key = `${column}-${last}-${row.className}`
             if (!seen.has(key) && (!near(r.left, starts[column]) || !near(r.right, ends[last]))) {
               seen.add(key)
