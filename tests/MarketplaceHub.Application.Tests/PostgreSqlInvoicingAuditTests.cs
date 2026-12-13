@@ -2117,7 +2117,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     }
 
     private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceProviderPort? provider, IDictionary<string, string?>? configuration = null, IInvoiceMarketplacePort? marketplace = null) =>
-        new(db, provider!, marketplace!, null!, fixture.TimeProvider,
+        InvoicingJobProcessorGraph.Create(db, provider!, marketplace!, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), new EphemeralDataProtectionProvider());
 
     // Accepts every link it is sent; a read says nothing is there yet.
