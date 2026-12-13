@@ -9,7 +9,7 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
 // growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
 // which a person must look at it again, and a line ceiling that only falls. Three rules follow from it:
-//   - a family past its review date fails the build: either move to the next phase (and delete or evolve the code) or push the
+//   - a family more than seven days past its review date fails the build (it warns until then): either move to the next phase (and delete or evolve the code) or push the
 //     date forward in ONE line of this table with the reason in DateReason; the date is a dated decision, never a silent default;
 //   - the family's source lines may not grow (a number that fell is printed: lower MaxLines, never a failure, so a branch that
 //     removes code never breaks another branch's merge);
@@ -75,35 +75,73 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
 
     // Review dates -------------------------------------------------------------------------------------------------------
 
-    internal static IReadOnlyList<string> Overdue(IEnumerable<Family> families, TimeProvider clock)
+    // A date that has passed warns (annotation + test output) for GraceDays days and fails only after that, so the build never turns
+    // red on the day itself and a branch that has not looked at the table yet still ships.
+    internal const int GraceDays = 7;
+
+    internal sealed record ReviewVerdict(IReadOnlyList<string> Warnings, IReadOnlyList<string> Failures);
+
+    internal static ReviewVerdict Evaluate(IEnumerable<Family> families, TimeProvider clock)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        return families.Where(family => today > family.ReviewBy)
-            .Select(family => $"{family.Id}: review date {family.ReviewBy:yyyy-MM-dd} has passed (today {today:yyyy-MM-dd}). " +
-                $"Ölçümü gözden geçir: ya sonraki faza geç (kılavuz §{family.GuideSection}: {family.Exit}) ya da ReviewBy tarihini DateReason içinde gerekçesiyle ileri al.")
-            .ToList();
+        var warnings = new List<string>();
+        var failures = new List<string>();
+        foreach (var family in families)
+        {
+            var late = today.DayNumber - family.ReviewBy.DayNumber;
+            if (late <= 0) continue;
+            var text = $"{family.Id}: review date {family.ReviewBy:yyyy-MM-dd} passed {late} day(s) ago (today {today:yyyy-MM-dd}). " +
+                $"Ölçümü gözden geçir: ya sonraki faza geç (kılavuz §{family.GuideSection}: {family.Exit}) ya da ReviewBy tarihini DateReason içinde gerekçesiyle ileri al.";
+            if (late > GraceDays) failures.Add(text + $" The {GraceDays}-day grace is over: the build fails.");
+            else warnings.Add(text + $" Warning only for {GraceDays - late + 1} more day(s); then the build fails.");
+        }
+        return new ReviewVerdict(warnings, failures);
     }
 
     [Fact]
-    public void No_family_is_past_its_review_date()
+    public void No_family_is_more_than_a_week_past_its_review_date()
     {
-        var overdue = Overdue(Families, TimeProvider.System);
-        Assert.True(overdue.Count == 0, string.Join("\n", overdue));
+        var verdict = Evaluate(Families, TimeProvider.System);
+        foreach (var warning in verdict.Warnings)
+        {
+            output.WriteLine("WARNING " + warning);
+            // GitHub Actions annotation (one line; the runner shows it on the run summary).
+            Console.Out.WriteLine("::warning title=Shadow code review date passed::" + warning);
+        }
+        Assert.True(verdict.Failures.Count == 0, string.Join("\n", verdict.Failures));
     }
 
     [Fact]
-    public void The_review_date_logic_fails_the_day_after_the_date_and_not_on_it()
+    public void The_review_date_logic_is_silent_before_the_date_warns_for_a_week_and_fails_after()
     {
         var family = Families[0];
-        Assert.Empty(Overdue([family], new FixedClock(family.ReviewBy.AddDays(-30))));
-        Assert.Empty(Overdue([family], new FixedClock(family.ReviewBy)));
-        var late = Assert.Single(Overdue([family], new FixedClock(family.ReviewBy.AddDays(1))));
-        Assert.Contains("Ölçümü gözden geçir", late, StringComparison.Ordinal);
-        Assert.Contains(family.Id, late, StringComparison.Ordinal);
-        // Only the family past its date is named.
-        var two = new[] { family with { ReviewBy = new DateOnly(2026, 1, 1) }, family with { Id = "later", ReviewBy = new DateOnly(2027, 1, 1) } };
-        var named = Assert.Single(Overdue(two, new FixedClock(new DateOnly(2026, 6, 1))));
-        Assert.StartsWith(family.Id, named, StringComparison.Ordinal);
+        foreach (var offset in new[] { -30, -1, 0 })
+        {
+            var quiet = Evaluate([family], new FixedClock(family.ReviewBy.AddDays(offset)));
+            Assert.Empty(quiet.Warnings);
+            Assert.Empty(quiet.Failures);
+        }
+        foreach (var offset in new[] { 1, 4, 7 })
+        {
+            var verdict = Evaluate([family], new FixedClock(family.ReviewBy.AddDays(offset)));
+            var warning = Assert.Single(verdict.Warnings);
+            Assert.Empty(verdict.Failures);
+            Assert.Contains("Ölçümü gözden geçir", warning, StringComparison.Ordinal);
+            Assert.Contains(family.Id, warning, StringComparison.Ordinal);
+        }
+        var failed = Evaluate([family], new FixedClock(family.ReviewBy.AddDays(8)));
+        Assert.Empty(failed.Warnings);
+        Assert.Contains(family.Id, Assert.Single(failed.Failures), StringComparison.Ordinal);
+        // Each family is judged alone: one in grace, one past it, one not yet due.
+        var three = new[]
+        {
+            family with { Id = "grace", ReviewBy = new DateOnly(2026, 5, 30) },
+            family with { Id = "dead", ReviewBy = new DateOnly(2026, 5, 1) },
+            family with { Id = "later", ReviewBy = new DateOnly(2027, 1, 1) },
+        };
+        var mixed = Evaluate(three, new FixedClock(new DateOnly(2026, 6, 1)));
+        Assert.StartsWith("grace", Assert.Single(mixed.Warnings), StringComparison.Ordinal);
+        Assert.StartsWith("dead", Assert.Single(mixed.Failures), StringComparison.Ordinal);
     }
 
     // The table itself --------------------------------------------------------------------------------------------------

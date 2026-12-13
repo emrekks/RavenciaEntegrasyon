@@ -39,9 +39,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The owner-approved invoice issue of the Faturalar workspace: the preview of each selected package, built from the order as
 // it is now, and "Onayla ve Faturayı Kes", which builds it again, compares it with the digest the owner saw and only then
-// drafts, validates and queues the invoice (InvoicingBillingService drafts and validates it).
+// drafts, validates and queues the invoice (InvoiceDraftService drafts and validates it).
 internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider, IDataProtector partyProtector,
-    InvoiceJobCommands jobCommands, InvoicingBillingService billing, InvoiceWorkspaceReader workspaceReader)
+    InvoiceJobCommands jobCommands, InvoiceDraftService drafts, InvoiceWorkspaceReader workspaceReader)
 {
     public async Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(
         Guid tenantId,
@@ -249,7 +249,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                     var replacedWithKey = await db.Invoices.Where(item => item.TenantId == tenantId && item.IdempotencyKey == orderDraftKey && item.SequencePurpose == "REPLACED").ToListAsync(cancellationToken);
                     foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
                     if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
-                    var created = await billing.CreateDraftAsync(tenantId,
+                    var created = await drafts.CreateDraftAsync(tenantId,
                         new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
                         $"invoice-workspace-order:{confirmation.OrderId:N}", cancellationToken);
                     if (!created.Succeeded)
@@ -279,7 +279,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
                 if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.ValidationFailed)
                 {
-                    var validated = await billing.ValidateAsync(tenantId, invoice.Id, invoice.Version, cancellationToken);
+                    var validated = await drafts.ValidateAsync(tenantId, invoice.Id, invoice.Version, cancellationToken);
                     if (!validated.Succeeded || validated.Value!.Status != InvoiceStatus.Ready.ToString().ToUpperInvariant())
                     {
                         // A redraft that fails validation is undone: the refused draft stays retryable instead of a new one stuck in review.

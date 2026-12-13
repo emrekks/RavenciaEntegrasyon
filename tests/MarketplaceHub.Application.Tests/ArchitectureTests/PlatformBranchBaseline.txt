@@ -68,7 +68,7 @@ src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceLabels.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceReader.cs|6
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWorkflow.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/InvoiceWorkspaceWriteService.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/InvoicingBillingService.Drafts.cs|1
+src/MarketplaceHub.Infrastructure/Persistence/InvoiceDraftService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.Deliver.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliverSinglePackage.cs|8
 src/MarketplaceHub.Infrastructure/Persistence/InvoicingJobProcessor.DeliveryConfirmation.cs|1

@@ -10,6 +10,7 @@ set -Eeuo pipefail
 #     connections against max_connections (RAVENCIA_DB_CONNECTION_ALERT_PERCENT,
 #     default 80) and the newest backup set's age (RAVENCIA_BACKUP_MAX_AGE_HOURS,
 #     default 30);
+#   - the fail2ban sshd jail (install-fail2ban-sshd.sh --check; a missing/stopped jail is a problem, no fail2ban a note);
 #   - failed ravencia-* systemd units, the age of the WAL archive published for the off-site copy
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
 #     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 13);
@@ -191,6 +192,21 @@ fi
 # configured. The unit stays "failed" until its next success, so this alert lasts until the cause is fixed.
 failed_units="$(failed_units_problem)"
 [[ -z "$failed_units" ]] || problems+=("$failed_units")
+
+# The fail2ban sshd jail (install-fail2ban-sshd.sh --check, read-only): a jail that is stopped, missing or that sees none of the
+# failed logins is a problem line in last.txt. fail2ban not installed at all is only a note (unknown stays unknown: a host without
+# it, a CI runner, is not judged). RAVENCIA_FAIL2BAN_CHECK_SCRIPT is a test hook.
+if command -v fail2ban-client >/dev/null 2>&1; then
+  f2b_status=0
+  f2b_output="$("${sudo_cmd[@]}" bash "${RAVENCIA_FAIL2BAN_CHECK_SCRIPT:-$script_dir/install-fail2ban-sshd.sh}" --check 2>&1)" || f2b_status=$?
+  if (( f2b_status != 0 )); then
+    f2b_problem="$(grep -m1 '^PROBLEM:' <<<"$f2b_output" || true)"
+    problems+=("fail2ban sshd jail: ${f2b_problem:-install-fail2ban-sshd.sh --check exited $f2b_status}")
+  fi
+else
+  notes+=("fail2ban is not installed: the sshd jail is not judged")
+  echo "Note: ${notes[-1]}"
+fi
 
 # Secrets escrow (VERITABANI-DAGITIM-9), once the owner switched it on: the escrow in the off-site copies must not be
 # older than the secrets it stands for (a renewed certificate, a new credential key, a changed age key).
