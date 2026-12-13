@@ -49,6 +49,63 @@ internal sealed partial class ReturnDecisionService
         long expectedVersion, ReturnDecisionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var normalizedKey = idempotencyKey.Trim();
+        if (await PriorInstantDecisionAnswerAsync(tenantId, claimId, normalizedKey, cancellationToken) is { } priorAnswer) return priorAnswer;
+        var checkedDecision = await CheckInstantDecisionAsync(tenantId, claimId, expectedVersion, command, correlationId, cancellationToken);
+        if (checkedDecision.Refusal is { } refusal) return refusal;
+        var facts = checkedDecision.Value!;
+        var (_, _, isHepsiburada, _, _, action, _, _, _, returnLineIds, _, finalizedWith) = facts;
+        var plannedStock = await PlanInstantDecisionStockAsync(tenantId, claimId, command, action, returnLineIds, cancellationToken);
+        if (plannedStock.Refusal is { } stockRefusal) return stockRefusal;
+        var (stockTargets, stockPlan) = plannedStock.Value;
+
+        var now = timeProvider.GetUtcNow();
+        var decision = new ReturnDecision
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ClaimId = claimId,
+            Action = action,
+            ReasonCode = isHepsiburada && action == "APPROVE" ? finalizedWith : string.IsNullOrWhiteSpace(command.ReasonCode) ? null : command.ReasonCode.Trim(),
+            Explanation = string.IsNullOrWhiteSpace(command.Explanation) ? null : command.Explanation.Trim(),
+            IdempotencyKey = normalizedKey,
+            Status = "PENDING",
+            ActorUserId = userId,
+            CreatedAt = now,
+            ReturnLineIds = returnLineIds
+        };
+        // The stock choice is kept with the decision before anything is sent, so an approval whose answer is unclear
+        // keeps it until a later read of the claim settles it (ReturnPendingStock).
+        if (stockTargets.Count > 0)
+        {
+            decision.StockLinesJson = ReturnPendingStock.Serialize(stockTargets.Select(target => new ReturnPendingStockLine(target.Line.Id, stockPlan[target.Line.Id])).ToList());
+            decision.StockStatus = ReturnPendingStockPolicy.Pending;
+        }
+        db.ReturnDecisions.Add(decision);
+
+        var evidence = await ReadInstantDecisionEvidenceAsync(tenantId, claimId, command, decision, now, cancellationToken);
+        if (evidence.Refusal is { } evidenceRefusal) return evidenceRefusal;
+        var sent = await SendInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, command, facts, decision, evidence.Value, now, cancellationToken);
+        if (sent.Refusal is { } sendAnswer) return sendAnswer;
+        var (effect, result, lineIds) = sent.Value;
+        if (await SettleInstantDecisionAsync(tenantId, claimId, correlationId, facts, decision, result, effect, stockTargets, cancellationToken) is { } unsettledAnswer) return unsettledAnswer;
+        return await ReadBackInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, facts, decision, lineIds, cancellationToken);
+    }
+
+    // An instant decision's answer: stops on a refusal, or goes on with the value of the stage.
+    private readonly record struct InstantStage<T>(ServiceResult<ReturnDetailView>? Refusal, T Value)
+    {
+        public static implicit operator InstantStage<T>(ServiceResult<ReturnDetailView> refusal) => new(refusal, default!);
+    }
+
+    private sealed record ReturnLineState(Guid Id, string? RawStatus);
+
+    // What the checks of an instant decision settled: the claim, its marketplace, the action and the lines it covers.
+    private sealed record InstantReturnFacts(ReturnClaim Claim, string PlatformCode, bool IsHepsiburada, bool IsN11, string EffectType, string Action, bool PreApprovalConfirm,
+        List<ReturnLineState> ClaimLines, List<Guid> ActionableLineIds, Guid[] ReturnLineIds, bool PartialLineDecision, string? FinalizedWith);
+
+    // The same Idempotency-Key again: the earlier decision answers. Null when the key is new.
+    private async Task<ServiceResult<ReturnDetailView>?> PriorInstantDecisionAnswerAsync(Guid tenantId, Guid claimId, string normalizedKey, CancellationToken cancellationToken)
+    {
         var prior = await db.ReturnDecisions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey, cancellationToken);
         if (prior is not null)
         {
@@ -57,7 +114,13 @@ internal sealed partial class ReturnDecisionService
             if (prior.Status is "PENDING" or "MANUAL_REVIEW") return ServiceResult<ReturnDetailView>.Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararının sonucu henüz kesinleşmedi.", 409);
             return ServiceResult<ReturnDetailView>.Fail(prior.ErrorCode ?? "RETURN_ACTION_FAILED", "Bu Idempotency-Key ile başlatılan iade kararı başarısız oldu; yeni bir anahtar ile tekrar deneyin.", 409);
         }
+        return null;
+    }
 
+    // The claim, the command, the lines it covers and the write gates, in the order the panel answers them.
+    private async Task<InstantStage<InstantReturnFacts>> CheckInstantDecisionAsync(Guid tenantId, Guid claimId, long expectedVersion, ReturnDecisionCommand command,
+        string correlationId, CancellationToken cancellationToken)
+    {
         var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == claimId
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")), cancellationToken);
         if (claim is null) return NotFound<ReturnDetailView>();
@@ -82,7 +145,7 @@ internal sealed partial class ReturnDecisionService
             && !(awaitingPreApproval && claim.Status == ReturnClaimStatus.Requested)) return ServiceResult<ReturnDetailView>
             .Fail("RETURN_ACTION_NOT_ALLOWED", "İade aksiyonu yalnız sağlayıcının aksiyon beklediği durumda kullanılabilir.", 409);
 
-        var claimLines = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId).Select(x => new { x.Id, x.RawStatus }).ToListAsync(cancellationToken);
+        var claimLines = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId).Select(x => new ReturnLineState(x.Id, x.RawStatus)).ToListAsync(cancellationToken);
         var claimLineIds = claimLines.Select(x => x.Id).ToList();
         if (claimLineIds.Count == 0) return Invalid<ReturnDetailView>("returnLineIds", "İade işleminde en az bir ürün satırı bulunmalıdır.");
         // Lines the marketplace already settled (for example one accepted on Trendyol) are not sent again.
@@ -134,9 +197,14 @@ internal sealed partial class ReturnDecisionService
         if (!await ExternalWritePolicyEnabledAsync(tenantId, claim.ConnectionId, MarketplaceExternalWritePolicies.Return,
             cancellationToken)) return ServiceResult<ReturnDetailView>
             .Fail("EXTERNAL_WRITE_POLICY_DISABLED", "İade dış yazma akışı kapalı.", 422);
+        return new(null, new(claim, platformCode, isHepsiburada, isN11, effectType, action, preApprovalConfirm, claimLines, actionableLineIds, returnLineIds, partialLineDecision, finalizedWith));
+    }
 
-        // "Stoğa ekle": every approved line must already map to a local variant with a MAIN inventory item,
-        // otherwise nothing is sent to the marketplace and nothing is half-done.
+    // "Stoğa ekle": every approved line must already map to a local variant with a MAIN inventory item,
+    // otherwise nothing is sent to the marketplace and nothing is half-done.
+    private async Task<InstantStage<(List<(ReturnLine Line, InventoryItem Item)> Targets, Dictionary<Guid, decimal?> Plan)>> PlanInstantDecisionStockAsync(Guid tenantId, Guid claimId,
+        ReturnDecisionCommand command, string action, Guid[] returnLineIds, CancellationToken cancellationToken)
+    {
         var stockTargets = new List<(ReturnLine Line, InventoryItem Item)>();
         // Stock is chosen per product; the older all-or-nothing flag still means every approved line.
         var stockPlan = new Dictionary<Guid, decimal?>();
@@ -164,31 +232,13 @@ internal sealed partial class ReturnDecisionService
                 stockTargets.Add((approvedLine, inventoryItem));
             }
         }
+        return new(null, (stockTargets, stockPlan));
+    }
 
-        var now = timeProvider.GetUtcNow();
-        var decision = new ReturnDecision
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ClaimId = claimId,
-            Action = action,
-            ReasonCode = isHepsiburada && action == "APPROVE" ? finalizedWith : string.IsNullOrWhiteSpace(command.ReasonCode) ? null : command.ReasonCode.Trim(),
-            Explanation = string.IsNullOrWhiteSpace(command.Explanation) ? null : command.Explanation.Trim(),
-            IdempotencyKey = normalizedKey,
-            Status = "PENDING",
-            ActorUserId = userId,
-            CreatedAt = now,
-            ReturnLineIds = returnLineIds
-        };
-        // The stock choice is kept with the decision before anything is sent, so an approval whose answer is unclear
-        // keeps it until a later read of the claim settles it (ReturnPendingStock).
-        if (stockTargets.Count > 0)
-        {
-            decision.StockLinesJson = ReturnPendingStock.Serialize(stockTargets.Select(target => new ReturnPendingStockLine(target.Line.Id, stockPlan[target.Line.Id])).ToList());
-            decision.StockStatus = ReturnPendingStockPolicy.Pending;
-        }
-        db.ReturnDecisions.Add(decision);
-
+    // The evidence files of a rejection, checked and read, each recorded with the decision.
+    private async Task<InstantStage<List<ReturnEvidenceFile>>> ReadInstantDecisionEvidenceAsync(Guid tenantId, Guid claimId, ReturnDecisionCommand command, ReturnDecision decision,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var evidenceFiles = new List<ReturnEvidenceFile>(); long totalBytes = 0;
         if (command.EvidenceAssetIds is not null) foreach (var assetId in command.EvidenceAssetIds.Distinct())
         {
@@ -220,7 +270,15 @@ internal sealed partial class ReturnDecisionService
             evidenceFiles.Add(new(asset.OriginalNameSafe ?? $"evidence-{asset.Id:N}", asset.MimeType, bytes));
             totalBytes += bytes.LongLength;
         }
+        return new(null, evidenceFiles);
+    }
 
+    // The reserved decision sent through the effect guard; an accepted write is recorded on its own before anything else.
+    private async Task<InstantStage<(ExternalEffectRecord Effect, AdapterResult<ReturnActionResult> Result, List<string> LineIds)>> SendInstantDecisionAsync(Guid tenantId, Guid claimId,
+        string normalizedKey, string correlationId, ReturnDecisionCommand command, InstantReturnFacts facts, ReturnDecision decision, List<ReturnEvidenceFile> evidenceFiles,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var (claim, _, isHepsiburada, isN11, effectType, action, _, _, _, returnLineIds, _, finalizedWith) = facts;
         // ISLEYICI-10/6: the marketplace line ids are read before the record is saved (with the reservation), so nothing
         // but the request runs between that save and the send; the guard sends and sorts the answer.
         var lineIds = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId && returnLineIds.Contains(x.Id)).OrderBy(x => x.Id).Select(x => x.ExternalLineId).ToListAsync(cancellationToken);
@@ -281,6 +339,15 @@ internal sealed partial class ReturnDecisionService
         // The accepted write is recorded first, on its own: a conflict in the claim or stock save below must not turn a
         // decision the marketplace already took into a server error (SIPARIS-STOK-5).
         await db.SaveChangesAsync(cancellationToken);
+        return new(null, (effect, result, lineIds));
+    }
+
+    // The claim and the restock written on fresh values after an accepted write. Null when settled; otherwise the claim,
+    // told that the next read adds the stock.
+    private async Task<ServiceResult<ReturnDetailView>?> SettleInstantDecisionAsync(Guid tenantId, Guid claimId, string correlationId, InstantReturnFacts facts, ReturnDecision decision,
+        AdapterResult<ReturnActionResult> result, ExternalEffectRecord effect, List<(ReturnLine Line, InventoryItem Item)> stockTargets, CancellationToken cancellationToken)
+    {
+        var (claim, _, isHepsiburada, _, _, action, _, claimLines, actionableLineIds, returnLineIds, partialLineDecision, _) = facts;
         var completedAt = effect.CompletedAt!.Value;
         // The claim and the restock are written on fresh values; a sale or a claim read that changes the same rows in
         // between runs the attempt again. When it keeps colliding, the decision stays SUBMITTED with its pending stock
@@ -323,7 +390,14 @@ internal sealed partial class ReturnDecisionService
                 ? ServiceResult<ReturnDetailView>.Ok(view with { StockPendingNextSync = true })
                 : answer;
         }
+        return null;
+    }
 
+    // The read-back after the write: refines the claim and the decision, or keeps a claim the marketplace cancelled.
+    private async Task<ServiceResult<ReturnDetailView>> ReadBackInstantDecisionAsync(Guid tenantId, Guid claimId, string normalizedKey, string correlationId, InstantReturnFacts facts,
+        ReturnDecision decision, List<string> lineIds, CancellationToken cancellationToken)
+    {
+        var (claim, _, _, _, _, action, preApprovalConfirm, _, _, _, partialLineDecision, _) = facts;
         // The action itself is already complete. Read-back is best-effort and
         // only refines the local status; it must not put the user action in a
         // background queue or hide the provider response from the panel.
