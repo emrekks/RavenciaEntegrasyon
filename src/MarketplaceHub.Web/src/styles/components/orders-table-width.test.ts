@@ -16,7 +16,7 @@ describe('Siparişler desktop table width', () => {
 
   it('keeps at least 8 px of cell padding and sizes min-width from the columns', () => {
     expect(minPadding).toBeGreaterThanOrEqual(8)
-    const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: max\(calc\((\d+)px \+ 2/g)].map(match => Number(match[1]))
+    const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: max\(calc\((?:var\(--rr-ow, )?(\d+)px\)? \+ 2/g)].map(match => Number(match[1]))
     expect(columns).toHaveLength(6)
     expect(columns.reduce((sum, width) => sum + width, 0) + 230).toBe(sevenContent)
     expect(sevenCount).toBe(14)
@@ -24,7 +24,7 @@ describe('Siparişler desktop table width', () => {
 
   it('keeps the order column wide enough for its longest nowrap line (Sipariş Tarihi + checkbox) with 8 px to spare, and gives the buyer what is left', () => {
     expect(number(/col\.rr-c-inv \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(125)
-    expect(number(/col\.rr-c-order \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(218)
+    expect(number(/col\.rr-c-order \{ width: max\(calc\(var\(--rr-ow, (\d+)px/)).toBeGreaterThanOrEqual(218)
     expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(88)
   })
 
@@ -76,9 +76,11 @@ describe('Siparişler desktop table width', () => {
   it('sizes the table without the buyer column from its own columns, so it fits a 949 px table', () => {
     const compact = block.slice(block.indexOf('@container ordtbl'))
     const six = number(/--rr-cols: (\d+)px; --rr-ncols: 12/)
-    const noBuyer = /rr-no-buyer \{ --rr-cols: (\d+)px; --rr-ncols: (\d+); \}/.exec(compact)
+    const noBuyer = /rr-no-buyer \{ --rr-cols: (\d+)px; --rr-ncols: (\d+); --rr-ow: (\d+)px; \}/.exec(compact)
     expect(Number(noBuyer?.[1])).toBe(six - 88)
     expect(Number(noBuyer?.[2])).toBe(10)
+    // the order column holds "Alıcı: name [tag]" (211 px: label 38 + name 97 + tag 66 + gaps) next to the 26 px checkbox: 242 px of content, the product column gives 24 px back
+    expect(Number(noBuyer?.[3])).toBeGreaterThanOrEqual(242)
     expect(Number(noBuyer?.[1]) + Number(noBuyer?.[2]) * 8).toBeLessThanOrEqual(949)
     expect(six + 12 * 8).toBeLessThanOrEqual(1248 - 281 - 2)
     const page = fs.readFileSync(new URL('../../features/marketplace/orders/OrdersPage.tsx', testFileUrl), 'utf8')
