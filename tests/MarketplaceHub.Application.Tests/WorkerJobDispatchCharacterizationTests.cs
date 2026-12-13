@@ -1,11 +1,10 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using WorkerService = MarketplaceHub.Worker.Worker;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Pins how the worker hands a leased job to its runner (DispatchAsync) before it leaves the Worker class (class split W2):
+// Pins how the worker hands a leased job to its runner (WorkerJobDispatch.DispatchAsync, moved out of Worker in class split W2):
 // which service each route resolves, which arguments it passes, and the results it makes itself. The route of every job
 // type is pinned in WorkerJobRouteTests, the exception results in JobQueueAuditTests.
 public sealed class WorkerJobDispatchCharacterizationTests
@@ -17,8 +16,7 @@ public sealed class WorkerJobDispatchCharacterizationTests
     private static LeasedJob Job(string jobType, string payload = "{}") => new(JobId, Tenant, Connection, jobType, payload, "corr-1", "lease-1");
 
     private static Task<JobExecutionResult> Dispatch(IServiceProvider services, LeasedJob job, CancellationToken cancellationToken) =>
-        (Task<JobExecutionResult>)typeof(WorkerService).GetMethod("DispatchAsync", BindingFlags.Static | BindingFlags.NonPublic)!
-            .Invoke(null, [services, job, cancellationToken])!;
+        MarketplaceHub.Worker.WorkerJobDispatch.DispatchAsync(services, job, cancellationToken);
 
     [Fact]
     public async Task AnUnknownJobTypeIsDeadWithoutResolvingAnything()

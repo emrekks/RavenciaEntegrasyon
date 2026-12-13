@@ -103,9 +103,6 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     internal static readonly TimeSpan[] CompletionRetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15)];
 
-    private static readonly string[] ConnectionFaultMessages =
-        ["connection is not open", "connection was closed", "connection is broken", "connection has been closed", "transient failure", "while reading from stream", "exception while connecting"];
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (singleJobIdText is not null && singleJobId is null)
@@ -264,6 +261,4 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
             logger.LogError(exception, "Worker startup recovery failed; normal recovery loops will retry");
         }
     }
-
-    private sealed record ImportJobPayload(Guid SessionId, string Operation);
 }
