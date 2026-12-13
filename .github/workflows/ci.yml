@@ -91,6 +91,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the move-purity gate reads the pushed commits and their parents
 
       - name: Validate deployment shell scripts
         run: |
@@ -102,6 +104,20 @@ jobs:
       # ci-entrypoint decisions and the shutdown guard's lock wait.
       - name: Test deployment shell scripts
         run: bash tests/ops/run.sh
+
+      # The week between a measurement family's review date and the hard failure of ShadowCodeRegistryArchitectureTests: a passing
+      # xunit test prints nothing in CI, so this step puts one ::warning annotation per family past its date on the run.
+      - name: Shadow code review dates
+        run: bash .claude/scripts/shadow-registry-warn.sh
+
+      # A commit titled "refactor:" claims to be a pure move: move-purity.sh must agree (allowed: using, declaration, partial).
+      # An impure move fails the job; commits with any other title are not looked at.
+      - name: Refactor commits are pure moves
+        env:
+          PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          PURITY_HEAD: ${{ github.sha }}
+          PURITY_SKIP_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
+        run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
       # Real systemd on the runner: the sandbox settings of every deploy/systemd/ravencia-*.service unit are given to a
       # transient unit (systemd-run) that runs the basic host commands the units' scripts use (tar, cp, sha256sum, flock,

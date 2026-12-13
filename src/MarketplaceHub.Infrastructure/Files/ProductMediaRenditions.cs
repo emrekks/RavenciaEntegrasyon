@@ -16,6 +16,9 @@ namespace MarketplaceHub.Infrastructure.Files;
 // rules, so size and ICC were not the cause (marketplace-docs hepsiburada.md). It is made with the thumbnails (upload, worker fill); the first request or the
 // Hepsiburada composer makes a missing one. MarketplaceRenderVersion names the render in the file and its tag: a change
 // to RenderMarketplaceJpeg raises it, so no immutable copy of the old render is served again.
+// Ready: the copies exist. Transient: an IOException other than a missing file (trying again can help). Failed: the picture is gone or cannot be decoded.
+public enum RenditionOutcome { Ready, Transient, Failed }
+
 public sealed class ProductMediaRenditions
 {
     public static readonly IReadOnlyList<int> Widths = [168, 480];
@@ -67,24 +70,32 @@ public sealed class ProductMediaRenditions
 
     // The marketplace copy alone: false (logged) when the picture cannot be read or rendered; the public endpoint then
     // answers 404 and the Hepsiburada composer stops (the original is what the marketplace refused). Cancellation throws.
-    public Task<bool> TryEnsureMarketplaceAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken) =>
-        EnsureAsync(tenantId, assetId, readOriginal, thumbnails: false, marketplace: true, cancellationToken);
+    public async Task<bool> TryEnsureMarketplaceAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken) =>
+        await EnsureMarketplaceOutcomeAsync(tenantId, assetId, readOriginal, cancellationToken) == RenditionOutcome.Ready;
+
+    // The same, saying why it failed: a read or write that could not finish (a transient IOException: busy file, disk full) is
+    // told from a picture that is gone or cannot be decoded, so the caller can say "try again" only when trying again can help.
+    public Task<RenditionOutcome> EnsureMarketplaceOutcomeAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, CancellationToken cancellationToken) =>
+        EnsureCoreAsync(tenantId, assetId, readOriginal, thumbnails: false, marketplace: true, cancellationToken);
 
     // Upload and the worker's fill: the thumbnails and, for a JPEG or PNG (marketplace), the marketplace copy, from one
     // read of the original, so Hepsiburada's first fetch does not wait for a render. False (logged) when a copy failed.
     public Task<bool> TryEnsureEveryAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool marketplace, CancellationToken cancellationToken) =>
         EnsureAsync(tenantId, assetId, readOriginal, thumbnails: true, marketplace, cancellationToken);
 
-    private async Task<bool> EnsureAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool thumbnails, bool marketplace, CancellationToken cancellationToken)
+    private async Task<bool> EnsureAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool thumbnails, bool marketplace, CancellationToken cancellationToken) =>
+        await EnsureCoreAsync(tenantId, assetId, readOriginal, thumbnails, marketplace, cancellationToken) == RenditionOutcome.Ready;
+
+    private async Task<RenditionOutcome> EnsureCoreAsync(Guid tenantId, Guid assetId, Func<CancellationToken, Task<byte[]>> readOriginal, bool thumbnails, bool marketplace, CancellationToken cancellationToken)
     {
         bool Complete() => (!thumbnails || HasAll(tenantId, assetId)) && (!marketplace || HasMarketplace(tenantId, assetId));
-        if (Complete()) return true;
+        if (Complete()) return RenditionOutcome.Ready;
         var assetLock = AssetLocks[(int)((uint)assetId.GetHashCode() % (uint)AssetLocks.Length)];
         await assetLock.WaitAsync(cancellationToken);
         try
         {
             // A caller that waited for the same picture finds the copies the first one wrote.
-            if (Complete()) return true;
+            if (Complete()) return RenditionOutcome.Ready;
             await Gate.WaitAsync(cancellationToken);
             try
             {
@@ -97,14 +108,17 @@ public sealed class ProductMediaRenditions
                     await WriteAsync(MarketplacePath(tenantId, assetId), RenderMarketplaceJpeg(source), cancellationToken);
                     DeleteFiles(OldMarketplacePaths(tenantId, assetId));
                 }
-                return true;
+                return RenditionOutcome.Ready;
             }
             finally { Gate.Release(); }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            _logger.LogWarning(exception, "Product media rendition failed for asset {AssetId}", assetId);
-            return false;
+            // A missing file is the picture being gone (not transient); any other IOException is a read or write that may succeed again.
+            var transient = exception is IOException and not (FileNotFoundException or DirectoryNotFoundException);
+            _logger.LogWarning(exception, "Product media rendition failed for asset {AssetId} of tenant {TenantId} ({ExceptionType}, {Kind})",
+                assetId, tenantId, exception.GetType().Name, transient ? "transient read or write error" : "missing or undecodable picture");
+            return transient ? RenditionOutcome.Transient : RenditionOutcome.Failed;
         }
         finally { assetLock.Release(); }
     }

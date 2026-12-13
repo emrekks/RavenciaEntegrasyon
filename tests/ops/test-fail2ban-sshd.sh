@@ -50,7 +50,8 @@ cat > "$work/bin/journalctl" <<'EOF'
 printf 'journalctl %s\n' "$*" >> "$STUB_LOG"
 n="${STUB_FAILURES:-0}"
 for ((i = 0; i < n; i++)); do echo "Failed password for invalid user test from 192.0.2.$i port 22 ssh2"; done
-exit 0
+# Like the real journalctl --grep: exit 1 when nothing matched.
+(( n > 0 ))
 EOF
 chmod +x "$work/bin/"*
 
@@ -145,6 +146,20 @@ assert_contains "$(cat "$work/out")" "matches nothing" "the cause is named"
 assert_contains "$(cat "$work/log")" "--since Thu 2026-12-11 00:50:00 UTC" "the journal is read since fail2ban started"
 STUB_JOURNALMATCH="_SYSTEMD_UNIT=ssh.service + _COMM=sshd" STUB_TOTAL=4 STUB_FAILURES=2 expect_status 1 "a jail without sshd-session in its match is a problem" --check
 assert_contains "$(cat "$work/out")" "no _COMM=sshd-session" "the missing match is named"
+
+# A jail that does not exist: fail2ban-client status fails and the script must still say why (no silent exit under errexit).
+cat > "$work/bin/fail2ban-client-nojail" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "get sshd journalmatch") echo "_SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session" ;;
+  "status sshd") echo "Sorry but the jail 'sshd' does not exist" >&2; exit 255 ;;
+esac
+STUB
+cp "$work/bin/fail2ban-client" "$work/bin/fail2ban-client.real"
+cp "$work/bin/fail2ban-client-nojail" "$work/bin/fail2ban-client"
+expect_status 1 "a missing jail is a problem" --check
+assert_contains "$(cat "$work/out")" "gives no Total failed" "and the explanatory line is printed"
+cp "$work/bin/fail2ban-client.real" "$work/bin/fail2ban-client"
 
 echo "usage"
 expect_status 2 "an unknown option is a usage error" --nope

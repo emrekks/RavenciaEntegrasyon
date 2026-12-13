@@ -55,9 +55,19 @@ case "$1" in
 esac
 EOF
 chmod +x "$work/bin/"*
+# fail2ban: a stub client (so `command -v` finds it and the host's own fail2ban is never touched) and a stub of the --check script
+# that answers from F2B_RC / F2B_LINE (the real script has its own test, test-fail2ban-sshd.sh).
+printf '#!/usr/bin/env bash\nexit 0\n' > "$work/bin/fail2ban-client"
+cat > "$work/f2b-check.sh" <<'STUB'
+#!/usr/bin/env bash
+[[ "${1:-}" == --check ]] || exit 64
+[[ -z "${F2B_LINE:-}" ]] || echo "$F2B_LINE" >&2
+exit "${F2B_RC:-0}"
+STUB
+chmod +x "$work/bin/fail2ban-client"
 
 watch() {
-  PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" RAVENCIA_HEALTHWATCH_UPTIME_FILE="${UPTIME_FILE:-$work/uptime}" \
+  RAVENCIA_FAIL2BAN_CHECK_SCRIPT="$work/f2b-check.sh" PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" RAVENCIA_HEALTHWATCH_UPTIME_FILE="${UPTIME_FILE:-$work/uptime}" \
     bash "$repository_root/deploy/scripts/healthwatch.sh" 2>&1
 }
 last() { cat "$work/state/last.txt"; }
@@ -143,6 +153,22 @@ assert_eq "0" "$status" "a Drive that never copied is not judged here ($output)"
 status=0; output="$(RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS=1 DRIVE_STATE="$((2 * hours)) $((2 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "the Drive limit is a named variable"
 
+
+# 5b. The fail2ban sshd jail: a failing --check is a problem line with the script's PROBLEM text; a passing one is silent;
+# no fail2ban-client at all is only a note.
+status=0; output="$(F2B_RC=0 watch)" || status=$?
+assert_eq "0" "$status" "a passing fail2ban check is no problem ($output)"
+status=0; output="$(F2B_RC=1 F2B_LINE="PROBLEM: 'fail2ban-client status sshd' gives no Total failed (is the sshd jail running?)." watch)" || status=$?
+assert_eq "1" "$status" "a stopped or missing sshd jail makes the run unhealthy"
+assert_contains "$(last)" "- fail2ban sshd jail: PROBLEM: 'fail2ban-client status sshd' gives no Total failed" "last.txt carries the jail problem"
+status=0; output="$(F2B_RC=1 watch)" || status=$?
+assert_contains "$(last)" "install-fail2ban-sshd.sh --check exited 1" "a failure without a PROBLEM line is still named"
+mv "$work/bin/fail2ban-client" "$work/bin/fail2ban-client.off"
+status=0; output="$(F2B_RC=1 watch)" || status=$?
+assert_eq "0" "$status" "without fail2ban the jail is not judged ($output)"
+assert_contains "$(last)" "note: fail2ban is not installed" "and the record says so"
+mv "$work/bin/fail2ban-client.off" "$work/bin/fail2ban-client"
+status=0; output="$(watch)" || status=$?
 
 # 6. The read-only "host" request prints the record; without one it says so.
 mkdir -p "$work/ro-bin"
