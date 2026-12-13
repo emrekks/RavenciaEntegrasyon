@@ -263,14 +263,14 @@ internal sealed class ReturnReadRunHandler(Func<JobRunContext, JobRunServices> s
 }
 
 // ProductSync, ShopifyProductSync and HepsiburadaProductSync: the product read (CatalogImportService.SyncProducts).
-internal sealed class ProductSyncRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class ProductSyncRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.ShopifyProductSync, MarketplaceJobTypes.HepsiburadaProductSync];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).CatalogImport.SyncProducts(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).CatalogImport.SyncProducts(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken), request.JobType);
 }
 
 // The reference list reads of every marketplace with their follow-ups (ReferenceSyncService.SyncReferenceJob). The brand

@@ -152,7 +152,7 @@ public sealed partial class MarketplaceJobProcessor
         ([MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation],
             Bool(p => p.OrderInvoiceReconciliationHandler)),
         ([.. TrendyolCargoInfoRunHandler.Types], CargoInfoRoute),
-        ([.. ProductSyncRunHandler.Types], Bool(p => p.ProductSyncHandler)),
+        ([.. ProductSyncRunHandler.Types], Direct(p => p.ProductSyncHandler)),
         ([.. ReturnReadRunHandler.Types], Bool(p => p.ReturnReadHandler)),
         ([.. CatalogStructureImportRunHandler.Types], Direct(p => p.CatalogStructureImportHandler)),
         ([.. WebhookIngestRunHandler.Types], Bool(p => p.WebhookIngestHandler)),
