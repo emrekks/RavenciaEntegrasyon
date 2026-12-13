@@ -93,7 +93,10 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   const liveNote = live.length ? `; ${live.length} varyant zaten yayında` : ''
   const sent = items.filter(item => sentVariantStatuses.has(item.status))
   if (status === 'SUCCEEDED') {
-    if (refused.length && sent.length) return { state: 'partial', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
+    if (refused.length && sent.length) {
+      const line = `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
+      return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
+    }
     if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     if (live.length && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}.` }
     return { state: 'succeeded', line: `${name}: ${followed.what} aktarıldı.` }
