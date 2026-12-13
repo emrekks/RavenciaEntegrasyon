@@ -6,6 +6,8 @@
 //   13  D4   a card with other padding than the cards beside it (bad); a tab row and a heading divided by one border line
 //            keep their own padding (good)
 //   14  D6   a block pulled over its sibling by a negative margin overlaps (bad); a sticky bar rests over content (good)
+//   15  D12  "Seçili ürün" (a counted noun used as a word) breaks Title Case (bad); "3 ürün", "Süre (gün)" and "Ürün ve Marka" are fine (good)
+//   16  D3   three twins at 12 px and one at 13 px: the odd one is flagged (bad); an even 2 / 2 split sets no norm (good)
 //   12  D9  a framed card stretched below its content beside a card at content height is a dead gap (bad); a side column
 //            of a workbench (one divider border, no radius) takes the workbench's height by design (good)
 
@@ -22,6 +24,13 @@ const d12 = state => state === 'bad'
   ? '<div data-case="11-bad"><button type="button" style="font-size:13px">Beden tablosu</button></div>'
   : '<div data-case="11-good"><div class="rv-question-bubbles"><button type="button" style="font-size:13px">Beden tablosu</button></div></div>'
 
+const d15 = state => state === 'bad'
+  ? '<div data-case="15-bad"><button type="button" style="font-size:13px">Seçili ürün</button></div>'
+  : '<div data-case="15-good" style="display:flex;gap:8px"><button type="button" style="font-size:13px">3 ürün</button><button type="button" style="font-size:13px">Süre (gün)</button><button type="button" style="font-size:13px">Ürün ve Marka</button></div>'
+
+const twins = (id, sizes) => `<div data-case="${id}" style="display:flex;gap:8px">${sizes.map(size => `<span class="dt-twin" style="font-size:${size}px">Metin</span>`).join('')}</div>`
+const d16 = state => state === 'bad' ? twins('16-bad', [12, 12, 12, 13]) : twins('16-good', [12, 12, 13, 13])
+
 const d9 = state => state === 'bad'
   ? `<div data-case="12-bad" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch">${card(['Kısa'])}${card(tall)}</div>`
   : `<div data-case="12-good" style="display:grid;grid-template-columns:200px 1fr;gap:0;align-items:stretch"><aside style="display:flex;flex-direction:column;background:#222;border-right:1px solid #666;font-size:13px"><div>Kütüphane</div></aside>${card(tall)}</div>`
@@ -36,7 +45,7 @@ const d6 = state => state === 'bad'
   ? `<div data-case="14-bad" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px', 'Üste binen blok')}</div>`
   : `<div data-case="14-good" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px;position:sticky;bottom:0', 'Yapışkan çubuk')}</div>`
 
-export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}</div>`
+export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}${d15('bad')}${d15('good')}${d16('bad')}${d16('good')}</div>`
 
 /** What each case must (bad) and must not (good) produce. */
 export const designSelfTestExpectations = [
@@ -44,6 +53,8 @@ export const designSelfTestExpectations = [
   { case: '11', rule: 'D12', what: 'düz düğmede "Beden tablosu" Title Case dışı; yanıt şablonunun (sahibin yazdığı) adı yargılanmaz' },
   { case: '12', rule: 'D9', what: 'çerçeveli kart yanındaki kartın yüksekliğine gerilirse ölü boşluk; tek çizgili yan sütun çalışma alanının yüksekliğini alır' },
   { case: '13', rule: 'D4', what: 'yanındakilerden başka iç boşluklu kart; sekme satırı (.rv-tabs) ve tek çizgiyle ayrılan başlık kendi boşluğunu korur' },
+  { case: '15', rule: 'D12', what: 'sayılan isim ("ürün") kendi başına kelime olarak küçük harfle yazılırsa Title Case dışı; sayıdan sonra ("3 ürün") ve parantezli birimde ("(gün)") serbest' },
+  { case: '16', rule: 'D3', what: 'aynı sınıftaki üç kardeş 12 px, biri 13 px: aykırı olan bulgu; 2 / 2 bölünme norm kurmaz (hangi yarının yanlış olduğu DOM sırasına bağlı olurdu)' },
   { case: '14', rule: 'D6', what: 'negatif kenar boşluğuyla üst bloğa binen blok; yapışkan çubuk içeriğin üstünde durur' },
 ]
 

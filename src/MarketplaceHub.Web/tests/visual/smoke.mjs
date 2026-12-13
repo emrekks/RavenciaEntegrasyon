@@ -107,9 +107,16 @@ async function badgeStep() {
   await context.close()
 }
 // The dock's inner pill (the glide) in every slot: it keeps 4 px from the capsule's inner edge on every side (4.5 px by design; 3.5 is checked),
-// is never wider than its slot, leaves its label at least 6 px at both sides (measured 7 Dec 2026 on the approved dock: "Ana Sayfa" is 49.2 px in a 63.8 px pill at 360 px, 7.3 px a side on Windows Chromium; Linux Chromium draws the same 10 px label up to ~1.8 px wider, 6.4 px a side, which read as a finding on every Validate run since 2 Dec; 6 keeps that margin and still catches a longer label or a narrower pill), and is concentric with the capsule's round ends in the first and the last slot.
-async function glideStep() {
-  const context = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', hasTouch: true, isMobile: true })
+// is never wider than its slot, is concentric with the capsule's round ends in the first and the last slot, and leaves its label room at both sides.
+// The room is the layout's own arithmetic, measured at the phone widths (13 Dec 2026, Windows Chromium; the widest label, "Ana Sayfa", is 49.2 px, Linux Chromium
+// draws the same 10 px label up to ~1.8 px wider): the capsule is the screen less 20 px up to 348 px, the pill a fifth of it less 9 px, so the room a side is
+// 4.1 px at 320, 6.1 at 340, 8.1 at 360, 8.9 from 375 up. From 360 up it must be 6 px (a longer label or a narrower pill is caught; Linux keeps 7.2 at 360); at 320 and
+// 340 px the same dock cannot give 6 px without redrawing it (a wider capsule or a smaller label are design changes), so there the floor is 3 px: the label
+// never reaches the pill's edge. The old check ran at 360 only, so the narrower phones were not measured at all.
+const glideRoom = width => (width >= 360 ? 6 : 3)
+// The count badge ("99+" in the last slot) keeps 4.5 px from the capsule's edge from 360 px up; at 320 the same geometry leaves 3.2 px (inside the capsule, never cut), so the floor there is 3 px.
+async function glideStep(width) {
+  const context = await browser.newContext({ viewport: { width, height: 780 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', hasTouch: true, isMobile: true })
   await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
@@ -133,7 +140,7 @@ async function glideStep() {
       })
       return early
     })
-      const bad = await page.evaluate(() => {
+      const bad = await page.evaluate(({ minRoom, minEdge }) => {
         const dockEl = document.querySelector('.rv-dock'); const slotsEl = [...dockEl.querySelectorAll('.rv-dock-slot')]; const early = []
         for (const label of ['5', '14', '99+']) {
           const offsets = []
@@ -143,7 +150,7 @@ async function glideStep() {
             const mode = i + ' ' + label
             offsets.push([b.left - icon.right, b.top - icon.top])
             if (Math.abs(icon.left + icon.width / 2 - (slotBox.left + slotBox.width / 2)) > 0.5) early.push(mode + ' icon not centred in x ' + (icon.left + icon.width / 2 - (slotBox.left + slotBox.width / 2)).toFixed(2))
-            if (b.top - box.top - 1.5 < 4.5 || box.right - b.right - 1.5 < 4.5) early.push(mode + ' count too near the capsule edge ' + (b.top - box.top - 1.5).toFixed(1) + '/' + (box.right - b.right - 1.5).toFixed(1))
+            if (b.top - box.top - 1.5 < minEdge || box.right - b.right - 1.5 < minEdge) early.push(mode + ' count too near the capsule edge ' + (b.top - box.top - 1.5).toFixed(1) + '/' + (box.right - b.right - 1.5).toFixed(1))
           })
           for (const axis of [0, 1]) { const values = offsets.map(o => o[axis]); if (Math.max(...values) - Math.min(...values) > 0.5) early.push(label + ' count offset differs between the slots (' + (axis ? 'y' : 'x') + ') ' + values.map(v => v.toFixed(1)).join('/')) }
         }
@@ -156,18 +163,18 @@ async function glideStep() {
           if (pill.width > slot.width || pill.left < slot.left - 0.01 || pill.right > slot.right + 0.01) problems.push(index + ' pill outside its slot ' + [pill.left - slot.left, slot.right - pill.right, pill.width, slot.width].map(v => v.toFixed(2)).join('/'))
           const labelBox = dock.querySelectorAll('.rv-dock-slot')[index].querySelector('.rv-dock-label').getBoundingClientRect()
           const room = Math.min(labelBox.left - pill.left, pill.right - labelBox.right)
-          if (room < 6) problems.push(index + ' label too close to its pill edge ' + room.toFixed(1))
+          if (room < minRoom) problems.push(index + ' label too close to its pill edge ' + room.toFixed(1) + ' (< ' + minRoom + ')')
           if ((index === 0 || index === 4) && Math.abs((index === 0 ? gaps[0] : gaps[1]) - gaps[2]) > 0.5) problems.push(index + ' not concentric')
         }
         return problems
-      })
-      for (const item of bad) failures.push('dock pill: ' + item)
-      for (const item of await measure()) failures.push('dock still: ' + item)
+      }, { minRoom: glideRoom(width), minEdge: width >= 360 ? 4.5 : 3 })
+      for (const item of bad) failures.push('dock pill @' + width + ': ' + item)
+      for (const item of await measure()) failures.push('dock still @' + width + ': ' + item)
       // Scrolled down: the capsule, its icons and its labels are exactly the same (the dock has one size).
       for (let step = 0; step < 14; step += 1) { await page.mouse.wheel(0, 120); await page.waitForTimeout(40) }
       await page.waitForTimeout(500)
-      for (const item of await measure()) failures.push('dock scrolled: ' + item)
-  } catch (error) { failures.push('dock pill step: ' + String(error.message).split(String.fromCharCode(10))[0]) }
+      for (const item of await measure()) failures.push('dock scrolled @' + width + ': ' + item)
+  } catch (error) { failures.push('dock pill step @' + width + ': ' + String(error.message).split(String.fromCharCode(10))[0]) }
   await context.close()
 }
 // A question's detail on a phone: nothing inside the body runs past its content edge (a nowrap line used to widen the grid column and cut the bubbles, times and note), and the body itself does not scroll sideways.
@@ -347,7 +354,7 @@ try {
   await Promise.all(Array.from({ length: 4 }, worker))
   if (!only) await bellFooterStep()
   if (!only) await badgeStep()
-  if (!only) await glideStep()
+  if (!only) for (const width of [320, 360, 390]) await glideStep(width)
   if (!only) await questionDetailStep()
   if (!only) await questionSyncStripStep()
   if (!only) await questionHeadStep()

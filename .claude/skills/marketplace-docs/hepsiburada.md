@@ -519,6 +519,36 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   APPROVED or PARTIAL_APPROVED is applied. No hbSku, another productStatus, COMPLETED without field results or an unknown
   fieldResult is a contract error (manual review); an empty data list is no answer yet. Pages run to `last`.
 
+## A refusal that was applied anyway; late re-read (13-14 Dec 2026)
+- Status values (offline `hepsiburada-api-son.md` schema :3171-3175, :3212, :3244): item `productStatus` COMPLETED |
+  UNCOMPLETED; field `fieldResult` APPROVED | REJECTED | IN_PROGRESS | PARTIAL_APPROVED. The docs say NOTHING about which
+  of them are final: neither "COMPLETED means settled" nor "REJECTED never changes" is written anywhere.
+- Observed fact (13 Dec 2026, SLR007, owner confirmed he did NOT upload the picture by hand in the seller panel):
+  Hepsiburada reported `MEDIA` REJECTED at the +2 min poll for an update that it nevertheless applied. Three
+  pictures-alone runs (00:27, 12:44 and 13:42 UTC; 7 jobs / 42 variants each) all ended `BLOCKED` /
+  `PRODUCT_UPDATE_REJECTED` ("MEDIA: 3. görsel için verilen linkte geçerli bir görsel yer almalıdır"), yet the 3 pictures
+  are on Hepsiburada (the 3rd is the size chart). The 00:27 run sent the extension-less address, which Hepsiburada never
+  fetched; so the picture came from the 12:44 or the 13:42 run. In the 13:42 run Hepsiburada fetched the picture again
+  AFTER the panel had recorded the refusal (Caddy log vs. job time). Which productStatus came with those refusals was
+  not stored then.
+- Two hypotheses, neither proven: (a) the +2 min answer was interim (REJECTED later turning into APPROVED); (b)
+  Hepsiburada reports REJECTED but applies the picture anyway. Until a real event shows which, a refusal is Hepsiburada's
+  REPORT, not proof that nothing changed.
+- Since 14 Dec 2026 (`ProductJobService.HepsiburadaLateRead`): a refused line keeps its raw answer as codes
+  (`RemoteOperationLine.ResultCodes`, "productStatus=COMPLETED; MEDIA=REJECTED, NAME=APPROVED"), stored in the update
+  job's payload (`RefusedLineCodes`) and in each refused variant's outcome text ("Hepsiburada yanıtı: …"); the job keeps the
+  trackingId (`RemoteRequestId`). The same trackingId is then read again, read only, at about +15 min and +1 h after the
+  refusal (a `PRODUCT_APPROVAL_RECONCILE` job with `LateRead`, dedup `hepsiburada-update-late-read:{connection}:{job}`; at
+  most two reads, a quota answer waits, a passive connection is stopped by the processor's gate, never a send).
+  Only positive evidence changes anything: the line COMPLETED with every field APPROVED (`UPDATE_APPROVED`), or
+  PARTIALLY_APPROVED with each refused field approved, records the variant like a first acceptance (`IMPORT_ACCEPTED`,
+  accepted known values, the approval check) and, once none is left refused, closes the update job with
+  `SUPERSEDED_BY_LATER_SUCCESS` ("Hepsiburada sonradan onayladı", both times). Refused again, in review, empty or a failed
+  read: nothing changes; the update's text then says "Hepsiburada ret bildirdi; yeniden okumalarda değişmedi" (or
+  "yeniden okunamadı"; answered still in review: "Hepsiburada hâlâ inceliyor; yeniden okumalarda sonuçlanmadı"). Only a
+  variant whose current refusal is still the product request's is flipped: a dispatch time refusal (same or another
+  variant) is never, and keeps the update open with its reason (review of 14 Dec 2026). Check the next real refusal's codes and late reads before deciding between (a) and (b).
+
 ## Import status line without productStatus (1 Dec 2026)
 - `GET api/products/status/{trackingId}` lines (`ImportStatusDTO`) carry `importStatus` per line, enum PROCESSING |
   SUCCESS | FAILED ("Dosyanın işleme durumundaki statüsüdür"), `importMessages[] {severity INFORMATION|WARNING|ERROR,

@@ -182,7 +182,8 @@ internal static partial class HepsiburadaJsonMapper
                     if (reasons.Count == 0 && Text(item, "message") is { } message && !string.IsNullOrWhiteSpace(message)) reasons.Add(message.Trim());
                     // A refused field Hepsiburada gave no reason for is still named, so the owner sees which field it was.
                     if (reasons.Count == 0) reasons.AddRange(fields.Where(field => field.Result == "REJECTED").Select(field => $"{field.Field ?? "ALAN"}: Hepsiburada reddetti, gerekçe yazmadı").Distinct(StringComparer.Ordinal));
-                    lines.Add(new(hbSku.Trim(), false, hbSku.Trim(), reasons.FirstOrDefault() ?? "HEPSIBURADA_UPDATE_REJECTED", false, "UPDATE_REJECTED", reasons.Count > 0 ? reasons : null, approved));
+                    lines.Add(new(hbSku.Trim(), false, hbSku.Trim(), reasons.FirstOrDefault() ?? "HEPSIBURADA_UPDATE_REJECTED", false, "UPDATE_REJECTED", reasons.Count > 0 ? reasons : null, approved,
+                        UpdateResultCodes(productStatus, fields.Select(field => (field.Field, field.Result)))));
                     continue;
                 }
                 if (productStatus == "UNCOMPLETED" || fields.Any(field => field.Result == "IN_PROGRESS"))
@@ -217,6 +218,32 @@ internal static partial class HepsiburadaJsonMapper
         if (read.Count == 0) { yield return (field, result, FieldRejectReason(entry), entry); yield break; }
         foreach (var attribute in read)
             yield return ($"{field ?? "ATTRIBUTE"} {Text(attribute, "displayName") ?? Text(attribute, "attributeId") ?? ""}".Trim(), Text(attribute, "fieldResult")!.Trim().ToUpperInvariant(), FieldRejectReason(attribute), attribute);
+    }
+
+    // A refused line's raw answer as codes (13 Dec 2026: three SLR007 picture updates were answered MEDIA REJECTED at the
+    // first poll, yet the pictures went up on Hepsiburada; the docs do not say which statuses are final): the product
+    // status and each field's result, "productStatus=COMPLETED; MEDIA=REJECTED, NAME=APPROVED". Field and attribute names
+    // only (letters, digits, underscores), never a value or a reason text.
+    internal static string UpdateResultCodes(string productStatus, IEnumerable<(string? Field, string? Result)> fields)
+    {
+        static string Code(string? value, string fallback) => FieldCode(value) is { Length: > 0 } text ? text : fallback;
+        // Every refused field is named, first; the others follow up to twelve entries in all, so a cut never hides a refusal.
+        var coded = fields.Select(field => $"{Code(field.Field, "ALAN")}={Code(field.Result, "YOK")}").Distinct(StringComparer.Ordinal).ToList();
+        var refused = coded.Where(part => part.EndsWith("=REJECTED", StringComparison.Ordinal)).ToList();
+        var parts = refused.Concat(coded.Except(refused).Take(Math.Max(0, 12 - refused.Count))).ToList();
+        return $"productStatus={Code(productStatus, "YOK")}{(parts.Count > 0 ? "; " + string.Join(", ", parts) : "")}";
+    }
+
+    // A field name or result as a code: upper case, letters and digits, anything else an underscore; at most 40 characters.
+    internal static string FieldCode(string? value) =>
+        new string((value ?? "").Trim().ToUpperInvariant().Take(40).Select(character => char.IsLetterOrDigit(character) ? character : '_').ToArray()).Trim('_');
+
+    // The field names a line's codes (UpdateResultCodes) name with the result asked for ("REJECTED").
+    internal static IReadOnlyList<string> FieldsWithResult(string? codes, string result)
+    {
+        var at = codes?.IndexOf("; ", StringComparison.Ordinal) ?? -1;
+        return at < 0 ? [] : [.. codes![(at + 2)..].Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(part => part.Split('='))
+            .Where(pair => pair.Length == 2 && pair[1] == result).Select(pair => pair[0]).Distinct(StringComparer.Ordinal)];
     }
 
     // An updateResults entry that says something: a JSON null or an object without any key (live 1 Dec 2026, 19:09 UTC:

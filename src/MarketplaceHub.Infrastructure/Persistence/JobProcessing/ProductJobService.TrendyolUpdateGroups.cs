@@ -87,7 +87,7 @@ internal sealed partial class ProductJobService
             if (send.Outcome == ExternalEffectSendOutcome.Uncertain)
             {
                 // Every card of the request keeps its effect record: its own run stops it for review, none is sent again.
-                await WakeJobsAsync(others.Select(card => card.Job.Id).ToList(), cancellationToken);
+                await WakeJobsAsync(tenantId, others.Select(card => card.Job.Id).ToList(), cancellationToken);
                 return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
                     JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
                         $"{selected.Count} kartın ortak ürün güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.",
@@ -244,7 +244,7 @@ internal sealed partial class ProductJobService
         }
         await db.SaveChangesAsync(cancellationToken);
         foreach (var (card, moved) in moves) await WriteGroupCardPayloadAsync(card, moved, cancellationToken);
-        await WakeJobsAsync(others.Select(card => card.Job.Id).ToList(), cancellationToken);
+        await WakeJobsAsync(tenantId, others.Select(card => card.Job.Id).ToList(), cancellationToken);
 
         if (outcomes[0] is { } own)
             return await MarkUpdateResult(tenantId, connectionId, profile, own.ProfileStatus, own.RejectionCode, TrendyolUpdateGroups.Result(own), cancellationToken);
@@ -264,7 +264,7 @@ internal sealed partial class ProductJobService
     {
         if (cards.Count == 0) return;
         foreach (var card in cards) await WriteGroupCardPayloadAsync(card, Stopped(card.Payload, outcome), cancellationToken);
-        await WakeJobsAsync(cards.Select(card => card.Job.Id).ToList(), cancellationToken);
+        await WakeJobsAsync(tenantId, cards.Select(card => card.Job.Id).ToList(), cancellationToken);
     }
 
     // Another card's payload, written in place: its job row's version and lease belong to its own runner.
@@ -277,11 +277,11 @@ internal sealed partial class ProductJobService
     }
 
     // A card the group answered runs again now instead of at its next waiting check.
-    private async Task WakeJobsAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken cancellationToken)
+    internal async Task WakeJobsAsync(Guid tenantId, IReadOnlyCollection<Guid> jobIds, CancellationToken cancellationToken)
     {
         if (jobIds.Count == 0) return;
         var now = timeProvider.GetUtcNow();
-        await db.IntegrationJobs.Where(x => jobIds.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt > now)
+        await db.IntegrationJobs.Where(x => x.TenantId == tenantId && jobIds.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt > now)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, now), cancellationToken);
     }
 

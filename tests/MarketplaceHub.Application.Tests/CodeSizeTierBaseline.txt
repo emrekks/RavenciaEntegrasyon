@@ -3,7 +3,7 @@
 file800|src/MarketplaceHub.Domain/CatalogModels.cs|848
 file800|src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs|814
 file800|src/MarketplaceHub.Infrastructure/Imports/ProductTransferFileParser.cs|874
-file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|1213
+file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|1193
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|988
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|912
 file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs|806
