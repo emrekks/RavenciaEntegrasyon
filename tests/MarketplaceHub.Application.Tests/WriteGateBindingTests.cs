@@ -174,6 +174,35 @@ public sealed class WriteGateBindingTests
         Assert.True(full > 10_000, $"only {full} comparisons");
     }
 
+    // The outbox decides over what its own check read (AutomaticPriceStockWrites.OpenConnectionRowsAsync: the settings and the two
+    // rows of a connection it found ACTIVE or VERIFIED, handed on as ACTIVE with nothing else filled in). ChangeEnqueue answers the
+    // same for that connection as for the full stored one, whatever its platform, environment or running status.
+    [Fact]
+    public void ChangeEnqueue_AnswersTheSame_FromWhatTheOutboxRead()
+    {
+        foreach (var state in AllStates().Where(x => x.Runs))
+        {
+            var connection = state.Connection();
+            var rows = state.Policies();
+            var read = new PlatformConnection
+            {
+                Id = connection.Id,
+                TenantId = connection.TenantId,
+                SettingsJson = connection.SettingsJson,
+                Status = ConnectionStatus.Active,
+                PlatformCode = "",
+                Environment = "",
+                DisplayName = "",
+                ExternalStoreId = "",
+                ApiVersion = ""
+            };
+            var readRows = rows.Where(x => x.ResourceType is MarketplaceExternalWritePolicies.Price or MarketplaceExternalWritePolicies.Stock)
+                .Select(x => new ConnectionSyncPolicy { TenantId = x.TenantId, ConnectionId = x.ConnectionId, ResourceType = x.ResourceType, Enabled = x.Enabled });
+            Assert.Equal(Decided(WriteGateStage.ChangeEnqueue, state, connection, rows),
+                WritePermission.EvaluateStage(WriteGateDecision.Snapshot(read, !state.Global, readRows), WriteGateStage.ChangeEnqueue).Passes);
+        }
+    }
+
     // The switches: the five measured families are bound by default, the unmeasured ones are not; each can be set either way.
     [Fact]
     public void TheSwitches_DefaultToBoundOnlyWhereMeasured_AndEachCanBeTurned()

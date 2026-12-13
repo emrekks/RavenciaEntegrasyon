@@ -115,13 +115,24 @@ internal static class WriteGateDecision
         var ids = judged.Distinct().ToArray();
         if (ids.Length == 0) return [];
         var loaded = connections ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
-        var byId = loaded.Where(x => x.TenantId == tenantId).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
         var policies = await PoliciesAsync(db, tenantId, ids, stage, cancellationToken);
+        return DecideLoaded(configuration, family, path, stage, tenantId, ids, legacyOpen, loaded, policies.SelectMany(x => x).ToList());
+    }
+
+    // The same over rows the gate's own check already read (the outbox: AutomaticPriceStockWrites.OpenConnectionRowsAsync, which
+    // reads the connections and their PRICE_WRITE/STOCK_WRITE rows): no read of its own.
+    internal static HashSet<Guid> DecideLoaded(IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage, Guid tenantId,
+        IEnumerable<Guid> judged, IReadOnlySet<Guid> legacyOpen, IReadOnlyCollection<PlatformConnection> connections, IReadOnlyCollection<ConnectionSyncPolicy> policies)
+    {
+        if (!Bound(configuration, family)) return [.. legacyOpen];
+        var byId = connections.Where(x => x.TenantId == tenantId).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+        var types = PolicyTypes(stage);
+        var rows = policies.Where(x => x.TenantId == tenantId && types.Contains(x.ResourceType)).ToLookup(x => x.ConnectionId);
         var global = GlobalWrites(configuration);
         var open = new HashSet<Guid>();
-        foreach (var id in ids)
+        foreach (var id in judged.Distinct())
             // A connection that is gone cannot be written (its own gate found none either).
-            if (byId.TryGetValue(id, out var connection) && Decide(path, stage, Snapshot(connection, global, policies[id]), legacyOpen.Contains(id)).Allowed) open.Add(id);
+            if (byId.TryGetValue(id, out var connection) && Decide(path, stage, Snapshot(connection, global, rows[id]), legacyOpen.Contains(id)).Allowed) open.Add(id);
         return open;
     }
 

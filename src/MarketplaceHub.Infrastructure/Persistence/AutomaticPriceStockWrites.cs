@@ -169,26 +169,48 @@ internal static class AutomaticPriceStockWrites
     // The connections among the given ones whose automatic price/stock writes are open: the stored master switch on
     // and both write policies switched on (a policy without a row is off). The global switch is the worker's own
     // check; the maintenance pass clears the stored switch when it is off.
-    public static async Task<HashSet<Guid>> OpenConnectionIdsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
+    public static async Task<HashSet<Guid>> OpenConnectionIdsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken) =>
+        (await OpenConnectionRowsAsync(db, tenantId, connectionIds, cancellationToken)).Open;
+
+    // The same, with what it read: the outbox hands it to WritePermission (plan item 6, phase F2), so its decision is taken over
+    // exactly these values and costs no read of its own (the queries stay as they were). Every caller asks only about connections
+    // it found ACTIVE or VERIFIED, so each comes back as a running connection (ACTIVE) with its stored settings; nothing else of
+    // the connection is read here, and the ChangeEnqueue stage reads nothing else (WriteGateBindingTests).
+    internal static async Task<(HashSet<Guid> Open, IReadOnlyList<PlatformConnection> Connections, IReadOnlyList<ConnectionSyncPolicy> Policies)> OpenConnectionRowsAsync(
+        AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
     {
-        if (connectionIds.Count == 0) return [];
+        if (connectionIds.Count == 0) return ([], [], []);
         var ids = connectionIds.Distinct().ToArray();
         var settings = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
             .Select(x => new { x.Id, x.SettingsJson })
             .ToListAsync(cancellationToken);
-        var policies = await db.ConnectionSyncPolicies.AsNoTracking()
+        var rows = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)
                 && (x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock))
             .Select(x => new { x.ConnectionId, x.ResourceType, x.Enabled })
             .ToListAsync(cancellationToken);
-        return settings
+        var connections = settings.Select(x => new PlatformConnection
+        {
+            Id = x.Id,
+            TenantId = tenantId,
+            SettingsJson = x.SettingsJson,
+            Status = ConnectionStatus.Active,
+            PlatformCode = "",
+            Environment = "",
+            DisplayName = "",
+            ExternalStoreId = "",
+            ApiVersion = ""
+        }).ToList();
+        var policies = rows.Select(x => new ConnectionSyncPolicy { TenantId = tenantId, ConnectionId = x.ConnectionId, ResourceType = x.ResourceType, Enabled = x.Enabled }).ToList();
+        var open = connections
             .Where(connection => AutomaticPriceStockWriteGate.IsOpen(
                 StockProjectionOutbox.StoredExternalWritesEnabled(connection.SettingsJson),
                 policies.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Price)?.Enabled,
                 policies.FirstOrDefault(x => x.ConnectionId == connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Stock)?.Enabled))
             .Select(connection => connection.Id)
             .ToHashSet();
+        return (open, connections, policies);
     }
 
     public static async Task<bool> IsOpenAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>

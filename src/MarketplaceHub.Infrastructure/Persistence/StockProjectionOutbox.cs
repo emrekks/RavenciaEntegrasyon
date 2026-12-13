@@ -25,11 +25,12 @@ internal static class StockProjectionOutbox
         // Owner decision A: a connection whose master switch or automatic price/stock policies are off gets no
         // dispatch at all (it would only finish without sending). What changes meanwhile is never sent: switching
         // the writes on marks every offer as sent at its values then (decision B). The worker checks the gate again.
-        var open = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
+        var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
         await ShadowAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId), open, "StockProjectionOutbox.EnqueueAsync", cancellationToken);
-        // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage decides (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
-        open = await WriteGateDecision.DecideManyAsync(db, null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
-            activeOffers.Select(offer => offer.ConnectionId), open, cancellationToken);
+        // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage decides over the rows just read
+        // (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
+        open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
+            activeOffers.Select(offer => offer.ConnectionId), open, connections, policies);
         var targets = StockProjectionOutboxPolicy.FanOut(changes, activeOffers
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => (offer.ConnectionId, offer.VariantId)));
@@ -69,11 +70,12 @@ internal static class StockProjectionOutbox
         if (variantIds.Count == 0) return;
         var operational = await db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
-        var supersededOpen = operational && await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
+        var rows = operational ? await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, [connectionId], cancellationToken) : ([], [], []);
+        var supersededOpen = rows.Open.Contains(connectionId);
         if (operational) await ShadowAsync(db, tenantId, [connectionId], supersededOpen ? [connectionId] : [], "StockProjectionOutbox.EnqueueSupersededAsync", cancellationToken);
         if (operational)
-            supersededOpen = (await WriteGateDecision.DecideManyAsync(db, null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
-                [connectionId], supersededOpen ? new HashSet<Guid> { connectionId } : [], cancellationToken)).Contains(connectionId);
+            supersededOpen = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
+                [connectionId], rows.Open, rows.Connections, rows.Policies).Contains(connectionId);
         if (!supersededOpen) return;
         var ids = variantIds.Distinct().ToArray();
         var active = await db.ChannelOffers.AsNoTracking()
