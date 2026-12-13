@@ -1163,7 +1163,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   sıralanmış sayfalar da SQL'de sıralanır, kesilir ve sayılır. Bir kiracının bağları model kodu kuralıyla aynı gruplamayı vermiyorsa
   (geç ya da belirsiz bağ, aynı kodun iki markası, bağı yazılamamış kart) kartlar kuralın modeliyle veritabanında yeniden eşlenir ve
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
-  kart ya da varyant kaydedilince hemen düşer (`CatalogService.ListPaging.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
+  kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Toplu İşlemler** (seçim yoksa pasif): Platformlara Yayınla · Platformlara Güncelle · Pazaryeriyle Karşılaştır ·
   Toplu Fiyat Düzenle · Toplu Stok Düzenle · **Toplu Değer Ata** · Toplu Satışa Aç · Toplu Satışa Kapat · Seçili Ürünleri
   Sil ("Yerel katalogdan kalıcı olarak kaldır"). Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra

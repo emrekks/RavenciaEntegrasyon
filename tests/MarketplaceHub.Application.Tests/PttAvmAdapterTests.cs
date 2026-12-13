@@ -1020,7 +1020,7 @@ public sealed class PttAvmAdapterTests
         Assert.True(MarketplaceJobTypes.IsMarketplaceProcessorJob(MarketplaceJobTypes.PttAvmReferenceSync));
         Assert.Equal(MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.ForPlatform("PTTAVM", MarketplaceJobTypes.ProductSync));
         Assert.True(ScheduledJobProducer.SupportsPttAvmScheduledPolicy("REFERENCE_DATA"));
-        Assert.True(CatalogService.TryProductPlatformFilter("PTTAVM:ACTIVE", out var code, out _));
+        Assert.True(CatalogProductQueryService.TryProductPlatformFilter("PTTAVM:ACTIVE", out var code, out _));
         Assert.Equal("PTTAVM", code);
     }
 

@@ -61,7 +61,7 @@ public sealed class HepsiburadaReferencePolicyTests
     [InlineData("all:off_sale", "ALL", "OFF_SALE")]
     public void Hepsiburada_product_status_filters_parse(string filter, string platformCode, string state)
     {
-        Assert.True(CatalogService.TryProductPlatformFilter(filter, out var parsedPlatform, out var parsedState));
+        Assert.True(CatalogProductQueryService.TryProductPlatformFilter(filter, out var parsedPlatform, out var parsedState));
         Assert.Equal(platformCode, parsedPlatform);
         Assert.Equal(state, parsedState);
     }

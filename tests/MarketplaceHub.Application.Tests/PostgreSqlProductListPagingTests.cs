@@ -64,8 +64,8 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         return seed;
     }
 
-    private CatalogService Service(AppDbContext db, CursorCodec codec) =>
-        new(db, codec, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogProductQueryService Service(AppDbContext db, CursorCodec codec) =>
+        new(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
 
     // Every page of both paths: the same items, flags, counts and cursor positions.
     private static async Task AssertSameListsAsync(AppDbContext db, Guid tenantId)
@@ -76,8 +76,8 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
             foreach (var limit in new[] { 1, 2, 3, 50 })
             {
                 // A fresh service per path: the count cache is the service's own.
-                var sqlService = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
-                var memoryService = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
+                var sqlService = new CatalogProductQueryService(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
+                var memoryService = new CatalogProductQueryService(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
                 string? sqlAfter = null, memoryAfter = null;
                 for (var page = 0; page < 20; page++)
                 {
@@ -169,8 +169,8 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                 foreach (var sort in new string?[] { null, "price-asc", "price-desc", "stock-asc", "stock-desc" })
                     foreach (var (status, limit) in new (string?, int)[] { (null, 2), ("ACTIVE", 50) })
                     {
-                        var sqlService = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
-                        var memoryService = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
+                        var sqlService = new CatalogProductQueryService(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
+                        var memoryService = new CatalogProductQueryService(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), null);
                         string? sqlAfter = null, memoryAfter = null;
                         for (var page = 0; page < 20; page++)
                         {
@@ -552,7 +552,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         await AssertSameListsAsync(db, seed.TenantId);
         // PRF-015: the rule grouping says so in the log (once per check), so live shows whether it ever runs.
         var log = new RecordingLogger();
-        var logged = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()), logger: log);
+        var logged = new CatalogProductQueryService(db, codec, new MemoryCache(new MemoryCacheOptions()), new ProductViewBuilder(db), log);
         Assert.False(await logged.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
         Assert.False(await logged.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
         Assert.Single(log.Warnings);
