@@ -146,10 +146,10 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
     }
 
     // Every composer of every marketplace for every colour card, in a fixed order.
-    internal static async Task<List<string>> PayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded)
+    internal static async Task<List<string>> PayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded, IConfiguration? settings = null)
     {
         await using var db = fixture.CreateContext();
-        var configuration = new ConfigurationBuilder().Build();
+        var configuration = settings ?? new ConfigurationBuilder().Build();
         var payloads = new List<string>();
         var tenantId = seeded.Tenant.Id;
         void Add(string what, object result) => payloads.Add($"{what}: {JsonSerializer.Serialize(result)}");

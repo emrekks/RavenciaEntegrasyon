@@ -7,6 +7,7 @@ using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
+using MarketplaceHub.Infrastructure.Files;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
@@ -688,6 +689,18 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             || baseUri.AbsolutePath != "/" || !string.IsNullOrEmpty(baseUri.Query) || !string.IsNullOrEmpty(baseUri.Fragment)) return null;
         var url = new Uri(baseUri, $"/api/v1/public/product-media/{assetId:D}/content").AbsoluteUri;
         return url.Length <= 512 ? url : null;
+    }
+
+    // Hepsiburada's address of a stored picture: the same public address ending in its file type (.../content.jpg or
+    // .../content.png), which the public endpoint serves with the same check (live 13 Dec 2026: Hepsiburada refused the
+    // bare .../content). A type the endpoint does not serve keeps the bare address. Only Hepsiburada uses it: the other
+    // marketplaces keep the bare address they already hold, since a changed address reads as a new picture there.
+    internal static string? BuildTypedPublicProductMediaUrl(string? publicBaseUrl, Guid assetId, string? mimeType)
+    {
+        var url = BuildPublicProductMediaUrl(publicBaseUrl, assetId);
+        if (url is null || PublicProductMediaAddress.Extension(mimeType) is not { } extension) return url;
+        var typed = $"{url}.{extension}";
+        return typed.Length <= 512 ? typed : null;
     }
 
     // sizeChartUrl: the card's size chart, which goes last and stays the last picture sent even when the list is

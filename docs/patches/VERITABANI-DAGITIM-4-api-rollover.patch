@@ -1,8 +1,8 @@
 diff --git a/deploy/caddy/Caddyfile b/deploy/caddy/Caddyfile
-index eff0801..ec04b7c 100644
+index 6b5e414..2c22379 100644
 --- a/deploy/caddy/Caddyfile
 +++ b/deploy/caddy/Caddyfile
-@@ -54,9 +54,15 @@ http://127.0.0.1:8081 {
+@@ -58,9 +58,15 @@ http://127.0.0.1:8081 {
    }
  
    # Only a 401 from the authentication endpoints clears the browser cache.
@@ -20,7 +20,7 @@ index eff0801..ec04b7c 100644
        lb_try_duration 45s
        lb_try_interval 500ms
        @unauthenticated status 401
-@@ -70,7 +76,12 @@ http://127.0.0.1:8081 {
+@@ -74,7 +80,12 @@ http://127.0.0.1:8081 {
    # SignalR negotiation and WebSocket traffic must reach the API, not the SPA fallback.
    @backend path /api/* /health/* /hubs/* /internal/*
    handle @backend {
@@ -35,10 +35,10 @@ index eff0801..ec04b7c 100644
        lb_try_interval 500ms
      }
 diff --git a/deploy/caddy/Caddyfile.production b/deploy/caddy/Caddyfile.production
-index 0650a51..3998086 100644
+index c9adf3c..972328a 100644
 --- a/deploy/caddy/Caddyfile.production
 +++ b/deploy/caddy/Caddyfile.production
-@@ -139,12 +139,19 @@ http://127.0.0.1:8081 {
+@@ -147,12 +147,19 @@ http://127.0.0.1:8081 {
  
  	# Only a 401 from the authentication endpoints clears the browser cache; a 401
  	# elsewhere (expired session on a data call) must not wipe the whole site cache.
@@ -63,7 +63,7 @@ index 0650a51..3998086 100644
  			lb_try_duration 45s
  			lb_try_interval 500ms
  			@unauthenticated status 401
-@@ -159,7 +166,12 @@ http://127.0.0.1:8081 {
+@@ -167,7 +174,12 @@ http://127.0.0.1:8081 {
  	# /internal/* is the host's alert settings sync (private sources only, see above, plus a host token).
  	@backend path /api/* /health/* /hubs/* /internal/*
  	handle @backend {
@@ -166,7 +166,7 @@ index 0000000..632e52b
 +  echo "The api now runs as $new_id; the previous container stopped after its requests finished."
 +}
 diff --git a/deploy/scripts/fast-deploy.sh b/deploy/scripts/fast-deploy.sh
-index d6fd89a..af9842f 100644
+index d6fd89a..af9842f 100755
 --- a/deploy/scripts/fast-deploy.sh
 +++ b/deploy/scripts/fast-deploy.sh
 @@ -85,6 +85,8 @@ fi
@@ -203,10 +203,10 @@ index d6fd89a..af9842f 100644
    verify_stack "$site_address" || release_status=$?
  fi
 diff --git a/tests/ops/test-caddy-proxy.sh b/tests/ops/test-caddy-proxy.sh
-index 3aa879c..3fbe951 100644
+index cb763d1..36ecc2c 100644
 --- a/tests/ops/test-caddy-proxy.sh
 +++ b/tests/ops/test-caddy-proxy.sh
-@@ -36,7 +36,10 @@ for name in Caddyfile Caddyfile.production; do
+@@ -37,7 +37,10 @@ for name in Caddyfile Caddyfile.production; do
    while IFS='|' read -r line settings; do
      assert_contains "$settings" "lb_try_duration 45s" "$name:$line reverse_proxy waits up to 45 s for a restarting API"
      assert_contains "$settings" "lb_try_interval 500ms" "$name:$line reverse_proxy retries every 500 ms"
@@ -215,8 +215,8 @@ index 3aa879c..3fbe951 100644
    done <<<"$blocks"
 +  assert_not_contains "$(cat "$file")" "api:8080" "$name: no fixed single api upstream"
    assert_eq "1" "$(grep -c "img-src " "$file")" "$name: one img-src list"
- done
- 
+   # The access log: public document links (tokens in the path) and webhooks are skipped; of /api/v1/public/* only the
+   # product pictures marketplaces fetch (an id, no token) are logged (13 Dec 2026).
 diff --git a/tests/ops/test-fast-deploy-web-only.sh b/tests/ops/test-fast-deploy-web-only.sh
 index fc43b9e..29ab500 100644
 --- a/tests/ops/test-fast-deploy-web-only.sh

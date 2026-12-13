@@ -67,6 +67,20 @@ public sealed class HepsiburadaListingPendingTests
     }
 
     [Fact]
+    public void A_long_refusal_list_is_cut_between_variants_and_counts_the_rest()
+    {
+        var reason = "MEDIA: 3. görsel için verilen linkte geçerli bir görsel yer almalıdır.";
+        var refused = Enumerable.Range(1, 42).Select(i => new ChannelListingVariant { ExternalSku = $"SLR007VCD{i:00}", ActualStatus = "UPDATE_REJECTED", RejectionCode = reason, DesiredStatus = "LIVE" }).ToList();
+        var text = ProductJobService.UpdateRejectionReasons(refused);
+        Assert.True(text.Length <= 900);
+        Assert.Matches(@" … \+\d+$", text);
+        // Every kept part is whole ("CODE (reason)"), and kept + counted = all 42.
+        var kept = text[" Reddedilen: ".Length..text.LastIndexOf(" … +", StringComparison.Ordinal)].Split("; ");
+        Assert.All(kept, part => Assert.EndsWith($"({reason})", part, StringComparison.Ordinal));
+        Assert.Equal(42, kept.Length + int.Parse(text[(text.LastIndexOf('+') + 1)..], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public void An_update_that_left_variants_out_says_so()
     {
         var payload = new ProductUpdateJobPayload(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "POLL_UNAPPROVED", "UNAPPROVED", "H", "{}", "{}", "{}", "{}", null, null, NotSentVariantIds: [Guid.NewGuid(), Guid.NewGuid()]);

@@ -24,6 +24,9 @@ case "$1" in
   tee) mkdir -p "$(dirname "$STUB_ROOT$2")"; cat > "$STUB_ROOT$2" ;;
   touch) mkdir -p "$(dirname "$STUB_ROOT$2")"; touch "$STUB_ROOT$2" ;;
   rm) shift; [[ "$1" == -f ]] && shift; for path in "$@"; do rm -f "$STUB_ROOT$path"; done ;;
+  # install -m MODE SOURCE TARGET copies under the scratch root, unless the target is the one STUB_INSTALL_FAILS names.
+  install) if [[ "$2" == -m && "$5" != "${STUB_INSTALL_FAILS:-}" ]]; then mkdir -p "$(dirname "$STUB_ROOT$5")"; cp "$4" "$STUB_ROOT$5"; fi ;;
+  cmp) cmp "$2" "$3" "$STUB_ROOT$4" ;;
   cscli)
     case "$*" in
       *"scenarios list -o json"*) printf '%s\n' "$STUB_SCENARIOS" ;;
@@ -54,6 +57,7 @@ status=0; run || status=$?
 assert_eq "0" "$status" "a run without an option succeeds ($(tail -n 3 "$work/out"))"
 assert_eq "(none)" "$(simulation)" "without an option and a marker the simulation is not touched (live stays in simulation)"
 assert_contains "$(cat "$work/log")" "install -m 0644 $repository_root/deploy/scripts/../crowdsec/config.yaml.local /etc/crowdsec/config.yaml.local" "the community blocklist stays off"
+assert_contains "$(cat "$work/log")" "install -m 0644 $repository_root/deploy/scripts/../crowdsec/ravencia-marketplace-pictures-whitelist.yaml /etc/crowdsec/parsers/s02-enrich/ravencia-marketplace-pictures-whitelist.yaml" "every run installs the marketplace pictures whitelist"
 assert_not_contains "$(cat "$work/log")" "cscli simulation enable" "no simulation switch runs"
 assert_not_contains "$(cat "$work/log")" "cscli simulation disable" "no simulation switch runs either way"
 assert_not_contains "$(cat "$work/log")" "tee /etc/crowdsec/simulation.yaml" "the simulation file is not written"
@@ -73,8 +77,19 @@ status=0; STUB_SCENARIOS_OVERRIDE='{"scenarios":[{"name":"crowdsecurity/http-pro
 assert_eq "1" "$status" "--enforce-ssh without SSH scenarios stops"
 assert_contains "$(simulation)" "  - crowdsecurity/ssh-bf" "and leaves the simulation file as it was"
 
+# The HTTP scenarios never start banning without the marketplace pictures whitelist installed as in the repository.
+pictures=/etc/crowdsec/parsers/s02-enrich/ravencia-marketplace-pictures-whitelist.yaml
+cp "$work/root/etc/crowdsec/simulation.yaml" "$work/simulation.before"
+rm -f "$work/root$pictures"
+status=0; STUB_INSTALL_FAILS="$pictures" run --enforce || status=$?
+assert_eq "1" "$status" "--enforce without the pictures whitelist stops"
+assert_contains "$(cat "$work/out")" "marketplace pictures whitelist" "and says why"
+assert_eq "$(cat "$work/simulation.before")" "$(simulation)" "and leaves the simulation file as it was"
+assert_eq "absent" "$(marker ravencia-enforced)" "and leaves no enforce marker"
+
 status=0; run --enforce || status=$?
 assert_eq "0" "$status" "--enforce succeeds"
+assert_eq "$(cat "$repository_root/deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml")" "$(cat "$work/root$pictures")" "--enforce installs the pictures whitelist itself"
 assert_eq $'simulation: false\nexclusions: []' "$(simulation)" "--enforce turns the global simulation off without exceptions"
 assert_eq "present" "$(marker ravencia-enforced)" "the enforce marker is left"
 assert_eq "absent" "$(marker ravencia-enforced-ssh)" "the SSH marker is dropped"

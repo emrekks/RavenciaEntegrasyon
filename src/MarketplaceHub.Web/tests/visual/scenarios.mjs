@@ -160,6 +160,32 @@ export const scenarios = [
       },
     },
   ]),
+  // A refusal report in the bell (13 Dec 2026): every row's toggle sits clear of the row's text, hint and opened list, at the panel's 310 px and the phone sheet.
+  {
+    name: 'bell-refusal-report', path: '/dashboard', widths: [375, 1280],
+    act: async page => {
+      const report = { notes: [], blocks: [{ name: 'Hepsiburada', status: 'not-sent', rows: [
+        { text: '7 rengin tamamı güncellenemedi', items: ['Yeşil', 'Siyah', 'Bordo', 'Lacivert', 'Gri', 'Bej', 'Ekru'], itemsLabel: 'Renkleri' },
+        { text: '42 varyant: MEDIA: 3. görsel için verilen linkte geçerli bir görsel yer almalıdır', hint: 'Gönderilen görsel sırasındaki 3. görselin linki; kartın görsellerini aynı sırayla kontrol edin', items: Array.from({ length: 42 }, (_, i) => `SLR007VCD${String(i).padStart(2, '0')}`), itemsLabel: 'Varyantları' }] }] }
+      const seed = [{ recorded: true, id: 'r1', message: 'Hepsiburada ürün güncellemesi reddedildi.', kind: 'error', createdAt: '2026-10-20T06:26:00.000Z', read: false, title: 'Ürün Güncellenemedi', platformCode: 'HEPSIBURADA', report }]
+      await page.evaluate(([k, v]) => { localStorage.setItem(k, v); window.dispatchEvent(new StorageEvent('storage', { key: k })) }, ['ravencia.notification-history@t1:u1', JSON.stringify(seed)])
+      await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
+      const item = page.locator('.rv-notification-history-item', { hasText: 'Ürün Güncellenemedi' })
+      await item.locator('.rv-notification-more').click()
+      for (const open of [false, true]) {
+        if (open) for (const toggle of await page.locator('.rv-toast-row-more').all()) await toggle.click()
+        const clash = await page.evaluate(() => [...document.querySelectorAll('.rv-toast-row')].flatMap(row => {
+          const toggle = row.querySelector('.rv-toast-row-more')?.getBoundingClientRect()
+          if (!toggle) return []
+          return [...row.querySelectorAll('.rv-toast-row-text, .rv-toast-row-hint, .rv-toast-row-detail:not([hidden])')].flatMap(part => {
+            const box = part.getBoundingClientRect()
+            return box.left < toggle.right - 0.5 && toggle.left < box.right - 0.5 && box.top < toggle.bottom - 0.5 && toggle.top < box.bottom - 0.5 ? [part.className] : []
+          })
+        }))
+        if (clash.length) throw new Error(`toggle overlaps ${clash.join(', ')} (${open ? 'open' : 'closed'})`)
+      }
+    },
+  },
   // The two-factor reminder strip above the page (MfaReminder, IND-002): an owner without an authenticator, optional and required, both themes.
   ...[['reminder', { twoFactorEnabled: false, mfaRequired: false }], ['required', { twoFactorEnabled: false, mfaRequired: true }]].flatMap(([kind, me]) => ['dark', 'light'].map(theme => ({
     name: `mfa-${kind}-${theme}`, path: '/orders', me,

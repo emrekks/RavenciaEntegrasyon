@@ -31,7 +31,9 @@ export type FollowedJob = { jobId: string; platformName: string; what: string; /
   update?: boolean }
 
 export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'unknown'
-export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string }
+/** The refused variants of one job grouped by the marketplace's own reason (read from the job's per-variant answers, not from its sentence). */
+export type JobRefusal = { reason: string; codes: string[] }
+export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[] }
 
 // The job code of an update a newer update of the same product replaced (MarketplaceJobProcessor, PRODUCT_UPDATE_SUPERSEDED):
 // it was stopped before any call to the marketplace and the newer job gives the result, so it is no failure (owner, 15 Nov 2026).
@@ -56,6 +58,25 @@ function variantReasons(items: ReadonlyArray<{ barcode: string | null; stockCode
   return `${shown.join('; ')}${items.length > 3 ? ` ve ${items.length - 3} varyant daha` : ''}`
 }
 
+/** The refused variants as reason -> variant codes, in the order they came (one reason, one group: 42 variants refused alike are one). */
+function refusalsOf(items: ReadonlyArray<{ barcode: string | null; stockCode: string | null; reason: string | null }>): JobRefusal[] | undefined {
+  const groups = new Map<string, string[]>()
+  for (const item of items) {
+    const reason = item.reason?.trim().replace(/\.$/u, '') || 'neden bildirilmedi'
+    const codes = groups.get(reason) ?? []
+    codes.push(variantName(item))
+    groups.set(reason, codes)
+  }
+  return groups.size ? [...groups].map(([reason, codes]) => ({ reason, codes })) : undefined
+}
+
+/** Reasons said once each and kept short: a sentence the server cut or repeated seven times does not fill the toast ("… +2 neden daha"). */
+export function shortReasons(reasons: readonly string[], max = 3, each = 240) {
+  const unique = [...new Set(reasons.map(reason => reason.trim()).filter(Boolean))]
+  const shown = unique.slice(0, max).map(reason => reason.length > each ? `${reason.slice(0, reason.lastIndexOf(' ', each) > 0 ? reason.lastIndexOf(' ', each) : each)} …` : reason)
+  return `${shown.join('; ')}${unique.length > max ? ` … +${unique.length - max} neden daha` : ''}`
+}
+
 function reasonOf(job: FollowedJobDetail['job']) {
   return job.lastErrorSummary?.trim().replace(/\.$/u, '') || 'nedeni kaydedilmedi'
 }
@@ -72,15 +93,18 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   const liveNote = live.length ? `; ${live.length} varyant zaten yayında` : ''
   const sent = items.filter(item => sentVariantStatuses.has(item.status))
   if (status === 'SUCCEEDED') {
-    if (refused.length && sent.length) return { state: 'partial', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused) }
-    if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused) }
+    if (refused.length && sent.length) {
+      const line = `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
+      return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
+    }
+    if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     if (live.length && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}.` }
     return { state: 'succeeded', line: `${name}: ${followed.what} aktarıldı.` }
   }
   if (replacedErrorCodes.has(job.lastErrorCode?.trim().toUpperCase() ?? '') && (status === 'BLOCKED' || status === 'DEAD' || status === 'CANCELLED')) return { state: 'replaced', line: `${name}: ${replacedUpdateLine}` }
   const why = refused.length ? variantReasons(refused) : reasonOf(job)
-  if (status === 'MANUAL_REVIEW') return { state: 'review', line: `${name}: inceleme bekliyor — ${why}.`, reason: why }
-  if (status === 'BLOCKED' || status === 'DEAD') return { state: 'failed', line: `${name}: aktarılamadı — ${why}.`, reason: why }
+  if (status === 'MANUAL_REVIEW') return { state: 'review', line: `${name}: inceleme bekliyor — ${why}.`, reason: why, refusals: refusalsOf(refused) }
+  if (status === 'BLOCKED' || status === 'DEAD') return { state: 'failed', line: `${name}: aktarılamadı — ${why}.`, reason: why, refusals: refusalsOf(refused) }
   if (status === 'CANCELLED') return { state: 'cancelled', line: `${name}: aktarım durduruldu; ${followed.what} gönderilmedi.` }
   // A retry after an error (a quota wait, a busy marketplace) is scheduled for later, not done.
   if (status === 'RETRY_SCHEDULED' && !job.waiting && job.lastErrorSummary) {
@@ -132,7 +156,7 @@ export function outcomeLines(outcomes: readonly JobOutcome[], jobs?: readonly Fo
       return
     }
     if (bad.length) {
-      const reasons = [...new Set(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))].join('; ')
+      const reasons = shortReasons(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))
       const all = bad.length === members.length
       lines.push(`${all ? '' : prefix}${all ? `Ürün ${to}` : joinColours(bad.map(member => member.card || 'Renksiz kart'))} ${failedWord}: ${reasons}.`)
     }

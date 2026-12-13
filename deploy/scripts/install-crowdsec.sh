@@ -10,6 +10,8 @@ set -Eeuo pipefail
 #   - collections: linux, sshd, caddy, http-cve, base-http-scenarios, whitelists;
 #   - firewall bouncer: nftables, IPv4 + IPv6, input and forward hooks;
 #   - parser whitelist ravencia/panel-whitelist (s02-enrich): the panel's own request shapes, never an IP;
+#   - parser whitelist ravencia/marketplace-pictures-whitelist (s02-enrich): the marketplaces' fetches of the product
+#     pictures the panel sent them (--enforce stops when it is not installed as in the repository);
 #   - postoverflow whitelist ravencia/github-actions-ssh (GitHub Actions ranges, SSH scenarios only) and allowlist
 #     ravencia-private, refreshed daily by ravencia-crowdsec-allowlist.timer.
 # Ending the simulation is the owner's manual step (docs/CI-CD-DEPLOY.md, "CrowdSec"), after reviewing the alerts:
@@ -41,6 +43,7 @@ case "${1:-}" in
 esac
 enforced_marker=/etc/crowdsec/ravencia-enforced
 ssh_enforced_marker=/etc/crowdsec/ravencia-enforced-ssh
+pictures_whitelist=ravencia-marketplace-pictures-whitelist.yaml
 if [[ "$mode" == keep ]]; then
   if sudo -n test -e "$enforced_marker"; then mode=keep-enforced
   elif sudo -n test -e "$ssh_enforced_marker"; then mode=enforce-ssh
@@ -90,6 +93,9 @@ sudo -n install -m 0600 "$config_dir/crowdsec-firewall-bouncer.yaml.local" /etc/
 # request shape, not by IP. Simulation and --enforce runs alike; the reloads below pick it up.
 sudo -n install -d -m 0755 /etc/crowdsec/parsers/s02-enrich
 sudo -n install -m 0644 "$config_dir/ravencia-panel-whitelist.yaml" /etc/crowdsec/parsers/s02-enrich/ravencia-panel-whitelist.yaml
+# The product pictures marketplaces fetch (GET/HEAD answered 2xx/304 on /api/v1/public/product-media/{id}/content[.jpg|.png],
+# logged since 13 Dec 2026): their cookieless bursts are not crawling. --enforce checks it is in place below.
+sudo -n install -m 0644 "$config_dir/$pictures_whitelist" "/etc/crowdsec/parsers/s02-enrich/$pictures_whitelist"
 # GitHub Actions ranges are exempt from the SSH scenarios only (scan report A-11): ravencia-crowdsec-allowlist writes its
 # postoverflow whitelist here (the unit may write nothing else under /etc) and drops the every-scenario allowlist, but
 # only while the marker below exists. Running this script is the owner's switch; no deploy writes the marker. Back to
@@ -128,6 +134,12 @@ write_simulation() {
 }
 case "$mode" in
   enforce)
+    # The HTTP scenarios ban from here on: without the marketplace pictures whitelist in place (the same file as the
+    # repository's), Trendyol's or Hepsiburada's fetchers could be banned. Refuse instead of guessing.
+    if ! sudo -n cmp -s "$config_dir/$pictures_whitelist" "/etc/crowdsec/parsers/s02-enrich/$pictures_whitelist"; then
+      echo "The marketplace pictures whitelist ($pictures_whitelist) is not installed as in the repository; the simulation was not ended." >&2
+      exit 1
+    fi
     write_simulation false
     sudo -n rm -f "$ssh_enforced_marker"
     sudo -n touch "$enforced_marker"

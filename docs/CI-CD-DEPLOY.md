@@ -589,14 +589,22 @@ bilinmeyen bir rota boş 404 döner): 25 Kasım'da canlıda sahibin telefonu 3 s
 User-Agent'sız ya da tarayıcı/kütüphane imzalı istek yine hiç düşmez. Eski sürümün 404 alan chunk'ları (statik dosya)
 `http-probing` ve tarama senaryolarına zaten girmez. Çevrimdışı kontrol: `bash tests/ops/test-crowdsec-whitelist.sh`
 ve `bash tests/ops/test-crowdsec-allowlist-refresh.sh` (CI `ops` işi de çalıştırır).
+**Pazaryerlerinin görsel çekimleri (`deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml`, 13 Aralık 2026)**:
+Caddy `/api/v1/public/product-media/*` yolunu kayda yazar (Hepsiburada bir görseli iz bırakmadan reddetti). Trendyol,
+Hepsiburada vb. bu görselleri çerezsiz ve toplu çeker; panel beyaz listesi (yalnız çerezli) onları kapsamaz. Bu ikinci
+ayrıştırıcı beyaz listesi yalnız `GET`/`HEAD` + 2xx/304 + tam olarak `/api/v1/public/product-media/{küçük harf id}/content`
+(isteğe bağlı `.jpg`/`.png`) isteğini düşürür; 404, başka durum ve başka `/api/v1/public` yolu (fatura linkleri) görünür
+kalır. `install-crowdsec.sh` her çalışmada kurar; `--enforce` kurulu kopya repodakiyle aynı değilse simülasyonu
+bitirmeden durur. Çevrimdışı kontrol: `bash tests/ops/test-crowdsec-marketplace-pictures.sh`.
 
 Kurmak/güncellemek (sahibin adımı, simülasyonda da `--enforce`'ta da; deploy bunu yapmaz), sunucuda repo kökünde
 `git pull` sonrası:
 
 ```bash
 bash deploy/scripts/install-crowdsec.sh            # simülasyon sürerken (yürürlükteyse aynı komut, işaret korunur)
-# ya da yalnız beyaz listeyi koymak için:
+# ya da yalnız beyaz listeleri koymak için:
 sudo install -m 0644 deploy/crowdsec/ravencia-panel-whitelist.yaml /etc/crowdsec/parsers/s02-enrich/ravencia-panel-whitelist.yaml
+sudo install -m 0644 deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml /etc/crowdsec/parsers/s02-enrich/ravencia-marketplace-pictures-whitelist.yaml
 sudo systemctl reload crowdsec
 ```
 

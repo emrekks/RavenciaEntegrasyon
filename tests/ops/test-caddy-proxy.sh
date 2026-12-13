@@ -2,7 +2,8 @@
 # deploy/caddy/Caddyfile(.production), text checks (no caddy binary needed; `caddy adapt` in Dockerfile.production checks
 # the syntax when the edge image is built):
 #   - every reverse_proxy to the API waits for a restarting API instead of answering 502 at once (VERITABANI-DAGITIM-4);
-#   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8).
+#   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8);
+#   - the access log leaves out public document links and webhooks, and logs the public product pictures.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -38,6 +39,12 @@ for name in Caddyfile Caddyfile.production; do
     assert_contains "$settings" "lb_try_interval 500ms" "$name:$line reverse_proxy retries every 500 ms"
   done <<<"$blocks"
   assert_eq "1" "$(grep -c "img-src " "$file")" "$name: one img-src list"
+  # The access log: public document links (tokens in the path) and webhooks are skipped; of /api/v1/public/* only the
+  # product pictures marketplaces fetch (an id, no token) are logged (13 Dec 2026).
+  documents="$(awk '/^[[:space:]]*@public_documents[[:space:]]*\{/ { inside = 1; next } inside && /^[[:space:]]*\}/ { exit } inside { gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print }' "$file")"
+  assert_eq "path /api/v1/public/*|not path /api/v1/public/product-media/*" "$(paste -sd'|' <<<"$documents")" "$name: every public path but the product pictures is left out of the access log"
+  assert_eq "1" "$(grep -cE '^[[:space:]]*log_skip @public_documents$' "$file")" "$name: public documents are skipped"
+  assert_eq "1" "$(grep -cE '^[[:space:]]*log_skip @webhook$' "$file")" "$name: webhooks are skipped"
 done
 
 production_images="$(img_sources "$repository_root/deploy/caddy/Caddyfile.production")"

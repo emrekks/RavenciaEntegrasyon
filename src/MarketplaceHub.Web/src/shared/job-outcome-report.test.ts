@@ -27,4 +27,41 @@ describe('job outcome report', () => {
     const [block] = report(jobs, [dead(long)]).blocks
     expect(block).toEqual({ name: 'Trendyol', status: 'not-sent', rows: [{ text: 'Aktarılamadı', detail: long }] })
   })
+
+  // 7 colours x 6 sizes, every variant refused alike (13 Dec 2026): the reason is said once with its variant count.
+  describe('a refusal of every variant of seven colours', () => {
+    const reason = 'MEDIA: 3. görsel için verilen linkte geçerli bir görsel yer almalıdır.'
+    const colours = ['Yeşil', 'Siyah', 'Bordo', 'Lacivert', 'Gri', 'Bej', 'Ekru']
+    const jobs = colours.map(name => card('Hepsiburada', name, 7, true))
+    const refused = (index: number): FollowedJobDetail => ({
+      job: { id: `j${index}`, status: 'BLOCKED', lastErrorCode: 'PRODUCT_UPDATE_REJECTED', lastErrorSummary: `Hepsiburada ürün güncellemesindeki tüm varyantlar reddedildi. Reddedilen: SLR007VCD${index}1 (${reason})` },
+      variantResults: { source: 'RECORDED', items: Array.from({ length: 6 }, (_, size) => ({ barcode: null, stockCode: `SLR007VCD${index}${size}`, status: 'REJECTED', reason })) }
+    })
+
+    it('is one row per reason with the number of variants, their codes behind the toggle and a hint for the image place', () => {
+      const [block] = report(jobs, colours.map((_, index) => refused(index))).blocks
+      expect(block.status).toBe('not-sent')
+      expect(block.rows).toHaveLength(2)
+      expect(block.rows[0]).toMatchObject({ text: '7 rengin tamamı güncellenemedi', items: colours, itemsLabel: 'Renkleri' })
+      expect(block.rows[1].text).toBe(`42 varyant: ${reason.replace(/\.$/u, '')}`)
+      expect(block.rows[1].items).toHaveLength(42)
+      expect(block.rows[1].itemsLabel).toBe('Varyantları')
+      expect(block.rows[1].hint).toContain('3. görsel')
+      expect(JSON.stringify(block).length).toBeLessThan(1500)
+    })
+
+    it('keeps different reasons on rows of their own', () => {
+      const other = { ...refused(1), variantResults: { source: 'RECORDED', items: [{ barcode: null, stockCode: 'X1', status: 'REJECTED', reason: 'DESC: Açıklama eksik.' }] } }
+      const [block] = report(jobs.slice(0, 2), [refused(0), other]).blocks
+      expect(block.rows.slice(1).map(row => row.text)).toEqual([`6 varyant: ${reason.replace(/\.$/u, '')}`, '1 varyant: DESC: Açıklama eksik'])
+    })
+
+    it('shortens a text-only refusal (no per-variant answers) to each reason once, cut at a word', () => {
+      const text = `Hepsiburada ürün güncellemesindeki tüm varyantlar reddedildi. Reddedilen: ${'SLR007VCD16 (MEDIA: uzun neden); '.repeat(40)}SLR007VC`
+      const [block] = report(jobs.slice(0, 2), [dead(text), dead(text)]).blocks
+      const detail = block.rows[0].detail ?? ''
+      expect(detail.length).toBeLessThan(300)
+      expect(detail).not.toMatch(/SLR007VC$/u)
+    })
+  })
 })

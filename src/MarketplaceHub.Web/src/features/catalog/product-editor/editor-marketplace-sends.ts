@@ -92,7 +92,7 @@ export async function sendToMarketplaces({
                 `/products/${card.productId}/update-jobs`,
                 { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId, fields: plan.productFields, sendGroupId }) }
               )
-              recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, platformCode: updatePlatformCode, connectionId })
+              recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, colour: card.colour, platformCode: updatePlatformCode, connectionId })
               if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName, colours: familyPlan.familyCards } : {}) })
               // Shopify and PttAVM carry the whole family in the opened card's request: every colour went with it.
               family.queuedCards = updatesFamilyFromOneCard(updatePlatformCode) ? family.cards : family.queuedCards + 1

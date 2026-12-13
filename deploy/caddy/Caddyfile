@@ -39,8 +39,12 @@ http://127.0.0.1:8081 {
     max_size 10MB
   }
   log_skip @webhook
-  # Public invoice links carry their access token in the path: they are not written to the access log.
-  @public_documents path /api/v1/public/*
+  # Kept in step with Caddyfile.production: public invoice links (token in the path) are not logged; the product
+  # pictures marketplaces fetch (/api/v1/public/product-media/*, the picture's id only) are.
+  @public_documents {
+    path /api/v1/public/*
+    not path /api/v1/public/product-media/*
+  }
   log_skip @public_documents
 
   # /health/live is public; readiness and queue state answer only to private sources.

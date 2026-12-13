@@ -292,7 +292,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (directUrls.Any(url => !ProductPublicationComposer.IsPublicHttpsUrl(url)))
             return (null, new("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."));
         var pictureUrls = relevantMedia
-            .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
+            // A stored picture goes under its typed address (.../content.jpg|.png): Hepsiburada refused the bare one (13 Dec 2026).
+            .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildTypedPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id, item.MimeType)))
             .ToList();
         string[] imageUrls = [.. ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, pictures.SizeChartAssetId), limit: 5)];
         return imageUrls.Length == 0

@@ -62,10 +62,10 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests
         }
     }
 
-    internal static async Task<List<string>> HepsiburadaUpdatePayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded, IReadOnlyList<string[]?> picks)
+    internal static async Task<List<string>> HepsiburadaUpdatePayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded, IReadOnlyList<string[]?> picks, IConfiguration? settings = null)
     {
         await using var db = fixture.CreateContext();
-        var configuration = new ConfigurationBuilder().Build();
+        var configuration = settings ?? new ConfigurationBuilder().Build();
         var connection = seeded.Connections.Single(x => x.PlatformCode == "HEPSIBURADA");
         var payloads = new List<string>();
         foreach (var pick in picks)

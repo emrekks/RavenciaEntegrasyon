@@ -17,6 +17,29 @@ namespace MarketplaceHub.Api.Catalog;
 public static partial class CatalogEndpoints
 {
     private const long MaxUploadBytes = ProductMediaWriteService.MaxUploadBytes;
+    private static readonly string[] PublicProductMediaMethods = [HttpMethods.Get, HttpMethods.Head];
+
+    // One answer for every public picture address. requiredExtension: the type a typed address names (jpg/png); the
+    // bare address takes either. The rest is the bare address's check (FindPublicProductMediaAsync: an active picture of
+    // a card a marketplace was given), so a typed address never serves more than the bare one. HEAD gets GET's headers
+    // without the body (the file result leaves the body out for HEAD).
+    private static async Task<IResult> PublicProductMediaAsync(Guid assetId, string? requiredExtension, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage)
+    {
+        var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
+        if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
+        // The type is read as the composer names it (PublicProductMediaAddress.Extension), so the address it builds is the one served.
+        if (requiredExtension is not null && !string.Equals(PublicProductMediaAddress.Extension(asset.MimeType), requiredExtension, StringComparison.Ordinal)) return Results.NotFound();
+        // Always the original: marketplaces read their listing photos here (no thumbnail width).
+        var entityTag = ProductMediaCaching.EntityTag(asset.Sha256);
+        if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
+        try
+        {
+            var content = await storage.OpenReadAsync(asset.TenantId, asset.RelativePath, http.RequestAborted);
+            ProductMediaCaching.Apply(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
+            return Results.File(content, asset.MimeType, enableRangeProcessing: false);
+        }
+        catch (FileNotFoundException) { return Results.NotFound(); }
+    }
 
     // The products list leaves out its empty (null) fields: a 20-family page carried ~29,500 of them. The list screens
     // read every optional field with ?? / ?. / != null, so a missing one reads as null there; GET /products/{id} keeps
@@ -221,21 +244,15 @@ public static partial class CatalogEndpoints
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapGet("/products/{id:guid}/publication-status/{connectionId:guid}", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Result(await service.GetPublicationStatusAsync(tenant.TenantId, id, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<PublicationStatusView>();
-        api.MapGet("/public/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
-        {
-            var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
-            if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
-            // Always the original: marketplaces read their listing photos here (no thumbnail width).
-            var entityTag = ProductMediaCaching.EntityTag(asset.Sha256);
-            if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
-            try
-            {
-                var content = await storage.OpenReadAsync(asset.TenantId, asset.RelativePath, http.RequestAborted);
-                ProductMediaCaching.Apply(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
-                return Results.File(content, asset.MimeType, enableRangeProcessing: false);
-            }
-            catch (FileNotFoundException) { return Results.NotFound(); }
-        }).RequireGate(ApiGate.Open).ProducesFile("image/jpeg", "image/png");
+        // The picture a marketplace fetches, under three addresses with one check: .../content (every marketplace) and
+        // .../content.jpg|.png (Hepsiburada, ProductPublicationComposer.BuildTypedPublicProductMediaUrl), each answering
+        // GET and HEAD alike (HEAD: the same headers, no body). Live 13 Dec 2026: Hepsiburada refused the bare address,
+        // which answered HEAD with 405. A typed address serves only a picture of that type.
+        api.MapMethods("/public/product-media/{assetId:guid}/content", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
+            PublicProductMediaAsync(assetId, null, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile("image/jpeg", "image/png");
+        foreach (var (extension, mimeType) in PublicProductMediaAddress.Types)
+            api.MapMethods($"/public/product-media/{{assetId:guid}}/content.{extension}", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
+                PublicProductMediaAsync(assetId, extension, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile(mimeType);
         api.MapGet("/files/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions, IHttpClientFactory clients) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
