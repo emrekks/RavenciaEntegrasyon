@@ -243,6 +243,56 @@ public sealed class WriteGateBindingTests
         Assert.Equal(1, shadow.BoundFailures);
     }
 
+    // Step C (switched off): the stages of the unmeasured paths a light snapshot answers read nothing it leaves out, on every state of
+    // the shared matrix one gate off at a time (the full GateState snapshot against the light one).
+    [Fact]
+    public void TheUnmeasuredLightStages_ReadNoFieldTheLightSnapshotLeavesOut()
+    {
+        var stages = new[] { WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit, WriteGateStage.ShipmentJob, WriteGateStage.ReturnJob };
+        Assert.All(stages, stage => Assert.Contains(stage, WriteGateDecision.LightStages));
+        var compared = 0;
+        foreach (var platform in GateState.Platforms)
+            foreach (var state in MatrixStates(platform))
+            {
+                var full = state.Snapshot();
+                foreach (var stage in stages)
+                {
+                    var light = WriteGateDecision.Snapshot(full.Connection, full.GlobalExternalWrites, full.Policies.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType)));
+                    Assert.True(WritePermission.EvaluateStage(full, stage).Passes == WritePermission.EvaluateStage(light, stage).Passes, $"{stage} {state}");
+                    compared++;
+                }
+            }
+        Assert.True(compared > 300, $"only {compared}");
+    }
+
+    private static IEnumerable<GateState> MatrixStates(string platform)
+    {
+        var on = new GateState(platform);
+        foreach (var status in Statuses)
+            foreach (var environment in Environments)
+                foreach (var global in new[] { false, true })
+                    foreach (var writeSwitch in new[] { false, true })
+                    {
+                        var state = on with { Status = status, Environment = environment, Global = global, Switch = writeSwitch };
+                        yield return state;
+                        yield return state with { Manual = false };
+                        yield return state with { Manual = null, Shipment = null, Return = null };
+                        yield return state with { Shipment = false, Return = false };
+                        yield return state with { LastError = "AUTH_FAILED", Capabilities = false, HepsiburadaBasic = false, Credential = false };
+                    }
+    }
+
+    [Fact]
+    public void AnInvoiceAndAManualSubmitRefusal_AreNamedAsTheirOwnGatesNameThem()
+    {
+        Assert.Equal(InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode, WriteGateDecision.InvoiceSkip([WritePermission.Reasons.InvoiceDeliveryOff]));
+        Assert.Equal(InvoiceMarketplaceAutoDeliveryPolicy.ConnectionWritesOffCode, WriteGateDecision.InvoiceSkip([WritePermission.Reasons.SwitchOff]));
+        Assert.Equal(InvoiceMarketplaceAutoDeliveryPolicy.ShopifyScopeMissingCode, WriteGateDecision.InvoiceSkip([WritePermission.Reasons.CapabilityMissing(["INVOICE_DELIVER"])]));
+        Assert.Equal(InvoiceMarketplaceAutoDeliveryPolicy.PlatformUnsupportedCode, WriteGateDecision.InvoiceSkip([WritePermission.Reasons.PlatformUnsupported]));
+        Assert.Equal(InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode, WriteGateDecision.InvoiceSkip([WritePermission.Reasons.NotActivated]));
+        Assert.Equal(PttAvmManualWritePolicy.DisabledCode, PriceStockService.SubmitRefusal([WritePermission.Reasons.ManualWriteOff]).ErrorCode);
+    }
+
     // What an automatic SUBMIT says when WritePermission refuses where its own gates did not: the gates' own codes and texts.
     [Fact]
     public void ASubmitRefusal_IsNamedAsTheJobsOwnGatesNameIt()

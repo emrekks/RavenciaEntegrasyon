@@ -449,25 +449,21 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                 && ((x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11) && x.Status == "ACTIVE"
                     || x.PlatformCode == PlatformCodes.Pazarama && (x.Status == "ACTIVE" || x.Status == "VERIFIED")),
                 cancellationToken);
-        if (connection is null)
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
-            return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için ACTIVE Trendyol, Hepsiburada veya N11 ya da aktif/doğrulanmış Pazarama bağlantısı gerekir.", 422);
-        }
-        if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection))
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
-            return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        }
         // A send the owner starts on a product is manual on every marketplace (PanelPriceStockSendPolicy): the general
         // external-write gate decides, the automatic price/stock policies (PRICE_WRITE, STOCK_WRITE) do not, and the job
         // carries Manual so the worker asks none of them either. Pazarama builds its price and stock together.
-        if (PanelWritesBlocked(connection) is { } blocked)
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
-            return blocked;
-        }
-        await ShadowPanelSend(tenantId, connectionId, true, cancellationToken);
+        var refusal = connection is null
+            ? ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için ACTIVE Trendyol, Hepsiburada veya N11 ya da aktif/doğrulanmış Pazarama bağlantısı gerekir.", 422)
+            : !IntegrationRuntimePolicy.IsSupportedEnvironment(connection)
+                ? ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422)
+                : PanelWritesBlocked(connection);
+        await ShadowPanelSend(tenantId, connectionId, refusal is null, cancellationToken);
+        // Write gates, plan item 6: with MarketplaceSync:WriteGates:PanelSend:UseWritePermission set (default off, not measured yet)
+        // WritePermission's PanelSendService stage decides; a refusal keeps the code and text above.
+        var verdict = await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.PanelSend, "InventoryService.EnqueueProductPriceInventorySyncAsync", WriteGateStage.PanelSendService,
+            tenantId, connectionId, refusal is null, cancellationToken);
+        if (!verdict.Allowed || connection is null)
+            return refusal ?? ServiceResult<Guid>.Fail(PanelPriceStockSendPolicy.BlockedCode, PanelPriceStockSendPolicy.Message(PanelPriceStockSendDecision.ConnectionWritesOff, connection?.DisplayName ?? ""), 422);
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId, HoldPrice = !price, HoldStock = !stock }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;

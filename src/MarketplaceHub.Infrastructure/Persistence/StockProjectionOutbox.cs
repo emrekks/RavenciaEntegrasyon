@@ -50,8 +50,11 @@ internal static class StockProjectionOutbox
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id) && (x.Status == "ACTIVE" || x.Status == "VERIFIED"))
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
-        var open = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, activeConnections, cancellationToken);
+        var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeConnections, cancellationToken);
         await ShadowAsync(db, tenantId, activeConnections, open, "StockProjectionOutbox.EnqueuePriceChangesAsync", cancellationToken);
+        // Not measured yet: bound only when MarketplaceSync:WriteGates:PriceChangeEnqueue:UseWritePermission is set (default off).
+        open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.PriceChangeEnqueue, "StockProjectionOutbox.EnqueuePriceChangesAsync", WriteGateStage.ChangeEnqueue, tenantId,
+            activeConnections, open, connections, policies);
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => new StockProjectionTarget(offer.ConnectionId, offer.VariantId,

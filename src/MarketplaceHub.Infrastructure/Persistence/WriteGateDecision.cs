@@ -61,7 +61,23 @@ internal static class WriteGateDecision
     // The policy rows a bound stage reads (WritePermission.Gates), and no other: inside a serializable transaction another row
     // read (one the scheduler updates every pass) could make the path's commit fail. WriteGateBindingTests proves the stages do
     // not depend on any other row or on the snapshot fields Snapshot leaves empty.
-    internal static IReadOnlyList<string> PolicyTypes(WriteGateStage stage) => stage == WriteGateStage.CatchUpSchedule ? CatchUpTypes : PriceStockTypes;
+    internal static IReadOnlyList<string> PolicyTypes(WriteGateStage stage) => stage switch
+    {
+        WriteGateStage.CatchUpSchedule => CatchUpTypes,
+        WriteGateStage.PanelSendService or WriteGateStage.PanelSendSubmit => PanelTypes,
+        WriteGateStage.ShipmentJob or WriteGateStage.ReturnJob => OrderActionTypes,
+        _ => PriceStockTypes
+    };
+
+    private static readonly string[] PanelTypes = [.. PriceStockTypes, MarketplaceExternalWritePolicies.Manual];
+    private static readonly string[] OrderActionTypes = [MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return];
+
+    // The stages a light snapshot answers (WriteGateBindingTests proves each reads nothing else); the others load the full one.
+    internal static readonly IReadOnlySet<WriteGateStage> LightStages = new HashSet<WriteGateStage>
+    {
+        WriteGateStage.ChangeEnqueue, WriteGateStage.AutomaticDispatch, WriteGateStage.AutomaticSubmit, WriteGateStage.CatchUpSchedule, WriteGateStage.FullReconcileStart,
+        WriteGateStage.PanelSendService, WriteGateStage.PanelSendSubmit, WriteGateStage.ShipmentJob, WriteGateStage.ReturnJob
+    };
 
     // The snapshot of a bound stage: the connection, the server's flag and the policy rows; nothing else is read by those stages.
     internal static WriteGateSnapshot Snapshot(PlatformConnection connection, bool globalWrites, IEnumerable<ConnectionSyncPolicy> policies) =>
@@ -104,6 +120,37 @@ internal static class WriteGateDecision
         if (!Bound(configuration, family)) return new(legacy, []);
         var policies = await PoliciesAsync(db, connection.TenantId, [connection.Id], stage, cancellationToken);
         return Decide(path, stage, Snapshot(connection, globalWrites ?? GlobalWrites(configuration), policies[connection.Id]), legacy);
+    }
+
+    // A connection the path knows by id (the gates of phase F2's step C: off by default, so nothing is read until a switch is
+    // turned on). A light stage reads the connection and its rows; the others the full stored state (WriteGateSnapshot.LoadAsync,
+    // the Yazma Durumu reads). A connection that is gone is refused.
+    internal static async Task<WriteGateVerdict> DecideByIdAsync(AppDbContext db, IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage,
+        Guid tenantId, Guid connectionId, bool legacy, CancellationToken cancellationToken)
+    {
+        if (!Bound(configuration, family)) return new(legacy, []);
+        WriteGateSnapshot? snapshot;
+        if (LightStages.Contains(stage))
+        {
+            var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+            snapshot = connection is null ? null : Snapshot(connection, GlobalWrites(configuration), (await PoliciesAsync(db, tenantId, [connectionId], stage, cancellationToken))[connectionId]);
+        }
+        else snapshot = await WriteGateSnapshot.LoadAsync(db, configuration ?? process ?? Empty, tenantId, connectionId, cancellationToken);
+        return snapshot is null ? new(false, [WritePermission.Reasons.Fallback("CONNECTION_NOT_FOUND")]) : Decide(path, stage, snapshot, legacy);
+    }
+
+    private static readonly IConfiguration Empty = new ConfigurationBuilder().Build();
+
+    // WritePermission's refusal of an invoice link the delivery policy let through (a difference the comparison logs), as the policy
+    // names its own skips (InvoiceMarketplaceAutoDeliveryPolicy).
+    internal static string InvoiceSkip(IReadOnlyList<WritePermissionReason> reasons)
+    {
+        bool Has(string code) => reasons.Any(x => x.Code == code);
+        return Has(WritePermission.Reasons.PlatformUnsupported.Code) ? InvoiceMarketplaceAutoDeliveryPolicy.PlatformUnsupportedCode
+            : Has(WritePermission.Reasons.GlobalOff.Code) || Has(WritePermission.Reasons.InvoiceDeliveryOff.Code) ? InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode
+            : Has(WritePermission.Reasons.SwitchOff.Code) ? InvoiceMarketplaceAutoDeliveryPolicy.ConnectionWritesOffCode
+            : Has(WritePermission.Reasons.CapabilityMissing([]).Code) ? InvoiceMarketplaceAutoDeliveryPolicy.ShopifyScopeMissingCode
+            : InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode;
     }
 
     // Several connections judged by one gate (legacyOpen: those its own check let through): the ones that may be written. Off, the

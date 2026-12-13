@@ -123,7 +123,7 @@ internal sealed partial class ProductJobService
                     "Bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Ürün aktarımı gönderilmedi."),
                 cancellationToken, payload.PayloadHash);
         }
-        else await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true);
+        else if (!await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true)) return await PublicationWritesOff(tenantId, connectionId, profile, payload, cancellationToken);
         // Pazarama shows a family's colours in the order it created them: the cards of one round go out one by one
         // in the panel's colour order, each after the earlier cards have their answer.
         if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)

@@ -91,12 +91,16 @@ internal sealed partial class PriceStockService
         var refusal = await OwnSubmitRefusal(sync, connection, cancellationToken);
         await ShadowSubmitGate(sync, connection, refusal is null, cancellationToken);
         // Write gates, plan item 6 phase F2: an automatic job's SUBMIT is decided by WritePermission's AutomaticSubmit stage
-        // (MarketplaceSync:WriteGates:AutomaticSubmit:UseWritePermission); the gates above are compared with it, and a refusal keeps
-        // their code and text.
-        if (payload.Automatic && !payload.Manual)
+        // (MarketplaceSync:WriteGates:AutomaticSubmit:UseWritePermission), a manual one by PanelSendSubmit once
+        // MarketplaceSync:WriteGates:PanelSubmit:UseWritePermission is set (default off, not measured yet); the gates above are
+        // compared with it, and a refusal keeps their code and text.
+        if (payload.Manual || payload.Automatic)
         {
-            var verdict = await WriteGateDecision.DecideAsync(db, configuration, WriteGateFamily.AutomaticSubmit, "PriceStockService.SubmitGate (automatic)", WriteGateStage.AutomaticSubmit,
-                connection, refusal is null, cancellationToken);
+            var verdict = payload.Manual
+                ? await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.PanelSubmit, "PriceStockService.SubmitGate (manual)", WriteGateStage.PanelSendSubmit,
+                    tenantId, connectionId, refusal is null, cancellationToken)
+                : await WriteGateDecision.DecideAsync(db, configuration, WriteGateFamily.AutomaticSubmit, "PriceStockService.SubmitGate (automatic)", WriteGateStage.AutomaticSubmit,
+                    connection, refusal is null, cancellationToken);
             refusal = verdict.Allowed ? null : refusal ?? SubmitRefusal(verdict.Reasons);
         }
         if (refusal is not null) return refusal;
@@ -141,6 +145,8 @@ internal sealed partial class PriceStockService
     {
         bool Has(WritePermissionReason reason) => reasons.Any(x => x.Code == reason.Code);
         if (reasons.Any(x => x.Code == WritePermission.Reasons.Passive("").Code)) return JobExecutionResult.Blocked("CONNECTION_INACTIVE", "Bağlantı pasif olduğu için işlem çalıştırılmadı.");
+        if (Has(WritePermission.Reasons.ManualWriteOff) && !Has(WritePermission.Reasons.GlobalOff) && !Has(WritePermission.Reasons.SwitchOff))
+            return JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage);
         if (Has(WritePermission.Reasons.PriceOff) && !Has(WritePermission.Reasons.GlobalOff) && !Has(WritePermission.Reasons.SwitchOff)) return PolicyDisabled(MarketplaceExternalWritePolicies.Price);
         if (Has(WritePermission.Reasons.StockOff) && !Has(WritePermission.Reasons.GlobalOff) && !Has(WritePermission.Reasons.SwitchOff)) return PolicyDisabled(MarketplaceExternalWritePolicies.Stock);
         return JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", WritesDisabledMessage);

@@ -44,12 +44,13 @@ internal sealed class ActionJobService(
     private Task<bool> ExternalWriteAllowedAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) =>
         writeSwitches.ExternalWriteAllowedAsync(tenantId, connectionId, resourceType, cancellationToken);
 
-    // Write gates, plan item 6 phase F1: the job's gate decision, compared with WritePermission's stage (WriteGateShadow), then
-    // handed back unchanged. Decides nothing.
+    // Write gates, plan item 6: the job's gate decision, compared with WritePermission's stage (WriteGateShadow), then handed back
+    // unchanged; with MarketplaceSync:WriteGates:OrderAction:UseWritePermission set (default off, not measured yet) the stage
+    // decides instead (WriteGateDecision), the refusal staying the job's own.
     private async Task<bool> ShadowGate(string path, Guid tenantId, Guid connectionId, bool allowed, WriteGateStage stage, CancellationToken cancellationToken)
     {
         await WriteGateShadow.Current.CompareAsync(db, null, path, tenantId, connectionId, allowed, cancellationToken, stage);
-        return allowed;
+        return (await WriteGateDecision.DecideByIdAsync(db, null, WriteGateFamily.OrderAction, path, stage, tenantId, connectionId, allowed, cancellationToken)).Allowed;
     }
 
     private Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
