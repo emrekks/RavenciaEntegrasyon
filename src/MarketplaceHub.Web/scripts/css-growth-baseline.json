@@ -393,13 +393,13 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 3,
-    "unlayered": 157
+    "unlayered": 88
   },
   "src/features/operations/marketplace-comparison.css": {
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 89
+    "unlayered": 37
   },
   "src/features/operations/monitor-detail.css": {
     "important": 0,
@@ -435,7 +435,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 1,
-    "unlayered": 99
+    "unlayered": 56
   },
   "src/features/questions/questions-design-system.css": {
     "important": 0,
