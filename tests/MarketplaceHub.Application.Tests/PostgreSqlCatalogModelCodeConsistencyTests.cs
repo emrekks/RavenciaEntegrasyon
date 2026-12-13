@@ -65,7 +65,7 @@ public sealed class PostgreSqlCatalogModelCodeConsistencyTests(PostgreSqlTenantI
 
         var refused = await service.UpdateProductAsync(seed.Tenant.Id, siyah.Id, shown.Version, Save(shown, (variant, index) => index == 0 ? "MZ100A" : variant.ModelCode), CancellationToken.None);
         Assert.False(refused.Succeeded);
-        Assert.Equal((CatalogService.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
+        Assert.Equal((ProductEditorRules.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
         db.ChangeTracker.Clear();
         Assert.Equal(["MZ100", "MZ100", "MZ100"], await CodesAsync(db, siyah.Id));
 
@@ -83,7 +83,7 @@ public sealed class PostgreSqlCatalogModelCodeConsistencyTests(PostgreSqlTenantI
         var service = Service(db);
         var refused = await service.CreateProductAsync(seed.Tenant.Id, new CreateProductCommand("Kadın Siyah Bluz", "Açıklama", seed.BrandId, seed.CategoryId,
             [new CreateVariantCommand($"YK1-S-{Guid.NewGuid():N}"[..20], null, "YK1"), new CreateVariantCommand($"YK2-M-{Guid.NewGuid():N}"[..20], null, "YK2")], Status: "DRAFT"), CancellationToken.None);
-        Assert.Equal((CatalogService.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
+        Assert.Equal((ProductEditorRules.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
         Assert.False(await db.Products.AnyAsync(x => x.TenantId == seed.Tenant.Id));
     }
 
@@ -124,7 +124,7 @@ public sealed class PostgreSqlCatalogModelCodeConsistencyTests(PostgreSqlTenantI
         var first = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == siyah.Id).OrderBy(x => x.SortOrder).FirstAsync();
         var service = new ProductTransferService(db, fixture.TimeProvider);
         var refused = await service.ApplyAsync(seed.Tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand([new ProductTransferChange(first.Id, first.Version, false, null, false, null, SetModelCode: true, ModelCode: "MZ100A")]), "transfer-mixed", CancellationToken.None);
-        Assert.Equal((CatalogService.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
+        Assert.Equal((ProductEditorRules.ModelCodeMixedCode, 422), (refused.Error!.Code, refused.Error.Status));
         db.ChangeTracker.Clear();
         Assert.Equal(["MZ100", "MZ100", "MZ100"], await CodesAsync(db, siyah.Id));
     }

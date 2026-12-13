@@ -90,7 +90,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await WarrantyAsync(active.Value.Id));
         // A value and a clear in the same save contradict each other.
         var both = await service.UpdateProductAsync(seed.Tenant.Id, active.Value.Id, version, Save(seed, warranty: 6, clear: true), CancellationToken.None);
-        Assert.Equal(CatalogService.WarrantyClearConflictMessage, both.Error!.Message);
+        Assert.Equal(ProductEditorRules.WarrantyClearConflictMessage, both.Error!.Message);
         db.ChangeTracker.Clear();
 
         // The draft: saved empty on purpose (Taslak Olarak Kaydet with the field emptied), a save that leaves it out
