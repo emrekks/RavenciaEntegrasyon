@@ -49,6 +49,6 @@ public sealed class MarketplaceJobDispatchTests
     public void OnlyTheTrendyolOnlyPathsAreInBothTables()
     {
         var both = MarketplaceJobProcessor.DirectDispatchJobTypes.Intersect(MarketplaceJobProcessor.BoolDispatchJobTypes).Order(StringComparer.Ordinal);
-        Assert.Equal([MarketplaceJobTypes.OrderReconciliation], both);
+        Assert.Empty(both);
     }
 }

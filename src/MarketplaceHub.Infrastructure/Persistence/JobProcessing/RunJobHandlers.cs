@@ -44,8 +44,8 @@ internal static class RunOutcome
 }
 
 // The order reads (OrderReadService): new orders (ORDERS_HOT, no baseline), the order history (ORDERS_RECOVERY, baseline
-// allowed), the open-order scans and the order reconciliation; Trendyol's windowed reconciliation is the direct path.
-internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler, IRunDirectJobHandler
+// allowed), the open-order scans and the order reconciliation; Trendyol's windowed reconciliation is its own path.
+internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunTrendyolJobHandler
 {
     public static readonly IReadOnlyCollection<string> SyncTypes = [MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.ShopifyOrderSync,
         MarketplaceJobTypes.HepsiburadaOrderSync, MarketplaceJobTypes.N11OrderSync, MarketplaceJobTypes.PazaramaOrderSync,
@@ -61,7 +61,10 @@ internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> se
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(Read(request, run, cancellationToken), request.JobType);
+
+    private Task<bool> Read(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var reads = services(run).OrderRead;
         if (SyncTypes.Contains(request.JobType))
@@ -76,7 +79,7 @@ internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> se
     }
 
     // Trendyol's order reconciliation by windows (the table sends only Trendyol connections here).
-    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+    public Task<JobExecutionResult> HandleTrendyolAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
         services(run).OrderRead.ReconcileTrendyolOrderWindows(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken);
 }
 
