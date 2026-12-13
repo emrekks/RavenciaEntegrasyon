@@ -149,10 +149,13 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     if (directResult.Succeeded)
                     {
                         if (telemetryResource is not null) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
+                        // ARC-006: an order or return read writes what it brought on the job (the other types do not).
+                        await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
                         await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
                         return directResult;
                     }
-                    run.FailedCount++;
+                    // ARC-006: the generic refusal counts no failure of its own on the run, as on the bool path it replaces.
+                    if (directResult != BoolPathRejected(jobType)) run.FailedCount++;
                     if (directResult.Kind == JobCompletionKind.Retry) run.RetryCount++;
                     if (telemetryResource is not null) await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, directResult.ErrorCode, cancellationToken);
                     await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, directResult, cancellationToken);
