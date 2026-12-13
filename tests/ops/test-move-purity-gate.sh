@@ -85,9 +85,28 @@ run_gate 0 "a refactor commit without C# passes" "$base" HEAD
 # A missing base falls back to origin/main; with no origin it is a usage error, not a silent pass.
 run_gate 2 "no usable base is an error" "" HEAD
 
+# Commits main already holds (an old impure refactor: commit) do not count off main: a reused branch that fast-forwards from an
+# old tip brings them into <base>..<head>. A push to main (PURITY_SKIP_MAIN unset) keeps the plain range.
+git checkout --quiet -b reused "$base"
+sed -i 's/return 1;/return 11;/' src/A.cs
+git add --all
+git commit --quiet -m "refactor: old impure commit"
+git update-ref refs/remotes/origin/main HEAD
+echo more > more.txt
+git add --all
+git commit --quiet -m "Add notes"
+run_gate 1 "an old impure refactor commit counts for a push to main" "$base" HEAD
+PURITY_SKIP_MAIN=1 run_gate 0 "off main, commits origin/main already holds are skipped" "$base" HEAD
+assert_contains "$out" "0 refactor commit(s) checked" "none was checked"
+sed -i 's/return 11;/return 12;/' src/A.cs
+git add --all
+git commit --quiet -m "refactor: new impure commit"
+PURITY_SKIP_MAIN=1 run_gate 1 "a new impure refactor commit still fails off main" "$base" HEAD
+
 echo "wiring in ci.yml"
 ops_job="$(awk '/^  ops:/ { inside = 1; print; next } inside && /^  [A-Za-z0-9_-]+:/ { exit } inside { print }' "$ci")"
 assert_contains "$ops_job" "move-purity-gate.sh" "the ops job runs the move-purity gate"
 assert_contains "$ops_job" "fetch-depth: 0" "the gate's job has the history it compares"
+assert_contains "$ops_job" "PURITY_SKIP_MAIN" "off main only new commits are checked"
 
 finish "test-move-purity-gate"

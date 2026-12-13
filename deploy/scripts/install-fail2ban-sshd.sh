@@ -39,14 +39,16 @@ check() {
     echo "PROBLEM: the sshd jail's journalmatch has no _COMM=sshd-session (OpenSSH 9.8+ logs from sshd-session); run without --check." >&2
     problems=$((problems + 1))
   fi
-  total="$("${sudo_cmd[@]}" fail2ban-client status sshd 2>/dev/null | awk -F: '/Total failed/ { gsub(/[^0-9]/, "", $2); print $2; exit }')"
+  # A missing jail makes fail2ban-client exit non-zero; the PROBLEM line below must still be printed (pipefail + errexit).
+  total="$({ "${sudo_cmd[@]}" fail2ban-client status sshd 2>/dev/null || true; } | awk -F: '/Total failed/ { gsub(/[^0-9]/, "", $2); print $2; exit }')"
   if [[ -z "$total" ]]; then
     echo "PROBLEM: 'fail2ban-client status sshd' gives no Total failed (is the sshd jail running?)." >&2
     problems=$((problems + 1))
   else
     since="$("${sudo_cmd[@]}" systemctl show fail2ban --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
     [[ -n "$since" ]] || since="24 hours ago"
-    failures="$("${sudo_cmd[@]}" journalctl --no-pager --quiet --output cat --since "$since" _COMM=sshd-session --grep "$failure_pattern" 2>/dev/null | wc -l)"
+    # journalctl --grep exits 1 when nothing matches (a quiet host): that is a count of zero, not a failure.
+    failures="$({ "${sudo_cmd[@]}" journalctl --no-pager --quiet --output cat --since "$since" _COMM=sshd-session --grep "$failure_pattern" 2>/dev/null || true; } | wc -l)"
     failures="${failures//[[:space:]]/}"
     if ((total == 0 && failures > 0)); then
       echo "PROBLEM: the journal has $failures failed-login line(s) of sshd-session since fail2ban started ($since) but the jail's Total failed is 0: the jail matches nothing." >&2

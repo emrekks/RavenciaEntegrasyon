@@ -105,12 +105,18 @@ jobs:
       - name: Test deployment shell scripts
         run: bash tests/ops/run.sh
 
+      # The week between a measurement family's review date and the hard failure of ShadowCodeRegistryArchitectureTests: a passing
+      # xunit test prints nothing in CI, so this step puts one ::warning annotation per family past its date on the run.
+      - name: Shadow code review dates
+        run: bash .claude/scripts/shadow-registry-warn.sh
+
       # A commit titled "refactor:" claims to be a pure move: move-purity.sh must agree (allowed: using, declaration, partial).
       # An impure move fails the job; commits with any other title are not looked at.
       - name: Refactor commits are pure moves
         env:
           PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           PURITY_HEAD: ${{ github.sha }}
+          PURITY_SKIP_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
       # Real systemd on the runner: the sandbox settings of every deploy/systemd/ravencia-*.service unit are given to a

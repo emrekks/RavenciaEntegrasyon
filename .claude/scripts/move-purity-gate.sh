@@ -13,6 +13,11 @@ if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2> 
   base="$(git merge-base origin/main "$head" 2> /dev/null)" || { echo "move-purity-gate: no usable base revision." >&2; exit 2; }
 fi
 
+# Off main, only commits new relative to origin/main count: a reused codex/<topic> branch that fast-forwards from an old tip must not
+# bring commits that main already holds (older, impure refactor: commits) into the range. PURITY_SKIP_MAIN=1 (set by Validate for
+# every ref but main) turns this on; for a push to main the range stays before..sha.
+exclude=()
+if [[ "${PURITY_SKIP_MAIN:-}" == 1 ]] && git rev-parse --verify --quiet "origin/main^{commit}" > /dev/null; then exclude=("^origin/main"); fi
 checked=0 failed=0
 while IFS= read -r commit; do
   [[ -n "$commit" ]] || continue
@@ -27,7 +32,7 @@ while IFS= read -r commit; do
     2) echo "move-purity-gate: $commit changes no C# file; nothing to compare." ;;
     *) echo "::error::refactor commit $commit is not a pure move (see the differences above); rename its subject if it is not a move." >&2; failed=$((failed + 1)) ;;
   esac
-done < <(git rev-list --no-merges --reverse "$base..$head")
+done < <(git rev-list --no-merges --reverse "$head" "^$base" ${exclude[@]+"${exclude[@]}"})
 
 echo "move-purity-gate: $checked refactor commit(s) checked, $failed impure."
 ((failed == 0))
