@@ -140,7 +140,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
         // The product list: the colour's row carries the model's VAT.
         await using (var db = fixture.CreateContext())
         {
-            var service = new CatalogService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+            var service = CatalogServiceGraph.Create(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
             var page = await service.ListProductsAsync(seeded.Tenant.Id, 50, null, null, null, null, null, null, CancellationToken.None);
             Assert.Contains(page.Items, item => item.Id == card.Id && item.VatRate == 10m);
         }

@@ -8,7 +8,15 @@ internal static class InvoicingModelConfiguration
     public static void ConfigureInvoicingModels(this ModelBuilder builder)
     {
         builder.Entity<FileAsset>().HasAlternateKey(x => new { x.TenantId, x.Id });
+        ConfigureInvoices(builder);
+        ConfigureManualOrderInvoices(builder);
+        ConfigureInvoiceOwnerMarks(builder);
+        ConfigureInvoiceSubmissionsAndDeliveries(builder);
+    }
 
+    // The issuer, the invoice policy, and the invoice with its lines, parties and documents.
+    private static void ConfigureInvoices(ModelBuilder builder)
+    {
         builder.Entity<LegalEntityProfile>(entity =>
         {
             entity.ToTable("legal_entity_profiles", "billing");
@@ -142,7 +150,11 @@ internal static class InvoicingModelConfiguration
             entity.HasOne<Invoice>().WithMany().HasForeignKey(x => new { x.TenantId, x.InvoiceId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<FileAsset>().WithMany().HasForeignKey(x => new { x.TenantId, x.FileAssetId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+    }
 
+    // An invoice document the owner gave for an order invoiced outside the panel, and its delivery to each package.
+    private static void ConfigureManualOrderInvoices(ModelBuilder builder)
+    {
         builder.Entity<ManualOrderInvoiceDocument>(entity =>
         {
             entity.ToTable("manual_order_invoice_documents", "billing");
@@ -181,7 +193,11 @@ internal static class InvoicingModelConfiguration
             entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ShipmentPackage>().WithMany().HasForeignKey(x => new { x.TenantId, x.PackageId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+    }
 
+    // The owner's own marks on Faturalar: a review resolved by hand, an order moved to İadeler by hand.
+    private static void ConfigureInvoiceOwnerMarks(ModelBuilder builder)
+    {
         // Faturalar › İncelenecekler: the owner's "Çözüldü Olarak İşaretle" (InvoiceReviewMark), one per package. A mark is
         // only about its package (and invoice): it goes with them, it never holds a delete of either back.
         builder.Entity<InvoiceReviewMark>(entity =>
@@ -207,7 +223,11 @@ internal static class InvoicingModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.OrderId }).IsUnique();
             entity.HasOne<Order>().WithMany().HasForeignKey(x => new { x.TenantId, x.OrderId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
+    }
 
+    // Each submission attempt to the invoice provider, and each delivery of an invoice to a marketplace with its state.
+    private static void ConfigureInvoiceSubmissionsAndDeliveries(ModelBuilder builder)
+    {
         builder.Entity<InvoiceSubmissionAttempt>(entity =>
         {
             entity.ToTable("invoice_submission_attempts", "billing");

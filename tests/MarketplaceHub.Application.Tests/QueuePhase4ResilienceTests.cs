@@ -347,7 +347,7 @@ public sealed class QueuePhase4ResilienceTests
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .AddSingleton<IInvoicingJobProcessor>(processor)
             .BuildServiceProvider();
-        return new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), null!);
+        return WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), null!);
     }
 
     private static LeasedJob Job(string jobType) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), jobType, "{}", "test", "lease-token");

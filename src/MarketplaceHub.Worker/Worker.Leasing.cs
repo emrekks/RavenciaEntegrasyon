@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     private async Task RunLeaseLaneAsync(string lane, int? maximumPriority, int? minimumPriority, LaneWakeSignal laneWake, CancellationToken stoppingToken, string? onlyJobType = null, bool reapExpiredLeases = false, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
         LaneSlotPool? pool = null, string? laneName = null, bool ownSlot = true, Action? leased = null)

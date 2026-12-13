@@ -232,7 +232,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             $"{{\"invoiceId\":\"{Cases[code].InvoiceId}\"{(extra is null ? "" : "," + extra)}}}";
 
         private InvoicingJobProcessor Processor(AppDbContext db, GoldenInvoicePorts ports) =>
-            new(db, ports, ports, null!, Clock, new ConfigurationBuilder().AddInMemoryCollection(Run.Settings).Build(), new EphemeralDataProtectionProvider());
+            InvoicingJobProcessorGraph.Create(db, ports, ports, null!, Clock, new ConfigurationBuilder().AddInMemoryCollection(Run.Settings).Build(), new EphemeralDataProtectionProvider());
 
         // One run of a MARKETPLACE_INVOICE_DELIVERY job through the processor, recorded with its result (or the exception it let out),
         // the calls it made, what each SaveChanges held and whether it ran in a transaction, and how often the job's clock was read.

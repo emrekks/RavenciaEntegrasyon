@@ -123,7 +123,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.False((await service.SetOfferPanelFollowAsync(Guid.CreateVersion7(), new(hepsiburada.Id, [variant.Id], true), CancellationToken.None)).Succeeded);
 
         await using var readDb = fixture.CreateContext();
-        var catalog = new CatalogService(readDb, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var catalog = CatalogServiceGraph.Create(readDb, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var view = (await catalog.GetProductAsync(tenant.Id, product.Id, CancellationToken.None)).Value!;
         var statuses = view.Variants.Single(x => x.Id == variant.Id).PlatformStatuses!;
         Assert.True(statuses.Single(x => x.ConnectionId == trendyol.Id).FollowsPanelPrice);
@@ -989,7 +989,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
 
         await using var db = fixture.CreateContext();
-        var service = new CatalogService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var result = await service.GetProductMarketplaceCodesAsync(tenant.Id, product.Id, CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error?.Message);
@@ -1387,7 +1387,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
                 new MarketplaceKnownListingValue { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = hepsiburada.Id, VariantId = other.Id, Title = "Öteki ilan", TitleSource = "IMPORT", TitleReadAt = fixture.Now });
             await seed.SaveChangesAsync();
         }
-        CatalogService Service(AppDbContext context) => new(context, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        CatalogService Service(AppDbContext context) => CatalogServiceGraph.Create(context, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
         await using (var db = fixture.CreateContext())
         {
@@ -1459,7 +1459,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
         await using (var db = fixture.CreateContext())
         {
-            var service = new CatalogService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+            var service = CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
             var saved = await service.UpdateProductMarketplaceCodesAsync(tenant.Id, product.Id, new([
                 new(changed.Id, shopify.Id, "44791234560009"),
                 new(added.Id, shopify.Id, "44791234560002"),
@@ -2236,7 +2236,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     }
 
     private CatalogService NewCatalogService(AppDbContext db) =>
-        new(db, null!, WritesOnConfiguration(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, WritesOnConfiguration(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
     // Live 2026-10-29: a bulk publication of MZ053TCD's eight colour cards to PTT AVM priced and queued one card at a
     // time; the family request needs every card's PTT AVM price, so seven cards were refused (CHANNEL_OFFER_REQUIRED)

@@ -1322,7 +1322,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
     };
 
     private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceMarketplacePort? marketplace, IDictionary<string, string?>? configuration = null, IInvoiceProviderPort? provider = null) =>
-        new(db, provider!, marketplace!, null!, fixture.TimeProvider,
+        InvoicingJobProcessorGraph.Create(db, provider!, marketplace!, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), new EphemeralDataProtectionProvider());
 
     private static string DeliveryPayload(Seed seed) => JsonSerializer.Serialize(new { invoiceId = seed.Invoice.Id, packageId = seed.Package.Id });

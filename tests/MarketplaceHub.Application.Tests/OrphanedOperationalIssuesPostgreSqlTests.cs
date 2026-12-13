@@ -115,7 +115,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
     private static string WebColorKey(Product card, ProductVariant variant) => $"product-web-color-mapping:{card.Id}:{variant.Id}:{Guid.CreateVersion7()}";
 
     private CatalogService Service(AppDbContext db) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private static Task<IReadOnlyDictionary<(string Code, string Reason), int>> PassAsync(AppDbContext db, Guid tenantId, int batchSize = 500, int maxBatches = 5) =>
         OrphanedOperationalIssues.ResolveAsync(db, tenantId, DateTimeOffset.UtcNow, batchSize, maxBatches, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);

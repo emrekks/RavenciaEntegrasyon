@@ -22,7 +22,7 @@ public sealed partial class ProductMarketplaceCodesCharacterizationPostgreSqlTes
     private static readonly DateTimeOffset Start = JobGolden.Start;
 
     private static CatalogService Catalog(AppDbContext db) =>
-        new(db, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
     private sealed record Seeded(Tenant Tenant, PlatformConnection Hepsiburada, PlatformConnection Shopify, PlatformConnection Passive, Product Product, ProductVariant[] Variants, Dictionary<string, Guid> Links, Dictionary<string, Guid> Offers, Dictionary<string, Guid> Known);
 

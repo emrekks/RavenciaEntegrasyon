@@ -203,7 +203,7 @@ public sealed class PostgreSqlProviderInvoiceLinkTests(PostgreSqlTenantIsolation
     {
         var values = new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = PublicBaseUrl };
         if (setting is not null) values[MarketplaceInvoiceLinkPolicy.SettingKey] = setting;
-        return new(db, null!, marketplace, null!, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(values).Build(), new EphemeralDataProtectionProvider());
+        return InvoicingJobProcessorGraph.Create(db, null!, marketplace, null!, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(values).Build(), new EphemeralDataProtectionProvider());
     }
 
     private static string DeliveryPayload(Seed seed) => JsonSerializer.Serialize(new { invoiceId = seed.Invoice.Id, packageId = seed.Package.Id });

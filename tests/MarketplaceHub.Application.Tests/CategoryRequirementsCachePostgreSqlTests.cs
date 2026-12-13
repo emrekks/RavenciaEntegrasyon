@@ -70,7 +70,7 @@ public sealed class CategoryRequirementsCachePostgreSqlTests(PostgreSqlTenantIso
             await listener.StartAsync(CancellationToken.None);
             await WaitUntilAsync(() => cache.IsActive);
             await using var db = fixture.CreateContext();
-            var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()), cache);
+            var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()), cache);
 
             // A second read is the same list, not a new database read. Other tests may commit catalog rows meanwhile
             // (each clears the cache), so a few tries are allowed.

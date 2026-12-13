@@ -103,7 +103,7 @@ public sealed class FamilyGalleryPublicationPostgreSqlTests(PostgreSqlTenantIsol
 
         // The owner edits the model's name and description from the Siyah row (FamilySharedFields): every colour card
         // takes them, each name with its own colour word; the pictures and the content split per colour stay as they were.
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
         var updated = await service.UpdateProductAsync(tenant.Id, siyah.Id, siyah.Version, new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", "Model açıklaması", brandId, categoryId, FamilySharedFields: [ProductFamilySharedFields.Title, ProductFamilySharedFields.Description]), CancellationToken.None);
         Assert.True(updated.Succeeded, updated.Error?.Message);
         Assert.Equal("Model açıklaması", updated.Value!.Description);

@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The panel's catalog taxonomy: categories (and their tree), brands, attributes with their values, and each category's
-// attribute requirements. CatalogService builds it once over its own DbContext, cursor codec, clock and requirements
-// cache and hands the ICatalogService taxonomy members to it.
+// attribute requirements. DI builds one a scope (AddCatalogClasses) over the scope's DbContext, cursor codec, clock and requirements
+// cache; the facade hands the ICatalogService taxonomy members to it.
 internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursors, TimeProvider timeProvider, CategoryRequirementsCache? requirementsCache)
 {
     public async Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken)

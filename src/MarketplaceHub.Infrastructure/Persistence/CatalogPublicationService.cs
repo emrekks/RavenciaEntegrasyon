@@ -12,8 +12,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The publication: Yayınla (one card or many), Platformlarda Güncelle (PTT AVM's own update included), Pazarama's sale
 // switch, Durumu Yenile and the publication status, with the queue rules they share (dedup and effect keys, reuse or
-// retirement of an earlier job, the write switches). CatalogService builds it once over its own DbContext, configuration
-// and clock and hands it the ICatalogService publication members.
+// retirement of an earlier job, the write switches). DI builds one a scope (AddCatalogClasses) over the scope's DbContext, configuration
+// and clock; the facade hands it the ICatalogService publication members.
 internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider)
 {
     public async Task<ServiceResult<BulkPublicationResult>> EnqueueBulkPublicationAsync(Guid tenantId, Guid userId, BulkPublicationCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)

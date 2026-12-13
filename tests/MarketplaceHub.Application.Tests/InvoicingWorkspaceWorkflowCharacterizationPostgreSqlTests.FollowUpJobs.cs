@@ -24,7 +24,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var saves = new RecordingSaves();
             using (var cancellation = new CancellationTokenSource())
             await using (var db = fixture.CreateContextWith(saves))
-                Assert.True(await new InvoiceDueScan(db, new WatchClock(now), Configuration(WritesOff)).ScanDue(world.Tenant.Id, cancellation.Token));
+                Assert.True(await InvoicingJobProcessorGraph.DueScan(db, new WatchClock(now), Configuration(WritesOff)).ScanDue(world.Tenant.Id, cancellation.Token));
             AssertOneScanSave(saves, "INVOICE_DUE_REVIEW");
             Assert.True(await ReadAsync(read => read.OperationalIssues.AnyAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == $"invoice-due:{overdue.Id:N}")));
         }, db => db.Invoices.Add(overdue));

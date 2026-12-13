@@ -45,7 +45,7 @@ public sealed class CatalogServiceStatusPostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     private CatalogService Service(AppDbContext db) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private static UpdateProductCommand StatusOnly(ProductView shown, string status) => new(shown.Title, shown.Description, shown.BrandId, shown.CategoryId, Status: status);
 

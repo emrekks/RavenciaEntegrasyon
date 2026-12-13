@@ -21,7 +21,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
     private static readonly DateTimeOffset Start = JobGolden.Start;
 
     private static CatalogService Catalog(AppDbContext db, IConfiguration? configuration = null) =>
-        new(db, null!, configuration ?? new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, configuration ?? new ConfigurationBuilder().Build(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
     // The golden cards plus what a card gathers in use: stock movements of every kind, a reservation, a price history row,
     // listing states, a product link, an option with its value, and an order line.

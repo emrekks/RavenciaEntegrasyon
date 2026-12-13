@@ -6,7 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The product editor's read side (K8, 13 Dec 2026): the editor view of a card (GetProductAsync: the card with every colour
 // card of its model, the model's eight fields and attributes, the family's pictures) and a card's listing profile. Reads
-// only. CatalogService builds it once over its own DbContext and product view builder; ProductEditorSaveService answers a
+// only. DI builds one a scope (AddCatalogClasses) over the scope's DbContext and product view builder; ProductEditorSaveService answers a
 // save with its view.
 internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuilder viewBuilder)
 {

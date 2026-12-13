@@ -100,7 +100,7 @@ public sealed class ProductFieldActivityPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Empty((await service.PageAsync(seed.Tenant.Id, new ProductActivityQuery(Search: "yok-boyle-bir-urun"), CancellationToken.None)).Value!.Items);
     }
 
-    private CatalogService Catalog(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private sealed record Seeded(Tenant Tenant, Guid ProductId, Guid NewBrandId, string Title, string FirstSku);
 

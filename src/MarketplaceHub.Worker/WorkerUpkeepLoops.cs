@@ -6,8 +6,8 @@ using static MarketplaceHub.Worker.WorkerPeriodic;
 namespace MarketplaceHub.Worker;
 
 // The scheduler leader's upkeep loops (retention, issue upkeep, model and card repairs, webhook upkeep, the effect sweep and the
-// job failure alerts), moved out of Worker unchanged. Worker builds it on its own scope factory, logger and configuration and
-// lists its loops in SchedulerLoops under the same names.
+// job failure alerts), moved out of Worker unchanged. A singleton in DI (WorkerRegistration), like the Worker that holds it,
+// over the root scope factory, logger and configuration; Worker lists its loops in SchedulerLoops under the same names.
 internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration)
 {
     // The hourly job retention pass's steps, in the order they run (MaintenanceSteps; each its own try). The send log repair

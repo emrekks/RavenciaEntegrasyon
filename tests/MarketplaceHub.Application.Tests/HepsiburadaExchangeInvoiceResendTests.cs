@@ -307,7 +307,7 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
     }
 
     private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceMarketplacePort marketplace, bool writes) =>
-        new(db, null!, marketplace, null!, fixture.TimeProvider,
+        InvoicingJobProcessorGraph.Create(db, null!, marketplace, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["FeatureFlags:ExternalWrites"] = writes ? "true" : "false",

@@ -67,7 +67,7 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             foreach (var link in await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == Seeded.Tenant.Id).ToListAsync()) Known[link.Id] = $"link-{Known[link.ConnectionId]}-{Known[link.VariantId]}";
         }
 
-        public CatalogService Catalog(AppDbContext db) => new(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        public CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
         public async Task<JobExecutionResult> RunAsync(string label, IntegrationJob job, GoldenMarketplace port)
         {
@@ -224,6 +224,57 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         var port = Port(scenario, [.. await ListingBarcodes(run, card.Id)]);
         await run.RunUntilDoneAsync("update", jobId, port, runs: 6);
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update-{scenario}.golden.json");
+    }
+
+    // The answers an accepted product update's poll reads, pinned before UpdateProduct is broken into stages: one line
+    // refused (keyed the way each marketplace answers: Hepsiburada and n11 by stock code, the others by barcode), the whole
+    // request rejected, a status the panel does not know, and a poll the marketplace refuses.
+    public static TheoryData<string, string> UpdatePollScenarios() => new()
+    {
+        { "TRENDYOL", "line-refused" }, { "TRENDYOL", "rejected" }, { "TRENDYOL", "status-unknown" }, { "TRENDYOL", "poll-refused" },
+        { "HEPSIBURADA", "line-refused" }, { "HEPSIBURADA", "rejected" }, { "N11", "line-refused" }, { "N11", "rejected" },
+        { "PAZARAMA", "line-refused" }, { "SHOPIFY", "line-refused" }
+    };
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(UpdatePollScenarios))]
+    public async Task AProductUpdatePollAnswerIsReadTheSameWay(string platform, string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var run = new ProductRun(fixture);
+        await run.SeedAsync(platform);
+        var card = run.Seeded.Cards[0];
+        List<string> keys;
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE"));
+            var variantIds = await db.ProductVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id).Select(x => x.Id).ToListAsync();
+            foreach (var variantId in variantIds)
+                db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = run.Seeded.Tenant.Id, ConnectionId = run.Connection.Id, VariantId = variantId, DesiredStatus = "ACTIVE", ActualStatus = "LIVE", Version = 1 });
+            await db.SaveChangesAsync();
+            keys = platform is "HEPSIBURADA" or "N11"
+                ? [.. (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ProductId == card.Id).Select(x => x.Sku).ToListAsync()).Order(StringComparer.Ordinal)]
+                : [.. await ListingBarcodes(run, card.Id)];
+        }
+        Guid jobId;
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var queued = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "golden-update", "golden", CancellationToken.None);
+            Assert.True(queued.Succeeded, queued.Error?.Code);
+            jobId = queued.Value!.JobId;
+        }
+        run.Known[jobId] = "update-job";
+        var port = Port("accepted", [.. await ListingBarcodes(run, card.Id)]);
+        port.Answers["products.GetOperation"] = _ => scenario switch
+        {
+            "rejected" => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "REJECTED", [])),
+            "status-unknown" => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "PAUSED", [])),
+            "poll-refused" => AdapterResult<RemoteOperationStatus>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "REMOTE_VALIDATION", 400)),
+            _ => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "COMPLETED",
+                [.. keys.Select((key, index) => new RemoteOperationLine(key, index != 0, $"remote-{key}", index == 0 ? "REMOTE_LINE_REFUSED" : null, false))]))
+        };
+        await run.RunUntilDoneAsync("update", jobId, port, runs: 6);
+        await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update_poll-{scenario}.golden.json");
     }
 
     [PostgreSqlTheory]

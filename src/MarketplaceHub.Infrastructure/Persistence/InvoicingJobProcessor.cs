@@ -9,11 +9,10 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files, TimeProvider timeProvider, IConfiguration configuration, IDataProtectionProvider dataProtection) : IInvoicingJobProcessor
+internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort provider, IInvoiceMarketplacePort marketplace, IPrivateFileStorage files, TimeProvider timeProvider,
+    IConfiguration configuration, IDataProtectionProvider dataProtection, InvoiceFollowUpJobs followUpJobs, InvoiceDueScan dueScan) : IInvoicingJobProcessor
 {
     private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
-    private readonly InvoiceFollowUpJobs followUpJobs = new(db, timeProvider, configuration);
-    private readonly InvoiceDueScan dueScan = new(db, timeProvider, configuration);
 
     private static readonly TimeSpan[] SubmissionSuccessSaveDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
 
