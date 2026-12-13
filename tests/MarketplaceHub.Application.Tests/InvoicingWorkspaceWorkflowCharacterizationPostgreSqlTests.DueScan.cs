@@ -27,7 +27,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         var saves = new RecordingSaves();
         using var cancellation = new CancellationTokenSource();
         await using var db = fixture.CreateContextWith(saves);
-        var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().AddInMemoryCollection(configuration).Build(), world.Protection);
+        var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().AddInMemoryCollection(configuration).Build(), world.Protection);
         Assert.True((await processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-due-scan", cancellation.Token)).Succeeded);
         return saves;
     }
@@ -186,7 +186,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             using (var cancellation = new CancellationTokenSource())
             await using (var db = fixture.CreateContextWith(failing))
             {
-                var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+                var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
                 await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-due-scan", cancellation.Token));
             }
             AssertOneScanSave(failing, "INVOICE_DUE_REVIEW");
@@ -474,7 +474,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                 using (var cancellation = new CancellationTokenSource())
                 await using (var db = fixture.CreateContextWith(saves))
                 {
-                    var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                    var processor = InvoicingJobProcessorGraph.Create(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
                         new ConfigurationBuilder().AddInMemoryCollection(writes ? OpenWrites : WritesOff).Build(), world.Protection);
                     Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch, payload, "characterization-fetch", cancellation.Token)).Succeeded);
                 }
@@ -525,7 +525,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             using (var cancellation = new CancellationTokenSource())
             await using (var db = fixture.CreateContextWith(saves))
             {
-                var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                var processor = InvoicingJobProcessorGraph.Create(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
                     new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection);
                 Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
                     $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", cancellation.Token)).Succeeded);
@@ -547,7 +547,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             // Read again: the row is not changed a second time and no second delivery is queued (the key is taken).
             await using (var db = fixture.CreateContext())
             {
-                var processor = new InvoicingJobProcessor(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
+                var processor = InvoicingJobProcessorGraph.Create(db, new DocumentProvider(content), null!, null!, new WatchClock(now),
                     new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection);
                 Assert.True((await processor.ProcessAsync(world.Tenant.Id, world.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
                     $"{{\"invoiceId\":\"{invoice.Id}\"}}", "characterization-fetch", CancellationToken.None)).Succeeded);

@@ -74,7 +74,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         db.MarketplaceProductLinks.Add(redLink);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var unrelatedBefore = await BulkFieldStateAsync(db, unrelated.Id);
         var foreignBefore = await BulkFieldStateAsync(db, foreign.Id);
 
@@ -172,7 +172,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         db.ProductVariants.Add(variant);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         var desi = await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand([card.Id], "desi", "2.5"), CancellationToken.None);
         Assert.True(desi.Succeeded, desi.Error?.Message);
@@ -215,7 +215,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         db.Categories.Add(branch);
         db.Products.AddRange(card, foreign);
         await db.SaveChangesAsync();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         async Task<ServiceError?> Error(IReadOnlyList<Guid> ids, string? field, string? value) => (await service.BulkSetFieldAsync(tenant.Id, new BulkProductFieldCommand(ids, field, value), CancellationToken.None)).Error;
 
         foreach (var (field, value) in new[] { ("desi", "0"), ("warrantyMonths", "-1"), ("deliveryDays", "31"), ("vatRate", "18"), ("title", "Yeni"), ("safetyStock", "-2"), ("status", "DRAFT"), ("description", " ") })

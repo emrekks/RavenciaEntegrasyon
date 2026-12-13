@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // with its checks and the model fields it gives every colour card, the quick price edit and the listing profile.
 // The product editor's save (UpdateProductAsync), split on 9 Dec 2026 into named steps over a ProductSave state. Statements, their order,
 // saves, version bumps, locks, transactions, messages and codes are those of the one method it was; only the place of each changed.
-// CatalogService builds it once over its own DbContext, clock and product delete service; a save answers with the card's
+// DI builds one a scope (AddCatalogClasses) over the scope's DbContext, clock and product delete service; a save answers with the card's
 // editor view read by ProductEditorReadService.
 internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider timeProvider, ProductDeleteService deletes, ProductEditorReadService reads)
 {

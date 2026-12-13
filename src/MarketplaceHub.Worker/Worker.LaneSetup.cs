@@ -5,7 +5,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     // Queue phase 2 (Worker:LaneModel=dispatcher): one dispatcher over the work-type lanes (DispatcherLanes) instead of the
     // lanes' own and borrowing loops. Each lease passes the lane's filter, the bulkheads (isolation caps, as with flexible

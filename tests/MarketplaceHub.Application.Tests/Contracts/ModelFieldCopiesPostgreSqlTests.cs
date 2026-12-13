@@ -15,7 +15,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 [Collection("postgres-integration")]
 public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private CatalogService Service(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Service(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     // The cards' and variants' old copy columns (not mapped since KATALOG-14 D5 step C, still in the database), read raw.
     private static Task<string> CopiesAsync(AppDbContext db, Guid tenantId) =>

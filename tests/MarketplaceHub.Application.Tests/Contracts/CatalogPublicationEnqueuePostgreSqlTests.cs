@@ -31,7 +31,7 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         ["Hepsiburada:AuthenticationMode"] = "BASIC"
     }).Build();
 
-    private static CatalogService Catalog(AppDbContext db, bool externalWrites = true) => new(db, null!, Configuration(externalWrites), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+    private static CatalogService Catalog(AppDbContext db, bool externalWrites = true) => CatalogServiceGraph.Create(db, null!, Configuration(externalWrites), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
     private static string Sha256Hex(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 

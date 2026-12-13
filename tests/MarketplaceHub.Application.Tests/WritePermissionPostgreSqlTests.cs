@@ -441,7 +441,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             var evaluated = await EvaluateAsync(seed, WriteResource.Publication, WriteTrigger.Publication);
             ServiceResult<PublicationEnqueued> queued;
             await using (var db = fixture.CreateContext(new FrozenClock(Start)))
-                queued = await new CatalogService(db, null!, seed.Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()))
+                queued = await CatalogServiceGraph.Create(db, null!, seed.Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()))
                     .EnqueuePublicationWithSkippedAsync(seed.TenantId, seed.ProductId, seed.ConnectionId, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
             (bool, string) path;
             if (!queued.Succeeded && PublicationGateCodes.Contains(queued.Error!.Code)) path = (false, $"service {queued.Error.Code}");

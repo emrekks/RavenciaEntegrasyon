@@ -53,7 +53,7 @@ public sealed partial class ProductListCharacterizationPostgreSqlTests(PostgreSq
     ];
 
     private static CatalogService Catalog(AppDbContext db) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()));
 
     private sealed record Seed(Guid TenantId, Dictionary<string, Guid> Cards);
 

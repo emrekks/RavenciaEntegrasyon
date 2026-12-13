@@ -366,7 +366,7 @@ public sealed class ImportedListingProfilePostgreSqlTests(PostgreSqlTenantIsolat
     }
 
     private CatalogService NewCatalogService(AppDbContext db) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System),
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(),
             fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 

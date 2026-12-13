@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The product card views (ProductView) the list, the paged list and the editor show, read in one pass per page.
-// CatalogService builds it once over its own DbContext. The model's fields come from the model (EffectiveCatalog).
+// DI builds one a scope (AddCatalogClasses) over the scope's DbContext. The model's fields come from the model (EffectiveCatalog).
 internal sealed class ProductViewBuilder(AppDbContext db)
 {
     // A variant's link to a marketplace listing as the views read it.

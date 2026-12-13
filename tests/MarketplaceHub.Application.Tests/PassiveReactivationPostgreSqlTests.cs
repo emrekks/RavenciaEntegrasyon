@@ -498,7 +498,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         var seed = await SeedInvoiceAsync();
         await using (var db = fixture.CreateContext())
         {
-            var processor = new InvoicingJobProcessor(db, null!, null!, null!, fixture.TimeProvider,
+            var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, fixture.TimeProvider,
                 new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true", ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true" }).Build(),
                 new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
             Assert.True((await processor.ProcessAsync(seed.TenantId, null, InvoicingJobTypes.InvoiceDueScan, "{}", "psv-invoice-scan", CancellationToken.None)).Succeeded);

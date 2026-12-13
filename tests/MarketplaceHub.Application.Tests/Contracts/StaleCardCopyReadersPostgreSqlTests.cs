@@ -83,7 +83,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         async Task<string> ReadEverythingAsync()
         {
             await using var db = fixture.CreateContext();
-            var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+            var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
             var parts = new List<string>();
             foreach (var card in seeded.Cards)
             {
@@ -167,7 +167,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await MakeCopiesStaleAsync(db, seeded.Tenant.Id, null, null, null, null);
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
         var card = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id);
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         var kept = await service.UpdateProductAsync(seeded.Tenant.Id, card.Id, card.Version, new UpdateProductCommand(card.Title, model.Description, model.BrandId, model.CategoryId), CancellationToken.None);
         Assert.True(kept.Succeeded, kept.Error?.Message);
@@ -211,7 +211,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await PoisonCopiesAsync(db, seeded.Tenant.Id);
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
         var card = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id);
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var options = new Dictionary<string, string> { ["Renk"] = "Haki", ["Beden"] = "M" };
         var saved = await service.UpdateProductAsync(seeded.Tenant.Id, card.Id, card.Version, new UpdateProductCommand(card.Title, model.Description, model.BrandId, model.CategoryId,
             VariantsToCreate: [new CreateVariantCommand("MZ300-HM", "8690000033111", "MZ300", options, Desi: 1m, DefaultListPrice: 900m, DefaultSalePrice: 630m)]), CancellationToken.None);

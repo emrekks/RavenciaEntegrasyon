@@ -127,7 +127,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         {
             await using (var db = fixture.CreateContext())
             {
-                var result = await new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()))
+                var result = await CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()))
                     .DeleteProductAsync(tenant.Id, deleted.Id, deleted.Version, CancellationToken.None);
                 Assert.True(result.Succeeded, result.Error?.Message);
             }

@@ -33,7 +33,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         return new(tenant, brand, category);
     }
 
-    private CatalogService Catalog(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private static CreateProductCommand Complete(Seed seed, string sku, string status = "ACTIVE", int? warranty = 0) =>
         new("Bluz", "Açıklama", seed.Brand.Id, seed.Category.Id, [new CreateVariantCommand(sku, $"{sku}B", $"{sku}-M", Desi: 1m, DefaultListPrice: 120m, DefaultSalePrice: 100m)],

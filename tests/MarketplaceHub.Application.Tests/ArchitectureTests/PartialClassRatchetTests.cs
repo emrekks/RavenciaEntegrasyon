@@ -20,9 +20,9 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
 
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
     {
-        ["CatalogService"] = 178,
+        ["CatalogService"] = 163,
         ["InvoicingBillingService"] = 145,
-        ["InvoicingJobProcessor"] = 2761,
+        ["InvoicingJobProcessor"] = 2760,
         ["Worker"] = 1452,
     };
 

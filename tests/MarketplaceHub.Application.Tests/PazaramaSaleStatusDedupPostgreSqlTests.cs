@@ -27,7 +27,7 @@ public sealed class PazaramaSaleStatusDedupPostgreSqlTests(PostgreSqlTenantIsola
             new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = "8690000000017" });
         await db.SaveChangesAsync();
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
-        var service = new CatalogService(db, null!, configuration, fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, configuration, fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         var first = await service.EnqueuePazaramaSaleStatusAsync(tenant.Id, connection.Id, ["8690000000017"], close: true, "key-1", "corr-1", CancellationToken.None);
         var second = await service.EnqueuePazaramaSaleStatusAsync(tenant.Id, connection.Id, ["8690000000017"], close: true, "key-2", "corr-2", CancellationToken.None);

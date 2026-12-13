@@ -1,0 +1,94 @@
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static MarketplaceHub.Application.Tests.RegistrationTestHosts;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Faz B, third step: the classes the invoicing job processor used to build with `new` (its follow-up jobs and due scan, and
+// the due scan's follow-up jobs and refused-and-replaced watch) come from DI. In the API's and the worker's composition,
+// built with ValidateOnBuild and ValidateScopes, the processor, the due scan and the watch are scoped (one a scope), and the
+// follow-up jobs transient, so the processor and the due scan each hold their own as before; every one of them works over the
+// scope's AppDbContext, TimeProvider and configuration, and the processor over the scope's ports.
+public sealed class InvoicingJobProcessorRegistrationTests
+{
+    private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch)];
+
+    [Fact]
+    public void WorkerCompositionBuildsTheFamilyPerScope()
+    {
+        using var host = BuildWorkerHost(AssertRegistered);
+        AssertWiring(host.Services);
+    }
+
+    [Fact]
+    public void ApiCompositionBuildsTheFamilyPerScope()
+    {
+        using var api = new ValidatingApiHost();
+        var services = api.Services;
+        Assert.NotNull(api.Registrations);
+        AssertRegistered(api.Registrations!);
+        AssertWiring(services);
+    }
+
+    private static void AssertRegistered(IServiceCollection services)
+    {
+        foreach (var type in ScopedTypes)
+            Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, d => d.ServiceType == type && !d.IsKeyedService).Lifetime);
+        Assert.Equal(ServiceLifetime.Transient, Assert.Single(services, d => d.ServiceType == typeof(InvoiceFollowUpJobs) && !d.IsKeyedService).Lifetime);
+    }
+
+    private static void AssertWiring(IServiceProvider root)
+    {
+        Assert.Throws<InvalidOperationException>(() => root.GetRequiredService<IInvoicingJobProcessor>());
+        using var scope = root.CreateScope();
+        using var other = root.CreateScope();
+        var provider = scope.ServiceProvider;
+        foreach (var type in ScopedTypes)
+        {
+            Assert.Same(provider.GetRequiredService(type), provider.GetRequiredService(type));
+            Assert.NotSame(provider.GetRequiredService(type), other.ServiceProvider.GetRequiredService(type));
+        }
+
+        var processor = Assert.IsType<InvoicingJobProcessor>(provider.GetRequiredService<IInvoicingJobProcessor>());
+        var db = provider.GetRequiredService<AppDbContext>();
+        var clock = provider.GetRequiredService<TimeProvider>();
+        var configuration = provider.GetRequiredService<IConfiguration>();
+        var dueScan = provider.GetRequiredService<InvoiceDueScan>();
+        var watch = provider.GetRequiredService<InvoiceRejectedReplacementWatch>();
+        var processorFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(processor, "followUpJobs"));
+        var scanFollowUps = Assert.IsType<InvoiceFollowUpJobs>(Captured(dueScan, "followUpJobs"));
+
+        // The processor: the scope's context, clock, configuration and ports, the scope's due scan, a follow-up jobs of its own.
+        Assert.Same(db, Captured(processor, "db"));
+        Assert.Same(clock, Captured(processor, "timeProvider"));
+        Assert.Same(configuration, Captured(processor, "configuration"));
+        Assert.Same(provider.GetRequiredService<IInvoiceProviderPort>(), Captured(processor, "provider"));
+        Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(processor, "marketplace"));
+        Assert.Same(provider.GetRequiredService<IPrivateFileStorage>(), Captured(processor, "files"));
+        Assert.Same(provider.GetRequiredService<IDataProtectionProvider>(), Captured(processor, "dataProtection"));
+        Assert.Same(dueScan, Captured(processor, "dueScan"));
+
+        // The due scan: the scope's context, clock and configuration, the scope's watch, a follow-up jobs of its own (two
+        // follow-up jobs objects a scope, as the processor and the due scan each built one before).
+        Assert.Same(db, Captured(dueScan, "db"));
+        Assert.Same(clock, Captured(dueScan, "timeProvider"));
+        Assert.Same(configuration, Captured(dueScan, "configuration"));
+        Assert.Same(watch, Captured(dueScan, "rejectedReplacementWatch"));
+        Assert.NotSame(processorFollowUps, scanFollowUps);
+        Assert.Same(db, Captured(watch, "db"));
+        foreach (var followUps in new[] { processorFollowUps, scanFollowUps })
+        {
+            Assert.Same(db, Captured(followUps, "db"));
+            Assert.Same(clock, Captured(followUps, "timeProvider"));
+            Assert.Same(configuration, Captured(followUps, "configuration"));
+        }
+
+        // The other scope's processor has its own due scan and follow-up jobs.
+        var otherProcessor = Assert.IsType<InvoicingJobProcessor>(other.ServiceProvider.GetRequiredService<IInvoicingJobProcessor>());
+        Assert.NotSame(dueScan, Captured(otherProcessor, "dueScan"));
+        Assert.NotSame(processorFollowUps, Captured(otherProcessor, "followUpJobs"));
+    }
+}

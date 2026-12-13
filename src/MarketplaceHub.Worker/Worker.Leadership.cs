@@ -7,7 +7,7 @@ namespace MarketplaceHub.Worker;
 // Big job 4, F1: the scheduler and the upkeep loops run on the scheduler leader only (SchedulerLeadership: a PostgreSQL session
 // advisory lock). Every worker still leases and runs jobs, watches its health, reaps leases and listens for notifications.
 // Worker:Leadership:Enabled=false (or a database that is not PostgreSQL) gives this worker the loops without a lock, as before.
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     private readonly SchedulerLeadershipSettings leadershipSettings = SchedulerLeadershipSettings.From(configuration);
     private SchedulerLeadership? leadership;

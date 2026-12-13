@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The follow-up jobs of an invoice that the invoice jobs and the invoice due scan queue (a status read, a document fetch, the
 // marketplace delivery after the document) and the delivery gate they share. Moved out of InvoicingJobProcessor unchanged
-// (slice I-d); InvoicingJobProcessor and InvoiceDueScan each build one on their own context, clock and configuration. The
+// (slice I-d); InvoicingJobProcessor and InvoiceDueScan each get their own from DI (transient, AddInvoicingJobClasses). The
 // write-gate shadow label of QueueMarketplaceDeliveryAfterDocument (WriteGateShadowHooks) keeps its old name: it is data.
 internal sealed class InvoiceFollowUpJobs(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
 {

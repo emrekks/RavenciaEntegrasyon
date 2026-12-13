@@ -84,7 +84,7 @@ public sealed class WorkerHeartbeatTests : IDisposable
     public async Task TheWorkerRoutesItsHealthFileTouchThroughTheHeartbeat()
     {
         var file = Path.Combine(root, "worker-beat");
-        var worker = new WorkerService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+        var worker = WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerService>.Instance, Config(("Worker:HealthFile", file)), null!);
 
         ((WorkerHeartbeat)typeof(WorkerService).GetField("heartbeat", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(worker)!).Touch();

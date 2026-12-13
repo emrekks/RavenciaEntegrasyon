@@ -77,7 +77,7 @@ public sealed class CatalogPlaceholderVariantPostgreSqlTests(PostgreSqlTenantIso
     {
         db.ChangeTracker.Clear();
         var product = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == seed.Product.Id);
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         return await service.UpdateProductAsync(seed.Tenant.Id, product.Id, product.Version,
             new UpdateProductCommand(product.Title, product.Description, null, null, Status: "DRAFT", PlaceholderVariantIdsToDelete: placeholderIds), CancellationToken.None);
     }

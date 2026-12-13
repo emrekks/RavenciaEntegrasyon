@@ -39,7 +39,7 @@ public sealed class ModelBrandCodeRulePostgreSqlTests(PostgreSqlTenantIsolationF
     }
 
     private CatalogService Catalog(AppDbContext db) =>
-        new(db, null!, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
     private static string Code(string prefix) => $"{prefix}{Guid.NewGuid():N}"[..12].ToUpperInvariant();
 

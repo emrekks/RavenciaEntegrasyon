@@ -63,7 +63,7 @@ public sealed class FamilyModelFieldsPostgreSqlTests(PostgreSqlTenantIsolationFi
         var offersBefore = offers.Select(offer => (offer.VariantId, offer.ListPrice, offer.SalePrice, offer.FollowsPanelPrice, offer.PriceVersion)).ToList();
         db.ChangeTracker.Clear();
 
-        var service = new CatalogService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         // The editor opens with one value per model field from every colour row: what most cards hold, the name in the
         // opened card's colour.

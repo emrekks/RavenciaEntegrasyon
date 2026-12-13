@@ -379,7 +379,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
         var waiter = QuotaPressure.Shared.BeginWait(bucket, DateTimeOffset.UtcNow.AddSeconds(-20));
         try
         {
-            var worker = new MarketplaceHub.Worker.Worker(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            var worker = WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance, new ConfigurationBuilder().Build(), null!);
             var hold = worker.QuotaHoldNow(DateTimeOffset.UtcNow);
             Assert.NotNull(hold);
@@ -390,7 +390,7 @@ public sealed class WorkerLaneQuotaAndTargetPostgreSqlTests(PostgreSqlTenantIsol
             Assert.NotNull(await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: newOrders.Id, quotaHold: hold));
 
             // Switched off, the worker passes no hold.
-            var off = new MarketplaceHub.Worker.Worker(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            var off = WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
                 new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:QuotaAwareLeasing:Enabled"] = "false" }).Build(), null!);
             Assert.Null(off.QuotaHoldNow(DateTimeOffset.UtcNow));

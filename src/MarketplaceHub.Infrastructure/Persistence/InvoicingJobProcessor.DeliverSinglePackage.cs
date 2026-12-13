@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // steps over a PackageDelivery state. Statements, their order, saves, version bumps, clock readings, messages and codes are those of the one
 // method it was; only the place of each changed (the order's anonymous projection became a named record, and lines over 250 characters are
 // wrapped without touching a token). A step answers null to let the delivery go on, or the value the method returns.
-public sealed partial class InvoicingJobProcessor
+internal sealed partial class InvoicingJobProcessor
 {
     // The order's facts the delivery reads.
     private sealed record DeliveryOrder(string OrderNumber, string ExternalOrderId, string CustomerSnapshotJson, DateTimeOffset OrderedAt, DateTimeOffset LastRemoteModifiedAt, string? StoreFrontCode);

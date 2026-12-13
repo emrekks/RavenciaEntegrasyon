@@ -14,9 +14,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the stored link is used only while the tenant's links give exactly that grouping (FamilyIdMatchesModelCodeRuleAsync).
 // P6 (PRF-015): a link that is late or ambiguous (KENE01's two brands, a card whose link failed) or a code SQL cannot key
 // no longer sends the request down the in-memory path: the cards then carry the rule's model, worked out in the database
-// (WithRuleModelsAsync), and the same SQL list runs over them. Reads only. CatalogService builds this class once over its
-// own DbContext, cursor codec, count cache, product view builder and logger (its log category stays CatalogService) and
-// hands it the ICatalogService list members.
+// (WithRuleModelsAsync), and the same SQL list runs over them. Reads only. DI builds one a scope (AddCatalogClasses) over
+// the scope's DbContext, cursor codec and product view builder, the shared count cache and the logger (its log category
+// stays CatalogService); the facade hands it the ICatalogService list members.
 internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cursors, IMemoryCache countCache, ProductViewBuilder viewBuilder, ILogger<CatalogService>? logger)
 {
     private readonly ProductViewBuilder _viewBuilder = viewBuilder;

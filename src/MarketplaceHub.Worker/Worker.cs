@@ -4,14 +4,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime) : BackgroundService
+internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime,
+    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
 
-    private readonly WorkerHeartbeat heartbeat = new(configuration, logger, applicationLifetime);
-
-    private readonly WorkerUpkeepLoops upkeep = new(scopeFactory, logger, configuration);
+    private readonly WorkerHeartbeat heartbeat = heartbeat;
+    private readonly WorkerUpkeepLoops upkeep = upkeep;
 
     private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
 

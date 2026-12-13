@@ -6,7 +6,7 @@ using static MarketplaceHub.Worker.WorkerPeriodic;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     // The hot lane only reaps between its own jobs; a long hot job would otherwise leave
     // expired leases (e.g. from a crashed run) stuck until it finishes.

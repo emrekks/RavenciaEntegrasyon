@@ -4,7 +4,7 @@ using static MarketplaceHub.Worker.WorkerPeriodic;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     private async Task RunSchedulerAsync(CancellationToken stoppingToken)
     {

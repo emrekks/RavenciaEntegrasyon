@@ -221,7 +221,7 @@ public sealed class JobShutdownSignalTests
             .AddSingleton<IJobLeaseService>(leases)
             .AddSingleton<IMarketplaceJobProcessor>(processor)
             .BuildServiceProvider();
-        return new WorkerService(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().Build(), null!);
+        return WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkerService>.Instance, new ConfigurationBuilder().Build(), null!);
     }
 
     private static LeasedJob Job(string jobType) => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), jobType, "{}", "test", "lease-token");

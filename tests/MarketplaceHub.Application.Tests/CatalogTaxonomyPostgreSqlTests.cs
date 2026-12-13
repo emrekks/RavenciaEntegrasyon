@@ -359,7 +359,7 @@ public sealed partial class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     private CatalogService Service(AppDbContext db, CategoryRequirementsCache? cache = null) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()), cache);
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()), cache);
 
     private static T Ok<T>(ServiceResult<T> result)
     {

@@ -88,5 +88,5 @@ public sealed class CatalogZeroCostPostgreSqlTests(PostgreSqlTenantIsolationFixt
     }
 
     private CatalogService NewCatalog(AppDbContext db) =>
-        new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 }

@@ -143,7 +143,7 @@ public sealed class ProductActivityPostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         var seed = await Seed();
         await using var db = fixture.CreateContext();
-        var catalog = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var catalog = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var variant = await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == seed.VariantId);
 
         var changed = await catalog.UpdateVariantDefaultPricesAsync(seed.Tenant.Id, seed.UserId, variant.Id, variant.Version, new(250m, 199.9m, "Hızlı düzenleme"), "corr-price", CancellationToken.None);
@@ -250,7 +250,7 @@ public sealed class ProductActivityPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
         await using (var db = fixture.CreateContext())
         {
-            var catalog = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+            var catalog = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
             var archived = await catalog.BulkSetStatusAsync(tenant.Id, new BulkProductStatusCommand([product.Id], "ARCHIVED"), CancellationToken.None, userId, "corr-status");
             Assert.True(archived.Succeeded, archived.Error?.Message);
         }

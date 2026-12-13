@@ -25,7 +25,7 @@ public sealed class CatalogMediaStripOrderPostgreSqlTests(PostgreSqlTenantIsolat
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (tenant, product, expected) = await SeedAsync(db, customOrder);
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         var result = await service.GetProductAsync(tenant.Id, product.Id, CancellationToken.None);
 
