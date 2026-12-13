@@ -240,7 +240,7 @@ internal sealed class ConnectionTestRunHandler(Func<JobRunContext, JobRunService
 }
 
 // The return reads (ReturnReadService): new claims, the open-claim scans and Trendyol's return reconciliation.
-internal sealed class ReturnReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class ReturnReadRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> SyncTypes = [MarketplaceJobTypes.ReturnSync, MarketplaceJobTypes.HepsiburadaReturnSync];
     public static readonly IReadOnlyCollection<string> StatusTypes = [MarketplaceJobTypes.ReturnStatusSync];
@@ -249,7 +249,10 @@ internal sealed class ReturnReadRunHandler(Func<JobRunContext, JobRunServices> s
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(Read(request, run, cancellationToken), request.JobType);
+
+    private Task<bool> Read(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var reads = services(run).ReturnRead;
         if (SyncTypes.Contains(request.JobType))
