@@ -499,26 +499,39 @@ internal sealed partial class ProductJobService
         if (isShopify)
             return await ReconcileShopifyPublication(tenantId, connectionId, payload, profile, listings, candidates, states, correlationId, cancellationToken);
 
-        // Variants an earlier check of this publication already approved keep their recorded identity instead of being
-        // read again; the adapter reads one barcode per request, so this is what keeps a long wait cheap.
-        var candidateVariantIds = candidates.Select(x => x.VariantId).ToArray();
         // A Trendyol link made from the unapproved list holds the model code and barcodes, not Trendyol's ids: it settles
         // nothing and gives way to the ids the approval answers.
         var isTrendyol = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
         bool IsPlaceholder(string? externalId) => isTrendyol && ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(externalId);
+        var remoteByBarcode = new Dictionary<string, RemotePublicationStatus>(StringComparer.OrdinalIgnoreCase);
+        if (await ReadApprovalStatuses(tenantId, connectionId, payload, correlationId, listed, profile, candidates, approvalKey, isPttAvm, IsPlaceholder,
+            marketplaceName, keyLabel, remoteByBarcode, cancellationToken) is { } readStop) return readStop;
+        return await CheckApprovedIdentities(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey,
+            isN11, isPazarama, isPttAvm, isTrendyol, IsPlaceholder, marketplaceName, keyLabel, cancellationToken);
+    }
+
+    // Each candidate's marketplace status into remoteByBarcode: an approval recorded earlier, a PTT AVM family read, the
+    // marketplace's lists (listed), or a read per barcode; null when every candidate has one.
+    private async Task<JobExecutionResult?> ReadApprovalStatuses(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
+        string correlationId, IReadOnlyDictionary<string, RemotePublicationStatus>? listed, ChannelListingProfile profile, List<ChannelListingVariant> candidates,
+        Func<ChannelListingVariant, string?> approvalKey, bool isPttAvm, Func<string?, bool> isPlaceholder, string marketplaceName, string keyLabel,
+        Dictionary<string, RemotePublicationStatus> remoteByBarcode, CancellationToken cancellationToken)
+    {
+        // Variants an earlier check of this publication already approved keep their recorded identity instead of being
+        // read again; the adapter reads one barcode per request, so this is what keeps a long wait cheap.
+        var candidateVariantIds = candidates.Select(x => x.VariantId).ToArray();
         var settledProductId = await db.MarketplaceProductLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == payload.ProductId)
             .Select(x => x.ExternalId)
             .SingleOrDefaultAsync(cancellationToken);
-        if (IsPlaceholder(settledProductId)) settledProductId = null;
+        if (isPlaceholder(settledProductId)) settledProductId = null;
         var settledVariantIds = settledProductId is null
             ? new Dictionary<Guid, string>()
             : (await db.MarketplaceVariantLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && candidateVariantIds.Contains(x.VariantId))
                 .ToListAsync(cancellationToken))
-                .Where(x => !IsPlaceholder(x.ExternalId))
+                .Where(x => !isPlaceholder(x.ExternalId))
                 .ToDictionary(x => x.VariantId, x => x.ExternalId);
-        var remoteByBarcode = new Dictionary<string, RemotePublicationStatus>(StringComparer.OrdinalIgnoreCase);
         // A PTT AVM model family is one product under the parent barcode; its variant barcodes are not products of
         // their own, so the card's variants are read together through that product.
         Dictionary<string, RemotePublicationStatus>? familyStatuses = null;
@@ -592,7 +605,15 @@ internal sealed partial class ProductJobService
                     cancellationToken, payload.NotSentVariantIds);
             remoteByBarcode.Add(barcode, remoteStatus);
         }
+        return null;
+    }
 
+    // The approved identities checked against the panel's product and variant links, then the statuses applied.
+    private async Task<JobExecutionResult> CheckApprovedIdentities(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
+        ChannelListingProfile profile, List<ChannelListingVariant> listings, List<ChannelListingVariant> candidates, Dictionary<Guid, MarketplaceListingState> states,
+        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isN11, bool isPazarama, bool isPttAvm,
+        bool isTrendyol, Func<string?, bool> isPlaceholder, string marketplaceName, string keyLabel, CancellationToken cancellationToken)
+    {
         var localVariantIds = candidates.Select(x => x.VariantId).ToArray();
         // A just-created n11 product can be missing from the product query for a while, so a
         // missing n11 stock code stays pending instead of resetting the publication.
@@ -624,7 +645,7 @@ internal sealed partial class ProductJobService
         if (approvedContentIds.Count > 0)
         {
             var localProductLink = await db.MarketplaceProductLinks.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == payload.ProductId, cancellationToken);
-            if (localProductLink is not null && IsPlaceholder(localProductLink.ExternalId)) placeholderProductLink = localProductLink;
+            if (localProductLink is not null && isPlaceholder(localProductLink.ExternalId)) placeholderProductLink = localProductLink;
             var holders = await db.MarketplaceProductLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && approvedContentIds.Contains(x.ExternalId) && x.ProductId != payload.ProductId)
                 .Select(x => x.ProductId)
@@ -663,12 +684,23 @@ internal sealed partial class ProductJobService
             .Where(listing => remoteByBarcode[approvalKey(listing)!].Status == "APPROVED")
             .ToDictionary(listing => listing.VariantId, listing => remoteByBarcode[approvalKey(listing)!].ExternalVariantId!, EqualityComparer<Guid>.Default);
         var localVariantLinks = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && localVariantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
-        if (localVariantLinks.Any(link => approvedVariantByLocalId.TryGetValue(link.VariantId, out var expectedExternalId) && !string.Equals(link.ExternalId, expectedExternalId, StringComparison.Ordinal) && !IsPlaceholder(link.ExternalId)))
+        if (localVariantLinks.Any(link => approvedVariantByLocalId.TryGetValue(link.VariantId, out var expectedExternalId) && !string.Equals(link.ExternalId, expectedExternalId, StringComparison.Ordinal) && !isPlaceholder(link.ExternalId)))
             return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT",
                 JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT",
                     $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."),
                 cancellationToken, payload.NotSentVariantIds);
 
+        return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol,
+            marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, placeholderProductLink, cancellationToken);
+    }
+
+    // The candidates' statuses and links written in one transaction, the card's roll-up, and the job's outcome.
+    private async Task<JobExecutionResult> ApplyApprovalStatuses(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
+        ChannelListingProfile profile, List<ChannelListingVariant> listings, List<ChannelListingVariant> candidates, Dictionary<Guid, MarketplaceListingState> states,
+        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, string marketplaceName,
+        List<string> approvedContentIds, bool hasSplitApprovedContents, bool contentHeldByFamily, MarketplaceProductLink? placeholderProductLink,
+        CancellationToken cancellationToken)
+    {
         var live = 0;
         var rejected = listings.Count - candidates.Count;
         var pending = 0;
