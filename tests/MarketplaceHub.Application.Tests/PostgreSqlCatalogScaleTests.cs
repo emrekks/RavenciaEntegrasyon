@@ -107,7 +107,7 @@ public sealed class PostgreSqlCatalogScaleTests(PostgreSqlTenantIsolationFixture
                 return $"{page.Items.Count} rows of {page.TotalCount}";
             });
             var dataProtection = new EphemeralDataProtectionProvider();
-            var invoices = new InvoicingBillingService(db, codec, dataProtection, null!, new ConfigurationBuilder().Build(), TimeProvider.System, null!);
+            var invoices = InvoicingBillingServiceGraph.Create(db, codec, dataProtection, null!, new ConfigurationBuilder().Build(), TimeProvider.System, null!);
             foreach (var tab in new[] { "UNINVOICED", "ALL" })
                 await MeasureAsync($"invoices {tab}", async () =>
                 {

@@ -4,13 +4,15 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Drafts a sale invoice from an order, reads an invoice's detail and validates a draft (Draft -> Ready or ValidationFailed).
 // Nothing here submits, queues or sends: the submission is queued only by the owner's confirmation (InvoiceWorkspaceWorkflow)
-// through InvoiceJobCommands. Built by the InvoicingBillingService facade over its own DbContext, clock, ports and services.
-internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider, IDataProtector partyProtector,
+// through InvoiceJobCommands. Registered scoped (DependencyInjection.AddInvoicingBillingClasses) over the scope's DbContext, clock, ports and services.
+internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider,
+    [FromKeyedServices(InvoicingBillingService.PartySnapshotProtectorPurpose)] IDataProtector partyProtector,
     InvoiceLineResolver lineResolver, InvoiceJobCommands jobCommands, InvoiceLinkRevocationService linkRevocation, InvoiceWorkspaceReader workspaceReader)
 {
     public async Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken)

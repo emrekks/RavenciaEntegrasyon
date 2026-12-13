@@ -1,22 +1,22 @@
 using System.Data;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The facade of invoicing: the list lives here; drafts, the detail read and validation (InvoiceDraftService), job commands
 // and write gates (InvoiceJobCommands), line resolution (InvoiceLineResolver), the preview and confirmation
 // (InvoiceWorkspaceWorkflow), the owner's statements (InvoiceOwnerStatements), link revocation, review marks and return moves
-// are their own classes, built once here over the same DbContext, clock and ports.
-public sealed partial class InvoicingBillingService : IInvoicingBillingService
+// are their own classes, scoped in DI like this facade (DependencyInjection.AddInvoicingBillingClasses): one of each a scope.
+internal sealed partial class InvoicingBillingService : IInvoicingBillingService
 {
+    // The keys (and purposes) of the keyed scoped protectors: tax identity (line resolver), party snapshot (drafts, workflow).
+    internal const string TaxIdentityProtectorPurpose = "MarketplaceHub.InvoiceTaxIdentity.v1";
+    internal const string PartySnapshotProtectorPurpose = "MarketplaceHub.InvoicePartySnapshot.v1";
+
     private readonly AppDbContext db;
     private readonly CursorCodec cursors;
-    private readonly IDataProtector _partyProtector;
-    private readonly InvoiceLineResolver _lineResolver;
     private readonly InvoiceJobCommands _jobCommands;
     private readonly InvoiceLinkRevocationService _linkRevocation;
     private readonly InvoiceReviewMarkService _reviewMarks;
@@ -29,25 +29,25 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
     public InvoicingBillingService(
         AppDbContext db,
         CursorCodec cursors,
-        IDataProtectionProvider dataProtection,
-        IPrivateFileStorage files,
-        IConfiguration configuration,
-        TimeProvider timeProvider,
-        IInvoiceProviderPort invoiceProvider,
-        IInvoiceMarketplacePort? marketplace = null)
+        InvoiceJobCommands jobCommands,
+        InvoiceLinkRevocationService linkRevocation,
+        InvoiceWorkspaceReader workspaceReader,
+        InvoiceReviewMarkService reviewMarks,
+        InvoiceReturnMoveService returnMoves,
+        InvoiceDraftService drafts,
+        InvoiceWorkspaceWorkflow workflow,
+        InvoiceOwnerStatements ownerStatements)
     {
         this.db = db;
         this.cursors = cursors;
-        _lineResolver = new(db, timeProvider, invoiceProvider, dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1"));
-        _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
-        _jobCommands = new(db, files, configuration, timeProvider, _lineResolver);
-        _linkRevocation = new(db, timeProvider, marketplace, _jobCommands);
-        _workspaceReader = new(db, timeProvider);
-        _reviewMarks = new(db, timeProvider, _workspaceReader.ReviewCandidatesAsync);
-        _returnMoves = new(db, timeProvider);
-        _drafts = new(db, timeProvider, invoiceProvider, _partyProtector, _lineResolver, _jobCommands, _linkRevocation, _workspaceReader);
-        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, _drafts, _workspaceReader);
-        _ownerStatements = new(db, timeProvider, invoiceProvider, _jobCommands);
+        _jobCommands = jobCommands;
+        _linkRevocation = linkRevocation;
+        _workspaceReader = workspaceReader;
+        _reviewMarks = reviewMarks;
+        _returnMoves = returnMoves;
+        _drafts = drafts;
+        _workflow = workflow;
+        _ownerStatements = ownerStatements;
     }
 
     public Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken) =>

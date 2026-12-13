@@ -135,7 +135,7 @@ public sealed class InvoiceIssueGateTests
             .Options;
         await using var db = new AppDbContext(options);
         var dataProtection = new EphemeralDataProtectionProvider();
-        var service = new InvoicingBillingService(db, new CursorCodec(dataProtection, TimeProvider.System), dataProtection, null!,
+        var service = InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, TimeProvider.System), dataProtection, null!,
             new ConfigurationBuilder().Build(), TimeProvider.System, null!);
 
         var result = await service.CreateDraftAsync(Guid.NewGuid(),

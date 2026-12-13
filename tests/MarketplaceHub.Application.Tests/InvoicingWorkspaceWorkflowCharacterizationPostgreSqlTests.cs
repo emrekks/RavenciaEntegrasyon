@@ -232,7 +232,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     private InvoicingBillingService Service(AppDbContext db, World world, IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null) =>
-        new(db, new CursorCodec(world.Protection, fixture.TimeProvider), world.Protection, null!,
+        InvoicingBillingServiceGraph.Create(db, new CursorCodec(world.Protection, fixture.TimeProvider), world.Protection, null!,
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? OpenWrites).Build(), fixture.TimeProvider, provider!);
 
     private async Task SeedAsync(World world, Action<AppDbContext>? extra = null)

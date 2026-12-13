@@ -7599,7 +7599,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             await using var db = fixture.CreateContext();
             var dataProtection = new EphemeralDataProtectionProvider();
-            var service = new InvoicingBillingService(
+            var service = InvoicingBillingServiceGraph.Create(
                 db,
                 new CursorCodec(dataProtection, fixture.TimeProvider),
                 dataProtection,
@@ -7659,7 +7659,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             await using var db = fixture.CreateContext();
             var dataProtection = new EphemeralDataProtectionProvider();
-            var service = new InvoicingBillingService(
+            var service = InvoicingBillingServiceGraph.Create(
                 db,
                 new CursorCodec(dataProtection, fixture.TimeProvider),
                 dataProtection,
@@ -7766,7 +7766,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             await using var db = fixture.CreateContext();
             var dataProtection = new EphemeralDataProtectionProvider();
-            var service = new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
+            var service = InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
                 new ConfigurationBuilder().Build(), fixture.TimeProvider, null!);
 
             var hidden = await service.WorkspacePageAsync(tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 20, Tab: "HIDDEN"), CancellationToken.None);
@@ -7810,7 +7810,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             await using var db = fixture.CreateContext();
             var dataProtection = new EphemeralDataProtectionProvider();
-            var service = new InvoicingBillingService(
+            var service = InvoicingBillingServiceGraph.Create(
                 db,
                 new CursorCodec(dataProtection, fixture.TimeProvider),
                 dataProtection,
@@ -7919,7 +7919,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 .Options;
             await using var db = new AppDbContext(options);
             var dataProtection = new EphemeralDataProtectionProvider();
-            var service = new InvoicingBillingService(
+            var service = InvoicingBillingServiceGraph.Create(
                 db,
                 new CursorCodec(dataProtection, fixture.TimeProvider),
                 dataProtection,

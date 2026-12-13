@@ -2,10 +2,12 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed class InvoiceLineResolver(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider, IDataProtector taxProtector)
+internal sealed class InvoiceLineResolver(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider,
+    [FromKeyedServices(InvoicingBillingService.TaxIdentityProtectorPurpose)] IDataProtector taxProtector)
 {
     internal static bool TryResolvePackageInvoiceLines(
         IReadOnlyList<OrderLine> sourceLines,

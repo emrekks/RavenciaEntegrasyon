@@ -664,7 +664,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
     private InvoicingBillingService NewBillingService(AppDbContext db)
     {
         var dataProtection = new EphemeralDataProtectionProvider();
-        return new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
+        return InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build(), fixture.TimeProvider, null!);
     }
 

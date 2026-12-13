@@ -1381,7 +1381,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     private InvoicingBillingService Billing(AppDbContext db)
     {
         var dataProtection = new EphemeralDataProtectionProvider();
-        return new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, null!);
+        return InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, null!);
     }
 
     private async Task<Seed> SeedAsync(string code, InvoiceStatus status, string? errorCode = null, string? reference = "remote", int attempts = 0, string platformCode = "TRENDYOL")

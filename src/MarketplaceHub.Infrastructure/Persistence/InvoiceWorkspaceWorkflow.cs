@@ -7,6 +7,7 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 // What each stage of BuildWorkspacePreviewAsync hands to the next.
 using PreviewAmounts = (
     System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal?> LineVatRates,
@@ -40,7 +41,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The owner-approved invoice issue of the Faturalar workspace: the preview of each selected package, built from the order as
 // it is now, and "Onayla ve Faturayı Kes", which builds it again, compares it with the digest the owner saw and only then
 // drafts, validates and queues the invoice (InvoiceDraftService drafts and validates it).
-internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider, IDataProtector partyProtector,
+internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider timeProvider, IInvoiceProviderPort invoiceProvider,
+    [FromKeyedServices(InvoicingBillingService.PartySnapshotProtectorPurpose)] IDataProtector partyProtector,
     InvoiceJobCommands jobCommands, InvoiceDraftService drafts, InvoiceWorkspaceReader workspaceReader)
 {
     public async Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(

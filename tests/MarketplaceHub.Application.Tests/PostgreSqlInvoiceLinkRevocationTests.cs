@@ -220,7 +220,7 @@ public sealed class PostgreSqlInvoiceLinkRevocationTests(PostgreSqlTenantIsolati
     private InvoicingBillingService NewService(AppDbContext db, IInvoiceMarketplacePort marketplace, IDictionary<string, string?> configuration)
     {
         var dataProtection = new EphemeralDataProtectionProvider();
-        return new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
+        return InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
             new ConfigurationBuilder().AddInMemoryCollection(configuration).Build(), fixture.TimeProvider, null!, marketplace);
     }
 

@@ -37,6 +37,7 @@ public static class DependencyInjection
         AddMarketplacePortsAndJobs(services);
         AddInvoicingServices(services, configuration);
         AddFilesAndBootstrap(services, configuration, filesRoot);
+        AddInvoicingBillingClasses(services);
         return services;
     }
 
@@ -351,6 +352,29 @@ public static class DependencyInjection
         services.Configure<LocalDevelopmentSeedOptions>(configuration.GetSection("LocalDevelopmentSeed"));
         services.AddScoped<LocalDevelopmentSeedService>();
     }
+
+    // The classes behind the IInvoicingBillingService facade (registered in AddInvoicingServices), scoped like it: one scope
+    // builds one of each over the scope's AppDbContext, TimeProvider and ports, and the facade receives them. The two
+    // protectors are keyed by their purpose, one per scope as the facade made them before. Registered last so the positions
+    // of the earlier registrations stay as they were.
+    private static void AddInvoicingBillingClasses(IServiceCollection services)
+    {
+        services.AddKeyedScoped(InvoicingBillingService.TaxIdentityProtectorPurpose, CreateInvoiceProtector);
+        services.AddKeyedScoped(InvoicingBillingService.PartySnapshotProtectorPurpose, CreateInvoiceProtector);
+        services.AddScoped<InvoiceLineResolver>();
+        services.AddScoped<InvoiceJobCommands>();
+        services.AddScoped<InvoiceLinkRevocationService>();
+        services.AddScoped<InvoiceWorkspaceReader>();
+        services.AddScoped(provider => new InvoiceReviewMarkService(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<InvoiceWorkspaceReader>().ReviewCandidatesAsync));
+        services.AddScoped<InvoiceReturnMoveService>();
+        services.AddScoped<InvoiceDraftService>();
+        services.AddScoped<InvoiceWorkspaceWorkflow>();
+        services.AddScoped<InvoiceOwnerStatements>();
+    }
+
+    private static IDataProtector CreateInvoiceProtector(IServiceProvider provider, object? purpose) =>
+        provider.GetRequiredService<IDataProtectionProvider>().CreateProtector((string)purpose!);
 
     // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker
     // only and only with Worker:Resilience:LeaseControlPool on; the API never opens it.

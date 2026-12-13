@@ -624,7 +624,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
     private InvoicingBillingService NewBillingService(AppDbContext db, TimeProvider? clock = null)
     {
         var dataProtection = new EphemeralDataProtectionProvider();
-        return new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
+        return InvoicingBillingServiceGraph.Create(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!,
             new ConfigurationBuilder().Build(), clock ?? fixture.TimeProvider, null!);
     }
 
