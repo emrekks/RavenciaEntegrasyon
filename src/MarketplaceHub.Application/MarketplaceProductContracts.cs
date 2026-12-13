@@ -57,8 +57,11 @@ public sealed record RemoteOperationRef(string ExternalOperationId, string Kind,
 // status: updateResults[].fieldName with fieldResult APPROVED; NAME, DESCRIPTION, DESI …). Null when the answer names
 // none. It is narrower than Succeeded (which also counts a line still in review as accepted for the job) and only the
 // known-values store reads it. Left out of JSON when null, so a serialised line (Pazarama's operation id) is unchanged.
+// ResultCodes: a refused Hepsiburada product update line's raw answer as codes ("productStatus=COMPLETED; MEDIA=REJECTED"),
+// kept so the job records which statuses the refusal came with (13 Dec 2026); null elsewhere and left out of JSON.
 public sealed record RemoteOperationLine(string ExternalKey, bool Succeeded, string? ExternalId, string? ErrorCode, bool Retryable, string? Status = null, IReadOnlyList<string>? Reasons = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ApprovedFields = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ApprovedFields = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ResultCodes = null);
 // UnlistedLinesUnconfirmed: the answer lists refused lines alone (Hepsiburada) but failed as a whole, so a line it
 // leaves out was not shown to be applied. IssueCode/IssueSummary: the lines went through, but something the job must
 // show did not (Shopify: pictures that did not arrive). ReportedItemCount: how many items the marketplace says the
@@ -77,7 +80,15 @@ public sealed record ProductPublicationJobPayload(Guid JobId, Guid ProductId, Gu
 // NotSentVariantIds: the card's variants the update behind this check left out (ProductUpdateJobPayload); the check does
 // not expect them in the marketplace's answer and leaves them as they are.
 public sealed record ProductApprovalReconciliationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string PayloadHash, DateTimeOffset StartedAt, DateTimeOffset DeadlineAt, string? ExternalOperationId = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HepsiburadaUpdateLateRead? LateRead = null);
+// LateRead (13 Dec 2026): this check is the late re-read of a Hepsiburada product update whose answer refused variants:
+// the same trackingId (ExternalOperationId) read again, read only, at about +15 min and +1 h after the refusal, never a
+// send. UpdateJobId: the refused update job; ProfileId: its card on this connection (the payload's own ProfileId stays
+// empty, as this read is no publication success of the card); Phase: its product request (POLL_UNAPPROVED or POLL_CONTENT); RefusedVariantIds:
+// the variants it refused; ReadsDone: the read slots used (at most two, a skipped one included); ReadsAnswered: those
+// Hepsiburada answered with a result.
+public sealed record HepsiburadaUpdateLateRead(Guid UpdateJobId, Guid ProfileId, string Phase, DateTimeOffset RejectedAt, IReadOnlyList<Guid> RefusedVariantIds, int ReadsDone = 0, int ReadsAnswered = 0);
 public sealed record ProductUpdatePublication(Guid ProductId, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson);
 // The product information "Platformlarda Güncelle" sends, as the requests a marketplace takes it in. Trendyol updates an
 // approved product in three separate calls: content (title, description, images, attributes), variant (desi, VAT rate)
@@ -236,7 +247,9 @@ public static class ProductUpdateFields
 // code link, not on Hepsiburada yet); the job neither sends nor settles them and keeps them as they are.
 public sealed record ProductUpdateJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt, string? ProductOperationId = null, IReadOnlyList<string>? ContentNotFoundBarcodes = null,
     Guid? SendGroupId = null, DateTimeOffset? GroupReadySince = null, Guid? GroupLeaderJobId = null, IReadOnlyList<ProductUpdateSharedRequest>? SharedRequests = null, ProductUpdateGroupOutcome? GroupOutcome = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<Guid, string>? RefusedLineCodes = null);
+// RefusedLineCodes: per variant Hepsiburada refused, the raw answer it came with as codes (RemoteOperationLine.ResultCodes).
 // One request several cards went in: the part (CONTENT, VARIANTS, DELIVERY, UNAPPROVED), the marketplace's batch id,
 // how many cards and items it carried, and the job that sent it.
 public sealed record ProductUpdateSharedRequest(string Part, string ExternalOperationId, int Cards, int Items, Guid LeaderJobId);

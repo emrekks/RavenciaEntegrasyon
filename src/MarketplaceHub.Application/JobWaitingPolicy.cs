@@ -25,6 +25,8 @@ public static class JobWaitingPolicy
         // A product in Hepsiburada's catalog process from an earlier upload, read again seldom (review of 2 Dec 2026, item 7).
         "HEPSIBURADA_PRODUCT_CATALOG_PROCESS",
         "HEPSIBURADA_PRODUCT_IMPORT_PENDING",
+        // A refused Hepsiburada product update waiting for its next late re-read (ProductJobService.HepsiburadaLateRead).
+        "HEPSIBURADA_UPDATE_LATE_READ_PENDING",
         "COMMON_LABEL_PENDING",
         "COMMON_LABEL_READ_PENDING",
         "INVOICE_REMOTE_PENDING",
