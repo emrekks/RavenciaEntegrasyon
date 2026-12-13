@@ -50,162 +50,7 @@ internal sealed partial class ProductJobService
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
 
         if (string.Equals(payload.Phase, "SUBMIT", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!await ShadowPublicationSubmit(tenantId, connectionId, await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken)) return await MarkPublicationResult(tenantId,
-                connectionId, profile, "BLOCKED", "EXTERNAL_WRITES_DISABLED",
-                JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."),
-                cancellationToken, payload.PayloadHash);
-            if (PttAvmManualWritePolicy.Applies(platformCode) && !await ShadowPublicationSubmit(tenantId, connectionId, await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken))
-                return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", PttAvmManualWritePolicy.DisabledCode,
-                    JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage), cancellationToken,
-                    payload.PayloadHash);
-            if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!await ShadowPublicationSubmit(tenantId, connectionId, string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
-                    StringComparison.OrdinalIgnoreCase), cancellationToken)) return await MarkPublicationResult(tenantId,
-                    connectionId, profile, "BLOCKED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
-                    JobExecutionResult.Blocked("HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
-                        "Hepsiburada auth biçimi doğrulanmadı; ürün aktarımı gönderilmedi."),
-                    cancellationToken, payload.PayloadHash);
-                if (!await ShadowPublicationSubmit(tenantId, connectionId, await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId,
-                    cancellationToken), cancellationToken, last: true)) return await MarkPublicationResult(tenantId,
-                    connectionId, profile, "BLOCKED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
-                    JobExecutionResult.Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
-                        "Bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Ürün aktarımı gönderilmedi."),
-                    cancellationToken, payload.PayloadHash);
-            }
-            else await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true);
-            // Pazarama shows a family's colours in the order it created them: the cards of one round go out one by one
-            // in the panel's colour order, each after the earlier cards have their answer.
-            if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)
-                && await PazaramaFamilyOrder.WaitAsync(db, tenantId, connectionId, job, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familyOrderWait)
-                return familyOrderWait;
-            // A Shopify product carries the whole model family and productSet deletes the variants it is not sent, so a
-            // job composed before the family's variants changed must not write its older variant list.
-            if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
-            {
-                var current = await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
-                if (!current.Succeeded || !ShopifyProductPublicationComposer.SameVariantSkus(payload.PayloadJson, current.Value!.PayloadJson))
-                    return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", "PRODUCT_PUBLICATION_SUPERSEDED",
-                        JobExecutionResult.Blocked("PRODUCT_PUBLICATION_SUPERSEDED",
-                            "Model ailesinin varyantları bu yayın hazırlandıktan sonra değişti; eski liste Shopify'a gönderilmedi. Kartı yeniden yayınlayın."),
-                        cancellationToken, payload.PayloadHash);
-                // Every colour card's job carries the whole family product: the family is written and published once,
-                // and a card whose family a sibling's job of the same round already sent reads its own SKUs from that send.
-                if (await ShopifyFamilySend.CoveringSendAsync(db, tenantId, connectionId, job.Id, job.CreatedAt, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familySend)
-                {
-                    job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
-                    job.PayloadHash = Hash(job.PayloadJson);
-                    profile.ActualStatus = "SHOPIFY_SUBMITTED";
-                    profile.LastRejectionCode = null;
-                    profile.BumpVersion();
-                    await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
-                    await db.SaveChangesAsync(cancellationToken);
-                    return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi Shopify'a tek ürün olarak gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(2), familySend.ExternalOperationId);
-                }
-            }
-            // A PTT AVM model product carries the whole family too, and UpdateProductsV3 deletes the variants it is not sent.
-            var isPttAvmFamily = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) && PttAvmProductPayloadRules.IsVariantPayload(payload.PayloadJson);
-            if (isPttAvmFamily)
-            {
-                var current = await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
-                if (!current.Succeeded || !PttAvmProductPayloadRules.SameVariantBarcodes(payload.PayloadJson, current.Value!.PayloadJson))
-                    return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", "PRODUCT_PUBLICATION_SUPERSEDED",
-                        JobExecutionResult.Blocked("PRODUCT_PUBLICATION_SUPERSEDED",
-                            "Model ailesinin varyantları bu yayın hazırlandıktan sonra değişti; eski liste PttAVM'ye gönderilmedi. Kartı yeniden yayınlayın."),
-                        cancellationToken, payload.PayloadHash);
-                // Every colour card's job carries the whole family: the family goes out once, and a card whose family a
-                // sibling's job already sent follows that send's tracking result instead of sending it again.
-                if (await PttAvmFamilySend.CoveringSendAsync(db, tenantId, connectionId, job.Id, job.CreatedAt, payload.PayloadJson, timeProvider.GetUtcNow(), cancellationToken) is { } familySend)
-                {
-                    job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
-                    job.PayloadHash = Hash(job.PayloadJson);
-                    profile.ActualStatus = "BATCH_SUBMITTED";
-                    profile.LastRejectionCode = null;
-                    profile.BumpVersion();
-                    await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
-                    await db.SaveChangesAsync(cancellationToken);
-                    return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi PttAVM'ye tek istekle gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(15), familySend.ExternalOperationId);
-                }
-            }
-            // A Shopify job whose earlier attempt wrote the product and stopped at its Online Store publication only
-            // publishes it now: the product is never written or created again (ShopifyPublishOnlyFailure).
-            var shopifyPublishOnlyResend = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
-                && await ShopifyPublishOnlyFailure.EarlierAttemptWroteProductAsync(db, tenantId, job.Id, cancellationToken);
-            // Any record stops the send (open, unresolved or done), except an open one a Shopify publish-only resend continues.
-            var existingEffect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey, cancellationToken);
-            if (existingEffect is not null
-                && !(shopifyPublishOnlyResend && existingEffect.CompletedAt is null)) return await MarkPublicationResult(tenantId, connectionId,
-                profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
-                JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
-                    "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
-                cancellationToken, payload.PayloadHash);
-
-            var effect = existingEffect ?? effectGuard.New(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey);
-            var submitPayloadJson = shopifyPublishOnlyResend ? MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.MarkPublishOnly(payload.PayloadJson) : payload.PayloadJson;
-            var send = await effectGuard.SendAsync(effect, () =>
-            {
-                TrackRequest();
-                return products.CreateAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey), new ProductPublication(payload.ProductId, payload.PayloadHash, submitPayloadJson), cancellationToken);
-            }, cancellationToken, saveBeforeSend: existingEffect is null);
-            var submit = send.Result;
-            if (!send.Accepted)
-            {
-                TrackResultFailure(submit.Error);
-                var error = send.Error;
-                // Shopify wrote the product and only its Online Store publication failed: the outcome is known, and a
-                // retry or resend repeats only the publication.
-                var shopifyPublishOnly = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && ShopifyFamilySend.IsPublishOnlyFailure(error.Code);
-                if (!shopifyPublishOnly && send.Outcome == ExternalEffectSendOutcome.Uncertain)
-                    return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
-                        JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", AmbiguousCreateSummary(error), error.RemoteRequestId),
-                        cancellationToken, payload.PayloadHash);
-                await effectGuard.ReleaseAsync(effect, cancellationToken);
-                // "Platformlarda Güncelle" found no product under the card's handle: it was deleted in Shopify. The card's links
-                // are dropped and its publication reset, as a status check that finds none of its SKUs does, so the card can be
-                // published again at once instead of reading live until the nightly verification.
-                if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
-                {
-                    var missingListings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
-                    var missingVariantIds = missingListings.Select(x => x.VariantId).ToArray();
-                    var missingStates = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && missingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
-                    var reset = await ResetMissingPublication(tenantId, connectionId, profile, missingListings, missingStates, payload.PayloadHash, job.Id, cancellationToken);
-                    if (reset.Kind == JobCompletionKind.Retry) return reset;
-                    return JobExecutionResult.Blocked(error.Code, "Shopify'da bu kartın ürünü yok (Shopify'dan silinmiş); paneldeki Shopify bağları kaldırıldı. Ürünü Platformlarda Yayınla ile yeniden gönderebilirsiniz.");
-                }
-                // The variant send's dry run: the request was built and checked, nothing was written.
-                if (isPttAvmFamily && error.Code == PttAvmProductPayloadRules.DryRunCode)
-                    return await MarkPublicationResult(tenantId, connectionId, profile, "DRY_RUN", error.Code, JobExecutionResult.Blocked(error.Code, error.SafeMessage), cancellationToken, payload.PayloadHash);
-                // PTT AVM already holds every variant of the family: nothing was sent and nothing went wrong.
-                if (isPttAvmFamily && error.Code == PttAvmProductPayloadRules.VariantsAlreadyPresentCode)
-                    return await MarkPublicationResult(tenantId, connectionId, profile, "ALREADY_PRESENT", error.Code, JobExecutionResult.SuccessWithNote(error.Code, error.SafeMessage), cancellationToken, payload.PayloadHash);
-                var adapterResult = JobExecutionResult.FromAdapterError(error);
-                // PTT AVM's five-minute wait for a repeated request holds this request only, not the connection's other jobs.
-                if (error.Code == PttAvmProductPayloadRules.RepeatRequestWaitCode) adapterResult = adapterResult with { BackOffConnection = false };
-                var status = adapterResult.Kind == JobCompletionKind.Retry ? "RETRY_SCHEDULED" : adapterResult.Kind == JobCompletionKind.ManualReview ? "MANUAL_REVIEW" : "BLOCKED";
-                return await MarkPublicationResult(tenantId, connectionId, profile, status, error.Code, adapterResult, cancellationToken, payload.PayloadHash);
-            }
-
-            var operation = send.Value;
-            var next = payload with { Phase = "POLL", ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt };
-            job.PayloadJson = JsonSerializer.Serialize(next);
-            job.PayloadHash = Hash(job.PayloadJson);
-            profile.ActualStatus = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
-                ? "IMPORT_SUBMITTED"
-                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_SUBMITTED" : "BATCH_SUBMITTED";
-            profile.LastRejectionCode = null;
-            profile.BumpVersion();
-            await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
-            await db.SaveChangesAsync(cancellationToken);
-            var waitingMessage = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
-                ? "Hepsiburada ürün import sonucu bekleniyor."
-                : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "Shopify ürün ve Online Store yayın sonucu kaydediliyor."
-                : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevinin sonucu bekleniyor."
-                    : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma sonucu bekleniyor."
-                    : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi sonucu bekleniyor."
-                    : "Trendyol create batch sonucu bekleniyor.";
-            return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", waitingMessage, TimeSpan.FromSeconds(15), operation.ExternalOperationId);
-        }
+            return await SubmitProductCreate(tenantId, connectionId, correlationId, payload, job, profile, platformCode, cancellationToken);
 
         if (!string.Equals(payload.Phase, "POLL", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(payload.ExternalOperationId)
             || payload.SubmittedAt is null) return JobExecutionResult.Blocked("PRODUCT_PUBLICATION_PHASE_INVALID", "Yayın işi bilinmeyen bir fazda.");
@@ -248,6 +93,174 @@ internal sealed partial class ProductJobService
                 payload.ExternalOperationId),
             cancellationToken, payload.PayloadHash);
 
+        return await SettleProductCreateBatch(tenantId, connectionId, correlationId, payload, job, profile, platformCode, operationStatus, cancellationToken);
+    }
+
+    // The SUBMIT phase: the write switches and gates, the family checks, then the send under the effect guard.
+    private async Task<JobExecutionResult> SubmitProductCreate(Guid tenantId, Guid connectionId, string correlationId, ProductPublicationJobPayload payload,
+        IntegrationJob job, ChannelListingProfile profile, string? platformCode, CancellationToken cancellationToken)
+    {
+        if (!await ShadowPublicationSubmit(tenantId, connectionId, await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken)) return await MarkPublicationResult(tenantId,
+            connectionId, profile, "BLOCKED", "EXTERNAL_WRITES_DISABLED",
+            JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."),
+            cancellationToken, payload.PayloadHash);
+        if (PttAvmManualWritePolicy.Applies(platformCode) && !await ShadowPublicationSubmit(tenantId, connectionId, await PttAvmManualWritesAllowedAsync(tenantId, connectionId, cancellationToken), cancellationToken))
+            return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", PttAvmManualWritePolicy.DisabledCode,
+                JobExecutionResult.Blocked(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage), cancellationToken,
+                payload.PayloadHash);
+        if (string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!await ShadowPublicationSubmit(tenantId, connectionId, string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
+                StringComparison.OrdinalIgnoreCase), cancellationToken)) return await MarkPublicationResult(tenantId,
+                connectionId, profile, "BLOCKED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+                JobExecutionResult.Blocked("HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+                    "Hepsiburada auth biçimi doğrulanmadı; ürün aktarımı gönderilmedi."),
+                cancellationToken, payload.PayloadHash);
+            if (!await ShadowPublicationSubmit(tenantId, connectionId, await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId,
+                cancellationToken), cancellationToken, last: true)) return await MarkPublicationResult(tenantId,
+                connectionId, profile, "BLOCKED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
+                JobExecutionResult.Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
+                    "Bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Ürün aktarımı gönderilmedi."),
+                cancellationToken, payload.PayloadHash);
+        }
+        else await ShadowPublicationSubmit(tenantId, connectionId, true, cancellationToken, last: true);
+        // Pazarama shows a family's colours in the order it created them: the cards of one round go out one by one
+        // in the panel's colour order, each after the earlier cards have their answer.
+        if (string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase)
+            && await PazaramaFamilyOrder.WaitAsync(db, tenantId, connectionId, job, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familyOrderWait)
+            return familyOrderWait;
+        // A Shopify product carries the whole model family and productSet deletes the variants it is not sent, so a
+        // job composed before the family's variants changed must not write its older variant list.
+        if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
+        {
+            var current = await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
+            if (!current.Succeeded || !ShopifyProductPublicationComposer.SameVariantSkus(payload.PayloadJson, current.Value!.PayloadJson))
+                return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", "PRODUCT_PUBLICATION_SUPERSEDED",
+                    JobExecutionResult.Blocked("PRODUCT_PUBLICATION_SUPERSEDED",
+                        "Model ailesinin varyantları bu yayın hazırlandıktan sonra değişti; eski liste Shopify'a gönderilmedi. Kartı yeniden yayınlayın."),
+                    cancellationToken, payload.PayloadHash);
+            // Every colour card's job carries the whole family product: the family is written and published once,
+            // and a card whose family a sibling's job of the same round already sent reads its own SKUs from that send.
+            if (await ShopifyFamilySend.CoveringSendAsync(db, tenantId, connectionId, job.Id, job.CreatedAt, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familySend)
+            {
+                job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
+                job.PayloadHash = Hash(job.PayloadJson);
+                profile.ActualStatus = "SHOPIFY_SUBMITTED";
+                profile.LastRejectionCode = null;
+                profile.BumpVersion();
+                await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
+                await db.SaveChangesAsync(cancellationToken);
+                return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi Shopify'a tek ürün olarak gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(2), familySend.ExternalOperationId);
+            }
+        }
+        // A PTT AVM model product carries the whole family too, and UpdateProductsV3 deletes the variants it is not sent.
+        var isPttAvmFamily = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) && PttAvmProductPayloadRules.IsVariantPayload(payload.PayloadJson);
+        if (isPttAvmFamily)
+        {
+            var current = await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, payload.ProductId, connectionId, cancellationToken);
+            if (!current.Succeeded || !PttAvmProductPayloadRules.SameVariantBarcodes(payload.PayloadJson, current.Value!.PayloadJson))
+                return await MarkPublicationResult(tenantId, connectionId, profile, "BLOCKED", "PRODUCT_PUBLICATION_SUPERSEDED",
+                    JobExecutionResult.Blocked("PRODUCT_PUBLICATION_SUPERSEDED",
+                        "Model ailesinin varyantları bu yayın hazırlandıktan sonra değişti; eski liste PttAVM'ye gönderilmedi. Kartı yeniden yayınlayın."),
+                    cancellationToken, payload.PayloadHash);
+            // Every colour card's job carries the whole family: the family goes out once, and a card whose family a
+            // sibling's job already sent follows that send's tracking result instead of sending it again.
+            if (await PttAvmFamilySend.CoveringSendAsync(db, tenantId, connectionId, job.Id, job.CreatedAt, payload.PayloadJson, timeProvider.GetUtcNow(), cancellationToken) is { } familySend)
+            {
+                job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
+                job.PayloadHash = Hash(job.PayloadJson);
+                profile.ActualStatus = "BATCH_SUBMITTED";
+                profile.LastRejectionCode = null;
+                profile.BumpVersion();
+                await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
+                await db.SaveChangesAsync(cancellationToken);
+                return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", "Model ailesi PttAVM'ye tek istekle gönderildi; bu kartın sonucu aynı gönderimden okunuyor.", TimeSpan.FromSeconds(15), familySend.ExternalOperationId);
+            }
+        }
+        // A Shopify job whose earlier attempt wrote the product and stopped at its Online Store publication only
+        // publishes it now: the product is never written or created again (ShopifyPublishOnlyFailure).
+        var shopifyPublishOnlyResend = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase)
+            && await ShopifyPublishOnlyFailure.EarlierAttemptWroteProductAsync(db, tenantId, job.Id, cancellationToken);
+        // Any record stops the send (open, unresolved or done), except an open one a Shopify publish-only resend continues.
+        var existingEffect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey, cancellationToken);
+        if (existingEffect is not null
+            && !(shopifyPublishOnlyResend && existingEffect.CompletedAt is null)) return await MarkPublicationResult(tenantId, connectionId,
+            profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+            JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
+            cancellationToken, payload.PayloadHash);
+
+        var effect = existingEffect ?? effectGuard.New(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey);
+        var submitPayloadJson = shopifyPublishOnlyResend ? MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.MarkPublishOnly(payload.PayloadJson) : payload.PayloadJson;
+        var send = await effectGuard.SendAsync(effect, () =>
+        {
+            TrackRequest();
+            return products.CreateAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey), new ProductPublication(payload.ProductId, payload.PayloadHash, submitPayloadJson), cancellationToken);
+        }, cancellationToken, saveBeforeSend: existingEffect is null);
+        var submit = send.Result;
+        if (!send.Accepted)
+        {
+            TrackResultFailure(submit.Error);
+            var error = send.Error;
+            // Shopify wrote the product and only its Online Store publication failed: the outcome is known, and a
+            // retry or resend repeats only the publication.
+            var shopifyPublishOnly = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && ShopifyFamilySend.IsPublishOnlyFailure(error.Code);
+            if (!shopifyPublishOnly && send.Outcome == ExternalEffectSendOutcome.Uncertain)
+                return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", AmbiguousCreateSummary(error), error.RemoteRequestId),
+                    cancellationToken, payload.PayloadHash);
+            await effectGuard.ReleaseAsync(effect, cancellationToken);
+            // "Platformlarda Güncelle" found no product under the card's handle: it was deleted in Shopify. The card's links
+            // are dropped and its publication reset, as a status check that finds none of its SKUs does, so the card can be
+            // published again at once instead of reading live until the nightly verification.
+            if (string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && error.Code == MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.UpdateTargetMissingCode)
+            {
+                var missingListings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
+                var missingVariantIds = missingListings.Select(x => x.VariantId).ToArray();
+                var missingStates = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && missingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
+                var reset = await ResetMissingPublication(tenantId, connectionId, profile, missingListings, missingStates, payload.PayloadHash, job.Id, cancellationToken);
+                if (reset.Kind == JobCompletionKind.Retry) return reset;
+                return JobExecutionResult.Blocked(error.Code, "Shopify'da bu kartın ürünü yok (Shopify'dan silinmiş); paneldeki Shopify bağları kaldırıldı. Ürünü Platformlarda Yayınla ile yeniden gönderebilirsiniz.");
+            }
+            // The variant send's dry run: the request was built and checked, nothing was written.
+            if (isPttAvmFamily && error.Code == PttAvmProductPayloadRules.DryRunCode)
+                return await MarkPublicationResult(tenantId, connectionId, profile, "DRY_RUN", error.Code, JobExecutionResult.Blocked(error.Code, error.SafeMessage), cancellationToken, payload.PayloadHash);
+            // PTT AVM already holds every variant of the family: nothing was sent and nothing went wrong.
+            if (isPttAvmFamily && error.Code == PttAvmProductPayloadRules.VariantsAlreadyPresentCode)
+                return await MarkPublicationResult(tenantId, connectionId, profile, "ALREADY_PRESENT", error.Code, JobExecutionResult.SuccessWithNote(error.Code, error.SafeMessage), cancellationToken, payload.PayloadHash);
+            var adapterResult = JobExecutionResult.FromAdapterError(error);
+            // PTT AVM's five-minute wait for a repeated request holds this request only, not the connection's other jobs.
+            if (error.Code == PttAvmProductPayloadRules.RepeatRequestWaitCode) adapterResult = adapterResult with { BackOffConnection = false };
+            var status = adapterResult.Kind == JobCompletionKind.Retry ? "RETRY_SCHEDULED" : adapterResult.Kind == JobCompletionKind.ManualReview ? "MANUAL_REVIEW" : "BLOCKED";
+            return await MarkPublicationResult(tenantId, connectionId, profile, status, error.Code, adapterResult, cancellationToken, payload.PayloadHash);
+        }
+
+        var operation = send.Value;
+        var next = payload with { Phase = "POLL", ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt };
+        job.PayloadJson = JsonSerializer.Serialize(next);
+        job.PayloadHash = Hash(job.PayloadJson);
+        profile.ActualStatus = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
+            ? "IMPORT_SUBMITTED"
+            : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "SHOPIFY_SUBMITTED" : "BATCH_SUBMITTED";
+        profile.LastRejectionCode = null;
+        profile.BumpVersion();
+        await SetListingStatus(tenantId, connectionId, profile.Id, profile.ActualStatus, null, cancellationToken, payload.PayloadHash);
+        await db.SaveChangesAsync(cancellationToken);
+        var waitingMessage = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
+            ? "Hepsiburada ürün import sonucu bekleniyor."
+            : string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) ? "Shopify ürün ve Online Store yayın sonucu kaydediliyor."
+            : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevinin sonucu bekleniyor."
+                : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma sonucu bekleniyor."
+                : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi sonucu bekleniyor."
+                : "Trendyol create batch sonucu bekleniyor.";
+        return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", waitingMessage, TimeSpan.FromSeconds(15), operation.ExternalOperationId);
+    }
+
+    // A COMPLETED batch (the POLL phase checked its SubmittedAt): its lines matched to the card's listings, waited for while
+    // some are missing, then recorded.
+    private async Task<JobExecutionResult> SettleProductCreateBatch(Guid tenantId, Guid connectionId, string correlationId, ProductPublicationJobPayload payload,
+        IntegrationJob job, ChannelListingProfile profile, string? platformCode, RemoteOperationStatus operationStatus, CancellationToken cancellationToken)
+    {
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
         var listingVariantIds = listings.Select(x => x.VariantId).ToArray();
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -295,7 +308,7 @@ internal sealed partial class ProductJobService
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // A result the marketplace has finished (UnlistedLinesUnconfirmed: Pazarama's done batch names only some codes)
         // will not name the rest later, so those go straight to the approval check instead of waiting.
-        var elapsed = timeProvider.GetUtcNow() - payload.SubmittedAt.Value;
+        var elapsed = timeProvider.GetUtcNow() - payload.SubmittedAt!.Value;
         if (!operationStatus.UnlistedLinesUnconfirmed && ProductBatchResultPolicy.KeepWaiting(missingKeys.Count, elapsed))
         {
             profile.ActualStatus = isHepsiburada ? "IMPORT_IN_PROGRESS" : isShopify ? "SHOPIFY_IN_PROGRESS" : "BATCH_IN_PROGRESS";
