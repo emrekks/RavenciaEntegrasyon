@@ -29,7 +29,7 @@ public sealed class WorkerJobRouteTests
     [MemberData(nameof(DefinedJobTypes))]
     public void EveryDefinedJobTypeHasExactlyOneRoute(string jobType)
     {
-        var route = Worker.Worker.RouteOf(jobType);
+        var route = Worker.WorkerJobDispatch.RouteOf(jobType);
         Assert.NotNull(route);
         var claims = new[]
         {
@@ -43,11 +43,11 @@ public sealed class WorkerJobRouteTests
     public void TheInvoiceRouteIsEveryInvoiceJobTypeConstant()
     {
         Assert.Equal(Constants(typeof(InvoicingJobTypes)).Order(StringComparer.Ordinal), InvoicingJobTypes.All.Order(StringComparer.Ordinal));
-        Assert.All(InvoicingJobTypes.All, jobType => Assert.Equal(Worker.Worker.JobRoute.Invoicing, Worker.Worker.RouteOf(jobType)));
+        Assert.All(InvoicingJobTypes.All, jobType => Assert.Equal(Worker.WorkerJobDispatch.JobRoute.Invoicing, Worker.WorkerJobDispatch.RouteOf(jobType)));
     }
 
     [Fact]
-    public void AnUnknownTypeHasNoRoute() => Assert.Null(Worker.Worker.RouteOf("NOT_A_JOB_TYPE"));
+    public void AnUnknownTypeHasNoRoute() => Assert.Null(Worker.WorkerJobDispatch.RouteOf("NOT_A_JOB_TYPE"));
 
     // The bool path's generic refusal names the job type; a named refusal keeps its own code.
     [Fact]

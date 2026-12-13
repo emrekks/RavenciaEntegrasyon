@@ -153,274 +153,299 @@ internal static class ReportCosts
         // and product cost VAT and their estimated commission's VAT; their cargo and service fee VAT is missing (a note).
         var unreadOrders = financeOrders.Where(order => !StoreRead(finance, order.Order.ConnectionId)).ToList();
         financeOrders = financeOrders.Where(order => StoreRead(finance, order.Order.ConnectionId)).ToList();
+        // A line without a commission (none on the line) is estimated at its store's rate over the period's lines that
+        // have one, as the order profit is (ReportOrderProfit), so the commission is not left short. With no rate at all
+        // its commission is unknown: it adds nothing to the estimate and its order is counted (MissingOrders), never
+        // taken as a commission of 0.
+        var commissionRates = StoreCommissionRates(orders);
+        var tally = new CostTally(input, orders, finance, financeOrders, unreadOrders, platformOrders, commissionRates);
+        tally.TallyRecords();
+        var (cargoView, estimatedCargo, platformVatFees) = tally.CostCargo();
+        tally.EstimateTrendyolFees();
+        return tally.View(cargoView, estimatedCargo, platformVatFees, read, lastSynced, coveredFrom, coveredThrough);
+    }
 
-        // The period's orders (any status) by store and order number; a record of another period's order is not here.
-        var periodOrders = input.Orders.GroupBy(order => (order.ConnectionId, order.OrderNumber)).ToDictionary(group => group.Key, group => group.First().Id);
-        Guid? OrderOf(Guid connectionId, string? orderNumber) =>
-            orderNumber is not null && periodOrders.TryGetValue((connectionId, orderNumber), out var id) ? id : null;
-
+    // The state Build fills stage by stage for one period (records by order or by date, real commission, cargo billed),
+    // each stage one part of the former single method, run in the same order.
+    private sealed class CostTally(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders, ReportFinance finance, List<ReportBuilder.OrderFact> financeOrders,
+        List<ReportBuilder.OrderFact> unreadOrders, List<ReportBuilder.OrderFact> platformOrders, Dictionary<Guid, decimal?> commissionRates)
+    {
         // The costs of the period's orders: their own records and, where there is none, the estimates.
-        var lines = new Dictionary<string, LineTotal>(StringComparer.Ordinal);
-        LineTotal Line(string category) => lines.TryGetValue(category, out var total) ? total : lines[category] = new();
+        private readonly Dictionary<string, LineTotal> lines = new(StringComparer.Ordinal);
+        private LineTotal Line(string category) => lines.TryGetValue(category, out var total) ? total : lines[category] = new();
         // The records of the period's dates tied to no order of the period (advertising, a penalty, a record of an order
         // never imported): kept apart from the period's orders' costs (5 Nov 2026 they turned the day's +4,922 TL order profit
         // into a 633 TL loss); the panel takes their total off the net profit in a line of its own after the product cost
         // (owner, 5 Nov 2026: every expense is off Net Kâr), and never off a single order's profit. The service fee and withholding tax invoices of a read payout are split over its orders
         // (ReportFeeAllocation) and count with those orders, in their period.
-        var unlinked = new Dictionary<string, LineTotal>(StringComparer.Ordinal);
-        LineTotal Unlinked(string category) => unlinked.TryGetValue(category, out var total) ? total : unlinked[category] = new();
+        private readonly Dictionary<string, LineTotal> unlinked = new(StringComparer.Ordinal);
+        private LineTotal Unlinked(string category) => unlinked.TryGetValue(category, out var total) ? total : unlinked[category] = new();
         // A service fee or withholding tax invoice of a payout whose lines are not read yet (Trendyol gives them a day after
         // paying): it is not split, and every order it pays carries that fee's estimate in its own period until its share
         // replaces it. Taking the invoice off as well charged the fee twice for that day (5 Nov 2026: 448.01 TL of
         // withholding tax and 986.86 TL of service fee on top of their orders' estimates); every cost counts once, so it
         // is listed as covered by the estimate and taken off nowhere. So is one that names no payout at all: it can never
         // be split, so the orders it billed keep their estimate for good, and taking it off too charged them twice.
-        var covered = new Dictionary<string, LineTotal>(StringComparer.Ordinal);
-        var realCommission = new Dictionary<Guid, decimal>();
-        var settled = new HashSet<Guid>();
+        private readonly Dictionary<string, LineTotal> covered = new(StringComparer.Ordinal);
+        private readonly Dictionary<Guid, decimal> realCommission = new();
+        private readonly HashSet<Guid> settled = new();
         // The period's orders with a service fee or withholding tax record of their own (a share of their payout's
         // invoice, ReportFeeAllocation), whose fee is then not estimated, and the VAT-bearing service fee of those records.
-        var linkedFees = new HashSet<(Guid Order, string Category)>();
-        var linkedDomesticFees = 0m;
-        var channelCosts = new Dictionary<(Guid ConnectionId, string Category), decimal>();
-        var financeStores = new HashSet<Guid>();
-        var products = new Dictionary<string, ProductTotal>(StringComparer.Ordinal);
-        var linesByOrder = orders.ToDictionary(order => order.Order.Id, order => order.Lines);
-        // A line without a commission (none on the line) is estimated at its store's rate over the period's lines that
-        // have one, as the order profit is (ReportOrderProfit), so the commission is not left short. With no rate at all
-        // its commission is unknown: it adds nothing to the estimate and its order is counted (MissingOrders), never
-        // taken as a commission of 0.
-        var commissionRates = StoreCommissionRates(orders);
-        decimal Estimated(ReportBuilder.OrderFact order) => order.Lines.Sum(line => LineCommission(line, order.PlatformCode, commissionRates.GetValueOrDefault(order.Order.ConnectionId)) ?? 0m);
-        bool CommissionUnknown(ReportBuilder.OrderFact order) => order.Lines.Any(line => LineCommission(line, order.PlatformCode, commissionRates.GetValueOrDefault(order.Order.ConnectionId)) is null);
+        private readonly HashSet<(Guid Order, string Category)> linkedFees = new();
+        private decimal linkedDomesticFees;
+        private readonly Dictionary<(Guid ConnectionId, string Category), decimal> channelCosts = new();
+        private readonly HashSet<Guid> financeStores = new();
+        private readonly Dictionary<string, ProductTotal> products = new(StringComparer.Ordinal);
+        private decimal Estimated(ReportBuilder.OrderFact order) => order.Lines.Sum(line => LineCommission(line, order.PlatformCode, commissionRates.GetValueOrDefault(order.Order.ConnectionId)) ?? 0m);
+        private bool CommissionUnknown(ReportBuilder.OrderFact order) => order.Lines.Any(line => LineCommission(line, order.PlatformCode, commissionRates.GetValueOrDefault(order.Order.ConnectionId)) is null);
 
         // The period's orders whose shipping cargo, and whose return cargo, has been billed (each way apart, as the order
         // profit has it, ReportOrderProfit).
-        var billed = new HashSet<Guid>();
-        var returnBilled = new HashSet<Guid>();
+        private readonly HashSet<Guid> billed = new();
+        private readonly HashSet<Guid> returnBilled = new();
         // The return cargo billed for the period's orders, and Trendyol's return operation fees dated in the period.
-        decimal returnCargo = 0m, returnOperationFees = 0m;
-        var returnOperationRecords = 0;
-        foreach (var row in finance.Rows)
-        {
-            // A cargo invoice whose lines were read counts through its lines (below), not as a whole.
-            if (TrendyolFinanceCategorizer.IsCargoInvoice(row.Source, row.RequestedType, row.Category) && finance.ItemizedInvoices.Contains((row.ConnectionId, row.ExternalId)))
-                continue;
-            financeStores.Add(row.ConnectionId);
-            // Trendyol's commission invoice bills the commission its settlement lines already carry (over 90 days of one
-            // store: 258,470 TL of invoices against 251,482 TL of settled commission); counting it would charge it twice.
-            if (IsCommissionInvoice(row)) continue;
-            var orderId = OrderOf(row.ConnectionId, row.OrderNumber);
-            // A row stored as OTHER that is a charge (an unrecognised deduction invoice) counts as one.
-            var category = TrendyolFinanceCategorizer.Charged(row.Source, row.RequestedType, row.Category, row.Debt, row.Credit);
-            var amount = TrendyolFinanceCategorizer.NetCost(row.Debt, row.Credit);
+        private decimal returnCargo, returnOperationFees;
+        private int returnOperationRecords;
 
-            // Settlement lines carry their commission; a commission invoice of the other financials is charged as a whole.
-            var commission = row.Source == TrendyolFinanceRequestContract.Settlements
-                ? TrendyolFinanceCategorizer.CommissionCost(row.RequestedType, row.CommissionAmount, row.Debt, row.Credit)
-                : category == MarketplaceFinanceCategories.Commission ? amount : 0m;
-            var charged = commission != 0m || category == MarketplaceFinanceCategories.Commission;
-            if (orderId is not { } order)
+        public void TallyRecords()
+        {
+            // The period's orders (any status) by store and order number; a record of another period's order is not here.
+            var periodOrders = input.Orders.GroupBy(order => (order.ConnectionId, order.OrderNumber)).ToDictionary(group => group.Key, group => group.First().Id);
+            Guid? OrderOf(Guid connectionId, string? orderNumber) =>
+                orderNumber is not null && periodOrders.TryGetValue((connectionId, orderNumber), out var id) ? id : null;
+            var linesByOrder = orders.ToDictionary(order => order.Order.Id, order => order.Lines);
+            foreach (var row in finance.Rows)
             {
-                // Trendyol's return operation fee of a cross-border order names no order: it is counted by its date.
-                if (IsReturnOperationFee(row)) { returnOperationFees += amount; returnOperationRecords++; }
-                if (ReportFeeAllocation.IsFeeInvoice(row))
+                // A cargo invoice whose lines were read counts through its lines (below), not as a whole.
+                if (TrendyolFinanceCategorizer.IsCargoInvoice(row.Source, row.RequestedType, row.Category) && finance.ItemizedInvoices.Contains((row.ConnectionId, row.ExternalId)))
+                    continue;
+                financeStores.Add(row.ConnectionId);
+                // Trendyol's commission invoice bills the commission its settlement lines already carry (over 90 days of one
+                // store: 258,470 TL of invoices against 251,482 TL of settled commission); counting it would charge it twice.
+                if (IsCommissionInvoice(row)) continue;
+                var orderId = OrderOf(row.ConnectionId, row.OrderNumber);
+                // A row stored as OTHER that is a charge (an unrecognised deduction invoice) counts as one.
+                var category = TrendyolFinanceCategorizer.Charged(row.Source, row.RequestedType, row.Category, row.Debt, row.Credit);
+                var amount = TrendyolFinanceCategorizer.NetCost(row.Debt, row.Credit);
+
+                // Settlement lines carry their commission; a commission invoice of the other financials is charged as a whole.
+                var commission = row.Source == TrendyolFinanceRequestContract.Settlements
+                    ? TrendyolFinanceCategorizer.CommissionCost(row.RequestedType, row.CommissionAmount, row.Debt, row.Credit)
+                    : category == MarketplaceFinanceCategories.Commission ? amount : 0m;
+                var charged = commission != 0m || category == MarketplaceFinanceCategories.Commission;
+                if (orderId is not { } order)
                 {
-                    (covered.TryGetValue(category, out var line) ? line : covered[category] = new()).Add(amount);
+                    // Trendyol's return operation fee of a cross-border order names no order: it is counted by its date.
+                    if (IsReturnOperationFee(row)) { returnOperationFees += amount; returnOperationRecords++; }
+                    if (ReportFeeAllocation.IsFeeInvoice(row))
+                    {
+                        (covered.TryGetValue(category, out var line) ? line : covered[category] = new()).Add(amount);
+                        continue;
+                    }
+                    if (category != MarketplaceFinanceCategories.Commission) Unlinked(category).Add(amount);
+                    if (charged) Unlinked(MarketplaceFinanceCategories.Commission).Add(commission);
                     continue;
                 }
-                if (category != MarketplaceFinanceCategories.Commission) Unlinked(category).Add(amount);
-                if (charged) Unlinked(MarketplaceFinanceCategories.Commission).Add(commission);
-                continue;
-            }
 
-            if (row.Source == TrendyolFinanceRequestContract.Settlements) settled.Add(order);
-            if (category != MarketplaceFinanceCategories.Commission) Line(category).Add(amount);
-            if (charged)
-            {
-                Line(MarketplaceFinanceCategories.Commission).Add(commission);
-                realCommission[order] = realCommission.GetValueOrDefault(order) + commission;
-            }
-            else if (TrendyolFinanceCategorizer.IsCost(category))
-            {
-                var key = (row.ConnectionId, category);
-                channelCosts[key] = channelCosts.GetValueOrDefault(key) + amount;
-                if (category is MarketplaceFinanceCategories.ServiceFee or MarketplaceFinanceCategories.Stoppage) linkedFees.Add((order, category));
-                // A cargo invoice read as a whole that names the order bills its shipment.
-                if (category == MarketplaceFinanceCategories.Cargo) billed.Add(order);
-            }
-            if (row.Category == MarketplaceFinanceCategories.ServiceFee && CarriesVat(row)) linkedDomesticFees += amount;
+                if (row.Source == TrendyolFinanceRequestContract.Settlements) settled.Add(order);
+                if (category != MarketplaceFinanceCategories.Commission) Line(category).Add(amount);
+                if (charged)
+                {
+                    Line(MarketplaceFinanceCategories.Commission).Add(commission);
+                    realCommission[order] = realCommission.GetValueOrDefault(order) + commission;
+                }
+                else if (TrendyolFinanceCategorizer.IsCost(category))
+                {
+                    var key = (row.ConnectionId, category);
+                    channelCosts[key] = channelCosts.GetValueOrDefault(key) + amount;
+                    if (category is MarketplaceFinanceCategories.ServiceFee or MarketplaceFinanceCategories.Stoppage) linkedFees.Add((order, category));
+                    // A cargo invoice read as a whole that names the order bills its shipment.
+                    if (category == MarketplaceFinanceCategories.Cargo) billed.Add(order);
+                }
+                if (row.Category == MarketplaceFinanceCategories.ServiceFee && CarriesVat(row)) linkedDomesticFees += amount;
 
-            // By product: a record whose barcode is on a line of its order.
-            if (!string.IsNullOrWhiteSpace(row.Barcode) && linesByOrder.TryGetValue(order, out var orderLines)
-                && orderLines.FirstOrDefault(line => string.Equals(line.Row.Barcode?.Trim(), row.Barcode.Trim(), StringComparison.Ordinal)) is { } matched)
+                // By product: a record whose barcode is on a line of its order.
+                if (!string.IsNullOrWhiteSpace(row.Barcode) && linesByOrder.TryGetValue(order, out var orderLines)
+                    && orderLines.FirstOrDefault(line => string.Equals(line.Row.Barcode?.Trim(), row.Barcode.Trim(), StringComparison.Ordinal)) is { } matched)
+                {
+                    var productKey = matched.Row.VariantId?.ToString("D") ?? $"barcode:{row.Barcode.Trim()}";
+                    if (!products.TryGetValue(productKey, out var product)) products[productKey] = product = new(matched.Row, row.Barcode.Trim());
+                    product.Records++;
+                    product.Commission += commission;
+                    if (category == MarketplaceFinanceCategories.Discount) product.Discount += amount;
+                    if (category == MarketplaceFinanceCategories.Coupon) product.Coupon += amount;
+                }
+            }
+            foreach (var item in finance.CargoItems)
             {
-                var productKey = matched.Row.VariantId?.ToString("D") ?? $"barcode:{row.Barcode.Trim()}";
-                if (!products.TryGetValue(productKey, out var product)) products[productKey] = product = new(matched.Row, row.Barcode.Trim());
-                product.Records++;
-                product.Commission += commission;
-                if (category == MarketplaceFinanceCategories.Discount) product.Discount += amount;
-                if (category == MarketplaceFinanceCategories.Coupon) product.Coupon += amount;
+                financeStores.Add(item.ConnectionId);
+                // A cargo line of no order of the period (an order never imported, an invoice read as a whole) is shown apart.
+                if (OrderOf(item.ConnectionId, item.OrderNumber) is not { } cargoOrder)
+                {
+                    Unlinked(MarketplaceFinanceCategories.Cargo).Add(item.Amount);
+                    continue;
+                }
+                if (item.IsReturn) { returnBilled.Add(cargoOrder); returnCargo += item.Amount; } else billed.Add(cargoOrder);
+                Line(MarketplaceFinanceCategories.Cargo).Add(item.Amount);
+                var key = (item.ConnectionId, MarketplaceFinanceCategories.Cargo);
+                channelCosts[key] = channelCosts.GetValueOrDefault(key) + item.Amount;
             }
         }
-        foreach (var item in finance.CargoItems)
+
+        public (ReportCargoCostView CargoView, Dictionary<Guid, decimal> EstimatedCargo, decimal PlatformVatFees) CostCargo()
         {
-            financeStores.Add(item.ConnectionId);
-            // A cargo line of no order of the period (an order never imported, an invoice read as a whole) is shown apart.
-            if (OrderOf(item.ConnectionId, item.OrderNumber) is not { } cargoOrder)
+            // The period's Trendyol cargo not billed yet, at the store's cargo tariff, each way as the order profit costs it
+            // (ReportOrderProfit): the shipment of an order without a shipping cargo line, and the return of an order that
+            // went back without a return cargo line. A store without a tariff (no cargo billed in the 60 days before the
+            // period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is short
+            // of them, never costed at 0 as if complete.
+            var unbilledShipments = financeOrders.Where(order => !billed.Contains(order.Order.Id)).ToList();
+            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id)).ToList();
+            var unbilledByStore = unbilledShipments.Concat(unbilledReturns).GroupBy(order => order.Order.ConnectionId).ToDictionary(group => group.Key, group => group.Count());
+            var estimatedCargo = new Dictionary<Guid, decimal>();
+            foreach (var (storeId, count) in unbilledByStore)
+                if (finance.CargoSamples.GetValueOrDefault(storeId)?.PerOrder is { } perOrder)
+                    estimatedCargo[storeId] = MoneyRounding.Round(count * perOrder);
+            var unestimatedOrders = unbilledShipments.Concat(unbilledReturns).Where(order => !estimatedCargo.ContainsKey(order.Order.ConnectionId))
+                .Select(order => order.Order.Id).Distinct().Count();
+            var samples = finance.CargoSamples.Where(sample => financeOrders.Any(order => order.Order.ConnectionId == sample.Key) && sample.Value.Orders > 0).Select(sample => sample.Value).ToList();
+            var sampleOrders = samples.Sum(sample => sample.Orders);
+            var realCargo = MoneyRounding.Round(lines.TryGetValue(MarketplaceFinanceCategories.Cargo, out var cargoLine) ? cargoLine.Amount : 0m);
+            var unbilledCount = unbilledByStore.Values.Sum();
+            decimal? cargoEstimate = unbilledCount == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
+
+            // The orders of the platforms whose statement is not read, costed from their tariffs (ReportPlatformCosts).
+            var carriers = Carriers(input);
+            decimal platformCargo = 0m, platformFees = 0m, platformVatFees = 0m;
+            var desiInput = input.Desi ?? ReportDesiInput.None;
+            var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var order in platformOrders)
             {
-                Unlinked(MarketplaceFinanceCategories.Cargo).Add(item.Amount);
-                continue;
+                var (desi, desiSource) = ReportParcelDesi.ForOrder(
+                    desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
+                    order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)),
+                    desiInput.Learned);
+                desiSources[desiSource] = desiSources.GetValueOrDefault(desiSource) + 1;
+                var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
+                var cost = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, order.Back > 0 && order.Kept == 0m, desi, carriers.GetValueOrDefault(order.Order.Id));
+                var store = order.Order.ConnectionId;
+                Line(MarketplaceFinanceCategories.ServiceFee).Estimate(cost.ServiceFee);
+                Line(MarketplaceFinanceCategories.Stoppage).Estimate(cost.Stoppage);
+                Line(MarketplaceFinanceCategories.PaymentFee).Estimate(cost.PaymentFee);
+                foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
+                    if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
+                estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
+                platformCargo += cost.Cargo;
+                platformFees += cost.ServiceFee;
+                // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct.
+                if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
+                financeStores.Add(store);
             }
-            if (item.IsReturn) { returnBilled.Add(cargoOrder); returnCargo += item.Amount; } else billed.Add(cargoOrder);
-            Line(MarketplaceFinanceCategories.Cargo).Add(item.Amount);
-            var key = (item.ConnectionId, MarketplaceFinanceCategories.Cargo);
-            channelCosts[key] = channelCosts.GetValueOrDefault(key) + item.Amount;
+            foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
+                if (lines.TryGetValue(category, out var empty) && empty.Amount == 0m && empty.Records == 0) lines.Remove(category);
+            platformCargo = MoneyRounding.Round(platformCargo);
+            foreach (var store in estimatedCargo.Keys.ToList()) estimatedCargo[store] = MoneyRounding.Round(estimatedCargo[store]);
+            var allEstimated = (cargoEstimate ?? 0m) + platformCargo;
+            var cargoView = new ReportCargoCostView(realCargo, financeOrders.Count(order => billed.Contains(order.Order.Id)), unbilledShipments.Count,
+                sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null, sampleOrders,
+                cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + allEstimated, platformOrders.Count, platformCargo,
+                platformOrders.Count == 0 ? null : new ReportDesiSourcesView(
+                    desiSources.GetValueOrDefault(ReportParcelDesi.Marketplace), desiSources.GetValueOrDefault(ReportParcelDesi.Manual),
+                    desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), desiInput.Learned.Parcels),
+                unbilledReturns.Count, unestimatedOrders,
+                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords);
+            return (cargoView, estimatedCargo, platformVatFees);
         }
 
-        // The period's Trendyol cargo not billed yet, at the store's cargo tariff, each way as the order profit costs it
-        // (ReportOrderProfit): the shipment of an order without a shipping cargo line, and the return of an order that
-        // went back without a return cargo line. A store without a tariff (no cargo billed in the 60 days before the
-        // period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is short
-        // of them, never costed at 0 as if complete.
-        var unbilledShipments = financeOrders.Where(order => !billed.Contains(order.Order.Id)).ToList();
-        var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id)).ToList();
-        var unbilledByStore = unbilledShipments.Concat(unbilledReturns).GroupBy(order => order.Order.ConnectionId).ToDictionary(group => group.Key, group => group.Count());
-        var estimatedCargo = new Dictionary<Guid, decimal>();
-        foreach (var (storeId, count) in unbilledByStore)
-            if (finance.CargoSamples.GetValueOrDefault(storeId)?.PerOrder is { } perOrder)
-                estimatedCargo[storeId] = MoneyRounding.Round(count * perOrder);
-        var unestimatedOrders = unbilledShipments.Concat(unbilledReturns).Where(order => !estimatedCargo.ContainsKey(order.Order.ConnectionId))
-            .Select(order => order.Order.Id).Distinct().Count();
-        var samples = finance.CargoSamples.Where(sample => financeOrders.Any(order => order.Order.ConnectionId == sample.Key) && sample.Value.Orders > 0).Select(sample => sample.Value).ToList();
-        var sampleOrders = samples.Sum(sample => sample.Orders);
-        var realCargo = MoneyRounding.Round(lines.TryGetValue(MarketplaceFinanceCategories.Cargo, out var cargoLine) ? cargoLine.Amount : 0m);
-        var unbilledCount = unbilledByStore.Values.Sum();
-        decimal? cargoEstimate = unbilledCount == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
-
-        // The orders of the platforms whose statement is not read, costed from their tariffs (ReportPlatformCosts).
-        var carriers = Carriers(input);
-        decimal platformCargo = 0m, platformFees = 0m, platformVatFees = 0m;
-        var desiInput = input.Desi ?? ReportDesiInput.None;
-        var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var order in platformOrders)
+        public void EstimateTrendyolFees()
         {
-            var (desi, desiSource) = ReportParcelDesi.ForOrder(
-                desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
-                order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)),
-                desiInput.Learned);
-            desiSources[desiSource] = desiSources.GetValueOrDefault(desiSource) + 1;
-            var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
-            var cost = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, order.Back > 0 && order.Kept == 0m, desi, carriers.GetValueOrDefault(order.Order.Id));
-            var store = order.Order.ConnectionId;
-            Line(MarketplaceFinanceCategories.ServiceFee).Estimate(cost.ServiceFee);
-            Line(MarketplaceFinanceCategories.Stoppage).Estimate(cost.Stoppage);
-            Line(MarketplaceFinanceCategories.PaymentFee).Estimate(cost.PaymentFee);
-            foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
-                if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
-            estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
-            platformCargo += cost.Cargo;
-            platformFees += cost.ServiceFee;
-            // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct.
-            if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
-            financeStores.Add(store);
-        }
-        foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
-            if (lines.TryGetValue(category, out var empty) && empty.Amount == 0m && empty.Records == 0) lines.Remove(category);
-        platformCargo = MoneyRounding.Round(platformCargo);
-        foreach (var store in estimatedCargo.Keys.ToList()) estimatedCargo[store] = MoneyRounding.Round(estimatedCargo[store]);
-        var allEstimated = (cargoEstimate ?? 0m) + platformCargo;
-        var cargoView = new ReportCargoCostView(realCargo, financeOrders.Count(order => billed.Contains(order.Order.Id)), unbilledShipments.Count,
-            sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null, sampleOrders,
-            cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + allEstimated, platformOrders.Count, platformCargo,
-            platformOrders.Count == 0 ? null : new ReportDesiSourcesView(
-                desiSources.GetValueOrDefault(ReportParcelDesi.Marketplace), desiSources.GetValueOrDefault(ReportParcelDesi.Manual),
-                desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), desiInput.Learned.Parcels),
-            unbilledReturns.Count, unestimatedOrders,
-            MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords);
-
-        // The service fees and the withholding tax of the period's Trendyol orders. Trendyol bills them on invoices of a
-        // payment day tied to no order (those are in Unlinked, by their date), so every order without a record of its own
-        // is estimated, settled or not; the old invoices and these estimates are never added together.
-        foreach (var store in financeOrders.GroupBy(order => order.Order.ConnectionId))
-        {
-            var feeOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).ToList();
-            var taxOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.Stoppage))).ToList();
-            if (feeOrders.Count == 0 && taxOrders.Count == 0) continue;
-            var serviceFee = MoneyRounding.Round(feeOrders.Sum(TrendyolServiceFee));
-            var stoppage = MoneyRounding.Round(taxOrders.Sum(TrendyolStoppageBase) * StoppageRate);
-            Line(MarketplaceFinanceCategories.ServiceFee).Estimate(serviceFee);
-            Line(MarketplaceFinanceCategories.Stoppage).Estimate(stoppage);
-            channelCosts[(store.Key, MarketplaceFinanceCategories.ServiceFee)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.ServiceFee)) + serviceFee;
-            channelCosts[(store.Key, MarketplaceFinanceCategories.Stoppage)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.Stoppage)) + stoppage;
-            financeStores.Add(store.Key);
-        }
-
-        // The commission is real where the marketplace's own record charged it: Trendyol's settled orders (above) and the
-        // Hepsiburada, n11 and Pazarama orders whose finance records were read (their lines carry it, ReportBuilder.Facts);
-        // the rest is estimated.
-        bool Real(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) || order.RealCommission;
-        decimal RealAmount(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) ? realCommission.GetValueOrDefault(order.Order.Id) : Estimated(order);
-        var settledFacts = orders.Where(order => settled.Contains(order.Order.Id)).ToList();
-        var realFacts = orders.Where(Real).ToList();
-        var trendyolReal = MoneyRounding.Round(settledFacts.Sum(order => realCommission.GetValueOrDefault(order.Order.Id)));
-        var real = MoneyRounding.Round(realFacts.Sum(RealAmount));
-        var estimatedSettled = MoneyRounding.Round(realFacts.Sum(order => settled.Contains(order.Order.Id) ? Estimated(order) : order.EstimatedCommission ?? 0m));
-        var estimatedOther = MoneyRounding.Round(orders.Where(order => !Real(order)).Sum(Estimated));
-        var commissionView = new ReportRealCommissionView(real, realFacts.Count, estimatedSettled, estimatedOther, real + estimatedOther,
-            orders.Count(order => !Real(order) && CommissionUnknown(order)));
-        var settledFinanceOrders = financeOrders.Count(order => settled.Contains(order.Order.Id));
-
-        var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
-            .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
-                MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated)))
-            .ToList();
-        var unlinkedViews = MarketplaceFinanceCategories.All.Where(category => unlinked.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
-            .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(unlinked[category].Amount), unlinked[category].Records))
-            .ToList();
-        var unlinkedTotal = unlinkedViews.Where(line => line.IsCost).Sum(line => line.Amount);
-        var coveredViews = MarketplaceFinanceCategories.All.Where(category => covered.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
-            .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), true, MoneyRounding.Round(covered[category].Amount), covered[category].Records))
-            .ToList();
-        var channels = input.Channels.Values
-            .Where(channel => orders.Any(order => order.Order.ConnectionId == channel.Id) || financeStores.Contains(channel.Id))
-            .Select(channel =>
+            // The service fees and the withholding tax of the period's Trendyol orders. Trendyol bills them on invoices of a
+            // payment day tied to no order (those are in Unlinked, by their date), so every order without a record of its own
+            // is estimated, settled or not; the old invoices and these estimates are never added together.
+            foreach (var store in financeOrders.GroupBy(order => order.Order.ConnectionId))
             {
-                var own = orders.Where(order => order.Order.ConnectionId == channel.Id).ToList();
-                var channelReal = MoneyRounding.Round(own.Where(Real).Sum(RealAmount));
-                var channelEstimate = MoneyRounding.Round(own.Where(order => !Real(order)).Sum(Estimated));
-                var amounts = MarketplaceFinanceCategories.Costs.Where(category => category != MarketplaceFinanceCategories.Commission && channelCosts.ContainsKey((channel.Id, category)))
-                    .Select(category => new ReportCostAmountView(category, MoneyRounding.Round(channelCosts[(channel.Id, category)])))
-                    .ToList();
-                var channelCargo = estimatedCargo.GetValueOrDefault(channel.Id);
-                return new ReportCostChannelView(channel.Id, channel.PlatformCode, channel.DisplayName, financeStores.Contains(channel.Id) ? FinanceSource : EstimateSource,
-                    channelReal, channelEstimate, amounts, channelCargo, channelReal + channelEstimate + amounts.Sum(amount => amount.Amount) + channelCargo);
-            })
-            .OrderByDescending(channel => channel.Total).ThenBy(channel => channel.DisplayName, StringComparer.Ordinal)
-            .ToList();
-        var productViews = products.Values
-            .OrderByDescending(product => product.Commission).ThenBy(product => product.Line.Title, StringComparer.Ordinal)
-            .Take(ProductCount)
-            .Select(product => new ReportCostProductView(product.Line.VariantId, product.Line.Title, product.Line.Sku, product.Barcode, MoneyRounding.Round(product.Commission),
-                MoneyRounding.Round(product.Discount), MoneyRounding.Round(product.Coupon), product.Records))
-            .ToList();
-        var total = MoneyRounding.Round(lineViews.Where(line => line.IsCost).Sum(line => line.Amount));
+                var feeOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).ToList();
+                var taxOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.Stoppage))).ToList();
+                if (feeOrders.Count == 0 && taxOrders.Count == 0) continue;
+                var serviceFee = MoneyRounding.Round(feeOrders.Sum(TrendyolServiceFee));
+                var stoppage = MoneyRounding.Round(taxOrders.Sum(TrendyolStoppageBase) * StoppageRate);
+                Line(MarketplaceFinanceCategories.ServiceFee).Estimate(serviceFee);
+                Line(MarketplaceFinanceCategories.Stoppage).Estimate(stoppage);
+                channelCosts[(store.Key, MarketplaceFinanceCategories.ServiceFee)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.ServiceFee)) + serviceFee;
+                channelCosts[(store.Key, MarketplaceFinanceCategories.Stoppage)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.Stoppage)) + stoppage;
+                financeStores.Add(store.Key);
+            }
+        }
 
-        // The net VAT of the Trendyol orders: the VAT in the domestic sales, less the VAT in their product cost and in
-        // Trendyol's VAT-inclusive charges (the international service fee and the withholding tax carry none) on the
-        // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs.
-        var trendyolCommission = trendyolReal + MoneyRounding.Round(financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated));
-        var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(TrendyolVatFee);
-        var advertising = lines.TryGetValue(MarketplaceFinanceCategories.Advertising, out var adLine) ? adLine.Amount : 0m;
-        var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();
-        var platformCommission = MoneyRounding.Round(platformOrders.Concat(unreadOrders).Sum(Estimated));
-        var salesVat = vatOrders.Where(order => order.Country == ReportBuckets.Turkey).SelectMany(order => order.Lines).Sum(line => Vat(line.KeptAmount, line.Row.VatRate));
-        var costVat = vatOrders.SelectMany(order => order.Lines).Where(line => line.Row.CostPrice is > 0).Sum(line => Vat(line.Row.CostPrice!.Value * line.KeptUnits, line.Row.VatRate));
-        var expenseVat = Vat(trendyolCommission + platformCommission + cargoView.Combined + trendyolFees + platformVatFees + advertising, ExpenseVatRate);
-        var netVat = new ReportNetVatView(MoneyRounding.Round(salesVat), MoneyRounding.Round(costVat), MoneyRounding.Round(expenseVat), MoneyRounding.Round(salesVat - costVat - expenseVat));
-        return new(read ? FinanceSource : EstimateSource, lastSynced, coveredFrom, coveredThrough, financeOrders.Count, settledFinanceOrders,
-            financeOrders.Count > 0 ? PercentRounding.Rate((decimal)settledFinanceOrders / financeOrders.Count) : null,
-            total, commissionView, cargoView, lineViews, channels, productViews, netVat, unlinkedViews, unlinkedTotal, coveredViews);
+        public ReportCostsView View(ReportCargoCostView cargoView, Dictionary<Guid, decimal> estimatedCargo, decimal platformVatFees, bool read,
+            DateTimeOffset? lastSynced, DateTimeOffset? coveredFrom, DateTimeOffset? coveredThrough)
+        {
+            // The commission is real where the marketplace's own record charged it: Trendyol's settled orders (above) and the
+            // Hepsiburada, n11 and Pazarama orders whose finance records were read (their lines carry it, ReportBuilder.Facts);
+            // the rest is estimated.
+            bool Real(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) || order.RealCommission;
+            decimal RealAmount(ReportBuilder.OrderFact order) => settled.Contains(order.Order.Id) ? realCommission.GetValueOrDefault(order.Order.Id) : Estimated(order);
+            var settledFacts = orders.Where(order => settled.Contains(order.Order.Id)).ToList();
+            var realFacts = orders.Where(Real).ToList();
+            var trendyolReal = MoneyRounding.Round(settledFacts.Sum(order => realCommission.GetValueOrDefault(order.Order.Id)));
+            var real = MoneyRounding.Round(realFacts.Sum(RealAmount));
+            var estimatedSettled = MoneyRounding.Round(realFacts.Sum(order => settled.Contains(order.Order.Id) ? Estimated(order) : order.EstimatedCommission ?? 0m));
+            var estimatedOther = MoneyRounding.Round(orders.Where(order => !Real(order)).Sum(Estimated));
+            var commissionView = new ReportRealCommissionView(real, realFacts.Count, estimatedSettled, estimatedOther, real + estimatedOther,
+                orders.Count(order => !Real(order) && CommissionUnknown(order)));
+            var settledFinanceOrders = financeOrders.Count(order => settled.Contains(order.Order.Id));
+
+            var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
+                .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
+                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated)))
+                .ToList();
+            var unlinkedViews = MarketplaceFinanceCategories.All.Where(category => unlinked.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
+                .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(unlinked[category].Amount), unlinked[category].Records))
+                .ToList();
+            var unlinkedTotal = unlinkedViews.Where(line => line.IsCost).Sum(line => line.Amount);
+            var coveredViews = MarketplaceFinanceCategories.All.Where(category => covered.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
+                .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), true, MoneyRounding.Round(covered[category].Amount), covered[category].Records))
+                .ToList();
+            var channels = input.Channels.Values
+                .Where(channel => orders.Any(order => order.Order.ConnectionId == channel.Id) || financeStores.Contains(channel.Id))
+                .Select(channel =>
+                {
+                    var own = orders.Where(order => order.Order.ConnectionId == channel.Id).ToList();
+                    var channelReal = MoneyRounding.Round(own.Where(Real).Sum(RealAmount));
+                    var channelEstimate = MoneyRounding.Round(own.Where(order => !Real(order)).Sum(Estimated));
+                    var amounts = MarketplaceFinanceCategories.Costs.Where(category => category != MarketplaceFinanceCategories.Commission && channelCosts.ContainsKey((channel.Id, category)))
+                        .Select(category => new ReportCostAmountView(category, MoneyRounding.Round(channelCosts[(channel.Id, category)])))
+                        .ToList();
+                    var channelCargo = estimatedCargo.GetValueOrDefault(channel.Id);
+                    return new ReportCostChannelView(channel.Id, channel.PlatformCode, channel.DisplayName, financeStores.Contains(channel.Id) ? FinanceSource : EstimateSource,
+                        channelReal, channelEstimate, amounts, channelCargo, channelReal + channelEstimate + amounts.Sum(amount => amount.Amount) + channelCargo);
+                })
+                .OrderByDescending(channel => channel.Total).ThenBy(channel => channel.DisplayName, StringComparer.Ordinal)
+                .ToList();
+            var productViews = products.Values
+                .OrderByDescending(product => product.Commission).ThenBy(product => product.Line.Title, StringComparer.Ordinal)
+                .Take(ProductCount)
+                .Select(product => new ReportCostProductView(product.Line.VariantId, product.Line.Title, product.Line.Sku, product.Barcode, MoneyRounding.Round(product.Commission),
+                    MoneyRounding.Round(product.Discount), MoneyRounding.Round(product.Coupon), product.Records))
+                .ToList();
+            var total = MoneyRounding.Round(lineViews.Where(line => line.IsCost).Sum(line => line.Amount));
+
+            // The net VAT of the Trendyol orders: the VAT in the domestic sales, less the VAT in their product cost and in
+            // Trendyol's VAT-inclusive charges (the international service fee and the withholding tax carry none) on the
+            // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs.
+            var trendyolCommission = trendyolReal + MoneyRounding.Round(financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated));
+            var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(TrendyolVatFee);
+            var advertising = lines.TryGetValue(MarketplaceFinanceCategories.Advertising, out var adLine) ? adLine.Amount : 0m;
+            var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();
+            var platformCommission = MoneyRounding.Round(platformOrders.Concat(unreadOrders).Sum(Estimated));
+            var salesVat = vatOrders.Where(order => order.Country == ReportBuckets.Turkey).SelectMany(order => order.Lines).Sum(line => Vat(line.KeptAmount, line.Row.VatRate));
+            var costVat = vatOrders.SelectMany(order => order.Lines).Where(line => line.Row.CostPrice is > 0).Sum(line => Vat(line.Row.CostPrice!.Value * line.KeptUnits, line.Row.VatRate));
+            var expenseVat = Vat(trendyolCommission + platformCommission + cargoView.Combined + trendyolFees + platformVatFees + advertising, ExpenseVatRate);
+            var netVat = new ReportNetVatView(MoneyRounding.Round(salesVat), MoneyRounding.Round(costVat), MoneyRounding.Round(expenseVat), MoneyRounding.Round(salesVat - costVat - expenseVat));
+            return new(read ? FinanceSource : EstimateSource, lastSynced, coveredFrom, coveredThrough, financeOrders.Count, settledFinanceOrders,
+                financeOrders.Count > 0 ? PercentRounding.Rate((decimal)settledFinanceOrders / financeOrders.Count) : null,
+                total, commissionView, cargoView, lineViews, channels, productViews, netVat, unlinkedViews, unlinkedTotal, coveredViews);
+        }
     }
 
     internal static bool IsCommissionInvoice(ReportFinanceRow row) =>
