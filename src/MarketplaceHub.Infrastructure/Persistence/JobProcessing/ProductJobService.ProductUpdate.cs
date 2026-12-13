@@ -206,6 +206,9 @@ internal sealed partial class ProductJobService
 
         if (await MarkPolledLineRejectionsAsync(tenantId, connectionId, payload, profile, listings, states, variantIds, phase, status, hepsiburadaDispatch, isHepsiburada, isN11, notSent, cancellationToken) is { } stopped)
             return stopped;
+        // A refused Hepsiburada product update line keeps the raw answer it came with (product status, each field's result).
+        if (isHepsiburada && phase is "POLL_UNAPPROVED" or "POLL_CONTENT" && RefusedLineCodes(listings, status.Lines) is { } refusedCodes)
+            payload = payload with { RefusedLineCodes = refusedCodes };
 
         // What the marketplace accepted of this request becomes the last known value of each variant whose line came back
         // accepted (the "Platformlarda Güncelle" summary); a refused or missing line writes nothing.
@@ -404,15 +407,19 @@ internal sealed partial class ProductJobService
         var notSent = listings.Where(x => x.ExternalBarcode is { } barcode && notSentBarcodes.Contains(barcode.Trim()))
             .DistinctBy(x => x.VariantId)
             .ToDictionary(x => x.VariantId, _ => JobVariantResultPolicy.ApprovedContentNotFoundReason);
-        await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
+        // A Hepsiburada refusal is read again later (read only), and the job keeps the trackingId it was answered under.
+        var lateRead = rejected > 0 && await ScheduleHepsiburadaLateReadAsync(tenantId, connectionId, payload, profile, listings, approvalOperationId, correlationId, cancellationToken);
+        await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, RefusedLineReasons(payload, listings), cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
         await db.SaveChangesAsync(cancellationToken);
         var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase));
         // Each refused size with the marketplace's own reason (the listing's rejection text), so the job row says which and why.
         var refusedText = UpdateRejectionReasons(listings);
+        var requestId = isHepsiburada ? approvalOperationId : null;
+        if (lateRead) return HepsiburadaReportedRefusal(rejected == listings.Count, refusedText, requestId!);
         return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count
-            ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.{refusedText}")
+            ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.{refusedText}", requestId)
             : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE",
-                $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.{refusedText}");
+                $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.{refusedText}", requestId);
     }
 
     // Pazarama answers a sale status change for each barcode at once, so one call carries the whole job.

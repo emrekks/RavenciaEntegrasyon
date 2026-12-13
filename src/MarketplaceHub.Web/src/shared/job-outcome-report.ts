@@ -1,4 +1,4 @@
-import { shortReasons, type FollowedJob, type JobOutcome } from './job-outcome'
+import { allReported, shortReasons, type FollowedJob, type JobOutcome } from './job-outcome'
 import type { ToastReport, ToastReportRow, ToastReportStatus } from './toast-report'
 
 // The second toast of a product save (what the marketplace answered to the jobs the first toast named) in the same
@@ -50,6 +50,8 @@ function statusOf(outcomes: readonly JobOutcome[]): ToastReportStatus | undefine
   const has = (...wanted: string[]) => states.some(state => wanted.includes(state))
   if (has('failed', 'partial', 'review')) {
     if (has('succeeded', 'partial')) return 'partial'
+    // Hepsiburada's reported refusals only (read again later): sent and refused by its report, not "Gönderilmedi".
+    if (allReported(outcomes.filter(outcome => outcome.state === 'failed'))) return 'reported'
     return has('failed') ? 'not-sent' : 'review'
   }
   if (has('running', 'scheduled')) return 'sending'
@@ -72,14 +74,18 @@ function cardRows(members: ReadonlyArray<{ job: FollowedJob; outcome: JobOutcome
   if (done.length) rows.push(row(done.length > 1 || bad.length || other.length ? `${colourCount(done.length, total)} ${doneWord}` : `Ürün ${doneWord}`))
   if (bad.length) {
     const names = bad.map(member => member.job.card || 'Renksiz kart')
+    // Hepsiburada's reported refusal is its report, read again later (job-outcome.ts reportedRefusal), so the colours are
+    // not said to be not updated; the sub-line says when it is read again or how the reads ended.
+    const reported = allReported(bad.map(member => member.outcome))
+    const badText = reported ? `${colourCount(bad.length, total)} için Hepsiburada ret bildirdi` : `${colourCount(bad.length, total)} ${failedWord}`
     const refusals = mergeRefusals(bad.map(member => member.outcome))
     if (refusals.length) {
       // The reasons come from the jobs' per-variant answers: one row per reason with how many variants it hit, the codes behind the toggle.
-      rows.push(row(`${colourCount(bad.length, total)} ${failedWord}`, { items: names, itemsLabel: 'Renkleri' }))
+      rows.push(row(badText, { hint: reported?.note, items: names, itemsLabel: 'Renkleri' }))
       for (const refusal of refusals) rows.push(row(`${refusal.codes.length} varyant: ${refusal.reason}`, { hint: refusalHint(refusal.reason), items: refusal.codes, itemsLabel: 'Varyantları' }))
     } else {
       const reasons = shortReasons(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))
-      rows.push(withReason(`${colourCount(bad.length, total)} ${failedWord}`, reasons, { items: names, itemsLabel: 'Renkleri' }))
+      rows.push(withReason(badText, reasons, { hint: reported?.note, items: names, itemsLabel: 'Renkleri' }))
     }
   }
   for (const member of other) rows.push(lineRow(member.job.platformName, member.outcome.line))

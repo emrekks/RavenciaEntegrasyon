@@ -56,7 +56,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
-            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 515),
+            // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
+            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 523),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
