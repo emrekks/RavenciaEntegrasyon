@@ -57,6 +57,8 @@ public static class DependencyInjection
         {
             options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(120));
             if (tenantFilterShadow) options.AddInterceptors(provider.GetRequiredService<TenantFilterShadow>());
+            // The write-gate shadow compares a decision taken inside a transaction once it has committed (decides nothing).
+            options.AddInterceptors(WriteGateShadowCommits.Instance);
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
         // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).

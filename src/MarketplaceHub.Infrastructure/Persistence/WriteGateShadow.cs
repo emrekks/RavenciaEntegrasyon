@@ -30,8 +30,8 @@ internal sealed record WriteGateMismatch(string Path, string Stages, bool Own, b
 // - It reads only: the same seven reads as the Yönet window's "Yazma Durumu" (WriteGateSnapshot.LoadAsync), on a context and
 //   connection of its OWN (a short-lived service scope opened for each comparison; the path's connection is never touched: a worker
 //   job holds a session-level advisory lock on it), awaited in place and cut by a short budget. At most two comparisons read at
-//   once; a third is skipped, never waited for, so a storm cannot use up the pool. A caller with an open transaction is skipped and
-//   counted: a connection of its own does not see the transaction's uncommitted changes and would report a difference that is none.
+//   once; a third is skipped, never waited for, so a storm cannot use up the pool. A caller with an open transaction is compared
+//   after its commit (Deferred, 14 Dec 2026: the API's blind spot): a connection of its own does not see uncommitted changes.
 // - It samples: one comparison per path, connection and decision a minute (SampleSeconds), so a hot path (a dispatch per stock
 //   change) costs seven reads a minute and not seven per call. The same decision on the same path is not looked at again within
 //   the sample, a changed decision is looked at at once.
@@ -84,7 +84,7 @@ internal sealed class WriteGateShadow
     private long enabledReadAt = long.MinValue / 2;
     private readonly WriteGateContextSource? source;
     private readonly SemaphoreSlim readers;
-    private long compared, mismatched, throttled, skipped, failures, timedOut;
+    private long compared, mismatched, throttled, skipped, failures, timedOut, deferred;
     private readonly ConcurrentDictionary<(string Path, Guid ConnectionId, bool Own), long> remembered = new();
     private readonly ConcurrentDictionary<string, PathCounts> byPath = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Path, bool Own), (long At, long Suppressed)> lastLogged = new();
@@ -131,6 +131,11 @@ internal sealed class WriteGateShadow
     public long Failures => Interlocked.Read(ref failures);
     // Reads cut by the budget (the path was not waiting on anything of its own: the shadow has its own connection).
     public long TimedOut => Interlocked.Read(ref timedOut);
+    // Decisions taken inside an open transaction, put off to its commit (then compared, sampled or skipped like any other).
+    public long Deferred => Interlocked.Read(ref deferred);
+
+    // A deferred comparison whose transaction rolled back or ended without the async commit: nothing to compare.
+    internal void DropDeferred(int count) => Interlocked.Add(ref skipped, count);
 
     // The last mismatches (at most fifty), for tests and the shutdown line.
     public IReadOnlyList<WriteGateMismatch> Recent => [.. recent];
@@ -145,9 +150,16 @@ internal sealed class WriteGateShadow
     public async Task CompareAsync(AppDbContext? db, IConfiguration? configuration, string path, Guid tenantId, Guid connectionId, bool ownAllowed, CancellationToken cancellationToken, params WriteGateStage[] stages)
     {
         if (!Enabled) return;
-        // The path's context is only asked whether a transaction is open (a connection of the shadow's own would not see its
-        // uncommitted changes); it is never queried.
-        if (source is null || db?.Database.CurrentTransaction is not null) { Interlocked.Increment(ref skipped); return; }
+        if (source is null) { Interlocked.Increment(ref skipped); return; }
+        // The path's context is only asked whether a transaction is open; it is never queried. A connection of the shadow's own
+        // would not see the transaction's uncommitted changes, so the comparison waits for the commit (WriteGateShadowCommits)
+        // and then reads the committed state; a rollback drops it, and a context without the commit hook skips it.
+        if (db?.Database.CurrentTransaction is { } open)
+        {
+            if (WriteGateShadowCommits.Defer(db, open, this, token => CompareAsync(null, configuration, path, tenantId, connectionId, ownAllowed, token, stages))) Interlocked.Increment(ref deferred);
+            else Interlocked.Increment(ref skipped);
+            return;
+        }
         // No waiting: at the limit the comparison is skipped (before the sample remembers it, so it is looked at next time).
         if (!readers.Wait(0)) { Interlocked.Increment(ref skipped); return; }
         using var limit = new CancellationTokenSource(budget);
@@ -234,7 +246,7 @@ internal sealed class WriteGateShadow
 internal sealed class WriteGateShadowStartup(IConfiguration configuration, ILogger<WriteGateShadowStartup> logger, TimeProvider timeProvider, IServiceScopeFactory scopes) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
-    private (long Compared, long Mismatched, long Throttled, long Skipped, long Failures, long TimedOut) last;
+    private (long Compared, long Mismatched, long Throttled, long Skipped, long Failures, long TimedOut, long Deferred) last;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -268,11 +280,12 @@ internal sealed class WriteGateShadowStartup(IConfiguration configuration, ILogg
 
     private void Summarize(WriteGateShadow shadow, string window, bool always)
     {
-        var now = (shadow.Compared, shadow.Mismatched, shadow.Throttled, shadow.Skipped, shadow.Failures, shadow.TimedOut);
+        var now = (shadow.Compared, shadow.Mismatched, shadow.Throttled, shadow.Skipped, shadow.Failures, shadow.TimedOut, shadow.Deferred);
         if (always || now != last)
             logger.LogInformation("Write gate shadow, {Window}: {Compared} decisions compared, {Mismatched} different, {Throttled} left out by the sample, "
-                + "{Skipped} skipped, {Failed} failed, {TimedOut} timed out (enabled: {Enabled}); paths since start: {Paths}",
-                window, now.Compared - last.Compared, now.Mismatched - last.Mismatched, now.Throttled - last.Throttled, now.Skipped - last.Skipped, now.Failures - last.Failures, now.TimedOut - last.TimedOut, shadow.Enabled,
+                + "{Skipped} skipped, {Failed} failed, {TimedOut} timed out, {Deferred} deferred to a commit (enabled: {Enabled}); paths since start: {Paths}",
+                window, now.Compared - last.Compared, now.Mismatched - last.Mismatched, now.Throttled - last.Throttled, now.Skipped - last.Skipped, now.Failures - last.Failures,
+                now.TimedOut - last.TimedOut, now.Deferred - last.Deferred, shadow.Enabled,
                 string.Join(", ", shadow.Paths.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key} {x.Value.Compared}/{x.Value.Mismatched}")));
         last = now;
     }

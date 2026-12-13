@@ -46,11 +46,15 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
             353),
         new("write-gate-shadow",
-            [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs"],
+            [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs", Persistence + "WriteGateShadowCommits.cs"],
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",
             "2.2",
             "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
-            new DateOnly(2026, 12, 16), "13 Dec 2026 (the end of the guide's 3 days of zero mismatches for the write gates) plus 3 days", 300),
+            new DateOnly(2027, 1, 10), "Phase F2 approved by the owner on 13 Dec 2026 (33,485 worker comparisons, 0 mismatches); the shadow stays the fallback and the "
+                + "comparison until the last bound path is verified on live (F2 due 27 Dec 2026)",
+            // Raised 300 -> 412 on 14 Dec 2026: the comparisons of decisions taken inside a transaction run after the commit
+            // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan.
+            412),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
