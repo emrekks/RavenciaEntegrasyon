@@ -87,8 +87,8 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.WebhookIngest] = "Direct:WebhookIngestRunHandler",
         [MarketplaceJobTypes.ShopifyWebhookIngest] = "Direct:WebhookIngestRunHandler",
         [MarketplaceJobTypes.HepsiburadaWebhookIngest] = "Direct:WebhookIngestRunHandler",
-        [MarketplaceJobTypes.ShipmentAction] = "Bool:ActionJobRunHandler",
-        [MarketplaceJobTypes.ReturnAction] = "Bool:ActionJobRunHandler",
+        [MarketplaceJobTypes.ShipmentAction] = "Direct:ActionJobRunHandler",
+        [MarketplaceJobTypes.ReturnAction] = "Direct:ActionJobRunHandler",
     };
 
     private static readonly IJobHandler[] Classes = [.. typeof(MarketplaceJobProcessor).Assembly.GetTypes()

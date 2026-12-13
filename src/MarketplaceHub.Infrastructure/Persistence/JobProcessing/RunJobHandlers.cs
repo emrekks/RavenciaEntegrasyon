@@ -151,18 +151,18 @@ internal sealed class ExternalEffectReconcileRunHandler(Func<JobRunContext, JobR
 }
 
 // The package actions and the return decisions (ActionJobService): marketplace writes the user started.
-internal sealed class ActionJobRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class ActionJobRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) => request.JobType switch
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) => RunOutcome.Of(request.JobType switch
     {
         MarketplaceJobTypes.ShipmentAction => services(run).ActionJobs.ShipmentAction(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         MarketplaceJobTypes.ReturnAction => services(run).ActionJobs.ReturnAction(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken),
         _ => throw new InvalidOperationException($"{request.JobType} is not a package or return action.")
-    };
+    }, request.JobType);
 }
 
 // The common label, the stage capability probe and the stage test order (LabelJobService); each answers with a result of its own.
