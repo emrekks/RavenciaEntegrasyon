@@ -8,14 +8,12 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The invoice due scan (INVOICE_DUE_SCAN): issuing deadlines and overdue issues, the adjustment flags, the marketplace delivery
 // recovery and retries, the refused-and-replaced watch, and the closing of delivery jobs that have nothing left to do. Moved
-// out of InvoicingJobProcessor unchanged (slice I-d); the processor builds it on its own context, clock and configuration.
+// out of InvoicingJobProcessor unchanged (slice I-d); DI builds it (AddInvoicingJobClasses) on the scope's context, clock and configuration.
 // Everything is tracked and stored by ScanDue's one last save, except the deadlines (a guarded ExecuteUpdate) and the job
 // hygiene's guarded updates.
-internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
+internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration, InvoiceRejectedReplacementWatch rejectedReplacementWatch,
+    InvoiceFollowUpJobs followUpJobs)
 {
-    private readonly InvoiceRejectedReplacementWatch rejectedReplacementWatch = new(db);
-    private readonly InvoiceFollowUpJobs followUpJobs = new(db, timeProvider, configuration);
-
     internal async Task<bool> ScanDue(Guid tenantId, CancellationToken cancellationToken)
     {
         // DueAt is the issuing deadline (delivery + InvoiceDueDays), so only sale invoices the provider does not hold yet are overdue.

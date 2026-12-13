@@ -1,7 +1,7 @@
 // Entegrasyonlar (/integrations, /integrations/:id).
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
-import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownPlatformName, connectionTitle, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
+import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownPlatformName, connectionTitle, isMarketplaceCode, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
@@ -90,7 +90,7 @@ function ReferenceConnectionCard({ item, onSaved, onFeedback: emitFeedback }: { 
   const connected = item.status === 'ACTIVE' || item.status === 'VERIFIED'
   const hidden = item.status === 'HIDDEN'
   // The platforms the server plans a first import for (MarketplaceConnectionService.CreateInitialDataSyncPlan).
-  const supportsInitialDataSync = ['TRENDYOL', 'SHOPIFY', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM'].includes(item.platformCode)
+  const supportsInitialDataSync = isMarketplaceCode(item.platformCode)
   useEffect(() => {
     if (!settingsOpen) return
     const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setSettingsOpen(false) }

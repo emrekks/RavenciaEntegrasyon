@@ -134,7 +134,7 @@ public sealed class InvoiceDeliveryRetryPagingTests(PostgreSqlTenantIsolationFix
             }
             await using (var db = fixture.CreateContext())
             {
-                var processor = new InvoicingJobProcessor(db, null!, null!, null!, fixture.TimeProvider,
+                var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, fixture.TimeProvider,
                     new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build(), new EphemeralDataProtectionProvider());
                 Assert.True((await processor.ProcessAsync(tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "retry-page-scan", CancellationToken.None)).Succeeded);
             }

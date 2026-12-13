@@ -42,7 +42,7 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             await db.ChannelListingVariants.Where(x => x.TenantId == TenantId && profileIds.Contains(x.ProfileId)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
         }
 
-        public CatalogService Catalog(AppDbContext db) => new(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        public CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
 
         public async Task<ServiceResult<Guid>> PublishAsync(Guid productId, string key)
         {

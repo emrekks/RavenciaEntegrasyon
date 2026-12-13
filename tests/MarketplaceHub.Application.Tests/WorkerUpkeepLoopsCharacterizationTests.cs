@@ -31,7 +31,7 @@ public sealed class WorkerUpkeepLoopsCharacterizationTests
     public async Task AnOverdueUpkeepLoopRunsAtOnceAndLogsAFailedPassUnderItsOwnMessage(string method, string loopName, string firstService, string failure)
     {
         var logger = new ListLogger();
-        var worker = new WorkerService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), logger,
+        var worker = WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), logger,
             new ConfigurationBuilder().Build(), null!);
         var run = worker.SchedulerLoops().Single(loop => loop.Name == method).Run;
         var memory = new MarketplaceHub.Worker.PeriodicMemory();
@@ -59,7 +59,7 @@ public sealed class WorkerUpkeepLoopsCharacterizationTests
     public async Task TheJobRetentionLoopNamesEachHistoryTablesPeriodAtStart()
     {
         var logger = new ListLogger();
-        var worker = new WorkerService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), logger,
+        var worker = WorkerGraph.Create(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), logger,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [MarketplaceHub.Infrastructure.Persistence.HistoryRetentionPolicy.SettingName(MarketplaceHub.Infrastructure.Persistence.HistoryRetentionPolicy.AuditLogs)] = "abc",

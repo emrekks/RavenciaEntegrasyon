@@ -58,40 +58,79 @@ public sealed record PlatformProfile
     /// </summary>
     public required bool InvoiceLinkPanelOnly { get; init; }
 
+    /// <summary>
+    /// Whether the panel keeps the listing's last known title, description and desi (MarketplaceKnownListingValueStore, from a
+    /// product read and from an accepted update), so the "Platformlarda Güncelle" summary compares the card with them. False:
+    /// nothing is kept and the summary lists only the fields that would be sent.
+    /// </summary>
+    public required bool KeepsKnownListingValues { get; init; }
+
+    /// <summary>How the panel reads the marketplace's customer questions; null when it reads none (no question service).</summary>
+    public required QuestionReadProfile? Questions { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
         new()
         {
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
-            ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false
+            ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
+            KeepsKnownListingValues = true,
+            Questions = new()
+            {
+                Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
+                PageSize = 50, LiveBatches = 6, HistoryBatches = 3, WindowDays = 14
+            }
         },
         new()
         {
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
-            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false
+            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
+            KeepsKnownListingValues = true,
+            Questions = new()
+            {
+                Kinds = ["PRODUCT", "ORDER"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED", "EXPIRED"], LiveDays = 7, FirstPage = 1,
+                PageSize = 25, LiveBatches = 6, HistoryBatches = 3, WindowDays = null
+            }
         },
         new()
         {
             Code = PlatformCodes.N11, DisplayName = "N11", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
-            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true
+            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
+            KeepsKnownListingValues = false,
+            Questions = new()
+            {
+                Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
+                PageSize = 50, LiveBatches = 1, HistoryBatches = 1, WindowDays = null
+            }
         },
         new()
         {
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
-            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true
+            ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
+            KeepsKnownListingValues = false,
+            Questions = new()
+            {
+                Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED"], LiveDays = 14, FirstPage = 1,
+                PageSize = 50, LiveBatches = 3, HistoryBatches = 2, WindowDays = null
+            }
         },
         new()
         {
             Code = PlatformCodes.PttAvm, DisplayName = "PttAVM", ReconcileBatchSize = 200, ReconcileMinGapSeconds = 120,
-            ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true
+            ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true,
+            KeepsKnownListingValues = false, Questions = null
         },
         new()
         {
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
-            ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false
+            ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
+            KeepsKnownListingValues = false, Questions = null
         }
     ];
+
+    /// <summary>The marketplaces whose customer questions the panel reads, in panel order (an array, so a query can take it).</summary>
+    public static string[] QuestionPlatformCodes => [.. All.Where(profile => profile.Questions is not null).Select(profile => profile.Code)];
 
     private static readonly Dictionary<string, PlatformProfile> ByCode = All.ToDictionary(profile => profile.Code, StringComparer.Ordinal);
     private static readonly Dictionary<string, PlatformProfile> ByCodeIgnoreCase = All.ToDictionary(profile => profile.Code, StringComparer.OrdinalIgnoreCase);
@@ -105,4 +144,37 @@ public sealed record PlatformProfile
     /// <summary>The profile of an exact stored code; an unknown code stops loudly instead of taking another platform's behaviour.</summary>
     public static PlatformProfile Of(string? platformCode) =>
         TryOf(platformCode) ?? throw new InvalidOperationException($"'{platformCode}' is not a marketplace platform code.");
+}
+
+/// <summary>
+/// How MarketplaceQuestionService.SyncConnectionAsync reads one marketplace's customer questions. Every value is the one
+/// its branches answered on 13 Dec 2026 (PlatformProfileTests).
+/// </summary>
+public sealed record QuestionReadProfile
+{
+    /// <summary>The question kinds asked for: Hepsiburada has its own order questions, the others only product questions.</summary>
+    public required IReadOnlyList<string> Kinds { get; init; }
+
+    /// <summary>
+    /// The status filters read in turn. WAITING_FOR_APPROVE: a Trendyol answer not approved yet; Pazarama answers wait for
+    /// its approval and may be rejected. New statuses go last so a history import under way keeps its saved position.
+    /// </summary>
+    public required IReadOnlyList<string> Statuses { get; init; }
+
+    /// <summary>The live pass reads the questions of this many last days.</summary>
+    public required int LiveDays { get; init; }
+
+    /// <summary>The number of the first page (0 or 1).</summary>
+    public required int FirstPage { get; init; }
+
+    public required int PageSize { get; init; }
+
+    /// <summary>Pages one live run reads (n11 allows one question list call per minute, so each run reads a single page).</summary>
+    public required int LiveBatches { get; init; }
+
+    /// <summary>Pages one run of the first history import reads.</summary>
+    public required int HistoryBatches { get; init; }
+
+    /// <summary>The longest range one history or catch-up request spans, in days; null: one range from the start to now.</summary>
+    public required int? WindowDays { get; init; }
 }

@@ -5,7 +5,7 @@ using static MarketplaceHub.Worker.WorkerJobDispatch;
 
 namespace MarketplaceHub.Worker;
 
-public sealed partial class Worker
+internal sealed partial class Worker
 {
     // lane: the lane that leased the job (its queue wait is recorded once the job really runs, never for a park).
     internal async Task ExecuteLeasedJobAsync(LeasedJob job, CancellationToken stoppingToken, string? lane = null)

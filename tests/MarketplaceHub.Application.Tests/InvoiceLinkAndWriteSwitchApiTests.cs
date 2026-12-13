@@ -344,7 +344,7 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.ConnectionId == connectionId && x.JobType == InvoicingJobTypes.ManualOrderInvoiceDelivery);
                 var marketplace = new RecordingMarketplace();
-                var processor = new InvoicingJobProcessor(db, null!, marketplace, null!, TimeProvider.System,
+                var processor = InvoicingJobProcessorGraph.Create(db, null!, marketplace, null!, TimeProvider.System,
                     new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(),
                     new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
                 await processor.ProcessAsync(fixture.TenantId, connectionId, job.JobType, job.PayloadJson, "b105", CancellationToken.None);

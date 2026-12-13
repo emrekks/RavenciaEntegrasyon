@@ -148,4 +148,85 @@ public sealed class PlatformProfileTests
             Assert.False(string.IsNullOrWhiteSpace(profile.DisplayName));
         });
     }
+
+    // Round 3, first slice (13 Dec 2026): read-side facts. Each row is what the replaced branches answered, written out here.
+    // code, keeps known listing values (was `is Trendyol or Hepsiburada`), reads questions (was `== T || HB || N11 || PAZARAMA`)
+    [Theory]
+    [InlineData("TRENDYOL", true, true)]
+    [InlineData("HEPSIBURADA", true, true)]
+    [InlineData("N11", false, true)]
+    [InlineData("PAZARAMA", false, true)]
+    [InlineData("PTTAVM", false, false)]
+    [InlineData("SHOPIFY", false, false)]
+    public void The_known_listing_values_and_the_question_reads_follow_the_old_branches(string code, bool keepsKnownValues, bool readsQuestions)
+    {
+        var profile = PlatformProfile.Of(code);
+        Assert.Equal((keepsKnownValues, readsQuestions), (profile.KeepsKnownListingValues, profile.Questions is not null));
+        Assert.Equal(readsQuestions, PlatformProfile.QuestionPlatformCodes.Contains(code));
+        // The first import's reads: a question read where there are questions (the code is normalized there, as before).
+        foreach (var spelling in new[] { code, code.ToLowerInvariant(), $" {code} " })
+            Assert.Equal(readsQuestions, Infrastructure.Persistence.MarketplaceConnectionService.ActivationReads(spelling, "PRODUCTION", Guid.NewGuid())
+                .Any(item => item.JobType == MarketplaceJobTypes.QuestionSync));
+    }
+
+    [Fact]
+    public void A_code_that_is_not_a_marketplace_keeps_nothing_and_reads_no_questions()
+    {
+        Assert.Equal(["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA"], PlatformProfile.QuestionPlatformCodes);
+        foreach (var code in new[] { "TRENDYOL_EFATURAM", "OTHER", "", "trendyol", " TRENDYOL" })
+            Assert.Null(PlatformProfile.TryOf(code));
+        foreach (var code in new[] { "TRENDYOL_EFATURAM", "OTHER", "" })
+            Assert.DoesNotContain(Infrastructure.Persistence.MarketplaceConnectionService.ActivationReads(code, "PRODUCTION", Guid.NewGuid()),
+                item => item.JobType == MarketplaceJobTypes.QuestionSync);
+    }
+
+    // code, kinds, statuses, live days, first page, page size, live pages a run, history pages a run, window days (0: none)
+    [Theory]
+    [InlineData("TRENDYOL", "PRODUCT", "WAITING_FOR_ANSWER,ANSWERED,REPORTED,REJECTED,WAITING_FOR_APPROVE", 14, 0, 50, 6, 3, 14)]
+    [InlineData("HEPSIBURADA", "PRODUCT,ORDER", "WAITING_FOR_ANSWER,ANSWERED,REJECTED,EXPIRED", 7, 1, 25, 6, 3, 0)]
+    [InlineData("N11", "PRODUCT", "WAITING_FOR_ANSWER,ANSWERED", 14, 0, 50, 1, 1, 0)]
+    [InlineData("PAZARAMA", "PRODUCT", "WAITING_FOR_ANSWER,ANSWERED,REJECTED", 14, 1, 50, 3, 2, 0)]
+    public void The_question_read_settings_are_what_the_sync_branches_answered(string code, string kinds, string statuses, int liveDays, int firstPage, int pageSize,
+        int liveBatches, int historyBatches, int windowDays)
+    {
+        var questions = PlatformProfile.Of(code).Questions!;
+        Assert.Equal((kinds, statuses, liveDays, firstPage, pageSize, liveBatches, historyBatches, windowDays == 0 ? (int?)null : windowDays),
+            (string.Join(',', questions.Kinds), string.Join(',', questions.Statuses), questions.LiveDays, questions.FirstPage, questions.PageSize,
+                questions.LiveBatches, questions.HistoryBatches, questions.WindowDays));
+
+        // The catch-up splits a long gap into 14-day windows on Trendyol only; every other code (also an unknown one) reads it whole.
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        var windows = Infrastructure.Persistence.MarketplaceQuestionService.CatchUpWindows(code, now.AddDays(-41), now);
+        Assert.Equal(code == "TRENDYOL" ? 3 : 1, windows.Count);
+    }
+
+    [Fact]
+    public void The_catch_up_reads_a_gap_whole_for_a_code_without_question_windows()
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        foreach (var code in new[] { "PTTAVM", "SHOPIFY", "TRENDYOL_EFATURAM", "OTHER", "", "trendyol" })
+            Assert.Equal([(now.AddDays(-41), now)], Infrastructure.Persistence.MarketplaceQuestionService.CatchUpWindows(code, now.AddDays(-41), now));
+    }
+
+    // The nightly link check and the first import's catalog and return reads ran for exactly the six marketplaces: the link
+    // check by the exact stored code, the import plans after trimming and upper-casing it.
+    [Theory]
+    [InlineData("TRENDYOL", true, true)]
+    [InlineData("HEPSIBURADA", true, true)]
+    [InlineData("N11", true, true)]
+    [InlineData("PAZARAMA", true, true)]
+    [InlineData("PTTAVM", true, true)]
+    [InlineData("SHOPIFY", true, true)]
+    [InlineData("pttavm", false, true)]
+    [InlineData(" SHOPIFY ", false, true)]
+    [InlineData("TRENDYOL_EFATURAM", false, false)]
+    [InlineData("OTHER", false, false)]
+    [InlineData("", false, false)]
+    public void The_marketplace_membership_checks_answer_as_before(string code, bool exactMarketplace, bool normalizedMarketplace)
+    {
+        Assert.Equal(exactMarketplace, ListingVerificationPolicy.Supports(code));
+        Assert.Equal(normalizedMarketplace, Infrastructure.Persistence.MarketplaceConnectionService.CreateReturnActivationBootstrap(code, Guid.NewGuid()) is not null);
+        Assert.Equal(normalizedMarketplace, Infrastructure.Persistence.MarketplaceConnectionService.CreateInitialDataSyncPlan(code, Guid.NewGuid(), true).Count > 0);
+        Assert.False(ListingVerificationPolicy.Supports(null));
+    }
 }

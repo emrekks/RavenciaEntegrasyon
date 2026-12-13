@@ -33,7 +33,7 @@ public static class ListingVerificationPolicy
     public const int MaxLookupPages = 5;
     public const int MaxLookupVariants = 50;
 
-    public static bool Supports(string? platformCode) => platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
+    public static bool Supports(string? platformCode) => ActiveIntegrationScope.IsMarketplace(platformCode);
 
     // The 03:00 Istanbul that opened the current daily cycle: today's once it has passed, else yesterday's.
     public static DateTimeOffset CycleStart(DateTimeOffset now)

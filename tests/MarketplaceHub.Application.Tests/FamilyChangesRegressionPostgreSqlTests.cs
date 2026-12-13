@@ -425,7 +425,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     private CatalogService Catalog(AppDbContext db) =>
-        new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     private static async Task<string> BuildAsync(ProductPublicationComposer composer, Seed seed, string platform, Guid productId)
     {

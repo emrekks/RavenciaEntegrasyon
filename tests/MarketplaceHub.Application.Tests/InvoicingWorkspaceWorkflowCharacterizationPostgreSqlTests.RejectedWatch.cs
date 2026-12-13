@@ -43,7 +43,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     private async Task ScanAsync(World world, DateTimeOffset now, AppDbContext? context = null, CancellationToken cancellationToken = default)
     {
         await using var db = context ?? fixture.CreateContext();
-        var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+        var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
         Assert.True((await processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-scan", cancellationToken)).Succeeded);
     }
 
@@ -263,7 +263,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             using var cancellation = new CancellationTokenSource();
             await using (var db = fixture.CreateContextWith(failing))
             {
-                var processor = new InvoicingJobProcessor(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
+                var processor = InvoicingJobProcessorGraph.Create(db, null!, null!, null!, new WatchClock(now), new ConfigurationBuilder().Build(), world.Protection);
                 await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(world.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "characterization-scan", cancellation.Token));
             }
             var failed = Assert.Single(failing.Saves);

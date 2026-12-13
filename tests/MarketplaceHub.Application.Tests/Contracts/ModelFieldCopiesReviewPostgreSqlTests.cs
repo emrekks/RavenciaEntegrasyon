@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 [Collection("postgres-integration")]
 public sealed class ModelFieldCopiesReviewPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private CatalogService Service(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+    private CatalogService Service(AppDbContext db) => CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
     // 1: the editor saves the model's fields (FamilySharedFields); right after its commit another session (Toplu Değer Ata on
     // another colour) gives the model warranty 6; the editor's after-commit write keeps it. Before the fix it wrote every

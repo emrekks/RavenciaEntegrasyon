@@ -457,7 +457,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = linkedVariant.Id, ExternalId = "external-1" });
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var result = await service.EnqueueBulkPublicationAsync(tenant.Id, Guid.CreateVersion7(), new BulkPublicationCommand([linkedProduct.Id, unpricedProduct.Id], [connection.Id]), "bulk-test", "trace", CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error?.Message);
@@ -532,7 +532,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             LiveListing(familySendProfile, familySendVariant));
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         ProductPlatformStatusView StatusOf(ProductView view) => Assert.Single(view.PlatformStatuses!, x => x.Platform == connection.DisplayName);
         async Task<ProductView> View(Product product) => (await service.GetProductAsync(tenant.Id, product.Id, CancellationToken.None)).Value!;
 
@@ -615,7 +615,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.ChannelListingProfiles.AddRange(LiveProfile(closed), LiveProfile(stockOut), LiveProfile(open));
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         async Task<ProductView> View(Product product) => (await service.GetProductAsync(tenant.Id, product.Id, CancellationToken.None)).Value!;
         ProductPlatformStatusView StatusOf(ProductView view) => Assert.Single(view.PlatformStatuses!, x => x.Platform == connection.DisplayName);
 
@@ -719,7 +719,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         });
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(
+        var service = CatalogServiceGraph.Create(
             db,
             null!,
             new ConfigurationBuilder().Build(),
@@ -818,7 +818,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.ProductVariants.AddRange(imported, empty);
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(
+        var service = CatalogServiceGraph.Create(
             db,
             null!,
             new ConfigurationBuilder().Build(),
@@ -912,7 +912,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.Products.Add(product);
         db.ProductVariants.AddRange(kept, removed);
         await db.SaveChangesAsync();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
         var shared = $"CSX-{suffix}";
         var clash = await service.UpdateProductAsync(tenant.Id, product.Id, product.Version,
@@ -993,7 +993,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = removed.Id, LocationCode = "MAIN", OnHand = 3, Available = 3 });
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(
+        var service = CatalogServiceGraph.Create(
             db,
             null!,
             new ConfigurationBuilder().Build(),
@@ -1092,7 +1092,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         });
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(
+        var service = CatalogServiceGraph.Create(
             db,
             null!,
             new ConfigurationBuilder().Build(),
@@ -1165,7 +1165,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var reported = new ReportCache.Entry(null!, DateTimeOffset.UtcNow, fixture.Now.AddDays(-30), fixture.Now.AddDays(-1), true);
         Assert.False(await ReportCache.ChangedSinceAsync(db, tenant.Id, reported, CancellationToken.None));
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var deleted = await service.DeleteProductAsync(tenant.Id, product.Id, product.Version, CancellationToken.None);
 
         Assert.True(deleted.Succeeded, deleted.Error?.Message);
@@ -1231,7 +1231,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             await using (var db = fixture.CreateContext())
             {
-                var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+                var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
                 var preview = await service.PreviewProductDeleteAsync(tenant.Id, new([product.Id]), CancellationToken.None);
                 Assert.Equal(3, preview.Value!.PendingJobCount);
                 var deleted = await service.BulkDeleteProductsAsync(tenant.Id, new([product.Id]), CancellationToken.None);
@@ -1258,7 +1258,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             var shared = Job(MarketplaceJobTypes.PriceInventorySync, JobStatus.Pending, JsonSerializer.Serialize(new PriceInventoryJobPayload(Guid.CreateVersion7(), connection.Id, "SUBMIT", "h", "{}", [Line(otherVariant.Id), Line(Guid.CreateVersion7())], null, null)));
             verificationDb.IntegrationJobs.Add(shared);
             await verificationDb.SaveChangesAsync();
-            var service2 = new CatalogService(verificationDb, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+            var service2 = CatalogServiceGraph.Create(verificationDb, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
             var refused = await service2.BulkDeleteProductsAsync(tenant.Id, new([other.Id]), CancellationToken.None);
             Assert.Equal("PRODUCT_DELETE_BLOCKED", refused.Error?.Code);
             Assert.Equal(JobStatus.Pending, (await verificationDb.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == shared.Id)).Status);
@@ -1329,7 +1329,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.IntegrationJobs.Add(job);
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(
+        var service = CatalogServiceGraph.Create(
             db,
             null!,
             new ConfigurationBuilder().Build(),
@@ -1429,7 +1429,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.Products.AddRange(primary, archivedSibling, draftSibling, pricedSibling);
         db.ProductVariants.AddRange(primaryVariant, archivedVariant, draftVariant, pricedVariant);
         await db.SaveChangesAsync();
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         UpdateVariantCommand Row(ProductVariant variant, int order, decimal salePrice = 100m) =>
             new(variant.Id, variant.Sku, variant.Barcode, modelCode, order, new Dictionary<string, string> { ["Renk"] = variant.OptionSignature["Renk: ".Length..] }, DefaultListPrice: 100m, DefaultSalePrice: salePrice);
 
@@ -8930,7 +8930,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, AttributeId = colourId, ValueId = purple.Id, Version = 1 });
         await db.SaveChangesAsync();
 
-        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var used = await service.UsedAttributeValueIdsAsync(tenant.Id, colourId, CancellationToken.None);
 
         Assert.True(used.Succeeded, used.Error?.Message);

@@ -38,6 +38,8 @@ public static class DependencyInjection
         AddInvoicingServices(services, configuration);
         AddFilesAndBootstrap(services, configuration, filesRoot);
         AddInvoicingBillingClasses(services);
+        AddCatalogClasses(services);
+        AddInvoicingJobClasses(services);
         return services;
     }
 
@@ -375,6 +377,34 @@ public static class DependencyInjection
 
     private static IDataProtector CreateInvoiceProtector(IServiceProvider provider, object? purpose) =>
         provider.GetRequiredService<IDataProtectionProvider>().CreateProtector((string)purpose!);
+
+    // The classes behind the ICatalogService facade (registered in AddCatalogAndReportServices), scoped like it: one scope
+    // builds one of each over the scope's AppDbContext, TimeProvider and cursor codec, the shared IMemoryCache and
+    // CategoryRequirementsCache singletons and the facade's ILogger<CatalogService>, and the facade receives them. The list and
+    // the editor read share the scope's ProductViewBuilder. Registered after the invoicing classes so earlier positions stay.
+    private static void AddCatalogClasses(IServiceCollection services)
+    {
+        services.AddScoped<ProductViewBuilder>();
+        services.AddScoped<CatalogTaxonomyService>();
+        services.AddScoped<CatalogPublicationService>();
+        services.AddScoped<ProductDeleteService>();
+        services.AddScoped<ProductMarketplaceCodesService>();
+        services.AddScoped<CatalogBulkEditService>();
+        services.AddScoped<CatalogProductQueryService>();
+        services.AddScoped<ProductEditorReadService>();
+        services.AddScoped<ProductEditorSaveService>();
+    }
+
+    // The classes the IInvoicingJobProcessor (registered in AddInvoicingServices) used to build: its due scan and the scan's
+    // refused-and-replaced watch scoped like the processor (one a scope), and the follow-up jobs transient, so the processor
+    // and the due scan each hold their own as they did. All over the scope's AppDbContext, TimeProvider and configuration.
+    // Registered after the catalog classes so earlier positions stay.
+    private static void AddInvoicingJobClasses(IServiceCollection services)
+    {
+        services.AddTransient<InvoiceFollowUpJobs>();
+        services.AddScoped<InvoiceRejectedReplacementWatch>();
+        services.AddScoped<InvoiceDueScan>();
+    }
 
     // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker
     // only and only with Worker:Resilience:LeaseControlPool on; the API never opens it.

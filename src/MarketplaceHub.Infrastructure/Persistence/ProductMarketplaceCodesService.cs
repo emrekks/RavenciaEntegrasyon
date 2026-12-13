@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The product editor's Hepsiburada and Shopify codes: the list of each variant's codes and the save of typed ones.
-// CatalogService builds it once over its own DbContext and clock and hands it the ICatalogService marketplace code members.
+// DI builds one a scope (AddCatalogClasses) over the scope's DbContext and clock; the facade hands it the ICatalogService marketplace code members.
 internal sealed class ProductMarketplaceCodesService(AppDbContext db, TimeProvider timeProvider)
 {
     // Hepsiburada and Shopify address a variant by their own code (hbSku, variant id); the product editor shows

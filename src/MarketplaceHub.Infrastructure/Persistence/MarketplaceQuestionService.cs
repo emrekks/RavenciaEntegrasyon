@@ -9,14 +9,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort port, TimeProvider timeProvider, ILogger<MarketplaceQuestionService> logger) : IMarketplaceQuestionService
 {
-    // WAITING_FOR_APPROVE: an answer Trendyol has not approved yet. New statuses go last so a history
-    // import under way keeps its saved status position.
+    // How each marketplace's questions are read (kinds, statuses, page and window sizes) is in the platform table
+    // (PlatformProfile.Questions); a connection of a marketplace without one is not read.
     // UNANSWERED is not a documented Trendyol filter value (C27); stored UNANSWERED rows still list as expired.
-    internal static readonly string[] TrendyolStatuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"];
-    private static readonly string[] HepsiburadaStatuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED", "EXPIRED"];
-    private static readonly string[] N11Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"];
-    // Pazarama answers wait for its approval (shown as answered) and may be rejected.
-    private static readonly string[] PazaramaStatuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED"];
+    internal static readonly string[] TrendyolStatuses = [.. PlatformProfile.Of(PlatformCodes.Trendyol).Questions!.Statuses];
+    private static readonly string[] QuestionPlatforms = PlatformProfile.QuestionPlatformCodes;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private const string LikeEscape = "\\";
 
@@ -132,7 +129,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     public async Task<QuestionSyncView> SyncConnectionAsync(Guid tenantId, Guid connectionId, string? kind, CancellationToken cancellationToken, JobReadRecorder? reads = null)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == connectionId
-            && (row.PlatformCode == PlatformCodes.Trendyol || row.PlatformCode == PlatformCodes.Hepsiburada || row.PlatformCode == PlatformCodes.N11 || row.PlatformCode == PlatformCodes.Pazarama), cancellationToken);
+            && QuestionPlatforms.Contains(row.PlatformCode), cancellationToken);
         if (connection is null) return new(0, 0, timeProvider.GetUtcNow(), "Pazaryeri bağlantısı bulunamadı.");
         var state = await db.MarketplaceQuestionSyncStates.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == connectionId, cancellationToken);
         var initialHistoryStart = PlatformHistoryLimits.InitialStart(connection.PlatformCode, PlatformHistoryKind.Questions, timeProvider.GetUtcNow());
@@ -145,14 +142,15 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         await db.SaveChangesAsync(cancellationToken);
         try
         {
-            var kinds = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? new[] { "PRODUCT" } : new[] { "PRODUCT", "ORDER" };
-            var statuses = connection.PlatformCode switch { PlatformCodes.Trendyol => TrendyolStatuses, PlatformCodes.N11 => N11Statuses, PlatformCodes.Pazarama => PazaramaStatuses, _ => HepsiburadaStatuses };
-            var liveStart = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? now.AddDays(-14) : now.AddDays(-7);
-            var pageBase = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 ? 0 : 1;
-            // n11 allows one question list call per minute, so each run reads a single page.
-            var liveBatches = connection.PlatformCode == PlatformCodes.N11 ? 1 : connection.PlatformCode == PlatformCodes.Pazarama ? 3 : 6;
-            var historyBatches = connection.PlatformCode == PlatformCodes.N11 ? 1 : connection.PlatformCode == PlatformCodes.Pazarama ? 2 : 3;
-            var pageSize = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama ? 50 : 25;
+            // The connection was read only for a marketplace with a question profile (QuestionPlatforms).
+            var profile = PlatformProfile.Of(connection.PlatformCode).Questions!;
+            string[] kinds = [.. profile.Kinds];
+            string[] statuses = [.. profile.Statuses];
+            var liveStart = now.AddDays(-profile.LiveDays);
+            var pageBase = profile.FirstPage;
+            var liveBatches = profile.LiveBatches;
+            var historyBatches = profile.HistoryBatches;
+            var pageSize = profile.PageSize;
             updated += await ReconcilePendingAnswerSubmissionsAsync(tenantId, connectionId, now, cancellationToken);
             if (initial)
             {
@@ -220,8 +218,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 var kindIndex = Math.Clamp(state.HistoryKindIndex, 0, kinds.Length - 1);
                 var questionKind = kinds[kindIndex];
                 var historyStart = state.HistoryStartedAt!.Value;
-                var historyWindows = connection.PlatformCode == PlatformCodes.Trendyol
-                    ? WindowsOldestFirst(historyStart, now, TimeSpan.FromDays(14)).Select(historyWindow => ((DateTimeOffset?)historyWindow.Start, (DateTimeOffset?)historyWindow.End)).ToArray()
+                var historyWindows = profile.WindowDays is { } windowDays
+                    ? WindowsOldestFirst(historyStart, now, TimeSpan.FromDays(windowDays)).Select(historyWindow => ((DateTimeOffset?)historyWindow.Start, (DateTimeOffset?)historyWindow.End)).ToArray()
                     : new[] { ((DateTimeOffset?)historyStart, (DateTimeOffset?)now) };
                 if (historyWindows.Length == 0) { state.HistoryImported = true; break; }
                 var windowIndex = Math.Clamp(state.HistoryWindowIndex, 0, historyWindows.Length - 1);
@@ -713,8 +711,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                join state in db.MarketplaceQuestionSyncStates.AsNoTracking() on new { connection.TenantId, ConnectionId = connection.Id } equals new { state.TenantId, ConnectionId = state.ConnectionId } into states
                from state in states.DefaultIfEmpty()
                where connection.TenantId == tenantId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-                   && (connection.PlatformCode == PlatformCodes.Trendyol || connection.PlatformCode == PlatformCodes.Hepsiburada || connection.PlatformCode == PlatformCodes.N11
-                       || connection.PlatformCode == PlatformCodes.Pazarama)
+                   && QuestionPlatforms.Contains(connection.PlatformCode)
                select new MarketplaceQuestionSyncStateView(connection.Id, connection.PlatformCode, connection.DisplayName, state != null && state.HistoryImported, state == null ? null : state.HistoryStartedAt,
                    state == null ? "QUEUED" : state.ProgressStatus, state == null ? 0 : state.ImportedCount, state == null ? null : state.LastRunStartedAt,
                    state == null ? null : state.LastSuccessAt, state == null ? null : state.LastError,
@@ -899,7 +896,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     }
 
     internal static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> CatchUpWindows(string platformCode, DateTimeOffset start, DateTimeOffset now) =>
-        platformCode == PlatformCodes.Trendyol ? WindowsOldestFirst(start, now, TimeSpan.FromDays(14)).ToList() : [(start, now)];
+        PlatformProfile.TryOf(platformCode)?.Questions?.WindowDays is { } windowDays ? WindowsOldestFirst(start, now, TimeSpan.FromDays(windowDays)).ToList() : [(start, now)];
 
     private async Task<QuestionCatchUp?> CatchUpAsync(Guid tenantId, Guid connectionId, string platformCode, MarketplaceQuestionSyncState state, DateTimeOffset now, DateTimeOffset liveStart, int pageBase, CancellationToken cancellationToken)
     {

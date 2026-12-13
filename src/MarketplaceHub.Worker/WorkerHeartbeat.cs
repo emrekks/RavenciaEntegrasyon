@@ -2,6 +2,7 @@ namespace MarketplaceHub.Worker;
 
 // The worker's health signal: the heartbeat file the container health check reads, the in-process record of the last
 // database contact, and the watchdog that stops the host when either the database contact or the dispatcher goes stale.
+// A singleton in DI (WorkerRegistration), like the Worker that holds it.
 internal sealed class WorkerHeartbeat(IConfiguration configuration, ILogger<Worker> logger, IHostApplicationLifetime applicationLifetime)
 {
     private readonly string healthFile = configuration["Worker:HealthFile"] ?? "/tmp/marketplacehub-worker-heartbeat";

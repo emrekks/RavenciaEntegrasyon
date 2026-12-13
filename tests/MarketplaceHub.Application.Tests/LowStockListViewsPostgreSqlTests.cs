@@ -77,7 +77,7 @@ public sealed class LowStockListViewsPostgreSqlTests(PostgreSqlTenantIsolationFi
 
     private async Task<List<ProductView>> ListAllAsync(AppDbContext db, Guid tenantId, string? stock, int limit)
     {
-        var service = new CatalogService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
+        var service = CatalogServiceGraph.Create(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
         var items = new List<ProductView>();
         string? after = null;
         for (var page = 0; page < 50; page++)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparePlatformCodes, connectionTitle, knownPlatformName, platformDisplayName, platformDisplayOrder } from './platform-names'
+import { comparePlatformCodes, connectionTitle, isMarketplaceCode, knownPlatformName, platformDisplayName, platformDisplayNames, platformDisplayOrder, readsQuestions } from './platform-names'
 
 describe('platform names', () => {
   it('names every platform one way', () => {
@@ -23,5 +23,16 @@ describe('platform names', () => {
     expect(connectionTitle('TRENDYOL_EFATURAM', 'E-Faturam')).toBe('Trendyol E-Faturam')
     expect(connectionTitle('TRENDYOL_EFATURAM', 'Ravencia Fatura')).toBe('Ravencia Fatura')
     expect(connectionTitle('TRENDYOL', 'E-Faturam')).toBe('E-Faturam')
+  })
+
+  // What each replaced branch answered, for the seven codes and unknown, empty and mis-cased ones (13 Dec 2026).
+  it.each([
+    ['TRENDYOL', true, true, 'Trendyol'], ['HEPSIBURADA', true, true, 'Hepsiburada'], ['N11', true, true, 'N11'], ['PAZARAMA', true, true, 'Pazarama'],
+    ['PTTAVM', true, false, 'Trendyol'], ['SHOPIFY', true, false, 'Trendyol'], ['TRENDYOL_EFATURAM', false, false, 'Trendyol'], ['ETSY', false, false, 'Trendyol'],
+    ['', false, false, 'Trendyol'], ['trendyol', false, false, 'Trendyol'], [' N11', false, false, 'Trendyol']
+  ] as const)('%s: marketplace %s, questions read %s, question screen name %s', (code, marketplace, questions, questionName) => {
+    expect(isMarketplaceCode(code)).toBe(marketplace)
+    expect(readsQuestions(code)).toBe(questions)
+    expect(readsQuestions(code) ? platformDisplayNames[code] : 'Trendyol').toBe(questionName)
   })
 })
