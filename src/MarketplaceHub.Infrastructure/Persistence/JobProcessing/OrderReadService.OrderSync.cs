@@ -182,7 +182,13 @@ internal sealed partial class OrderReadService
         // whose branch was not added here, the e-invoice provider, a connection that is gone) stops before reading
         // instead of being read as Trendyol.
         if (platform != PlatformCodes.Trendyol) throw OrderSyncPlatformUnsupported(platform);
+        return await SyncTrendyolOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
+    }
 
+    // Trendyol's read: one order, or the order stream over its storefronts from the saved position, then the quiet and
+    // probed storefronts and the re-reads.
+    private async Task<bool> SyncTrendyolOrders(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, string cursorResourceType, bool allowBaseline, CancellationToken cancellationToken)
+    {
         var request = JobPayloadReader.OrderRead(payloadJson) ?? throw OrderSyncPayloadInvalid();
         var externalOrderId = request.ExternalOrderId;
         var packageNumber = request.PackageNumber;
@@ -215,9 +221,20 @@ internal sealed partial class OrderReadService
         var state = ReadOrderSyncState(cursor, now, overlap, allowBaseline, forceBaseline: allowBaseline && (full || !hasSnapshots),
             activeStorefronts: TrendyolStorefrontPolicy.Hot(readStorefronts, storefrontActivity, now),
             readableStorefronts: TrendyolStorefrontPolicy.Readable(readStorefronts, storefrontActivity, now));
+        var insertedBeforePoll = run.InsertedCount;
+        bool completed;
+        (state, completed) = await ReadTrendyolOrderStreamAsync(tenantId, connectionId, correlationId, cursorResourceType, cursor, state, now, storefrontActivity, NoteStorefront, cancellationToken);
+        return await FinishTrendyolOrderReadAsync(tenantId, connectionId, correlationId, state, completed, insertedBeforePoll, now, overlap, readStorefronts, storefrontActivity, NoteStorefront, cancellationToken);
+    }
+
+    // The order stream read page by page, storefront by storefront and window by window, its position saved after each
+    // page; Completed when the read reached its end and moved the watermark.
+    private async Task<(OrderSyncState State, bool Completed)> ReadTrendyolOrderStreamAsync(Guid tenantId, Guid connectionId, string correlationId, string cursorResourceType,
+        SyncCursor cursor, OrderSyncState state, DateTimeOffset now, Dictionary<string, TrendyolStorefrontActivity> storefrontActivity,
+        Action<string, TrendyolStorefrontActivity> NoteStorefront, CancellationToken cancellationToken)
+    {
         var resetExpiredCursor = false;
         var completed = false;
-        var insertedBeforePoll = run.InsertedCount;
         var streamWalk = new PageWalk(TrendyolOrderStreamPageGuard);
         do
         {
@@ -327,7 +344,15 @@ internal sealed partial class OrderReadService
             cursor.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
         } while (!cancellationToken.IsCancellationRequested);
+        return (state, completed);
+    }
 
+    // After a completed stream read: the missed-notification check, the quiet and probed storefronts of an incremental
+    // read, and the re-reads.
+    private async Task<bool> FinishTrendyolOrderReadAsync(Guid tenantId, Guid connectionId, string correlationId, OrderSyncState state, bool completed, int insertedBeforePoll,
+        DateTimeOffset now, TimeSpan overlap, IReadOnlyList<string> readStorefronts, Dictionary<string, TrendyolStorefrontActivity> storefrontActivity,
+        Action<string, TrendyolStorefrontActivity> NoteStorefront, CancellationToken cancellationToken)
+    {
         // An order this poll had to insert while notifications are on, that was old enough for its
         // notification to have come and was placed before the notifications' last delivery, is one the
         // notifications missed. Orders placed while nothing was delivered (the server was off at night,

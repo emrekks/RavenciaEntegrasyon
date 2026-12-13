@@ -62,90 +62,103 @@ internal sealed partial class ProductJobService
                 ? await MarkUpdateResult(tenantId, connectionId, profile, groupOutcome.ProfileStatus, groupOutcome.RejectionCode, TrendyolUpdateGroups.Result(groupOutcome), cancellationToken)
                 : JobExecutionResult.Blocked("PRODUCT_UPDATE_PHASE_INVALID", "Ürün güncelleme işi bilinmeyen bir fazda.");
         if (phase.StartsWith("SUBMIT_", StringComparison.Ordinal))
+            return await SubmitProductUpdatePhaseAsync(tenantId, connectionId, payload, job, profile, listings, states, phase, platformCode, groupedTrendyol, isHepsiburada, isN11, notSent, correlationId, cancellationToken);
+        return await PollProductUpdatePhaseAsync(tenantId, connectionId, payload, job, profile, listings, states, variantIds, phase, platformCode, groupedTrendyol, isHepsiburada, isN11, notSent, correlationId, cancellationToken);
+    }
+
+    // A SUBMIT_ phase: the write gates, Trendyol's content resolution, an empty phase skipped, then the guarded send.
+    private async Task<JobExecutionResult> SubmitProductUpdatePhaseAsync(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload, IntegrationJob job,
+        ChannelListingProfile profile, List<ChannelListingVariant> listings, Dictionary<Guid, MarketplaceListingState> states, string phase, string? platformCode,
+        bool groupedTrendyol, bool isHepsiburada, bool isN11, IReadOnlyCollection<Guid>? notSent, string correlationId, CancellationToken cancellationToken)
+    {
+        if (!await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken)) return await MarkUpdateResult(tenantId,
+            connectionId, profile, "UPDATE_BLOCKED", "EXTERNAL_WRITES_DISABLED",
+            JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."),
+            cancellationToken, notSent);
+        if (isHepsiburada)
         {
-            if (!await ExternalWriteMasterAllowedAsync(tenantId, connectionId, cancellationToken)) return await MarkUpdateResult(tenantId,
-                connectionId, profile, "UPDATE_BLOCKED", "EXTERNAL_WRITES_DISABLED",
-                JobExecutionResult.Blocked("EXTERNAL_WRITES_DISABLED", "Dış yazma anahtarı kapalı; pazar yeri isteği gönderilmedi."),
+            if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
+                StringComparison.OrdinalIgnoreCase)) return await MarkUpdateResult(tenantId,
+                connectionId, profile, "UPDATE_BLOCKED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+                JobExecutionResult.Blocked("HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+                    "Hepsiburada auth biçimi doğrulanmadı; ürün güncellemesi gönderilmedi."),
                 cancellationToken, notSent);
-            if (isHepsiburada)
-            {
-                if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC",
-                    StringComparison.OrdinalIgnoreCase)) return await MarkUpdateResult(tenantId,
-                    connectionId, profile, "UPDATE_BLOCKED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
-                    JobExecutionResult.Blocked("HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
-                        "Hepsiburada auth biçimi doğrulanmadı; ürün güncellemesi gönderilmedi."),
-                    cancellationToken, notSent);
-                if (!await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId, cancellationToken)) return await MarkUpdateResult(tenantId,
-                    connectionId, profile, "UPDATE_BLOCKED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
-                    JobExecutionResult.Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
-                        "Ürün güncellemesi için bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Gönderim yapılmadı."),
-                    cancellationToken, notSent);
-            }
-            // Trendyol's content request goes per content: each barcode's content is read first (TrendyolContentGroups).
-            if (phase == "SUBMIT_CONTENT" && string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
-                && TrendyolContentGroups.NeedsResolution(payload.ApprovedContentPayloadJson))
-            {
-                var (resolvedContent, contentNotFound, stop) = await ResolveTrendyolContentGroupsAsync(tenantId, connectionId, job, profile, payload.ApprovedContentPayloadJson, correlationId, cancellationToken);
-                if (stop is not null) return stop;
-                // A barcode with no approved content is left out of the content request: the job's variant results say so
-                // (D7) instead of counting it as sent.
-                payload = payload with { ApprovedContentPayloadJson = resolvedContent!, ContentNotFoundBarcodes = contentNotFound.Count > 0 ? contentNotFound : null };
-                job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            var phasePayload = UpdatePayload(payload, phase);
-            if (!HasItems(phasePayload))
-            {
-                var skipped = AdvanceUpdate(payload, phase);
-                if (skipped is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
-                job.PayloadJson = JsonSerializer.Serialize(skipped); job.PayloadHash = Hash(job.PayloadJson);
-                await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Boş ürün güncelleme fazı atlandı.", TimeSpan.FromSeconds(1));
-            }
-
-            var effectType = $"{MarketplaceJobTypes.ProductUpdate}:{phase}";
-            var effectKey = $"{job.EffectIdempotencyKey}:{phase}";
-            // Any record stops the send (open, unresolved or done).
-            if (await effectGuard.ExistsAsync(tenantId, effectType, effectKey, cancellationToken))
-                return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
-                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
-                        "Önceki ürün güncelleme çağrısının sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
-                    cancellationToken, notSent);
-            if (groupedTrendyol && await SubmitTrendyolGroupAsync(tenantId, connectionId, job, payload, profile, phase, correlationId, cancellationToken) is { } grouped) return grouped;
-
-            var effect = effectGuard.New(tenantId, effectType, effectKey);
-            var publication = new ProductUpdatePublication(payload.ProductId, payload.Mode, payload.PayloadHash, payload.UnapprovedPayloadJson,
-                payload.ApprovedContentPayloadJson, payload.ApprovedVariantPayloadJson, payload.ApprovedDeliveryPayloadJson);
-            var context = Context(tenantId, connectionId, correlationId, effectKey);
-            var send = await effectGuard.SendAsync(effect, () =>
-            {
-                TrackRequest();
-                return SendProductUpdatePhaseAsync(phase, context, publication, cancellationToken);
-            }, cancellationToken);
-            if (!send.Accepted)
-            {
-                TrackResultFailure(send.Error);
-                var error = send.Error;
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return await MarkUpdateResult(tenantId, connectionId, profile,
-                    "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
-                    JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
-                        "Ürün güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", error.RemoteRequestId),
-                    cancellationToken, notSent);
-                await effectGuard.ReleaseAsync(effect, cancellationToken);
-                // Never sent (the panel's own circuit is open), or refused for now (a quota answer) and sent again by the job's
-                // retry: the card keeps its in-progress state (J2, 15 Nov 2026: a quota answer showed UPDATE_BLOCKED while the
-                // job still sent it). Only a lasting refusal blocks the card.
-                if (send.Outcome is ExternalEffectSendOutcome.LocalCircuit or ExternalEffectSendOutcome.Retryable) return JobExecutionResult.FromAdapterError(error);
-                return await MarkUpdateResult(tenantId, connectionId, profile, "UPDATE_BLOCKED", error.Code, JobExecutionResult.FromAdapterError(error), cancellationToken, notSent);
-            }
-            var operation = send.Value;
-            var poll = payload with { Phase = phase.Replace("SUBMIT_", "POLL_", StringComparison.Ordinal), ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt, GroupReadySince = null };
-            job.PayloadJson = JsonSerializer.Serialize(poll); job.PayloadHash = Hash(job.PayloadJson);
-            profile.ActualStatus = phase.Replace("SUBMIT_", "UPDATE_", StringComparison.Ordinal) + "_SUBMITTED"; profile.BumpVersion();
+            if (!await HasHepsiburadaPublicationEvidenceAsync(tenantId, connectionId, cancellationToken)) return await MarkUpdateResult(tenantId,
+                connectionId, profile, "UPDATE_BLOCKED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
+                JobExecutionResult.Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
+                    "Ürün güncellemesi için bu mağaza/ortamda doğrulanmış fiyat ve stok yazma kanıtı bulunamadı; bağlantıyı test edin. Gönderim yapılmadı."),
+                cancellationToken, notSent);
+        }
+        // Trendyol's content request goes per content: each barcode's content is read first (TrendyolContentGroups).
+        if (phase == "SUBMIT_CONTENT" && string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase)
+            && TrendyolContentGroups.NeedsResolution(payload.ApprovedContentPayloadJson))
+        {
+            var (resolvedContent, contentNotFound, stop) = await ResolveTrendyolContentGroupsAsync(tenantId, connectionId, job, profile, payload.ApprovedContentPayloadJson, correlationId, cancellationToken);
+            if (stop is not null) return stop;
+            // A barcode with no approved content is left out of the content request: the job's variant results say so
+            // (D7) instead of counting it as sent.
+            payload = payload with { ApprovedContentPayloadJson = resolvedContent!, ContentNotFoundBarcodes = contentNotFound.Count > 0 ? contentNotFound : null };
+            job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
             await db.SaveChangesAsync(cancellationToken);
-            return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
+        }
+        var phasePayload = UpdatePayload(payload, phase);
+        if (!HasItems(phasePayload))
+        {
+            var skipped = AdvanceUpdate(payload, phase);
+            if (skipped is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
+            job.PayloadJson = JsonSerializer.Serialize(skipped); job.PayloadHash = Hash(job.PayloadJson);
+            await db.SaveChangesAsync(cancellationToken);
+            return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Boş ürün güncelleme fazı atlandı.", TimeSpan.FromSeconds(1));
         }
 
+        var effectType = $"{MarketplaceJobTypes.ProductUpdate}:{phase}";
+        var effectKey = $"{job.EffectIdempotencyKey}:{phase}";
+        // Any record stops the send (open, unresolved or done).
+        if (await effectGuard.ExistsAsync(tenantId, effectType, effectKey, cancellationToken))
+            return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+                JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                    "Önceki ürün güncelleme çağrısının sonucu kesinleştirilemedi; tekrar gönderim engellendi."),
+                cancellationToken, notSent);
+        if (groupedTrendyol && await SubmitTrendyolGroupAsync(tenantId, connectionId, job, payload, profile, phase, correlationId, cancellationToken) is { } grouped) return grouped;
+
+        var effect = effectGuard.New(tenantId, effectType, effectKey);
+        var publication = new ProductUpdatePublication(payload.ProductId, payload.Mode, payload.PayloadHash, payload.UnapprovedPayloadJson,
+            payload.ApprovedContentPayloadJson, payload.ApprovedVariantPayloadJson, payload.ApprovedDeliveryPayloadJson);
+        var context = Context(tenantId, connectionId, correlationId, effectKey);
+        var send = await effectGuard.SendAsync(effect, () =>
+        {
+            TrackRequest();
+            return SendProductUpdatePhaseAsync(phase, context, publication, cancellationToken);
+        }, cancellationToken);
+        if (!send.Accepted)
+        {
+            TrackResultFailure(send.Error);
+            var error = send.Error;
+            if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return await MarkUpdateResult(tenantId, connectionId, profile,
+                "MANUAL_REVIEW", "EXTERNAL_EFFECT_AMBIGUOUS",
+                JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                    "Ürün güncelleme çağrısının uygulanıp uygulanmadığı kesinleştirilemedi.", error.RemoteRequestId),
+                cancellationToken, notSent);
+            await effectGuard.ReleaseAsync(effect, cancellationToken);
+            // Never sent (the panel's own circuit is open), or refused for now (a quota answer) and sent again by the job's
+            // retry: the card keeps its in-progress state (J2, 15 Nov 2026: a quota answer showed UPDATE_BLOCKED while the
+            // job still sent it). Only a lasting refusal blocks the card.
+            if (send.Outcome is ExternalEffectSendOutcome.LocalCircuit or ExternalEffectSendOutcome.Retryable) return JobExecutionResult.FromAdapterError(error);
+            return await MarkUpdateResult(tenantId, connectionId, profile, "UPDATE_BLOCKED", error.Code, JobExecutionResult.FromAdapterError(error), cancellationToken, notSent);
+        }
+        var operation = send.Value;
+        var poll = payload with { Phase = phase.Replace("SUBMIT_", "POLL_", StringComparison.Ordinal), ExternalOperationId = operation.ExternalOperationId, SubmittedAt = operation.SubmittedAt, GroupReadySince = null };
+        job.PayloadJson = JsonSerializer.Serialize(poll); job.PayloadHash = Hash(job.PayloadJson);
+        profile.ActualStatus = phase.Replace("SUBMIT_", "UPDATE_", StringComparison.Ordinal) + "_SUBMITTED"; profile.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
+    }
+
+    // A POLL_ phase: the marketplace's answer read, each refused line marked, the accepted values recorded, the next phase.
+    private async Task<JobExecutionResult> PollProductUpdatePhaseAsync(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload, IntegrationJob job,
+        ChannelListingProfile profile, List<ChannelListingVariant> listings, Dictionary<Guid, MarketplaceListingState> states, Guid[] variantIds, string phase,
+        string? platformCode, bool groupedTrendyol, bool isHepsiburada, bool isN11, IReadOnlyCollection<Guid>? notSent, string correlationId, CancellationToken cancellationToken)
+    {
         if (!phase.StartsWith("POLL_", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(payload.ExternalOperationId) || payload.SubmittedAt is null)
             return JobExecutionResult.Blocked("PRODUCT_UPDATE_PHASE_INVALID", "Ürün güncelleme işi bilinmeyen bir fazda.");
         if (groupedTrendyol && payload.GroupLeaderJobId is not null) return await PollTrendyolGroupAsync(tenantId, connectionId, job, payload, profile, listings, states, phase, correlationId, cancellationToken);
@@ -191,6 +204,25 @@ internal sealed partial class ProductJobService
                 payload.ExternalOperationId),
             cancellationToken, notSent);
 
+        if (await MarkPolledLineRejectionsAsync(tenantId, connectionId, payload, profile, listings, states, variantIds, phase, status, hepsiburadaDispatch, isHepsiburada, isN11, notSent, cancellationToken) is { } stopped)
+            return stopped;
+
+        // What the marketplace accepted of this request becomes the last known value of each variant whose line came back
+        // accepted (the "Platformlarda Güncelle" summary); a refused or missing line writes nothing.
+        await RecordAcceptedListingValuesAsync(tenantId, connectionId, platformCode, phase, payload, status.Lines, listings, polledAt, cancellationToken);
+        var next = AdvanceUpdate(payload, phase);
+        if (next is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
+        job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
+        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
+    }
+
+    // The lines the marketplace refused, each marked on its listing and sale state; a result that does not fit what was sent stops.
+    private async Task<JobExecutionResult?> MarkPolledLineRejectionsAsync(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload, ChannelListingProfile profile,
+        List<ChannelListingVariant> listings, Dictionary<Guid, MarketplaceListingState> states, Guid[] variantIds, string phase, RemoteOperationStatus status,
+        bool hepsiburadaDispatch, bool isHepsiburada, bool isN11, IReadOnlyCollection<Guid>? notSent, CancellationToken cancellationToken)
+    {
         var failed = status.Lines.Where(x => !x.Succeeded).ToList();
         if (phase == "POLL_CONTENT" && failed.Count > 0 && !isN11 && !isHepsiburada)
             return await MarkUpdateResult(tenantId, connectionId, profile, "UPDATE_REJECTED", SafeCode(failed[0].ErrorCode)
@@ -257,16 +289,7 @@ internal sealed partial class ProductJobService
                 if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.BumpVersion(); }
             }
         }
-
-        // What the marketplace accepted of this request becomes the last known value of each variant whose line came back
-        // accepted (the "Platformlarda Güncelle" summary); a refused or missing line writes nothing.
-        await RecordAcceptedListingValuesAsync(tenantId, connectionId, platformCode, phase, payload, status.Lines, listings, polledAt, cancellationToken);
-        var next = AdvanceUpdate(payload, phase);
-        if (next is null) return await CompleteProductUpdate(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
-        job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
-        profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
+        return null;
     }
 
     // The fields of one polled request the marketplace accepted for this card's variants (MarketplaceKnownListingValueStore):
