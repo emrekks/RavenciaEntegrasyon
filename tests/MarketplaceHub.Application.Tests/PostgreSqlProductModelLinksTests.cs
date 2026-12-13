@@ -582,4 +582,94 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         Assert.True(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherBrand.Id], CancellationToken.None));
         await transaction.RollbackAsync();
     }
+
+    // Characterisation of the reconcile (ReconcileCoreAsync), recorded from the code before it was broken into stages. Cards
+    // of two brands and none open their models through saves; then codes are changed under the reconcile's feet (raw SQL:
+    // every colour of a model re-coded, one colour moved to another brand's code, one code cleared) and the whole tenant
+    // and one key are reconciled. Every model's fields and every card's link are pinned after each step.
+    [PostgreSqlFact]
+    public async Task Golden_reconciles_after_raw_code_changes_link_rekey_and_open_models_as_before()
+    {
+        var seed = NewSeed();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        AddSeed(db, seed);
+        await db.SaveChangesAsync();
+        var cards = new List<Product>
+        {
+            AddCard(db, seed, seed.Ravencia, "GA01", "Siyah", "Kadın Siyah Etek", 0),
+            AddCard(db, seed, seed.Ravencia, "GA01", "Mavi", "Kadın Mavi Etek", 1),
+            AddCard(db, seed, seed.Lavian, "GA01", "Kırmızı", "Kadın Kırmızı Etek", 2),
+            AddCard(db, seed, null, "GA01", "Gri", "Kadın Gri Etek", 3),
+            AddCard(db, seed, null, "GB02", "Beyaz", "Kadın Beyaz Bluz", 4),
+            AddCard(db, seed, seed.Ravencia, "GC03", "Yeşil", "Kadın Yeşil Elbise", 5),
+            AddCard(db, seed, seed.Ravencia, "GC03", "Sarı", "Kadın Sarı Elbise", 6)
+        };
+        await db.SaveChangesAsync();
+        var actual = new List<string>();
+        async Task DumpAsync(string step)
+        {
+            var brands = new Dictionary<Guid, string> { [seed.Ravencia] = "Ravencia", [seed.Lavian] = "Lavian" };
+            var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
+            string Label(Guid? id) => id is null ? "none" : models.SingleOrDefault(x => x.Id == id) is { } model
+                ? $"{(model.ModelCodeKey.StartsWith('#') ? "#own" : model.ModelCode)}/{(model.BrandId is { } brand ? brands[brand] : "-")}" : "missing";
+            actual.AddRange(models.Select(x => $"{step}|model|{Label(x.Id)}|{x.ModelCodeKey.StartsWith('#')}|{x.Title}|{x.TitleColor}|{x.Description}|{x.CategoryId == seed.CategoryId}|{x.VatRate?.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{x.VatInclusion}|{x.WarrantyMonths}|{x.DeliveryDays}|{x.Desi?.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{x.FieldsSavedAt is not null}|{x.Version}")
+                .Order(StringComparer.Ordinal));
+            var links = await LinksAsync(db, seed.Tenant.Id);
+            actual.AddRange(cards.Select(card => $"{step}|link|{card.Title}|{Label(links[card.Id])}"));
+        }
+        await DumpAsync("saved");
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "ModelCode" = 'GD04' WHERE "ProductId" IN ({cards[5].Id}, {cards[6].Id})""");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "ModelCode" = 'GB02' WHERE "ProductId" = {cards[1].Id}""");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "ModelCode" = NULL WHERE "ProductId" = {cards[2].Id}""");
+        await ProductModelLinks.ReconcileTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
+        await DumpAsync("tenant");
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "ModelCode" = 'GA01' WHERE "ProductId" = {cards[4].Id}""");
+        await ProductModelLinks.ReconcileAsync(db, seed.Tenant.Id, ["GA01", "GB02"], DateTimeOffset.UtcNow, CancellationToken.None);
+        await DumpAsync("keys");
+        await transaction.RollbackAsync();
+
+        var expected = """"
+            saved|model|GA01/-|False|Kadın Gri Etek|Gri|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            saved|model|GA01/Lavian|False|Kadın Kırmızı Etek|Kırmızı|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            saved|model|GA01/Ravencia|False|Kadın Siyah Etek|Siyah|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            saved|model|GB02/-|False|Kadın Beyaz Bluz|Beyaz|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            saved|model|GC03/Ravencia|False|Kadın Yeşil Elbise|Yeşil|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            saved|link|Kadın Siyah Etek|GA01/Ravencia
+            saved|link|Kadın Mavi Etek|GA01/Ravencia
+            saved|link|Kadın Kırmızı Etek|GA01/Lavian
+            saved|link|Kadın Gri Etek|GA01/-
+            saved|link|Kadın Beyaz Bluz|GB02/-
+            saved|link|Kadın Yeşil Elbise|GC03/Ravencia
+            saved|link|Kadın Sarı Elbise|GC03/Ravencia
+            tenant|model|#own/Lavian|True|Kadın Kırmızı Etek||Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|1
+            tenant|model|GA01/-|False|Kadın Gri Etek|Gri|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            tenant|model|GA01/Ravencia|False|Kadın Siyah Etek|Siyah|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            tenant|model|GB02/-|False|Kadın Beyaz Bluz|Beyaz|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            tenant|model|GB02/Ravencia|False|Kadın Mavi Etek|Mavi|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|1
+            tenant|model|GD04/Ravencia|False|Kadın Yeşil Elbise|Yeşil|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|3
+            tenant|link|Kadın Siyah Etek|GA01/Ravencia
+            tenant|link|Kadın Mavi Etek|GB02/Ravencia
+            tenant|link|Kadın Kırmızı Etek|#own/Lavian
+            tenant|link|Kadın Gri Etek|GA01/-
+            tenant|link|Kadın Beyaz Bluz|GB02/-
+            tenant|link|Kadın Yeşil Elbise|GD04/Ravencia
+            tenant|link|Kadın Sarı Elbise|GD04/Ravencia
+            keys|model|#own/Lavian|True|Kadın Kırmızı Etek||Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|1
+            keys|model|GA01/-|False|Kadın Gri Etek|Gri|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            keys|model|GA01/Ravencia|False|Kadın Siyah Etek|Siyah|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|2
+            keys|model|GB02/Ravencia|False|Kadın Mavi Etek|Mavi|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|1
+            keys|model|GD04/Ravencia|False|Kadın Yeşil Elbise|Yeşil|Model açıklaması|True|10.0000|INCLUDED|0|1|1.0000|False|3
+            keys|link|Kadın Siyah Etek|GA01/Ravencia
+            keys|link|Kadın Mavi Etek|GB02/Ravencia
+            keys|link|Kadın Kırmızı Etek|#own/Lavian
+            keys|link|Kadın Gri Etek|GA01/-
+            keys|link|Kadın Beyaz Bluz|GA01/Ravencia
+            keys|link|Kadın Yeşil Elbise|GD04/Ravencia
+            keys|link|Kadın Sarı Elbise|GD04/Ravencia
+            """".Split('\n').Select(line => line.TrimEnd('\r')).ToList();
+        Assert.Equal(expected, actual);
+    }
 }
