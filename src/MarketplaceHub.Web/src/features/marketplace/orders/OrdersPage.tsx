@@ -218,7 +218,8 @@ export function OrdersPage() {
   const resendReminder = useResendReminder()
   // The Yeniden Gönderim gear's window: re-shipments added by marketplace and order number (owner, 23 Nov 2026).
   const [manualResendOpen, setManualResendOpen] = useState(false)
-  const noBuyer = useMediaQuery('(min-width: 1025px) and (max-width: 1240px)')
+  // Up to 1247px: the table with the Alıcı column needs 965px (a 967px content area = a 1248px window with the menu open).
+  const noBuyer = useMediaQuery('(min-width: 1025px) and (max-width: 1247px)')
   const connections = useQuery(connectionQueries.list<Connection>())
   const providers = connections.data?.items.filter(x => x.platformCode === 'TRENDYOL_EFATURAM' && !x.lastErrorCode && (x.status === 'ACTIVE' || x.status === 'VERIFIED')) ?? []
   const marketplaceConnections = connections.data?.items.filter(isActiveMarketplaceConnection) ?? []
