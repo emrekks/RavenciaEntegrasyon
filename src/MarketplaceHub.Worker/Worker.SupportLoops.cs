@@ -2,6 +2,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using static MarketplaceHub.Worker.WorkerPeriodic;
 
 namespace MarketplaceHub.Worker;
 

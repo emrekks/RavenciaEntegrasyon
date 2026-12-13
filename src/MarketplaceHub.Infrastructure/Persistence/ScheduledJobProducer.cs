@@ -96,6 +96,76 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         var now = timeProvider.GetUtcNow();
         var added = 0;
         var timing = SchedulerTimingSettings.From(configuration);
+        added += await PrepareQueuePassAsync(now, cancellationToken);
+        var policies = await SchedulablePoliciesAsync(cancellationToken);
+        var bootstrapConnections = (await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.ConnectionId != null
+                && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
+            .Select(x => x.ConnectionId!.Value)
+            .Distinct()
+            .ToListAsync(cancellationToken)).ToHashSet();
+        // Decision A: a stock reconcile pass is queued only for a connection whose automatic price/stock writes are open.
+        var openPriceStockConnections = new HashSet<Guid>();
+        foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
+            openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
+        // Write gates, plan item 6 phase F1: the catch-up flow's decision for each connection whose flow is on, compared with
+        // WritePermission's CatchUpSchedule stage (WriteGateShadow). Decides nothing.
+        foreach (var catchUp in policies.Where(row => row.Policy.ResourceType == StockRetryPolicy))
+            await WriteGateShadow.Current.CompareAsync(db, configuration, "ScheduledJobProducer.EnqueueDueAsync (catch-up)", catchUp.Policy.TenantId, catchUp.Connection.Id,
+                openPriceStockConnections.Contains(catchUp.Connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
+        var scheduledPolicyIds = new List<Guid>();
+        // KUYRUK-10 (16 Nov 2026): the pass decides in three steps, so the lookups that used to run one by one for every
+        // policy (the latest question and return, open returns, whether a job key is taken) are read in a few queries:
+        //   1. the checks made from the policy row alone (as the loop made them first);
+        //   2. for the policies left, the batched reads; then each policy's own remaining checks, which end in the job
+        //      keys it would queue (its decision does not depend on what the other policies queue);
+        //   3. in policy order, the lane reservations of this pass and the taken keys decide what is queued.
+        // Each policy is still scheduled on its own: one that throws is logged and skipped (ScheduledPolicyIsolation).
+        var (duePolicies, failedPolicies) = await DuePoliciesAsync(policies, bootstrapConnections, openPriceStockConnections, timing, now, cancellationToken);
+        var (plannedPolicies, failedPlans) = await PlannedPoliciesAsync(duePolicies, timing, now, cancellationToken);
+        failedPolicies += failedPlans;
+        added += await QueuePlannedAsync(plannedPolicies, scheduledPolicyIds, atStartup, timing, now, cancellationToken);
+        if (failedPolicies > 0)
+        {
+            Telemetry.MarketplaceHubTelemetry.ScheduledPolicyFailures.Add(failedPolicies);
+            log.LogWarning("Scheduler pass skipped {Failed} of {Total} sync policies that failed", failedPolicies, policies.Count);
+        }
+        // Tenants that have invoices (an EXISTS per tenant instead of a DISTINCT over every invoice).
+        var dueTenants = await db.Tenants.AsNoTracking()
+            .Where(tenant => db.Invoices.Any(invoice => invoice.TenantId == tenant.Id))
+            .Select(tenant => tenant.Id)
+            .ToListAsync(cancellationToken);
+        // Every 30 minutes (1 Nov 2026: every 5 minutes was 288 jobs a day, more than half of the invoice tab). The
+        // due list and its notices are therefore at most half an hour behind.
+        var invoiceBucket = InvoiceDueScanBucket(now);
+        var invoiceScans = dueTenants.Select(tenantId => (TenantId: tenantId, Dedup: $"scheduled:invoice-due:{tenantId:N}:{invoiceBucket}")).ToList();
+        var takenScanKeys = await TakenDedupKeysAsync(invoiceScans.Select(scan => (scan.TenantId, InvoicingJobTypes.InvoiceDueScan, scan.Dedup)), cancellationToken);
+        foreach (var (tenantId, dedup) in invoiceScans)
+        {
+            if (takenScanKeys.Contains((tenantId, InvoicingJobTypes.InvoiceDueScan, dedup))) continue;
+            JobEnqueuer.Add(db, NewJobRequest(tenantId, null, InvoicingJobTypes.InvoiceDueScan, dedup, "{}", now, $"scheduler-{Guid.NewGuid():N}"));
+            added++;
+        }
+        added += await QueueProductMediaArchiveAsync(now, cancellationToken);
+        // A reference read with nothing left to queue for its slot is still marked as scheduled (OneAtATime above).
+        if (added == 0 && scheduledPolicyIds.Count == 0) return 0;
+        // Another worker may win the unique dedup race for one of the rows: only that row is left out (scan 13 Nov 2026;
+        // the whole pass used to be thrown away and every other due job waited for the next pass).
+        if (added > 0) added = await SaveQueuedJobsAsync(cancellationToken);
+        // When each policy last queued its job is written on its own, without the policy's version check: a
+        // user saving a policy meanwhile no longer throws the whole pass away, and the save does not conflict
+        // with this write either.
+        if (scheduledPolicyIds.Count > 0)
+            await db.ConnectionSyncPolicies
+                .Where(policy => scheduledPolicyIds.Contains(policy.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(policy => policy.LastScheduledAt, now), cancellationToken);
+        return added;
+    }
+
+    private async Task<int> PrepareQueuePassAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var added = 0;
         // A connection that has just become operational gets its policies at once instead of waiting
         // for the hourly defaults pass; the check is a single EXISTS query.
         if (await ConnectionsWithoutPoliciesExistAsync(cancellationToken)) await EnsureDefaultPoliciesAsync(cancellationToken);
@@ -125,6 +195,11 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         // Jobs and policy timestamps of this pass are saved together below; nothing tracked by the
         // passes above may ride along.
         db.ChangeTracker.Clear();
+        return added;
+    }
+
+    private async Task<List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)>> SchedulablePoliciesAsync(CancellationToken cancellationToken)
+    {
         // The stock retry row is read also while it is off: it runs while one of the retired stock rows is on (StockRetryEnabled).
         var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AsNoTracking()
                                     join connection in db.PlatformConnections.AsNoTracking()
@@ -157,41 +232,19 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             // first and block fresh orders behind the shared orders lane.
             .OrderBy(row => ScheduledPolicyPriority(row.Policy.ResourceType))
             .ThenBy(row => row.Connection.Id)
+            .Select(row => (row.Policy, row.Connection))
             .ToList();
-        var bootstrapConnections = (await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.ConnectionId != null
-                && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)
-                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-            .Select(x => x.ConnectionId!.Value)
-            .Distinct()
-            .ToListAsync(cancellationToken)).ToHashSet();
-        HashSet<Guid>? webhookHealthy = null;
-        // Decision A: a stock reconcile pass is queued only for a connection whose automatic price/stock writes are open.
-        var openPriceStockConnections = new HashSet<Guid>();
-        foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
-            openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
-        // Write gates, plan item 6 phase F1: the catch-up flow's decision for each connection whose flow is on, compared with
-        // WritePermission's CatchUpSchedule stage (WriteGateShadow). Decides nothing.
-        foreach (var catchUp in policies.Where(row => row.Policy.ResourceType == StockRetryPolicy))
-            await WriteGateShadow.Current.CompareAsync(db, configuration, "ScheduledJobProducer.EnqueueDueAsync (catch-up)", catchUp.Policy.TenantId, catchUp.Connection.Id,
-                openPriceStockConnections.Contains(catchUp.Connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
-        var reservedExecutionGroups = new HashSet<string>(StringComparer.Ordinal);
-        var backgroundOrderReservations = new HashSet<Guid>();
-        var activeJobTypesByConnection = new Dictionary<Guid, List<string>>();
-        var scheduledPolicyIds = new List<Guid>();
+        return policies;
+    }
+
+    private void LogPolicyFailure(Exception exception, ConnectionSyncPolicy policy, PlatformConnection connection) =>
+        log.LogError(exception, "Scheduled policy {PolicyId} ({ResourceType}) of connection {ConnectionId} failed; it is skipped this pass and the other connections are scheduled",
+        policy.Id, policy.ResourceType, connection.Id);
+
+    private async Task<(List<DuePolicy> Due, int Failed)> DuePoliciesAsync(List<(ConnectionSyncPolicy Policy, PlatformConnection Connection)> policies, HashSet<Guid> bootstrapConnections,
+        HashSet<Guid> openPriceStockConnections, SchedulerTimingSettings timing, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var failedPolicies = 0;
-
-        // KUYRUK-10 (16 Nov 2026): the pass decides in three steps, so the lookups that used to run one by one for every
-        // policy (the latest question and return, open returns, whether a job key is taken) are read in a few queries:
-        //   1. the checks made from the policy row alone (as the loop made them first);
-        //   2. for the policies left, the batched reads; then each policy's own remaining checks, which end in the job
-        //      keys it would queue (its decision does not depend on what the other policies queue);
-        //   3. in policy order, the lane reservations of this pass and the taken keys decide what is queued.
-        // Each policy is still scheduled on its own: one that throws is logged and skipped (ScheduledPolicyIsolation).
-        void LogPolicyFailure(Exception exception, ConnectionSyncPolicy policy, PlatformConnection connection) =>
-            log.LogError(exception, "Scheduled policy {PolicyId} ({ResourceType}) of connection {ConnectionId} failed; it is skipped this pass and the other connections are scheduled",
-                policy.Id, policy.ResourceType, connection.Id);
-
         var duePolicies = new List<DuePolicy>();
         foreach (var row in policies)
         {
@@ -236,7 +289,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             if (!checkedRow) failedPolicies++;
             else if (due is not null) duePolicies.Add(due);
         }
+        return (duePolicies, failedPolicies);
+    }
 
+    private async Task<(List<PlannedPolicy> Planned, int Failed)> PlannedPoliciesAsync(List<DuePolicy> duePolicies, SchedulerTimingSettings timing, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        HashSet<Guid>? webhookHealthy = null;
+        var activeJobTypesByConnection = new Dictionary<Guid, List<string>>();
+        var failedPolicies = 0;
         // The batched reads: the latest question of the connections whose question read thins out while quiet, and for
         // the connections whose return read thins out, the latest return and whether one is open (the open-return scans
         // ask the same).
@@ -252,7 +312,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         HashSet<Guid> referenceBusyTenants = timing.ReferenceOneAtATime && duePolicies.Any(due => due.Policy.ResourceType == "REFERENCE_DATA")
             ? await ReferenceBusyTenantsAsync(cancellationToken)
             : [];
-
         var plannedPolicies = new List<PlannedPolicy>();
         foreach (var due in duePolicies)
         {
@@ -376,7 +435,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             if (!checkedRow) failedPolicies++;
             else if (planned is not null) plannedPolicies.Add(planned);
         }
+        return (plannedPolicies, failedPolicies);
+    }
 
+    private async Task<int> QueuePlannedAsync(List<PlannedPolicy> plannedPolicies, List<Guid> scheduledPolicyIds, bool atStartup, SchedulerTimingSettings timing, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var added = 0;
+        var reservedExecutionGroups = new HashSet<string>(StringComparer.Ordinal);
+        var backgroundOrderReservations = new HashSet<Guid>();
         // One read for every key the planned jobs would take (any status: a key in use is the job, ReuseAnyWithKey).
         var takenKeys = await TakenDedupKeysAsync(plannedPolicies.SelectMany(planned => planned.Jobs.Select(job => (planned.Policy.TenantId, planned.JobType, job.Dedup))), cancellationToken);
         var reservedReferenceTenants = new HashSet<Guid>();
@@ -424,43 +490,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             scheduledPolicyIds.Add(planned.Policy.Id);
             added += queuedCount;
         }
-        if (failedPolicies > 0)
-        {
-            Telemetry.MarketplaceHubTelemetry.ScheduledPolicyFailures.Add(failedPolicies);
-            log.LogWarning("Scheduler pass skipped {Failed} of {Total} sync policies that failed", failedPolicies, policies.Count);
-        }
-
-        // Tenants that have invoices (an EXISTS per tenant instead of a DISTINCT over every invoice).
-        var dueTenants = await db.Tenants.AsNoTracking()
-            .Where(tenant => db.Invoices.Any(invoice => invoice.TenantId == tenant.Id))
-            .Select(tenant => tenant.Id)
-            .ToListAsync(cancellationToken);
-        // Every 30 minutes (1 Nov 2026: every 5 minutes was 288 jobs a day, more than half of the invoice tab). The
-        // due list and its notices are therefore at most half an hour behind.
-        var invoiceBucket = InvoiceDueScanBucket(now);
-        var invoiceScans = dueTenants.Select(tenantId => (TenantId: tenantId, Dedup: $"scheduled:invoice-due:{tenantId:N}:{invoiceBucket}")).ToList();
-        var takenScanKeys = await TakenDedupKeysAsync(invoiceScans.Select(scan => (scan.TenantId, InvoicingJobTypes.InvoiceDueScan, scan.Dedup)), cancellationToken);
-        foreach (var (tenantId, dedup) in invoiceScans)
-        {
-            if (takenScanKeys.Contains((tenantId, InvoicingJobTypes.InvoiceDueScan, dedup))) continue;
-            JobEnqueuer.Add(db, NewJobRequest(tenantId, null, InvoicingJobTypes.InvoiceDueScan, dedup, "{}", now, $"scheduler-{Guid.NewGuid():N}"));
-            added++;
-        }
-
-        added += await QueueProductMediaArchiveAsync(now, cancellationToken);
-
-        // A reference read with nothing left to queue for its slot is still marked as scheduled (OneAtATime above).
-        if (added == 0 && scheduledPolicyIds.Count == 0) return 0;
-        // Another worker may win the unique dedup race for one of the rows: only that row is left out (scan 13 Nov 2026;
-        // the whole pass used to be thrown away and every other due job waited for the next pass).
-        if (added > 0) added = await SaveQueuedJobsAsync(cancellationToken);
-        // When each policy last queued its job is written on its own, without the policy's version check: a
-        // user saving a policy meanwhile no longer throws the whole pass away, and the save does not conflict
-        // with this write either.
-        if (scheduledPolicyIds.Count > 0)
-            await db.ConnectionSyncPolicies
-                .Where(policy => scheduledPolicyIds.Contains(policy.Id))
-                .ExecuteUpdateAsync(setters => setters.SetProperty(policy => policy.LastScheduledAt, now), cancellationToken);
         return added;
     }
 

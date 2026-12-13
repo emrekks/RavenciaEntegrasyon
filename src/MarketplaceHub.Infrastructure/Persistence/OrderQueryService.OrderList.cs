@@ -252,118 +252,149 @@ internal sealed partial class OrderQueryService
         return query;
     }
 
+    // Every list filter, one family after the other, in the order they were always applied (OrderFilterSqlGoldenTests pins
+    // the SQL they compose).
     internal void ApplyOrderFilters(ref IQueryable<Order> query, OrderListQuery options, Guid tenantId)
     {
-        if (options.LabelPrinted is { } printed)
-            query = printed ? query.Where(x => x.LabelPrintedAt != null) : query.Where(x => x.LabelPrintedAt == null);
+        query = ApplyLabelPrintedFilter(query, options);
         // Superseded packages (split parents, resent originals, the zero-ID
         // placeholder) neither match a tab nor count as invoice targets.
         var currentPackages = CurrentShipmentPackages();
-        var resendCreators = new[] { "transfer", "resend", "replacement" };
-        var resentNotShipped = options.ResentNotShipped == true;
-        var exchangeClaims = resentNotShipped ? db.ReturnClaims.Where(ExchangeResendRules.NotShipped(db)) : db.ReturnClaims;
-        var invoice = options.Invoice?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(invoice) && invoice != "ALL")
-        {
-            var fullyDeliveredInvoiceOrderIds = db.Invoices.AsNoTracking()
-                .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
-                    && candidate.SequencePurpose == "SALE" && candidate.Status == InvoiceStatus.Completed
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && (candidate.PackageId.HasValue
-                        ? currentPackages.Any(package => package.TenantId == tenantId && package.Id == candidate.PackageId.Value
-                            && package.Status != ShipmentPackageStatus.Cancelled
-                            && (db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED")
-                                || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
-                                    && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))
-                        : currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled)
-                            && !currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled
-                                && !((db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED"))
-                                    || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
-                                        && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))))
-                .Select(candidate => candidate.OrderId);
-            var completedInvoiceOrderIdsMissingDelivery = db.Invoices.AsNoTracking()
-                .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
-                    && candidate.SequencePurpose == "SALE" && candidate.Status == InvoiceStatus.Completed
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && (candidate.PackageId.HasValue
-                        ? !currentPackages.Any(package => package.TenantId == tenantId && package.Id == candidate.PackageId.Value
-                            && package.Status != ShipmentPackageStatus.Cancelled
-                            && (db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED")
-                                || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
-                                    && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))
-                        : !currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled)
-                            || currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled
-                                && !((db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED"))
-                                    || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
-                                        && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))))
-                .Select(candidate => candidate.OrderId);
-            // The same rules as the row label (IssuedInvoiceNotOnPlatform / IssuedInvoiceNeedsReview).
-            var activeProviderInvoices = db.Invoices.AsNoTracking()
-                .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
-                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
-            var notOnPlatformInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
-            var needsReviewInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
-            query = invoice switch
-            {
-                "FATURA_KESILDI" => query.Where(x => fullyDeliveredInvoiceOrderIds.Contains(x.Id)),
-                "FATURA_KONTROLDE" => query.Where(x =>
-                    fullyDeliveredInvoiceOrderIds.Contains(x.Id)
-                    || completedInvoiceOrderIdsMissingDelivery.Contains(x.Id)
-                    || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
-                        && (package.ManualInvoiceStatus == "UPLOADED"
-                            || package.ManualInvoiceStatus == null
-                                && (package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Received || package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Invoiced)))),
-                "FATURA_PLATFORMA_AKTARILMADI" => query.Where(x => notOnPlatformInvoiceOrderIds.Contains(x.Id)),
-                "FATURA_INCELEME_GEREKLI" => query.Where(x => needsReviewInvoiceOrderIds.Contains(x.Id)),
-                "FATURA_REDDEDILDI" => query.Where(x => !needsReviewInvoiceOrderIds.Contains(x.Id) && (
-                    db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                        && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                        && (i.Status == InvoiceStatus.Rejected || i.Status == InvoiceStatus.ValidationFailed || i.Status == InvoiceStatus.ManualReview))
-                    || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected))),
-                // The provider may hold the invoice: neither rejected nor issued until it is checked.
-                "FATURA_BELIRSIZ" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && i.Status == InvoiceStatus.UnknownResult)),
-                "FATURA_IPTAL" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && (i.Status == InvoiceStatus.Cancelled || i.Status == InvoiceStatus.CancelledLocal))),
-                "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
-                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && (i.Status == InvoiceStatus.Submitted || i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending))),
-                // A status set by hand decides here as on the label: "Faturası yüklendi" never waits, "Fatura bekliyor" does.
-                // A cancelled order (its row reads "İptal edildi") and a cancelled package wait for nothing; an order whose
-                // sale invoice was issued (any state but cancelled or a draft) carries that invoice's label instead.
-                "FATURA_BEKLIYOR" => query.Where(x => x.DerivedStatus != "CANCELLED" && (
-                    currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled && package.ManualInvoiceStatus == "PENDING")
-                    || !currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == "UPLOADED")
-                        && !db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
-                            && i.Status != InvoiceStatus.Cancelled && i.Status != InvoiceStatus.CancelledLocal && i.Status != InvoiceStatus.Draft
-                            && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                        && (currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.NotInvoiced)
-                            || (x.CustomerSnapshotJson.Contains("NOTINVOICED") || x.CustomerSnapshotJson.Contains("NOT_INVOICED"))
-                                // Read from the order, it still needs a package that is not cancelled (or none recorded yet).
-                                && (currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled)
-                                    || !currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id))
-                            // n11, PTT AVM and Pazarama do not report the state: no panel invoice and no observed one is waiting,
-                            // as the label reads it (an n11 order with an invoice link is shown for review instead).
-                            || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId
-                                    && UnverifiableInvoicePlatforms.Contains(connection.PlatformCode)
-                                    && (connection.PlatformCode != PlatformCodes.N11
-                                        || !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\":\"_%")
-                                            && !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\": \"_%")))
-                                && currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
-                                    && package.Status != ShipmentPackageStatus.Cancelled
-                                    && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Unknown)
-                                && !db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))))),
-                "FATURA_ISLENIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                    && (i.Status == InvoiceStatus.Draft || i.Status == InvoiceStatus.Validating || i.Status == InvoiceStatus.Ready || i.Status == InvoiceStatus.Submitting || i.Status == InvoiceStatus.Submitted
-                        || ((i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending) && i.LastErrorCode == null)))),
-                _ => query.Where(_ => false)
-            };
-        }
+        query = ApplyInvoiceFilter(query, options, tenantId, currentPackages);
+        query = ApplyInvoiceTypeFilter(query, options);
+        query = ApplyInvoiceRegionFilter(query, options, tenantId);
+        query = ApplyStatusFilter(query, options, tenantId, currentPackages);
+        query = ApplySearchFilter(query, options);
+        query = ApplyPlatformFilter(query, options);
+        query = ApplyListingFilters(query, options, tenantId);
+        query = ApplyCargoFilter(query, options, currentPackages);
+        query = ApplyDateFilters(query, options);
+    }
 
+    private static IQueryable<Order> ApplyLabelPrintedFilter(IQueryable<Order> query, OrderListQuery options)
+    {
+        if (options.LabelPrinted is { } printed)
+            query = printed ? query.Where(x => x.LabelPrintedAt != null) : query.Where(x => x.LabelPrintedAt == null);
+        return query;
+    }
+
+    private IQueryable<Order> ApplyInvoiceFilter(IQueryable<Order> query, OrderListQuery options, Guid tenantId, IQueryable<ShipmentPackage> currentPackages)
+    {
+        var invoice = options.Invoice?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(invoice) || invoice == "ALL") return query;
+        var (fullyDeliveredInvoiceOrderIds, completedInvoiceOrderIdsMissingDelivery) = CompletedInvoiceOrderIds(tenantId, currentPackages);
+        // The same rules as the row label (IssuedInvoiceNotOnPlatform / IssuedInvoiceNeedsReview).
+        var activeProviderInvoices = db.Invoices.AsNoTracking()
+            .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
+        var notOnPlatformInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
+        var needsReviewInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
+        return invoice switch
+        {
+            "FATURA_KESILDI" => query.Where(x => fullyDeliveredInvoiceOrderIds.Contains(x.Id)),
+            "FATURA_KONTROLDE" => query.Where(x =>
+                fullyDeliveredInvoiceOrderIds.Contains(x.Id)
+                || completedInvoiceOrderIdsMissingDelivery.Contains(x.Id)
+                || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
+                    && (package.ManualInvoiceStatus == "UPLOADED"
+                        || package.ManualInvoiceStatus == null
+                            && (package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Received || package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Invoiced)))),
+            "FATURA_PLATFORMA_AKTARILMADI" => query.Where(x => notOnPlatformInvoiceOrderIds.Contains(x.Id)),
+            "FATURA_INCELEME_GEREKLI" => query.Where(x => needsReviewInvoiceOrderIds.Contains(x.Id)),
+            "FATURA_REDDEDILDI" => query.Where(x => !needsReviewInvoiceOrderIds.Contains(x.Id) && (
+                db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
+                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                    && (i.Status == InvoiceStatus.Rejected || i.Status == InvoiceStatus.ValidationFailed || i.Status == InvoiceStatus.ManualReview))
+                || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected))),
+            // The provider may hold the invoice: neither rejected nor issued until it is checked.
+            "FATURA_BELIRSIZ" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
+                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && i.Status == InvoiceStatus.UnknownResult)),
+            "FATURA_IPTAL" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
+                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && (i.Status == InvoiceStatus.Cancelled || i.Status == InvoiceStatus.CancelledLocal))),
+            "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
+                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && (i.Status == InvoiceStatus.Submitted || i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending))),
+            "FATURA_BEKLIYOR" => query.Where(InvoiceWaitingRule(currentPackages)),
+            "FATURA_ISLENIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
+                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && (i.Status == InvoiceStatus.Draft || i.Status == InvoiceStatus.Validating || i.Status == InvoiceStatus.Ready || i.Status == InvoiceStatus.Submitting || i.Status == InvoiceStatus.Submitted
+                    || ((i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending) && i.LastErrorCode == null)))),
+            _ => query.Where(_ => false)
+        };
+    }
+
+    // The orders whose completed sale invoice (on an active provider) was confirmed on every current package it covers, and
+    // those whose one still waits for its confirmation on a package it covers. Built in one method: both read the same
+    // tenantId, which the SQL then carries as one parameter (OrderFilterSqlGoldenTests).
+    private (IQueryable<Guid> FullyDelivered, IQueryable<Guid> MissingDelivery) CompletedInvoiceOrderIds(Guid tenantId, IQueryable<ShipmentPackage> currentPackages)
+    {
+        var fullyDelivered = db.Invoices.AsNoTracking()
+            .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
+                && candidate.SequencePurpose == "SALE" && candidate.Status == InvoiceStatus.Completed
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && (candidate.PackageId.HasValue
+                    ? currentPackages.Any(package => package.TenantId == tenantId && package.Id == candidate.PackageId.Value
+                        && package.Status != ShipmentPackageStatus.Cancelled
+                        && (db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED")
+                            || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
+                                && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))
+                    : currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled)
+                        && !currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled
+                            && !((db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED"))
+                                || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
+                                    && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))))
+            .Select(candidate => candidate.OrderId);
+        var missingDelivery = db.Invoices.AsNoTracking()
+            .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
+                && candidate.SequencePurpose == "SALE" && candidate.Status == InvoiceStatus.Completed
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                && (candidate.PackageId.HasValue
+                    ? !currentPackages.Any(package => package.TenantId == tenantId && package.Id == candidate.PackageId.Value
+                        && package.Status != ShipmentPackageStatus.Cancelled
+                        && (db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED")
+                            || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
+                                && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))
+                    : !currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled)
+                        || currentPackages.Any(package => package.TenantId == tenantId && package.OrderId == candidate.OrderId && package.Status != ShipmentPackageStatus.Cancelled
+                            && !((db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id && state.Status == "CONFIRMED"))
+                                || (!db.MarketplaceDeliveryStates.Any(state => state.TenantId == tenantId && state.InvoiceId == candidate.Id && state.PackageId == package.Id)
+                                    && db.MarketplaceDeliveries.Any(delivery => delivery.TenantId == tenantId && delivery.InvoiceId == candidate.Id && delivery.PackageId == package.Id && delivery.Status == "CONFIRMED"))))))
+            .Select(candidate => candidate.OrderId);
+        return (fullyDelivered, missingDelivery);
+    }
+
+    // "Fatura Bekliyor": a status set by hand decides here as on the label: "Faturası yüklendi" never waits, "Fatura bekliyor"
+    // does. A cancelled order (its row reads "İptal edildi") and a cancelled package wait for nothing; an order whose
+    // sale invoice was issued (any state but cancelled or a draft) carries that invoice's label instead.
+    private Expression<Func<Order, bool>> InvoiceWaitingRule(IQueryable<ShipmentPackage> currentPackages) =>
+        x => x.DerivedStatus != "CANCELLED" && (
+            currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled && package.ManualInvoiceStatus == "PENDING")
+            || !currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == "UPLOADED")
+                && !db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
+                    && i.Status != InvoiceStatus.Cancelled && i.Status != InvoiceStatus.CancelledLocal && i.Status != InvoiceStatus.Draft
+                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
+                && (currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.NotInvoiced)
+                    || (x.CustomerSnapshotJson.Contains("NOTINVOICED") || x.CustomerSnapshotJson.Contains("NOT_INVOICED"))
+                        // Read from the order, it still needs a package that is not cancelled (or none recorded yet).
+                        && (currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.Status != ShipmentPackageStatus.Cancelled)
+                            || !currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id))
+                    // n11, PTT AVM and Pazarama do not report the state: no panel invoice and no observed one is waiting,
+                    // as the label reads it (an n11 order with an invoice link is shown for review instead).
+                    || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId
+                            && UnverifiableInvoicePlatforms.Contains(connection.PlatformCode)
+                            && (connection.PlatformCode != PlatformCodes.N11
+                                || !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\":\"_%")
+                                    && !EF.Functions.Like(x.CustomerSnapshotJson, "%\"invoiceLink\": \"_%")))
+                        && currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
+                            && package.Status != ShipmentPackageStatus.Cancelled
+                            && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Unknown)
+                        && !db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
+                            && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
+
+    private static IQueryable<Order> ApplyInvoiceTypeFilter(IQueryable<Order> query, OrderListQuery options)
+    {
         var invoiceType = options.InvoiceType?.Trim().ToUpperInvariant();
         // The buyer kind stored on the order by the invoice's own rule (OrderBuyerTypes), the value the row label shows:
         // Kurumsal is a corporate buyer with or without its tax number, "Kurumsal · Vergi No Yok" only the latter. An
@@ -374,7 +405,11 @@ internal sealed partial class OrderQueryService
             query = query.Where(x => x.BuyerType == OrderBuyerTypeView.CorporateTaxIdMissing);
         else if (invoiceType == "BIREYSEL")
             query = query.Where(x => x.BuyerType == OrderBuyerTypeView.Individual);
+        return query;
+    }
 
+    private IQueryable<Order> ApplyInvoiceRegionFilter(IQueryable<Order> query, OrderListQuery options, Guid tenantId)
+    {
         var invoiceRegion = options.InvoiceRegion?.Trim().ToUpperInvariant();
         // The region follows the "Mikro İhracat" label (OrderMicroExportRules, also the row flag and the card), not a text search over the
         // whole package: a company named "... İthalat İhracat Ltd." or a "MICRO FIBER" product is no export (SIPARIS-STOK-3).
@@ -386,133 +421,158 @@ internal sealed partial class OrderQueryService
             query = query.Where(OrderMicroExportRules.DomesticInDatabase(db, tenantId));
         else if (invoiceRegion == "UNKNOWN")
             query = query.Where(OrderMicroExportRules.UnknownInDatabase(db, tenantId));
+        return query;
+    }
 
+    private IQueryable<Order> ApplyStatusFilter(IQueryable<Order> query, OrderListQuery options, Guid tenantId, IQueryable<ShipmentPackage> currentPackages)
+    {
         var status = options.Status?.Trim().ToUpperInvariant();
         // The dashboard's "Geciken Siparişler" card opens this view: exactly the orders that card counts.
         if (status == "LATE")
         {
             var late = DashboardReadService.LateOrderMetricsQuery(db, tenantId, timeProvider.GetUtcNow());
-            query = query.Where(order => late.Any(lateOrder => lateOrder.Id == order.Id));
+            return query.Where(order => late.Any(lateOrder => lateOrder.Id == order.Id));
         }
-        else if (!string.IsNullOrWhiteSpace(status) && status != "ALL")
-        {
-            var derivedStatuses = DerivedStatusesForOrderTab(status);
-            var packageStatuses = PackageStatusesForOrderTab(status);
-            var unpackagedNew = HepsiburadaUnpackagedNewOrders(tenantId);
-            var unpackagedOnHold = HepsiburadaUnpackagedOnHoldOrders(tenantId);
-            var unpackagedDelivered = HepsiburadaUnpackagedDeliveredOrders(tenantId);
-            Expression<Func<Order, bool>> marketplaceRule = status == "CANCELLED"
-                // Orders cancelled whole, and the cancelled products of orders that stay open (a cancelled split
-                // package, or a line with a cancelled quantity): the list shows only their cancelled lines here.
-                ? order => order.DerivedStatus == "CANCELLED"
-                    || (!db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify)
-                        && currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.Cancelled))
-                    || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0)
-                // Every order with some products cancelled but not cancelled whole, delivered ones too (owner's call,
-                // 1 Nov 2026); an open one stays in its own status tab as well.
-                : status == "PARTIALLY_CANCELLED"
-                ? order => order.DerivedStatus != "CANCELLED"
-                    && (currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.PartiallyCancelled)
-                        || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0))
-                : derivedStatuses is not null
-                ? order => derivedStatuses.Contains(order.DerivedStatus)
-                : packageStatuses is not null
-                ? status switch
-                {
-                    // Yeni and İşleme Alınanlar list the orders still to ship: an order the marketplace cancelled whole is
-                    // in neither, while its package still reads open. Hepsiburada cancels the line first (lineitems/cancel
-                    // webhook) and unpacks the package minutes later (live 4240894023 on 26 Nov 2026: 3 m 45 s, 4047024475
-                    // on 24 Nov: 29 m 32 s); in between the order was CANCELLED with an Open (ReadyToShip) package.
-                    "NEW" => order => order.DerivedStatus != "CANCELLED"
-                        && (currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status))
-                        || unpackagedNew.Any(newOrder => newOrder.Id == order.Id)),
-                    "PROCESSING" => order => order.DerivedStatus != "CANCELLED"
-                        && currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status)),
-                    // A Hepsiburada undelivered package is Teslim Edilemedi like every other marketplace's (it was
-                    // listed under Askıda instead of Kargoda before 5 Nov 2026).
-                    "ON_HOLD" => order => currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status))
-                        || unpackagedOnHold.Any(holdOrder => holdOrder.Id == order.Id),
-                    "DELIVERED" => order => currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status))
-                        || unpackagedDelivered.Any(deliveredOrder => deliveredOrder.Id == order.Id),
-                    // An order without a live package that is reviewed because its marketplace status is unknown
-                    // (a Hepsiburada lifecycle status the panel cannot read) is listed here too.
-                    "MANUAL_REVIEW" => order => currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status))
-                        || order.DerivedStatus == "MANUAL_REVIEW"
-                            && !currentPackages.Any(package => package.TenantId == order.TenantId
-                                && package.OrderId == order.Id
-                                && package.Status != ShipmentPackageStatus.Cancelled),
-                    // A parcel the carrier could not deliver and brought back is Teslim Edilemedi too, while it stays
-                    // under İade Edildi (owner, 17 Nov 2026); the tabs are counted one by one, never summed.
-                    "UNDELIVERED" => Either(
-                        order => currentPackages.Any(package => package.TenantId == order.TenantId
-                            && package.OrderId == order.Id
-                            && packageStatuses.Contains(package.Status)),
-                        UndeliveredReturnInDatabase(currentPackages)),
-                    _ => order => currentPackages.Any(package => package.TenantId == order.TenantId
-                        && package.OrderId == order.Id
-                        && packageStatuses.Contains(package.Status))
-                }
-                : status switch
-                {
-                    // originPackageIds is also present for split/cancel packages;
-                    // only Trendyol's explicit creator marker identifies a resend.
-                    "RESENT" => x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.OriginExternalPackageId != null && package.Status != ShipmentPackageStatus.Cancelled && package.CreatedBy != null && resendCreators.Contains(package.CreatedBy)
-                        && (!resentNotShipped || ResentNotShippedStatuses.Contains(package.Status)))
-                        // An exchange (owner, 18 Nov 2026): Trendyol's order reads never return its new package, so an order
-                        // is a resend too when its exchange claim names the package (getClaims replacementOutboundpackageinfo)
-                        // or the owner marked the exchange made; it waits for the carrier until the package's tracking link comes
-                        // or the owner marks it handed to the carrier (ExchangeResendRules; a tracking number alone does not).
-                        // Not handed over: ExchangeResendRules.NotShipped (a Hepsiburada exchange closes when its exchange line ships).
-                        || exchangeClaims.Any(claim => claim.TenantId == x.TenantId && claim.OrderId == x.Id && claim.Status != ReturnClaimStatus.Cancelled
-                            && claim.CustomerRequest == ReturnCustomerRequestPolicy.Change
-                            && (claim.ReplacementPackageId != null || claim.ResolvedWith == ReturnCustomerRequestPolicy.Change))
-                        // A re-shipment the owner added by hand (owner, 23 Nov 2026; ManualResendService), "Elle Eklendi",
-                        // waiting until he marks it handed to the carrier.
-                        || db.ManualResends.Any(record => record.TenantId == x.TenantId && record.OrderId == x.Id && (!resentNotShipped || record.ShippedAt == null)),
-                    // UNVERIFIED (a Hepsiburada order known only from a claim) and any other order status.
-                    _ => x => x.DerivedStatus == status
-                };
-            // A Shopify order with a current panel status (O13) is in the tabs of that status only,
-            // never in the tabs of its packages: its badge shows the panel status.
-            var manualStatuses = ManualShopifyStatusesForOrderTab(status);
-            query = query.Where(WithManualShopifyStatus(HasCurrentManualShopifyStatus(tenantId), order => manualStatuses.Contains(order.DerivedStatus), marketplaceRule));
-        }
+        if (string.IsNullOrWhiteSpace(status) || status == "ALL") return query;
+        var marketplaceRule = MarketplaceStatusRule(status, options, tenantId, currentPackages);
+        // A Shopify order with a current panel status (O13) is in the tabs of that status only,
+        // never in the tabs of its packages: its badge shows the panel status.
+        var manualStatuses = ManualShopifyStatusesForOrderTab(status);
+        return query.Where(WithManualShopifyStatus(HasCurrentManualShopifyStatus(tenantId), order => manualStatuses.Contains(order.DerivedStatus), marketplaceRule));
+    }
 
+    // A status tab's rule for a marketplace order (a Shopify order with a panel status goes by that status instead).
+    private Expression<Func<Order, bool>> MarketplaceStatusRule(string status, OrderListQuery options, Guid tenantId, IQueryable<ShipmentPackage> currentPackages)
+    {
+        var derivedStatuses = DerivedStatusesForOrderTab(status);
+        var packageStatuses = PackageStatusesForOrderTab(status);
+        var unpackagedNew = HepsiburadaUnpackagedNewOrders(tenantId);
+        var unpackagedOnHold = HepsiburadaUnpackagedOnHoldOrders(tenantId);
+        var unpackagedDelivered = HepsiburadaUnpackagedDeliveredOrders(tenantId);
+        return status == "CANCELLED"
+            // Orders cancelled whole, and the cancelled products of orders that stay open (a cancelled split
+            // package, or a line with a cancelled quantity): the list shows only their cancelled lines here.
+            ? order => order.DerivedStatus == "CANCELLED"
+                || (!db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify)
+                    && currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.Cancelled))
+                || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0)
+            // Every order with some products cancelled but not cancelled whole, delivered ones too (owner's call,
+            // 1 Nov 2026); an open one stays in its own status tab as well.
+            : status == "PARTIALLY_CANCELLED"
+            ? order => order.DerivedStatus != "CANCELLED"
+                && (currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.PartiallyCancelled)
+                    || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0))
+            : derivedStatuses is not null
+            ? order => derivedStatuses.Contains(order.DerivedStatus)
+            : packageStatuses is not null
+            ? PackageStatusRule(status, packageStatuses, currentPackages, unpackagedNew, unpackagedOnHold, unpackagedDelivered)
+            : OrderStatusRule(status, options, currentPackages);
+    }
+
+    // A tab read from the order's current packages (and, for some, from Hepsiburada orders not packaged yet).
+    private Expression<Func<Order, bool>> PackageStatusRule(string status, ShipmentPackageStatus[] packageStatuses, IQueryable<ShipmentPackage> currentPackages,
+        IQueryable<Order> unpackagedNew, IQueryable<Order> unpackagedOnHold, IQueryable<Order> unpackagedDelivered) => status switch
+        {
+            // Yeni and İşleme Alınanlar list the orders still to ship: an order the marketplace cancelled whole is
+            // in neither, while its package still reads open. Hepsiburada cancels the line first (lineitems/cancel
+            // webhook) and unpacks the package minutes later (live 4240894023 on 26 Nov 2026: 3 m 45 s, 4047024475
+            // on 24 Nov: 29 m 32 s); in between the order was CANCELLED with an Open (ReadyToShip) package.
+            "NEW" => order => order.DerivedStatus != "CANCELLED"
+                && (currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status))
+                || unpackagedNew.Any(newOrder => newOrder.Id == order.Id)),
+            "PROCESSING" => order => order.DerivedStatus != "CANCELLED"
+                && currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status)),
+            // A Hepsiburada undelivered package is Teslim Edilemedi like every other marketplace's (it was
+            // listed under Askıda instead of Kargoda before 5 Nov 2026).
+            "ON_HOLD" => order => currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status))
+                || unpackagedOnHold.Any(holdOrder => holdOrder.Id == order.Id),
+            "DELIVERED" => order => currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status))
+                || unpackagedDelivered.Any(deliveredOrder => deliveredOrder.Id == order.Id),
+            // An order without a live package that is reviewed because its marketplace status is unknown
+            // (a Hepsiburada lifecycle status the panel cannot read) is listed here too.
+            "MANUAL_REVIEW" => order => currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status))
+                || order.DerivedStatus == "MANUAL_REVIEW"
+                    && !currentPackages.Any(package => package.TenantId == order.TenantId
+                        && package.OrderId == order.Id
+                        && package.Status != ShipmentPackageStatus.Cancelled),
+            // A parcel the carrier could not deliver and brought back is Teslim Edilemedi too, while it stays
+            // under İade Edildi (owner, 17 Nov 2026); the tabs are counted one by one, never summed.
+            "UNDELIVERED" => Either(
+                order => currentPackages.Any(package => package.TenantId == order.TenantId
+                    && package.OrderId == order.Id
+                    && packageStatuses.Contains(package.Status)),
+                UndeliveredReturnInDatabase(currentPackages)),
+            _ => order => currentPackages.Any(package => package.TenantId == order.TenantId
+                && package.OrderId == order.Id
+                && packageStatuses.Contains(package.Status))
+        };
+
+    // A tab that is neither a package status nor a derived status group: the resends, or the order's own status.
+    private Expression<Func<Order, bool>> OrderStatusRule(string status, OrderListQuery options, IQueryable<ShipmentPackage> currentPackages)
+    {
+        var resendCreators = new[] { "transfer", "resend", "replacement" };
+        var resentNotShipped = options.ResentNotShipped == true;
+        var exchangeClaims = resentNotShipped ? db.ReturnClaims.Where(ExchangeResendRules.NotShipped(db)) : db.ReturnClaims;
+        return status switch
+        {
+            // originPackageIds is also present for split/cancel packages;
+            // only Trendyol's explicit creator marker identifies a resend.
+            "RESENT" => x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.OriginExternalPackageId != null && package.Status != ShipmentPackageStatus.Cancelled && package.CreatedBy != null && resendCreators.Contains(package.CreatedBy)
+                && (!resentNotShipped || ResentNotShippedStatuses.Contains(package.Status)))
+                // An exchange (owner, 18 Nov 2026): Trendyol's order reads never return its new package, so an order
+                // is a resend too when its exchange claim names the package (getClaims replacementOutboundpackageinfo)
+                // or the owner marked the exchange made; it waits for the carrier until the package's tracking link comes
+                // or the owner marks it handed to the carrier (ExchangeResendRules; a tracking number alone does not).
+                // Not handed over: ExchangeResendRules.NotShipped (a Hepsiburada exchange closes when its exchange line ships).
+                || exchangeClaims.Any(claim => claim.TenantId == x.TenantId && claim.OrderId == x.Id && claim.Status != ReturnClaimStatus.Cancelled
+                    && claim.CustomerRequest == ReturnCustomerRequestPolicy.Change
+                    && (claim.ReplacementPackageId != null || claim.ResolvedWith == ReturnCustomerRequestPolicy.Change))
+                // A re-shipment the owner added by hand (owner, 23 Nov 2026; ManualResendService), "Elle Eklendi",
+                // waiting until he marks it handed to the carrier.
+                || db.ManualResends.Any(record => record.TenantId == x.TenantId && record.OrderId == x.Id && (!resentNotShipped || record.ShippedAt == null)),
+            // UNVERIFIED (a Hepsiburada order known only from a claim) and any other order status.
+            _ => x => x.DerivedStatus == status
+        };
+    }
+
+    private IQueryable<Order> ApplySearchFilter(IQueryable<Order> query, OrderListQuery options)
+    {
         // Bounded once (TurkishSearchText.Bounded): the list, its counters and summary read the same term.
         var search = TurkishSearchText.Bounded(options.Search);
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            // The customer snapshot holds identity, tax and phone numbers: a
-            // term without letters (a number) is only matched against order,
-            // product and barcode fields, never against the snapshot.
-            // Nor against its e-mail fields: the list no longer shows the e-mail.
-            // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all: neither the snapshot nor the
-            // kept customer name below.
-            var searchCustomer = options.SearchPersonalData && SearchesCustomerSnapshot(search);
-            var customerPattern = searchCustomer ? CustomerSnapshotSearchPattern(search) : null;
-            var customerNeedle = searchCustomer ? CustomerSnapshotSearchNeedle(search) : null;
-            // Case-insensitive, the Turkish way too: the product title and the term are both folded
-            // (TurkishSearchText), so "ışık" finds "Işıklı" on the en_US database.
-            var (asTyped, folded) = SearchPatterns(search);
-            // The customer name the list shows (Order.CustomerSearchName, from any of the three snapshots), by the same rule.
-            var namePattern = options.SearchPersonalData ? ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search)) : null;
-            query = query.Where(x => EF.Functions.ILike(x.OrderNumber, asTyped, LikeEscape) || EF.Functions.ILike(x.ExternalOrderId, asTyped, LikeEscape)
-                || (customerPattern != null && customerNeedle != null && Regex.IsMatch(x.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(x.CustomerSnapshotJson, customerPattern))
-                || (namePattern != null && x.CustomerSearchName != null && Regex.IsMatch(x.CustomerSearchName, namePattern))
-                || db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id
-                    && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)))));
-        }
+        if (string.IsNullOrWhiteSpace(search)) return query;
+        // The customer snapshot holds identity, tax and phone numbers: a
+        // term without letters (a number) is only matched against order,
+        // product and barcode fields, never against the snapshot.
+        // Nor against its e-mail fields: the list no longer shows the e-mail.
+        // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all: neither the snapshot nor the
+        // kept customer name below.
+        var searchCustomer = options.SearchPersonalData && SearchesCustomerSnapshot(search);
+        var customerPattern = searchCustomer ? CustomerSnapshotSearchPattern(search) : null;
+        var customerNeedle = searchCustomer ? CustomerSnapshotSearchNeedle(search) : null;
+        // Case-insensitive, the Turkish way too: the product title and the term are both folded
+        // (TurkishSearchText), so "ışık" finds "Işıklı" on the en_US database.
+        var (asTyped, folded) = SearchPatterns(search);
+        // The customer name the list shows (Order.CustomerSearchName, from any of the three snapshots), by the same rule.
+        var namePattern = options.SearchPersonalData ? ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search)) : null;
+        return query.Where(x => EF.Functions.ILike(x.OrderNumber, asTyped, LikeEscape) || EF.Functions.ILike(x.ExternalOrderId, asTyped, LikeEscape)
+            || (customerPattern != null && customerNeedle != null && Regex.IsMatch(x.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(x.CustomerSnapshotJson, customerPattern))
+            || (namePattern != null && x.CustomerSearchName != null && Regex.IsMatch(x.CustomerSearchName, namePattern))
+            || db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id
+                && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)))));
+    }
 
+    private IQueryable<Order> ApplyPlatformFilter(IQueryable<Order> query, OrderListQuery options)
+    {
         var platforms = options.Platforms?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim().ToUpperInvariant()).Distinct().ToArray() ?? [];
         var platform = options.Platform?.Trim().ToUpperInvariant();
         if (platforms.Length > 0)
@@ -523,7 +583,12 @@ internal sealed partial class OrderQueryService
             query = query.Where(x =>
                 db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId
                     && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED") && connection.PlatformCode == platform));
+        return query;
+    }
 
+    // Open or closed orders, micro-export orders and partly cancelled orders, in this order.
+    private IQueryable<Order> ApplyListingFilters(IQueryable<Order> query, OrderListQuery options, Guid tenantId)
+    {
         var listing = options.Listing?.Trim().ToUpperInvariant();
         if (listing == "OPEN") query = query.Where(x => x.DerivedStatus != "DELIVERED" && x.DerivedStatus != "CANCELLED" && x.DerivedStatus != "RETURNED");
         // Micro-export orders: the "Mikro İhracat" label's rule (OrderMicroExportRules), as the row flag and the card read it.
@@ -533,11 +598,19 @@ internal sealed partial class OrderQueryService
         if (options.PartialCancel == true)
             query = query.Where(x => x.DerivedStatus != "CANCELLED" && db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id && line.CancelledQuantity > 0));
         if (listing == "CLOSED") query = query.Where(x => x.DerivedStatus == "DELIVERED" || x.DerivedStatus == "CANCELLED" || x.DerivedStatus == "RETURNED");
+        return query;
+    }
 
+    private static IQueryable<Order> ApplyCargoFilter(IQueryable<Order> query, OrderListQuery options, IQueryable<ShipmentPackage> currentPackages)
+    {
         var cargo = options.Cargo?.Trim();
         if (!string.IsNullOrWhiteSpace(cargo) && cargo != "ALL")
             query = query.Where(x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.CargoProviderExternalId == cargo));
+        return query;
+    }
 
+    private IQueryable<Order> ApplyDateFilters(IQueryable<Order> query, OrderListQuery options)
+    {
         // Sipariş Tarihi is the real order time on every platform (Trendyol's orderDate is read from its GMT+3 epoch).
         if (options.DateFrom?.ToUniversalTime() is { } dateFrom)
             query = query.Where(x => x.OrderedAt >= dateFrom);
@@ -553,6 +626,7 @@ internal sealed partial class OrderQueryService
                 && (cancelFrom == null || (line.CancelledAt ?? line.CancelSeenAt) >= cancelFrom)
                 && (cancelTo == null || (line.CancelledAt ?? line.CancelSeenAt) <= cancelTo)));
         }
+        return query;
     }
 
     // Status counters are package-based because a marketplace order may be

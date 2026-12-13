@@ -1,0 +1,374 @@
+# mixed, read
+{
+  "Source": "trendyol-finance",
+  "LastSyncedAt": "2026-10-16T21:00:00+00:00",
+  "CoveredFrom": "2026-07-16T21:00:00+00:00",
+  "CoveredThrough": "2026-10-16T21:00:00+00:00",
+  "FinanceOrders": 2,
+  "SettledOrders": 1,
+  "Coverage": 0.5,
+  "RealCostTotal": 97.80,
+  "Commission": {
+    "Real": 17,
+    "RealOrders": 1,
+    "EstimatedForSettled": 21.5,
+    "EstimatedForUnsettled": 25.15,
+    "Combined": 42.15,
+    "MissingOrders": 1
+  },
+  "Cargo": {
+    "Real": 44.24,
+    "BilledOrders": 1,
+    "UnbilledOrders": 1,
+    "AveragePerOrder": 98.34,
+    "SampleOrders": 2,
+    "Estimated": 227.93,
+    "Combined": 272.17,
+    "PlatformOrders": 1,
+    "PlatformEstimated": 129.59,
+    "DesiSources": {
+      "Marketplace": 0,
+      "Manual": 1,
+      "Measured": 0,
+      "Default": 0,
+      "MeasuredParcels": 0
+    },
+    "UnbilledReturns": 0,
+    "UnestimatedOrders": 0,
+    "ReturnBilled": 10,
+    "ReturnBilledOrders": 1,
+    "ReturnOperationFees": 0,
+    "ReturnOperationRecords": 0
+  },
+  "Lines": [
+    {
+      "Category": "SALE",
+      "Label": "Sat\u0131\u015F",
+      "IsCost": false,
+      "Amount": -100,
+      "Records": 1,
+      "OrderLinked": -100,
+      "Estimated": 0
+    },
+    {
+      "Category": "DISCOUNT",
+      "Label": "\u0130ndirim",
+      "IsCost": false,
+      "Amount": 5,
+      "Records": 1,
+      "OrderLinked": 5,
+      "Estimated": 0
+    },
+    {
+      "Category": "COUPON",
+      "Label": "Kupon",
+      "IsCost": false,
+      "Amount": 2.5,
+      "Records": 1,
+      "OrderLinked": 2.5,
+      "Estimated": 0
+    },
+    {
+      "Category": "COMMISSION",
+      "Label": "Komisyon",
+      "IsCost": true,
+      "Amount": 17,
+      "Records": 2,
+      "OrderLinked": 17,
+      "Estimated": 0
+    },
+    {
+      "Category": "CARGO",
+      "Label": "Kargo",
+      "IsCost": true,
+      "Amount": 44.24,
+      "Records": 2,
+      "OrderLinked": 44.24,
+      "Estimated": 0
+    },
+    {
+      "Category": "SERVICE_FEE",
+      "Label": "Platform hizmet bedeli",
+      "IsCost": true,
+      "Amount": 32.88,
+      "Records": 1,
+      "OrderLinked": 6.5,
+      "Estimated": 26.38
+    },
+    {
+      "Category": "STOPPAGE",
+      "Label": "Stopaj",
+      "IsCost": true,
+      "Amount": 3.68,
+      "Records": 0,
+      "OrderLinked": 0,
+      "Estimated": 3.68
+    }
+  ],
+  "Channels": [
+    {
+      "ConnectionId": "store",
+      "PlatformCode": "TRENDYOL",
+      "DisplayName": "Trendyol Ravencia",
+      "Source": "trendyol-finance",
+      "RealCommission": 17,
+      "EstimatedCommission": 10.75,
+      "Amounts": [
+        {
+          "Category": "CARGO",
+          "Amount": 44.24
+        },
+        {
+          "Category": "SERVICE_FEE",
+          "Amount": 19.69
+        },
+        {
+          "Category": "STOPPAGE",
+          "Amount": 1.50
+        }
+      ],
+      "EstimatedCargo": 98.34,
+      "Total": 191.52
+    },
+    {
+      "ConnectionId": "7b2f0c1e-0000-4000-8000-0000000000c2",
+      "PlatformCode": "HEPSIBURADA",
+      "DisplayName": "Hepsiburada Ravencia",
+      "Source": "trendyol-finance",
+      "RealCommission": 0,
+      "EstimatedCommission": 0,
+      "Amounts": [
+        {
+          "Category": "SERVICE_FEE",
+          "Amount": 13.19
+        },
+        {
+          "Category": "STOPPAGE",
+          "Amount": 2.18
+        }
+      ],
+      "EstimatedCargo": 129.59,
+      "Total": 144.96
+    },
+    {
+      "ConnectionId": "7b2f0c1e-0000-4000-8000-0000000000c1",
+      "PlatformCode": "TRENDYOL",
+      "DisplayName": "Trendyol Ikinci",
+      "Source": "estimate",
+      "RealCommission": 0,
+      "EstimatedCommission": 14.4,
+      "Amounts": [],
+      "EstimatedCargo": 0,
+      "Total": 14.4
+    }
+  ],
+  "Products": [
+    {
+      "VariantId": null,
+      "Title": "K\u0131l\u0131f",
+      "Sku": "KLF-1",
+      "Barcode": "BAR-1",
+      "Commission": 17,
+      "Discount": 5,
+      "Coupon": 2.5,
+      "Records": 3
+    }
+  ],
+  "NetVat": {
+    "SalesVat": 35.15,
+    "ProductCostVat": 13.18,
+    "ExpenseVat": 57.87,
+    "Net": -35.90
+  },
+  "Unlinked": [
+    {
+      "Category": "SALE",
+      "Label": "Sat\u0131\u015F",
+      "IsCost": false,
+      "Amount": -80,
+      "Records": 1
+    },
+    {
+      "Category": "COMMISSION",
+      "Label": "Komisyon",
+      "IsCost": true,
+      "Amount": 12,
+      "Records": 1
+    },
+    {
+      "Category": "CARGO",
+      "Label": "Kargo",
+      "IsCost": true,
+      "Amount": 138.34,
+      "Records": 2
+    },
+    {
+      "Category": "ADVERTISING",
+      "Label": "Reklam",
+      "IsCost": true,
+      "Amount": 250,
+      "Records": 1
+    },
+    {
+      "Category": "OTHER",
+      "Label": "Di\u011Fer",
+      "IsCost": false,
+      "Amount": -3,
+      "Records": 1
+    }
+  ],
+  "UnlinkedTotal": 400.34,
+  "CoveredByEstimate": [
+    {
+      "Category": "SERVICE_FEE",
+      "Label": "Platform hizmet bedeli",
+      "IsCost": true,
+      "Amount": 9.99,
+      "Records": 1
+    },
+    {
+      "Category": "STOPPAGE",
+      "Label": "Stopaj",
+      "IsCost": true,
+      "Amount": 1,
+      "Records": 1
+    }
+  ]
+}
+# mixed, no statement
+{
+  "Source": "estimate",
+  "LastSyncedAt": null,
+  "CoveredFrom": null,
+  "CoveredThrough": null,
+  "FinanceOrders": 0,
+  "SettledOrders": 0,
+  "Coverage": null,
+  "RealCostTotal": 15.37,
+  "Commission": {
+    "Real": 0,
+    "RealOrders": 0,
+    "EstimatedForSettled": 0,
+    "EstimatedForUnsettled": 46.65,
+    "Combined": 46.65,
+    "MissingOrders": 1
+  },
+  "Cargo": {
+    "Real": 0,
+    "BilledOrders": 0,
+    "UnbilledOrders": 0,
+    "AveragePerOrder": null,
+    "SampleOrders": 0,
+    "Estimated": 129.59,
+    "Combined": 129.59,
+    "PlatformOrders": 1,
+    "PlatformEstimated": 129.59,
+    "DesiSources": {
+      "Marketplace": 0,
+      "Manual": 1,
+      "Measured": 0,
+      "Default": 0,
+      "MeasuredParcels": 0
+    },
+    "UnbilledReturns": 0,
+    "UnestimatedOrders": 0,
+    "ReturnBilled": 0,
+    "ReturnBilledOrders": 0,
+    "ReturnOperationFees": 0,
+    "ReturnOperationRecords": 0
+  },
+  "Lines": [
+    {
+      "Category": "SERVICE_FEE",
+      "Label": "Platform hizmet bedeli",
+      "IsCost": true,
+      "Amount": 13.19,
+      "Records": 0,
+      "OrderLinked": 0,
+      "Estimated": 13.19
+    },
+    {
+      "Category": "STOPPAGE",
+      "Label": "Stopaj",
+      "IsCost": true,
+      "Amount": 2.18,
+      "Records": 0,
+      "OrderLinked": 0,
+      "Estimated": 2.18
+    }
+  ],
+  "Channels": [
+    {
+      "ConnectionId": "7b2f0c1e-0000-4000-8000-0000000000c2",
+      "PlatformCode": "HEPSIBURADA",
+      "DisplayName": "Hepsiburada Ravencia",
+      "Source": "trendyol-finance",
+      "RealCommission": 0,
+      "EstimatedCommission": 0,
+      "Amounts": [
+        {
+          "Category": "SERVICE_FEE",
+          "Amount": 13.19
+        },
+        {
+          "Category": "STOPPAGE",
+          "Amount": 2.18
+        }
+      ],
+      "EstimatedCargo": 129.59,
+      "Total": 144.96
+    },
+    {
+      "ConnectionId": "store",
+      "PlatformCode": "TRENDYOL",
+      "DisplayName": "Trendyol Ravencia",
+      "Source": "estimate",
+      "RealCommission": 0,
+      "EstimatedCommission": 32.25,
+      "Amounts": [],
+      "EstimatedCargo": 0,
+      "Total": 32.25
+    },
+    {
+      "ConnectionId": "7b2f0c1e-0000-4000-8000-0000000000c1",
+      "PlatformCode": "TRENDYOL",
+      "DisplayName": "Trendyol Ikinci",
+      "Source": "estimate",
+      "RealCommission": 0,
+      "EstimatedCommission": 14.4,
+      "Amounts": [],
+      "EstimatedCargo": 0,
+      "Total": 14.4
+    }
+  ],
+  "Products": [],
+  "NetVat": {
+    "SalesVat": 35.15,
+    "ProductCostVat": 13.18,
+    "ExpenseVat": 31.57,
+    "Net": -9.60
+  },
+  "Unlinked": [],
+  "UnlinkedTotal": 0,
+  "CoveredByEstimate": []
+}
+# no statement, no tariff orders
+{
+  "Source": "estimate",
+  "LastSyncedAt": null,
+  "CoveredFrom": null,
+  "CoveredThrough": null,
+  "FinanceOrders": 2,
+  "SettledOrders": 0,
+  "Coverage": null,
+  "RealCostTotal": null,
+  "Commission": null,
+  "Cargo": null,
+  "Lines": [],
+  "Channels": [],
+  "Products": [],
+  "NetVat": null,
+  "Unlinked": [],
+  "UnlinkedTotal": 0,
+  "CoveredByEstimate": null
+}

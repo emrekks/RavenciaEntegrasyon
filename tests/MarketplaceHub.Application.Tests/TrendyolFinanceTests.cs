@@ -753,6 +753,88 @@ public sealed class TrendyolFinanceTests
 
     // Two delivered Trendyol orders of 15 Oct: A (one line of 100, barcode BAR-1) and B (one line of 50), both with a
     // 21.5% commission on the line.
+    // Characterisation of ReportCosts.Build as a whole (before it was split into stages): a read Trendyol store with real,
+    // unlinked, covered and itemized cargo records, an unread Trendyol store and a Hepsiburada store costed from its tariff,
+    // the same period without any statement, and a period that takes the early return. Every figure of the view is pinned
+    // in ReportCosts.golden.json (set MARKETPLACEHUB_UPDATE_REPORT_COSTS_GOLDEN=1 and run this test once to record it).
+    [Fact]
+    public void The_costs_view_of_a_mixed_period_matches_the_recorded_golden()
+    {
+        var (input, orderA, orderB, store) = ReportFixture();
+        var unread = Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000c1");
+        var hepsiburada = Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000c2");
+        var (orderC, orderD) = (Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000d1"), Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000d2"));
+        var (lineC, lineD) = (Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000e1"), Guid.Parse("7b2f0c1e-0000-4000-8000-0000000000e2"));
+        var at = input.Period.Start.AddHours(12);
+        var mixed = input with
+        {
+            Channels = new Dictionary<Guid, ReportChannelView>(input.Channels)
+            {
+                [unread] = new(unread, "TRENDYOL", "Trendyol Ikinci", false),
+                [hepsiburada] = new(hepsiburada, "HEPSIBURADA", "Hepsiburada Ravencia", false)
+            },
+            Orders =
+            [
+                .. input.Orders,
+                new() { Id = orderC, ConnectionId = unread, OrderNumber = "C-1", DerivedStatus = "DELIVERED", Amount = 80m, LineValue = 80m, RealAt = at, OrderedAt = at },
+                new() { Id = orderD, ConnectionId = hepsiburada, OrderNumber = "D-1", DerivedStatus = "DELIVERED", Amount = 240m, LineValue = 240m, RealAt = at, OrderedAt = at }
+            ],
+            Lines =
+            [
+                .. input.Lines,
+                new() { Id = lineC, OrderId = orderC, Title = "Perde", Sku = "PRD-1", Barcode = "BAR-3", UnitPrice = 80m, OrderedQuantity = 1m, CostPrice = 30m, VatRate = 20m },
+                new() { Id = lineD, OrderId = orderD, Title = "Halı", Sku = "HLI-1", Barcode = "BAR-4", UnitPrice = 240m, OrderedQuantity = 1m, CostPrice = 90m, VatRate = 10m, Desi = 4m }
+            ],
+            LineExtras = new Dictionary<Guid, ReportLineExtra>(input.LineExtras)
+            {
+                [lineC] = new() { Id = lineC, CommissionType = "number", Commission = "18" },
+                [lineD] = new() { Id = lineD, CommissionType = "number", Commission = "15" }
+            }
+        };
+        var finance = new ReportFinance(
+            [
+                Row(store, Settlements, "1", "Sale", MarketplaceFinanceCategories.Sale, "A-1", "BAR-1", credit: 100m, commission: 18m),
+                Row(store, Settlements, "2", "Discount", MarketplaceFinanceCategories.Discount, "A-1", "BAR-1", debt: 5m, commission: 1m),
+                Row(store, Settlements, "2b", "Coupon", MarketplaceFinanceCategories.Coupon, "A-1", "BAR-1", debt: 2.5m),
+                Row(store, Others, "3", TrendyolFinanceCategorizer.DeductionInvoices, MarketplaceFinanceCategories.ServiceFee, null, null, debt: 9.99m),
+                Row(store, Others, "4", "Stoppage", MarketplaceFinanceCategories.Stoppage, null, null, debt: 1m),
+                Row(store, Others, "4b", TrendyolFinanceCategorizer.DeductionInvoices, MarketplaceFinanceCategories.ServiceFee, "B-1", null, debt: 6.5m),
+                Row(store, Others, "INV-1", TrendyolFinanceCategorizer.DeductionInvoices, MarketplaceFinanceCategories.Cargo, null, null, debt: 500m),
+                Row(store, Others, "INV-2", TrendyolFinanceCategorizer.DeductionInvoices, MarketplaceFinanceCategories.Cargo, null, null, debt: 40m),
+                Row(store, Others, "5", "FinancialItem", MarketplaceFinanceCategories.Other, null, null, credit: 3m),
+                Row(store, Others, "6", TrendyolFinanceCategorizer.DeductionInvoices, MarketplaceFinanceCategories.Commission, null, null, debt: 17m),
+                Row(store, Others, "AD-1", "PaymentOrder", MarketplaceFinanceCategories.Advertising, null, null, debt: 250m),
+                Row(store, Settlements, "Z-1", "Sale", MarketplaceFinanceCategories.Sale, "Z-9", "BAR-9", credit: 80m, commission: 12m)
+            ],
+            [
+                new ReportCargoItemRow { ConnectionId = store, InvoiceSerialNumber = "INV-1", OrderNumber = "A-1", ShipmentPackageType = "Gönderi Kargo Bedeli", Amount = 34.24m },
+                new ReportCargoItemRow { ConnectionId = store, InvoiceSerialNumber = "INV-1", OrderNumber = "B-1", ShipmentPackageType = "İade Kargo Bedeli", Amount = 10m },
+                new ReportCargoItemRow { ConnectionId = store, InvoiceSerialNumber = "INV-1", OrderNumber = "Z-9", ShipmentPackageType = "Gönderi Kargo Bedeli", Amount = 98.34m }
+            ],
+            new HashSet<(Guid, string)> { (store, "INV-1") },
+            new Dictionary<Guid, MarketplaceFinanceSyncState?>
+            {
+                [store] = new() { TenantId = Guid.NewGuid(), ConnectionId = store, CoveredFrom = input.Period.Start.AddDays(-90), CoveredThrough = input.Period.End.AddDays(1), LastSyncedAt = input.Period.End.AddDays(1) }
+            },
+            new Dictionary<Guid, ReportCargoSample> { [store] = new(196.68m, 2) });
+        var labels = new Dictionary<Guid, string> { [store] = "store", [orderA] = "orderA", [orderB] = "orderB" };
+        string Costs(ReportInput period)
+        {
+            var json = JsonSerializer.Serialize(ReportCosts.Build(period, ReportBuilder.Facts(period).Orders), new JsonSerializerOptions { WriteIndented = true });
+            foreach (var (id, label) in labels) json = json.Replace(id.ToString(), label, StringComparison.OrdinalIgnoreCase);
+            return json.ReplaceLineEndings("\n");
+        }
+
+        var actual = string.Join("\n", "# mixed, read", Costs(mixed with { Finance = finance }), "# mixed, no statement", Costs(mixed), "# no statement, no tariff orders", Costs(input));
+        var path = Path.Combine(TestRepository.TestProject(), "ReportCosts.golden.json");
+        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_REPORT_COSTS_GOLDEN") == "1")
+        {
+            File.WriteAllText(path, actual + "\n");
+            return;
+        }
+        Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd('\n'), actual);
+    }
+
     private static (ReportInput Input, Guid OrderA, Guid OrderB, Guid Store) ReportFixture()
     {
         var store = Guid.NewGuid();

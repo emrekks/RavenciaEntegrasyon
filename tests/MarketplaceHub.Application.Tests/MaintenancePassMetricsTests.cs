@@ -34,7 +34,7 @@ public sealed class MaintenancePassMetricsTests
 
         using var stopping = new CancellationTokenSource();
         var passes = 0;
-        var run = MarketplaceHub.Worker.Worker.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
+        var run = MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
         {
             if (Interlocked.Increment(ref passes) == 1) throw new TaskCanceledException("a library timeout");
             if (passes >= 2) stopping.Cancel();

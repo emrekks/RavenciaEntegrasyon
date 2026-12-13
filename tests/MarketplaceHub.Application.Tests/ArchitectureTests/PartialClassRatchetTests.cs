@@ -15,7 +15,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["CatalogService"] = 1,
         ["InvoicingBillingService"] = 1,
         ["InvoicingJobProcessor"] = 8,
-        ["Worker"] = 9,
+        ["Worker"] = 7,
     };
 
     private static readonly Dictionary<string, int> LineBaseline = new(StringComparer.Ordinal)
@@ -23,7 +23,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["CatalogService"] = 178,
         ["InvoicingBillingService"] = 145,
         ["InvoicingJobProcessor"] = 2761,
-        ["Worker"] = 1866,
+        ["Worker"] = 1452,
     };
 
     [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|Worker)\b")]

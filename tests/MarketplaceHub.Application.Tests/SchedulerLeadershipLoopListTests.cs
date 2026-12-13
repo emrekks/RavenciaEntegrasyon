@@ -8,7 +8,8 @@ namespace MarketplaceHub.Application.Tests;
 // Big job 4, F1: which loops the scheduler leader runs, and that a loop's timing survives a restart under a changing leadership.
 public sealed class SchedulerLeadershipLoopListTests
 {
-    // The loops every worker runs (Worker.AddSupportLoops); every other Run*Async loop of the class belongs to the leader.
+    // The loops every worker runs (Worker.AddSupportLoops); every other Run*Async loop of the class and of its WorkerUpkeepLoops
+    // belongs to the leader.
     private static readonly string[] EveryWorkerLoops = ["RunHealthWatchdogAsync", "RunLeaseReaperAsync", "RunJobNotificationListenerAsync", "RunDueJobWakeAsync"];
 
     private static readonly string[] LeaderLoops =
@@ -31,10 +32,11 @@ public sealed class SchedulerLeadershipLoopListTests
     public void EveryRunLoopOfTheWorkerIsEitherTheLeadersOrOneEveryWorkerRuns()
     {
         // A new Run*Async loop that is wired in neither list would never start (or would start on every worker): this fails until it is placed.
-        var declared = typeof(WorkerService).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+        // The upkeep loops live in WorkerUpkeepLoops (class split W1); the worker lists them as its own.
+        var declared = new[] { typeof(WorkerService), typeof(MarketplaceHub.Worker.WorkerUpkeepLoops) }.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Where(method => method.Name.StartsWith("Run", StringComparison.Ordinal) && method.Name.EndsWith("Async", StringComparison.Ordinal)
                 && !method.IsStatic && method.ReturnType == typeof(Task)
-                && method.GetParameters() is [{ ParameterType: var only }] && only == typeof(CancellationToken))
+                && method.GetParameters() is [{ ParameterType: var only }] && only == typeof(CancellationToken)))
             .Select(method => method.Name)
             .Distinct()
             .Order(StringComparer.Ordinal)
@@ -113,7 +115,7 @@ public sealed class SchedulerLeadershipLoopListTests
         memory.Use();
         var passes = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
         using var stopping = new CancellationTokenSource();
-        Task Loop(string name, TimeSpan? first, TimeSpan period) => WorkerService.RunPeriodicAsync(first, period,
+        Task Loop(string name, TimeSpan? first, TimeSpan period) => MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(first, period,
             _ => { passes.AddOrUpdate(name, 1, (_, count) => count + 1); return Task.CompletedTask; }, _ => { }, stopping.Token, name);
 
         // "daily" ran a moment ago: a restart must not run it again (its period is a day).
