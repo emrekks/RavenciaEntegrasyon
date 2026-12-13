@@ -53,8 +53,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             new DateOnly(2027, 1, 10), "Phase F2 approved by the owner on 13 Dec 2026 (33,485 worker comparisons, 0 mismatches); the shadow stays the fallback and the "
                 + "comparison until the last bound path is verified on live (F2 due 27 Dec 2026)",
             // Raised 300 -> 412 on 14 Dec 2026: the comparisons of decisions taken inside a transaction run after the commit
-            // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan.
-            412),
+            // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan. Raised 412 -> 448
+            // the same day: the bound gates' comparison with their own checks (RecordBound, F2 with the roles swapped).
+            448),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",

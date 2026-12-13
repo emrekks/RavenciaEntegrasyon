@@ -54,9 +54,9 @@ internal sealed record WritePermissionResult(WritePermissionState State, IReadOn
 }
 
 // ARC-012 / O8: whether an external write may go for a connection, with every gate that holds it, in the order the send
-// meets them. A pure function of a WriteGateSnapshot. It decides nothing: every send path keeps its own gates (none was
-// switched to call this, roadmap O8 "kapılar ilk adımda bu fonksiyona bağlanmaz"; since plan item 6 phase F1 the paths only hand
-// their decision to WriteGateShadow, which compares it with EvaluateStage and counts, and still decides nothing); each stage below is decided by the very
+// meets them. A pure function of a WriteGateSnapshot. Since plan item 6 phase F2 (14 Dec 2026) the measured automatic price/stock
+// gates take their decision from EvaluateStage (WriteGateDecision, one switch per family; their own gates are still computed and
+// compared); every other path keeps its own gates and hands its decision to WriteGateShadow; each stage below is decided by the very
 // functions those paths call (ExternalWriteGate, IntegrationRuntimePolicy, AutomaticPriceStockWriteGate,
 // StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, PanelPriceStockSendPolicy, PttAvmManualWritePolicy,
 // FullStockReconcileRuns.SkipReason, InvoiceMarketplaceAutoDeliveryPolicy, CapabilityEvidencePolicy) or by the same
@@ -145,6 +145,7 @@ internal static class WritePermission
             case WriteGateStage.ShipmentJob: gates.OrderActionJob(chain, shipment: true); break;
             case WriteGateStage.ReturnService: gates.OrderActionService(chain, shipment: false); break;
             case WriteGateStage.ReturnJob: gates.OrderActionJob(chain, shipment: false); break;
+            case WriteGateStage.FullReconcileStart: gates.FullReconcileStart(chain); break;
             default: throw new ArgumentOutOfRangeException(nameof(stage), stage, null);
         }
         var result = chain.Result(0);
@@ -318,25 +319,42 @@ internal static class WritePermission
             var hourlyRefused = hourly && schedule is not null && FullStockReconcilePolicy.SubDailyRefusal(Platform, frequency!, cycleMode) is not null;
             var slotKind = !hourly || FullStockReconcilePolicy.SubDaily(frequency);
             var sends = !hourly || cycleMode == FullStockReconcileModes.Diff;
-            var skip = FullStockReconcileRuns.Platforms.Contains(Platform) ? FullStockReconcileRuns.SkipReason(connection, Open, Global) : "Bağlantı bulunamadı.";
-            var skipActive = connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified && Platform is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
+            var skip = ReconcileSkip;
             // StartScheduleAsync skips every slot while a run of the connection is open. A paused deep run stays until the owner
             // goes on or cancels it (nothing cancels it by itself): a lasting hold. A running run, or a paused hourly cycle (the
             // sweep cancels it once it is stuck, and a deep slot closes it), is only a moment's hold (RUN_IN_PROGRESS).
             var pausedDeepRun = snapshot.OpenRun is { Status: FullStockReconcilePolicy.Paused, Cycle: null };
             chain.Stage(scheduled && slotKind && !hourlyRefused && sends && skip is null && !pausedDeepRun, Reasons.Fallback(hourly ? "HOURLY_SCHEDULE" : "NIGHTLY_SCHEDULE"),
+            [
                 (pausedDeepRun, Reasons.PausedRun),
                 (schedule is null, Reasons.ScheduleMissing),
                 (schedule is not null && !scheduled, Reasons.ScheduleOff),
                 (scheduled && !slotKind, Reasons.HourlyNotScheduled),
                 (scheduled && slotKind && hourlyRefused, Reasons.HourlyPttAvm),
                 (scheduled && slotKind && !hourlyRefused && !sends, Reasons.HourlyShadow),
+                .. ReconcileGateExplanations()
+            ]);
+        }
+
+        // FullStockReconcileRuns.StartScheduleAsync's own write gate (plan item 6, phase F2): SkipReason over the connection, its
+        // automatic price/stock writes and the server's flag, without the slot's schedule and run conditions (those stay the
+        // slot's own logic). The part of FullReconcileSchedule a slot start is bound to.
+        public void FullReconcileStart(Chain chain) => chain.Stage(ReconcileSkip is null, Reasons.Fallback("FULL_RECONCILE_START"), ReconcileGateExplanations());
+
+        private string? ReconcileSkip => FullStockReconcileRuns.Platforms.Contains(Platform) ? FullStockReconcileRuns.SkipReason(connection, Open, Global) : "Bağlantı bulunamadı.";
+
+        private (bool, WritePermissionReason)[] ReconcileGateExplanations()
+        {
+            var skipActive = connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified && Platform is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm;
+            return
+            [
                 (!FullStockReconcileRuns.Platforms.Contains(Platform), Reasons.PlatformUnsupported),
                 (!skipActive, connection.Status == ConnectionStatus.Verified ? Reasons.NotActivated : Reasons.Passive(connection.Status)),
                 (HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection), Reasons.TestStore),
                 (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection), Reasons.UnsupportedEnvironment(connection.Environment)),
                 (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
-                (Row(MarketplaceExternalWritePolicies.Price) != true, Reasons.PriceOff), (Row(MarketplaceExternalWritePolicies.Stock) != true, Reasons.StockOff));
+                (Row(MarketplaceExternalWritePolicies.Price) != true, Reasons.PriceOff), (Row(MarketplaceExternalWritePolicies.Stock) != true, Reasons.StockOff)
+            ];
         }
 
         // InventoryService.EnqueueProductPriceInventorySyncAsync ("Platformlarda Güncelle"): PTT AVM's own path

@@ -27,6 +27,9 @@ internal static class StockProjectionOutbox
         // the writes on marks every offer as sent at its values then (decision B). The worker checks the gate again.
         var open = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
         await ShadowAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId), open, "StockProjectionOutbox.EnqueueAsync", cancellationToken);
+        // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage decides (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
+        open = await WriteGateDecision.DecideManyAsync(db, null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
+            activeOffers.Select(offer => offer.ConnectionId), open, cancellationToken);
         var targets = StockProjectionOutboxPolicy.FanOut(changes, activeOffers
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => (offer.ConnectionId, offer.VariantId)));
@@ -68,6 +71,9 @@ internal static class StockProjectionOutbox
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         var supersededOpen = operational && await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
         if (operational) await ShadowAsync(db, tenantId, [connectionId], supersededOpen ? [connectionId] : [], "StockProjectionOutbox.EnqueueSupersededAsync", cancellationToken);
+        if (operational)
+            supersededOpen = (await WriteGateDecision.DecideManyAsync(db, null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
+                [connectionId], supersededOpen ? new HashSet<Guid> { connectionId } : [], cancellationToken)).Contains(connectionId);
         if (!supersededOpen) return;
         var ids = variantIds.Distinct().ToArray();
         var active = await db.ChannelOffers.AsNoTracking()

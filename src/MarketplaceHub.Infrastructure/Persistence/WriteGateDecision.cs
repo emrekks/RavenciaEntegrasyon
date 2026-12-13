@@ -1,0 +1,157 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// The write gates WritePermission can decide, one switch each (plan item 6, phase F2; owner approval 13 Dec 2026):
+// MarketplaceSync:WriteGates:<Family>:UseWritePermission. The first five were measured on live by the shadow (10-13 Dec 2026:
+// 33,485 worker comparisons, 0 differences) and are bound by default; the others stay on their own gates until they are measured
+// or the owner signs off. Setting a switch false puts that family back on its own gates without a deploy.
+internal enum WriteGateFamily
+{
+    // StockProjectionOutbox.EnqueueAsync / EnqueueSupersededAsync: ChangeEnqueue.
+    ChangeEnqueue,
+    // PriceStockService.StockProjectionGateAsync: AutomaticDispatch.
+    AutomaticDispatch,
+    // PriceStockService.CheckSubmitGates of an automatic job: AutomaticSubmit.
+    AutomaticSubmit,
+    // ScheduledJobProducer.EnqueueDueAsync, the stock catch-up (STOCK_RECONCILE_SHORT): CatchUpSchedule.
+    CatchUpSchedule,
+    // FullStockReconcileRuns.StartScheduleAsync, the slot's write gate (SkipReason): FullReconcileStart.
+    FullReconcileStart,
+    // Not measured yet (default off): the outbox of an offer price edit, the product's "Platformlarda Güncelle" and its SUBMIT,
+    // the product create SUBMIT, the invoice link queue, the shipment and return action jobs.
+    PriceChangeEnqueue, PanelSend, PanelSubmit, Publication, InvoiceLink, OrderAction
+}
+
+// What decided a bound gate, and the reasons WritePermission names when it refuses.
+internal sealed record WriteGateVerdict(bool Allowed, IReadOnlyList<WritePermissionReason> Reasons);
+
+// Plan item 6, phase F2: a bound gate takes its decision from WritePermission.EvaluateStage over the rows the gate reads, read on
+// the path's own context (inside its transaction, if any: the same rows its own gates read, so no other row is locked or seen);
+// its own composed check is still computed and compared (WriteGateShadow.RecordBound, the roles of F1 swapped). What a refusal
+// looks like (codes, texts, job outcomes) stays the path's: the path maps the verdict onto its own refusal. An evaluation that
+// throws refuses the write (fail closed); a read that throws fails the path exactly as its own read of the same rows would.
+internal static class WriteGateDecision
+{
+    public const string KeyPrefix = "MarketplaceSync:WriteGates:";
+    private static IConfiguration? process;
+
+    // The host's configuration, for the paths that have none of their own (the outbox).
+    public static void Configure(IConfiguration? configuration) => process = configuration;
+
+    internal static IConfiguration? Configured => process;
+
+    public static string SwitchKey(WriteGateFamily family) => $"{KeyPrefix}{family}:UseWritePermission";
+
+    public static bool DefaultBound(WriteGateFamily family) =>
+        family is WriteGateFamily.ChangeEnqueue or WriteGateFamily.AutomaticDispatch or WriteGateFamily.AutomaticSubmit or WriteGateFamily.CatchUpSchedule or WriteGateFamily.FullReconcileStart;
+
+    public static bool Bound(IConfiguration? configuration, WriteGateFamily family) =>
+        (configuration ?? process)?.GetValue(SwitchKey(family), DefaultBound(family)) ?? DefaultBound(family);
+
+    internal static bool GlobalWrites(IConfiguration? configuration) => (configuration ?? process) is { } source && ExternalWriteGate.GlobalWritesEnabled(source);
+
+    private static readonly string[] PriceStockTypes = [MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock];
+    private static readonly string[] CatchUpTypes = [.. PriceStockTypes, ScheduledJobProducer.StockRetryPolicy, "STOCK_RECONCILE_MEDIUM", "STOCK_RECONCILE_DAILY"];
+
+    // The policy rows a bound stage reads (WritePermission.Gates), and no other: inside a serializable transaction another row
+    // read (one the scheduler updates every pass) could make the path's commit fail. WriteGateBindingTests proves the stages do
+    // not depend on any other row or on the snapshot fields Snapshot leaves empty.
+    internal static IReadOnlyList<string> PolicyTypes(WriteGateStage stage) => stage == WriteGateStage.CatchUpSchedule ? CatchUpTypes : PriceStockTypes;
+
+    // The snapshot of a bound stage: the connection, the server's flag and the policy rows; nothing else is read by those stages.
+    internal static WriteGateSnapshot Snapshot(PlatformConnection connection, bool globalWrites, IEnumerable<ConnectionSyncPolicy> policies) =>
+        new(connection, globalWrites, InvoiceDeliveryWrites: false, HepsiburadaAuthenticationMode: null, [.. policies.OrderBy(x => x.Id)], Capabilities: [],
+            Schedule: null, OrderCursorExists: false, OrderFreshnessMaxWaitSeconds: 0, HasActiveCredential: false);
+
+    internal static async Task<ILookup<Guid, ConnectionSyncPolicy>> PoliciesAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> connectionIds, WriteGateStage stage, CancellationToken cancellationToken)
+    {
+        var ids = connectionIds.Distinct().ToArray();
+        var types = PolicyTypes(stage).ToArray();
+        var rows = ids.Length == 0 ? [] : await db.ConnectionSyncPolicies.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && types.Contains(x.ResourceType))
+            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        return rows.ToLookup(x => x.ConnectionId);
+    }
+
+    // WritePermission decides; the gate's own check (legacy) is compared and logged.
+    internal static WriteGateVerdict Decide(string path, WriteGateStage stage, WriteGateSnapshot snapshot, bool legacy)
+    {
+        var shadow = WriteGateShadow.Current;
+        WriteGateVerdict verdict;
+        try
+        {
+            var (passes, reasons) = WritePermission.EvaluateStage(snapshot, stage);
+            verdict = new(passes, reasons);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            shadow.ReportBoundFailure(path, exception);
+            verdict = new(false, [WritePermission.Reasons.Fallback("EVALUATION_FAILED")]);
+        }
+        shadow.RecordBound(path, stage, legacy, verdict.Allowed, snapshot.Connection, verdict.Reasons);
+        return verdict;
+    }
+
+    // One connection: off, the gate's own decision stands; on, WritePermission's over the connection the path loaded.
+    internal static async Task<WriteGateVerdict> DecideAsync(AppDbContext db, IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage,
+        PlatformConnection connection, bool legacy, CancellationToken cancellationToken, bool? globalWrites = null)
+    {
+        if (!Bound(configuration, family)) return new(legacy, []);
+        var policies = await PoliciesAsync(db, connection.TenantId, [connection.Id], stage, cancellationToken);
+        return Decide(path, stage, Snapshot(connection, globalWrites ?? GlobalWrites(configuration), policies[connection.Id]), legacy);
+    }
+
+    // Several connections judged by one gate (legacyOpen: those its own check let through): the ones that may be written. Off, the
+    // gate's own set stands. connections: the judged connections as the path loaded them, or null to read them by id.
+    internal static async Task<HashSet<Guid>> DecideManyAsync(AppDbContext db, IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage,
+        Guid tenantId, IEnumerable<Guid> judged, IReadOnlySet<Guid> legacyOpen, CancellationToken cancellationToken, IReadOnlyCollection<PlatformConnection>? connections = null)
+    {
+        if (!Bound(configuration, family)) return [.. legacyOpen];
+        var ids = judged.Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        var loaded = connections ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
+        var byId = loaded.Where(x => x.TenantId == tenantId).DistinctBy(x => x.Id).ToDictionary(x => x.Id);
+        var policies = await PoliciesAsync(db, tenantId, ids, stage, cancellationToken);
+        var global = GlobalWrites(configuration);
+        var open = new HashSet<Guid>();
+        foreach (var id in ids)
+            // A connection that is gone cannot be written (its own gate found none either).
+            if (byId.TryGetValue(id, out var connection) && Decide(path, stage, Snapshot(connection, global, policies[id]), legacyOpen.Contains(id)).Allowed) open.Add(id);
+        return open;
+    }
+
+    // ScheduledJobProducer.EnqueueDueAsync: the shadow's comparison of each connection whose catch-up flow is on (F1, as before), then,
+    // bound, WritePermission's CatchUpSchedule stage decides for those connections; the set's other members (connections the
+    // scheduler never asks about the catch-up) stay as the gates said.
+    internal static async Task<HashSet<Guid>> CatchUpAsync(AppDbContext db, IConfiguration configuration, IReadOnlyCollection<PlatformConnection> catchUps, HashSet<Guid> open, CancellationToken cancellationToken)
+    {
+        const string path = "ScheduledJobProducer.EnqueueDueAsync (catch-up)";
+        foreach (var connection in catchUps)
+            await WriteGateShadow.Current.CompareAsync(db, configuration, path, connection.TenantId, connection.Id, open.Contains(connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
+        if (!Bound(configuration, WriteGateFamily.CatchUpSchedule)) return open;
+        var decided = new HashSet<Guid>(open);
+        foreach (var tenant in catchUps.GroupBy(x => x.TenantId))
+        {
+            var judged = tenant.Select(x => x.Id).ToList();
+            decided.ExceptWith(judged);
+            decided.UnionWith(await DecideManyAsync(db, configuration, WriteGateFamily.CatchUpSchedule, path, WriteGateStage.CatchUpSchedule, tenant.Key, judged, open, cancellationToken, [.. tenant]));
+        }
+        return decided;
+    }
+
+    // FullStockReconcileRuns.StartScheduleAsync: the slot's write gate, as the reason the slot shows when it closes (SkipReason).
+    // Bound, WritePermission's FullReconcileStart stage decides; a refusal keeps the gate's own reason or, where the gate let it
+    // through, the reason SkipReason gives with the automatic writes closed (the one input the two read from different code).
+    internal static async Task<string?> ReconcileStartAsync(AppDbContext db, IConfiguration configuration, PlatformConnection connection, bool automaticWritesOpen, bool global, CancellationToken cancellationToken)
+    {
+        var own = FullStockReconcileRuns.SkipReason(connection, automaticWritesOpen, global);
+        var verdict = await DecideAsync(db, configuration, WriteGateFamily.FullReconcileStart, "FullStockReconcileRuns.StartScheduleAsync (gate)", WriteGateStage.FullReconcileStart,
+            connection, own is null, cancellationToken, global);
+        return verdict.Allowed ? null : own ?? FullStockReconcileRuns.SkipReason(connection, automaticWritesOpen: false, global) ?? "Otomatik fiyat-stok yazması kapalı.";
+    }
+}

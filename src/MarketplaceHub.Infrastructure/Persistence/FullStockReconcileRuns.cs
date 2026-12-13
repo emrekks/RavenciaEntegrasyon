@@ -695,7 +695,7 @@ internal static class FullStockReconcileRuns
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
         // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
-        var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+        var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : await WriteGateDecision.ReconcileStartAsync(db, configuration, connection, open, global, cancellationToken);
         // Write gates, plan item 6 phase F1: what the connection's own gates said (SkipReason), kept apart from the run-state and
         // item reasons that overwrite `skipped` below, to be compared with WritePermission's schedule stage once the slot is saved.
         var gateClosed = skipped is not null;

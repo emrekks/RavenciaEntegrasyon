@@ -66,6 +66,8 @@ public static class DependencyInjection
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates, plan item 6 phase F1: the shadow comparison with WritePermission (decides nothing; MarketplaceSync:WriteGateShadow:Enabled).
         services.AddHostedService<WriteGateShadowStartup>();
+        // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own.
+        WriteGateDecision.Configure(configuration);
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;

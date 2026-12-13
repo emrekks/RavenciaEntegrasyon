@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +16,7 @@ internal enum WriteGateStage
 {
     ChangeEnqueue, AutomaticDispatch, AutomaticSubmit, CatchUpSchedule, NightlyScheduleSlot, HourlyScheduleSlot,
     PanelSendService, PanelSendSubmit, PublicationService, PublicationSubmit, InvoiceQueue,
-    ShipmentService, ShipmentJob, ReturnService, ReturnJob
+    ShipmentService, ShipmentJob, ReturnService, ReturnJob, FullReconcileStart
 }
 
 // Opens the context the shadow reads with: a fresh one on a connection of its own, and what closes it (the service scope).
@@ -136,6 +138,33 @@ internal sealed class WriteGateShadow
 
     // A deferred comparison whose transaction rolled back or ended without the async commit: nothing to compare.
     internal void DropDeferred(int count) => Interlocked.Add(ref skipped, count);
+
+    // Phase F2, the roles swapped: the decisions of the gates WritePermission decides (WriteGateDecision), each compared in place with
+    // the gate's own composed check over the same rows; those different; and evaluations that threw (the write was refused).
+    public long BoundCompared => Interlocked.Read(ref boundCompared);
+    public long BoundMismatched => Interlocked.Read(ref boundMismatched);
+    public long BoundFailures => Interlocked.Read(ref boundFailures);
+    private long boundCompared, boundMismatched, boundFailures;
+
+    // Counted under "<path> [bound]" with the other paths; a difference is the same "write-gate mismatch" warning, where Own is the
+    // gate's own check and Evaluated is WritePermission's, which decided. Reads nothing, so it runs whether the shadow is on or not.
+    internal void RecordBound(string path, WriteGateStage stage, bool legacy, bool evaluated, PlatformConnection connection, IReadOnlyList<WritePermissionReason> reasons)
+    {
+        var label = $"{path} [bound]";
+        Interlocked.Increment(ref boundCompared);
+        var counts = byPath.GetOrAdd(label, _ => new PathCounts());
+        Interlocked.Increment(ref counts.Compared);
+        if (legacy == evaluated) return;
+        Interlocked.Increment(ref boundMismatched);
+        Interlocked.Increment(ref counts.Mismatched);
+        Report(new(label, $"{stage} (WritePermission decides)", legacy, evaluated, connection.Id, connection.PlatformCode, string.Join(",", reasons.Select(x => x.Code).Distinct(StringComparer.Ordinal))));
+    }
+
+    internal void ReportBoundFailure(string path, Exception exception)
+    {
+        Interlocked.Increment(ref boundFailures);
+        LogLimited(("bound failure " + path, false), () => logger?.LogError(exception, "WritePermission failed for the bound write gate {Path}; the write is refused", path));
+    }
 
     // The last mismatches (at most fifty), for tests and the shutdown line.
     public IReadOnlyList<WriteGateMismatch> Recent => [.. recent];
@@ -288,5 +317,12 @@ internal sealed class WriteGateShadowStartup(IConfiguration configuration, ILogg
                 now.TimedOut - last.TimedOut, now.Deferred - last.Deferred, shadow.Enabled,
                 string.Join(", ", shadow.Paths.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key} {x.Value.Compared}/{x.Value.Mismatched}")));
         last = now;
+        var bound = (shadow.BoundCompared, shadow.BoundMismatched, shadow.BoundFailures);
+        if (always || bound != lastBound)
+            logger.LogInformation("Write gate decisions by WritePermission, {Window}: {Compared} compared with the gates' own checks, {Mismatched} different, {Failed} failed (refused)",
+                window, bound.BoundCompared - lastBound.BoundCompared, bound.BoundMismatched - lastBound.BoundMismatched, bound.BoundFailures - lastBound.BoundFailures);
+        lastBound = bound;
     }
+
+    private (long BoundCompared, long BoundMismatched, long BoundFailures) lastBound;
 }

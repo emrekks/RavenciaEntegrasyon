@@ -485,16 +485,16 @@ internal sealed partial class PriceStockService(
         // Stock projection is an automatic write path. Stage manual writes remain
         // available, but an automatic projection must never enqueue a remote write
         // while the explicit external-write switch is off.
-        if (!WritesEnabled(connection.SettingsJson))
-        {
-            await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, false, cancellationToken, WriteGateStage.AutomaticDispatch);
-            return (null, StockProjectionDispatchDecision.Skip);
-        }
-        var decision = StockProjectionOutboxPolicy.Decide(
+        var decision = !WritesEnabled(connection.SettingsJson) ? StockProjectionDispatchDecision.Skip : StockProjectionOutboxPolicy.Decide(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken),
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken));
         await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, decision == StockProjectionDispatchDecision.Dispatch, cancellationToken, WriteGateStage.AutomaticDispatch);
-        return (null, decision);
+        // Write gates, plan item 6 phase F2: WritePermission's AutomaticDispatch stage decides whether the change is dispatched
+        // (MarketplaceSync:WriteGates:AutomaticDispatch:UseWritePermission); what is not dispatched stays as the gates above said it
+        // (skipped, or held for the price policy with its issue).
+        var verdict = await WriteGateDecision.DecideAsync(db, configuration, WriteGateFamily.AutomaticDispatch, "PriceStockService.StockProjectionGate", WriteGateStage.AutomaticDispatch,
+            connection, decision == StockProjectionDispatchDecision.Dispatch, cancellationToken);
+        return (null, verdict.Allowed ? StockProjectionDispatchDecision.Dispatch : decision == StockProjectionDispatchDecision.Dispatch ? StockProjectionDispatchDecision.Skip : decision);
     }
 
     private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, FollowUp? followUp = null)

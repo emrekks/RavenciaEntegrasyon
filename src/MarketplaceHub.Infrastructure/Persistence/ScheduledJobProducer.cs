@@ -107,11 +107,9 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var openPriceStockConnections = new HashSet<Guid>();
         foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
             openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
-        // Write gates, plan item 6 phase F1: the catch-up flow's decision for each connection whose flow is on, compared with
-        // WritePermission's CatchUpSchedule stage (WriteGateShadow). Decides nothing.
-        foreach (var catchUp in policies.Where(row => row.Policy.ResourceType == StockRetryPolicy))
-            await WriteGateShadow.Current.CompareAsync(db, configuration, "ScheduledJobProducer.EnqueueDueAsync (catch-up)", catchUp.Policy.TenantId, catchUp.Connection.Id,
-                openPriceStockConnections.Contains(catchUp.Connection.Id), cancellationToken, WriteGateStage.CatchUpSchedule);
+        // Write gates, plan item 6 phase F2: WritePermission's CatchUpSchedule stage decides the catch-up of each connection whose flow
+        // is on (MarketplaceSync:WriteGates:CatchUpSchedule:UseWritePermission); the gates above are compared with it (WriteGateDecision).
+        openPriceStockConnections = await WriteGateDecision.CatchUpAsync(db, configuration, [.. policies.Where(row => row.Policy.ResourceType == StockRetryPolicy).Select(row => row.Connection)], openPriceStockConnections, cancellationToken);
         var scheduledPolicyIds = new List<Guid>();
         // KUYRUK-10 (16 Nov 2026): the pass decides in three steps, so the lookups that used to run one by one for every
         // policy (the latest question and return, open returns, whether a job key is taken) are read in a few queries:

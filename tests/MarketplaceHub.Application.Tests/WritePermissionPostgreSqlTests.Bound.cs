@@ -1,0 +1,96 @@
+using MarketplaceHub.Application.Tests.Contracts;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Plan item 6, phase F2: the REAL automatic price/stock paths on the matrix, once with every switch off (each gate decides by its
+// own checks, as before F2) and once with the measured families on WritePermission (the default). Row by row the outcome must be
+// the same: whether the request reached the marketplace and passed the adapter's gate, the job's result and code, a slot's skip
+// reason. With WritePermission deciding, its decision and the gate's own check never differed (BoundMismatched 0).
+public sealed partial class WritePermissionPostgreSqlTests
+{
+    private static readonly WriteGateFamily[] BoundFamilies =
+        [WriteGateFamily.ChangeEnqueue, WriteGateFamily.AutomaticDispatch, WriteGateFamily.AutomaticSubmit, WriteGateFamily.CatchUpSchedule, WriteGateFamily.FullReconcileStart];
+
+    // One row with the families bound or not: the switches go into the row's configuration (the job processor, the scheduler and
+    // the sweep read it) and the host's (the outbox reads that one).
+    private async Task<string> BoundRowAsync(GateState state, bool bound, int scheduleHour, Func<Seed, Task<string>> path)
+    {
+        var seed = await SeedAsync(state, scheduleHour);
+        foreach (var family in BoundFamilies) seed.Run.Settings[WriteGateDecision.SwitchKey(family)] = bound ? "true" : "false";
+        var host = WriteGateDecision.Configured;
+        WriteGateDecision.Configure(seed.Configuration);
+        try { return $"{state} => {await path(seed)}"; }
+        finally
+        {
+            WriteGateDecision.Configure(host);
+            await RetireAsync(seed);
+        }
+    }
+
+    private async Task<string> CatchUpAsync(Seed seed)
+    {
+        await using (var db = fixture.CreateStrictContext())
+            await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
+        var scan = (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).SingleOrDefault(x => x.JobDedupKey.StartsWith("scheduled:stock-reconcile-short:", StringComparison.Ordinal));
+        if (scan is null) return "no scan queued";
+        var (result, _) = await RunJobAsync(seed, scan, Marketplace());
+        var push = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).SingleOrDefault();
+        return push is null ? $"scan {result.Kind} {result.ErrorCode}" : (await SubmitAsync(seed, push)).ToString();
+    }
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(PlatformData))]
+    public async Task BoundGates_TheRealPathsGiveTheSameOutcomes_WithAndWithoutWritePermissionDeciding(string platform)
+    {
+        var outcomes = new Dictionary<bool, List<string>> { [false] = [], [true] = [] };
+        foreach (var bound in new[] { false, true })
+        {
+            var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
+            WriteGateShadow.Use(shadow);
+            var rows = outcomes[bound];
+            foreach (var state in States(platform))
+            {
+                rows.Add(await BoundRowAsync(state, bound, 12, async seed =>
+                {
+                    await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+                    {
+                        await StockProjectionOutbox.EnqueueAsync(db, seed.TenantId, [new StockProjectionChange(seed.VariantId, 1, "bound-change")], Start, CancellationToken.None);
+                        await db.SaveChangesAsync();
+                    }
+                    return $"change {await DispatchAsync(seed)}";
+                }));
+                rows.Add(await BoundRowAsync(state, bound, 12, async seed =>
+                {
+                    await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+                    {
+                        await StockProjectionOutbox.EnqueueSupersededAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(), [seed.VariantId], Start, CancellationToken.None);
+                        await db.SaveChangesAsync();
+                    }
+                    return $"follow-up {await DispatchAsync(seed)}";
+                }));
+            }
+            foreach (var state in States(platform, rowsAlwaysPresent: true).Append(new GateState(platform, CatchUp: false)).Select(state => state with { Schedule = null }))
+                rows.Add(await BoundRowAsync(state, bound, 12, async seed => $"catch-up {await CatchUpAsync(seed)}"));
+            foreach (var hourly in new[] { false, true })
+                foreach (var state in ScheduleStates(platform, hourly))
+                    rows.Add(await BoundRowAsync(state, bound, hourly ? 13 : 12, async seed => $"{(hourly ? "hourly" : "nightly")} {await FullReconcileAsync(seed, hourly)}"));
+            if (bound)
+            {
+                Assert.True(shadow.BoundCompared > 0, "no bound gate was reached");
+                Assert.True(shadow.BoundMismatched == 0, string.Join(Environment.NewLine, shadow.Recent.Select(x => $"{x.Path} {x.Stages} own={x.Own} evaluated={x.Evaluated} [{x.Reasons}]")));
+                Assert.Equal(0, shadow.BoundFailures);
+                foreach (var path in new[] { "StockProjectionOutbox.EnqueueAsync [bound]", "StockProjectionOutbox.EnqueueSupersededAsync [bound]", "PriceStockService.StockProjectionGate [bound]",
+                    "PriceStockService.SubmitGate (automatic) [bound]", "ScheduledJobProducer.EnqueueDueAsync (catch-up) [bound]", "FullStockReconcileRuns.StartScheduleAsync (gate) [bound]" })
+                    Assert.True(shadow.Paths.GetValueOrDefault(path).Compared > 0, $"{path} was never decided: {string.Join(", ", shadow.Paths.Keys)}");
+            }
+            else Assert.Equal(0, shadow.BoundCompared);
+        }
+        Assert.Equal(outcomes[false], outcomes[true]);
+        // The matrix sends somewhere and refuses somewhere.
+        Assert.Contains(outcomes[true], row => row.Contains("(True, ", StringComparison.Ordinal));
+        Assert.Contains(outcomes[true], row => row.Contains("(False, ", StringComparison.Ordinal));
+    }
+}
