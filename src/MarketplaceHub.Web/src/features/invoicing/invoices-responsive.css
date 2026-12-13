@@ -333,11 +333,11 @@
   .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-order > div:last-child > small.invoice-package-no::before { content: "Paket No: "; }
 }
 
-/* Wider screens: like the order table, the invoice table keeps a readable width and scrolls sideways inside its panel. */
+/* Wider screens: like the order table, the invoice table keeps a readable width and scrolls sideways inside its panel. 13 Dec: its minimum is the sum of the column minimums of the 1025-1279px grid in invoices-sade.css (938px = a 951px content area fits without scrolling; it was 956px). */
 @media (min-width: 1025px) {
   .app-shell.stitch-shell main .invoices-page .invoice-reference-workspace { min-width: 0; }
   .app-shell.stitch-shell main .invoices-page .invoice-reference-table { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > :is(.invoice-reference-head, .invoice-reference-row) { min-width: 956px; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > :is(.invoice-reference-head, .invoice-reference-row) { min-width: 938px; }
 }
 
 /* The platform refresh in the detail footer is a framed button like Kapat and Siparişi Gizle (a later footer rule had
