@@ -288,14 +288,32 @@ public sealed class TenantFilterShadowTests
             Func<int> lambda = () => 1;
             return lambda();
         }
+
+        // An async lambda inside an async method, capturing (a closure class) and not (the shared "<>c" class), as
+        // SerializableWriteRetry.RunAsync(db, async token => …) is written.
+        public static async Task<int> RunNestedAsync(int seed)
+        {
+            Func<Task<int>> capturing = async () => { await Task.Yield(); return seed; };
+            Func<Task<int>> plain = async () => { await Task.Yield(); return 1; };
+            return await capturing() + await plain();
+        }
     }
 
     [Fact]
     public void The_calling_method_is_named_by_its_own_name_not_the_compilers()
     {
+        const System.Reflection.BindingFlags All = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly;
         var stateMachine = typeof(Probe).GetNestedTypes(System.Reflection.BindingFlags.NonPublic).Single(x => x.Name.StartsWith("<RunAsync>", StringComparison.Ordinal));
         Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(stateMachine.GetMethod("MoveNext", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!));
         Assert.Equal("Probe.RunAsync", TenantFilterShadow.Label(typeof(Probe).GetMethod(nameof(Probe.RunAsync))!));
+
+        // 11 Dec 2026: the state machine of an async lambda ("<<RunNestedAsync>b__0>d") was named "Probe.<RunNestedAsync".
+        static IEnumerable<Type> Nested(Type type) => type.GetNestedTypes(System.Reflection.BindingFlags.NonPublic).SelectMany(x => Nested(x).Prepend(x));
+        var lambdaMoves = Nested(typeof(Probe)).Where(x => x.Name.Contains("<RunNestedAsync>b__", StringComparison.Ordinal))
+            .Select(x => x.GetMethod("MoveNext", All)).OfType<System.Reflection.MethodInfo>().ToList();
+        Assert.Equal(2, lambdaMoves.Count);
+        Assert.All(lambdaMoves, move => Assert.Equal("Probe.RunNestedAsync", TenantFilterShadow.Label(move)));
     }
 
     [Fact]

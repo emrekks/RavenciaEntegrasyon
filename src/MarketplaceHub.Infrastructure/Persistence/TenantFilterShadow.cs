@@ -158,14 +158,17 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
         while (type.DeclaringType is { } outer && (type.Name.StartsWith('<') || type.Name.Contains("DisplayClass", StringComparison.Ordinal)))
         {
             // "<ListAsync>d__3" (async state machine) or a closure class whose method is "<ListAsync>b__0_1".
-            var candidate = type.Name.StartsWith('<') ? type.Name : name;
-            var end = candidate.IndexOf('>', StringComparison.Ordinal);
-            if (candidate.StartsWith('<') && end > 1) name = candidate[1..end];
+            if (OwnName(type.Name.StartsWith('<') ? type.Name : name) is { } own) name = own;
             type = outer;
         }
-        if (name.StartsWith('<') && name.IndexOf('>', StringComparison.Ordinal) is var close and > 1) name = name[1..close];
+        if (OwnName(name) is { } plain) name = plain;
         return $"{type.Name}.{name}";
     }
+
+    // The method's own name in a compiler name, however deep: "<ListAsync>d__3" and an async lambda's "<<ListAsync>b__0>d" give "ListAsync"
+    // (the second gave "<ListAsync" until 13 Dec 2026, a key the known path list cannot hold); null for "<>c" or a plain name.
+    private static string? OwnName(string compiled) =>
+        compiled.TrimStart('<') is var rest && rest.Length < compiled.Length && rest.IndexOf('>', StringComparison.Ordinal) is var end and > 0 ? rest[..end] : null;
 }
 
 // The five-minute line of the shadow, and the one at shutdown: how many query shapes were compiled, how many of them lost their tenant

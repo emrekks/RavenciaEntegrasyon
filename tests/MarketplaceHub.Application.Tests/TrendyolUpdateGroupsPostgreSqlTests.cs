@@ -196,6 +196,26 @@ public sealed class TrendyolUpdateGroupsPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Null(payload.SharedRequests);
     }
 
+    // The wake of a group's cards is a write by job id: an id of another tenant's job, passed by mistake, wakes nothing
+    // (13 Dec 2026: the update had no tenant condition; it was safe only because every id came from a tenant-filtered read).
+    [PostgreSqlFact]
+    public async Task TheWakeOfAGroupsCards_MovesOnlyTheTenantsOwnWaitingJobs()
+    {
+        var own = await SeedAsync("group-wake-own", 1);
+        var foreign = await SeedAsync("group-wake-foreign", 1);
+        var later = fixture.TimeProvider.GetUtcNow().AddHours(1);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == own.JobIds[0] || x.Id == foreign.JobIds[0]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, later));
+
+        await using (var db = fixture.CreateContext())
+            await new ProductJobService(db, null!, null!, null!, null!, fixture.TimeProvider, null!, null!, null!, null!, null, null!)
+                .WakeJobsAsync(own.TenantId, [own.JobIds[0], foreign.JobIds[0]], CancellationToken.None);
+
+        await using var check = fixture.CreateContext();
+        Assert.True((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == own.JobIds[0])).AvailableAt < later.AddMinutes(-30));
+        Assert.True((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == foreign.JobIds[0])).AvailableAt > later.AddMinutes(-1));
+    }
+
     private async Task<JobExecutionResult> RunAsync(Seeded seed, int card, GroupPort port)
     {
         await using var db = fixture.CreateContext();

@@ -430,11 +430,11 @@ internal sealed partial class ProductJobService
         ProductApprovalReconciliationJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<ProductApprovalReconciliationJobPayload>(payloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
         catch (JsonException) { return JobExecutionResult.Blocked("PRODUCT_APPROVAL_PAYLOAD_INVALID", "Ürün onay uzlaştırma işi payload sözleşmesini sağlamıyor."); }
+        if (payload?.LateRead is { } lateRead) return await ReReadRefusedHepsiburadaUpdateAsync(tenantId, connectionId, payload, lateRead, correlationId, cancellationToken);
         if (payload is null || payload.JobId == Guid.Empty || payload.ProductId == Guid.Empty || payload.ProfileId == Guid.Empty || string.IsNullOrWhiteSpace(payload.PayloadHash) || payload.DeadlineAt <= payload.StartedAt)
             return JobExecutionResult.Blocked("PRODUCT_APPROVAL_PAYLOAD_INVALID", "Ürün onay uzlaştırma işi zorunlu alanları eksik.");
 
-        // Pazarama lists every product's approval state on two lists: one walk of them answers all of the connection's
-        // waiting cards at once, instead of each card's job asking per barcode.
+        // Pazarama lists every product's approval state on two lists: one walk of them answers all of the connection's waiting cards at once, instead of each card's job asking per barcode.
         var connectionPlatform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         if (string.Equals(connectionPlatform, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) && products is IProductApprovalSnapshotPort snapshotPort)
             return await ReconcileConnectionApprovals(tenantId, connectionId, payload, correlationId, snapshotPort, cancellationToken);
@@ -1357,9 +1357,9 @@ internal sealed partial class ProductJobService
 
     private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash,
         string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null,
-        IReadOnlyList<Guid>? notSentVariantIds = null)
+        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null)
     {
-        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}";
+        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}{keySuffix}";
         var now = timeProvider.GetUtcNow();
         var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));

@@ -50,6 +50,27 @@ describe('job outcome report', () => {
       expect(JSON.stringify(block).length).toBeLessThan(1500)
     })
 
+    // The server reads Hepsiburada's answer again at +15 min and +1 h (ProductJobService.HepsiburadaLateRead): the block
+    // says what Hepsiburada reported, not that nothing was updated or sent.
+    const reportedRefusal = (index: number, state: string): FollowedJobDetail => {
+      const base = refused(index)
+      return { ...base, job: { ...base.job, lastErrorSummary: `Hepsiburada ret bildirdi (tüm varyantlar); ${state}. Reddedilen: SLR007VCD${index}1 (${reason})` } }
+    }
+
+    it('says Hepsiburada reported the refusal while it is read again', () => {
+      const [block] = report(jobs, colours.map((_, index) => reportedRefusal(index, "sonuç +15 dk ve +1 sa'te yeniden okunacak"))).blocks
+      expect(block.status).toBe('reported')
+      expect(block.rows[0]).toMatchObject({ text: '7 rengin tamamı için Hepsiburada ret bildirdi', hint: "Sonuç +15 dk ve +1 sa'te yeniden okunacak", items: colours })
+      expect(block.rows[1].text).toBe(`42 varyant: ${reason.replace(/\.$/u, '')}`)
+      expect(JSON.stringify(block)).not.toMatch(/güncellenemedi|Gönderilmedi/u)
+    })
+
+    it('says the reads did not change it once they are over', () => {
+      const [block] = report(jobs, colours.map((_, index) => reportedRefusal(index, 'yeniden okumalarda değişmedi'))).blocks
+      expect(block.status).toBe('reported')
+      expect(block.rows[0]).toMatchObject({ text: '7 rengin tamamı için Hepsiburada ret bildirdi', hint: 'Hepsiburada ret bildirdi; yeniden okumalarda değişmedi' })
+    })
+
     it('keeps different reasons on rows of their own', () => {
       const other = { ...refused(1), variantResults: { source: 'RECORDED', items: [{ barcode: null, stockCode: 'X1', status: 'REJECTED', reason: 'DESC: Açıklama eksik.' }] } }
       const [block] = report(jobs.slice(0, 2), [refused(0), other]).blocks

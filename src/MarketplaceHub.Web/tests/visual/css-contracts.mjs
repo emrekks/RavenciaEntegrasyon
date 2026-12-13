@@ -16,6 +16,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { settle } from './settle.mjs'
+import { moreContracts } from './css-contracts-more.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -563,6 +564,7 @@ const contracts = [
       { name: 'z-index pencere düzeyinde: pencereyi örtemez', css: '.missing-value-mapping-backdrop { z-index: 1000 !important; }', on: ['1262'], expect: /pencerelerin .* üstünde değil/ },
     ],
   },
+  ...moreContracts(distribution),
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------

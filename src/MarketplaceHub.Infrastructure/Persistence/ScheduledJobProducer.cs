@@ -40,20 +40,20 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             await ScheduledReadSupersession.RetryCredentialReviewsAsync(db, timeProvider.GetUtcNow(), cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
-        // Old publish and approval failures of a product that a later publish or approval on the same connection has
-        // replaced leave the job queue and the review counts (also the ones from before this pass existed).
-        try
+        // Old failures a later success answers leave the job queue and the review counts, each pass on its own (one failing
+        // never stops the others): publishes and approvals a later one of the same profile replaced; product writes a later
+        // write of the same type and product replaced; price/stock sends whose every line and field later successful sends of
+        // the connection confirmed (ARC-020: nothing is sent, no value changes). Invoice jobs are never touched.
+        foreach (var close in new Func<Task<int>>[]
+                 {
+                     () => PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
+                     () => ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
+                     () => PriceInventoryJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken)
+                 })
         {
-            await PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
+            try { await close(); }
+            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
-        // Old failed product writes (update, publish, archive) that a later write of the same type for the same product on
-        // the same connection has replaced are closed too; price, stock and invoice jobs are never touched.
-        try
-        {
-            await ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
         // Marketplace lists a connection supports but has never read (at startup and hourly; once a day per gap).
         if (includeDefaults)
         {

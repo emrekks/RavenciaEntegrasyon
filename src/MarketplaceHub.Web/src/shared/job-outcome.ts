@@ -33,7 +33,27 @@ export type FollowedJob = { jobId: string; platformName: string; what: string; /
 export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'unknown'
 /** The refused variants of one job grouped by the marketplace's own reason (read from the job's per-variant answers, not from its sentence). */
 export type JobRefusal = { reason: string; codes: string[] }
-export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[] }
+export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[]
+  /** A failed job that is Hepsiburada's reported refusal, read again later: what is known about it (reportedRefusal). */
+  reported?: ReportedRefusal }
+
+// A Hepsiburada product update refusal (13 Dec 2026, SLR007: answered MEDIA REJECTED at the first poll, yet the pictures
+// went up). The server reads the answer again at about +15 min and +1 h (ProductJobService.HepsiburadaLateRead) and leads
+// the job's text with "Hepsiburada ret bildirdi": the screens say what Hepsiburada reported, never that nothing was updated.
+export type ReportedRefusal = { /** The sub-line: when it is read again, or how the reads ended. */ note: string }
+export const reportedRefusalTitle = 'Hepsiburada Ret Bildirdi'
+export const reportedRefusalPendingNote = "Sonuç +15 dk ve +1 sa'te yeniden okunacak"
+const reportedLead = 'Hepsiburada ret bildirdi'
+
+/** The reported refusal every one of these outcomes is (the first one's), else undefined (none at all included). */
+export const allReported = (outcomes: readonly JobOutcome[]) => outcomes.every(outcome => outcome.reported) ? outcomes[0]?.reported : undefined
+
+/** The reported refusal a job's text leads with, and its sub-line; undefined for any other text. */
+export function reportedRefusal(summary: string | null | undefined): ReportedRefusal | undefined {
+  const text = summary?.trim() ?? ''
+  if (!text.startsWith(reportedLead)) return undefined
+  return { note: text.includes('yeniden okunacak') ? reportedRefusalPendingNote : text.split('.')[0].replace(/ \((tüm|bazı) varyantlar\)/u, '') }
+}
 
 // The job code of an update a newer update of the same product replaced (MarketplaceJobProcessor, PRODUCT_UPDATE_SUPERSEDED):
 // it was stopped before any call to the marketplace and the newer job gives the result, so it is no failure (owner, 15 Nov 2026).
@@ -104,6 +124,12 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   if (replacedErrorCodes.has(job.lastErrorCode?.trim().toUpperCase() ?? '') && (status === 'BLOCKED' || status === 'DEAD' || status === 'CANCELLED')) return { state: 'replaced', line: `${name}: ${replacedUpdateLine}` }
   const why = refused.length ? variantReasons(refused) : reasonOf(job)
   if (status === 'MANUAL_REVIEW') return { state: 'review', line: `${name}: inceleme bekliyor — ${why}.`, reason: why, refusals: refusalsOf(refused) }
+  const reported = status === 'BLOCKED' ? reportedRefusal(job.lastErrorSummary) : undefined
+  if (reported) {
+    // Without per-variant answers the reason is the job text after its lead ("Reddedilen: …"), not the lead said twice.
+    const told = refused.length ? why : job.lastErrorSummary?.trim().replace(/^[^.]*\.\s*/u, '').replace(/\.$/u, '') || why
+    return { state: 'failed', line: `${name}: ret bildirdi — ${told}. ${reported.note}.`, reason: told, refusals: refusalsOf(refused), reported }
+  }
   if (status === 'BLOCKED' || status === 'DEAD') return { state: 'failed', line: `${name}: aktarılamadı — ${why}.`, reason: why, refusals: refusalsOf(refused) }
   if (status === 'CANCELLED') return { state: 'cancelled', line: `${name}: aktarım durduruldu; ${followed.what} gönderilmedi.` }
   // A retry after an error (a quota wait, a busy marketplace) is scheduled for later, not done.
@@ -158,7 +184,9 @@ export function outcomeLines(outcomes: readonly JobOutcome[], jobs?: readonly Fo
     if (bad.length) {
       const reasons = shortReasons(bad.map(member => member.outcome.reason?.trim() || 'nedeni kaydedilmedi'))
       const all = bad.length === members.length
-      lines.push(`${all ? '' : prefix}${all ? `Ürün ${to}` : joinColours(bad.map(member => member.card || 'Renksiz kart'))} ${failedWord}: ${reasons}.`)
+      const reported = allReported(bad.map(member => member.outcome))
+      const who = all ? reported ? job.platformName : `Ürün ${to}` : joinColours(bad.map(member => member.card || 'Renksiz kart'))
+      lines.push(`${all ? '' : prefix}${who} ${reported ? 'ret bildirdi' : failedWord}: ${reasons}.${reported ? ` ${reported.note}.` : ''}`)
     }
     lines.push(...new Set(other.map(member => member.outcome.line)))
   })
@@ -178,6 +206,8 @@ export function jobOutcomeFeedback(outcomes: readonly JobOutcome[], target: stri
     const anyDone = has('succeeded') || has('partial')
     // Partly done or waiting for review is a warning; only a transfer that did not happen at all is an error.
     if (anyDone) return { title: updating ? `${where} Kısmen Güncellendi` : `${target} Kısmen Aktarıldı`, kind: 'warning', lines, settled }
+    // Only Hepsiburada's reported refusals, read again later: its report, a warning, not "Güncellenemedi".
+    if (allReported(outcomes.filter(outcome => outcome.state === 'failed'))) return { title: reportedRefusalTitle, kind: 'warning', lines, settled }
     if (!has('failed')) return { title: 'İnceleme Bekliyor', kind: 'warning', lines, settled }
     return { title: updating ? `${where} Güncellenemedi` : `${target} Aktarılamadı`, kind: 'error', lines, settled }
   }
