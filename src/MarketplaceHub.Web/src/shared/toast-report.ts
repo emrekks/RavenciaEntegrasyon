@@ -3,14 +3,16 @@
 // The toast's `lines` stay the full sentences (notification history, other readers); this is only how it is drawn.
 
 /** What reached the marketplace: on its way, only part of it, or nothing. A block with nothing to send has no status. */
-export type ToastReportStatus = 'sending' | 'partial' | 'not-sent' | 'done' | 'review'
+/** reported: Hepsiburada reported a refusal the panel reads again (ProductJobService.HepsiburadaLateRead); not proven unsent. */
+export type ToastReportStatus = 'sending' | 'partial' | 'not-sent' | 'done' | 'review' | 'reported'
 
 export const toastReportStatusLabels: Record<ToastReportStatus, string> = {
   sending: 'Gönderiliyor',
   partial: 'Kısmen',
   'not-sent': 'Gönderilmedi',
   done: 'Tamamlandı',
-  review: 'İnceleme Bekliyor'
+  review: 'İnceleme Bekliyor',
+  reported: 'Ret Bildirdi'
 }
 
 /** The tone of a status badge (the shared `rv-badge-*` classes). */
@@ -19,7 +21,8 @@ export const toastReportStatusTones: Record<ToastReportStatus, 'info' | 'warning
   partial: 'warning',
   'not-sent': 'danger',
   done: 'success',
-  review: 'warning'
+  review: 'warning',
+  reported: 'warning'
 }
 
 export type ToastReportRow = {
