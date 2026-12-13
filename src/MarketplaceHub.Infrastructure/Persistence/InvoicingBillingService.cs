@@ -46,7 +46,7 @@ public sealed partial class InvoicingBillingService : IInvoicingBillingService
         _reviewMarks = new(db, timeProvider, _workspaceReader.ReviewCandidatesAsync);
         _returnMoves = new(db, timeProvider);
         _drafts = new(db, timeProvider, invoiceProvider, _partyProtector, _lineResolver, _jobCommands, _linkRevocation, _workspaceReader);
-        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, this, _workspaceReader);
+        _workflow = new(db, timeProvider, invoiceProvider, _partyProtector, _jobCommands, _drafts, _workspaceReader);
         _ownerStatements = new(db, timeProvider, invoiceProvider, _jobCommands);
     }
 

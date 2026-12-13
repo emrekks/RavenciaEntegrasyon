@@ -1,5 +1,8 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -26,6 +29,28 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var billing = Service(db, world, provider);
             await AssertDraftScenarioAsync(world, provider, new DraftCalls(billing.CreateDraftAsync, billing.GetAsync, billing.ValidateAsync));
         });
+    }
+
+    // The same scenario on InvoiceDraftService built on its own, wired the way the facade wires it.
+    [PostgreSqlFact]
+    public async Task InvoiceDraftService_BuiltOnItsOwn_DraftsReadsAndValidatesOneSaleInvoice_AndQueuesNothing()
+    {
+        var world = NewWorld("drafts-direct");
+        await WithWorldAsync(world, async () =>
+        {
+            await using var db = fixture.CreateContext();
+            var provider = new FakeProvider();
+            var drafts = Drafts(db, world, provider);
+            await AssertDraftScenarioAsync(world, provider, new DraftCalls(drafts.CreateDraftAsync, drafts.GetAsync, drafts.ValidateAsync));
+        });
+    }
+
+    private InvoiceDraftService Drafts(AppDbContext db, World world, IInvoiceProviderPort provider)
+    {
+        var lineResolver = LineResolver(db, world, provider);
+        var jobCommands = new InvoiceJobCommands(db, null!, new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), fixture.TimeProvider, lineResolver);
+        return new(db, fixture.TimeProvider, provider, world.Protection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1"), lineResolver, jobCommands,
+            new InvoiceLinkRevocationService(db, fixture.TimeProvider, marketplace: null, jobCommands), new InvoiceWorkspaceReader(db, fixture.TimeProvider));
     }
 
     private async Task AssertDraftScenarioAsync(World world, FakeProvider provider, DraftCalls calls)
