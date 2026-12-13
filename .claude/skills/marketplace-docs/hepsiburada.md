@@ -362,7 +362,12 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   the public endpoint answers GET and HEAD on the bare and the typed address with one check (a typed address serves only
   its own type). Every other marketplace keeps the bare `.../content` (golden
   `Fixtures/Catalog/model-composers-panel-pictures.golden.json`). Caddy now logs `/api/v1/public/product-media/*`, so the
-  next refusal shows Hepsiburada's requests (`/prod-logs journal caddy --grep product-media`).
+  next refusal shows Hepsiburada's requests (`/prod-logs journal caddy --grep product-media`). Marketplace fetches that
+  got the picture are dropped from CrowdSec's HTTP scenarios (`deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml`).
+- A product job sends the payload stored in it (`integration.jobs.PayloadJson`, the URLs included):
+  `JobOperationsService.RetryAsync` re-queues the same job. A job refused before this change (SLR007VCD, 13 Dec) sent
+  again from the jobs screen still carries the bare address; a new "Platformlarda Güncelle -> Görseller" send builds
+  the typed one.
 
 ## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
 - ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no

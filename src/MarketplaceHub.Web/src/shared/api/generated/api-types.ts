@@ -8180,6 +8180,32 @@ export interface ApiOperations {
     response: Blob
     errorStatus: 400 | 404 | 429 | 500
   }
+  getPublicProductMediaByAssetIdContentJpg: {
+    method: "GET"
+    path: "/api/v1/public/product-media/{assetId}/content.jpg"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
+  getPublicProductMediaByAssetIdContentPng: {
+    method: "GET"
+    path: "/api/v1/public/product-media/{assetId}/content.png"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
   getQuestionTemplates: {
     method: "GET"
     path: "/api/v1/question-templates"
@@ -8881,6 +8907,45 @@ export interface ApiOperations {
     status: 200
     response: Blob
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
+  headPublicProductMediaByAssetIdContent: {
+    method: "HEAD"
+    path: "/api/v1/public/product-media/{assetId}/content"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
+  headPublicProductMediaByAssetIdContentJpg: {
+    method: "HEAD"
+    path: "/api/v1/public/product-media/{assetId}/content.jpg"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
+  }
+  headPublicProductMediaByAssetIdContentPng: {
+    method: "HEAD"
+    path: "/api/v1/public/product-media/{assetId}/content.png"
+    pathParams: {
+      assetId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: Blob
+    errorStatus: 400 | 404 | 429 | 500
   }
   patchCatalogAttributesById: {
     method: "PATCH"

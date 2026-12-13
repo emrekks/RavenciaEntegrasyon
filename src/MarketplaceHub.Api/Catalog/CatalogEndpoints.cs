@@ -18,17 +18,17 @@ public static partial class CatalogEndpoints
 {
     private const long MaxUploadBytes = ProductMediaWriteService.MaxUploadBytes;
     private static readonly string[] PublicProductMediaMethods = [HttpMethods.Get, HttpMethods.Head];
-    private static readonly IReadOnlyList<(string Extension, string MimeType)> PublicProductMediaTypes = PublicProductMediaAddress.Types;
 
-    // One answer for every public picture address. requiredMimeType: the type a typed address names (.jpg/.png); the
+    // One answer for every public picture address. requiredExtension: the type a typed address names (jpg/png); the
     // bare address takes either. The rest is the bare address's check (FindPublicProductMediaAsync: an active picture of
     // a card a marketplace was given), so a typed address never serves more than the bare one. HEAD gets GET's headers
     // without the body (the file result leaves the body out for HEAD).
-    private static async Task<IResult> PublicProductMediaAsync(Guid assetId, string? requiredMimeType, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage)
+    private static async Task<IResult> PublicProductMediaAsync(Guid assetId, string? requiredExtension, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage)
     {
         var asset = await lookups.FindPublicProductMediaAsync(assetId, http.RequestAborted);
         if (asset is null || asset.MimeType is not ("image/jpeg" or "image/png")) return Results.NotFound();
-        if (requiredMimeType is not null && !string.Equals(asset.MimeType, requiredMimeType, StringComparison.Ordinal)) return Results.NotFound();
+        // The type is read as the composer names it (PublicProductMediaAddress.Extension), so the address it builds is the one served.
+        if (requiredExtension is not null && !string.Equals(PublicProductMediaAddress.Extension(asset.MimeType), requiredExtension, StringComparison.Ordinal)) return Results.NotFound();
         // Always the original: marketplaces read their listing photos here (no thumbnail width).
         var entityTag = ProductMediaCaching.EntityTag(asset.Sha256);
         if (ProductMediaCaching.IsNotModified(http.Request, entityTag)) return ProductMediaCaching.NotModified(http.Response, ProductMediaCaching.PublicImmutable, entityTag);
@@ -250,9 +250,9 @@ public static partial class CatalogEndpoints
         // which answered HEAD with 405. A typed address serves only a picture of that type.
         api.MapMethods("/public/product-media/{assetId:guid}/content", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
             PublicProductMediaAsync(assetId, null, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile("image/jpeg", "image/png");
-        foreach (var (extension, mimeType) in PublicProductMediaTypes)
+        foreach (var (extension, mimeType) in PublicProductMediaAddress.Types)
             api.MapMethods($"/public/product-media/{{assetId:guid}}/content.{extension}", PublicProductMediaMethods, (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage) =>
-                PublicProductMediaAsync(assetId, mimeType, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile(mimeType);
+                PublicProductMediaAsync(assetId, extension, http, lookups, storage)).RequireGate(ApiGate.Open).ProducesFile(mimeType);
         api.MapGet("/files/product-media/{assetId:guid}/content", async (Guid assetId, HttpContext http, CatalogLookupQueryService lookups, IPrivateFileStorage storage, ProductMediaRenditions renditions, IHttpClientFactory clients) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

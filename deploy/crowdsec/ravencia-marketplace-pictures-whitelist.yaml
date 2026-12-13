@@ -1,0 +1,25 @@
+# Installed as /etc/crowdsec/parsers/s02-enrich/ravencia-marketplace-pictures-whitelist.yaml by
+# deploy/scripts/install-crowdsec.sh (every run; --enforce refuses to end the simulation without it). No deploy installs it.
+# The product pictures the marketplaces fetch from the panel (13 Dec 2026): Caddy logs
+# /api/v1/public/product-media/{id}/content[.jpg|.png] since Hepsiburada refused one without a trace. Trendyol,
+# Hepsiburada and the others fetch them without a cookie, from their own servers, many distinct ids in a burst after a
+# bulk send: the panel whitelist (cookie only) leaves them in the HTTP scenarios, where a burst of distinct extensionless
+# addresses reads as crawling. A picture the endpoint served is not scanning.
+#
+# Who it applies to: GET or HEAD, answered 2xx or 304, on exactly that address shape (a lowercase id, "content",
+# optionally .jpg or .png, the access log's "?redacted" for a query). A 404 (an unknown id, a draft never sent, a wrong
+# type), any other status, any other path under /api/v1/public (invoice links) and every other method stay visible.
+# By request shape only, never by IP or User-Agent (marketplace fetchers use library agents).
+#
+# The regular expression is RE2 and also valid POSIX ERE: tests/ops/test-crowdsec-marketplace-pictures.sh checks it with
+# grep -E against the addresses and a list of near misses. Check on the host with `cscli explain`.
+name: ravencia/marketplace-pictures-whitelist
+description: "Ravencia: marketplaces fetching the product pictures the panel sent them"
+filter: "evt.Meta.service == 'http' && evt.Meta.log_type in ['http_access-log', 'http_error-log']"
+whitelist:
+  reason: "marketplace product picture fetch"
+  expression:
+    - >-
+      evt.Meta.http_verb in ['GET', 'HEAD'] &&
+      evt.Meta.http_status matches '^(2[0-9][0-9]|304)$' &&
+      evt.Meta.http_path matches '^/api/v1/public/product-media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/content(\\.(jpg|png))?(\\?redacted)?$'

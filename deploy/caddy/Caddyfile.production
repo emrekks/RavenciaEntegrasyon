@@ -87,8 +87,9 @@ http://127.0.0.1:8081 {
 	# Public invoice links carry their access token in the path: they are not written to the access log. The product
 	# pictures marketplaces fetch (/api/v1/public/product-media/{id}/content[.jpg|.png]) carry only the picture's id, the
 	# same address every payload sends, so they are logged: which marketplace fetched a picture, how and with what answer
-	# (13 Dec 2026, Hepsiburada refused one without a trace here). The CrowdSec HTTP scenarios stay in simulation; before
-	# they enforce, the marketplaces' fetches of these addresses need a whitelist of their own.
+	# (13 Dec 2026, Hepsiburada refused one without a trace here). CrowdSec reads these lines: the marketplaces' cookieless
+	# fetches that got the picture are dropped from its HTTP scenarios by
+	# deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml.
 	@public_documents {
 		path /api/v1/public/*
 		not path /api/v1/public/product-media/*
