@@ -103,7 +103,8 @@ public sealed class ReadJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         await run.MatchesAsync($"ReadJobs/trendyol-order_invoice_reconciliation-{scenario}.golden.json");
     }
 
-    public static TheoryData<string, string> OrderDetailInvoiceScenarios => new() { { "HEPSIBURADA", "answers" }, { "HEPSIBURADA", "refusals" }, { "SHOPIFY", "answers" }, { "SHOPIFY", "refusals" } };
+    // "targeted": the check asked for one order (targetOrderId, the order page's own check), answered as in "answers".
+    public static TheoryData<string, string> OrderDetailInvoiceScenarios => new() { { "HEPSIBURADA", "answers" }, { "HEPSIBURADA", "refusals" }, { "SHOPIFY", "answers" }, { "SHOPIFY", "refusals" }, { "HEPSIBURADA", "targeted" }, { "SHOPIFY", "targeted" } };
 
     [PostgreSqlTheory]
     [MemberData(nameof(OrderDetailInvoiceScenarios))]
@@ -138,7 +139,7 @@ public sealed class ReadJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtur
 
         var port = new GoldenMarketplace();
         var byId = remotes.ToDictionary(order => order.ExternalOrderId, StringComparer.Ordinal);
-        if (scenario == "answers")
+        if (scenario is "answers" or "targeted")
         {
             // Every other order answers with its invoice; the others say nothing about it (unknown, not "not invoiced").
             var answered = 0;
@@ -159,9 +160,15 @@ public sealed class ReadJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         }
 
         var jobType = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.OrderInvoiceReconciliation);
-        await run.RunAsync("first", jobType, port, "{\"batchSize\":3}", Guid.CreateVersion7());
+        var payload = "{\"batchSize\":3}";
+        if (scenario == "targeted")
+        {
+            var target = run.Known.Single(entry => entry.Value == $"order-{remotes[1].ExternalOrderId}").Key;
+            payload = $"{{\"batchSize\":3,\"targetOrderId\":\"{target}\"}}";
+        }
+        await run.RunAsync("first", jobType, port, payload, Guid.CreateVersion7());
         run.Clock.Advance(TimeSpan.FromMinutes(1));
-        await run.RunAsync("next", jobType, port, "{\"batchSize\":3}", Guid.CreateVersion7());
+        await run.RunAsync("next", jobType, port, payload, Guid.CreateVersion7());
         await run.MatchesAsync($"ReadJobs/{platform.ToLowerInvariant()}-order_invoice_reconciliation-{scenario}.golden.json");
     }
 
