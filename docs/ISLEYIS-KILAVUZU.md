@@ -998,7 +998,7 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   kardeş renk kaydı sırayla çalışır. Yine de kilitlenme (deadlock) olursa Toplu Değer Ata ve Excel modeli "İşlem sırasında başka
   bir kayıtla değişti" diye atlar, pazaryeri çekimi modeli yeniden dener (`ProductModelLinks.cs` › `LockPendingModelsAsync`; `CatalogImportService.ProductImport.cs` › `retryModel`). Model satırını bekleyen kayıt en çok 30 sn bekler
   (55P03); editör (Yeni Ürün dahil) ve diğer API yolları bunu `SAVE_CONFLICT_RETRY` 409 "Tekrar deneyin" diye yanıtlar, 500 değil
-  (`CatalogService.SaveConflict`, `ApiExceptionHandler`).
+  (`ProductEditorRules.SaveConflict`, `ApiExceptionHandler`).
 - **Model alanları yalnız modelde** (D5 C birinci sürüm, sahip kararı 29 Kas 2026 "Yeniden yaz, sil"): kartın açıklama,
   kategori, KDV oranı/dahil, garanti ve teslimat sütunları EF'de eşlenmez (veritabanında durur, ikinci sürümde düşer); varyantın
   desi sütunu da eşlenmez (2a): desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Ad ve marka kartta yazılmaya devam eder (ad rengin kendi adı, marka
@@ -1043,9 +1043,9 @@ yazılmaya devam eder. **Açıklama ve desi** B2a ile modelden okunur (yukarıda
 kelimesi yeni renkle değişir (yoksa sona eklenir), Trendyol Web Color kopyalanmaz (`ProductFamilyNewColorCard.cs` › `ProductFamilyNewColorCard`).
 Yeni satır rengini taşıyan karta gider; hiçbir satır başka rengin kartına düşmez (`ProductFamilyVariantPlacement.cs` › `ProductFamilyVariantPlacement`).
 
-**Sınırlar**: bir ürün en çok **2 seçenek grubu** kullanır (`OPTION_LIMIT_EXCEEDED`, `CatalogService.ProductValidation.cs` › `ValidateVariantOptionsAsync`). Kategoride
-seçenek rolünde başlık tanımlıysa yalnız onlardan seçilebilir (`OPTION_MAPPING_REQUIRED`, `CatalogService.ProductValidation.cs` › `ValidateVariantOptionsAsync`).
-Tek kayıtta en çok 1000 varyant (`CatalogService.ProductEditor.cs` › `CreateProductAsync`).
+**Sınırlar**: bir ürün en çok **2 seçenek grubu** kullanır (`OPTION_LIMIT_EXCEEDED`, `ProductEditorSaveService.cs` › `ValidateVariantOptionsAsync`). Kategoride
+seçenek rolünde başlık tanımlıysa yalnız onlardan seçilebilir (`OPTION_MAPPING_REQUIRED`, `ProductEditorSaveService.cs` › `ValidateVariantOptionsAsync`).
+Tek kayıtta en çok 1000 varyant (`ProductEditorSaveService.cs` › `CreateProductAsync`).
 
 ### 3.2 Zorunlu alanlar, Taslak ve kaydetme
 
@@ -1055,9 +1055,9 @@ _Son doğrulama: 9 Aralık 2026._
 
 | # | Etiket | Not |
 |---|---|---|
-| 1 | Ürün Adı | en çok 320 karakter (`CatalogService.ProductValidation.cs` › `ValidateProductReferencesAsync`) |
+| 1 | Ürün Adı | en çok 320 karakter (`ProductEditorSaveService.cs` › `ValidateProductReferencesAsync`) |
 | 2 | Marka | yalnız etkin marka listelenir |
-| 3 | Panel Kategorisi | yalnız etkin **yaprak** kategori (`CatalogService.ProductValidation.cs` › `ValidateProductReferencesAsync`) |
+| 3 | Panel Kategorisi | yalnız etkin **yaprak** kategori (`ProductEditorSaveService.cs` › `ValidateProductReferencesAsync`) |
 | 4 | Model Kodu | |
 | 5 | Stok Kodu | **Barkodları Otomatik Oluştur** açıkken ya da kartta birden çok varyant varken sorulmaz (`required-fields.ts` › `missingRequiredEditorFields`) |
 | 6 | Barkod | aynı istisna |
@@ -1068,7 +1068,7 @@ _Son doğrulama: 9 Aralık 2026._
 | 11 | Satış Fiyatı | 0'dan büyük olmalı |
 
 Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç); düzenleyici "Zorunlu Alan Eksik" uyarısıyla durur, sunucu da
-yeni kartta KDV'siz kaydı reddeder (`CatalogService.ProductEditor.cs` › `CreateProductAsync`). KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+yeni kartta KDV'siz kaydı reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
@@ -1088,16 +1088,16 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
   Kaydet ile kaydedin.").
 - Taslak **stok sayımlarına girmez** (Stokta Yok, Düşük Stok, Toplam Stok, Stok raporu).
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
-  (`PRODUCT_DRAFT_NOT_ALLOWED`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
+  (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
 
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 
 - **Yeni kart** satışa açık ya da kapalı kaydedilirken alanlardan biri eksikse reddedilir (`PRODUCT_REQUIRED_FIELDS_MISSING`,
   422, alan altı mesajlarıyla); eksikli kart yalnız taslak olarak kalır — düzenleyicinin **Ürünü Oluştur**'u bu yüzden
-  kartı taslağa çevirir (`CatalogService.ProductEditor.cs` › `CreateProductAsync`).
+  kartı taslağa çevirir (`ProductEditorSaveService.cs` › `CreateProductAsync`).
 - **Mevcut kart** satışa açık/kapalı kalıyorsa, kaydı bir alanı boş bırakacaksa reddedilir; taslağa düşmez
-  (`CatalogService.ProductEditor.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
+  (`ProductEditorSaveService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
 - **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
   olmayan üründe silinemez."; `ProductTransferService.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
@@ -1125,8 +1125,8 @@ _Son doğrulama: 9 Aralık 2026._
   `ModelCodeUniquenessPolicy.cs` › `ConflictCode`). Bu denetim markaya bakmaz. Düzenleyici kaydı ya da Excel yüklemesi model kodunu başka
   ürünün koduna çevirirse de reddedilir (`MODEL_CODE_CHANGE_IN_USE`); düzenleyicinin kendi kodu altında satır eklemesi ve
   pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
-- **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `CatalogService.ProductEditor.cs` › `CreateProductAsync`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
-- **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `CatalogService.ProductEditor.cs` › `CreateProductAsync`, `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
+- **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+- **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
   Tabloda aynı kod iki satırda ise alan kırmızı yanar.
 
@@ -1547,7 +1547,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
-  `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `CatalogService.ProductEditor.cs` › `UpdateProductAsync`).
+  `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 
 - Hazırlık kontrolleri: Temel Ürün Verileri, Görsel Kalitesi, Varyant Bilgileri, Kategori ve Seçenekler, Varyant Görselleri,
   Web Color (Trendyol). Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori Eşle" ve "Şimdi eşle" (**Eksik

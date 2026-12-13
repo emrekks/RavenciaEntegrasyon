@@ -624,7 +624,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 {
                     var finals = card.Select(row => askedCodes.TryGetValue(row.Id, out var asked) ? asked : row.ModelCode).ToList();
                     if (finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).Count() > 1)
-                        return ServiceResult<ProductTransferApplyResult>.Fail(CatalogService.ModelCodeMixedCode, "Model kodu bir kartın tüm satırlarında birlikte değişir; dosya bir kartın yalnız bazı satırlarına yeni model kodu yazıyor. Hiçbir değişiklik kaydedilmedi; ürünün tüm satırlarına aynı model kodunu yazıp yeniden yükleyin.", 422);
+                        return ServiceResult<ProductTransferApplyResult>.Fail(ProductEditorRules.ModelCodeMixedCode, "Model kodu bir kartın tüm satırlarında birlikte değişir; dosya bir kartın yalnız bazı satırlarına yeni model kodu yazıyor. Hiçbir değişiklik kaydedilmedi; ürünün tüm satırlarına aynı model kodunu yazıp yeniden yükleyin.", 422);
                 }
             }
             return null;

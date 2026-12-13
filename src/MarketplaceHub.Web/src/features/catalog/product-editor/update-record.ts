@@ -21,7 +21,7 @@ export function missingUpdateRecordReason(platformCode: string | null | undefine
  * colour or size values, so the server stops every such update (PTTAVM_REMOTE_VARIANT_UNREADABLE). The window says so
  * instead of opening a job that cannot go.
  * familyVariants: every variant of the model family, the other colour cards' too: the editor's product carries them
- * (GET /products/{id}: Variants = the family's, CatalogService.ProductEditor.cs). The server counts the non-archived
+ * (GET /products/{id}: Variants = the family's, ProductEditorReadService.cs). The server counts the non-archived
  * variants of the family's active cards; an archived or draft variant is left out here the same way. Without the
  * family's variants nothing is locked (never guessed).
  */

@@ -10,9 +10,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The catalog facade (ICatalogService). The taxonomy (CatalogTaxonomyService), the product views (ProductViewBuilder), the
 // publication (CatalogPublicationService), the delete (ProductDeleteService), the marketplace codes
-// (ProductMarketplaceCodesService), the bulk edits (CatalogBulkEditService) and the product list (CatalogProductQueryService)
-// are their own classes, built once here over the same DbContext, configuration, cursor codec, count cache, logger and clock;
-// the product editor code still lives in the partial files.
+// (ProductMarketplaceCodesService), the bulk edits (CatalogBulkEditService), the product list (CatalogProductQueryService) and
+// the product editor (ProductEditorReadService, ProductEditorSaveService) are their own classes, built once here over the same
+// DbContext, configuration, cursor codec, count cache, logger and clock.
 public sealed partial class CatalogService : ICatalogService
 {
     private readonly AppDbContext db;
@@ -28,6 +28,8 @@ public sealed partial class CatalogService : ICatalogService
     private readonly ProductMarketplaceCodesService _marketplaceCodes;
     private readonly CatalogBulkEditService _bulkEdits;
     private readonly CatalogProductQueryService _productQueries;
+    private readonly ProductEditorReadService _editorReads;
+    private readonly ProductEditorSaveService _editorSaves;
 
     public CatalogService(AppDbContext db, CursorCodec cursors, IConfiguration configuration, TimeProvider timeProvider, IMemoryCache countCache, CategoryRequirementsCache? requirementsCache = null, ILogger<CatalogService>? logger = null)
     {
@@ -44,6 +46,8 @@ public sealed partial class CatalogService : ICatalogService
         _marketplaceCodes = new(db, timeProvider);
         _bulkEdits = new(db, timeProvider);
         _productQueries = new(db, cursors, countCache, _viewBuilder, logger);
+        _editorReads = new(db, _viewBuilder);
+        _editorSaves = new(db, timeProvider, _deletes, _editorReads);
     }
 
     public Task<PageResult<CategoryView>> ListCategoriesAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken) =>
@@ -152,5 +156,23 @@ public sealed partial class CatalogService : ICatalogService
     public Task<ProductSummaryView> ProductSummaryAsync(Guid tenantId, CancellationToken cancellationToken) =>
         _productQueries.ProductSummaryAsync(tenantId, cancellationToken);
 
-    private static ListingProfileView MapProfile(ChannelListingProfile value) => new(value.Id, value.ProductId, value.ConnectionId, value.TitleOverride, value.DescriptionOverride, value.ExternalCategoryId, value.ExternalBrandId, value.DeliveryTimeDays, value.Enabled, value.DesiredStatus, value.ActualStatus, value.Version);
+    public Task<ServiceResult<ProductView>> CreateProductAsync(Guid tenantId, CreateProductCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null) =>
+        _editorSaves.CreateProductAsync(tenantId, command, cancellationToken, actorUserId, correlationId);
+
+    public Task<ServiceResult<ProductView>> GetProductAsync(Guid tenantId, Guid id, CancellationToken cancellationToken) =>
+        _editorReads.GetProductAsync(tenantId, id, cancellationToken);
+
+    public Task<ServiceResult<ProductView>> UpdateProductAsync(Guid tenantId, Guid id, long expectedVersion, UpdateProductCommand command,
+        CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null, bool mayDeleteLive = true) =>
+        _editorSaves.UpdateProductAsync(tenantId, id, expectedVersion, command, cancellationToken, actorUserId, correlationId, mayDeleteLive);
+
+    public Task<ServiceResult<VariantDefaultPricesView>> UpdateVariantDefaultPricesAsync(Guid tenantId, Guid userId, Guid variantId, long expectedVersion,
+        UpdateVariantDefaultPricesCommand command, string correlationId, CancellationToken cancellationToken) =>
+        _editorSaves.UpdateVariantDefaultPricesAsync(tenantId, userId, variantId, expectedVersion, command, correlationId, cancellationToken);
+
+    public Task<ServiceResult<ListingProfileView>> GetListingProfileAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
+        _editorReads.GetListingProfileAsync(tenantId, productId, connectionId, cancellationToken);
+
+    public Task<ServiceResult<ListingProfileView>> UpsertListingProfileAsync(Guid tenantId, Guid productId, Guid connectionId, long? expectedVersion, UpsertListingProfileCommand command, CancellationToken cancellationToken) =>
+        _editorSaves.UpsertListingProfileAsync(tenantId, productId, connectionId, expectedVersion, command, cancellationToken);
 }

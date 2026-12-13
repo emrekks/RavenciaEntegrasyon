@@ -166,7 +166,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
         await db.ProductModels.Where(x => db.Products.Any(card => card.Id == bordo.Id && card.FamilyId == x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.Description, "Başka açıklama"));
 
         var stale = await service.UpdateProductAsync(tenant.Id, maviId, read.Version, Save("Benim açıklamam", read.FamilyVersions!), CancellationToken.None);
-        Assert.Equal((409, CatalogService.FamilyChangedCode), (stale.Error?.Status, stale.Error?.Code));
+        Assert.Equal((409, ProductEditorRules.FamilyChangedCode), (stale.Error?.Status, stale.Error?.Code));
         db.ChangeTracker.Clear();
         Assert.Equal("Başka açıklama", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == bordo.Id)).Description);
         var maviRow = await db.Products.AsNoTracking().SingleAsync(x => x.Id == maviId);
@@ -188,7 +188,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
         var current = (await service.GetProductAsync(tenant.Id, maviId, CancellationToken.None)).Value!;
         var withoutBordo = current.FamilyVersions!.Where(x => x.Key != bordo.Id).ToDictionary(x => x.Key, x => x.Value);
         var joined = await service.UpdateProductAsync(tenant.Id, maviId, current.Version, Save("Sonraki açıklama", withoutBordo), CancellationToken.None);
-        Assert.Equal((409, CatalogService.FamilyChangedCode), (joined.Error?.Status, joined.Error?.Code));
+        Assert.Equal((409, ProductEditorRules.FamilyChangedCode), (joined.Error?.Status, joined.Error?.Code));
         db.ChangeTracker.Clear();
         Assert.Equal("Yeni açıklama", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == bordo.Id)).Description);
         var untouched = await service.UpdateProductAsync(tenant.Id, maviId, current.Version, Save("Yeni açıklama", withoutBordo), CancellationToken.None);
@@ -238,7 +238,7 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
 
         // A changes only the description: refused, nothing written, B's 6 stays.
         var stale = await service.UpdateProductAsync(tenant.Id, maviId, read.Version, Form("Benim açıklamam", read), CancellationToken.None);
-        Assert.Equal((409, CatalogService.FamilyChangedCode), (stale.Error?.Status, stale.Error?.Code));
+        Assert.Equal((409, ProductEditorRules.FamilyChangedCode), (stale.Error?.Status, stale.Error?.Code));
         db.ChangeTracker.Clear();
         var shown = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == maviId);
         Assert.Equal(("Açıklama", (int?)6), (shown.Description, shown.WarrantyMonths));
