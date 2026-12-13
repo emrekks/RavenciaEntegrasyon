@@ -85,39 +85,21 @@ public sealed partial class MarketplaceJobProcessor
     private JobRequest RunRequest(JobDispatchArgs a) =>
         new(a.TenantId, a.ConnectionId, a.JobType, a.PayloadJson, a.CorrelationId, a.JobId, run.ReadRecordingEnabled ? run.ReadRecorder : null);
 
-    private static BoolJob RunBool(Func<MarketplaceJobProcessor, IRunBoolJobHandler> handler) =>
-        (p, a, cancellationToken) => handler(p).HandleAsync(p.RunRequest(a), p.run, cancellationToken);
-
     private static DirectJob RunDirect(Func<MarketplaceJobProcessor, IRunDirectJobHandler> handler) =>
         async (p, a, cancellationToken) => await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken);
 
-    // A handler's direct path for Trendyol connections only; another platform's job goes on to the row's bool step.
-    private static DirectJob RunDirectOnTrendyol(Func<MarketplaceJobProcessor, IRunDirectJobHandler> handler) =>
-        async (p, a, cancellationToken) => a.Platform == PlatformCodes.Trendyol ? await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken) : null;
+    private delegate Task<JobExecutionResult> DirectJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
 
-    private delegate Task<JobExecutionResult?> DirectJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
-
-    private delegate Task<bool> BoolJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
-
-    // One row of the dispatch table: the class that runs the type and how its answer is read.
-    //   neither step: the type's own IJobHandler class (Runner, from DI) runs it and its result is the job's result;
-    //   Direct only: the run handler's JobExecutionResult is the job's result;
-    //   Bool only: the run handler's true/false, false ending Blocked F3_JOB_REJECTED (BoolPathRejected);
-    //   both: the direct step first; when it answers null (not for this platform) the bool step runs.
-    private sealed record DispatchRoute(Type Runner, DirectJob? Direct = null, BoolJob? Bool = null);
+    // One row of the dispatch table: the class that runs the type and how its answer is read (ARC-006: every answer is a
+    // JobExecutionResult with its code and summary).
+    //   no Direct: the type's own IJobHandler class (Runner, from DI) runs it and its result is the job's result;
+    //   Direct: the run handler's JobExecutionResult is the job's result.
+    private sealed record DispatchRoute(Type Runner, DirectJob? Direct = null);
 
     private static DispatchRoute Class<THandler>() where THandler : IJobHandler => new(typeof(THandler));
 
     private static DispatchRoute Direct<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunDirectJobHandler =>
         new(typeof(THandler), Direct: RunDirect(p => handler(p)));
-
-    private static DispatchRoute Bool<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunBoolJobHandler =>
-        new(typeof(THandler), Bool: RunBool(p => handler(p)));
-
-    // The handler's direct path for Trendyol connections; another platform's job runs its bool path.
-    private static DispatchRoute DirectOnTrendyolElseBool<THandler>(Func<MarketplaceJobProcessor, THandler> handler)
-        where THandler : IRunDirectJobHandler, IRunBoolJobHandler =>
-        new(typeof(THandler), RunDirectOnTrendyol(p => handler(p)), RunBool(p => handler(p)));
 
     // The handler's own path for a Trendyol connection's job; another store's job runs its direct path.
     private static DispatchRoute TrendyolElseDirect<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunTrendyolJobHandler =>
@@ -163,16 +145,15 @@ public sealed partial class MarketplaceJobProcessor
         ([.. WebhookIngestRunHandler.Types], Direct(p => p.WebhookIngestHandler)),
         ([.. ActionJobRunHandler.Types], Direct(p => p.ActionJobHandler)));
 
-    // The generic refusal of the bool path when the method named none: the job type is named, so the error screen tells
-    // which job refused (before 6 Dec 2026 the summary was the same English line for every type).
-    internal static JobExecutionResult BoolPathRejected(string jobType) =>
+    // The generic refusal: a type with no runner, or a service method that answered "not done" without naming why (none
+    // does today: every refusal they know throws its own result). The job type is named, so the error screen tells which job
+    // refused (before 6 Dec 2026 the summary was the same English line for every type).
+    internal static JobExecutionResult GenericRefusal(string jobType) =>
         JobExecutionResult.Blocked("F3_JOB_REJECTED", $"{jobType}: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.");
 
-    // Views of the table for the dispatch tests: the types with a direct step, the types with a bool step, every routed
-    // type, and the class that runs a type (null: no row).
+    // Views of the table for the dispatch tests: the types with a direct step, every routed type, and the class that runs a
+    // type (null: no row).
     internal static IReadOnlyCollection<string> DirectDispatchJobTypes => [.. JobRoutes.Where(row => row.Value.Direct is not null).Select(row => row.Key)];
-
-    internal static IReadOnlyCollection<string> BoolDispatchJobTypes => [.. JobRoutes.Where(row => row.Value.Bool is not null).Select(row => row.Key)];
 
     internal static IReadOnlyCollection<string> RoutedJobTypes => [.. JobRoutes.Keys];
 

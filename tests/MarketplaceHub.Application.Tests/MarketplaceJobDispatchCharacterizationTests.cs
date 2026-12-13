@@ -9,9 +9,10 @@ namespace MarketplaceHub.Application.Tests;
 // the marketplace processor gives it and how that runner's answer is read. Written against the dispatch before it became one
 // table, and kept unchanged after: a new constant that is not listed here, or a type whose runner or path moves, turns it red.
 //   Class          its own IJobHandler class; the class's result is the job's result.
-//   Direct         a run handler's JobExecutionResult is the job's result.
-//   DirectThenBool a platform-dependent direct step first; when it answers nothing, the run handler's true/false.
-//   Bool           the run handler's true/false: false ends Blocked F3_JOB_REJECTED (no retry), the job type named.
+//   Direct         a run handler's JobExecutionResult is the job's result. Until 13 Dec 2026 (ARC-006) many types ran on a
+//                  "Bool" path (the handler's true/false, false ending Blocked F3_JOB_REJECTED) or "DirectThenBool" (a
+//                  Trendyol-only direct step first); they moved to Direct with their outcomes unchanged
+//                  (RunHandlerOutcomeGoldenPostgreSqlTests).
 //   None           not a job type: the worker has no route for it (Dead UNSUPPORTED_JOB_TYPE).
 public sealed class MarketplaceJobDispatchCharacterizationTests
 {
@@ -109,9 +110,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
     {
         var classes = Classes.Where(handler => handler.Handles(jobType)).Select(handler => handler.GetType().Name).ToList();
         if (classes.Count > 0) return "Class:" + string.Join("+", classes);
-        var direct = MarketplaceJobProcessor.DirectDispatchJobTypes.Contains(jobType);
-        var boolPath = MarketplaceJobProcessor.BoolDispatchJobTypes.Contains(jobType);
-        var kind = (direct, boolPath) switch { (true, true) => "DirectThenBool", (true, false) => "Direct", (false, true) => "Bool", _ => "None" };
+        var kind = MarketplaceJobProcessor.DirectDispatchJobTypes.Contains(jobType) ? "Direct" : "None";
         var runners = Processor.RunJobHandlers.Where(handler => handler.JobTypes.Contains(jobType)).Select(handler => handler.GetType().Name).ToList();
         return runners.Count == 0 ? kind : kind + ":" + string.Join("+", runners);
     }
@@ -131,14 +130,14 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
     public void TheListNamesOnlyJobTypeConstants() =>
         Assert.Equal(Constants().Order(StringComparer.Ordinal), Expected.Keys.Order(StringComparer.Ordinal));
 
-    // A type the processor has no runner for, and the false of a bool runner, end the same way: Blocked F3_JOB_REJECTED, the
-    // job type named; Blocked is final (no retry).
+    // A type the processor has no runner for, and a service method's "not done" without a named reason, end the same way:
+    // Blocked F3_JOB_REJECTED, the job type named; Blocked is final (no retry).
     [Theory]
     [InlineData("NOT_A_JOB_TYPE")]
     [InlineData(MarketplaceJobTypes.OrderSync)]
     public void TheRefusalIsBlockedF3NamingTheType(string jobType)
     {
-        var refusal = MarketplaceJobProcessor.BoolPathRejected(jobType);
+        var refusal = MarketplaceJobProcessor.GenericRefusal(jobType);
         Assert.Equal(JobCompletionKind.Blocked, refusal.Kind);
         Assert.False(refusal.Succeeded);
         Assert.Equal("F3_JOB_REJECTED", refusal.ErrorCode);

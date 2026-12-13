@@ -8,20 +8,14 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the processor's, its exceptions reach the processor's own catch blocks, and the processor still records the
 // telemetry, the read progress and the read records exactly where it did when the processor ran the method itself.
 // The processor makes each handler from its own ports and AppDbContext and looks it up in its one dispatch table
-// (JobRoutes): a bool handler answers true/false (false: Blocked F3_JOB_REJECTED).
+// (JobRoutes). Every handler answers with a JobExecutionResult that carries its code and summary (ARC-006).
 internal interface IRunJobHandler
 {
     // The job types this handler runs.
     IReadOnlyCollection<string> JobTypes { get; }
 }
 
-internal interface IRunBoolJobHandler : IRunJobHandler
-{
-    Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
-}
-
-// A handler whose JobRoutes row has a direct step (for some types a Trendyol-only one): answers as the direct methods
-// do, with a result the processor records as it records any direct result.
+// A run handler: answers with a result the processor records as it records any direct result.
 internal interface IRunDirectJobHandler : IRunJobHandler
 {
     Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
@@ -36,11 +30,11 @@ internal interface IRunTrendyolJobHandler : IRunDirectJobHandler
 
 // ARC-006: the result of a service method that still answers done / not done. Every refusal such a method can name throws
 // its own result (KUYRUK-9, J1); a "not done" without one ends as it did on the bool path: Blocked F3_JOB_REJECTED, the job
-// type named (MarketplaceJobProcessor.BoolPathRejected).
+// type named (MarketplaceJobProcessor.GenericRefusal).
 internal static class RunOutcome
 {
     public static async Task<JobExecutionResult> Of(Task<bool> done, string jobType) =>
-        await done ? JobExecutionResult.Success() : MarketplaceJobProcessor.BoolPathRejected(jobType);
+        await done ? JobExecutionResult.Success() : MarketplaceJobProcessor.GenericRefusal(jobType);
 }
 
 // The order reads (OrderReadService): new orders (ORDERS_HOT, no baseline), the order history (ORDERS_RECOVERY, baseline

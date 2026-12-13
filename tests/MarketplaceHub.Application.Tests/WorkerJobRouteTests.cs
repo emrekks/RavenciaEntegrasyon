@@ -49,11 +49,11 @@ public sealed class WorkerJobRouteTests
     [Fact]
     public void AnUnknownTypeHasNoRoute() => Assert.Null(Worker.WorkerJobDispatch.RouteOf("NOT_A_JOB_TYPE"));
 
-    // The bool path's generic refusal names the job type; a named refusal keeps its own code.
+    // The generic refusal names the job type; a named refusal keeps its own code.
     [Fact]
     public void TheGenericRefusalNamesTheJobType()
     {
-        var generic = MarketplaceHub.Infrastructure.Persistence.MarketplaceJobProcessor.BoolPathRejected(MarketplaceJobTypes.ReferenceSync);
+        var generic = MarketplaceHub.Infrastructure.Persistence.MarketplaceJobProcessor.GenericRefusal(MarketplaceJobTypes.ReferenceSync);
         Assert.Equal(JobCompletionKind.Blocked, generic.Kind);
         Assert.Equal("F3_JOB_REJECTED", generic.ErrorCode);
         Assert.Contains(MarketplaceJobTypes.ReferenceSync, generic.ErrorSummary);

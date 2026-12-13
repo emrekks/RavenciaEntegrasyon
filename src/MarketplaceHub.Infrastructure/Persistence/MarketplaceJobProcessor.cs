@@ -92,7 +92,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
             if (telemetryResource is not null) await RecordSyncAttempt(tenantId, connectionId.Value, telemetryResource, cancellationToken);
             try
             {
-                JobExecutionResult? directResult = null;
+                JobExecutionResult directResult;
                 // ARC-006: the type's one row of JobRoutes says what runs it.
                 var route = JobRoutes.GetValueOrDefault(jobType);
                 // Job types moved to their own handler class run here, inside the lock and telemetry. An IJobHandler given
@@ -117,62 +117,50 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     }
                     directResult = outcome.Result;
                 }
-                else if (route?.Direct is { } direct) directResult = await direct(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
-                if (directResult is not null)
+                else directResult = route?.Direct is { } direct
+                    ? await direct(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken)
+                    // ARC-006: a type with no runner (no row, or a class row whose IJobHandler was not given) ends with the generic refusal.
+                    : GenericRefusal(jobType);
+                // A finished slice of a long job is progress, not a failure; it is recorded as a slice, and
+                // only the run's last slice moves the last success and resets the failure count.
+                // Waiting for the connection's order read (decision C) is not a failure either, nor is a
+                // marketplace that has not settled an approval or a batch yet.
+                if (directResult.Continues || directResult.ErrorCode == OrderFreshnessGatePolicy.WaitCode || IsRemoteWait(directResult))
                 {
-                    // A finished slice of a long job is progress, not a failure; it is recorded as a slice, and
-                    // only the run's last slice moves the last success and resets the failure count.
-                    // Waiting for the connection's order read (decision C) is not a failure either, nor is a
-                    // marketplace that has not settled an approval or a batch yet.
-                    if (directResult.Continues || directResult.ErrorCode == OrderFreshnessGatePolicy.WaitCode || IsRemoteWait(directResult))
-                    {
-                        // A marketplace that answered "still in review" answered normally: a failure streak before it ends
-                        // (live 1 Dec 2026: a false "Senkronizasyon Art Arda Başarısız" stayed open while checks waited).
-                        if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: IsRemoteWait(directResult));
-                        return directResult;
-                    }
-                    // A job stopped because a newer one of the same product carries a newer payload (it ends cancelled,
-                    // JobLeaseService.SupersededStopCodes) made no call and failed nothing: not a sync failure.
-                    if (directResult.ErrorCode is { } stopCode && JobLeaseService.SupersededStopCodes.Contains(stopCode))
-                    {
-                        if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken);
-                        return directResult;
-                    }
-                    // The marketplace refused specific products or variants (MarketplaceRejectionPolicy): it answered, the
-                    // sync works. The job keeps its result; the cursor records no failure and an earlier streak of such
-                    // refusals ends.
-                    if (MarketplaceRejectionPolicy.IsItemRejection(directResult.ErrorCode))
-                    {
-                        if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: true);
-                        return directResult;
-                    }
-                    if (directResult.Succeeded)
-                    {
-                        if (telemetryResource is not null) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
-                        // ARC-006: an order or return read writes what it brought on the job (the other types do not).
-                        await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
-                        await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
-                        return directResult;
-                    }
-                    // ARC-006: the generic refusal counts no failure of its own on the run, as on the bool path it replaces.
-                    if (directResult != BoolPathRejected(jobType)) run.FailedCount++;
-                    if (directResult.Kind == JobCompletionKind.Retry) run.RetryCount++;
-                    if (telemetryResource is not null) await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, directResult.ErrorCode, cancellationToken);
-                    await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, directResult, cancellationToken);
+                    // A marketplace that answered "still in review" answered normally: a failure streak before it ends
+                    // (live 1 Dec 2026: a false "Senkronizasyon Art Arda Başarısız" stayed open while checks waited).
+                    if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: IsRemoteWait(directResult));
                     return directResult;
                 }
-                var succeeded = route?.Bool is { } boolJob && await boolJob(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
-                // ARC-006: the refusals a bool method can name throw their own result (KUYRUK-9); what is left stays F3,
-                // its summary naming the job type.
-                var rejected = succeeded ? null : BoolPathRejected(jobType);
-                if (telemetryResource is not null)
+                // A job stopped because a newer one of the same product carries a newer payload (it ends cancelled,
+                // JobLeaseService.SupersededStopCodes) made no call and failed nothing: not a sync failure.
+                if (directResult.ErrorCode is { } stopCode && JobLeaseService.SupersededStopCodes.Contains(stopCode))
                 {
-                    if (succeeded) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
-                    else await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, rejected!.ErrorCode, cancellationToken);
+                    if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken);
+                    return directResult;
                 }
-                if (succeeded) await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
-                if (succeeded) await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
-                return succeeded ? JobExecutionResult.Success() : rejected!;
+                // The marketplace refused specific products or variants (MarketplaceRejectionPolicy): it answered, the
+                // sync works. The job keeps its result; the cursor records no failure and an earlier streak of such
+                // refusals ends.
+                if (MarketplaceRejectionPolicy.IsItemRejection(directResult.ErrorCode))
+                {
+                    if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: true);
+                    return directResult;
+                }
+                if (directResult.Succeeded)
+                {
+                    if (telemetryResource is not null) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
+                    // ARC-006: an order or return read writes what it brought on the job (the other types do not).
+                    await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
+                    await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
+                    return directResult;
+                }
+                // ARC-006: the generic refusal counts no failure of its own on the run, as on the bool path it replaced.
+                if (directResult != GenericRefusal(jobType)) run.FailedCount++;
+                if (directResult.Kind == JobCompletionKind.Retry) run.RetryCount++;
+                if (telemetryResource is not null) await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, directResult.ErrorCode, cancellationToken);
+                await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, directResult, cancellationToken);
+                return directResult;
             }
             catch (JobProcessingException exception) when (exception.Result.Continues)
             {
