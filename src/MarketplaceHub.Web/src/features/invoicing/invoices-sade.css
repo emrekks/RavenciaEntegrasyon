@@ -395,11 +395,11 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
 
 /* owner, 14 Nov evening: Faturalar follows the Siparişler and İadeler tables - every head and body cell has the same 12px
    gap on its left and right (the row checkbox sits in the order cell's 12px gap, the order content 28px after it), a head's
-   filter button follows its label, and the Alıcı column is wide enough for a typical full name on one line. Fatura Durumu (2 Dec 2026,
+   filter button follows its label, and the Alıcı column is wide enough for its product-summary button (111px) with the 10px cell padding on both sides (132px, 13 Dec; it was 112px) and for a typical full name on one line. Fatura Durumu (2 Dec 2026,
    "Genişlet biraz") is the widest after the order cell: its explanation and chip take 3-4 lines, not nine, and the Sipariş Durumu and
    Fatura Durumu labels read whole; Kargo keeps room for a tracking number. */
 @media (min-width: 1025px) {
-.app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(112px, 1.2fr) minmax(136px, 1.4fr) minmax(128px, 1.28fr) minmax(162px, 1.62fr) minmax(104px, 1.04fr) minmax(124px, 1.24fr);
+.app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(132px, 1.2fr) minmax(136px, 1.4fr) minmax(128px, 1.28fr) minmax(162px, 1.62fr) minmax(104px, 1.04fr) minmax(124px, 1.24fr);
   }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > * { padding-inline: var(--ir-pl, 10px) var(--ir-pr, 10px); }
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :first-child { --ir-pl: 10px; --ir-ji: start; --ir-jc: start; --ir-ta: left; }
@@ -411,6 +411,19 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
   text-align: var(--ir-ta, center); }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > input.invoice-reference-select { left: 10px; }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > :not(input) { margin-left: 28px; }
+}
+
+/* 13 Dec: a 951px content area (1231px window, menu open) is 949px of table; the seven column minimums above came to 956px, so the table scrolled 7px
+   sideways, and the Alıcı column (112px) was narrower than its own product-summary button (111px) and left it no cell padding. Up to 1279px the cells
+   take 8px padding (as the Siparişler table does at its narrowest) and every minimum is at least the column's measured min-content (head label + funnel, ring + text, the
+   product-summary button 111px + 8px each side): 172 + 130 + 132 + 132 + 150 + 104 + 118 = 938px. */
+/* 13 Dec (2): on desktop the buyer name is one line; a name longer than the column ends in an ellipsis (the whole name is in its title). */
+@media (min-width: 1025px) {
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-buyer > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-table { --ir-pl: 8px; --ir-pr: 8px; }
+  .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(172px, 200px) minmax(130px, 1.2fr) minmax(132px, 1.4fr) minmax(132px, 1.28fr) minmax(150px, 1.62fr) minmax(104px, 1.04fr) minmax(118px, 1.24fr); }
 }
 
 /* Owner, 2 Dec 2026: the return chip (Tam/Kısmi İptal, Tam/Kısmi İade) is red and sits under the ring, so the ring and its
