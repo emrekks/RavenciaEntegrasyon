@@ -227,7 +227,7 @@ internal sealed class WebhookIngestRunHandler(Func<JobRunContext, JobRunServices
 }
 
 // The connection test of every marketplace (ConnectionTestService).
-internal sealed class ConnectionTestRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler
+internal sealed class ConnectionTestRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.ConnectionTest, MarketplaceJobTypes.ShopifyConnectionTest,
         MarketplaceJobTypes.HepsiburadaConnectionTest, MarketplaceJobTypes.N11ConnectionTest, MarketplaceJobTypes.PazaramaConnectionTest,
@@ -235,8 +235,8 @@ internal sealed class ConnectionTestRunHandler(Func<JobRunContext, JobRunService
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).ConnectionTest.TestConnection(request.TenantId, request.ConnectionId, request.CorrelationId, cancellationToken);
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(services(run).ConnectionTest.TestConnection(request.TenantId, request.ConnectionId, request.CorrelationId, cancellationToken), request.JobType);
 }
 
 // The return reads (ReturnReadService): new claims, the open-claim scans and Trendyol's return reconciliation.

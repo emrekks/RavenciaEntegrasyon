@@ -143,7 +143,7 @@ public sealed partial class MarketplaceJobProcessor
         ([.. ExternalEffectReconcileRunHandler.Types], Direct(p => p.ExternalEffectReconcileHandler)),
         ([.. ListingVerificationRunHandler.Types], Direct(p => p.ListingVerificationHandler)),
         ([.. MarketplaceComparisonRunHandler.Types], Direct(p => p.MarketplaceComparisonHandler)),
-        ([.. ConnectionTestRunHandler.Types], Bool(p => p.ConnectionTestHandler)),
+        ([.. ConnectionTestRunHandler.Types], Direct(p => p.ConnectionTestHandler)),
         ([.. ReferenceSyncRunHandler.Types], Direct(p => p.ReferenceSyncHandler)),
         ([.. OrderReadRunHandler.SyncTypes, .. OrderReadRunHandler.RecoveryTypes, .. OrderReadRunHandler.StatusTypes], Bool(p => p.OrderReadHandler)),
         ([MarketplaceJobTypes.OrderReconciliation], DirectOnTrendyolElseBool(p => p.OrderReadHandler)),
