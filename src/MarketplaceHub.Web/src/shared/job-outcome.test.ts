@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { followJobOutcomes, groupedOutcomeFeedback, jobOutcome, jobOutcomeFeedback, locative, outcomeTarget, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from './job-outcome'
+import { followJobOutcomes, groupedOutcomeFeedback, jobOutcome, jobOutcomeFeedback, locative, outcomeTarget, reportedRefusal, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from './job-outcome'
 
 describe('many jobs of one press (Toplu Yayın, a store-wide push)', () => {
   const jobs: FollowedJob[] = [
@@ -240,5 +240,40 @@ describe('an update replaced by a newer one', () => {
 
   it('says a running update as güncellemesi, not aktarımı', () => {
     expect(jobOutcome(jobs[0], { job: { id: 'z', status: 'LEASED', lastErrorCode: null, lastErrorSummary: null } }).line).toBe('Trendyol: ürün adı güncellemesi sürüyor; sonuç gelince bildirilecek.')
+  })
+})
+
+// 13 Dec 2026 (SLR007): Hepsiburada answered MEDIA REJECTED for an update it applied. The server reads the answer again
+// and leads the job's text with "Hepsiburada ret bildirdi"; the toast says that, never "Güncellenemedi".
+describe('a refusal Hepsiburada reported and the panel reads again', () => {
+  const pending = "Hepsiburada ret bildirdi (tüm varyantlar); sonuç +15 dk ve +1 sa'te yeniden okunacak. Reddedilen: SLR007-1 (MEDIA: 3. görsel)"
+  const unchanged = 'Hepsiburada ret bildirdi (tüm varyantlar); yeniden okumalarda değişmedi. Reddedilen: SLR007-1 (MEDIA: 3. görsel)'
+  const blocked = (summary: string): FollowedJobDetail => ({ job: { id: 'x', status: 'BLOCKED', lastErrorCode: 'PRODUCT_UPDATE_REJECTED', lastErrorSummary: summary } })
+  const job: FollowedJob = { jobId: 'x', platformName: 'Hepsiburada', what: 'ürün bilgisi', update: true }
+
+  it('reads the sub-line from the job text, and nothing from any other text', () => {
+    expect(reportedRefusal(pending)).toEqual({ note: "Sonuç +15 dk ve +1 sa'te yeniden okunacak" })
+    expect(reportedRefusal(unchanged)).toEqual({ note: 'Hepsiburada ret bildirdi; yeniden okumalarda değişmedi' })
+    expect(reportedRefusal('Hepsiburada ürün güncellemesindeki tüm varyantlar reddedildi.')).toBeUndefined()
+    expect(reportedRefusal(null)).toBeUndefined()
+  })
+
+  it('is titled as Hepsiburada\'s report, a warning, while it is read again', () => {
+    const outcome = jobOutcome(job, blocked(pending))
+    expect(outcome.line).toBe("Hepsiburada: ret bildirdi — Reddedilen: SLR007-1 (MEDIA: 3. görsel). Sonuç +15 dk ve +1 sa'te yeniden okunacak.")
+    const feedback = jobOutcomeFeedback([outcome], 'Hepsiburada’ya', [job])
+    expect(feedback).toMatchObject({ title: 'Hepsiburada Ret Bildirdi', kind: 'warning', settled: true })
+  })
+
+  it('keeps the plain failure for any other refusal', () => {
+    const feedback = jobOutcomeFeedback([jobOutcome(job, blocked('Hepsiburada ürün güncellemesindeki tüm varyantlar reddedildi.'))], 'Hepsiburada’ya', [job])
+    expect(feedback).toMatchObject({ title: 'Hepsiburada’da Güncellenemedi', kind: 'error' })
+  })
+
+  it('names the colour cards with Hepsiburada\'s report and the sub-line', () => {
+    const cards = ['Bej', 'Siyah'].map(name => ({ ...job, jobId: name, card: name, colours: 2 }))
+    const feedback = jobOutcomeFeedback(cards.map(card => jobOutcome(card, blocked(unchanged))), 'Hepsiburada’ya', cards)
+    expect(feedback.title).toBe('Hepsiburada Ret Bildirdi')
+    expect(feedback.lines[0]).toMatch(/^Hepsiburada ret bildirdi: .+\. Hepsiburada ret bildirdi; yeniden okumalarda değişmedi\.$/u)
   })
 })
