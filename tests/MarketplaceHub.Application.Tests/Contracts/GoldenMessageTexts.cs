@@ -146,6 +146,8 @@ internal static class GoldenMessageTexts
         ["SLICE_CONTINUES#1"] = "Asıl işlem sürüyor; sonuç ondan sonra okunacak.",
         ["SLICE_CONTINUES#2"] = "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
         ["SLICE_CONTINUES#3"] = "Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.",
+        ["SLICE_CONTINUES#4"] = "Hepsiburada sipariş okumasının sonraki günü birkaç saniye içinde okunacak.",
+        ["SLICE_CONTINUES#5"] = "Sipariş geçmişinin sonraki penceresi birkaç saniye içinde okunacak.",
         ["STAGE_CONNECTION_REQUIRED"] = "Capability canary yalnız Trendyol STAGE seller 2738 bağlantısında çalışır.",
         ["STAGE_LABEL_FRESH_FIXTURE_REQUIRED"] = "LABEL_WRITE canary yalnız en son oluşturulan auditli Stage Test Order paketi üzerinde çalışır.",
         ["STAGE_TEST_ORDER_SCOPE_REQUIRED"] = "Stage test siparişi yalnız desteklenen Stage bağlantılarında kullanılabilir.",
