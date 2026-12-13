@@ -7,6 +7,33 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+// What each stage of BuildWorkspacePreviewAsync hands to the next.
+using PreviewAmounts = (
+    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal?> LineVatRates,
+    bool VatRateKnown,
+    MarketplaceHub.Infrastructure.Persistence.InvoiceSalePlan Plan,
+    decimal PackageTotal,
+    MarketplaceHub.Domain.InvoicePackageCalculation Calculated,
+    MarketplaceHub.Application.InvoiceWorkspacePreviewLine[] Lines,
+    bool UnreadableLine);
+using PreviewInvoices = (System.Collections.Generic.List<MarketplaceHub.Domain.Invoice> OrderInvoices, MarketplaceHub.Domain.Invoice? Existing);
+using PreviewRecipient = (MarketplaceHub.Application.EInvoiceRecipientDecision Recipient, string TaxIdentity, string CustomerType, string CustomerName);
+using PreviewReturns = (
+    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> ReturnedUnits,
+    bool NoInvoiceDueAcknowledged,
+    System.Collections.Generic.List<MarketplaceHub.Domain.OrderLine> KeptLines);
+using PreviewSaleLines = (
+    System.Collections.Generic.List<MarketplaceHub.Domain.OrderLine> SourceLines,
+    System.Collections.Generic.List<MarketplaceHub.Domain.ShipmentPackage> ActivePackages,
+    System.Collections.Generic.List<System.Guid> ActivePackageIds,
+    System.Collections.Generic.List<MarketplaceHub.Domain.PackageLineAllocation> Allocations,
+    System.Collections.Generic.IReadOnlyList<MarketplaceHub.Domain.OrderLine> ActiveLines);
+using PreviewSubject = (
+    MarketplaceHub.Domain.Order Order,
+    MarketplaceHub.Domain.ShipmentPackage Package,
+    bool WholeSale,
+    MarketplaceHub.Domain.PlatformConnection Marketplace,
+    MarketplaceHub.Domain.PlatformConnection Provider);
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -295,51 +322,137 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         return ServiceResult<InvoiceWorkspaceConfirmResult>.Ok(new(results));
     }
 
+    // The preview of one package, stage by stage in the order the rules ask; a stage's refusal is the answer. The order,
+    // its package and connections; the lines and packages the invoice covers; the returned units; the invoice already on the
+    // order; the amounts; the recipient; the e-Archive delivery and internet sale info; why a new invoice is not offered and
+    // the write gates; the digest of what the owner approves; the row.
     private async Task<ServiceResult<InvoiceWorkspacePreviewItem>> BuildWorkspacePreviewAsync(
         Guid tenantId,
         InvoiceWorkspacePreviewTarget target,
         bool includeInternetSalesInfo,
         CancellationToken cancellationToken)
     {
+        var subject = await LoadPreviewSubjectAsync(tenantId, target, cancellationToken);
+        if (!subject.Succeeded) return Relay(subject);
+        var (order, package, wholeSale, marketplace, provider) = subject.Value;
+        var sale = await LoadPreviewSaleLinesAsync(tenantId, order, wholeSale, cancellationToken);
+        if (!sale.Succeeded) return Relay(sale);
+        var (sourceLines, activePackages, activePackageIds, allocations, activeLines) = sale.Value;
+        var returns = await PreviewReturnsAsync(tenantId, order, target, wholeSale, activeLines, cancellationToken);
+        if (!returns.Succeeded) return Relay(returns);
+        var (returnedUnits, noInvoiceDueAcknowledged, keptLines) = returns.Value;
+
+        var invoices = await LoadPreviewInvoicesAsync(tenantId, order, provider, cancellationToken);
+        if (!invoices.Succeeded) return Relay(invoices);
+        var (orderInvoices, existing) = invoices.Value;
+        var amounts = await PreviewAmountsAsync(tenantId, order, wholeSale, marketplace, sourceLines, activePackages, activeLines, returnedUnits, keptLines, cancellationToken);
+        if (!amounts.Succeeded) return Relay(amounts);
+        var (lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine) = amounts.Value;
+
+        var recipientStage = await PreviewRecipientAsync(tenantId, order, marketplace, provider, existing, cancellationToken);
+        if (!recipientStage.Succeeded) return Relay(recipientStage);
+        var (recipient, taxIdentity, customerType, customerName) = recipientStage.Value;
+        var invoiceType = recipient.InvoiceType;
+        var (deliveryCarrierName, deliverySentAt, deliverySentAtNote, deliveryBlockedReason) = await PreviewDeliveryAsync(tenantId, package, existing, invoiceType, cancellationToken);
+        var internetSalesInfoBlockedReason = InternetSalesInfoBlockedReason(existing, invoiceType, deliveryBlockedReason, marketplace, order);
+        if (internetSalesInfoBlockedReason is not null) includeInternetSalesInfo = false;
+        var taxTotal = calculated.TaxTotal;
+        var taxExclusive = calculated.TaxExclusiveTotal;
+        var (canCreate, blockedReason, nextAction, manualDocument) = await PreviewIssueGateAsync(tenantId, order, activePackages, activePackageIds, orderInvoices, existing,
+            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, vatRateKnown, cancellationToken);
+        (canCreate, blockedReason) = await PreviewWriteGatesAsync(tenantId, marketplace, provider, nextAction, canCreate, blockedReason, cancellationToken);
+
+        var digest = PreviewDigest(target, order, activePackages, marketplace, provider, allocations, sourceLines, lineVatRates, returnedUnits, orderInvoices,
+            manualDocument, includeInternetSalesInfo, noInvoiceDueAcknowledged, taxExclusive, calculated, taxTotal, packageTotal, invoiceType, recipient);
+        var canConfirm = canCreate && (nextAction is "DELIVERY_ONLY" or "SUBMIT_RETRY" or "CREATE_AND_SUBMIT");
+        if (existing is not null && existing.PackageId is not null && existing.OrderFiscalGuarded)
+        {
+            canCreate = false;
+            canConfirm = false;
+            nextAction = "REVIEW";
+            blockedReason = "Sipariş düzeyinde korunan eski bir mali fatura kaydı paketle ilişkili. Kayıt eşlemesi incelenmeden yeni işlem başlatılmadı.";
+        }
+        var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
+            marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
+            string.IsNullOrWhiteSpace(order.InvoiceAddressSnapshotJson) ? "{}" : order.InvoiceAddressSnapshotJson,
+            invoiceType, order.Currency, taxExclusive, calculated.DiscountTotal, taxTotal, packageTotal, lines,
+            canConfirm,
+            blockedReason, digest, existing?.Id, existing?.Status.ToString().ToUpperInvariant(), nextAction, includeInternetSalesInfo,
+            activePackages.Select(item => item.ExternalPackageId).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
+            deliveryCarrierName, deliverySentAt, deliveryCarrierName is null ? null : package.ExternalPackageId,
+            recipient.TaxpayerState switch
+            {
+                EInvoiceTaxpayerState.Registered => "REGISTERED",
+                EInvoiceTaxpayerState.NotRegistered => "NOT_REGISTERED",
+                EInvoiceTaxpayerState.Unknown => "UNKNOWN",
+                _ => null
+            },
+            recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
+            plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
+            noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
+            noInvoiceDueAcknowledged,
+            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
+            deliverySentAtNote);
+        return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
+    }
+
+    // A stage's refusal as the preview's answer: the same error, unchanged.
+    private static ServiceResult<InvoiceWorkspacePreviewItem> Relay<T>(ServiceResult<T> refused) => new(null, refused.Error);
+
+    // The order, the selected package of it and the two connections; whether the order is previewed as its whole sale.
+    private async Task<ServiceResult<PreviewSubject>> LoadPreviewSubjectAsync(Guid tenantId, InvoiceWorkspacePreviewTarget target, CancellationToken cancellationToken)
+    {
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.OrderId, cancellationToken);
-        if (order is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("ORDER_NOT_FOUND", "Sipariş bulunamadı.", 404);
+        if (order is null) return ServiceResult<PreviewSubject>.Fail("ORDER_NOT_FOUND", "Sipariş bulunamadı.", 404);
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.PackageId && x.OrderId == order.Id, cancellationToken);
-        if (package is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("PACKAGE_NOT_FOUND", "Seçilen paket bu siparişe ait değil.", 404);
+        if (package is null) return ServiceResult<PreviewSubject>.Fail("PACKAGE_NOT_FOUND", "Seçilen paket bu siparişe ait değil.", 404);
         // Owner, 1 Dec 2026 evening: an order whose every line was cancelled can be invoiced after the warning; without the
         // acknowledgement on the request it is refused. With it the invoice is the whole original sale (WholeSaleLines).
         var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
         if (orderCancelled && !target.AcknowledgeNoInvoiceDue)
-            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
+            return InvoicingResults.Refuse<PreviewSubject>(InvoiceIssuePolicy.OrderFullyCancelled);
         var wholeSale = orderCancelled;
         if (!wholeSale && !DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
+            return ServiceResult<PreviewSubject>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
         if (!wholeSale && (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(package.Status)))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<PreviewSubject>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         var marketplace = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
         var provider = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.ProviderConnectionId, cancellationToken);
         if (marketplace is null || provider is null || provider.PlatformCode != "TRENDYOL_EFATURAM" || provider.Status is not ("ACTIVE" or "VERIFIED"))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_CONNECTION_INVALID", "Aktif E-Faturam sağlayıcısı ve pazaryeri sipariş bağlantısı gerekli.", 422);
+            return ServiceResult<PreviewSubject>.Fail("INVOICE_CONNECTION_INVALID", "Aktif E-Faturam sağlayıcısı ve pazaryeri sipariş bağlantısı gerekli.", 422);
+        return ServiceResult<PreviewSubject>.Ok((order, package, wholeSale, marketplace, provider));
+    }
 
+    // The order's lines, the current packages the invoice covers with their line allocations, and the lines it is built from.
+    private async Task<ServiceResult<PreviewSaleLines>> LoadPreviewSaleLinesAsync(Guid tenantId, Order order, bool wholeSale, CancellationToken cancellationToken)
+    {
         var sourceLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (sourceLines.Count == 0) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_LINES_MISSING", "Fatura önizlemesi için sipariş ürün satırları bulunamadı.", 422);
+        if (sourceLines.Count == 0) return ServiceResult<PreviewSaleLines>.Fail("INVOICE_LINES_MISSING", "Fatura önizlemesi için sipariş ürün satırları bulunamadı.", 422);
         // The whole sale of a cancelled order takes every current package (cancelled ones too) for its totals and targets.
         var activePackages = await MarketplaceSalesService.CurrentShipmentPackages(db)
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && (wholeSale || x.Status != ShipmentPackageStatus.Cancelled))
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (activePackages.Count == 0)
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Siparişte faturalanabilir paket bulunamadı.", 422);
+            return ServiceResult<PreviewSaleLines>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Siparişte faturalanabilir paket bulunamadı.", 422);
         if (!wholeSale && activePackages.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
+            return ServiceResult<PreviewSaleLines>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, InvoiceWorkspaceLabels.SaleInvoiceStatusBlockedMessage, 422);
         if (activePackages.Any(item => item.ConnectionId != order.ConnectionId))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Tek belge güvenli hedeflere ayrıştırılamadığı için fatura kesilmedi.", 422);
+            return ServiceResult<PreviewSaleLines>.Fail("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Tek belge güvenli hedeflere ayrıştırılamadığı için fatura kesilmedi.", 422);
         var activePackageIds = activePackages.Select(item => item.Id).ToList();
         var allocations = await db.PackageLineAllocations.AsNoTracking()
             .Where(x => x.TenantId == tenantId && activePackageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
         IReadOnlyList<OrderLine> activeLines;
         if (wholeSale) activeLines = InvoiceSaleReturns.WholeSaleLines(sourceLines);
         else if (!InvoiceLineResolver.TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var resolvedLines, out var allocationError))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
+            return ServiceResult<PreviewSaleLines>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
         else activeLines = resolvedLines;
+        return ServiceResult<PreviewSaleLines>.Ok((sourceLines, activePackages, activePackageIds, allocations, activeLines));
+    }
+
+    // The returned units the invoice leaves out, whether the owner's "Yine de Kes" is needed and given, and the kept lines.
+    private async Task<ServiceResult<PreviewReturns>> PreviewReturnsAsync(Guid tenantId, Order order, InvoiceWorkspacePreviewTarget target, bool wholeSale,
+        IReadOnlyList<OrderLine> activeLines, CancellationToken cancellationToken)
+    {
         // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice; an order returned in full gets none. Owner's
         // rule of 1 Dec 2026: the warning "Bu Sipariş İçin Fatura Gerekmiyor" comes first; with his "Yine de Kes" on the request
         // the order is previewed (and later issued) for the whole sale.
@@ -348,20 +461,33 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var noInvoiceDueAcknowledged = wholeSale;
         if (InvoiceSaleReturnPolicy.Classify(lineUnits) == InvoiceSaleReturnScope.Full)
         {
-            if (!target.AcknowledgeNoInvoiceDue) return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyReturned);
+            if (!target.AcknowledgeNoInvoiceDue) return InvoicingResults.Refuse<PreviewReturns>(InvoiceIssuePolicy.OrderFullyReturned);
             noInvoiceDueAcknowledged = true;
             returnedUnits = new Dictionary<Guid, decimal>();
             lineUnits = InvoiceSaleReturns.Units(activeLines, returnedUnits);
         }
         var keptLines = activeLines.Zip(lineUnits).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
+        return ServiceResult<PreviewReturns>.Ok((returnedUnits, noInvoiceDueAcknowledged, keptLines));
+    }
 
+    // The sale invoices already on the order (newest first) and the one the preview shows, from the same provider only.
+    private async Task<ServiceResult<PreviewInvoices>> LoadPreviewInvoicesAsync(Guid tenantId, Order order, PlatformConnection provider, CancellationToken cancellationToken)
+    {
         var orderInvoices = await db.Invoices.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.OriginalInvoiceId == null && x.SequencePurpose == "SALE")
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
         var existing = orderInvoices.Count == 1 ? orderInvoices[0] : null;
         if (existing is not null && existing.ProviderConnectionId != provider.Id)
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PROVIDER_MISMATCH", "Mevcut faturanın sağlayıcısı kullanılmalıdır. Başka sağlayıcıyla yeniden mali fatura oluşturulamaz.", 409);
+            return ServiceResult<PreviewInvoices>.Fail("INVOICE_PROVIDER_MISMATCH", "Mevcut faturanın sağlayıcısı kullanılmalıdır. Başka sağlayıcıyla yeniden mali fatura oluşturulamaz.", 409);
+        return ServiceResult<PreviewInvoices>.Ok((orderInvoices, existing));
+    }
+
+    // The order's totals without cancelled units, the lines' VAT rates and the invoice's lines and totals for the kept units.
+    private async Task<ServiceResult<PreviewAmounts>> PreviewAmountsAsync(Guid tenantId, Order order, bool wholeSale, PlatformConnection marketplace,
+        List<OrderLine> sourceLines, List<ShipmentPackage> activePackages, IReadOnlyList<OrderLine> activeLines, IReadOnlyDictionary<Guid, decimal> returnedUnits,
+        List<OrderLine> keptLines, CancellationToken cancellationToken)
+    {
         var resolvedTotals = InvoiceAmounts.ResolveOrderTotals(
             order.NetAmount,
             order.GrossAmount,
@@ -371,10 +497,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // totals the marketplace already lowered stay); the whole sale of a cancelled order keeps the order's own totals.
         // Never a guessed amount (review 1 Dec 2026): units that must leave totals holding a discount no line explains stop it.
         if (!wholeSale && InvoiceSaleReturns.CancelledAmbiguous(sourceLines, resolvedTotals))
-            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<PreviewAmounts>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var orderTotals = wholeSale ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(sourceLines, resolvedTotals);
         if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returnedUnits), orderTotals))
-            return InvoicingResults.Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
+            return InvoicingResults.Refuse<PreviewAmounts>(InvoiceIssuePolicy.DiscountNotAllocatable);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
         // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
         // in full is not on the invoice, so its rate does not matter.
@@ -388,12 +514,18 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var unreadableLine = activePackages.Any(item => item.UnreadableLineCount > 0);
         if (!InvoiceAmounts.TryCalculatePackage(plan.Lines, plan.Totals.GrossAmount, plan.Totals.DiscountAmount, packageTotal, out var calculated, out var calculationError))
             return unreadableLine
-                ? ServiceResult<InvoiceWorkspacePreviewItem>.Fail(InvoiceIssuePolicy.OrderLineUnreadableCode, InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message, 422)
-                : ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_TOTAL_MISMATCH", calculationError ?? "Sipariş ürün toplamı ile sipariş/paket toplamı eşleşmiyor.", 422);
+                ? ServiceResult<PreviewAmounts>.Fail(InvoiceIssuePolicy.OrderLineUnreadableCode, InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message, 422)
+                : ServiceResult<PreviewAmounts>.Fail("INVOICE_TOTAL_MISMATCH", calculationError ?? "Sipariş ürün toplamı ile sipariş/paket toplamı eşleşmiyor.", 422);
 
         var lines = calculated!.Lines.Select(line => new InvoiceWorkspacePreviewLine(line.Description, line.Sku, line.Quantity, "ADET", line.VatRate,
             line.UnitPrice, line.DiscountAmount, line.VatAmount, line.PayableAmount)).ToArray();
+        return ServiceResult<PreviewAmounts>.Ok((lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine));
+    }
 
+    // Who the invoice is issued to: the document type, the tax number, individual or corporate, the name.
+    private async Task<ServiceResult<PreviewRecipient>> PreviewRecipientAsync(Guid tenantId, Order order, PlatformConnection marketplace, PlatformConnection provider,
+        Invoice? existing, CancellationToken cancellationToken)
+    {
         // A new invoice, or an unsent one that may be drafted again, takes the type the taxpayer lookup gives (cached
         // here; the issuing request asks again). A type that changed redrafts an unsent invoice (UnsentDraftDriftAsync).
         var recipient = existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)
@@ -405,16 +537,23 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // A new invoice for a Hepsiburada buyer of unknown kind waits for the owner (16 Nov 2026); an invoice already on the
         // order is still shown as it is.
         if (TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson) && existing is null)
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(InvoiceIssuePolicy.RecipientKindUnknownCode, InvoiceIssuePolicy.RecipientKindUnknown.Message, 422);
+            return ServiceResult<PreviewRecipient>.Fail(InvoiceIssuePolicy.RecipientKindUnknownCode, InvoiceIssuePolicy.RecipientKindUnknown.Message, 422);
         var taxIdentity = ReadTaxIdentity(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
         var corporate = TrendyolEFaturamCanonicalPayload.IsCorporateRecipient(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, taxIdentity);
         var customerType = corporate ? "Kurumsal" : "Bireysel";
         if (!corporate) taxIdentity = "11111111111";
         else if (!TurkishTaxIdentity.IsValid(taxIdentity))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("EFATURAM_CORPORATE_TAX_ID_REQUIRED", "Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.", 422);
+            return ServiceResult<PreviewRecipient>.Fail("EFATURAM_CORPORATE_TAX_ID_REQUIRED", "Kurumsal müşteri için geçerli 10 haneli vergi numarası veya 11 haneli T.C. kimlik numarası eksik ya da kontrol hanesi hatalı.", 422);
         // The name the invoice is issued to (the invoice address before the account holder), as E-Faturam receives it.
         var customerName = TrendyolEFaturamCanonicalPayload.ResolveRecipientName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, invoiceType)
             ?? InvoiceWorkspaceLabels.InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
+        return ServiceResult<PreviewRecipient>.Ok((recipient, taxIdentity, customerType, customerName));
+    }
+
+    // The e-Archive delivery details of a new e-Archive: the carrier and the sent date, or why they cannot be given yet.
+    private async Task<(string? CarrierName, DateTimeOffset? SentAt, string? SentAtNote, string? BlockedReason)> PreviewDeliveryAsync(Guid tenantId,
+        ShipmentPackage package, Invoice? existing, string invoiceType, CancellationToken cancellationToken)
+    {
         string? deliveryCarrierName = null;
         DateTimeOffset? deliverySentAt = null;
         string? deliverySentAtNote = null;
@@ -437,8 +576,13 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 deliveryCarrierName = carrier.Name;
             }
         }
-        // Report item 18: the E-Arşiv internet sale info is filled the same way on every marketplace; when it cannot be
-        // filled yet the option is turned off here with the reason, so the invoice is never refused for it later.
+        return (deliveryCarrierName, deliverySentAt, deliverySentAtNote, deliveryBlockedReason);
+    }
+
+    // Report item 18: the E-Arşiv internet sale info is filled the same way on every marketplace; when it cannot be
+    // filled yet the option is turned off here with the reason, so the invoice is never refused for it later.
+    internal static string? InternetSalesInfoBlockedReason(Invoice? existing, string invoiceType, string? deliveryBlockedReason, PlatformConnection marketplace, Order order)
+    {
         string? internetSalesInfoBlockedReason = null;
         if (existing is null && invoiceType == "EARSIVFATURA")
         {
@@ -449,9 +593,15 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                     ? "Shopify mağaza adresi veya siparişin ödeme yöntemi okunamadı; sipariş yeniden eşitlendikten sonra internet satış bilgisi eklenebilir."
                     : "Bu pazaryeri için internet satış bilgisi doldurulamıyor.";
         }
-        if (internetSalesInfoBlockedReason is not null) includeInternetSalesInfo = false;
-        var taxTotal = calculated.TaxTotal;
-        var taxExclusive = calculated.TaxExclusiveTotal;
+        return internetSalesInfoBlockedReason;
+    }
+
+    // Whether a new fiscal invoice is offered, with the first reason it is not, and the next action of the invoice on the order.
+    private async Task<(bool CanCreate, string? BlockedReason, string NextAction, object? ManualDocument)> PreviewIssueGateAsync(Guid tenantId, Order order,
+        List<ShipmentPackage> activePackages, List<Guid> activePackageIds, List<Invoice> orderInvoices, Invoice? existing, PlatformConnection marketplace,
+        PlatformConnection provider, string invoiceType, EInvoiceRecipientDecision recipient, string? deliveryBlockedReason, bool unreadableLine, bool vatRateKnown,
+        CancellationToken cancellationToken)
+    {
         // A package the seller reopened after a cancelled invoice (n11, Pazarama, PTT AVM) holds no invoice any more.
         var reopenedPackageIds = await MarketplaceInvoiceReopen.ReopenedPackageIdsAsync(db, tenantId, activePackageIds, cancellationToken);
         var remoteInvoicePresent = activePackages.Any(item => item.MarketplaceInvoiceStatus is MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received
@@ -500,7 +650,13 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 ? InvoiceProblemNoticePolicy.BuyerRejectedRefusalMessage
                 : "Bu paket için mevcut mali fatura kaydı var. Durumu incelenmeden yeni mali gönderim başlatılamaz.";
         }
+        return (canCreate, blockedReason, nextAction, manualDocument);
+    }
 
+    // The write gates of an offered invoice: the provider's credential, its submit switch, the marketplace's delivery switch.
+    private async Task<(bool CanCreate, string? BlockedReason)> PreviewWriteGatesAsync(Guid tenantId, PlatformConnection marketplace, PlatformConnection provider,
+        string nextAction, bool canCreate, string? blockedReason, CancellationToken cancellationToken)
+    {
         if (canCreate)
         {
             var providerHasCredential = await db.PlatformCredentials.AsNoTracking().AnyAsync(credential =>
@@ -523,7 +679,16 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 blockedReason = await jobCommands.DeliveryBlockedReasonAsync(tenantId, marketplace.Id, cancellationToken);
             }
         }
+        return (canCreate, blockedReason);
+    }
 
+    // The digest of what the owner approves (PreviewDigest): the confirmation builds the preview again and compares it.
+    private static string PreviewDigest(InvoiceWorkspacePreviewTarget target, Order order, List<ShipmentPackage> activePackages, PlatformConnection marketplace,
+        PlatformConnection provider, List<PackageLineAllocation> allocations, List<OrderLine> sourceLines, IReadOnlyDictionary<Guid, decimal?> lineVatRates,
+        IReadOnlyDictionary<Guid, decimal> returnedUnits, List<Invoice> orderInvoices, object? manualDocument, bool includeInternetSalesInfo,
+        bool noInvoiceDueAcknowledged, decimal taxExclusive, InvoicePackageCalculation calculated, decimal taxTotal, decimal packageTotal, string invoiceType,
+        EInvoiceRecipientDecision recipient)
+    {
         var digestSource = JsonSerializer.Serialize(new
         {
             target.OrderId,
@@ -576,37 +741,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             Totals = new { taxExclusive, Discount = calculated.DiscountTotal, taxTotal, Payable = packageTotal, invoiceType },
             Taxpayer = new { recipient.TaxpayerState, recipient.TargetAlias }
         });
-        var digest = InvoiceBillingRules.Hash(digestSource);
-        var canConfirm = canCreate && (nextAction is "DELIVERY_ONLY" or "SUBMIT_RETRY" or "CREATE_AND_SUBMIT");
-        if (existing is not null && existing.PackageId is not null && existing.OrderFiscalGuarded)
-        {
-            canCreate = false;
-            canConfirm = false;
-            nextAction = "REVIEW";
-            blockedReason = "Sipariş düzeyinde korunan eski bir mali fatura kaydı paketle ilişkili. Kayıt eşlemesi incelenmeden yeni işlem başlatılmadı.";
-        }
-        var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
-            marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
-            string.IsNullOrWhiteSpace(order.InvoiceAddressSnapshotJson) ? "{}" : order.InvoiceAddressSnapshotJson,
-            invoiceType, order.Currency, taxExclusive, calculated.DiscountTotal, taxTotal, packageTotal, lines,
-            canConfirm,
-            blockedReason, digest, existing?.Id, existing?.Status.ToString().ToUpperInvariant(), nextAction, includeInternetSalesInfo,
-            activePackages.Select(item => item.ExternalPackageId).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
-            deliveryCarrierName, deliverySentAt, deliveryCarrierName is null ? null : package.ExternalPackageId,
-            recipient.TaxpayerState switch
-            {
-                EInvoiceTaxpayerState.Registered => "REGISTERED",
-                EInvoiceTaxpayerState.NotRegistered => "NOT_REGISTERED",
-                EInvoiceTaxpayerState.Unknown => "UNKNOWN",
-                _ => null
-            },
-            recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
-            plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
-            noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
-            noInvoiceDueAcknowledged,
-            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
-            deliverySentAtNote);
-        return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
+        return InvoiceBillingRules.Hash(digestSource);
     }
 
     // A pre-provider refusal is checked before the in-progress states: it sits in Submitting with an error code.
