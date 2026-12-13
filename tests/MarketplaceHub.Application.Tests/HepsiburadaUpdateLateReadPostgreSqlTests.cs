@@ -82,6 +82,8 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         // The approval check a first acceptance queues follows, under the update's own trackingId.
         var approval = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobDedupKey.StartsWith("product-approval:"));
         Assert.Contains("PRODUCT_UPDATE:trk", approval.PayloadJson);
+        // Under a key of the late read, so a finished check of the same send does not swallow it (review of 14 Dec 2026, D3).
+        Assert.EndsWith($":late-{seed.UpdateJobId:N}-1", approval.JobDedupKey);
         Assert.Equal(["products.GetOperation"], port.Calls);
     }
 
@@ -134,12 +136,15 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         await RunLateReadAsync(seed, port);
         var last = await RunLateReadAsync(seed, port);
 
-        Assert.Equal(kind == "in-review" ? ProductJobService.LateReadUnchangedCode : ProductJobService.LateReadUnreadCode, last.ErrorCode);
+        // Hepsiburada answering "in review" (or no result yet) is said so; only a failed read is "okunamadı".
+        Assert.Equal(kind == "failed" ? ProductJobService.LateReadUnreadCode : ProductJobService.LateReadInReviewCode, last.ErrorCode);
         Assert.Equal(2, port.Calls.Count);
         await using var db = fixture.CreateContext();
         Assert.All(await db.ChannelListingVariants.AsNoTracking().Where(x => x.ProfileId == seed.ProfileId && x.VariantId != seed.VariantNotSent).ToListAsync(),
             listing => Assert.Equal("UPDATE_REJECTED", listing.ActualStatus));
-        Assert.Equal(JobStatus.Blocked, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.UpdateJobId)).Status);
+        var update = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.UpdateJobId);
+        Assert.Equal(JobStatus.Blocked, update.Status);
+        Assert.Contains(kind == "failed" ? "yeniden okunamadı" : "Hepsiburada hâlâ inceliyor; yeniden okumalarda sonuçlanmadı", update.LastErrorSummary);
     }
 
     // A connection turned off: the processor's own gate stops the check before it runs (CONNECTION_INACTIVE, a setting
@@ -207,6 +212,134 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         Assert.Empty(port.Calls);
     }
 
+    // Review of 14 Dec 2026 (O1 a): A refused on its pictures, B only on its dispatch time. A late approval of A does not
+    // close the update: B's refusal still stands, and the update's text keeps it with its reason.
+    [PostgreSqlFact]
+    public async Task ALateApprovalDoesNotCloseAnUpdateWithADispatchTimeRefusalLeft()
+    {
+        var seed = await SeedAsync("hb-late-dispatch-other", withDispatchTime: true);
+        var port = new Port(Answer(Refused("HBV-A"), new("HBV-B", true, "HBV-B", null, false, "UPDATE_IN_REVIEW")))
+        {
+            DispatchAnswer = new("LISTING_SHIPPING_INFO:up-1", "COMPLETED", [new("hb-late-dispatch-other-B", false, null, "DISPATCH_TIME_INVALID", false)])
+        };
+        var refusal = await RefuseAsync(seed, port);
+        Assert.Equal("PRODUCT_UPDATE_REJECTED", refusal.ErrorCode);
+        port.Answers.Enqueue(Approved);
+
+        var result = await RunLateReadAsync(seed, port);
+
+        Assert.Equal(ProductJobService.LateReadLaterApprovedCode, result.ErrorCode);
+        await using var db = fixture.CreateContext();
+        var listings = await db.ChannelListingVariants.AsNoTracking().Where(x => x.ProfileId == seed.ProfileId).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal("IMPORT_ACCEPTED", listings[seed.VariantA].ActualStatus);
+        Assert.Equal(("UPDATE_REJECTED", "DISPATCH_TIME_INVALID"), (listings[seed.VariantB].ActualStatus, listings[seed.VariantB].RejectionCode));
+        var update = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.UpdateJobId);
+        Assert.Equal(JobStatus.Blocked, update.Status);
+        Assert.StartsWith("Hepsiburada ret bildirdi (bazı varyantlar); 1 varyantı sonradan onayladı", update.LastErrorSummary);
+        Assert.Contains("Reddedilen: hb-late-dispatch-other-B (DISPATCH_TIME_INVALID)", update.LastErrorSummary);
+        Assert.DoesNotContain("yeniden okunacak", update.LastErrorSummary);
+        Assert.Equal(["products.GetOperation"], port.Calls);
+    }
+
+    // Review of 14 Dec 2026 (O1 b): A refused on its pictures AND on its dispatch time (its code now the dispatch one), B
+    // on its pictures. The late approval flips B only; A keeps its dispatch time refusal and the update stays open.
+    [PostgreSqlFact]
+    public async Task AVariantAlsoRefusedOnItsDispatchTimeIsNeverFlipped()
+    {
+        var seed = await SeedAsync("hb-late-dispatch-same", withDispatchTime: true);
+        var port = new Port(RefusedAgain)
+        {
+            DispatchAnswer = new("LISTING_SHIPPING_INFO:up-1", "COMPLETED", [new("hb-late-dispatch-same-A", false, null, "DISPATCH_TIME_INVALID", false)])
+        };
+        await RefuseAsync(seed, port);
+        Assert.Equal([seed.VariantB], JsonSerializer.Deserialize<ProductApprovalReconciliationJobPayload>((await LateReadJobAsync(seed)).PayloadJson)!.LateRead!.RefusedVariantIds);
+        port.Answers.Enqueue(Approved);
+
+        await RunLateReadAsync(seed, port);
+
+        await using var db = fixture.CreateContext();
+        var listings = await db.ChannelListingVariants.AsNoTracking().Where(x => x.ProfileId == seed.ProfileId).ToDictionaryAsync(x => x.VariantId);
+        Assert.Equal(("UPDATE_REJECTED", "DISPATCH_TIME_INVALID"), (listings[seed.VariantA].ActualStatus, listings[seed.VariantA].RejectionCode));
+        Assert.Equal("IMPORT_ACCEPTED", listings[seed.VariantB].ActualStatus);
+        var update = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.UpdateJobId);
+        Assert.Equal(JobStatus.Blocked, update.Status);
+        Assert.Contains("Reddedilen: hb-late-dispatch-same-A (DISPATCH_TIME_INVALID)", update.LastErrorSummary);
+    }
+
+    // A dispatch time refusal that replaced the picture refusal after the check was queued is not flipped either.
+    [PostgreSqlFact]
+    public async Task ARefusalReplacedSinceIsNotReadFor()
+    {
+        var seed = await SeedAsync("hb-late-replaced");
+        var port = new Port(RefusedAgain);
+        await RefuseAsync(seed, port);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelListingVariants.Where(x => x.ProfileId == seed.ProfileId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RejectionCode, "DISPATCH_TIME_INVALID"));
+        port.Answers.Enqueue(Approved);
+
+        var result = await RunLateReadAsync(seed, port);
+
+        Assert.Equal(ProductJobService.LateReadStoppedCode, result.ErrorCode);
+        Assert.Empty(port.Calls);
+    }
+
+    // Review of 14 Dec 2026 (D3): the send's own approval check (B in review) has already finished when A is approved late;
+    // A still gets the approval check a first acceptance gets, and A's late approval closes the update.
+    [PostgreSqlFact]
+    public async Task ALateApprovalGetsItsOwnApprovalCheckWhenTheSendsCheckHasFinished()
+    {
+        var seed = await SeedAsync("hb-late-check");
+        var port = new Port(Answer(Refused("HBV-A"), new("HBV-B", true, "HBV-B", null, false, "UPDATE_IN_REVIEW")));
+        var refusal = await RefuseAsync(seed, port);
+        Assert.Equal("PRODUCT_UPDATE_PARTIAL_FAILURE", refusal.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId && x.JobDedupKey.StartsWith("product-approval:"))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded)));
+        port.Answers.Enqueue(Approved);
+
+        var result = await RunLateReadAsync(seed, port);
+
+        Assert.Equal(ProductJobService.LateReadLaterApprovedCode, result.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var waiting = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobDedupKey.StartsWith("product-approval:") && x.Status == JobStatus.Pending);
+        Assert.EndsWith($":late-{seed.UpdateJobId:N}-1", waiting.JobDedupKey);
+        Assert.Equal(JobStatus.Cancelled, (await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == seed.UpdateJobId)).Status);
+    }
+
+    // An update sent again by hand after its check has run promises no reads; while the check still waits it does.
+    [PostgreSqlFact]
+    public async Task AnUpdateRunAgainPromisesReadsOnlyWhileItsCheckWaits()
+    {
+        var seed = await SeedAsync("hb-late-again");
+        var port = new Port(RefusedAgain);
+        await RefuseAsync(seed, port);
+        var check = await LateReadJobAsync(seed);
+
+        port.Answers.Enqueue(RefusedAgain);
+        Assert.Contains("yeniden okunacak", (await RunUpdateAgainAsync(seed, port)).ErrorSummary);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == check.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        port.Answers.Enqueue(RefusedAgain);
+        var again = await RunUpdateAgainAsync(seed, port);
+
+        Assert.Equal("PRODUCT_UPDATE_REJECTED", again.ErrorCode);
+        Assert.DoesNotContain("yeniden okunacak", again.ErrorSummary);
+    }
+
+    // The update's last stored phase run again (the jobs screen's Tekrar Dene re-queues the same payload).
+    private async Task<JobExecutionResult> RunUpdateAgainAsync(Seed seed, Port port)
+    {
+        await using (var reset = fixture.CreateContext())
+        {
+            var job = await reset.IntegrationJobs.SingleAsync(x => x.Id == seed.UpdateJobId);
+            var payload = JsonSerializer.Deserialize<ProductUpdateJobPayload>(job.PayloadJson)!;
+            job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL_CONTENT", ExternalOperationId = "PRODUCT_UPDATE:trk", SubmittedAt = seed.Now });
+            await reset.ChannelListingVariants.Where(x => x.ProfileId == seed.ProfileId && x.VariantId != seed.VariantNotSent).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE").SetProperty(x => x.RejectionCode, (string?)null));
+            await reset.SaveChangesAsync();
+        }
+        return await RefuseAsync(seed, port);
+    }
+
     // The update run to its refusal by the job processor, then marked blocked with its result as the queue would.
     private async Task<JobExecutionResult> RefuseAsync(Seed seed, Port port)
     {
@@ -246,7 +379,7 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid ProfileId, Guid UpdateJobId, Guid VariantA, Guid VariantB, Guid VariantNotSent, DateTimeOffset Now);
 
     // A Hepsiburada colour card on sale: sizes A and B (HBV-A, HBV-B) sent in a content update whose answer is due; C left out.
-    private async Task<Seed> SeedAsync(string code)
+    private async Task<Seed> SeedAsync(string code, bool withDispatchTime = false)
     {
         var now = fixture.TimeProvider.GetUtcNow();
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -260,7 +393,7 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         var jobId = Guid.CreateVersion7();
         const string items = """{"merchantId":"m","items":[{"hbSku":"HBV-A","image1":"https://cdn.example.com/1.jpg"},{"hbSku":"HBV-B","image1":"https://cdn.example.com/1.jpg"}]}""";
         var payload = JsonSerializer.Serialize(new ProductUpdateJobPayload(jobId, product.Id, profile.Id, "POLL_CONTENT", "APPROVED", "H-UPD",
-            "{}", items, """{"items":[]}""", """{"items":[]}""", "PRODUCT_UPDATE:trk", now.AddMinutes(-2), NotSentVariantIds: [c.Id]));
+            "{}", items, """{"items":[]}""", withDispatchTime ? $$"""{"merchantId":"m","items":[{"hepsiburadaSku":"HBV-A","merchantSku":"{{code}}-A","dispatchTime":2},{"hepsiburadaSku":"HBV-B","merchantSku":"{{code}}-B","dispatchTime":2}]}""" : """{"items":[]}""", "PRODUCT_UPDATE:trk", now.AddMinutes(-2), NotSentVariantIds: [c.Id]));
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
@@ -287,6 +420,8 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
     private sealed class Port : IProductPort
     {
         public Port(RemoteOperationStatus first) => Answers.Enqueue(first);
+        // The dispatch time upload of the same update (its answer read by its own upload id); null: no upload expected.
+        public RemoteOperationStatus? DispatchAnswer { get; set; }
         public Queue<RemoteOperationStatus> Answers { get; } = new();
         public Queue<AdapterError> Failures { get; } = new();
         public List<string> Calls { get; } = [];
@@ -294,6 +429,7 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
         {
             Calls.Add("products.GetOperation");
+            if (DispatchAnswer is not null && externalOperationId == "LISTING_SHIPPING_INFO:up-1") return Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(DispatchAnswer));
             Assert.Equal("PRODUCT_UPDATE:trk", externalOperationId);
             if (Failures.TryDequeue(out var error)) return Task.FromResult(AdapterResult<RemoteOperationStatus>.Failure(error));
             return Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(Answers.Dequeue()));
@@ -307,7 +443,12 @@ public sealed class HepsiburadaUpdateLateReadPostgreSqlTests(PostgreSqlTenantIso
         public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Send<AdapterResult<RemoteOperationRef>>("products.UpdateUnapproved");
         public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Send<AdapterResult<RemoteOperationRef>>("products.UpdateApprovedContent");
-        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => Send<AdapterResult<RemoteOperationRef>>("products.UpdateApprovedDelivery");
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken)
+        {
+            if (DispatchAnswer is null) return Send<AdapterResult<RemoteOperationRef>>("products.UpdateApprovedDelivery");
+            Calls.Add("products.UpdateApprovedDelivery");
+            return Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new("LISTING_SHIPPING_INFO:up-1", "LISTING_SHIPPING_INFO_UPLOAD", DateTimeOffset.UtcNow)));
+        }
         public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => Send<AdapterResult<RemotePublicationStatus>>("products.GetPublicationStatus");
     }
 }

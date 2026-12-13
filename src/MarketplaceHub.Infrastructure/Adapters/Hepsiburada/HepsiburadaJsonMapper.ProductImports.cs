@@ -227,7 +227,10 @@ internal static partial class HepsiburadaJsonMapper
     internal static string UpdateResultCodes(string productStatus, IEnumerable<(string? Field, string? Result)> fields)
     {
         static string Code(string? value, string fallback) => FieldCode(value) is { Length: > 0 } text ? text : fallback;
-        var parts = fields.Take(12).Select(field => $"{Code(field.Field, "ALAN")}={Code(field.Result, "YOK")}").Distinct(StringComparer.Ordinal).ToList();
+        // Every refused field is named, first; the others follow up to twelve entries in all, so a cut never hides a refusal.
+        var coded = fields.Select(field => $"{Code(field.Field, "ALAN")}={Code(field.Result, "YOK")}").Distinct(StringComparer.Ordinal).ToList();
+        var refused = coded.Where(part => part.EndsWith("=REJECTED", StringComparison.Ordinal)).ToList();
+        var parts = refused.Concat(coded.Except(refused).Take(Math.Max(0, 12 - refused.Count))).ToList();
         return $"productStatus={Code(productStatus, "YOK")}{(parts.Count > 0 ? "; " + string.Join(", ", parts) : "")}";
     }
 

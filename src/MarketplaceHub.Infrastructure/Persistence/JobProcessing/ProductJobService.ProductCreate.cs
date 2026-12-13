@@ -1357,9 +1357,9 @@ internal sealed partial class ProductJobService
 
     private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash,
         string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null,
-        IReadOnlyList<Guid>? notSentVariantIds = null)
+        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null)
     {
-        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}";
+        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}{keySuffix}";
         var now = timeProvider.GetUtcNow();
         var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));

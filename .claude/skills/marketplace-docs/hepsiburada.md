@@ -545,7 +545,9 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   accepted known values, the approval check) and, once none is left refused, closes the update job with
   `SUPERSEDED_BY_LATER_SUCCESS` ("Hepsiburada sonradan onayladı", both times). Refused again, in review, empty or a failed
   read: nothing changes; the update's text then says "Hepsiburada ret bildirdi; yeniden okumalarda değişmedi" (or
-  "yeniden okunamadı"). Check the next real refusal's codes and late reads before deciding between (a) and (b).
+  "yeniden okunamadı"; answered still in review: "Hepsiburada hâlâ inceliyor; yeniden okumalarda sonuçlanmadı"). Only a
+  variant whose current refusal is still the product request's is flipped: a dispatch time refusal (same or another
+  variant) is never, and keeps the update open with its reason (review of 14 Dec 2026). Check the next real refusal's codes and late reads before deciding between (a) and (b).
 
 ## Import status line without productStatus (1 Dec 2026)
 - `GET api/products/status/{trackingId}` lines (`ImportStatusDTO`) carry `importStatus` per line, enum PROCESSING |

@@ -86,9 +86,9 @@ public sealed record ProductApprovalReconciliationJobPayload(Guid JobId, Guid Pr
 // the same trackingId (ExternalOperationId) read again, read only, at about +15 min and +1 h after the refusal, never a
 // send. UpdateJobId: the refused update job; ProfileId: its card on this connection (the payload's own ProfileId stays
 // empty, as this read is no publication success of the card); Phase: its product request (POLL_UNAPPROVED or POLL_CONTENT); RefusedVariantIds:
-// the variants it refused; ReadsDone: the read slots used (at most two, a skipped one included); ReadsAnswered: those
-// Hepsiburada answered with a result.
-public sealed record HepsiburadaUpdateLateRead(Guid UpdateJobId, Guid ProfileId, string Phase, DateTimeOffset RejectedAt, IReadOnlyList<Guid> RefusedVariantIds, int ReadsDone = 0, int ReadsAnswered = 0);
+// the variants it refused; ReadsDone: the read slots used (at most two, a skipped one included); ReadsAnswered: the reads
+// Hepsiburada answered with the refusal again; ReadsInReview: those it answered still in review (or without a result yet).
+public sealed record HepsiburadaUpdateLateRead(Guid UpdateJobId, Guid ProfileId, string Phase, DateTimeOffset RejectedAt, IReadOnlyList<Guid> RefusedVariantIds, int ReadsDone = 0, int ReadsAnswered = 0, int ReadsInReview = 0);
 public sealed record ProductUpdatePublication(Guid ProductId, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson);
 // The product information "Platformlarda Güncelle" sends, as the requests a marketplace takes it in. Trendyol updates an
 // approved product in three separate calls: content (title, description, images, attributes), variant (desi, VAT rate)
@@ -248,8 +248,12 @@ public static class ProductUpdateFields
 public sealed record ProductUpdateJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt, string? ProductOperationId = null, IReadOnlyList<string>? ContentNotFoundBarcodes = null,
     Guid? SendGroupId = null, DateTimeOffset? GroupReadySince = null, Guid? GroupLeaderJobId = null, IReadOnlyList<ProductUpdateSharedRequest>? SharedRequests = null, ProductUpdateGroupOutcome? GroupOutcome = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? NotSentVariantIds = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<Guid, string>? RefusedLineCodes = null);
-// RefusedLineCodes: per variant Hepsiburada refused, the raw answer it came with as codes (RemoteOperationLine.ResultCodes).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<Guid, HepsiburadaRefusedLine>? RefusedLineCodes = null);
+// RefusedLineCodes: per variant Hepsiburada refused in the product request, the raw answer it came with as codes
+// (RemoteOperationLine.ResultCodes) and the rejection code that refusal gave the listing. A later refusal of the same
+// variant (the dispatch time upload) replaces the listing's code, so a late approval of the product request no longer
+// answers it (review of 14 Dec 2026).
+public sealed record HepsiburadaRefusedLine(string Codes, string? RejectionCode);
 // One request several cards went in: the part (CONTENT, VARIANTS, DELIVERY, UNAPPROVED), the marketplace's batch id,
 // how many cards and items it carried, and the job that sent it.
 public sealed record ProductUpdateSharedRequest(string Part, string ExternalOperationId, int Cards, int Items, Guid LeaderJobId);

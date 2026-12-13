@@ -254,6 +254,10 @@ describe('a refusal Hepsiburada reported and the panel reads again', () => {
   it('reads the sub-line from the job text, and nothing from any other text', () => {
     expect(reportedRefusal(pending)).toEqual({ note: "Sonuç +15 dk ve +1 sa'te yeniden okunacak" })
     expect(reportedRefusal(unchanged)).toEqual({ note: 'Hepsiburada ret bildirdi; yeniden okumalarda değişmedi' })
+    expect(reportedRefusal('Hepsiburada ret bildirdi (tüm varyantlar); Hepsiburada hâlâ inceliyor; yeniden okumalarda sonuçlanmadı. Reddedilen: S (MEDIA)'))
+      .toEqual({ note: 'Hepsiburada ret bildirdi; Hepsiburada hâlâ inceliyor; yeniden okumalarda sonuçlanmadı' })
+    expect(reportedRefusal('Hepsiburada ret bildirdi (bazı varyantlar); 1 varyantı sonradan onayladı (ret 14 Aralık 10:00, onay okundu 14 Aralık 11:00). Reddedilen: B (DISPATCH)'))
+      .toEqual({ note: 'Hepsiburada ret bildirdi; 1 varyantı sonradan onayladı (ret 14 Aralık 10:00, onay okundu 14 Aralık 11:00)' })
     expect(reportedRefusal('Hepsiburada ürün güncellemesindeki tüm varyantlar reddedildi.')).toBeUndefined()
     expect(reportedRefusal(null)).toBeUndefined()
   })

@@ -48,6 +48,32 @@ public sealed class HepsiburadaUpdateLateReadTests
         Assert.DoesNotContain("0532", line.ResultCodes);
     }
 
+    // Review of 14 Dec 2026 (D5): the recorded codes are cut at twelve entries; a refused field is always among them, first.
+    [Fact]
+    public void ARefusedFieldIsNeverCutFromTheCodes()
+    {
+        var approved = string.Join(", ", Enumerable.Range(1, 14).Select(index => $$"""{ "fieldName": "ALAN{{index}}", "fieldResult": "APPROVED" }"""));
+        var line = OneLine("COMPLETED", $$"""[ {{approved}}, { "fieldName": "MEDIA", "fieldResult": "REJECTED", "rejectReason": "3. görsel" } ]""");
+        Assert.StartsWith("productStatus=COMPLETED; MEDIA=REJECTED, ALAN1=APPROVED", line.ResultCodes);
+        Assert.Equal(["MEDIA"], HepsiburadaJsonMapper.FieldsWithResult(line.ResultCodes, "REJECTED"));
+        Assert.Equal(12, line.ResultCodes!.Split("; ")[1].Split(", ").Length);
+    }
+
+    // Review of 14 Dec 2026 (D2): an answer still in review is told apart from a refusal answered again and a failed read.
+    [Fact]
+    public void ALateAnswerIsCountedAsRefusedAgainInReviewOrNothing()
+    {
+        var late = new HepsiburadaUpdateLateRead(Guid.NewGuid(), Guid.NewGuid(), "POLL_CONTENT", DateTimeOffset.UnixEpoch, [Guid.NewGuid()]);
+        RemoteOperationLine refused = new("S", false, "H", "MEDIA", false, "UPDATE_REJECTED");
+        RemoteOperationLine review = new("S", true, "H", null, false, "UPDATE_IN_REVIEW");
+        Assert.Equal((1, 0), Counts(ProductJobService.CountLateAnswer(late, new("t", "COMPLETED", [refused]), [refused])));
+        Assert.Equal((0, 1), Counts(ProductJobService.CountLateAnswer(late, new("t", "COMPLETED", [review]), [review])));
+        Assert.Equal((0, 1), Counts(ProductJobService.CountLateAnswer(late, new("t", "IN_PROGRESS", []), [])));
+        Assert.Equal((0, 0), Counts(ProductJobService.CountLateAnswer(late, null, [])));
+        Assert.Equal((0, 0), Counts(ProductJobService.CountLateAnswer(late, new("t", "COMPLETED", []), [null])));
+        static (int, int) Counts(HepsiburadaUpdateLateRead read) => (read.ReadsAnswered, read.ReadsInReview);
+    }
+
     private const string RefusedMedia = "productStatus=COMPLETED; MEDIA=REJECTED, NAME=APPROVED";
 
     public static TheoryData<string, bool, string?, string[]?, bool> Evidence() => new()
