@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Review aid (not a CI gate): did a "pure move / split / extract" commit only MOVE C# code?
+# Review aid (Validate runs it over "refactor:" commits via move-purity-gate.sh): did a "pure move / split / extract" commit only MOVE C# code?
 #   bash .claude/scripts/move-purity.sh [flags] <base-rev> <head-rev> [--path <prefix>]... [--old <file>]... [--new <file>]...
 #   bash .claude/scripts/move-purity.sh [flags] <rev>            # same as <rev>^ <rev>
 # The C# of the old files (read at base-rev) and of the new files (read at head-rev) is reduced to code lines (comments and

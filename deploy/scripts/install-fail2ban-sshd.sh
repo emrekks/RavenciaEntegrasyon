@@ -14,7 +14,7 @@ set -Eeuo pipefail
 # fail2ban is not reloaded.
 # --check exits 1 when (a) the jail's effective journalmatch has no _COMM=sshd-session, or (b) the jail's "Total failed" is 0
 # although the journal holds failed-login lines of sshd-session since fail2ban started (a jail that matches nothing). Nothing
-# in the deploy runs this script; docs/CI-CD-DEPLOY.md ("fail2ban") and docs/RUNBOOK-FELAKET.md (new host) name it.
+# in the deploy runs the apply mode; healthwatch.sh runs --check every 5 minutes (a problem line lands in last.txt); docs/CI-CD-DEPLOY.md ("fail2ban") and docs/RUNBOOK-FELAKET.md (new host) name it.
 
 jail_file=/etc/fail2ban/jail.d/sshd.local
 journal_match='_SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session'
@@ -27,23 +27,28 @@ case "${1:-}" in
   *) echo "usage: install-fail2ban-sshd.sh [--check]" >&2; exit 2 ;;
 esac
 
+# As root (the healthwatch unit: NoNewPrivileges, no sudo) the commands run directly; by hand they escalate with sudo.
+if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
+
 check() {
   local problems=0 effective total since failures
-  effective="$(sudo -n fail2ban-client get sshd journalmatch 2>/dev/null || true)"
+  effective="$("${sudo_cmd[@]}" fail2ban-client get sshd journalmatch 2>/dev/null || true)"
   if [[ "$effective" == *"_COMM=sshd-session"* ]]; then
     echo "OK: the sshd jail's journalmatch includes _COMM=sshd-session."
   else
     echo "PROBLEM: the sshd jail's journalmatch has no _COMM=sshd-session (OpenSSH 9.8+ logs from sshd-session); run without --check." >&2
     problems=$((problems + 1))
   fi
-  total="$(sudo -n fail2ban-client status sshd 2>/dev/null | awk -F: '/Total failed/ { gsub(/[^0-9]/, "", $2); print $2; exit }')"
+  # A missing jail makes fail2ban-client exit non-zero; the PROBLEM line below must still be printed (pipefail + errexit).
+  total="$({ "${sudo_cmd[@]}" fail2ban-client status sshd 2>/dev/null || true; } | awk -F: '/Total failed/ { gsub(/[^0-9]/, "", $2); print $2; exit }')"
   if [[ -z "$total" ]]; then
     echo "PROBLEM: 'fail2ban-client status sshd' gives no Total failed (is the sshd jail running?)." >&2
     problems=$((problems + 1))
   else
-    since="$(sudo -n systemctl show fail2ban --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
+    since="$("${sudo_cmd[@]}" systemctl show fail2ban --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
     [[ -n "$since" ]] || since="24 hours ago"
-    failures="$(sudo -n journalctl --no-pager --quiet --output cat --since "$since" _COMM=sshd-session --grep "$failure_pattern" 2>/dev/null | wc -l)"
+    # journalctl --grep exits 1 when nothing matches (a quiet host): that is a count of zero, not a failure.
+    failures="$({ "${sudo_cmd[@]}" journalctl --no-pager --quiet --output cat --since "$since" _COMM=sshd-session --grep "$failure_pattern" 2>/dev/null || true; } | wc -l)"
     failures="${failures//[[:space:]]/}"
     if ((total == 0 && failures > 0)); then
       echo "PROBLEM: the journal has $failures failed-login line(s) of sshd-session since fail2ban started ($since) but the jail's Total failed is 0: the jail matches nothing." >&2

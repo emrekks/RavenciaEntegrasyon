@@ -6,7 +6,9 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Files;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -14,9 +16,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 {
     // The marketplace copies and the originals in the folder the public address serves them from (ProductMediaRenditions
     // shares its render gate and per-picture locks across instances); each picture is checked once per build.
-    private readonly ProductMediaRenditions _copies = new(PrivateFileStorage.RootFrom(configuration));
+    private readonly ProductMediaRenditions _copies = new(PrivateFileStorage.RootFrom(configuration), db.GetService<ILoggerFactory>().CreateLogger<ProductMediaRenditions>());
     private readonly PrivateFileStorage _storage = new(PrivateFileStorage.RootFrom(configuration));
-    private readonly Dictionary<Guid, bool> _copyReady = [];
+    private readonly Dictionary<Guid, RenditionOutcome> _copyReady = [];
 
     internal static readonly HashSet<string> ReservedAttributeKeys = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -297,14 +299,15 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         {
             if (!copied.TryGetValue(urls[index], out var media)) continue;
             if (!_copyReady.TryGetValue(media.Id, out var ready))
-                _copyReady[media.Id] = ready = await _copies.TryEnsureMarketplaceAsync(tenantId, media.Id, token => ReadOriginalAsync(tenantId, media.RelativePath, token), cancellationToken);
-            if (!ready) return (null, new("PRODUCT_MEDIA_COPY_FAILED", CopyFailedMessage(sku, index + 1)));
+                _copyReady[media.Id] = ready = await _copies.EnsureMarketplaceOutcomeAsync(tenantId, media.Id, token => ReadOriginalAsync(tenantId, media.RelativePath, token), cancellationToken);
+            if (ready != RenditionOutcome.Ready) return (null, new("PRODUCT_MEDIA_COPY_FAILED", CopyFailedMessage(sku, index + 1, ready == RenditionOutcome.Transient)));
         }
         return (urls, null);
     }
 
-    internal static string CopyFailedMessage(string sku, int position) =>
-        $"'{sku}' için {position}. görselin Hepsiburada kopyası (1800 px JPEG) hazırlanamadı: görsel dosyası okunamıyor ya da bozuk. "
+    internal static string CopyFailedMessage(string sku, int position, bool transient = false) => transient
+        ? $"'{sku}' için {position}. görselin Hepsiburada kopyası (1800 px JPEG) hazırlanamadı: görsel dosyası geçici olarak okunamadı, tekrar deneyin."
+        : $"'{sku}' için {position}. görselin Hepsiburada kopyası (1800 px JPEG) hazırlanamadı: görsel dosyası okunamıyor ya da bozuk. "
         + "Açılmayan bir görsel bağlantısı gönderilmez; görseli ürün kartında yeniden yükleyip tekrar deneyin.";
 
     private async Task<byte[]> ReadOriginalAsync(Guid tenantId, string relativePath, CancellationToken cancellationToken)

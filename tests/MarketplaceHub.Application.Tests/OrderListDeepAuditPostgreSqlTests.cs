@@ -265,6 +265,66 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // PERF (13 Dec 2026): the card classifies only its tab's orders now (OrderMicroExportRules.IdsAmong) instead of filtering
+    // the tab by the rule over every order. Its count and countries stay those of the list's own micro-export filter (the
+    // one query the card ran before) for every tab and filter on the same orders.
+    [PostgreSqlFact]
+    public async Task MicroExportCardCountsTheSameOrdersAsTheListFilterInEveryTab()
+    {
+        var tenantId = await SeedAsync("ol-mi2");
+        try
+        {
+            await using (var seedDb = fixture.CreateContext())
+            {
+                var connectionId = await seedDb.PlatformConnections.Where(x => x.TenantId == tenantId).Select(x => x.Id).SingleAsync();
+                var now = DateTimeOffset.UtcNow;
+                void Add(string suffix, string derived, string customerJson, string invoiceJson, string? storefront, int minutesAgo)
+                    => seedDb.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = $"mi2-{suffix}", OrderNumber = $"mi2-{suffix}", Currency = "TRY", GrossAmount = 10m, NetAmount = 10m, OrderedAt = now.AddMinutes(-minutesAgo), LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = invoiceJson, StoreFrontCode = storefront, DerivedStatus = derived, CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived());
+                Add("sa1", "NEW", "{\"micro\":true}", "{\"countryCode\":\"SA\"}", null, 20);
+                Add("sa2", "READY_TO_SHIP", "{\"micro\": true}", "{\"countryCode\":\"SA\"}", "SA", 30);
+                Add("az", "NEW", "{\"3pByTrendyol\":true}", "{}", "AZ", 300);
+                Add("bg", "DELIVERED", "{\"micro\":true}", "{}", "BG", 20);
+                Add("cx", "CANCELLED", "{\"micro\":true}", "{\"countryCode\":\"RO\"}", "RO", 20);
+                Add("tr", "NEW", "{\"micro\":true}", "{}", "TR", 20);
+                Add("no1", "NEW", "{\"micro\":false}", "{\"countryCode\":\"DE\"}", "DE", 20);
+                Add("no2", "NEW", "{}", "{\"countryCode\":\"SA\"}", "SA", 20);
+                await seedDb.SaveChangesAsync();
+            }
+
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            var filters = new[]
+            {
+                new OrderListQuery(MicroExport: true),
+                new OrderListQuery(Search: "mi2-sa", MicroExport: true),
+                new OrderListQuery(DateFrom: DateTimeOffset.UtcNow.AddHours(-1), DateTo: DateTimeOffset.UtcNow.AddHours(1), MicroExport: true),
+                new OrderListQuery(Platform: "TRENDYOL", MicroExport: true),
+            };
+            var compared = 0;
+            foreach (var filter in filters)
+                foreach (var tab in new[] { "PENDING", "NEW", "PROCESSING", "DELIVERED", "CANCELLED", "ALL" })
+                {
+                    // Before: the list's micro-export filter, one query over the tab.
+                    var expected = await service.FilteredOrders(tenantId, filter with { Status = tab })
+                        .Select(order => new { order.InvoiceAddressSnapshotJson, order.StoreFrontCode }).ToListAsync();
+                    var card = await service.OrderSummaryAsync(tenantId, filter, CancellationToken.None, [tab]);
+                    Assert.True(expected.Count == card.MicroExport, $"{tab} {filter}: card {card.MicroExport}, list filter {expected.Count}");
+                    Assert.Equal(OrderQueryService.MicroExportCountryCounts(expected.Select(row => (row.InvoiceAddressSnapshotJson, row.StoreFrontCode))), card.MicroExportCountries);
+                    if (tab == "PENDING") Assert.Equal(expected.Count, card.Pending);
+                    if (tab == "ALL") Assert.Equal(expected.Count, card.All);
+                    compared += expected.Count;
+                }
+            // The fixture is not trivially empty: the micro-export orders show up in the tabs above.
+            Assert.True(compared > 10, $"only {compared} micro-export orders compared");
+            var pending = await service.OrderSummaryAsync(tenantId, new OrderListQuery(MicroExport: true), CancellationToken.None, ["PENDING"]);
+            Assert.Equal(new Dictionary<string, int> { ["SA"] = 2, ["AZ"] = 1 }, pending.MicroExportCountries);
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     // The Yeniden Gönderim card counts the resent orders whose new package the carrier has not taken: created, being
     // picked or ready to ship. A shipped, delivered or held package, or one of unknown standing, is not counted.
     [PostgreSqlFact]

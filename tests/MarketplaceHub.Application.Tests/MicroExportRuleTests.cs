@@ -206,6 +206,15 @@ public sealed class MicroExportRulePostgreSqlTests(PostgreSqlTenantIsolationFixt
             Assert.Equal(1, CountOf(sql, "json_to_record"));
             Assert.Equal(1, CountOf(sql, "regexp_count"));
             Assert.Equal(1, CountOf(sql, "integration.platform_connections"));
+            // The rule over given orders only (the micro-export card's candidates) gives each of them the same answer: over
+            // every order, and over every other one.
+            foreach (var (state, expected) in new[] { (MicroExportState.MicroExport, micro), (MicroExportState.Domestic, domestic), (MicroExportState.Unknown, unknown) })
+            {
+                var all = orders.Select(order => order.Id).ToArray();
+                Assert.Equal(expected, (await OrderMicroExportRules.IdsAmong(read, tenant.Id, state, all).ToListAsync()).ToHashSet());
+                var half = all.Where((_, index) => index % 2 == 0).ToArray();
+                Assert.Equal(expected.Intersect(half).ToHashSet(), (await OrderMicroExportRules.IdsAmong(read, tenant.Id, state, half).ToListAsync()).ToHashSet());
+            }
         }
         finally
         {

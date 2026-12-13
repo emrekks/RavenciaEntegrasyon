@@ -225,10 +225,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         {
             await using var db = fixture.CreateContext();
             var provider = new FakeProvider();
-            var billing = Service(db, world, provider);
+            var drafts = Drafts(db, world, provider);
             var reader = new InvoiceWorkspaceReader(db, fixture.TimeProvider);
             var workflow = new InvoiceWorkspaceWorkflow(db, fixture.TimeProvider, provider, world.Protection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1"),
-                JobCommands(db, world), billing, reader);
+                JobCommands(db, world), drafts, reader);
             async Task<InvoiceWorkspacePreviewItem> Row(bool internetSales)
             {
                 var preview = await workflow.PreviewWorkspaceInvoicesAsync(world.Tenant.Id,
