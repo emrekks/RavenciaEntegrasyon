@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../shared/api'
 import { busyExcept, settleWhileBusy, until } from '../../test/render'
 
-const apiState = vi.hoisted(() => ({ calls: [] as string[], retryGate: Promise.resolve() as Promise<void>, failNextPage: false, extraCountRows: [] as Array<{ status: string; jobType: string; count: number }>, sendLog: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, sendLogCounts: [] as Array<{ result: string; count: number }>, activity: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, activityCounts: [] as Array<{ kind: string; count: number }> }))
+const apiState = vi.hoisted(() => ({ calls: [] as string[], retryGate: Promise.resolve() as Promise<void>, failNextPage: false, fullFirstPage: false, extraCountRows: [] as Array<{ status: string; jobType: string; count: number }>, sendLog: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, sendLogCounts: [] as Array<{ result: string; count: number }>, activity: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, activityCounts: [] as Array<{ kind: string; count: number }> }))
 
 // A job older than every loaded page and the default range, found only by the server lookup.
 const oldJobId = vi.hoisted(() => '01a1631c-aa8f-79f0-8ff6-9ccd6c21023e')
@@ -81,8 +81,10 @@ vi.mock('../../shared/api', () => {
         if (apiState.failNextPage) throw new Error('Listenin devamı okunamadı. Listeyi yenileyip tekrar deneyin.')
         return { items: [job('job-3', 'TRENDYOL_ORDER_SYNC', 'DEAD', hoursAgo(3))], nextCursor: null, hasMore: false }
       }
+      // fullFirstPage: a first page that fills a screen page of 20, so only the pager's next arrow reads on.
+      const firstRows = apiState.fullFirstPage ? Array.from({ length: 20 }, (_, index) => job(`job-f${index}`, 'TRENDYOL_ORDER_SYNC', 'SUCCEEDED', hoursAgo(1))) : []
       return {
-        items: [job('job-1', 'TRENDYOL_ORDER_SYNC', 'SUCCEEDED', hoursAgo(1)), job('job-2', 'TRENDYOL_ORDER_SYNC', 'SUCCEEDED', hoursAgo(2))],
+        items: firstRows.length ? firstRows : [job('job-1', 'TRENDYOL_ORDER_SYNC', 'SUCCEEDED', hoursAgo(1)), job('job-2', 'TRENDYOL_ORDER_SYNC', 'SUCCEEDED', hoursAgo(2))],
         nextCursor: 'cursor-1',
         hasMore: true
       }
@@ -160,6 +162,7 @@ beforeEach(() => {
   apiState.calls = []
   held = {}
   apiState.failNextPage = false
+  apiState.fullFirstPage = false
   apiState.extraCountRows = []
   apiState.sendLog = { items: [], nextCursor: null, hasMore: false }
   apiState.sendLogCounts = []
@@ -228,20 +231,36 @@ describe('JobsPage detail actions', () => {
 })
 
 describe('JobsPage cursor paging', () => {
-  it('loads a first server page of 50 and the next one on demand', async () => {
+  it('fills a short last page from the next server page by itself: no Daha Fazla Yükle (owner, 13 Dec 2026)', async () => {
     await renderPage()
 
-    expect(rowCount()).toBe(2)
-    expect(pageRequests().every(params => params.get('after') === null && params.get('limit') === '50')).toBe(true)
-    expect(container.textContent).toContain('2 kayıt yüklendi, daha eskileri var')
-
-    await act(async () => { button('Daha Fazla Yükle')!.click() })
-    await settle()
-
+    expect(pageRequests().filter(params => params.get('after') === null).every(params => params.get('limit') === '50')).toBe(true)
     expect(pageRequests().some(params => params.get('after') === 'cursor-1')).toBe(true)
     expect(rowCount()).toBe(3)
     expect(button('Daha Fazla Yükle')).toBeNull()
-    expect(container.textContent).toContain('Toplam 3 kayıt')
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–3 / 3 kayıt')
+    // Every server page is read: the pager has its one page and no gap for older ones.
+    expect(container.querySelector('nav.rr-pager .rr-pages')).toBeNull()
+  })
+
+  it('reads the next server page when the next arrow goes past the rows read, with the server job total meanwhile', async () => {
+    apiState.fullFirstPage = true
+    await renderPage()
+
+    expect(rowCount()).toBe(20)
+    expect(pageRequests().some(params => params.get('after') === 'cursor-1')).toBe(false)
+    // Older pages wait on the server: the rows read are named, the jobs come from the server counts (2 + 1 + 1).
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–20 kayıt · Toplam 4 iş')
+    expect(container.querySelector('nav.rr-pager .rr-pages-gap[title="Daha eski kayıtlar var"]')).not.toBeNull()
+
+    await act(async () => { container.querySelector<HTMLButtonElement>('nav.rr-pager button[aria-label="Sonraki"]')!.click() })
+    await settle()
+
+    expect(pageRequests().some(params => params.get('after') === 'cursor-1')).toBe(true)
+    expect(rowCount()).toBe(1)
+    expect(container.querySelector('nav.rr-pager [aria-current="page"]')!.textContent).toBe('2')
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('21–21 / 21 kayıt')
+    expect(container.querySelector('nav.rr-pager .rr-pages-gap')).toBeNull()
   })
 
   it('sends the status chip to the server, and a new category tab starts with the filters cleared (owner, 11 Nov 2026)', async () => {
@@ -266,8 +285,7 @@ describe('JobsPage cursor paging', () => {
 
   it('keeps the loaded pages when a count refresh brings a new job type (G22)', async () => {
     await renderPage('/jobs?kategori=siparis')
-    await act(async () => { button('Daha Fazla Yükle')!.click() })
-    await settle()
+    // The short first page was filled from the next server page by itself.
     expect(rowCount()).toBe(3)
     const firstPageReads = pageRequests().filter(params => params.get('after') === null).length
 
@@ -280,12 +298,13 @@ describe('JobsPage cursor paging', () => {
   })
 
   it('polls the list only while its first page is loaded (W22, G24)', async () => {
+    apiState.fullFirstPage = true
     await renderPage()
     const listQuery = () => client.getQueryCache().findAll({ queryKey: ['jobs', 'page'] }).at(-1)!
     const interval = () => ((listQuery().options as { refetchInterval: (query: unknown) => unknown }).refetchInterval)(listQuery())
     expect(interval()).toBe(30_000)
 
-    await act(async () => { button('Daha Fazla Yükle')!.click() })
+    await act(async () => { container.querySelector<HTMLButtonElement>('nav.rr-pager button[aria-label="Sonraki"]')!.click() })
     await settle()
     expect(interval()).toBe(false)
   })
@@ -366,11 +385,11 @@ describe('JobsPage address state (W16)', () => {
   it('keeps the loaded rows and says so when the next page fails', async () => {
     apiState.failNextPage = true
     await renderPage()
-
-    await act(async () => { button('Daha Fazla Yükle')!.click() })
     await settle()
 
     expect(rowCount()).toBe(2)
+    // The failed read is not retried in a loop; the next arrow asks again.
+    expect(pageRequests().filter(params => params.get('after') === 'cursor-1')).toHaveLength(1)
     expect(container.textContent).toContain('Listenin Devamı Okunamadı')
     expect(container.textContent).toContain('Listeyi yenileyip tekrar deneyin.')
   })
@@ -425,8 +444,7 @@ describe('JobsPage platform filter', () => {
     expect(countRequests().at(-1)!.get('platforms')).toBe('N11')
     expect(trigger('Platform').textContent).toBe('N11')
 
-    await act(async () => { button('Daha Fazla Yükle')!.click() })
-    await settle()
+    // The short first page reads the next server page by itself, with the same platform.
     const next = pageRequests().find(params => params.get('after') === 'cursor-1')!
     expect(next.get('platforms')).toBe('N11')
 

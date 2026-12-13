@@ -54,7 +54,6 @@
   :root .app-shell.stitch-shell main section.content.rr.rr:is(.rr-products, .rr-orders, .rr-returns) > .rr-panel { padding: 0 !important; background: none !important; border: 0 !important; }
   :root .app-shell.stitch-shell main section.content.rr.rr:is(.rr-products, .rr-orders, .rr-returns) > .rr-panel > .rr-panel-h { padding: 0 0 var(--m-gap) !important; }
   :root .app-shell.stitch-shell main section.content.rr.rr:is(.rr-products, .rr-orders, .rr-returns) > .rr-panel > .rr-tblwrap { padding: 0 !important; }
-  :root .app-shell.stitch-shell main section.content.rr.rr:is(.rr-products, .rr-orders, .rr-returns) > .rr-panel > .rr-pager { padding-inline: 0 !important; }
 
   /* Framed blocks whose content sits right inside */
   :root .app-shell.stitch-shell main :is(.invoice-reference-filters, .jobs-reference-toolbar, .qi-tools, .mapping-reference-card, .panel:not(.rr-panel):not(.job-detail-drawer):not(.cm-card)) { padding: var(--m-pad) !important; }
@@ -72,9 +71,6 @@
   /* (not the settings window: its backdrop is a div of the card too, and 12px around it showed the page under the sheet) */
   :root .app-shell.stitch-shell main .reference-integration-card > :is(header, div, footer):where(:not(.integration-settings-modal-backdrop)) { padding: var(--m-pad) !important; }
   :root .app-shell.stitch-shell main .reference-integration-card > footer { padding-block: 10px !important; }
-  :root .app-shell.stitch-shell main :is(.order-pagination, .rr-pager) { padding-inline: var(--m-pad) !important; }
-  /* a pager inside a padded pagination bar keeps no second side padding of its own (Faturalar ran 9px past the edge) */
-  :root .app-shell.stitch-shell main .order-pagination > .rr-pager { max-width: 100%; padding-inline: 0 !important; }
   :root .app-shell.stitch-shell main .qi-foot { padding: 10px var(--m-pad) !important; }
   :root .app-shell.stitch-shell main .ss-card > .ss-stabs { padding: var(--m-pad) var(--m-pad) 0 !important; }
   :root .app-shell.stitch-shell main .ss-card > .ss-pane { padding: 0 var(--m-pad) var(--m-pad) !important; }

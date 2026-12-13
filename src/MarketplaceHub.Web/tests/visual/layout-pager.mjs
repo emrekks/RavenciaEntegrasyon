@@ -1,6 +1,6 @@
 // K16 sayfalama: ortak Pager (nav.rr-pager) çok sayfalı bir listede (Ürünler, sahte toplam 1200 adet) 375 ve 1440 px'te:
 // numaralar tek satırda, düğmeler eşit yükseklikte ve genişlikleri sayıdan başka bir şeyle değişmez, hiçbir şey kutudan taşmaz,
-// 1. sayfada "1 2 …" ile başlayan pencere (telefonda ±1, geniş ekranda ±2) vardır ve DOM'da gizlenmiş sayfa düğmesi yoktur.
+// 1. sayfada beklenen pencere (dar telefonda ≤420 px yalnız ilk, geçerli ve son sayfa: "1 … N"; 760 px'e kadar ±1; geniş ekranda ±2) vardır ve DOM'da gizlenmiş sayfa düğmesi yoktur.
 import { catalog } from './fixtures/catalog.mjs'
 
 const productPage = catalog.find(([matcher]) => matcher === 'GET /products')[1]
@@ -15,6 +15,7 @@ export function pagerAudit() {
   const pager = document.querySelector('.rr-pager')
   const pages = pager?.querySelector('.rr-pages')
   if (!pager || !pages) return ['sayfalama bulunamadı']
+  const narrow = window.innerWidth <= 420
   const phone = window.innerWidth <= 760
   const buttons = [...pages.children]
   const tops = buttons.map(el => el.getBoundingClientRect().top)
@@ -25,7 +26,7 @@ export function pagerAudit() {
   const widths = numbers.filter(el => el.textContent.trim().length === 1).map(el => el.getBoundingClientRect().width)
   if (widths.length > 1 && Math.max(...widths) - Math.min(...widths) > 1) out.push('tek haneli düğmeler eşit genişlikte değil')
   const text = buttons.map(el => el.textContent.trim() || '‹›').join(' ')
-  const expected = phone ? /^‹› 1 2 … \d+ ‹›$/ : /^‹› 1 2 3 … \d+ ‹›$/
+  const expected = narrow ? /^‹› 1 … \d+ ‹›$/ : phone ? /^‹› 1 2 … \d+ ‹›$/ : /^‹› 1 2 3 … \d+ ‹›$/
   if (!expected.test(text)) out.push(`1. sayfada beklenen pencere yok: "${text}"`)
   for (const el of buttons) if (el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent.trim()}" düğmesinin içeriği taşıyor`)
   for (const el of buttons) { const hidden = getComputedStyle(el).display === 'none'; if (hidden) out.push('gizlenmiş sayfa düğmesi var (pencere CSS ile değil bileşenle belirlenmeli)') }

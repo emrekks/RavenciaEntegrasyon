@@ -33,7 +33,8 @@ vi.mock('../../../shared/api', async importOriginal => ({
     if (path.startsWith('/returns/summary')) return summary
     if (path.startsWith('/returns?')) {
       if (params.get('after') === 'next-1') return { items: [claim('21')], nextCursor: null, hasMore: false, totalCount: 41 }
-      if (params.get('page') === '3') return { items: [claim('41')], nextCursor: null, hasMore: false, totalCount: 41 }
+      // Page 3 also exists at 50 a page (the address test opens it; a list of one page shows no page buttons).
+      if (params.get('page') === '3') return { items: [claim('41')], nextCursor: null, hasMore: false, totalCount: 141 }
       return { items: [claim('1', { returnAmounts: trendyolAmounts, lines: [returnedLine] }), claim('2', { rowKey: '2:waiting' })], nextCursor: 'next-1', hasMore: true, totalCount: 41 }
     }
     return []

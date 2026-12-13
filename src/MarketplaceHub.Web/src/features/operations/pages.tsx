@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -9,7 +9,7 @@ import { RrLogo, RrPageSize } from '../../shared/ui/rr-components'
 import { ChoiceField, OpsFilterCard, SearchField, type FilterMenuGroup } from './filter-fields'
 import { PlatformFilter } from '../../shared/PlatformFilter'
 import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-support'
-import { Button, Pagination, Tabs, TitleHint, UiIcon, type UiIconName, DialogSurface, useConfirmDialog } from '../../shared/components'
+import { Pagination, Tabs, TitleHint, UiIcon, type UiIconName, DialogSurface, useConfirmDialog } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
 import { NoticeToast } from '../../shared/components/NoticeToast'
 import { ListEmptyState } from '../../shared/components/EmptyState'
@@ -27,7 +27,7 @@ import { jobProgressPercent, keepsReadRecords, readProgressCounts, type JobReadS
 import { jobDirections, jobPresentation, jobSubtitle, jobTitle, jobTypeCode, jobTypesForDirection, type JobDirection, type JobTypeIconName } from './job-presentation'
 import { canOfferOneTimeInvoiceDelivery } from './one-time-invoice-delivery-visibility'
 import { oneTimeInvoiceDeliveryIdempotencyKey } from './one-time-invoice-delivery-idempotency'
-import { isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, jobTimeRangeOptions, jobCountsQueryString, jobDetailPollInterval, jobListHeadPollInterval, jobListPollInterval, jobListPollMs, jobListServerPageSize, jobPageQueryString, jobPlatformsFromSearch, jobPlatformOptions, shouldLoadTowardsPage, withFreshFirstPage, type JobListTimeRange } from './job-list-query'
+import { isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, jobTimeRangeOptions, jobCountsQueryString, jobDetailPollInterval, jobListHeadPollInterval, jobListPollInterval, jobListPollMs, jobListServerPageSize, jobListSummary, jobPageQueryString, jobPlatformsFromSearch, jobPlatformOptions, withFreshFirstPage, type JobListTimeRange } from './job-list-query'
 import { jobCategoryMatcher, jobCategoryTabs, jobTypesForCategoryTab, type JobCategory } from './job-categories'
 import { jobPageSizes, jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, type JobsMainTab, type JobStatusChip, type JobsViewState } from './jobs-url-state'
 import type { IntegrationFeedback } from '../marketplace/shared'
@@ -64,7 +64,8 @@ import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemp
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
 import { acknowledgedTitle, isAcknowledgeable, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
-import { jobStatusChip, jobStatusSummary } from './job-status-summary'
+import { jobCountTotal, jobStatusChip, jobStatusSummary } from './job-status-summary'
+import { useJobListReads } from './job-list-reads'
 import { jobActionNotice } from './job-action-notice'
 import { JobAckControl } from './JobAckControl'
 import type { JobAckActions } from './JobModelGroupRows'
@@ -602,23 +603,9 @@ export function JobsPage({ me }: { me: Me }) {
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(pageNumber, totalPages)
   const pageJobs = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-  const moreOnServer = Boolean(list.hasNextPage)
-  // A ?sayfa=N link: read server pages until page N has rows (or the server has no more).
-  useEffect(() => {
-    if (!listHidden && shouldLoadTowardsPage(pageNumber, totalPages, moreOnServer, loadedServerPages, list.isFetching)) void list.fetchNextPage()
-  }, [listHidden, pageNumber, totalPages, moreOnServer, loadedServerPages, list])
-  // Reads the next server page; from the last screen page the view moves on to the newly loaded rows.
-  const loadMoreJobs = async () => {
-    if (!moreOnServer || list.isFetchingNextPage) return
-    const wasLastPage = currentPage === totalPages
-    const result = await list.fetchNextPage()
-    if (result.isError) { setFeedback({ message: result.error instanceof Error ? result.error.message : 'İşlem listesinin devamı alınamadı.', tone: 'danger' }); return }
-    if (wasLastPage && pageJobs.length === pageSize) setPageNumber(currentPage + 1)
-  }
-  const goToNextPage = () => {
-    if (currentPage < totalPages) setPageNumber(currentPage + 1)
-    else void loadMoreJobs()
-  }
+  const showReadError = useCallback((message: string) => setFeedback({ message, tone: 'danger' }), [])
+  const { moreOnServer, reading, goToNextPage } = useJobListReads({ list, hidden: listHidden, pageNumber, currentPage, totalPages,
+    shownRows: pageJobs.length, pageSize, searching: Boolean(search.trim()), loadedPages: loadedServerPages, setPageNumber, onError: showReadError })
   const selected = detail.data?.job
   // A reset that deletes data is never run again from here: it starts anew with its confirmation (IND-004,
   // JobTypeRegistry.DestructiveJobTypes; the server refuses the retry too).
@@ -629,6 +616,8 @@ export function JobsPage({ me }: { me: Me }) {
     const rows = serverCounts.data ?? rangeFiltered.flatMap(rowJobs).map(job => ({ status: isContinuingJob(job) ? 'CONTINUING' as const : job.status, jobType: job.jobType, count: 1, acknowledged: Boolean(job.acknowledgedAt) }))
     return direction ? rows.filter(row => jobPresentation(row.jobType).direction === direction) : rows
   }, [serverCounts.data, rangeFiltered, direction])
+  // The pager names the jobs from the server counts while older pages are unread (a search or ?durum= is counted only here).
+  const serverJobs = serverCounts.data && !search.trim() && !status ? jobCountTotal(countRows, jobCategoryMatcher(category), statusChips) : null
   // The status counts cover the open category tab, as the list below them does (the tab counts cover every category).
   const statusSummary = useMemo(() => jobStatusSummary(countRows, jobCategoryMatcher(category)), [countRows, category])
   const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
@@ -689,9 +678,11 @@ export function JobsPage({ me }: { me: Me }) {
             // Until the model row's code arrives, its newest job shows as a plain row.
             ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} ack={ackActions} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} ack={ackActions} />} /></Suspense>
             : <JobListRow key={row.id} job={row} onOpen={setSelectedId} ack={ackActions} />)}
-          {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || moreOnServer} onClear={clearFilters} filteredHint={moreOnServer ? 'Yüklenen kayıtlarda eşleşen işlem yok. Daha eski işlemler için Daha Fazla Yükle’ye basın.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'} emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
+          {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || moreOnServer} onClear={clearFilters} filteredHint={moreOnServer ? 'Yüklenen işlemlerde eşleşen yok; daha eskileri için sonraki sayfaya geçin.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'} emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
         </tbody></table></div>
-        {(filtered.length > 0 || moreOnServer) && <div className="jobs-reference-pagination"><strong>{moreOnServer ? `${filtered.length.toLocaleString('tr-TR')} kayıt yüklendi, daha eskileri var` : `Toplam ${filtered.length.toLocaleString('tr-TR')} kayıt`}{filteredJobCount > filtered.length ? ` (${filteredJobCount.toLocaleString('tr-TR')} iş)` : ''}</strong><div className="jobs-reference-pagination-actions">{moreOnServer && <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void loadMoreJobs()}>Daha Fazla Yükle</Button>}<Pagination className="jobs-reference-page-controls" page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages || moreOnServer} disabled={list.isFetchingNextPage} onPageChange={setPageNumber} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} /></div></div>}
+        {(filtered.length > 0 || moreOnServer) && <Pagination page={currentPage} totalPages={totalPages} openEnded={moreOnServer}
+          loading={reading} onPageChange={setPageNumber} onNext={goToNextPage} ariaLabel="İş sayfaları"
+          summary={jobListSummary({ page: currentPage, pageSize, shown: pageJobs.length, rows: filtered.length, jobs: filteredJobCount, moreOnServer, serverJobs })} />}
       </>}
       </>}
     </div>

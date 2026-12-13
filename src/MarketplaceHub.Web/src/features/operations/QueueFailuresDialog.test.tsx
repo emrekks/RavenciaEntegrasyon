@@ -115,7 +115,9 @@ describe('Kuyruk ve Kota › Hata window', () => {
     expect(attempts[2].querySelector('.qf-store')?.textContent).toBe('—')
     await act(async () => { attempts[1].querySelector<HTMLButtonElement>('.md-act button')!.click() })
     expect(onOpenJob).toHaveBeenCalledWith('j2')
-    expect(dialog.querySelector('.rv-pager, nav[aria-label*="Sayfa"]')).toBeNull()
+    // One page: the summary only, no page buttons.
+    expect(dialog.querySelector('.rr-pager .rr-pages')).toBeNull()
+    expect(dialog.querySelector('.rr-pager-sum')?.textContent).toBe(`1–3 / 3 deneme`)
   })
 
   it('shows the empty and failed states', async () => {

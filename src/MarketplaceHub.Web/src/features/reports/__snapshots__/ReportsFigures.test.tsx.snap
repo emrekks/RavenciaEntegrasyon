@@ -5762,7 +5762,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </table>
 </div>
 <div class="reports-order-pager">
-<nav class="rr rr-pager rr-pager-bare" aria-label="Sayfalama">
+<nav class="rr rr-pager" aria-label="Sayfalama">
 <div class="rr-pages">
 <button type="button" aria-label="Önceki" disabled="">
 <svg class="ui-icon ui-icon-chevronLeft" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
@@ -5770,11 +5770,11 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </button>
-<button type="button" class="rr-on" data-of="12" data-edge="" aria-current="page" aria-label="Sayfa 1, ilk sayfa">1</button>
+<button type="button" class="rr-on" aria-current="page" aria-label="Sayfa 1, ilk sayfa">1</button>
 <button type="button">2</button>
 <button type="button">3</button>
 <span class="rr-pages-gap" aria-hidden="true">…</span>
-<button type="button" data-edge="" aria-label="Sayfa 12, son sayfa">12</button>
+<button type="button" aria-label="Sayfa 12, son sayfa">12</button>
 <button type="button" aria-label="Sonraki">
 <svg class="ui-icon ui-icon-chevronRight" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <path d="m9 5 7 7-7 7">
@@ -5785,7 +5785,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <label class="rr-jump">
 <span class="rr-jump-label">Sayfaya Git</span>
 <input class="rr-in" inputmode="numeric" min="1" max="12" placeholder="1" aria-label="Sayfa numarası" type="number" value="">
-<button type="button" class="rr-btn">Git</button>
+<button type="button" class="rr-btn" disabled="">Git</button>
 </label>
 </nav>
 </div>

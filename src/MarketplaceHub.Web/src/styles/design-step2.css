@@ -82,35 +82,6 @@
 :root:root:root:root :is(.psl-empty, .jobs-reference-empty):has(.rv-empty-state) { padding: 0 !important; }
 :root:root:root:root .rv-empty-state:is(.rr-empty-in-card) { padding-block: 24px; }
 
-/* Pagination: the shared Pager is the rr pager without its own row (the page keeps its "Toplam" line around it). */
-:root:root main .rr.rr-pager.rr-pager-bare { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; padding: 0; border: 0; background: none; font-size: 13px; }
-:root:root main .rr.rr-pager.rr-pager-bare .rr-pages { margin-left: 0; }
-:root:root main .rr.rr-pager.rr-pager-bare .rr-pages button { display: inline-grid; place-items: center; font-size: 13px; font-weight: 400; }
-:root:root main .rr.rr-pager.rr-pager-bare .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rv-color-subtle); }
-:root:root main .rr.rr-pager.rr-pager-bare .rr-jump { padding-left: 12px; border-left: 1px solid var(--rv-color-border); }
-:root:root main .rr.rr-pager.rr-pager-bare .rr-jump .rr-btn { min-height: 0; padding: 0 12px; font-size: 13px; font-weight: 500; }
-@media (max-width: 760px) {
-  :root:root main .rr.rr-pager.rr-pager-bare { margin-left: 0; }
-  :root:root main .rr.rr-pager.rr-pager-bare .rr-jump { padding-left: 0; border-left: 0; }
-}
-:root:root main .reports-order-pager .rr-pager-bare { margin-left: 0; }
-/* Phones, every list ("tek satıra indir, heryerde", owner 10 Nov 2026): "Toplam N adet" is the one line above, the
-   pages and the jump control share the line under it (pages left, jump right). The pages show the first and last page, the current one and its
-   neighbour on each side (Pager.tsx computes the window; no CSS hiding), the "Sayfaya Git" label hides (the input keeps its aria-label) and the input
-   is 52 px (three digits fit; it shows the current page). The bare pager drops the phone gutter its host already has, so it lines up with "Toplam". */
-@media (max-width: 760px) {
-  :root:root:root:root :is(.rr-pager:not(.rr-pager-bare), .order-pagination) { flex-wrap: wrap; align-items: center; gap: 6px; }
-  :root:root:root:root :is(.rr-pager:not(.rr-pager-bare), .order-pagination) > span:first-child { flex: 0 0 auto; white-space: nowrap; font-size: 12px; }
-  :root:root:root:root .rr-pager.rr-pager-bare { flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-inline: 0 !important; }
-  :root:root:root:root .rr-pager .rr-pages { flex-wrap: wrap; gap: 2px; margin-left: auto; }
-  :root:root:root:root .rr-pager .rr-pages > button { min-width: 32px; padding-inline: 4px !important; }
-  :root:root:root:root .rr-pager .rr-pages > .rr-pages-gap { min-width: 32px; }
-  :root:root:root:root .rr-pager .rr-jump { margin-left: auto; padding-left: 0; border-left: 0; }
-  :root:root:root:root .rr-pager .rr-jump .rr-in { width: 52px; }
-  :root:root:root:root .rr-pager .rr-jump .rr-btn { padding-inline: 8px !important; }
-  :root:root:root:root .rr-pager .rr-jump-label { display: none; }
-}
-
 /* Compact icon buttons: copy buttons 28 x 28; Eşleştirmeler row icons 32 x 32. */
 :root:root:root:root:root :is(.rr-code-copy, .order-number-copy, .reports-order-copy) { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
 :root:root:root:root:root .rr-prodcell small .rr-code-copy { margin: -6px 0 -6px 2px; }

@@ -69,9 +69,6 @@
 .jobs-reference-drawer .jc-pill.is-danger i { background: var(--rv-color-danger, #f04438); }
 .jobs-reference-drawer .jc-time { color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.jobs-reference-drawer .jc-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.jobs-reference-drawer .jc-footer small { color: var(--rv-color-muted); font-size: 12px; }
-
 /* A wide drawer: one table row per line under a header row. */
 @container jc (min-width: 760px) {
   .jobs-reference-drawer .jc-columns,
@@ -90,4 +87,3 @@
 .jobs-reference-drawer .jc-counts li:has(.jc-chip.is-on) { border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .jobs-reference-drawer .jc-export { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .jobs-reference-drawer .jc-export-error { max-width: 320px; color: var(--rv-color-danger); font-size: 12px; text-align: right; }
-.jobs-reference-drawer .jc-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }

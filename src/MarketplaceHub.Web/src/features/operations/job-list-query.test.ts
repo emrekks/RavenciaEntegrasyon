@@ -13,6 +13,7 @@ import {
   jobListPollInterval,
   jobListQueryString,
   jobListServerPageSize,
+  jobListSummary,
   jobPageQueryString,
   jobPlatformsFromSearch,
   jobPlatformOptions,
@@ -125,6 +126,27 @@ describe('a list with older pages loaded', () => {
     expect(shouldLoadTowardsPage(2, 2, true, 1, false)).toBe(false)
     expect(shouldLoadTowardsPage(5, 2, false, 1, false)).toBe(false)
     expect(shouldLoadTowardsPage(500, 2, true, jobListMaximumAutoPages, false)).toBe(false)
+  })
+
+  it('fills a short last page while the server has more, and stops after a failed read', () => {
+    expect(shouldLoadTowardsPage(2, 2, true, 1, false, true)).toBe(true)
+    expect(shouldLoadTowardsPage(2, 2, false, 1, false, true)).toBe(false)
+    expect(shouldLoadTowardsPage(2, 2, true, 1, true, true)).toBe(false)
+    expect(shouldLoadTowardsPage(5, 2, true, 1, false, false, true)).toBe(false)
+    expect(shouldLoadTowardsPage(2, 2, true, jobListMaximumAutoPages, false, true)).toBe(false)
+  })
+})
+
+describe('jobListSummary', () => {
+  const base = { page: 1, pageSize: 20, shown: 20, rows: 20, jobs: 20, serverJobs: null }
+  it('names the rows of the page while older server pages are unread, with the server job total when known', () => {
+    expect(jobListSummary({ ...base, moreOnServer: true })).toBe('1–20 kayıt')
+    expect(jobListSummary({ ...base, moreOnServer: true, serverJobs: 2638 })).toBe('1–20 kayıt · Toplam 2.638 iş')
+  })
+
+  it('with every page read names all rows, and the jobs only when model rows hold more', () => {
+    expect(jobListSummary({ ...base, page: 2, shown: 3, rows: 23, jobs: 23, moreOnServer: false, serverJobs: 99 })).toBe('21–23 / 23 kayıt')
+    expect(jobListSummary({ ...base, shown: 1, rows: 1, jobs: 3, moreOnServer: false })).toBe('1–1 / 1 kayıt · Toplam 3 iş')
   })
 })
 

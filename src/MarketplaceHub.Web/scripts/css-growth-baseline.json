@@ -171,7 +171,7 @@
     "important": 24,
     "rootBumps": 8,
     "classRepeats": 1,
-    "unlayered": 288
+    "unlayered": 287
   },
   "src/features/invoicing/manual-invoice-document.css": {
     "important": 0,
@@ -255,7 +255,7 @@
     "important": 85,
     "rootBumps": 0,
     "classRepeats": 36,
-    "unlayered": 445
+    "unlayered": 444
   },
   "src/features/marketplace/mappings/brand-list-shrink.css": {
     "important": 0,
@@ -297,7 +297,7 @@
     "important": 12,
     "rootBumps": 0,
     "classRepeats": 28,
-    "unlayered": 231
+    "unlayered": 230
   },
   "src/features/marketplace/orders/manual-resends.css": {
     "important": 0,
@@ -369,7 +369,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 0,
-    "unlayered": 71
+    "unlayered": 68
   },
   "src/features/operations/job-write-detail.css": {
     "important": 0,
@@ -428,8 +428,8 @@
   "src/features/operations/queue-failures.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 10,
-    "unlayered": 31
+    "classRepeats": 8,
+    "unlayered": 30
   },
   "src/features/operations/queue-quota.css": {
     "important": 0,
@@ -453,7 +453,7 @@
     "important": 0,
     "rootBumps": 0,
     "classRepeats": 17,
-    "unlayered": 965
+    "unlayered": 967
   },
   "src/features/settings/settings-sade.css": {
     "important": 2,
@@ -550,8 +550,8 @@
   "src/styles/components/rr-components.css": {
     "important": 74,
     "rootBumps": 158,
-    "classRepeats": 2165,
-    "unlayered": 1054
+    "classRepeats": 2141,
+    "unlayered": 1059
   },
   "src/styles/design-cleanup.css": {
     "important": 2,
@@ -568,11 +568,11 @@
     "lines": 100
   },
   "src/styles/design-step2.css": {
-    "important": 4,
-    "rootBumps": 152,
+    "important": 1,
+    "rootBumps": 113,
     "classRepeats": 0,
-    "unlayered": 45,
-    "lines": 121
+    "unlayered": 26,
+    "lines": 92
   },
   "src/styles/design-step3-navigation.css": {
     "important": 53,
@@ -585,8 +585,8 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1379,
-    "lines": 6744
+    "unlayered": 1378,
+    "lines": 6739
   },
   "src/styles/info-hover.css": {
     "important": 0,
@@ -637,11 +637,11 @@
     "lines": 79
   },
   "src/styles/phone-spacing.css": {
-    "important": 101,
+    "important": 98,
     "rootBumps": 2,
-    "classRepeats": 21,
-    "unlayered": 93,
-    "lines": 192
+    "classRepeats": 20,
+    "unlayered": 90,
+    "lines": 188
   },
   "src/styles/responsive.css": {
     "important": 13,
@@ -661,8 +661,8 @@
     "important": 17,
     "rootBumps": 0,
     "classRepeats": 49,
-    "unlayered": 120,
-    "lines": 209
+    "unlayered": 119,
+    "lines": 208
   },
   "src/styles/tablet-ops.css": {
     "important": 3,

@@ -42,7 +42,7 @@ describe('Çekilen Kayıtlar of a product read job', () => {
     await settle()
     expect(calls[0]).toBe('/jobs/job-9/read-records?page=1&pageSize=25')
     const text = container.textContent ?? ''
-    expect(text).toContain('Toplam 224 adet')
+    expect(text).toMatch(/1–\d+ \/ 224 kayıt/)
     expect(text).toContain('MZ056')
     expect(text).toContain('3 Varyant')
     expect(text).toContain('Bu işte 224 kayıt okundu; 124 kaydın ayrıntısı saklanmadı (eski iş).')

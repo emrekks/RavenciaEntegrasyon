@@ -23,3 +23,9 @@ export function jobStatusSummary(rows: readonly CountRow[], matchesCategory: (jo
   }
   return summary
 }
+
+// The jobs the list holds under the open tab and the picked status filters, from the server's counts: the job total of
+// the pager summary while older pages are not read yet.
+export function jobCountTotal(rows: readonly CountRow[], matchesCategory: (jobType: string) => boolean, chips: readonly JobStatusChip[]) {
+  return rows.reduce((total, row) => matchesCategory(row.jobType) && (!chips.length || chips.includes(jobStatusChip(row.status))) ? total + row.count : total, 0)
+}

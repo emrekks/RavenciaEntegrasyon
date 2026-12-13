@@ -174,7 +174,6 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) .rr-panel-h { padding: 0 0 10px; }
 :is(main .rr.rr-orders, .rr-layer) .rr-tblwrap { overflow: visible; border: 0; }
 :is(main .rr.rr-orders, .rr-layer) .rr-tbl thead { display: none; }
-:is(main .rr.rr-orders, .rr-layer) .rr-pager { padding: 12px 0; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-tbl.rr-tbl tbody tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "o o" "b b" "s s" "p p" "c c" "i i" "a a"; gap: 10px 12px; margin: 0 0 10px; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px; }
 :is(main .rr.rr-orders, .rr-layer) .rr-tbl tbody tr.rr-sel { border-color: color-mix(in srgb, var(--rr-primary) 70%, transparent); background: color-mix(in srgb, var(--rr-primary-soft) 45%, var(--rr-surface)); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-tbl.rr-tbl tbody tr > td { min-width: 0; padding: 0 !important; border: 0 !important; background: none !important; }

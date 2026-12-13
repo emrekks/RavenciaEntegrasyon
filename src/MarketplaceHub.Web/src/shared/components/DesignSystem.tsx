@@ -4,7 +4,7 @@ import { useTabStripScroll } from '../tab-strip-scroll'
 import { UiIcon } from './UiIcon'
 import { lockPageScroll } from '../hooks/useScrollLock'
 import { TitleHint } from './TitleHint'
-import { Pager } from './Pager'
+import { Pager, type PagerProps } from './Pager'
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type ControlSize = 'sm' | 'md' | 'lg'
@@ -122,8 +122,9 @@ type BadgeProps = { tone?: StatusTone; children: ReactNode; className?: string; 
 export function Badge({ tone = 'neutral', children, className, icon, ...props }: BadgeProps) { return <span {...props} className={['rv-badge', `rv-badge-${tone}`, icon ? 'has-icon' : '', className].filter(Boolean).join(' ')}>{icon ?? <i aria-hidden="true" />}{children}</span> }
 export function StatusBadge({ tone, children, className, title, role, 'aria-label': ariaLabel, icon }: BadgeProps) { return <Badge tone={tone} className={className} title={title} role={role} aria-label={ariaLabel} icon={icon}>{children}</Badge> }
 
-export function Pagination({ page, totalPages, hasNext, onPageChange, onPrevious, onNext, disabled = false, className, ariaLabel = 'Sayfalama' }: { page: number; totalPages: number; hasNext?: boolean; onPageChange: (page: number) => void; onPrevious?: () => void; onNext?: () => void; disabled?: boolean; className?: string; ariaLabel?: string }) {
-  return <Pager page={page} totalPages={totalPages} hasNext={hasNext} onPageChange={onPageChange} onPrevious={onPrevious} onNext={onNext} disabled={disabled} className={className} ariaLabel={ariaLabel} />
+// The shared Pager under its older name.
+export function Pagination(props: PagerProps) {
+  return <Pager {...props} />
 }
 
 export function Modal({ open, title, onClose, children, footer, description, className, hint, keepOpenOnOutsideClick = false }: DialogSurfaceProps) {

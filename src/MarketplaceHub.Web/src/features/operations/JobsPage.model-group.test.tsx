@@ -96,7 +96,7 @@ describe('İş Takibi model rows', () => {
     // The marketplace tracking ids stay inside.
     expect(row.textContent).not.toContain('track-')
     // The footer counts rows and says how many jobs they are.
-    expect(container.querySelector('.jobs-reference-pagination')!.textContent).toContain('Toplam 1 kayıt (3 iş)')
+    expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–1 / 1 kayıt · Toplam 3 iş')
   })
 
   it('marks the group’s unseen failed cards as seen from its row, without opening it', async () => {

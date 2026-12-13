@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
-import { Pager } from '../../shared/components/Pager'
+import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { formatDateTime } from '../../shared/format-date'
 import { RrError, RrLoading, RrModal } from '../../shared/ui/rr-components'
 import { jobTitle } from './job-presentation'
@@ -36,7 +36,6 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
   const windowLabel = queueWindowOptions.find(option => option.value === hours)?.label ?? ''
   const count = (value: number) => value.toLocaleString('tr-TR')
   const pages = data ? Math.max(1, Math.ceil(data.totalCount / failurePageSize)) : 1
-  const first = data ? (data.page - 1) * data.pageSize + 1 : 0
 
   return <RrModal crumb="İşlem Takibi" title={`${jobTitle(jobType)} Hataları`} size="xl" modalClass="md-modal qf-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
     {query.isPending ? <RrLoading /> : query.isError && !data ? <RrError error={query.error} onRetry={() => void query.refetch()} /> : data && <>
@@ -76,10 +75,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
               </tr>
             })}
           </tbody></table></div>
-          <div className="md-foot">
-            <span className="rr-lead">{count(data.totalCount)} denemeden {data.items.length ? `${count(first)}–${count(first + data.items.length - 1)}` : '0'} gösteriliyor</span>
-            {pages > 1 ? <Pager page={data.page} totalPages={pages} onPageChange={setPage} /> : null}
-          </div>
+          <div className="md-foot"><Pager page={data.page} totalPages={pages} onPageChange={setPage} summary={pagerSummary({ page: data.page, pageSize: data.pageSize, shown: data.items.length, total: data.totalCount, noun: 'deneme' })} /></div>
         </section>
       </>}
     </>}

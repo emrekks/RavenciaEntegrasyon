@@ -316,18 +316,27 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-statuscell .rr-due-line.rr-crit { color: var(--rr-warn); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-rowacts { display: grid; gap: 6px; justify-items: start; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-rowacts .rr-btn { height: 36px; padding: 0 10px; font-size: 12.5px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--rr-line); color: var(--rr-muted); font-size: 13px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages { display: flex; gap: 4px; margin-left: auto; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--rr-line); color: var(--rr-muted); font-size: 13px; white-space: nowrap; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump .rr-in { width: 64px; height: 36px; padding: 0 8px; text-align: center; -moz-appearance: textfield; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump .rr-in::-webkit-inner-spin-button,
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump .rr-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump .rr-btn { height: 36px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button { min-width: 36px; height: 36px; padding: 0 8px; color: var(--rr-muted); background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent);
+/* The shared pager (shared/components/Pager.tsx), one look on every list and window: the record summary on the left, then
+   the 36 px page squares between the arrows and "Sayfaya Git" behind a hairline. The active page is the violet selection;
+   a "…" gap takes a square's box; disabled arrows fade. `:is(main, .rr-layer) .rr.rr-pager` outweighs the rr button
+   rules and the global 44 px button without a repeated class. Phones: see the 760 px block below. */
+:is(main, .rr-layer) .rr.rr-pager { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; padding: 12px 0 0; color: var(--rr-muted); font-size: 13px; }
+:is(main, .rr-layer) .rr.rr-pager > .rr-pager-sum { display: inline-flex; align-items: center; gap: 12px; margin-right: auto; color: var(--rr-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pager-busy { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages > button { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 36px; height: 36px; min-height: 0; padding: 0 8px; color: var(--rr-muted);
+  background: none; border: 1px solid transparent; border-radius: 7px; font-size: 13px; font-variant-numeric: tabular-nums; text-transform: none; cursor: pointer; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages > button.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent);
   border-color: color-mix(in srgb, var(--rr-primary) var(--rv-select-line), transparent); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button:hover:not(.rr-on) { color: var(--rr-ink); background: var(--rv-hover, var(--rr-raised)); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rr-muted); user-select: none; } /* the "…" takes a page button's box */
+:is(main, .rr-layer) .rr.rr-pager .rr-pages > button:hover:not(.rr-on, :disabled) { color: var(--rr-ink); }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages > button:disabled:not(.rr-on) { background: none; opacity: .4; cursor: default; }
+:is(main, .rr-layer) .rr.rr-pager :is(.rr-pages > button, .rr-jump .rr-btn):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rr-subtle); user-select: none; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--rr-line); color: var(--rr-muted); white-space: nowrap; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump .rr-in { box-sizing: border-box; width: 64px; height: 36px; min-height: 0; padding: 0 8px; text-align: center; -moz-appearance: textfield; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump .rr-in::-webkit-inner-spin-button,
+:is(main, .rr-layer) .rr.rr-pager .rr-jump .rr-in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump .rr-btn { box-sizing: border-box; height: 36px; min-height: 0; padding: 0 12px; font-size: 13px; text-transform: none; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; } /* docking, surface and motion: StickyActionBar */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk .rr-grow { flex: 1; font-weight: 500; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; text-align: center; }
@@ -476,7 +485,9 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-dpage .rr-disp form { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-dpage .rr-disp form > :first-child,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-dpage .rr-disp form > :nth-child(3) { grid-column: 1 / -1; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-jump { padding-left: 0; border-left: 0; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump { margin-left: auto; padding-left: 0; border-left: 0; }
+:is(main, .rr-layer) .rr.rr-pager .rr-jump-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* the input keeps its aria-label */
+:is(main, .rr-layer) .rr.rr-pager > .rr-pages { order: 3; flex: 1 1 100%; justify-content: center; margin-left: 0; } /* summary and jump on the first line, the pages under them */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ph .rr-acts { margin-left: 0; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-m-head { padding: 16px 16px 14px 18px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-m-body { padding: 16px 18px; }
@@ -996,7 +1007,6 @@ html body :is(main .rr.rr, .rr-layer.rr-layer) .rr-fopen .rr-trigger.pf-trigger.
 .rr.rr-returns .rr-panel-h { padding: 0 0 10px; }
 main .rr.rr-returns .rr-tblwrap.rr-tblwrap { overflow: visible; padding-top: 12px; border: 0; }
 .rr.rr-returns .rr-tbl thead { display: none; }
-.rr.rr-returns .rr-pager { padding: 12px 0; }
 .rr.rr-returns .rr-tbl.rr-tbl tbody tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "o o" "b b" "s s" "p p" "c c" "r r" "i i" "a a"; gap: 10px 12px; margin: 0 0 10px; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px; }
 .rr.rr-returns .rr-tbl.rr-tbl tbody tr.rr-sel { border-color: color-mix(in srgb, var(--rr-primary) 70%, transparent); background: color-mix(in srgb, var(--rr-primary-soft) 45%, var(--rr-surface)); }
 .rr.rr-returns .rr-tbl.rr-tbl tbody tr > td { min-width: 0; padding: 0 !important; border: 0 !important; background: none !important; }

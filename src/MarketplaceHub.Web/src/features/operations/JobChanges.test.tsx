@@ -87,7 +87,7 @@ describe('JobChanges', () => {
     expect(text).toContain('Belirsiz · Yeniden Denenecek')
     expect(text).toContain('Sipariş #10045')
     expect(text).toContain('Varyant: Beyaz / M')
-    expect(text).toContain('Toplam 3 adet')
+    expect(text).toContain('1–3 / 3 kayıt')
   })
 
   it('says why a scan sent nothing and links the send jobs it queued', async () => {
@@ -140,7 +140,7 @@ describe('JobChanges', () => {
     answers.map.set('/jobs/job-1/changes', { items: [line({})], nextCursor: null, hasMore: false, page: 1, pageSize: 25, totalCount: 51 })
 
     const text = await show('PRICE_INVENTORY_SYNC')
-    expect(text).toContain('Toplam 51 adet')
+    expect(text).toContain('1–1 / 51 kayıt')
     expect(answers.calls).toContain('/jobs/job-1/changes?page=1&pageSize=25')
     const page2 = [...container.querySelectorAll<HTMLButtonElement>('.rr-pages button')].find(button => button.textContent === '2')!
     await act(async () => { page2.click() })

@@ -31,10 +31,7 @@
   .rr-layer .qf-tbl td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 1px; color: var(--rr-muted); font-size: 12px; font-weight: 500; }
   .rr-layer .qf-groups td.qf-reason { order: -1; }
   .rr-layer .qf-attempts td.qf-reason { order: 1; }
-  /* The pager's page buttons and Sayfaya Git take two lines rather than run past the window (outweighs the phone pager
-     rule of design-step2.css, which keeps the bare pager on one line). */
   .rr-layer .qf-modal .md-foot { flex-direction: column; align-items: stretch; }
-  .rr-layer.rr-layer .qf-modal.qf-modal .md-foot .rr-pager.rr-pager-bare { flex-wrap: wrap; justify-content: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
 }
 /* Phones: the rows are cards, so the column heads (a clipped 1 px strip) are left out instead of overlapping the first card. */
 @media (max-width: 760px) {

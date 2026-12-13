@@ -1,18 +1,14 @@
 import { useState } from 'react'
 import { Button, UiIcon } from '../../shared/components'
-import { Pager } from '../../shared/components/Pager'
+import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { ApiRequestError, hubFile } from '../../shared/api'
 
 // The paging and the Excel download the job detail's two lists share (Gidenler ve Değişenler, Çekilen Kayıtlar):
-// 25 rows a page, numbered pages with "Toplam N adet", and the file the server writes for the current search and filter.
+// 25 rows a page, the shared pager with "1–25 / N kayıt", and the file the server writes for the current search and filter.
 export const jobListPageSize = 25
 
-export function JobListPager({ page, total, onPage, shown }: { page: number; total: number; onPage: (page: number) => void; shown?: number }) {
-  const pages = Math.max(1, Math.ceil(total / jobListPageSize))
-  return <div className="jc-footer">
-    <small>Toplam {total.toLocaleString('tr-TR')} adet{shown ? ` · ${(((page - 1) * jobListPageSize) + 1).toLocaleString('tr-TR')}–${(((page - 1) * jobListPageSize) + shown).toLocaleString('tr-TR')} gösteriliyor` : ''}</small>
-    {pages > 1 ? <Pager page={page} totalPages={pages} onPageChange={onPage} ariaLabel="Sayfalama" /> : null}
-  </div>
+export function JobListPager({ page, total, onPage, shown }: { page: number; total: number; onPage: (page: number) => void; shown: number }) {
+  return <Pager page={page} totalPages={Math.ceil(total / jobListPageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize: jobListPageSize, shown, total })} />
 }
 
 function saveBlob(blob: Blob, fileName: string) {

@@ -4,6 +4,7 @@
 // does not have, so they are not offered here.
 import { dateRangePresets } from '../../shared/date-range'
 import { istanbulDateKey, istanbulDayBoundary } from '../../shared/format-date'
+import { pagerSummary } from '../../shared/components/Pager'
 
 export type JobListTimeRange = '24h' | '7d' | 'today' | 'week' | 'month' | '30d' | 'year' | 'all'
 
@@ -169,13 +170,26 @@ export function withFreshFirstPage<Page, Param>(current: { pages: Page[]; pagePa
   return current && current.pages.length > 1 ? { ...current, pages: [first, ...current.pages.slice(1)] } : current
 }
 
-// A ?sayfa=N link opens page N: server pages are read until that page has rows or the server has no more, at most
-// this many server pages so a filter that matches nothing cannot read the whole history (100 pages of 50 reach as far
-// as the 25 pages of 200 did).
+// The pager reads the server itself (there is no "Daha Fazla Yükle"): a page past the rows read so far (the next arrow on
+// the last page, Sayfaya Git, a ?sayfa=N link) reads server pages until that page has rows or the server has no more,
+// and a last page left short while the server has more (lastPageShort) is filled up. At most this many server pages, so
+// a filter that matches nothing cannot read the whole history (100 pages of 50 reach as far as the 25 pages of 200 did).
+// A failed read stops it (failed) until the person asks again, so an error is not retried in a loop.
 export const jobListMaximumAutoPages = 100
 
-export function shouldLoadTowardsPage(requestedPage: number, totalPages: number, hasNextPage: boolean, loadedPages: number, busy: boolean) {
-  return requestedPage > totalPages && hasNextPage && !busy && loadedPages < jobListMaximumAutoPages
+export function shouldLoadTowardsPage(requestedPage: number, totalPages: number, hasNextPage: boolean, loadedPages: number, busy: boolean, lastPageShort = false, failed = false) {
+  return (requestedPage > totalPages || lastPageShort) && hasNextPage && !busy && !failed && loadedPages < jobListMaximumAutoPages
+}
+
+/**
+ * The pager summary of the job list. Rows are list lines (a model row is one); while the server has older pages the row
+ * total is not known, so only the page's rows are named. The jobs: the server's count for the open filters (serverJobs,
+ * when it can be known) or, with every page read, the jobs the rows hold when they are more than the rows.
+ */
+export function jobListSummary({ page, pageSize, shown, rows, jobs, moreOnServer, serverJobs }: { page: number; pageSize: number; shown: number; rows: number; jobs: number; moreOnServer: boolean; serverJobs: number | null }) {
+  const range = pagerSummary({ page, pageSize, shown, total: moreOnServer ? null : rows })
+  const jobTotal = moreOnServer ? serverJobs : jobs > rows ? jobs : null
+  return jobTotal === null ? range : `${range} · Toplam ${jobTotal.toLocaleString('tr-TR')} iş`
 }
 
 export function jobDetailPollInterval(status: string | undefined): number | false {

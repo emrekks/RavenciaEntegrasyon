@@ -19,7 +19,6 @@
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl { display: block; width: 100%; min-width: 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > thead { display: none; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-pager { padding: 12px 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr {
     position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "p p p" "pr st v" "pl pl s" "a a a";
     gap: 10px 0; margin: 0; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px;

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Pager } from '../../shared/components/Pager'
+import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { copyText } from '../../shared/copy-text'
 import { formatMoney } from '../../shared/format-money'
 import { RrError, RrLoading } from '../../shared/ui/rr-components'
@@ -63,11 +63,7 @@ export function useClampPage(data: { items: unknown[]; pageSize: number } | unde
 }
 
 export function PagedFoot({ page, pageSize, total, onPage, shown }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; shown: number }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize))
-  return <div className="md-foot">
-    <span className="rr-lead">{total.toLocaleString('tr-TR')} kayıttan {shown ? `${((page - 1) * pageSize + 1).toLocaleString('tr-TR')}–${((page - 1) * pageSize + shown).toLocaleString('tr-TR')}` : '0'} gösteriliyor</span>
-    {pages > 1 ? <Pager page={page} totalPages={pages} onPageChange={onPage} /> : null}
-  </div>
+  return <div className="md-foot"><Pager page={page} totalPages={Math.ceil(total / pageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize, shown, total })} /></div>
 }
 
 export function Body({ query, empty, children }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty: boolean; children: ReactNode }) {
