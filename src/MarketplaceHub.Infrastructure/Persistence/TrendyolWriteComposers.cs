@@ -396,8 +396,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         if (string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
-        var isHepsiburada = string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
-        var isTrendyol = string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
+        var (isHepsiburada, isTrendyol) = (string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase), string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase));
         // Shopify addresses a variant by its own id (the link id an import stored); the barcode is only the fallback
         // for a variant published from the panel and never imported.
         var isShopify = string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
@@ -475,6 +474,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
         // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
+        var model = isTrendyol ? await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connection.PlatformCode, rows.Select(row => row.Offer.Id), cancellationToken) : OfferWriteModelDecider.Legacy;
         foreach (var row in rows)
         {
             if (row.Inventory is not { } inventory) continue;
@@ -514,7 +514,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
                 // by hand), and the panel is the source. Only the stock keeps the "what differs from the confirmed value"
                 // rule; a price change without a stock change still goes only when it differs.
                 // A resend carries the stock whatever the marks and the last confirmed value say.
-                var fields = force ? new PriceInventorySendPolicy.SentFields(true, false) : PriceInventorySendPolicy.TrendyolFields(row.Offer, barcode, quantity, sendSale, sendList, priceHash, inventory.ProjectionVersion);
+                var fields = force ? new PriceInventorySendPolicy.SentFields(true, false) : model.TrendyolFields(row.Offer, barcode, desired, priceHash, inventory.ProjectionVersion);
                 // A stock held back ("Platformlarda Güncelle" with the price only) carries no price along with it.
                 var price = priceKnown && (fields.Price || fields.Quantity && !holdStock);
                 // The one exception (27 Nov 2026): the price Trendyol refused stays out while it is still the price to send;

@@ -912,6 +912,9 @@ Kapalıyken saatlik tarama sıfırdan büyük ayrışma bildirebilir: bu beklene
   "güvenilir"e dönmez; değer eşit ve `LastSent*` ile uyumlu olduğundan saatlik tarama bunu ayrışma saymaz (0 görür), ama model bu şeridi "güvenilmez, gönderilmeli" sayar (`OfferWriteStateMachine.cs` › `NeedsSend`).
   Ölçüm günü 39 teklifte (Trendyol, Shopify, Pazarama) böyle şerit vardı. F2'de bu teklifler gereksiz yeniden gönderilirdi: F2 öncesi ele alınmalıdır (çıkış koşulundaki "kalan her teklifin tek tek açıklanması" kalemi budur).
   Giderilişi yukarıdaki "Belirsiz şeritler" maddesidir: yenileri aynı değerli çift gönderimden doğmaz, mevcutlar ilk derin gece okumasında kalkar; kalanlar taramanın üçüncü sayısında görünür.
+- **F2, ilk dilim (sahip onayı 13 Aralık 2026, önce Trendyol):** anahtar `MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM>` (`MODEL` ya da `LEGACY`; satırı yoksa `LEGACY`, kodda varsayılan KAPALI). Yalnız gölge ve ayna açıkken işler; bu dilimde yalnız Trendyol'un otomatik yapımları (anlık gönderim ve 15 dakikalık tarama; panelden gönderim ve SUBMIT yeniden yapımı değil) okur.
+  Açıkken her teklifin "stok/fiyat gönderilsin mi" kararı modelden (`OfferWriteDecision.cs`, `OfferWriteModelDecider.cs`) gelir, ama yalnız eski kararla aynıysa; ayrışırsa ya da model satırı okunamazsa o teklif için eski karar kullanılır ve neden `MODEL_DECISION` satırına yazılır. Tek istisna: pazaryeri kodu olmayan teklif hiç gönderilmez (`NeedsSend`).
+  Yani bu dilimde giden değerler ve alanlar eski yolla bayt bayt aynıdır; sayaçlar worker günlüğünde "Offer write model decisions" satırındadır. Geri dönüş: anahtarı `LEGACY` yapmak (on saniyede okunur).
 - **Bilinen sınırlama:** `OfferWriteShadow` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
 
 ### 2.12 Kiracı filtresi gölgesi

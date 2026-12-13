@@ -74,6 +74,26 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         Assert.Equal((0L, 0L), (mirror.MirrorSkipped, mirror.MirrorLeft));
     }
 
+    // Offer write model, phase F2, first slice: with Trendyol deciding from the model (and the mirror on, which the switch needs),
+    // every scenario sends and stores byte for byte what its golden holds: the model decides only where it agrees with legacy,
+    // falls back to legacy elsewhere, and its read runs on its own connection (no statement of the job's context changes).
+    [PostgreSqlTheory]
+    [MemberData(nameof(Scenarios))]
+    public async Task AScenarioSendsAndStoresTheSameThingsWithTrendyolDecidingFromTheModel(string scenario)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol } };
+        World w;
+        using (OfferWriteShadow.Use(deciding)) w = await Scenario(scenario);
+        await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
+        await using var db = fixture.CreateContext();
+        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
+        Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
+        Assert.Equal(0L, deciding.DecisionNoCode);
+        // Only Trendyol builds consult the model.
+        if (!scenario.StartsWith("trendyol-", StringComparison.Ordinal)) Assert.Equal((0L, 0L), (deciding.DecidedByModel, deciding.DecisionFellBack));
+    }
+
     private Task<World> Scenario(string scenario) => scenario switch
     {
         "trendyol-stock-only" => StockOnly(scenario),

@@ -329,10 +329,9 @@ internal sealed partial class OfferWriteShadow
                 row.StockSourceStamp = Short(item.Desired.StockStamp, 200);
                 row.PriceSourceStamp = Short(item.Desired.PriceStamp, 300);
                 row.PriceKnown = item.Desired.PriceKnown;
-                var stockDue = OfferWriteStateMachine.NeedsSend(stock, item.Code);
-                var priceDue = OfferWriteStateMachine.NeedsSend(price, item.Code);
+                var (stockDue, priceDue) = OfferWriteDecision.Model(stock, price, item.Code);
                 Apply(row, stock, price, stockDue || priceDue);
-                if (batch.Decision) diffs.AddRange(CompareDecision(batch, item, row, stock, price, stockDue, priceDue, now));
+                if (batch.Decision) diffs.AddRange(CompareDecision(batch, item, row, stock, price, stockDue, priceDue, now).Concat(DecisionDiffs(batch, item, row, now)));
                 if (existing is null || !SameState(existing, row)) writes.Add((row, existing?.Version ?? 0));
             }
             if (BeforeWrite is { } beforeWrite) await beforeWrite();

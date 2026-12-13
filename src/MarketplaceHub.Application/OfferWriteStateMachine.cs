@@ -82,6 +82,9 @@ public static class OfferWriteShadowDiffKinds
     // (the read saw the confirmed value after the last send: the lane is trusted again, VerifiedByRead) or DIFFERENT (the
     // marketplace holds another value: the lane stays AMBIGUOUS, a real difference to explain before F2).
     public const string AmbiguousVsObserved = "AMBIGUOUS_VS_OBSERVED";
+    // F2 (OfferWriteDecision): a build whose platform decides from the model, where the model's answer was not used: it parted
+    // from the legacy answer (the write fell back to legacy), the model had no readable row, or the offer has no code.
+    public const string ModelDecision = "MODEL_DECISION";
 }
 
 // One lane's value: the stock (A) or the sale (A) and list (B) price.
@@ -134,9 +137,11 @@ public static class OfferWriteStateMachine
     // baseline, not the refused value) and the value the marketplace will hold (the one in flight if any, else the
     // confirmed one) is not the desired one or cannot be trusted. A send in flight carrying the desired value (or version) is
     // waited for. Whether a second send may go while one is in flight is the overlap rule (K2), not this function.
+    // F2 (owner, 13 Dec 2026): an offer without a marketplace code is never due: it has no listing to write to (12 offers on
+    // live, Hepsiburada 9 and PTT AVM 3, refused as ListingNotFound when tried); it is an "Eşleşme Yok" offer, not a retry loop.
     public static bool NeedsSend(OfferLane lane, string? code)
     {
-        if (!MaySend(lane)) return false;
+        if (string.IsNullOrWhiteSpace(code) || !MaySend(lane)) return false;
         if (lane.InFlight is { } inFlight) return inFlight.Version != lane.DesiredVersion && inFlight.Value != lane.Desired;
         return !OfferConfirmedStates.Trusted(lane.Confirmed.State) || lane.Confirmed.Value != lane.Desired
             || !string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal);
