@@ -238,7 +238,7 @@ public sealed class JobQueueAuditTests
         var failures = new List<Exception>();
         var secondPass = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var passes = 0;
-        var loop = MarketplaceHub.Worker.Worker.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
+        var loop = MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
         {
             if (Interlocked.Increment(ref passes) == 1) throw new TaskCanceledException("a library timeout");
             secondPass.TrySetResult();
@@ -258,7 +258,7 @@ public sealed class JobQueueAuditTests
     {
         using var shutdown = new CancellationTokenSource();
         var failures = new List<Exception>();
-        var loop = MarketplaceHub.Worker.Worker.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), async token =>
+        var loop = MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), async token =>
         {
             shutdown.Cancel();
             await Task.Delay(Timeout.Infinite, token);

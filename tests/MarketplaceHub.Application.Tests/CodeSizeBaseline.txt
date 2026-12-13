@@ -140,4 +140,4 @@ long-lines|src/MarketplaceHub.Worker/Worker.Dispatch.cs|2
 long-lines|src/MarketplaceHub.Worker/Worker.ExecuteJob.cs|1
 long-lines|src/MarketplaceHub.Worker/Worker.LaneSetup.cs|2
 long-lines|src/MarketplaceHub.Worker/Worker.Leasing.cs|2
-long-lines|src/MarketplaceHub.Worker/Worker.Upkeep.cs|3
+long-lines|src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs|3
