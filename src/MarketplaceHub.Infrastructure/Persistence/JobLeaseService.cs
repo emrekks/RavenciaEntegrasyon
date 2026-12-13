@@ -850,7 +850,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             db.ChangeTracker.Clear();
-            logger?.LogError(exception, "Retiring {Count} unreapable leases failed; the next pass tries again", retiring.Count);
+            // The reaper runs every 30 seconds: the first failure is logged at once, then at most once an hour (the skipped rows' limit).
+            if (ShouldLogSkippedLease(RetireFailureLogKey, now))
+                logger?.LogError(exception, "Retiring {Count} unreapable leases failed; the next pass tries again", retiring.Count);
             return 0;
         }
         foreach (var lease in retired)
@@ -896,6 +898,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     internal static readonly TimeSpan SkippedLeaseLogInterval = TimeSpan.FromHours(1);
     private const int SkippedLeaseLogCapacity = 256;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTimeOffset> SkippedLeaseLoggedAt = new();
+
+    // The log mark of the retirement failure (RetireUnreapableAsync) shares the table: no job has the empty id.
+    private static readonly Guid RetireFailureLogKey = Guid.Empty;
 
     internal static bool ShouldLogSkippedLease(Guid jobId, DateTimeOffset now)
     {
