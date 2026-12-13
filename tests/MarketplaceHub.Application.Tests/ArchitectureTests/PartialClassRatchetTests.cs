@@ -15,6 +15,9 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["CatalogService"] = 1,
         ["InvoicingBillingService"] = 1,
         ["InvoicingJobProcessor"] = 8,
+        // 13 Dec 2026: the policy catalogue went into a second file to bring ScheduledJobProducer.cs under the file limit; the class
+        // may not spread over more partials (split further into real classes).
+        ["ScheduledJobProducer"] = 2,
         ["Worker"] = 7,
     };
 
@@ -22,11 +25,12 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
     {
         ["CatalogService"] = 163,
         ["InvoicingBillingService"] = 145,
+        ["ScheduledJobProducer"] = 1508,
         ["InvoicingJobProcessor"] = 2760,
         ["Worker"] = 1452,
     };
 
-    [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|Worker)\b")]
+    [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|ScheduledJobProducer|Worker)\b")]
     private static partial Regex PartialDeclaration();
 
     [Fact]

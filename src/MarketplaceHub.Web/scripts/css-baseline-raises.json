@@ -1,0 +1,41 @@
+{
+  "about": "Every raise of a number in css-growth-baseline.json, with its reason. Validate's ops job (.claude/scripts/css-baseline-raise-gate.sh) fails a push that raises a number without adding an entry here (same file and metric, to = the new number, a reason). Lowering needs no entry. The first four were recorded afterwards (13 Dec 2026): their commits gave no reason.",
+  "raises": [
+    {
+      "file": "src/styles/components/rr-components.css",
+      "metric": "unlayered",
+      "from": 1054,
+      "to": 1059,
+      "commit": "e7a38831c",
+      "date": "2026-12-13",
+      "reason": "Not given in the commit (shared pager); recorded afterwards by the seventh scoring."
+    },
+    {
+      "file": "src/app/notification-panel.css",
+      "metric": "unlayered",
+      "from": 110,
+      "to": 129,
+      "commit": "ea0e31a21",
+      "date": "2026-12-13",
+      "reason": "Not given in the commit (notification detail), whose title said it stayed within the baselines; recorded afterwards by the seventh scoring."
+    },
+    {
+      "file": "src/features/catalog/products-sade.css",
+      "metric": "unlayered",
+      "from": 322,
+      "to": 323,
+      "commit": "ea0e31a21",
+      "date": "2026-12-13",
+      "reason": "Not given in the commit (notification detail); recorded afterwards by the seventh scoring."
+    },
+    {
+      "file": "src/features/reports/reports.css",
+      "metric": "unlayered",
+      "from": 965,
+      "to": 967,
+      "commit": "ea0e31a21",
+      "date": "2026-12-13",
+      "reason": "Not given in the commit (notification detail); recorded afterwards by the seventh scoring."
+    }
+  ]
+}

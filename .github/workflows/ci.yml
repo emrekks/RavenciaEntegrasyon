@@ -110,14 +110,23 @@ jobs:
       - name: Shadow code review dates
         run: bash .claude/scripts/shadow-registry-warn.sh
 
-      # A commit titled "refactor:" claims to be a pure move: move-purity.sh must agree (allowed: using, declaration, partial).
-      # An impure move fails the job; commits with any other title are not looked at.
+      # A commit titled as a move ("refactor:", "K7: move ...", "Move ...", "(pure move)") claims to be a pure move: move-purity.sh
+      # must agree (allowed: using, declaration, partial). An impure move fails the job; other titles are not looked at.
       - name: Refactor commits are pure moves
         env:
           PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           PURITY_HEAD: ${{ github.sha }}
           PURITY_SKIP_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
+
+      # A raised number in the web's css-growth-baseline.json needs an entry with its reason in css-baseline-raises.json, added in the
+      # same push (seventh scoring, 13 Dec 2026). Off main the branch is compared with its merge base on main.
+      - name: CSS baseline raises carry a reason
+        env:
+          CSS_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          CSS_GATE_HEAD: ${{ github.sha }}
+          CSS_GATE_OFF_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
+        run: bash .claude/scripts/css-baseline-raise-gate.sh "$CSS_GATE_BASE" "$CSS_GATE_HEAD"
 
       # Real systemd on the runner: the sandbox settings of every deploy/systemd/ravencia-*.service unit are given to a
       # transient unit (systemd-run) that runs the basic host commands the units' scripts use (tar, cp, sha256sum, flock,
