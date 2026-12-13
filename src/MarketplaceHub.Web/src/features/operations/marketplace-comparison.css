@@ -1,125 +1,140 @@
 /* İşlem Takibi › Pazaryeri Karşılaştırması: the runs as cards, the start window, and a run's result (chips, filter card,
    toolbar and the dense table of the job list's logs, 44px rows; cards on phones). */
+
+/* The rules before the @layer block stay unlayered on purpose: each one is decided against an unlayered shared rule (button,
+   .rv-button, th/td, .rr-*, small, b ... in the global sheets), against another unlayered rule of this sheet, or overrides one, so a
+   layer would flip the winner (or no screen state proves otherwise). The rest is in `features`. */
+@container mpc (max-width: 1100px) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container mpc (max-width: 620px) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { grid-template-columns: minmax(0, 1fr); }
+}
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card:hover { border-color: var(--rv-color-border-strong); }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card:focus-within { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc .platform-square-mark { flex: none; width: 20px; height: 20px; border-radius: 7px; overflow: hidden; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-meta b { flex: none; color: var(--rv-color-ink); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar.is-progress { background: linear-gradient(90deg, var(--rv-color-primary-soft) 0%, var(--rv-color-primary) 50%, var(--rv-color-primary-soft) 100%); background-size: 200% 100%;
+  animation: mpc-progress 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar.is-progress { animation: none; }
+}
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-state.is-warning { color: var(--rv-color-danger); font-weight: 500; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures dd small { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures .is-muted dd b { color: var(--rv-color-subtle); font-weight: 500; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures small.is-danger { color: var(--rv-color-danger); }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > button,
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .rv-button { height: 36px; min-height: 0; padding: 0 12px; border-radius: 7px; box-shadow: none; font-size: 13px; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-retention { color: var(--rv-color-muted); font-size: 12px; }
+.rr-layer .mpc-history-modal .mpc-history button { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 92px) 96px; align-items: center; column-gap: 12px; width: 100%; min-height: 64px; padding: 14px 16px;
+  color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; text-align: left; text-transform: none; cursor: pointer;
+  transition: background-color .12s, border-color .12s; }
+.rr-layer .mpc-history-modal .mpc-history button:hover { background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); }
+.rr-layer .mpc-history-modal .mpc-history-when strong { font-size: 14px; font-weight: 600; }
+.rr-layer .mpc-history-modal .mpc-history-when small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.rr-layer .mpc-history-modal .mpc-history-figures small { color: var(--rv-color-subtle, var(--rv-color-muted)); font-size: 11px; font-weight: 400; }
+.rr-layer .mpc-history-modal .mpc-history-figures b { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rr-layer .mpc-history-modal .mpc-history-figures > .is-danger > b { color: var(--rv-color-danger); }
+@media (max-width: 767px) {
+  .rr-layer .mpc-history-modal .mpc-history button { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+  .rr-layer .mpc-history-modal .mpc-history-figures > span { justify-items: start; text-align: left; }
+}
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status:is(.is-running, .is-pending), .rr-layer .mpc-history-modal .mpc-status:is(.is-running, .is-pending) { color: var(--rv-color-primary-text);
+  background: var(--rv-color-primary-soft); border-color: transparent; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-completed, .rr-layer .mpc-history-modal .mpc-status.is-completed { color: var(--rv-color-accent); background: var(--rv-color-accent-soft); border-color: transparent; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-failed, .rr-layer .mpc-history-modal .mpc-status.is-failed { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border-color: transparent; }
+.mpc-modal .mpc-start h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.mpc-modal .mpc-choice.is-off { color: var(--rv-color-subtle); cursor: not-allowed; }
+.mpc-modal .mpc-choice small { color: var(--rv-color-muted); font-size: 11px; }
+.mpc-modal .mpc-choice .platform-square-mark { width: 20px; height: 20px; border-radius: 7px; overflow: hidden; }
+.mpc-modal .mpc-choice .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
+.app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { height: 36px; min-height: 0; white-space: nowrap; }
+/* Phones: the card's three buttons share one row, equal width (no lone button wrapped under the others). */
+@media (max-width: 480px) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { flex-wrap: nowrap; gap: 6px; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-short { display: inline; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export > :is(button, .rv-button) { flex: 1; min-width: 0; width: 100%; padding-inline: 6px; font-size: 12.5px; }
+}
+/* Phones: the heading action stays on the title's row, at the right, as wide as its content (36 px), like the other pages' heading actions. */
+@media (max-width: 767px) {
+  .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head { flex-direction: row; flex-wrap: nowrap; gap: var(--rv-space-3); }
+}
+
+@layer features {
 .app-shell.stitch-shell main .jobs-reference-page .mpc { display: grid; gap: 12px; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc > * { min-width: 0; }
-
 /* Runs: one card per marketplace, its newest run (owner, 2 Dec 2026: "prof dursun"). Three in a row, two where three would
    cramp the figures, one on a phone; every card of a row the same height (the footer sits at the bottom). */
 .app-shell.stitch-shell main .jobs-reference-page .mpc { container: mpc / inline-size; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-@container mpc (max-width: 1100px) { .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container mpc (max-width: 620px) { .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { grid-template-columns: minmax(0, 1fr); } }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; color: var(--rv-color-ink); background: var(--rv-color-surface);
   border: 1px solid var(--rv-color-border); border-radius: 14px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card:hover { border-color: var(--rv-color-border-strong); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card:focus-within { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-head,
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-head strong,
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-title strong { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc .platform-square-mark { flex: none; width: 20px; height: 20px; border-radius: 7px; overflow: hidden; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
 /* One muted line that truncates (the whole text in its tooltip), the listings read as its own small figure. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-meta { display: flex; align-items: baseline; gap: 12px; min-width: 0; color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-meta span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-meta b { flex: none; color: var(--rv-color-ink); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar { display: flex; height: 6px; overflow: hidden; background: var(--rv-color-surface-raised); border-radius: 7px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar i { display: block; height: 100%; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar .is-same { background: var(--rv-color-success, var(--rv-color-accent)); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar .is-different { background: var(--rv-color-danger); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar .is-other { background: var(--rv-color-border-strong); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar.is-progress { background: linear-gradient(90deg, var(--rv-color-primary-soft) 0%, var(--rv-color-primary) 50%, var(--rv-color-primary-soft) 100%); background-size: 200% 100%;
-  animation: mpc-progress 1.6s linear infinite; }
 @keyframes mpc-progress { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .app-shell.stitch-shell main .jobs-reference-page .mpc-card-bar.is-progress { animation: none; } }
 /* The run's state in one fixed line: a warning, the read's progress, or what the changes are measured against. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-state { min-height: 18px; margin: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-state.is-warning { color: var(--rv-color-danger); font-weight: 500; }
 /* Fixed figure slots, three equal columns, a label over a tabular number with its change beside it; zeros muted. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures > div { min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures dt { overflow: hidden; color: var(--rv-color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures dd { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 0; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures dd b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures dd small { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures .is-danger dd b { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures .is-success dd b { color: var(--rv-color-success, var(--rv-color-ink)); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures .is-muted dd b { color: var(--rv-color-subtle); font-weight: 500; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures small.is-success { color: var(--rv-color-success, var(--rv-color-accent)); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-figures small.is-danger { color: var(--rv-color-danger); }
 /* The footer at the bottom; "Sonucu Aç" stretches over the card, the other actions sit above that layer. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > button,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .rv-button { height: 36px; min-height: 0; padding: 0 12px; border-radius: 7px; box-shadow: none; font-size: 13px; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-open { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border: 1px solid color-mix(in srgb, var(--rv-color-primary) 35%, transparent); font-weight: 600;
   cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-open::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > :not(.mpc-card-open) { position: relative; z-index: 1; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-history { margin-left: auto; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-retention { color: var(--rv-color-muted); font-size: 12px; }
 /* Önceki Sonuçlar window: roomy rows (date and scope, three aligned figure columns, the state badge in its own column). */
 .rr-layer .mpc-history-modal .mpc-history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rr-layer .mpc-history-modal .mpc-history button { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 92px) 96px; align-items: center; column-gap: 12px; width: 100%; min-height: 64px; padding: 14px 16px;
-  color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; text-align: left; text-transform: none; cursor: pointer;
-  transition: background-color .12s, border-color .12s; }
-.rr-layer .mpc-history-modal .mpc-history button:hover { background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); }
 .rr-layer .mpc-history-modal .mpc-history-when { display: grid; gap: 2px; min-width: 0; }
-.rr-layer .mpc-history-modal .mpc-history-when strong { font-size: 14px; font-weight: 600; }
-.rr-layer .mpc-history-modal .mpc-history-when small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .rr-layer .mpc-history-modal .mpc-history-figures { display: contents; }
 .rr-layer .mpc-history-modal .mpc-history-figures > span { display: grid; gap: 2px; justify-items: end; text-align: right; white-space: nowrap; }
-.rr-layer .mpc-history-modal .mpc-history-figures small { color: var(--rv-color-subtle, var(--rv-color-muted)); font-size: 11px; font-weight: 400; }
-.rr-layer .mpc-history-modal .mpc-history-figures b { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rr-layer .mpc-history-modal .mpc-history-figures > .is-danger > b { color: var(--rv-color-danger); }
 .rr-layer .mpc-history-modal .mpc-history .mpc-status { justify-self: end; margin: 0; }
 @media (max-width: 767px) {
-  .rr-layer .mpc-history-modal .mpc-history button { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
   .rr-layer .mpc-history-modal .mpc-history-when { grid-column: 1 / 3; }
   .rr-layer .mpc-history-modal .mpc-history .mpc-status { grid-column: 3; grid-row: 1; width: auto; }
-  .rr-layer .mpc-history-modal .mpc-history-figures > span { justify-items: start; text-align: left; }
 }
 /* The status badge, one look everywhere (card, result head, Önceki Sonuçlar window, phone): the panel's small badge (22 px, 12 px, radius 7) in the state's tone. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status, .rr-layer .mpc-history-modal .mpc-status { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; height: 22px;
   min-width: 0; margin-left: auto; padding: 0 8px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 1;
   white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status:is(.is-running, .is-pending), .rr-layer .mpc-history-modal .mpc-status:is(.is-running, .is-pending) { color: var(--rv-color-primary-text);
-  background: var(--rv-color-primary-soft); border-color: transparent; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-completed, .rr-layer .mpc-history-modal .mpc-status.is-completed { color: var(--rv-color-accent); background: var(--rv-color-accent-soft); border-color: transparent; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-failed, .rr-layer .mpc-history-modal .mpc-status.is-failed { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border-color: transparent; }
-
 /* Start window */
 .mpc-modal .mpc-start { display: grid; gap: 18px; }
-.mpc-modal .mpc-start h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .mpc-modal .mpc-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .mpc-modal .mpc-choice { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 13px; white-space: nowrap;
   cursor: pointer; }
-.mpc-modal .mpc-choice.is-off { color: var(--rv-color-subtle); cursor: not-allowed; }
-.mpc-modal .mpc-choice small { color: var(--rv-color-muted); font-size: 11px; }
-.mpc-modal .mpc-choice .platform-square-mark { width: 20px; height: 20px; border-radius: 7px; overflow: hidden; }
-.mpc-modal .mpc-choice .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
 .mpc-modal .mpc-help { margin: 8px 0 0; color: var(--rv-color-muted); font-size: 12px; line-height: 1.5; }
-
 /* Page heading action (İşlem Takibi › Pazaryeri Karşılaştırması): the primary action at the top right, 36 px, like the other pages. */
 .jobs-reference-heading-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-.app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { height: 36px; min-height: 0; white-space: nowrap; }
-@media (max-width: 767px) { .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { justify-content: center; } }
-
-/* Phones: the card's three buttons share one row, equal width (no lone button wrapped under the others). */
+@media (max-width: 767px) {
+  .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { justify-content: center; }
+}
 @media (max-width: 480px) {
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { flex-wrap: nowrap; gap: 6px; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 6px; font-size: 12.5px; }
   /* The export button shows its short label here (full name in its aria-label and title): icon and text always stay inside the button. */
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-long { display: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-short { display: inline; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .mpc-card-history { margin-left: 0; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export { display: flex; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export > :is(button, .rv-button) { flex: 1; min-width: 0; width: 100%; padding-inline: 6px; font-size: 12.5px; }
 }
-
 .jc-export-short { display: none; }
-/* Phones: the heading action stays on the title's row, at the right, as wide as its content (36 px), like the other pages' heading actions. */
 @media (max-width: 767px) {
-  .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head { flex-direction: row; flex-wrap: nowrap; gap: var(--rv-space-3); }
   .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head > div:first-child { flex: 1 1 auto; align-self: center; }
   .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head > .jobs-reference-heading-actions { flex: none; width: auto; align-self: center; margin-left: auto; }
   .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { flex: none; }
@@ -128,4 +143,5 @@
 @media (max-width: 359px) {
   .app-shell.stitch-shell main .jobs-reference-heading-actions .jc-export-long { display: none; }
   .app-shell.stitch-shell main .jobs-reference-heading-actions .jc-export-short { display: inline; }
+}
 }
