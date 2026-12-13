@@ -42,7 +42,7 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.MarketplaceComparison] = "Direct:MarketplaceComparisonRunHandler",
 
         [MarketplaceJobTypes.OrderReconciliation] = "DirectThenBool:OrderReadRunHandler",
-        [MarketplaceJobTypes.OrderInvoiceReconciliation] = "DirectThenBool:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.OrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
         [MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation] = "Direct:TrendyolCargoInfoRunHandler",
 
         [MarketplaceJobTypes.ConnectionTest] = "Direct:ConnectionTestRunHandler",
@@ -74,8 +74,8 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         [MarketplaceJobTypes.PazaramaOrderStatusSync] = "Bool:OrderReadRunHandler",
         [MarketplaceJobTypes.PttAvmOrderStatusSync] = "Bool:OrderReadRunHandler",
         [MarketplaceJobTypes.ShopifyOrderReconciliation] = "Bool:OrderReadRunHandler",
-        [MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation] = "Bool:OrderInvoiceReconciliationRunHandler",
-        [MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation] = "Bool:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
+        [MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation] = "Direct:OrderInvoiceReconciliationRunHandler",
         [MarketplaceJobTypes.ProductSync] = "Direct:ProductSyncRunHandler",
         [MarketplaceJobTypes.ShopifyProductSync] = "Direct:ProductSyncRunHandler",
         [MarketplaceJobTypes.HepsiburadaProductSync] = "Direct:ProductSyncRunHandler",

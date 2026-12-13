@@ -119,6 +119,12 @@ public sealed partial class MarketplaceJobProcessor
         where THandler : IRunDirectJobHandler, IRunBoolJobHandler =>
         new(typeof(THandler), RunDirectOnTrendyol(p => handler(p)), RunBool(p => handler(p)));
 
+    // The handler's own path for a Trendyol connection's job; another store's job runs its direct path.
+    private static DispatchRoute TrendyolElseDirect<THandler>(Func<MarketplaceJobProcessor, THandler> handler) where THandler : IRunTrendyolJobHandler =>
+        new(typeof(THandler), Direct: async (p, a, cancellationToken) => a.Platform == PlatformCodes.Trendyol
+            ? await handler(p).HandleTrendyolAsync(p.RunRequest(a), p.run, cancellationToken)
+            : await handler(p).HandleDirectAsync(p.RunRequest(a), p.run, cancellationToken));
+
     // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
     // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.
     private static readonly DispatchRoute CargoInfoRoute = new(typeof(TrendyolCargoInfoRunHandler),
@@ -147,9 +153,9 @@ public sealed partial class MarketplaceJobProcessor
         ([.. OrderReadRunHandler.SyncTypes, .. OrderReadRunHandler.RecoveryTypes, .. OrderReadRunHandler.StatusTypes], Bool(p => p.OrderReadHandler)),
         ([MarketplaceJobTypes.OrderReconciliation], DirectOnTrendyolElseBool(p => p.OrderReadHandler)),
         ([MarketplaceJobTypes.ShopifyOrderReconciliation], Bool(p => p.OrderReadHandler)),
-        ([MarketplaceJobTypes.OrderInvoiceReconciliation], DirectOnTrendyolElseBool(p => p.OrderInvoiceReconciliationHandler)),
+        ([MarketplaceJobTypes.OrderInvoiceReconciliation], TrendyolElseDirect(p => p.OrderInvoiceReconciliationHandler)),
         ([MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation],
-            Bool(p => p.OrderInvoiceReconciliationHandler)),
+            Direct(p => p.OrderInvoiceReconciliationHandler)),
         ([.. TrendyolCargoInfoRunHandler.Types], CargoInfoRoute),
         ([.. ProductSyncRunHandler.Types], Direct(p => p.ProductSyncHandler)),
         ([.. ReturnReadRunHandler.Types], Direct(p => p.ReturnReadHandler)),

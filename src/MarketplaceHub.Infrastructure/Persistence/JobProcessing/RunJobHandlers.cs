@@ -27,6 +27,13 @@ internal interface IRunDirectJobHandler : IRunJobHandler
     Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
 }
 
+// A handler whose types run another way on a Trendyol store (a windowed or sliced path): the dispatch table sends a Trendyol
+// connection's job to HandleTrendyolAsync and every other store's to HandleDirectAsync.
+internal interface IRunTrendyolJobHandler : IRunDirectJobHandler
+{
+    Task<JobExecutionResult> HandleTrendyolAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken);
+}
+
 // ARC-006: the result of a service method that still answers done / not done. Every refusal such a method can name throws
 // its own result (KUYRUK-9, J1); a "not done" without one ends as it did on the bool path: Blocked F3_JOB_REJECTED, the job
 // type named (MarketplaceJobProcessor.BoolPathRejected).
@@ -73,16 +80,19 @@ internal sealed class OrderReadRunHandler(Func<JobRunContext, JobRunServices> se
         services(run).OrderRead.ReconcileTrendyolOrderWindows(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, cancellationToken);
 }
 
-// The order invoice checks (InvoiceReconciliationService). Trendyol's is the direct path: a run stopped at its slice budget
-// with orders left continues shortly; the others answer as the bool methods do.
-internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, JobRunServices> services) : IRunBoolJobHandler, IRunDirectJobHandler
+// The order invoice checks (InvoiceReconciliationService). Trendyol's is its own path: a run stopped at its slice budget
+// with orders left continues shortly; the others succeed or end with their total failure.
+internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, JobRunServices> services) : IRunTrendyolJobHandler
 {
     public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
+    public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
+        RunOutcome.Of(Reconcile(request, run, cancellationToken), request.JobType);
+
     // A run with orders whose read failed is recorded on the order issues and the connection's summary issue (InvoiceCheckRun).
-    public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    private async Task<bool> Reconcile(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
         if (outcome.TotalFailure) throw new JobProcessingException(outcome.TotalFailureResult());
@@ -91,7 +101,7 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
 
     // Trendyol's invoice check (the table sends only Trendyol connections here). A partial run succeeds with its note; a slice
     // stopped at its budget continues as before.
-    public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    public async Task<JobExecutionResult> HandleTrendyolAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
         if (outcome.TotalFailure) return outcome.TotalFailureResult();
