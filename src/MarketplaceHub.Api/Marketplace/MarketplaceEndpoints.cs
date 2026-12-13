@@ -21,6 +21,22 @@ public static partial class MarketplaceEndpoints
     public static IEndpointRouteBuilder MapMarketplaceEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
+        MapConnectionEndpoints(api);
+        MapConnectionMaintenanceEndpoints(api);
+        MapPriceStockMonitorEndpoints(api);
+        MapOperationalIssueEndpoints(api);
+        MapSyncPolicyEndpoints(api);
+        MapOrderEndpoints(api);
+        MapOrderJobEndpoints(api);
+        MapShipmentEndpoints(api);
+        MapReturnEndpoints(api);
+        MapInstantNotificationEndpoints(api);
+        MapWebhookEndpoints(api);
+        return endpoints;
+    }
+
+    private static void MapConnectionEndpoints(RouteGroupBuilder api)
+    {
         api.MapGet("/connections", async (HttpContext http, IMarketplaceConnectionService service, int? limit, string? after) => Tenant(http) is { } tenant
             ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http))
             .Produces<PageResult<ConnectionView>>();
@@ -56,6 +72,10 @@ public static partial class MarketplaceEndpoints
             var (marketplace, jobType) = MarketplaceConnectionTestDispatchPolicy.Resolve(platform);
             return Results.Ok(await runner.RunAsync(tenant.TenantId, id, jobType, marketplace, http.TraceIdentifier, http.RequestAborted));
         }).WithServerBudget().RequireIdempotencyKey().Produces<JobExecutionResult>();
+    }
+
+    private static void MapConnectionMaintenanceEndpoints(RouteGroupBuilder api)
+    {
         // n11 cargo template names from the seller panel, offered as choices for the product create setting.
         api.MapGet("/connections/{id:guid}/n11-shipment-templates", async (Guid id, HttpContext http, MarketplaceLookupQueryService lookups, MarketplaceHub.Infrastructure.Adapters.N11.N11HttpClient n11) =>
         {
@@ -103,6 +123,10 @@ public static partial class MarketplaceEndpoints
             Tenant(http) is { } tenant && RequireIdempotency(http) is null
                 ? Accepted(await producer.RunNowAsync(tenant.TenantId, id, resourceType, OperationCorrelation(http), http.RequestAborted))
                 : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+    }
+
+    private static void MapPriceStockMonitorEndpoints(RouteGroupBuilder api)
+    {
         // G: the automatic price/stock pipeline of every connection, and the kill switch that turns it off everywhere.
         api.MapGet("/price-stock-monitor", async (HttpContext http, IPriceStockMonitorService service) => Tenant(http) is { } tenant ? Results.Ok(await service.MonitorAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
             .Produces<PriceStockMonitorView>();
@@ -156,6 +180,10 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.RelinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("restores the named removed links; a repeat finds none removed and changes nothing");
+    }
+
+    private static void MapOperationalIssueEndpoints(RouteGroupBuilder api)
+    {
         // Stage 3: a connection's problem records (open or history) and the owner's "Görüldü" / "Çözüldü İşaretle".
         api.MapGet("/connections/{connectionId:guid}/issues", async (Guid connectionId, HttpContext http, IOperationalIssueService service, string? state, int? page, int? pageSize) =>
         {
@@ -199,6 +227,10 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
             return Results.Ok(await service.StopAllAutomaticWritesAsync(tenant.TenantId, tenant.UserId, OperationCorrelation(http), http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PriceStockEmergencyStopView>();
+    }
+
+    private static void MapSyncPolicyEndpoints(RouteGroupBuilder api)
+    {
         api.MapGet("/connections/{id:guid}/sync-policies", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant
             ? Result(await service.SyncPoliciesAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .Produces<IReadOnlyList<SyncPolicyView>>();
@@ -230,7 +262,10 @@ public static partial class MarketplaceEndpoints
         api.MapPost("/connections/{id:guid}/panel-price-offers", async (Guid id, HttpContext http, IInventoryService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.OpenPanelPriceOffersAsync(tenant.TenantId, tenant.UserId, id, http.RequestAborted), Results.Ok) : MissingContext(http))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<PanelPriceOffersOpened>();
+    }
 
+    private static void MapOrderEndpoints(RouteGroupBuilder api)
+    {
         api.MapGet("/orders",
             async (HttpContext http, IMarketplaceSalesService service, int? limit, int? page, string? after, string? status, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType,
                 string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? sort, bool? labelPrinted, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
@@ -281,6 +316,10 @@ public static partial class MarketplaceEndpoints
                     OrderQuery(tenant.Role, status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, null, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped),
                     http.RequestAborted))
                 : Unauthorized(http)).Produces<OrderFacetsView>();
+    }
+
+    private static void MapOrderJobEndpoints(RouteGroupBuilder api)
+    {
         api.MapPost("/orders/shopify-csv-import", ImportShopifyOrdersAsync).DisableAntiforgery().RequireIdempotencyKey().Produces<ShopifyOrderCsvImportResult>();
         api.MapGet("/orders/product-image", async (HttpContext http, IMarketplaceSalesService service, string? barcode, Guid? connectionId, string? productName, string? size) => Tenant(http) is { } tenant
             ? Result(await service.ProductImageAsync(tenant.TenantId, barcode, http.TraceIdentifier, http.RequestAborted, connectionId, productName), value => Results.Redirect(size == "thumb" ? ProductImageThumbnailUrl(value) : value))
@@ -315,6 +354,10 @@ public static partial class MarketplaceEndpoints
         api.MapGet("/connections/{connectionId:guid}/catalog-structure-runs", async (Guid connectionId, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? Results.Ok(await service.CatalogStructureRunsAsync(tenant.TenantId, connectionId, http.RequestAborted)) : Unauthorized(http)).Produces<IReadOnlyList<CatalogStructureRunView>>();
         api.MapGet("/catalog-structure-runs/{id:guid}", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? Result(await service.CatalogStructureRunAsync(tenant.TenantId, id, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<CatalogStructureRunView>();
         api.MapPost("/connections/{connectionId:guid}/reference-sync-jobs", async (Guid connectionId, string? resourceType, string? parentExternalId, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueReferenceSyncAsync(tenant.TenantId, connectionId, resourceType ?? "CATEGORIES", parentExternalId, http.TraceIdentifier, http.RequestAborted)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+    }
+
+    private static void MapShipmentEndpoints(RouteGroupBuilder api)
+    {
         api.MapPost("/orders/{id:guid}/packages", async (Guid id, OrderPackageCreateRequest command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Result(await service.CreateOrderPackageInstantAsync(tenant.TenantId, id, version, command, http.Request.Headers["Idempotency-Key"].ToString(), OperationCorrelation(http), http.RequestAborted), Results.Ok) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<CreateOrderPackageResult>().IfMatch();
         api.MapGet("/shipments", async (HttpContext http, IMarketplaceSalesService service, int? limit, string? after, string? status) => Tenant(http) is { } tenant ? Results.Ok(await service.ShipmentsAsync(tenant.TenantId, PageSize(limit), after, status, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<ShipmentView>>();
         api.MapGet("/shipments/{id:guid}", async (Guid id, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant ? Result(await service.ShipmentAsync(tenant.TenantId, id, http.RequestAborted), value => { http.Response.Headers.ETag = $"\"v{value.Package.Version}\""; return Results.Ok(value); }) : Unauthorized(http)).Produces<ShipmentDetailView>();
@@ -341,6 +384,10 @@ public static partial class MarketplaceEndpoints
         api.MapPost("/shipments/{id:guid}/instant-cargo-provider", async (Guid id, ShipmentActionCommand command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Result(await service.ChangeCargoProviderInstantAsync(tenant.TenantId, id, version, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => { http.Response.Headers.ETag = $"\"v{value.Version}\""; return Results.Ok(value); }) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<ShipmentView>().IfMatch();
         api.MapPost("/shipments/{id:guid}/common-label-jobs", async (Guid id, CommonLabelCommand command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Accepted(await service.EnqueueCommonLabelAsync(tenant.TenantId, id, version, command.BoxQuantity, command.VolumetricHeight, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted, command.Format)) : failure! : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
         api.MapPost("/shipments/{id:guid}/label-capability-probes", async (Guid id, LabelCapabilityProbeCommand command, HttpContext http, IMarketplaceSalesService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? Accepted(await service.EnqueueLabelCapabilityProbeAsync(tenant.TenantId, tenant.UserId, id, version, command.CapabilityCode, command.BoxQuantity, command.VolumetricHeight, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted)) : failure! : MissingContext(http)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted).IfMatch();
+    }
+
+    private static void MapReturnEndpoints(RouteGroupBuilder api)
+    {
         api.MapGet("/returns", async (HttpContext http, IMarketplaceSalesService service, int? limit, int? page, string? after, string? status, string? customer, string? orderNumber, string? claimCode, string? barcode, string? reason, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? latest, string? search, string? platforms, string? cargo, string? reasonKey, string? invoiceStatus, string? sort) => Tenant(http) is { } tenant ? Results.Ok(PersonalDataVisibility.ForRole(await service.ReturnsAsync(tenant.TenantId, PageSize(limit), after, ReturnQuery(tenant.Role, status, customer, orderNumber, claimCode, barcode, reason, dateFrom, dateTo, search, platforms, cargo, reasonKey, invoiceStatus, sort), latest == true, http.RequestAborted, PageNumber(page)), tenant.Role)) : Unauthorized(http)).Produces<PageResult<ReturnListView>>();
         // Tab counts and filter choices of the Returns page, for the same filters as GET /returns.
         api.MapGet("/returns/summary", async (HttpContext http, IMarketplaceSalesService service, string? status, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, string? search, string? platforms, string? cargo, string? reasonKey, string? invoiceStatus) => Tenant(http) is { } tenant ? Results.Ok(await service.ReturnSummaryAsync(tenant.TenantId, ReturnQuery(tenant.Role, status, null, null, null, null, null, dateFrom, dateTo, search, platforms, cargo, reasonKey, invoiceStatus, null), http.RequestAborted)) : Unauthorized(http)).Produces<ReturnSummaryView>();
@@ -377,7 +424,10 @@ public static partial class MarketplaceEndpoints
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ReturnDetailView>().IfMatch();
         MapManualResendEndpoints(api);
         api.MapPost("/files/return-evidence", UploadReturnEvidenceAsync).DisableAntiforgery().RequireIdempotencyKey().Produces<ReturnEvidenceView>(StatusCodes.Status201Created);
+    }
 
+    private static void MapInstantNotificationEndpoints(RouteGroupBuilder api)
+    {
         api.MapGet("/connections/{id:guid}/instant-notifications", async (Guid id, HttpContext http, IInstantNotificationService service) => Tenant(http) is { } tenant ? Result(await service.StatusAsync(tenant.TenantId, id, OperationCorrelation(http), http.RequestAborted), Results.Ok) : Unauthorized(http)).LiveMarketplaceRead().Produces<InstantNotificationView>();
         api.MapPost("/connections/{id:guid}/instant-notifications", async (Guid id, InstantNotificationCommand? command, HttpContext http, IInstantNotificationService service) =>
         {
@@ -402,12 +452,15 @@ public static partial class MarketplaceEndpoints
             if (result is { Succeeded: true, Value: { } view }) await AuditAsync(http, tenant, "INSTANT_NOTIFICATIONS_DISABLED", id, view.State);
             return Result(result, Results.Ok);
         }).WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InstantNotificationView>();
+    }
+
+    private static void MapWebhookEndpoints(RouteGroupBuilder api)
+    {
         // Hepsiburada sends every event kind to its own path below the base address, some with PUT.
         api.MapMethods("/hooks/{connectionPublicId:guid}/{routeToken}", ["POST", "PUT"], ReceiveWebhook).DisableAntiforgery().RequireGate(ApiGate.Open).Produces<WebhookAcceptedView>().Idempotent("a repeated delivery of the same marketplace message is queued once (deduplicated by its message id)");
         // An event path answers as Hepsiburada's contracts show: a POST 201, a PUT 204, both without a body.
         api.MapMethods("/hooks/{connectionPublicId:guid}/{routeToken}/{**eventPath}", ["POST", "PUT"], ReceiveWebhookEvent).DisableAntiforgery().RequireGate(ApiGate.Open)
             .Produces(StatusCodes.Status201Created).Produces(StatusCodes.Status204NoContent).Idempotent("a repeated delivery of the same marketplace message is queued once (deduplicated by its message id)");
-        return endpoints;
     }
 
     internal static Task<IResult> ReceiveWebhookEvent(Guid connectionPublicId, string routeToken, string? eventPath, HttpContext http, IMarketplaceWebhookService service, IWebhookRouteGate gate, WebhookConnectionQuota quota) =>

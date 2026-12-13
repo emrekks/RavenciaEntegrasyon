@@ -122,8 +122,8 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
     {
         Assert.True(Expected.TryGetValue(jobType, out var expected), $"{jobType} is a new job type: give it a dispatch row and list it here.");
         Assert.Equal(expected, Actual(jobType));
-        var workerRoute = MarketplaceHub.Worker.Worker.RouteOf(jobType);
-        Assert.Equal(expected == "None" ? null : MarketplaceHub.Worker.Worker.JobRoute.Marketplace, workerRoute);
+        var workerRoute = MarketplaceHub.Worker.WorkerJobDispatch.RouteOf(jobType);
+        Assert.Equal(expected == "None" ? null : MarketplaceHub.Worker.WorkerJobDispatch.JobRoute.Marketplace, workerRoute);
         Assert.Equal(expected != "None", MarketplaceJobTypes.IsMarketplaceProcessorJob(jobType));
     }
 
@@ -144,6 +144,6 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         Assert.Equal("F3_JOB_REJECTED", refusal.ErrorCode);
         Assert.Contains(jobType, refusal.ErrorSummary);
         Assert.Equal("None", Actual("NOT_A_JOB_TYPE"));
-        Assert.Null(MarketplaceHub.Worker.Worker.RouteOf("NOT_A_JOB_TYPE"));
+        Assert.Null(MarketplaceHub.Worker.WorkerJobDispatch.RouteOf("NOT_A_JOB_TYPE"));
     }
 }

@@ -29,7 +29,7 @@ public sealed class BackgroundProcessingAuditTests
     [Fact]
     public void OnlyTheFirstFewConsecutiveVersionConflictsGoWithoutAnAttempt()
     {
-        var conflict = WorkerService.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
+        var conflict = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
         var count = 0;
         for (var expected = 1; expected <= JobConflictPolicy.DeferredVersionConflicts; expected++)
         {
@@ -53,7 +53,7 @@ public sealed class BackgroundProcessingAuditTests
     [Fact]
     public void ALockBusyDeferralBetweenConflictsKeepsTheRun()
     {
-        var conflict = WorkerService.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
+        var conflict = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
         var busy = JobExecutionResult.Deferred("CONNECTION_OPERATION_BUSY");
         var count = 0;
         for (var round = 0; round < JobConflictPolicy.DeferredVersionConflicts; round++)
@@ -79,7 +79,7 @@ public sealed class BackgroundProcessingAuditTests
     public void AnInvoiceIdentityAnotherInvoiceHoldsGoesToReviewWithoutARetry(string index)
     {
         var violation = new PostgresException("duplicate key value violates unique constraint", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation, constraintName: index);
-        var result = WorkerService.ExceptionResult(new DbUpdateException("save failed", violation));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed", violation));
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
         Assert.Equal(MarketplaceHub.Infrastructure.Persistence.InvoiceProviderIdentityConflict.Code, result.ErrorCode);
@@ -91,7 +91,7 @@ public sealed class BackgroundProcessingAuditTests
     public void ADuplicateInsertIsRetriedTwiceBeforeItGoesToReview()
     {
         var violation = new PostgresException("duplicate key value violates unique constraint", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation);
-        var duplicate = WorkerService.ExceptionResult(new DbUpdateException("save failed", violation));
+        var duplicate = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed", violation));
 
         Assert.Equal(JobCompletionKind.Retry, duplicate.Kind);
         Assert.Equal(JobConflictPolicy.DuplicateInsert, duplicate.ErrorCode);
@@ -111,8 +111,8 @@ public sealed class BackgroundProcessingAuditTests
     public void VersionConflictsAndDuplicateInsertsKeepSeparateRuns()
     {
         var violation = new PostgresException("duplicate key value violates unique constraint", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation);
-        var duplicate = WorkerService.ExceptionResult(new DbUpdateException("save failed", violation));
-        var conflict = WorkerService.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
+        var duplicate = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed", violation));
+        var conflict = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateConcurrencyException("expected to affect 1 row"));
 
         // Two version conflicts, then a duplicate insert: it still gets its retries.
         var (_, one) = JobConflictPolicy.Apply(conflict, 0);
@@ -132,7 +132,7 @@ public sealed class BackgroundProcessingAuditTests
     public void ACheckOrTruncationViolationStillGoesToReview(string sqlState)
     {
         var violation = new PostgresException("violates check constraint", "ERROR", "ERROR", sqlState);
-        var result = WorkerService.ExceptionResult(new DbUpdateException("save failed", violation));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed", violation));
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
         Assert.Equal("DATABASE_CONSTRAINT_VIOLATION", result.ErrorCode);
@@ -141,10 +141,10 @@ public sealed class BackgroundProcessingAuditTests
     [Fact]
     public void AnInvalidOperationFromTheConnectionOrShutdownIsRetried()
     {
-        var broken = WorkerService.ExceptionResult(new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new NpgsqlException("Exception while reading from stream")));
-        var closed = WorkerService.ExceptionResult(new InvalidOperationException("Connection is not open"));
-        var disposed = WorkerService.ExceptionResult(new ObjectDisposedException("IServiceProvider"));
-        var dataFault = WorkerService.ExceptionResult(new InvalidOperationException("Sequence contains more than one element"));
+        var broken = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new NpgsqlException("Exception while reading from stream")));
+        var closed = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new InvalidOperationException("Connection is not open"));
+        var disposed = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new ObjectDisposedException("IServiceProvider"));
+        var dataFault = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new InvalidOperationException("Sequence contains more than one element"));
 
         Assert.Equal(JobCompletionKind.Retry, broken.Kind);
         Assert.Equal("TRANSIENT_EXECUTION_FAILURE", broken.ErrorCode);

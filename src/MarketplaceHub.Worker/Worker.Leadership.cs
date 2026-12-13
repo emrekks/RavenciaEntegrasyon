@@ -74,23 +74,23 @@ public sealed partial class Worker
 
     // The loops of the scheduler leader, by name. Evaluated once, at worker start, as the loops were before. A loop that is not
     // here and not one of the four every worker runs (Worker.AddSupportLoops) is never started: SchedulerLeadershipLoopListTests
-    // pins the list against the Run*Async methods of this class.
+    // pins the list against the Run*Async methods of this class and of WorkerUpkeepLoops.
     internal List<(string Name, Func<CancellationToken, Task> Run)> SchedulerLoops()
     {
         var scheduled = new List<(string, Func<CancellationToken, Task>)>();
         if (!schedulerEnabled) return scheduled;
         scheduled.Add((nameof(RunSchedulerAsync), RunSchedulerAsync));
         scheduled.Add((nameof(RunPolicyMaintenanceAsync), RunPolicyMaintenanceAsync));
-        if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(RunJobRetentionAsync), RunJobRetentionAsync));
-        if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(RunIssueRetentionAsync), RunIssueRetentionAsync));
-        if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(RunIssueSyncAsync), RunIssueSyncAsync));
-        scheduled.Add((nameof(RunWebhookUpkeepAsync), RunWebhookUpkeepAsync));
+        if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobRetentionAsync), upkeep.RunJobRetentionAsync));
+        if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueRetentionAsync), upkeep.RunIssueRetentionAsync));
+        if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueSyncAsync), upkeep.RunIssueSyncAsync));
+        scheduled.Add((nameof(upkeep.RunWebhookUpkeepAsync), upkeep.RunWebhookUpkeepAsync));
         scheduled.Add((nameof(RunLaneWaitAlertsAsync), RunLaneWaitAlertsAsync));
-        scheduled.Add((nameof(RunExternalEffectSweepAsync), RunExternalEffectSweepAsync));
-        if (configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) scheduled.Add((nameof(RunJobFailureAlertsAsync), RunJobFailureAlertsAsync));
-        if (configuration.GetValue("Worker:ProductModelScan:Enabled", true)) scheduled.Add((nameof(RunProductModelScanAsync), RunProductModelScanAsync));
-        if (configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) scheduled.Add((nameof(RunReturnCardColumnsRepairAsync), RunReturnCardColumnsRepairAsync));
-        scheduled.Add((nameof(RunProductWarrantyRepairAsync), RunProductWarrantyRepairAsync));
+        scheduled.Add((nameof(upkeep.RunExternalEffectSweepAsync), upkeep.RunExternalEffectSweepAsync));
+        if (configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobFailureAlertsAsync), upkeep.RunJobFailureAlertsAsync));
+        if (configuration.GetValue("Worker:ProductModelScan:Enabled", true)) scheduled.Add((nameof(upkeep.RunProductModelScanAsync), upkeep.RunProductModelScanAsync));
+        if (configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) scheduled.Add((nameof(upkeep.RunReturnCardColumnsRepairAsync), upkeep.RunReturnCardColumnsRepairAsync));
+        scheduled.Add((nameof(upkeep.RunProductWarrantyRepairAsync), upkeep.RunProductWarrantyRepairAsync));
         return scheduled;
     }
 

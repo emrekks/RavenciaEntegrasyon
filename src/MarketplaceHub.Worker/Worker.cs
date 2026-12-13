@@ -11,6 +11,8 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
 
     private readonly WorkerHeartbeat heartbeat = new(configuration, logger, applicationLifetime);
 
+    private readonly WorkerUpkeepLoops upkeep = new(scopeFactory, logger, configuration);
+
     private readonly TimeSpan schedulerScanInterval = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:SchedulerScanSeconds", 10), 1, 30));
 
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
@@ -100,21 +102,6 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
     // the heartbeat keeps renewing.
     internal static readonly TimeSpan[] CompletionRetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15)];
-
-    // The hourly job retention pass's steps, in the order they run (MaintenanceSteps; each its own try). The send log repair
-    // is tolerated: as before 6 Dec 2026 its failure is logged under its name and does not fail the pass (it is a repair of
-    // display rows, settled again next hour); every other step's failure fails the pass after the last step.
-    internal static readonly IReadOnlyList<string> JobRetentionSteps =
-    [
-        "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair", "offer-write-shadow",
-        "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
-        "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
-    ];
-
-    internal static readonly IReadOnlySet<string> TolerantJobRetentionSteps = new HashSet<string>(StringComparer.Ordinal) { "send-log-repair" };
-
-    private static readonly string[] ConnectionFaultMessages =
-        ["connection is not open", "connection was closed", "connection is broken", "connection has been closed", "transient failure", "while reading from stream", "exception while connecting"];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -274,6 +261,4 @@ public sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Wo
             logger.LogError(exception, "Worker startup recovery failed; normal recovery loops will retry");
         }
     }
-
-    private sealed record ImportJobPayload(Guid SessionId, string Operation);
 }

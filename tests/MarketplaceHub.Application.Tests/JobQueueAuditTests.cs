@@ -15,7 +15,7 @@ public sealed class JobQueueAuditTests
     [Fact]
     public void AVersionConflictIsDeferredWithoutLosingAnAttempt()
     {
-        var result = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateConcurrencyException("The database operation was expected to affect 1 row(s)."));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateConcurrencyException("The database operation was expected to affect 1 row(s)."));
 
         Assert.Equal(JobCompletionKind.Retry, result.Kind);
         Assert.True(result.RefundAttempt);
@@ -30,7 +30,7 @@ public sealed class JobQueueAuditTests
     public void AConstraintViolationGoesToManualReviewInsteadOfSixRetries(string sqlState)
     {
         var violation = new PostgresException("duplicate key value violates unique constraint", "ERROR", "ERROR", sqlState);
-        var result = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateException("An error occurred while saving the entity changes.", violation));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("An error occurred while saving the entity changes.", violation));
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
         Assert.Equal("DATABASE_CONSTRAINT_VIOLATION", result.ErrorCode);
@@ -48,7 +48,7 @@ public sealed class JobQueueAuditTests
     public void APermanentDataFaultGoesToManualReview(string sqlState)
     {
         var violation = new PostgresException("data fault", "ERROR", "ERROR", sqlState);
-        var result = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateException("An error occurred while saving the entity changes.", violation));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("An error occurred while saving the entity changes.", violation));
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
         Assert.Equal("DATABASE_CONSTRAINT_VIOLATION", result.ErrorCode);
@@ -63,7 +63,7 @@ public sealed class JobQueueAuditTests
     public void ATransientDatabaseErrorIsRetriedAsTransient(string sqlState)
     {
         var error = new PostgresException("transient", "ERROR", "ERROR", sqlState);
-        var result = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateException("save failed", error));
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed", error));
 
         Assert.Equal(JobCompletionKind.Retry, result.Kind);
         Assert.Equal("TRANSIENT_EXECUTION_FAILURE", result.ErrorCode);
@@ -73,7 +73,7 @@ public sealed class JobQueueAuditTests
     public void AnyOtherDatabaseErrorIsRetriedButNotCalledTransient()
     {
         var error = new PostgresException("relation does not exist", "ERROR", "ERROR", PostgresErrorCodes.UndefinedTable);
-        var result = MarketplaceHub.Worker.Worker.ExceptionResult(error);
+        var result = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(error);
 
         Assert.Equal(JobCompletionKind.Retry, result.Kind);
         Assert.Equal("UNHANDLED_EXECUTION_FAILURE", result.ErrorCode);
@@ -83,9 +83,9 @@ public sealed class JobQueueAuditTests
     [Fact]
     public void FailureSummariesNameTheExceptionType()
     {
-        var saving = MarketplaceHub.Worker.Worker.ExceptionResult(new DbUpdateException("save failed"));
-        var unknown = MarketplaceHub.Worker.Worker.ExceptionResult(new NotImplementedException("missing branch"));
-        var dataFault = MarketplaceHub.Worker.Worker.ExceptionResult(new InvalidOperationException("Sequence contains more than one element"));
+        var saving = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new DbUpdateException("save failed"));
+        var unknown = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new NotImplementedException("missing branch"));
+        var dataFault = MarketplaceHub.Worker.WorkerJobDispatch.ExceptionResult(new InvalidOperationException("Sequence contains more than one element"));
 
         Assert.Equal(JobCompletionKind.Retry, saving.Kind);
         Assert.Contains(nameof(DbUpdateException), saving.ErrorSummary);
@@ -238,7 +238,7 @@ public sealed class JobQueueAuditTests
         var failures = new List<Exception>();
         var secondPass = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var passes = 0;
-        var loop = MarketplaceHub.Worker.Worker.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
+        var loop = MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), _ =>
         {
             if (Interlocked.Increment(ref passes) == 1) throw new TaskCanceledException("a library timeout");
             secondPass.TrySetResult();
@@ -258,7 +258,7 @@ public sealed class JobQueueAuditTests
     {
         using var shutdown = new CancellationTokenSource();
         var failures = new List<Exception>();
-        var loop = MarketplaceHub.Worker.Worker.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), async token =>
+        var loop = MarketplaceHub.Worker.WorkerPeriodic.RunPeriodicAsync(TimeSpan.Zero, TimeSpan.FromMilliseconds(20), async token =>
         {
             shutdown.Cancel();
             await Task.Delay(Timeout.Infinite, token);
