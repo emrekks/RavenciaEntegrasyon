@@ -50,6 +50,27 @@ export function fitWidthCheck() {
     if (left < parseFloat(style.paddingLeft) - 0.5 || right < parseFloat(style.paddingRight) - 1.5) out.push(`alıcı düğmesi hücre boşluğunu aşıyor: sol ${left.toFixed(1)} px, sağ ${right.toFixed(1)} px (boşluk ${style.paddingLeft})`)
     break
   }
+  // Sample names of 13, 17 and 22 characters in the first order row (restored afterwards): 13 and 17 show whole (90% of real names are up to 17), 22 stays on one line.
+  const name = document.querySelector('.rr-ordercell small.rr-buyer-inline > .rr-buyer-name')
+  if (name) {
+    const original = name.textContent
+    for (const [text, whole] of [['Zeynep Kaya Yılm'.slice(0, 13), true], ['Mehmet Ali Yıldırım'.slice(0, 17), true], ['Muhammed Emin Karakaya'.slice(0, 22), false]]) {
+      name.textContent = text
+      const line = name.parentElement
+      if (line.getBoundingClientRect().height > 24) out.push(`${text.length} karakterlik alıcı adı tek satır değil (${line.getBoundingClientRect().height.toFixed(0)} px)`)
+      if (whole && name.scrollWidth > name.clientWidth + 0.5) out.push(`${text.length} karakterlik alıcı adı kısalıyor: ${name.clientWidth} px alanda ${name.scrollWidth} px gerekli`)
+      const tag = line.querySelector('.rr-buyer-tag')
+      if (tag && tag.getBoundingClientRect().right > line.getBoundingClientRect().right + 0.5) out.push(`${text.length} karakterlik adta etiket hücreden taşıyor`)
+    }
+    name.textContent = original
+  }
+  const strong = document.querySelector('.invoice-reference-row > .invoice-reference-buyer > strong')
+  if (strong) {
+    const original = strong.textContent
+    strong.textContent = 'Muhammed Emin Karakaya Yıldız'
+    if (strong.getBoundingClientRect().height > 24) out.push(`Faturalar alıcı adı uzun adta tek satır değil (${strong.getBoundingClientRect().height.toFixed(0)} px)`)
+    strong.textContent = original
+  }
   for (const small of document.querySelectorAll('.rr-prodcell small')) {
     const code = small.querySelector('b')
     if (/Model Kodu:/.test(small.textContent)) out.push('ürün hücresinde "Model Kodu:" etiketi var')
