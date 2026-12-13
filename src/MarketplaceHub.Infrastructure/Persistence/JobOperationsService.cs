@@ -159,7 +159,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 .ToDictionaryAsync(attempt => attempt.JobId, attempt => attempt.StartedAt, cancellationToken);
         var batchCounts = jobs.GroupBy(job => job.CorrelationId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        var platforms = await ConnectionPlatformsAsync(jobs, cancellationToken);
+        var platforms = await ConnectionPlatformsAsync(tenantId, jobs, cancellationToken);
         var marks = jobIds.Length == 0
             ? []
             : await db.IntegrationJobAcknowledgements.AsNoTracking()
@@ -500,7 +500,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         var failureReasons = await ProductImportFailureReasonsAsync(job, cancellationToken);
         var summary = Summary(job, failureTimes, relatedCount, attempts.FirstOrDefault()?.StartedAt,
             (job.ConnectionId is Guid relatedConnectionId
-                ? (await ConnectionPlatformsAsync([job], cancellationToken)).GetValueOrDefault(relatedConnectionId) : null));
+                ? (await ConnectionPlatformsAsync(job.TenantId, [job], cancellationToken)).GetValueOrDefault(relatedConnectionId) : null));
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit && job.LastErrorCode == "EFATURAM_REQUEST_REJECTED")
         {
             var invoiceId = PayloadGuid(job.PayloadJson, "invoiceId");
@@ -751,7 +751,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         var optionRows = await (from assignment in db.VariantOptionValues.AsNoTracking()
                                 join option in db.ProductOptions.AsNoTracking() on assignment.OptionId equals option.Id
                                 join value in db.ProductOptionValues.AsNoTracking() on assignment.OptionValueId equals value.Id
-                                where assignment.TenantId == job.TenantId && variantIds.Contains(assignment.VariantId)
+                                where assignment.TenantId == job.TenantId && option.TenantId == job.TenantId && value.TenantId == job.TenantId && variantIds.Contains(assignment.VariantId)
                                 select new { assignment.VariantId, option.SortOrder, option.Label, Value = value.Label })
             .ToListAsync(cancellationToken);
         var optionsByVariant = optionRows.GroupBy(x => x.VariantId)
@@ -1284,12 +1284,12 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
 
     // Jobs of the shared Trendyol job types also run for n11 connections, so the marketplace shown to
     // the operator comes from the connection when the job type does not name one.
-    private async Task<Dictionary<Guid, string>> ConnectionPlatformsAsync(IReadOnlyCollection<IntegrationJob> jobs, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, string>> ConnectionPlatformsAsync(Guid tenantId, IReadOnlyCollection<IntegrationJob> jobs, CancellationToken cancellationToken)
     {
         var connectionIds = jobs.Where(job => job.ConnectionId.HasValue).Select(job => job.ConnectionId!.Value).Distinct().ToArray();
         if (connectionIds.Length == 0) return [];
         return await db.PlatformConnections.AsNoTracking()
-            .Where(connection => connectionIds.Contains(connection.Id))
+            .Where(connection => connection.TenantId == tenantId && connectionIds.Contains(connection.Id))
             .Select(connection => new { connection.Id, connection.PlatformCode })
             .ToDictionaryAsync(connection => connection.Id, connection => connection.PlatformCode, cancellationToken);
     }
