@@ -219,7 +219,7 @@ public sealed class ListingSaleStateTests
     {
         foreach (var platform in new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
         {
-            Assert.True(CatalogService.TryProductPlatformFilter($"{platform}:OFF_SALE", out var code, out var state));
+            Assert.True(CatalogProductQueryService.TryProductPlatformFilter($"{platform}:OFF_SALE", out var code, out var state));
             Assert.Equal((platform, "OFF_SALE"), (code, state));
         }
     }
