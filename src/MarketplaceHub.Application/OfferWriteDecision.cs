@@ -1,53 +1,110 @@
 namespace MarketplaceHub.Application;
 
-// Offer write model, phase F2, first slice (owner's approval of 13 Dec 2026, Trendyol first). The send decision of an automatic
-// price/stock build ("does this offer's stock, its price need a send") answered from the model (OfferWriteStateMachine.NeedsSend
-// over the offer's lanes) instead of the legacy marks and LastSent* columns (PriceInventorySendPolicy.TrendyolFields).
-// The rule of the slice: the model decides only where its answer is the legacy one. Where the two part, or the model has no row
-// it can read, the legacy answer is the one used for that offer (never a guess) and the parting is recorded with its cause. The
-// one documented exception is an offer without a marketplace code: never due (NeedsSend), whatever the legacy answer says.
-// So the values sent and the fields carried stay byte for byte the legacy ones; what F2's next steps change is which causes of
-// parting are accepted as the model's (each one an owner decision with its live count), not this function.
+// Offer write model, phase F2 (owner's approval of 13 Dec 2026, Trendyol first). The send decision of an automatic price/stock
+// build ("does this offer's stock, its price need a send") answered from the model (OfferWriteStateMachine.NeedsSend over the
+// offer's lanes) instead of the legacy marks and LastSent* columns (PriceInventorySendPolicy.TrendyolFields, the line builds'
+// mark checks).
+// The rule: the model decides where its answer is the legacy one. Where the two part, or the model has no row it can read, the
+// legacy answer is the one used for that offer (never a guess) and the parting is recorded with its cause. Exceptions:
+// - an offer without a marketplace code is never due (NeedsSend), whatever the legacy answer says;
+// - slice 2: a lane legacy would send and the model holds idle for a reason the owner accepted for the platform
+//   (MarketplaceSync:OfferWriteModel:Accept:<PLATFORM>) is left out. Only AcceptableReasons can be accepted at all: the value is
+//   on its way in a send still out, or the marketplace confirmed it to the model itself. Never a lane the model would send,
+//   never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred), never
+//   without a readable model row.
 public static class OfferWriteDecision
 {
     public const string NoModelRow = "NO_MODEL_ROW";
     public const string ModelUnreadable = "MODEL_UNREADABLE";
     public const string NoCode = "NO_CODE";
+    public const string AcceptedPrefix = "ACCEPTED:";
+    public const string InFlightCarriesValue = "IN_FLIGHT_CARRIES_VALUE";
+    public const string ValueAlreadyConfirmed = "VALUE_ALREADY_CONFIRMED";
+
+    // The reasons an owner may accept (plan of 14 Dec 2026). Anything else in the switch is ignored (with a warning).
+    public static readonly IReadOnlySet<string> AcceptableReasons = new HashSet<string>(StringComparer.Ordinal) { InFlightCarriesValue, ValueAlreadyConfirmed };
 
     public readonly record struct Fields(bool Stock, bool Price);
 
-    // Fields: what the build uses. FromModel: the model's answer was used (equal to legacy, or the no-code rule). Cause: why not,
-    // or NO_CODE. Model: the model's own answer when it had one.
-    public sealed record Choice(Fields Fields, bool FromModel, string? Cause, Fields? Model);
+    // Fields: what the build uses. FromModel: the model's answer was used (equal to legacy, accepted, or the no-code rule).
+    // Cause: why not (or NO_CODE, or ACCEPTED:<cause>). Model: the model's own answer when it had one. Skipped: the lanes left out
+    // by an accepted reason (legacy would have sent them): never settled, so their marks stay due.
+    public sealed record Choice(Fields Fields, bool FromModel, string? Cause, Fields? Model)
+    {
+        public Fields Skipped { get; init; }
+    }
 
     // The model's answer for an offer's two lanes (the no-code rule is NeedsSend's own).
     public static Fields Model(OfferLane stock, OfferLane price, string? code) =>
         new(OfferWriteStateMachine.NeedsSend(stock, code), OfferWriteStateMachine.NeedsSend(price, code));
 
+    // The accepted reasons of a switch value: the acceptable ones it names (Ignored: the others, for a warning).
+    public static (IReadOnlySet<string> Accepted, IReadOnlyList<string> Ignored) ParseAccepted(string? value)
+    {
+        var named = (value ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.ToUpperInvariant()).Distinct().ToList();
+        return (named.Where(AcceptableReasons.Contains).ToHashSet(StringComparer.Ordinal), named.Where(x => !AcceptableReasons.Contains(x)).ToList());
+    }
+
     // stock, price: the offer's lanes with the build's desired values folded in (null: no model row; unreadable: the read failed).
-    public static Choice Choose(Fields legacy, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false)
+    // A field-level decision (Trendyol: each lane on its own).
+    public static Choice Choose(Fields legacy, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false)
     {
         if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
         if (stock is null || price is null) return new(legacy, false, unreadable ? ModelUnreadable : NoModelRow, null);
         var model = Model(stock, price, code);
         if (model == legacy) return new(model, true, null, model);
-        var cause = model.Stock != legacy.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
-        return new(legacy, false, cause, model);
+        var stockAccepted = model.Stock != legacy.Stock && Accepts(legacy.Stock, model.Stock, stock, code, accepted, barred);
+        var priceAccepted = model.Price != legacy.Price && Accepts(legacy.Price, model.Price, price, code, accepted, barred);
+        var used = new Fields(stockAccepted ? model.Stock : legacy.Stock, priceAccepted ? model.Price : legacy.Price);
+        var skipped = new Fields(stockAccepted, priceAccepted);
+        if (used == model)
+            return new(used, true, AcceptedPrefix + (stockAccepted ? Cause("STOCK", true, stock, code) : Cause("PRICE", true, price, code)), model) { Skipped = skipped };
+        var cause = model.Stock != used.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
+        return new(used, false, cause, model) { Skipped = skipped };
     }
 
+    // A line-level decision (n11, Pazarama, PTT AVM, Hepsiburada, Shopify: a due offer's line goes whole). Fields carry the line
+    // answer in both places; the line is idle in the model when neither lane is due.
+    public static Choice ChooseLine(bool legacyDue, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false)
+    {
+        var legacy = new Fields(legacyDue, legacyDue);
+        if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
+        if (stock is null || price is null) return new(legacy, false, unreadable ? ModelUnreadable : NoModelRow, null);
+        var lanes = Model(stock, price, code);
+        var modelDue = lanes.Stock || lanes.Price;
+        var model = new Fields(modelDue, modelDue);
+        if (modelDue == legacyDue) return new(model, true, null, lanes);
+        var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
+        // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
+        // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
+        var acceptable = legacyDue && LaneAccepted(stock, code, accepted, barred) && LaneAccepted(price, code, accepted, barred);
+        if (acceptable) return new(model, true, AcceptedPrefix + cause, lanes) { Skipped = legacy };
+        return new(legacy, false, cause, lanes);
+    }
+
+    private static bool LaneAccepted(OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
+        !OfferWriteStateMachine.MaySend(lane) && (lane.Mode != OfferLaneModes.Send || lane.Desired is null) || Accepts(true, false, lane, code, accepted, barred);
+
+    private static bool Accepts(bool legacyDue, bool modelDue, OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
+        legacyDue && !modelDue && !barred && accepted is { Count: > 0 } && LaneReason(lane, code) is var reason && AcceptableReasons.Contains(reason) && accepted.Contains(reason);
+
     // Which way the lane parted and the model's reason, e.g. STOCK_MODEL_IDLE:VALUE_ALREADY_CONFIRMED (legacy sends a value the
-    // marketplace already confirmed) or PRICE_MODEL_DUE:UNTRUSTED_AMBIGUOUS (the model doubts what legacy takes as sent).
+    // marketplace confirmed to the model) or PRICE_MODEL_DUE:UNTRUSTED_AMBIGUOUS (the model doubts what legacy takes as sent).
     public static string Cause(string laneName, bool legacyDue, OfferLane lane, string code) =>
         $"{laneName}_{(legacyDue ? "MODEL_IDLE" : "MODEL_DUE")}:{LaneReason(lane, code)}";
 
+    // VALUE_ALREADY_CONFIRMED is a value the model itself confirmed (CONFIRMED) or a read verified (OBSERVED); a value the model
+    // only took from LastSent* (LEGACY, seeded) is VALUE_EQUALS_LEGACY: legacy's own record, which legacy then judged not sent.
     public static string LaneReason(OfferLane lane, string code) =>
         lane.Mode != OfferLaneModes.Send ? $"MODE_{lane.Mode}"
         : lane.Desired is null ? "NO_DESIRED_VALUE"
+        : lane.HoldReason is { } hold ? $"HELD_{hold}"
         : lane.SuppressedThrough is { } through && lane.DesiredVersion <= through ? "BASELINE"
         : lane.RefusedHash is not null && string.Equals(lane.RefusedHash, lane.DesiredHash, StringComparison.Ordinal) ? "REFUSED"
-        : lane.InFlight is { } inFlight ? inFlight.Value == lane.Desired || inFlight.Version == lane.DesiredVersion ? "IN_FLIGHT_CARRIES_VALUE" : "IN_FLIGHT_OTHER_VALUE"
+        : lane.InFlight is { } inFlight ? inFlight.Value == lane.Desired || inFlight.Version == lane.DesiredVersion ? InFlightCarriesValue : "IN_FLIGHT_OTHER_VALUE"
         : !OfferConfirmedStates.Trusted(lane.Confirmed.State) ? $"UNTRUSTED_{lane.Confirmed.State}"
         : !string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal) ? "CODE_DIFFERS"
-        : lane.Confirmed.Value == lane.Desired ? "VALUE_ALREADY_CONFIRMED"
-        : "VALUE_DIFFERS";
+        : lane.Confirmed.Value != lane.Desired ? "VALUE_DIFFERS"
+        : lane.Confirmed.State == OfferConfirmedStates.Legacy ? "VALUE_EQUALS_LEGACY"
+        : ValueAlreadyConfirmed;
 }

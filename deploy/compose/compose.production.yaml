@@ -49,6 +49,15 @@ services:
       MarketplaceSync__OfferWriteModel__DecideFrom__PAZARAMA: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_PAZARAMA:-}"
       MarketplaceSync__OfferWriteModel__DecideFrom__PTTAVM: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_PTTAVM:-}"
       MarketplaceSync__OfferWriteModel__DecideFrom__SHOPIFY: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_SHOPIFY:-}"
+      # F2 slice 2 (OfferWriteShadow.AcceptKey): the reasons of parting for which a platform deciding from the model leaves a lane
+      # out (IN_FLIGHT_CARRIES_VALUE, VALUE_ALREADY_CONFIRMED; others are ignored with a warning). Empty = none. Set with
+      # MARKETPLACEHUB_OFFER_WRITE_ACCEPT_<PLATFORM> in production.env and a container re-creation (an owner step each way).
+      MarketplaceSync__OfferWriteModel__Accept__TRENDYOL: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_TRENDYOL:-}"
+      MarketplaceSync__OfferWriteModel__Accept__HEPSIBURADA: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_HEPSIBURADA:-}"
+      MarketplaceSync__OfferWriteModel__Accept__N11: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_N11:-}"
+      MarketplaceSync__OfferWriteModel__Accept__PAZARAMA: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_PAZARAMA:-}"
+      MarketplaceSync__OfferWriteModel__Accept__PTTAVM: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_PTTAVM:-}"
+      MarketplaceSync__OfferWriteModel__Accept__SHOPIFY: "${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_SHOPIFY:-}"
       # Write gates F2 (WriteGateDecision.SwitchKey, owner approval 13 Dec 2026): whether a gate family also needs WritePermission (own gate AND it).
       # Empty = the code default (on for the five measured families, off for the other six); true/false overrides it, any other value
       # is a typo and counts as off (a Warning at start). Changing

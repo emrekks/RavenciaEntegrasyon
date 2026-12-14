@@ -25,3 +25,11 @@ for platform in TRENDYOL HEPSIBURADA N11 PAZARAMA PTTAVM SHOPIFY; do
   line="$(grep -n "MarketplaceSync__OfferWriteModel__DecideFrom__${platform}:" "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$platform decision line is in the shared environment list"
 done
+# F2 slice 2: the per-platform acceptance switch (OfferWriteShadow.AcceptKey), default empty (no reason accepted), in the same list.
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Decision.cs")" '"MarketplaceSync:OfferWriteModel:Accept"' "acceptance key matches the compose variables"
+for platform in TRENDYOL HEPSIBURADA N11 PAZARAMA PTTAVM SHOPIFY; do
+  # shellcheck disable=SC2016
+  assert_contains "$production" "MarketplaceSync__OfferWriteModel__Accept__${platform}: \"\${MARKETPLACEHUB_OFFER_WRITE_ACCEPT_${platform}:-}\"" "$platform acceptance switch default empty"
+  line="$(grep -n "MarketplaceSync__OfferWriteModel__Accept__${platform}:" "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
+  assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$platform acceptance line is in the shared environment list"
+done

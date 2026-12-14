@@ -42,6 +42,43 @@ internal sealed partial class OfferWriteShadow
         return on;
     }
 
+    // Slice 2: MarketplaceSync:OfferWriteModel:Accept:<PLATFORM> = the reasons of parting for which the model's answer is used
+    // (a lane legacy would send is left out). Empty or missing: none (every parting falls back to legacy). Only
+    // OfferWriteDecision.AcceptableReasons count; any other name is ignored and named in a warning (at start-up, by
+    // WarnAboutAcceptSwitches, and whenever the value read changes). Read like DecideFrom (every ten seconds; on live an
+    // environment variable, read at process start).
+    public const string AcceptKey = "MarketplaceSync:OfferWriteModel:Accept";
+    private readonly ConcurrentDictionary<string, (IReadOnlySet<string> Reasons, string? Value, long ReadAt)> accept = new(StringComparer.Ordinal);
+    private long decisionAccepted;
+
+    // A fixed shadow (tests): the accepted reasons per platform.
+    internal IReadOnlyDictionary<string, string> Accept { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    public long DecisionAccepted => Interlocked.Read(ref decisionAccepted);
+
+    public IReadOnlySet<string> AcceptedReasons(string? platformCode)
+    {
+        if (string.IsNullOrWhiteSpace(platformCode)) return EmptyReasons;
+        var platform = platformCode.Trim().ToUpperInvariant();
+        var now = Environment.TickCount64;
+        if (accept.TryGetValue(platform, out var cached) && now - cached.ReadAt < (long)switchRefresh.TotalMilliseconds) return cached.Reasons;
+        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"];
+        var (reasons, ignored) = OfferWriteDecision.ParseAccepted(value);
+        if (ignored.Count > 0 && !string.Equals(cached.Value, value, StringComparison.Ordinal))
+            logger?.LogWarning("Offer write model: {Key}:{Platform} names reasons that cannot be accepted and are ignored: {Ignored} (acceptable: {Acceptable})",
+                AcceptKey, platform, string.Join(", ", ignored), string.Join(", ", OfferWriteDecision.AcceptableReasons));
+        accept[platform] = (reasons, value, now);
+        return reasons;
+    }
+
+    private static readonly IReadOnlySet<string> EmptyReasons = new HashSet<string>(StringComparer.Ordinal);
+
+    // At start-up: every platform's Accept value is read once, so a reason that cannot be accepted is named in the log at once.
+    internal void WarnAboutAcceptSwitches(IEnumerable<string> platformCodes)
+    {
+        foreach (var platform in platformCodes) AcceptedReasons(platform);
+    }
+
     // The model rows of the given offers as they are committed now; null when they cannot be read in time.
     internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken)
     {
@@ -67,6 +104,7 @@ internal sealed partial class OfferWriteShadow
     internal void Count(OfferWriteDecision.Choice choice)
     {
         if (choice.Cause == OfferWriteDecision.NoCode) Interlocked.Increment(ref decisionNoCode);
+        else if (choice.FromModel && choice.Cause?.StartsWith(OfferWriteDecision.AcceptedPrefix, StringComparison.Ordinal) == true) Interlocked.Increment(ref decisionAccepted);
         else if (choice.FromModel) Interlocked.Increment(ref decidedByModel);
         else Interlocked.Increment(ref decisionFellBack);
     }
@@ -92,7 +130,9 @@ internal sealed partial class OfferWriteShadow
                 usedPrice = choice.Fields.Price,
                 modelStock = choice.Model?.Stock,
                 modelPrice = choice.Model?.Price,
-                fellBack = !choice.FromModel
+                fellBack = !choice.FromModel,
+                skippedStock = choice.Skipped.Stock,
+                skippedPrice = choice.Skipped.Price
             }),
             CreatedAt = now
         };

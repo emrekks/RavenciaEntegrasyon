@@ -1,0 +1,105 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// F2 slices 2 and 3 over the same input table: the acceptance switch (only a lane legacy sends and the model holds idle for an
+// accepted, acceptable reason is left out; never barred, never without a model row, never a send legacy would not make) and the
+// line decision of the five line platforms against their REAL legacy rule (the build's mark check with each platform's own price
+// hash: StandardPriceHash, N11PriceHash, Pazarama's PriceHash, PttAvmPriceHash).
+public sealed partial class OfferWriteDecisionEquivalenceTests
+{
+    private static readonly IReadOnlySet<string> Both = new HashSet<string>(StringComparer.Ordinal) { OfferWriteDecision.InFlightCarriesValue, OfferWriteDecision.ValueAlreadyConfirmed };
+
+    private static OfferWriteDecision.Fields LegacyFields(Case c, ChannelOffer offer, OfferDesired desired)
+    {
+        var call = PriceInventorySendPolicy.TrendyolFields(offer, c.Code, desired.Quantity, desired.SalePrice, desired.ListPrice, CurrentPriceHash, ProjectionVersion);
+        return new(call.Quantity, call.Price && desired.PriceKnown);
+    }
+
+    [Fact]
+    public void An_accepted_reason_only_leaves_out_a_lane_legacy_sends_and_the_model_holds_idle_for_that_reason()
+    {
+        var accepted = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var c in Cases())
+        {
+            var offer = Offer(c);
+            var desired = Desired(c);
+            var legacy = LegacyFields(c, offer, desired);
+            var row = Row(c, offer, desired);
+            var choice = OfferWriteModelDecider.Decide(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacy, Both);
+            var barred = OfferWriteModelDecider.Decide(row, c.Model == ModelState.Unreadable, offer, c.Code, desired, legacy, Both, barred: true);
+            if (string.IsNullOrWhiteSpace(c.Code)) { Assert.Equal(default, choice.Fields); continue; }
+            // Never a send legacy would not make; barred or without a row: the plain decision (legacy where it parts).
+            Assert.True((!choice.Fields.Stock || legacy.Stock) && (!choice.Fields.Price || legacy.Price), $"{c}: used {choice.Fields}, legacy {legacy}");
+            Assert.Equal(legacy, barred.Fields);
+            if (row is null) Assert.Equal(legacy, choice.Fields);
+            Assert.Equal(new OfferWriteDecision.Fields(legacy.Stock && !choice.Fields.Stock, legacy.Price && !choice.Fields.Price), choice.Skipped);
+            if (choice.Skipped == default) continue;
+            var (stock, price) = OfferWriteModelDecider.Lanes(row!, offer, c.Code, desired);
+            foreach (var (skipped, lane) in new[] { (choice.Skipped.Stock, stock), (choice.Skipped.Price, price) })
+            {
+                if (!skipped) continue;
+                Assert.False(OfferWriteStateMachine.NeedsSend(lane, c.Code), c.ToString());
+                var reason = OfferWriteDecision.LaneReason(lane, c.Code);
+                Assert.Contains(reason, OfferWriteDecision.AcceptableReasons);
+                accepted[reason] = accepted.GetValueOrDefault(reason) + 1;
+            }
+            // All the parting accepted: the model's answer, named ACCEPTED; another lane still parted: that lane's cause.
+            if (choice.FromModel) Assert.StartsWith(OfferWriteDecision.AcceptedPrefix, choice.Cause, StringComparison.Ordinal);
+            else Assert.DoesNotContain(OfferWriteDecision.AcceptedPrefix, choice.Cause, StringComparison.Ordinal);
+        }
+        // The table reaches both reasons; a LEGACY (seeded) value equal to the desired one is never accepted.
+        Assert.True(accepted.GetValueOrDefault(OfferWriteDecision.InFlightCarriesValue) > 0 && accepted.GetValueOrDefault(OfferWriteDecision.ValueAlreadyConfirmed) > 0, string.Join(", ", accepted));
+    }
+
+    [Theory]
+    [InlineData("", 0, 0)]
+    [InlineData("IN_FLIGHT_CARRIES_VALUE", 1, 0)]
+    [InlineData("value_already_confirmed, IN_FLIGHT_CARRIES_VALUE", 2, 0)]
+    [InlineData("VALUE_EQUALS_LEGACY;REFUSED UNTRUSTED_AMBIGUOUS,VALUE_ALREADY_CONFIRMED", 1, 3)]
+    public void Only_the_two_acceptable_reasons_can_be_accepted(string value, int accepted, int ignored)
+    {
+        var parsed = OfferWriteDecision.ParseAccepted(value);
+        Assert.Equal((accepted, ignored), (parsed.Accepted.Count, parsed.Ignored.Count));
+        Assert.All(parsed.Accepted, reason => Assert.Contains(reason, OfferWriteDecision.AcceptableReasons));
+    }
+
+    // Slice 2's measured counterparts. A repeat of the same values: the model absorbs a line only when every field it carries is
+    // in flight with that value or confirmed at it.
+    [Fact]
+    public void The_repeat_rule_counterpart_absorbs_only_values_in_flight_or_confirmed()
+    {
+        var c = new Case(Mark.Current, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.ConfirmedByModel, Code);
+        var offer = Offer(c);
+        var row = Row(c, offer, Desired(c))!;
+        PriceInventoryPushLine Line(decimal quantity, bool priceOmitted = false) => new(offer.VariantId, offer.Id, Code, quantity, 150m, 120m, "TRY", ProjectionVersion, 1, CurrentPriceHash, PriceOmitted: priceOmitted);
+        Assert.Equal("STOCK:VALUE_ALREADY_CONFIRMED,PRICE:VALUE_ALREADY_CONFIRMED", OfferWriteShadow.LineDue(Line(5m), row));
+        Assert.Null(OfferWriteShadow.LineDue(Line(6m), row));
+        Assert.Equal("STOCK:VALUE_ALREADY_CONFIRMED", OfferWriteShadow.LineDue(Line(5m, priceOmitted: true), row));
+        Assert.Equal(OfferWriteDecision.NoModelRow, OfferWriteShadow.LineDue(Line(5m), null));
+        var unknown = Row(c with { Model = ModelState.Unknown }, offer, Desired(c))!;
+        Assert.Null(OfferWriteShadow.LineDue(Line(5m), unknown));
+        var inFlight = Row(c with { Model = ModelState.InFlightCarriesValue }, offer, Desired(c))!;
+        Assert.Contains("IN_FLIGHT_CARRIES_VALUE", OfferWriteShadow.LineDue(Line(5m), inFlight), StringComparison.Ordinal);
+    }
+
+    // The reconcile's difference: a read value other than the desired one is due unless that value is in flight; an unread variant
+    // is due as its lanes are.
+    [Fact]
+    public void The_reconcile_counterpart_sends_a_read_difference_unless_the_value_is_in_flight()
+    {
+        var c = new Case(Mark.Current, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.ConfirmedByModel, Code);
+        var offer = Offer(c);
+        var synced = Row(c, offer, Desired(c))!;
+        NightlyReadRow Read(decimal stock, string outcome = MarketplaceComparisonOutcomes.Different) => new(offer.VariantId, outcome,
+            [new(MarketplaceComparisonFields.Stock, outcome, 5m, stock, null), new(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Same, 120m, 120m, null)], null);
+        Assert.Equal((true, "STOCK_READ_DIFFERS"), OfferWriteShadow.ReconcileDue(Read(4m), synced));
+        Assert.Equal((false, "READ_EQUALS_DESIRED"), OfferWriteShadow.ReconcileDue(Read(5m, MarketplaceComparisonOutcomes.Same), synced));
+        Assert.Equal((false, "UNREAD_LANE_CONFIRMED"), OfferWriteShadow.ReconcileDue(null, synced));
+        Assert.Equal((true, "UNREAD_LANE_DUE"), OfferWriteShadow.ReconcileDue(null, Row(c with { Model = ModelState.Ambiguous }, offer, Desired(c))));
+        Assert.Equal((false, OfferWriteDecision.InFlightCarriesValue), OfferWriteShadow.ReconcileDue(Read(4m), Row(c with { Model = ModelState.InFlightCarriesValue }, offer, Desired(c))));
+        Assert.Equal((true, OfferWriteDecision.NoModelRow), OfferWriteShadow.ReconcileDue(Read(4m), null));
+    }
+}

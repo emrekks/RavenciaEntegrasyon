@@ -312,6 +312,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     }
 
     private HashSet<Guid> heldPrices = [];
+    internal bool PriceHeldFor(Guid variantId) => heldPrices.Contains(variantId);
     private bool holdFirstPrices;
     private bool resendFulfilledPrice;
     private readonly HashSet<Guid> firstPricesHeld = [];
@@ -474,7 +475,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         // Owner decision of 27 Nov 2026 (TrendyolPriceRefusal): a Trendyol row whose price Trendyol refused goes with its
         // stock alone while the price to send is the refused one; a send from the panel for that one variant still tries it.
         var refusedPrices = isTrendyol && !variantScoped ? await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken) : [];
-        var model = isTrendyol ? await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), cancellationToken) : OfferWriteModelDecider.Legacy;
+        var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, connection.PlatformCode, rows.Select(row => (row.Offer, row.Inventory)), OfferWriteModelDecider.MarksCurrent, this, cancellationToken);
         foreach (var row in rows)
         {
             if (row.Inventory is not { } inventory) continue;
@@ -917,8 +918,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         var productIds = rows.Select(row => row.Variant.ProductId).Distinct().ToArray();
         var productCodes = (await db.MarketplaceProductLinks.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId) && x.ExternalCode != null)
-                .Select(x => new { x.ProductId, x.ExternalCode })
-                .ToListAsync(cancellationToken))
+                .Select(x => new { x.ProductId, x.ExternalCode }).ToListAsync(cancellationToken))
             .GroupBy(x => x.ProductId)
             .ToDictionary(group => group.Key, group => group.First().ExternalCode!.Trim());
         // A model the panel keeps as several products (one per colour) is one PTT AVM product, linked to one of them;
@@ -936,8 +936,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         // an import recorded from that product's own variants (MarketplaceModelLinks.ForCardAsync), before the model-code rule.
         var familyOf = (await EffectiveCatalog.Products(db)
                 .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.FamilyId != null)
-                .Select(x => new { x.Id, x.FamilyId })
-                .ToListAsync(cancellationToken))
+                .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken))
             .Where(x => !productCodes.ContainsKey(x.Id))
             .ToDictionary(x => x.Id, x => x.FamilyId!.Value);
         var codeByFamily = new Dictionary<Guid, string>();
@@ -948,7 +947,6 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             productCodes.TryGetValue(productId, out var code) ? code
             : familyOf.TryGetValue(productId, out var family) && codeByFamily.TryGetValue(family, out var modelLinkCode) ? modelLinkCode
             : modelCode is not null && codesByModel.Contains(modelCode) ? modelCode.Trim() : null;
-
         var items = new List<PttAvmPriceInventoryRules.Item>();
         var lines = new List<PriceInventoryPushLine>();
         var sentBarcodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
