@@ -106,7 +106,7 @@ public sealed class ProductModel : IConcurrencyVersioned
     public int? DeliveryDays { get; set; }
     public DateTimeOffset? FieldsSavedAt { get; set; }
     // When the editor last wrote the model's category attributes (product_model_attributes); null: they are the cards'
-    // majority set (ProductModelLinks.RecomputeUnsavedAttributesAsync), not yet saved from the editor.
+    // majority set (ProductModelSavedValues.RecomputeUnsavedAttributesAsync), not yet saved from the editor.
     public DateTimeOffset? AttributesSavedAt { get; set; }
     // KATALOG-14 (expand): the model's desi (owner, 11 Nov 2026: "desi marka ortak"), the value most of its variants hold
     // (on a tie the oldest card's, KATALOG-14 phase D5b); null while no variant holds one. Written through by ProductModelValues

@@ -82,23 +82,23 @@ public sealed class ModelSavedValuesCharacterizationPostgreSqlTests(PostgreSqlTe
         await db.SaveChangesAsync();
         var before = await ModelAsync(db, seed, "CHR-W1");
         Assert.Equal((24, (DateTimeOffset?)null), (before.WarrantyMonths, before.FieldsSavedAt));
-        Assert.Null(await ProductModelLinks.SavedFieldsAsync(db, seed.Tenant.Id, before.Id, await CardsAsync(db, seed), "Siyah", CancellationToken.None));
+        Assert.Null(await ProductModelSavedValues.SavedFieldsAsync(db, seed.Tenant.Id, before.Id, await CardsAsync(db, seed), "Siyah", CancellationToken.None));
 
         // One card is active: an emptied warranty is not the model's; the record is stamped as the editor's.
         var saved = seed.Now.AddHours(1);
-        await ProductModelLinks.WriteFieldsAsync(db, seed.Tenant.Id, mavi.Id, warrantyEmptied: true, saved, CancellationToken.None);
+        await ProductModelSavedValues.WriteFieldsAsync(db, seed.Tenant.Id, mavi.Id, warrantyEmptied: true, saved, CancellationToken.None);
         var stamped = await ModelAsync(db, seed, "CHR-W1");
         Assert.Equal((before.Id, (int?)24, (DateTimeOffset?)saved, saved, before.Version + 1),
             (stamped.Id, stamped.WarrantyMonths, stamped.FieldsSavedAt?.ToUniversalTime(), stamped.UpdatedAt.ToUniversalTime(), stamped.Version));
-        var fields = await ProductModelLinks.SavedFieldsAsync(db, seed.Tenant.Id, stamped.Id, await CardsAsync(db, seed), "Siyah", CancellationToken.None);
+        var fields = await ProductModelSavedValues.SavedFieldsAsync(db, seed.Tenant.Id, stamped.Id, await CardsAsync(db, seed), "Siyah", CancellationToken.None);
         Assert.NotNull(fields);
         Assert.Equal((stamped.Description, seed.Brand, (int?)24, (int?)1, (decimal?)10m), (fields.Description, fields.BrandId!.Value, fields.WarrantyMonths, fields.DeliveryDays, fields.VatRate));
-        Assert.True(ProductModelLinks.HoldsSavedFields(stamped, [seed.Now, saved]));
-        Assert.False(ProductModelLinks.HoldsSavedFields(stamped, [saved.AddTicks(10)]));
+        Assert.True(ProductModelSavedValues.HoldsSavedFields(stamped, [seed.Now, saved]));
+        Assert.False(ProductModelSavedValues.HoldsSavedFields(stamped, [saved.AddTicks(10)]));
 
         // Every card a draft: the emptied warranty becomes the model's.
         await db.Products.Where(x => x.Id == siyah.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, ProductStatus.Draft));
-        await ProductModelLinks.WriteFieldsAsync(db, seed.Tenant.Id, mavi.Id, warrantyEmptied: true, saved.AddMinutes(1), CancellationToken.None);
+        await ProductModelSavedValues.WriteFieldsAsync(db, seed.Tenant.Id, mavi.Id, warrantyEmptied: true, saved.AddMinutes(1), CancellationToken.None);
         var emptied = await ModelAsync(db, seed, "CHR-W1");
         Assert.Equal(((int?)null, (DateTimeOffset?)saved.AddMinutes(1), before.Version + 2), (emptied.WarrantyMonths, emptied.FieldsSavedAt?.ToUniversalTime(), emptied.Version));
         await transaction.RollbackAsync();
@@ -132,25 +132,25 @@ public sealed class ModelSavedValuesCharacterizationPostgreSqlTests(PostgreSqlTe
         await db.SaveChangesAsync();
         var model = await ModelAsync(db, seed, "CHR-A1");
         (Guid, Guid?, string?, decimal?, bool?)[] opened = [(kumas.Id, pamuk.Id, null, null, null), (renk.Id, siyahRenk.Id, null, null, null)];
-        Assert.Null(await ProductModelLinks.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed), opened, CancellationToken.None));
+        Assert.Null(await ProductModelSavedValues.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed), opened, CancellationToken.None));
 
         var saved = seed.Now.AddHours(1);
-        await ProductModelLinks.WriteAttributesAsync(db, seed.Tenant.Id, siyah.Id, saved, CancellationToken.None);
+        await ProductModelSavedValues.WriteAttributesAsync(db, seed.Tenant.Id, siyah.Id, saved, CancellationToken.None);
         var stamped = await ModelAsync(db, seed, "CHR-A1");
         Assert.Equal(((DateTimeOffset?)saved, saved, model.Version + 1), (stamped.AttributesSavedAt?.ToUniversalTime(), stamped.UpdatedAt.ToUniversalTime(), stamped.Version));
         // The colour attribute stays the card's: the record holds Kumaş = Pamuk only, and the opened card's Renk is not compared.
-        var rows = await ProductModelLinks.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed), opened, CancellationToken.None);
+        var rows = await ProductModelSavedValues.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed), opened, CancellationToken.None);
         Assert.NotNull(rows);
         Assert.Equal((kumas.Id, (Guid?)pamuk.Id), (Assert.Single(rows).AttributeId, rows[0].ValueId));
-        Assert.Null(await ProductModelLinks.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed),
+        Assert.Null(await ProductModelSavedValues.SavedAttributesAsync(db, seed.Tenant.Id, model.Id, await CardsAsync(db, seed),
             [(kumas.Id, keten.Id, null, null, null)], CancellationToken.None));
-        Assert.True(ProductModelLinks.HoldsSavedAttributes(saved, [seed.Now, saved]));
-        Assert.False(ProductModelLinks.HoldsSavedAttributes(null, [seed.Now]));
-        Assert.Equal($"{kumas.Id:N}|{pamuk.Id:N}|a|1.5|True", ProductModelLinks.AttributeKey(kumas.Id, pamuk.Id, " a ", 1.5000m, true));
+        Assert.True(ProductModelSavedValues.HoldsSavedAttributes(saved, [seed.Now, saved]));
+        Assert.False(ProductModelSavedValues.HoldsSavedAttributes(null, [seed.Now]));
+        Assert.Equal($"{kumas.Id:N}|{pamuk.Id:N}|a|1.5|True", ProductModelSavedValues.AttributeKey(kumas.Id, pamuk.Id, " a ", 1.5000m, true));
 
         // A second write of the same set replaces nothing but stamps the record again.
         var first = await db.ProductModelAttributes.AsNoTracking().SingleAsync(x => x.ModelId == model.Id);
-        await ProductModelLinks.WriteAttributesAsync(db, seed.Tenant.Id, siyah.Id, saved.AddMinutes(1), CancellationToken.None);
+        await ProductModelSavedValues.WriteAttributesAsync(db, seed.Tenant.Id, siyah.Id, saved.AddMinutes(1), CancellationToken.None);
         Assert.Equal(first.Id, (await db.ProductModelAttributes.AsNoTracking().SingleAsync(x => x.ModelId == model.Id)).Id);
         Assert.Equal(model.Version + 2, (await ModelAsync(db, seed, "CHR-A1")).Version);
         await transaction.RollbackAsync();

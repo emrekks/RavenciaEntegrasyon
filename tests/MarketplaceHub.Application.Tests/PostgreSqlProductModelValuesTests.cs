@@ -194,7 +194,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
     }
 
     // Phase C: the editor's GET of every card of a rich catalog is byte-identical before the backfill and after it. The
-    // reference is today's rule (ProductModelLinks.SavedFieldsAsync, else ProductFamilySharedFields.ModelValues), kept here.
+    // reference is today's rule (ProductModelSavedValues.SavedFieldsAsync, else ProductFamilySharedFields.ModelValues), kept here.
     [PostgreSqlFact]
     public async Task TheEditorsResponse_IsTheSame_BeforeAndAfterTheBackfill_AndWithAScrambledRecordShowsOnlyTheModelsFields()
     {
@@ -284,7 +284,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         string? ColorOf(Guid id) => signatures.Where(x => x.ProductId == id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color));
         var cardFields = ordered.Select(x => new ProductFamilySharedFields.CardFields(x.Id, ColorOf(x.Id), x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays)).ToList();
         var opened = family.Single(x => x.Id == productId);
-        var fields = await ProductModelLinks.SavedFieldsAsync(db, tenantId, opened.FamilyId, family, ColorOf(productId), CancellationToken.None)
+        var fields = await ProductModelSavedValues.SavedFieldsAsync(db, tenantId, opened.FamilyId, family, ColorOf(productId), CancellationToken.None)
             ?? ProductFamilySharedFields.ModelValues(cardFields, ColorOf(productId));
         return (fields.Title, fields.Description, fields.BrandId, fields.CategoryId, fields.VatRate, fields.VatInclusion, fields.WarrantyMonths, fields.DeliveryDays);
     }

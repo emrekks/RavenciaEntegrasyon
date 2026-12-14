@@ -4,9 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The model record's saved values: its shared fields and category attributes (Faz 2, KATALOG-14 phase B): the editor's
-// editor's write-through and its read, and the deploy-time recompute of the models the editor has not saved.
-public static partial class ProductModelLinks
+// The model record's saved values (Faz 2, KATALOG-14 phase B): its shared fields and its category attributes (which are the
+// model's, not the colour's), the editor's write-through and its read, and the deploy-time recompute of the models the editor
+// has not saved. The links themselves are ProductModelLinks'.
+public static class ProductModelSavedValues
 {
     // Faz 2: the model's category attributes. The colour attributes (Renk, Web Color) stay each card's.
     private static async Task<HashSet<Guid>> ColorAttributeIdsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> attributeIds, CancellationToken cancellationToken)
@@ -174,7 +175,7 @@ public static partial class ProductModelLinks
 
     // The editor saved the model's fields: the model record is marked as saved by the editor (FieldsSavedAt, the editor's
     // read of the record). KATALOG-14 D5 step B2b (review 1): the fields themselves are not written here. The save's own
-    // transaction gave the model every field it changed, under the model row lock (ModelMirror, from ProductModelLinks
+    // transaction gave the model every field it changed, under the model row lock (ModelMirror, from ProductModelLinkCapture
     // .Capture); a field this save did not change is the model's already, and writing it again from the card here, after
     // the commit and outside the lock, could put back a value another save wrote meanwhile. The one value ModelMirror does
     // not carry is an emptied warranty (a draft saved with it emptied): it becomes the model's when this save emptied it and

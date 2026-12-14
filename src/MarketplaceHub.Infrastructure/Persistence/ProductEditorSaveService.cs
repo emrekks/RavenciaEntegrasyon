@@ -336,10 +336,10 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             var keys = await ProductModelLinks.KeysOfProductsAsync(db, tenantId, [.. familyProductIds.Append(productId).Distinct()], cancellationToken);
             await ProductModelLinks.ReconcileAsync(db, tenantId, keys, now, cancellationToken);
             if (!(command.FamilySharedFields ?? []).Any(ProductFamilySharedFields.IsKnown)) return;
-            try { await ProductModelLinks.WriteFieldsAsync(db, tenantId, productId, command.ClearWarrantyMonths && command.WarrantyMonths is null, now, cancellationToken); }
+            try { await ProductModelSavedValues.WriteFieldsAsync(db, tenantId, productId, command.ClearWarrantyMonths && command.WarrantyMonths is null, now, cancellationToken); }
             catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }
             if ((command.FamilySharedFields ?? []).Contains(ProductFamilySharedFields.Attributes, StringComparer.Ordinal) && command.Attributes is not null)
-                await ProductModelLinks.WriteAttributesAsync(db, tenantId, productId, now, cancellationToken);
+                await ProductModelSavedValues.WriteAttributesAsync(db, tenantId, productId, now, cancellationToken);
         }
         // KATALOG-6: the failure is recorded as a PRODUCT_MODEL_LINK_FAILED issue instead of vanishing.
         catch (Exception exception) when (exception is DbException or InvalidOperationException) { await ProductModelLinks.RecordLinkFailureAsync(db, tenantId, exception, timeProvider.GetUtcNow()); }

@@ -17,8 +17,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // An unlinked card simply follows today's model-code rule, so a link that is missing or late is never wrong, only late.
 // Only FamilyId of the cards is written (raw updates): no card's Version, UpdatedAt or other column changes.
 // AppDbContext runs it after every save that adds, deletes or re-codes a card or variant or changes a card's brand;
-// the raw-SQL deletes (product delete, connection data purge, Tam Sıfırlama) call it themselves.
-public static partial class ProductModelLinks
+// the raw-SQL deletes (product delete, connection data purge, Tam Sıfırlama) call it themselves. What a save brings is read
+// before its write by ProductModelLinkCapture; the record's saved fields and attributes are ProductModelSavedValues'.
+public static class ProductModelLinks
 {
     public const string AmbiguousCode = "PRODUCT_MODEL_AMBIGUOUS";
     public const string AmbiguousKeyPrefix = "product-model-ambiguous:";
