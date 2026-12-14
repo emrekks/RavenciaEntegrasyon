@@ -640,25 +640,6 @@ public static partial class ProductModelLinks
               AND (@all OR m."ProductId" = ANY(@products)) AND m."FamilyId" IS DISTINCT FROM p."FamilyId"
             """, [new NpgsqlParameter("tenant", tenantId), new NpgsqlParameter("all", productIds is null), new NpgsqlParameter("products", productIds ?? [])], cancellationToken);
 
-    // Faz 2 computed the fields of models the editor had not saved from their cards at every deploy. KATALOG-14 phase D5b:
-    // the model is the source of its fields; nothing recomputes them from the cards any more (DatabaseMigrator still calls
-    // this, so a rollback build is one method away). Returns 0.
-    public static Task<int> RecomputeUnsavedFieldsAsync(AppDbContext db, CancellationToken cancellationToken) => Task.FromResult(0);
-
-    // Faz 2 (editor read): the model record's shared fields for the editor, when they are the cards' current values: the
-    // editor saved them (FieldsSavedAt) after the last change of every card of the family, every card is linked to this
-    // model and the model's category is one a card holds. Null otherwise: the editor goes by the cards' majority
-    // (ProductFamilySharedFields.ModelValues) as before. The name is given with the opened card's colour.
-    public static async Task<ProductFamilySharedFields.ModelFields?> SavedFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, string? openedColor, CancellationToken cancellationToken)
-    {
-        if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
-        var model = await db.ProductModels.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == modelId, cancellationToken);
-        if (model is null || !HoldsSavedFields(model, cards.Select(x => x.UpdatedAt))) return null;
-        return new ProductFamilySharedFields.ModelFields(
-            ProductFamilySharedFields.TitleFor(model.Title, model.TitleColor, openedColor), model.Description, model.BrandId, model.CategoryId,
-            model.VatRate, model.VatInclusion, model.WarrantyMonths, model.DeliveryDays);
-    }
-
     // KATALOG-14 D5 (B1 review): deletes the given models, which the query keeps to those without a colour card. The check
     // reads READ COMMITTED, so a card another save adds to such a model and commits while the delete runs is not seen by it;
     // the key products.FamilyId -> product_models is ON DELETE RESTRICT (20261127170948_ProductFamilyRestrict), so the
@@ -695,35 +676,6 @@ public static partial class ProductModelLinks
 
     // The key of products.FamilyId (EF's name for the composite key (TenantId, FamilyId) -> product_models (TenantId, Id)).
     public const string ProductFamilyKeyName = "FK_products_product_models_TenantId_FamilyId";
-
-    // The record holds the owner's saved fields (the editor shows them): the editor saved them (FieldsSavedAt) after the
-    // last change of every card. ProductModelValues leaves such fields as they are, so the editor and the nightly scan never
-    // take turns overwriting each other. KATALOG-14 D5 step B2a: no card copy is consulted (the category every card reads
-    // is the record's own, EffectiveCatalog), so a stale copy never makes a saved record look unsaved.
-    internal static bool HoldsSavedFields(ProductModel model, IEnumerable<DateTimeOffset> cardsUpdatedAt) =>
-        model.FieldsSavedAt is { } savedAt && cardsUpdatedAt.All(updatedAt => updatedAt <= savedAt);
-
-    // The editor saved the model's fields: the model record is marked as saved by the editor (FieldsSavedAt, the editor's
-    // read of the record). KATALOG-14 D5 step B2b (review 1): the fields themselves are not written here. The save's own
-    // transaction gave the model every field it changed, under the model row lock (ModelMirror, from ProductModelLinks
-    // .Capture); a field this save did not change is the model's already, and writing it again from the card here, after
-    // the commit and outside the lock, could put back a value another save wrote meanwhile. The one value ModelMirror does
-    // not carry is an emptied warranty (a draft saved with it emptied): it becomes the model's when this save emptied it and
-    // all the model's cards are drafts (review, 16 Nov 2026), written under the model row lock.
-    public static async Task WriteFieldsAsync(AppDbContext db, Guid tenantId, Guid productId, bool warrantyEmptied, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        await ProductModelLinkCapture.LockModelsOfCardsAsync(db, tenantId, [productId], [], cancellationToken);
-        var familyId = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.FamilyId).SingleOrDefaultAsync(cancellationToken);
-        if (familyId is null) return;
-        var emptyWarranty = warrantyEmptied
-            && !await db.Products.AnyAsync(x => x.TenantId == tenantId && x.FamilyId == familyId && x.Status != ProductStatus.Draft, cancellationToken);
-        await db.ProductModels.Where(x => x.TenantId == tenantId && x.Id == familyId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.WarrantyMonths, x => emptyWarranty ? null : x.WarrantyMonths)
-                .SetProperty(x => x.FieldsSavedAt, now).SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
-        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-    }
 
     // The editor's family with the model link: the cards linked to the opened card's model, plus the model-code rule's
     // cards that are linked to no model (a colour that came in since), less a card linked to another model.
