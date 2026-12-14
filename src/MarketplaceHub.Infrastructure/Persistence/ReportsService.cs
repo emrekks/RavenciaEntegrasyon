@@ -646,7 +646,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     private async Task<Dictionary<Guid, decimal>?> MarketplaceCommissionsAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         IReadOnlyList<ReportLineRow> lines, CancellationToken cancellationToken)
     {
-        var platforms = allowed.Values.Where(channel => channel.PlatformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama).ToDictionary(channel => channel.Id, channel => channel.PlatformCode);
+        var platforms = allowed.Values.Where(channel => ReportMarketplaceCommissions.ReadsOrderCommission(channel.PlatformCode)).ToDictionary(channel => channel.Id, channel => channel.PlatformCode);
         var own = orders.Where(order => platforms.ContainsKey(order.ConnectionId)).ToList();
         if (own.Count == 0) return null;
         var storeIds = platforms.Keys.ToArray();

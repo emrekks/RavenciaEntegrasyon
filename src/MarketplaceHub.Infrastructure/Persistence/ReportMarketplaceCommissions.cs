@@ -23,13 +23,10 @@ internal static class ReportMarketplaceCommissions
     internal const string HepsiburadaCharge = "Commission";
 
     // Where the real commission of an order comes from, as the order's profit names it.
-    public static string SourceLabel(string platformCode) => platformCode switch
-    {
-        PlatformCodes.Hepsiburada => "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
-        PlatformCodes.N11 => "N11 hakediş kaydındaki oran ve tahsil edilen tutardan",
-        PlatformCodes.Pazarama => "Pazarama finans hareketlerinden",
-        _ => "Pazaryerinin finans kayıtlarından"
-    };
+    public static string SourceLabel(string platformCode) => PlatformProfile.TryOf(platformCode)?.OrderCommissionSource ?? "Pazaryerinin finans kayıtlarından";
+
+    // The marketplaces whose own finance records give an order's real commission (PlatformProfile.OrderCommissionSource).
+    public static bool ReadsOrderCommission(string? platformCode) => PlatformProfile.TryOf(platformCode)?.OrderCommissionSource is not null;
 
     // ActiveLines: the order's lines with units not cancelled; Packages: the Hepsiburada package numbers of its current
     // packages that are not cancelled (empty for the other marketplaces).
