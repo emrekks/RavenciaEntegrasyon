@@ -20,10 +20,9 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
 
     internal async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
+        var marketplaceCodes = PlatformProfile.MarketplaceCodes;
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId
-            && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11
-                || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm),
-            cancellationToken);
+            && marketplaceCodes.Contains(x.PlatformCode), cancellationToken);
         // KUYRUK-9 (16 Nov 2026): named instead of the generic F3_JOB_REJECTED; still blocked, a missing connection stays missing.
         if (connection is null) throw new JobProcessingException(JobExecutionResult.Blocked("CONNECTION_TEST_TARGET_NOT_FOUND", "Test edilecek mağaza bağlantısı panelde bulunamadı ya da desteklenen bir pazaryerine ait değil; test yapılmadı."));
         var now = timeProvider.GetUtcNow(); connection.LastTestedAt = now;
@@ -84,7 +83,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
             connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.NotSupported, connection.LastErrorCode,
-                $"{(connection.PlatformCode is PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Hepsiburada")} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
+                $"{MarketplaceDisplayNames.Of(connection.PlatformCode)} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
         }
         if (connection.PlatformCode == PlatformCodes.Shopify && discovery.Value is not null
             && !new[] { MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }.All(code => discovery.Value.Any(item => item.Code == code && item.SupportLevel == "SUPPORTED")))

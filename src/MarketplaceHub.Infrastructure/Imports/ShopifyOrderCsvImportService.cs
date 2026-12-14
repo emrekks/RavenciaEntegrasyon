@@ -192,7 +192,10 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
     // A stage of the import: stops with a refusal, or goes on with its value.
     private readonly record struct ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult>? Refusal, T Value)
     {
-        public static implicit operator ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult> refusal) => new(refusal, default!);
+        // Only a refusal stops the import: a succeeded result here would end it silently with that answer, so it throws.
+        public static implicit operator ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult> refusal) => new(refusal.Succeeded
+            ? throw new InvalidOperationException("A Shopify CSV import stage stops only with a refusal; it was given a succeeded result. Return new(null, value) to go on.")
+            : refusal, default!);
     }
 
     // The file read as UTF-8 within 10 MiB and parsed; a file too large, not UTF-8 or refused by the parser stops the import.

@@ -179,4 +179,64 @@ public sealed class ActionJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await run.RunAsync("same-job-again", MarketplaceJobTypes.ReturnAction, port, payloadJson, run.NewId());
         await run.MatchesAsync($"ActionJobs/trendyol-return_action-{scenario}.golden.json");
     }
+
+    // ---- ONE ACCEPTED RUN ON ITS LEASED ROW ----------------------------------------------------------------------------
+
+    // ARC-006 (14 Dec 2026): RunHandlerOutcomeGoldenPostgreSqlTests pins these two types only on a payload they cannot read.
+    // This pins the success of one run the way a worker runs it: the job's own leased row (its progress fields), the
+    // marketplace accepting the write, the read-back, the result and every row left, recorded from the code of that day.
+    public static TheoryData<string> AcceptedJobTypes => new() { MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction };
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(AcceptedJobTypes))]
+    public async Task AnAcceptedActionJobOnItsLeasedRowEndsAsItDid(string jobType)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var isReturn = jobType == MarketplaceJobTypes.ReturnAction;
+        var run = await SeedAsync("TRENDYOL", writesOn: true, claim: isReturn);
+        var jobId = run.NewId();
+        run.Known[jobId] = "job";
+        string payload;
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            if (isReturn)
+            {
+                var claimId = await db.ReturnClaims.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.Id).SingleAsync();
+                var decision = new ReturnDecision
+                {
+                    Id = run.NewId(),
+                    TenantId = run.Tenant.Id,
+                    ClaimId = claimId,
+                    Action = "APPROVE",
+                    Explanation = "golden karar",
+                    IdempotencyKey = "golden-return-decision",
+                    Status = "PENDING",
+                    ActorUserId = run.NewId(),
+                    CreatedAt = Start.AddMinutes(-1)
+                };
+                run.Known[decision.Id] = "decision";
+                run.Known[decision.ActorUserId] = "actor";
+                db.ReturnDecisions.Add(decision);
+                payload = $$"""{"decisionId":"{{decision.Id}}"}""";
+            }
+            else
+            {
+                var packageId = await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.Id).SingleAsync();
+                payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, packageId, "PICKING", "{\"lines\":[{\"lineId\":1,\"quantity\":2}]}"));
+            }
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = jobType, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-accepted:{jobId:N}", EffectIdempotencyKey = $"golden-accepted:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
+            await db.SaveChangesAsync();
+        }
+
+        var claimRemote = TrendyolJsonMapper.Returns(ContractFixture.Read("Trendyol/getClaims-docs-sample.json")).Items[0];
+        var port = new GoldenMarketplace();
+        port.Answers["orders.PackageAction"] = args => AdapterResult<PackageActionResult>.Success(new(((PackageActionCommand)args[0]!).ExternalPackageId, "ACCEPTED", "op-1"));
+        port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(Order("Picking"));
+        port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Success(new(claimRemote.ExternalClaimId, "ACCEPTED", "return-op-1"));
+        port.Answers["returns.Get"] = _ => AdapterResult<RemoteReturnClaim>.Success(claimRemote with { RawStatus = "Accepted", LastModifiedAt = Start.AddMinutes(-1), Lines = [.. claimRemote.Lines.Select(line => line with { RawStatus = "Accepted" })] });
+
+        var result = await run.RunAsync("accepted", jobType, port, payload, jobId);
+        Assert.True(result.Succeeded);
+        await run.MatchesAsync($"ActionJobs/trendyol-{jobType.ToLowerInvariant()}-accepted-leased-row.golden.json");
+    }
 }
