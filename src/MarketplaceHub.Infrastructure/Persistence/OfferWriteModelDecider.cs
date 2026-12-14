@@ -1,6 +1,5 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -58,18 +57,19 @@ internal sealed class OfferWriteModelDecider
         if (observations is not { CurrentIsDecision: true } || !shadow.DecidesFromModel(platformCode)) return Legacy;
         var due = offers.Where(row => row.Inventory is InventoryItem inventory && (marksCurrent is null || !marksCurrent(row.Offer, inventory))).Select(row => row.Offer.Id).Distinct().ToArray();
         var read = await shadow.ReadDecisionRowsAsync(db, tenantId, due, cancellationToken);
-        var accepted = shadow.AcceptedReasons(platformCode);
-        // A price Trendyol refused (owner decision of 27 Nov 2026; marks exist on Trendyol connections only) bars the offer from any accepted reason.
-        IReadOnlySet<Guid> refused = accepted.Count > 0
-            ? (await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken)).Keys.ToHashSet() : new HashSet<Guid>();
         var rowsRead = read ?? new Dictionary<Guid, OfferWriteState>();
+        var accepted = shadow.AcceptedReasons(platformCode);
+        // With a reason accepted: a price Trendyol refused (owner decision of 27 Nov 2026) bars its offer, and only a send in flight on
+        // a job still queued, running or retrying stands for its value. Read on the shadow's own connection with its timeout; when
+        // that read fails the build fails open toward sending: no reason is accepted in it (the plain decision, legacy wherever the
+        // model parts), never a lane left out and never a failed build (review of 14 Dec 2026).
+        IReadOnlySet<Guid> refused = new HashSet<Guid>();
         IReadOnlySet<Guid>? active = null;
-        if (accepted.Contains(OfferWriteDecision.InFlightCarriesValue))
+        if (accepted.Count > 0)
         {
             var inFlight = rowsRead.Values.SelectMany(row => new[] { row.StockInFlightJobId, row.PriceInFlightJobId }).OfType<Guid>().Distinct().ToArray();
-            active = inFlight.Length == 0 ? new HashSet<Guid>() : (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && inFlight.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-                .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
+            if (await shadow.ReadAcceptGuardsAsync(db, tenantId, connectionId, inFlight, cancellationToken) is { } guards) (refused, active) = (guards.Refused, guards.Active);
+            else accepted = new HashSet<string>();
         }
         return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active };
     }

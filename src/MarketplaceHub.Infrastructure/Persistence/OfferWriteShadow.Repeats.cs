@@ -121,7 +121,7 @@ internal sealed partial class OfferWriteShadow
                     OfferId = row.OfferId,
                     Kind = ReconcileKind,
                     // One row per offer and standing difference (not per run): an hourly run seeing the same difference adds nothing.
-                    Fingerprint = Short($"{cycle}:{why}:{(legacySends ? "LEGACY_SENDS" : "LEGACY_WAITS")}:s{row.StockDesiredVersion}:p{row.PriceDesiredVersion}", 200)!,
+                    Fingerprint = Short($"{cycle}:{why}:{(legacySends ? "LEGACY_SENDS" : "LEGACY_WAITS")}:s{row.StockDesiredVersion}:p{row.PriceDesiredVersion}:o{SeenValues(byVariant.GetValueOrDefault(variant))}", 200)!,
                     Detail = JsonSerializer.Serialize(new { cycle, runId, legacySends, modelSends, why, code = row.Code, platform = row.PlatformCode }),
                     CreatedAt = DateTimeOffset.UtcNow
                 });
@@ -129,6 +129,11 @@ internal sealed partial class OfferWriteShadow
             await InTransactionAsync(connection, transaction => InsertDiffsAsync(connection, transaction, diffs, token), token);
         }, cancellationToken);
     }
+
+    // The values a read saw (stock/sale), for the fingerprint: two different observed values are two rows.
+    private static string SeenValues(NightlyReadRow? read) =>
+        read is null ? "-" : string.Join('/', new[] { MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice }
+            .Select(field => read.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "-"));
 
     // The model's answer for one variant of a reconcile read.
     internal static (bool Sends, string Why) ReconcileDue(NightlyReadRow? read, OfferWriteState? row)

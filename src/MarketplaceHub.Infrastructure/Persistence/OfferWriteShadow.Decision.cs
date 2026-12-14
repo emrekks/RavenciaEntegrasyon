@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -101,6 +102,36 @@ internal sealed partial class OfferWriteShadow
         {
             Interlocked.Increment(ref decisionReadFailures);
             logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
+            return null;
+        }
+    }
+
+    // A test's hook: runs first in ReadAcceptGuardsAsync (a read that fails or hangs).
+    internal Func<CancellationToken, Task>? BeforeAcceptGuards { get; init; }
+
+    // What an accepted reason needs besides the model rows: the variants whose price Trendyol refused (open marks) and which of the
+    // given in-flight jobs are still queued, running or retrying. On the shadow's own connection and timeout, never the build's
+    // context or transaction; null when it cannot be read in time (counted as a failed model read, logged): the caller then
+    // accepts nothing in that build.
+    internal async Task<(IReadOnlySet<Guid> Refused, IReadOnlySet<Guid> Active)?> ReadAcceptGuardsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] inFlightJobs, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(Timeout);
+            if (BeforeAcceptGuards is { } hook) await hook(timeout.Token);
+            await using var connection = Source(db)();
+            if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
+            HashSet<Guid> active = [];
+            await InTransactionAsync(connection, async transaction => active = await ActiveJobsAsync(connection, transaction, inFlightJobs, timeout.Token), timeout.Token);
+            await using var guards = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            var refused = (await TrendyolPriceRefusal.OpenMarksAsync(guards, tenantId, connectionId, timeout.Token)).Keys.ToHashSet();
+            return (refused, active);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref decisionReadFailures);
+            logger?.LogWarning(exception, "Offer write model decision: the accepted reasons' guards could not be read; this build accepts no reason");
             return null;
         }
     }

@@ -10,16 +10,17 @@ namespace MarketplaceHub.Application.Tests;
 // a held price or the switch empty send as legacy does.
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
-    private static OfferWriteShadow Accepting(string? accept) => new(true, null, TimeSpan.FromSeconds(10))
+    private static OfferWriteShadow Accepting(string? accept, Func<CancellationToken, Task>? guards = null, TimeSpan? timeout = null) => new(true, null, timeout ?? TimeSpan.FromSeconds(10))
     {
+        BeforeAcceptGuards = guards,
         Mirror = true,
         DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" },
         Accept = accept is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["TRENDYOL"] = accept }
     };
 
-    private async Task<(ServiceResult<PriceInventoryDraft> Draft, long Accepted)> BuildWithAsync(Seeded seed, string? accept, IReadOnlyCollection<Guid>? heldPrices = null)
+    private async Task<(ServiceResult<PriceInventoryDraft> Draft, long Accepted)> BuildWithAsync(Seeded seed, string? accept, IReadOnlyCollection<Guid>? heldPrices = null, OfferWriteShadow? given = null)
     {
-        var shadow = Accepting(accept);
+        var shadow = given ?? Accepting(accept);
         using var scope = OfferWriteShadow.Use(shadow);
         await using var db = fixture.CreateContext();
         var draft = await new PriceInventoryComposer(db, new OfferWriteObservations()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, PriceHeldVariantIds = heldPrices }, CancellationToken.None);
@@ -121,5 +122,32 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             var over = await BuildWithAsync(seed, OfferWriteDecision.InFlightCarriesValue);
             Assert.Equal((legacy.Draft.Value.PayloadJson, 0L), (over.Draft.Value!.PayloadJson, over.Accepted));
         }
+    }
+
+    // Re-review of 14 Dec 2026: the guards an accepted reason needs (open price refusals, the in-flight jobs' states) are read on the
+    // shadow's own connection with its timeout. A read that fails or runs past it fails open toward sending: that build accepts no
+    // reason, so with both reasons listed the request is byte for byte legacy's, and the build itself does not fail.
+    [PostgreSqlFact]
+    public async Task AGuardReadThatFailsOrTimesOutAcceptsNothingAndTheBuildSendsAsLegacy()
+    {
+        var seed = await SeedAsync(available: 5m);
+        await ConfirmModelAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, (string?)null));
+        var both = $"{OfferWriteDecision.ValueAlreadyConfirmed},{OfferWriteDecision.InFlightCarriesValue}";
+        var legacy = await BuildWithAsync(seed, null);
+        Assert.Single(legacy.Draft.Value!.Lines);
+        // The same build with the guards readable accepts (the price line goes no more): the failing reads below change exactly that.
+        Assert.Equal(1L, (await BuildWithAsync(seed, both)).Accepted);
+
+        var failing = Accepting(both, _ => throw new InvalidOperationException("guards down"));
+        var failed = await BuildWithAsync(seed, both, given: failing);
+        Assert.Equal((legacy.Draft.Value.PayloadJson, 0L, 1L), (failed.Draft.Value!.PayloadJson, failed.Accepted, failing.DecisionReadFailures));
+
+        var hanging = Accepting(both, token => Task.Delay(TimeSpan.FromSeconds(30), token), TimeSpan.FromMilliseconds(300));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var timedOut = await BuildWithAsync(seed, both, given: hanging);
+        Assert.Equal((legacy.Draft.Value.PayloadJson, 0L, 1L), (timedOut.Draft.Value!.PayloadJson, timedOut.Accepted, hanging.DecisionReadFailures));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
     }
 }

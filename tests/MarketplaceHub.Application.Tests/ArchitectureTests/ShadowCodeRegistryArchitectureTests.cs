@@ -43,7 +43,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // (OfferWriteShadow.Decision.cs) and the measured counterparts of the repeat rules and the reconcile diff (OfferWriteShadow.Repeats.cs).
             // Raised 1708 -> 1713 on 14 Dec 2026 (review M2, L3): the price-lane-only start-up line of the Accept switch and a reconcile
             // fingerprint stable per offer and difference.
-            1713),
+            // Raised 1713 -> 1749 on 14 Dec 2026 (re-review): the accepted reasons' guards read on the shadow's own connection and
+            // timeout, failing open toward sending, and the read value in the reconcile fingerprint.
+            1749),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
