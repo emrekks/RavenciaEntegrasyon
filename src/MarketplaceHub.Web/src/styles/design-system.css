@@ -2937,7 +2937,7 @@ button,
 /* UI Kit geometry contract: shared type and control dimensions. Keep these
    tokens and component rules together so route-specific styles cannot create
    a second size system. */
-body {
+@layer base { body {
   font-size: 16px;
   line-height: 1.5;
 }
@@ -2958,7 +2958,7 @@ h3 { font-size: 16px; }
 
 small,
 .small { font-size: 14px; }
-
+ }
 .app-shell.stitch-shell main :where(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]), select, textarea) {
   min-height: 46px;
   padding: 11px 12px;
@@ -4248,7 +4248,7 @@ small,
 
 /* Product status uses compact square platform marks. The full horizontal
    artwork remains reserved for order, return, and invoice order details. */
-.app-shell.stitch-shell main .platform-square-mark, .rr-layer.rr-layer .platform-square-mark {
+@layer features { .app-shell.stitch-shell main .platform-square-mark, .rr-layer.rr-layer .platform-square-mark {
   display: grid;
   width: 34px;
   height: 34px;
@@ -4289,7 +4289,7 @@ small,
 .app-shell.stitch-shell main .platform-square-mark.is-sm, .rr-layer.rr-layer .platform-square-mark.is-sm { display: inline-grid; width: 20px; height: 20px; flex: 0 0 20px; margin-right: 2px; border-radius: 7px; vertical-align: -5px; }
 .app-shell.stitch-shell main .integration-filter-menu button .platform-square-mark.is-sm { margin-right: 0; vertical-align: baseline; }
 .app-shell.stitch-shell main .invoice-bulk-status-platform .platform-square-mark.is-sm { width: 24px; height: 24px; flex-basis: 24px; margin-right: 0; vertical-align: baseline; }
-
+ }
 /* A mapped marketplace listing is connected, but not necessarily published. */
 
 .app-shell.stitch-shell main .integration-settings-modal > .integration-inline-workspace > .split {
@@ -4361,7 +4361,7 @@ small,
 
 /* UI kit feedback language: inline messages, async states and toasts share
    the same compact callout geometry and semantic color treatment. */
-.app-shell.stitch-shell main :is(.error, .notice) {
+@layer features { .app-shell.stitch-shell main :is(.error, .notice) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -4379,7 +4379,7 @@ small,
 .app-shell.stitch-shell main :is(.error, .notice) > span {
   min-width: 0;
 }
-
+ }
 .app-shell.stitch-shell main :is(.error, .notice)::before {
   display: block;
   width: 8px;
@@ -5726,14 +5726,14 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .invoice-reference-actions-menu { position: relative; width: 100%; min-width: 0; }
 .app-shell.stitch-shell main .invoice-reference-actions-trigger { display: inline-flex; width: 100%; min-width: 0; min-height: 36px; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-sm); font-size: var(--rv-font-size-xs); font-weight: 700; }
 .app-shell.stitch-shell main .invoice-reference-actions-trigger:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); border-color: var(--rv-color-border-strong); }
-.invoice-reference-actions-trigger .ui-icon { width: 14px; height: 14px; flex: 0 0 14px; }
+@layer features { .invoice-reference-actions-trigger .ui-icon { width: 14px; height: 14px; flex: 0 0 14px; }
 .invoice-reference-actions-popover { position: fixed; z-index: var(--rv-z-dropdown); display: grid; width: max-content; min-width: min(220px, calc(100vw - 32px)); max-width: calc(100vw - 32px); gap: 2px; padding: 5px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-md); box-shadow: var(--rv-shadow-lg); }
 .invoice-reference-actions-popover > button { display: block; width: 100%; min-width: 0; min-height: 36px; padding: 7px 9px; color: var(--rv-color-ink); background: transparent; border: 0; border-radius: var(--rv-radius-sm); font-size: var(--rv-font-size-xs); font-weight: 600; text-align: left; white-space: normal; }
-.invoice-reference-actions-popover > button:hover:not(:disabled) { color: var(--rv-color-ink); background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); }
+ }.invoice-reference-actions-popover > button:hover:not(:disabled) { color: var(--rv-color-ink); background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); }
 .invoice-reference-actions-popover > button:disabled { color: var(--rv-color-muted); cursor: not-allowed; opacity: .5; }
 
 /* Make invoice actions read as controls, not as another data tile. */
-.app-shell.stitch-shell main .invoice-detail-summary-facts > div {
+@layer features { .app-shell.stitch-shell main .invoice-detail-summary-facts > div {
   min-height: 0;
   padding: 8px 10px;
   background: color-mix(in srgb, var(--rv-color-surface) 88%, var(--rv-color-primary-soft));
@@ -5745,7 +5745,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .app-shell.stitch-shell main .invoice-reference-platform-heading > strong { margin-right: auto; }
 .app-shell.stitch-shell main .invoice-reference-order:has(> .invoice-reference-select) { padding-left: 34px; }
 .app-shell.stitch-shell main .invoice-reference-order > .invoice-reference-select { right: auto; left: 10px; }
-
+ }
 @media (max-width: 1024px) {
   .publish-platform-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -5753,7 +5753,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   .publish-platform-facts { grid-template-columns: minmax(0, 1fr); }
 }
 
-.platform-update-split {
+@layer features { .platform-update-split {
   display: inline-flex;
   min-width: 0;
   overflow: hidden;
@@ -5762,7 +5762,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   border: 1px solid color-mix(in srgb, var(--rv-color-primary) 42%, var(--rv-color-border));
   border-radius: var(--rv-radius-md);
 }
-.app-shell.stitch-shell main .product-submit-actions .platform-update-split > button {
+ }.app-shell.stitch-shell main .product-submit-actions .platform-update-split > button {
   display: inline-flex;
   min-height: 42px;
   align-items: center;
@@ -5775,13 +5775,13 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   border-radius: 0;
   font-weight: 750;
 }
-.app-shell.stitch-shell main .product-submit-actions .platform-update-split > .platform-update-quick { flex: 1 1 auto; white-space: nowrap; }
-.app-shell.stitch-shell main .product-submit-actions .platform-update-split > .platform-update-settings { flex: 0 0 42px; width: 42px; padding: 0; border-left: 1px solid color-mix(in srgb, var(--rv-color-primary) 34%, var(--rv-color-border)); }
+@layer features { .app-shell.stitch-shell main .product-submit-actions .platform-update-split > .platform-update-quick { flex: 1 1 auto; white-space: nowrap; }
+ }.app-shell.stitch-shell main .product-submit-actions .platform-update-split > .platform-update-settings { flex: 0 0 42px; width: 42px; padding: 0; border-left: 1px solid color-mix(in srgb, var(--rv-color-primary) 34%, var(--rv-color-border)); }
 .app-shell.stitch-shell main .product-submit-actions .platform-update-split > button:hover:not(:disabled) { color: #fff; background: var(--rv-color-primary); }
 .app-shell.stitch-shell main .product-submit-actions .platform-update-split > button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--rv-focus-ring); outline-offset: -3px; }
 .app-shell.stitch-shell main .product-submit-actions .platform-update-split > button:disabled { cursor: not-allowed; opacity: .5; }
 /* The quick editor is a compact version of the full attribute-value manager. */
-.value-mapping-quick-value-backdrop .panel-attribute-quick-modal-card > .panel-attribute-value-editor > div {
+@layer features { .value-mapping-quick-value-backdrop .panel-attribute-quick-modal-card > .panel-attribute-value-editor > div {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--rv-space-3);
 }
@@ -5801,7 +5801,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   min-height: 34px;
   flex: 0 0 34px;
 }
-
+ }
 /* Keep publication facts, labels and badges on one shared alignment scale. */
 .app-shell.stitch-shell main .publish-platform-facts > div {
   grid-template-rows: 20px minmax(30px, auto) auto;
@@ -5815,7 +5815,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   font-size: 12px;
   line-height: 20px;
 }
-.app-shell.stitch-shell main .publish-platform-facts dd {
+@layer features { .app-shell.stitch-shell main .publish-platform-facts dd {
   font-weight: 500;
   display: flex;
   min-width: 0;
@@ -5840,7 +5840,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   border-color: var(--rv-good-border);
   justify-content: center;
 }
-
+ }
 /* Keep status pills sized to their labels inside invoice detail cards. */
 .app-shell.stitch-shell main .invoice-detail-summary > div > .badge,
 .app-shell.stitch-shell main .invoice-detail-summary-facts > div > .badge,
@@ -5851,7 +5851,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   justify-content: flex-start;
 }
 
-.invoice-upload-context {
+@layer features { .invoice-upload-context {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--rv-space-3);
@@ -5881,18 +5881,18 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .invoice-workspace-preview-facts > .is-carrier { order: 7; }
 .invoice-workspace-preview-facts dt { margin: 0; }
 .invoice-workspace-preview-facts dd { margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
-@media (max-width: 1024px) {
-  .invoice-workspace-preview-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.invoice-workspace-preview-lines { overflow-x: auto; border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
+ }@media (max-width: 1024px) {
+  @layer features { .invoice-workspace-preview-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ }}
+@layer features { .invoice-workspace-preview-lines { overflow-x: auto; border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
 .invoice-workspace-preview-line { display: grid; grid-template-columns: minmax(260px, 2.4fr) repeat(5, minmax(86px, .8fr)); align-items: stretch; min-width: 760px; border-top: 1px solid var(--rv-color-border); }
-.invoice-workspace-preview-line > * { display: flex; align-items: center; padding: 12px 14px; min-width: 0; }
+ }.invoice-workspace-preview-line > * { display: flex; align-items: center; padding: 12px 14px; min-width: 0; }
 /* Not "> * + *": a rule ending in a universal sibling made the browser restyle ~3 500 elements of a list page whenever anything
    was added to it (the phone menu, windows). :where keeps the old weight. */
-.invoice-workspace-preview-line > :where(:not(:first-child)) { justify-content: flex-end; border-left: 1px solid var(--rv-color-border); text-align: right; }
+@layer features { .invoice-workspace-preview-line > :where(:not(:first-child)) { justify-content: flex-end; border-left: 1px solid var(--rv-color-border); text-align: right; }
 .invoice-workspace-preview-line-head { border-top: 0; background: var(--rv-color-surface-raised); color: var(--rv-color-ink); font-size: 13px; }
-.invoice-workspace-preview-line-head > * { font-weight: 600; padding-block: 10px; }
-.invoice-workspace-preview-targets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px; color: var(--rv-color-muted); font-size: 13px; }
+ }.invoice-workspace-preview-line-head > * { font-weight: 600; padding-block: 10px; }
+@layer features { .invoice-workspace-preview-targets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px; color: var(--rv-color-muted); font-size: 13px; }
 .invoice-workspace-preview-package { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; background: var(--rv-color-surface-raised); color: var(--rv-color-ink); font-weight: 600; }
 .invoice-workspace-preview-carrier { display: flex; align-items: center; gap: 10px; }
 .invoice-workspace-preview-carrier .cargo-provider-icon { height: 26px; width: auto; max-width: 84px; object-fit: contain; }
@@ -5905,12 +5905,12 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .invoice-workspace-preview-total strong { color: var(--rv-color-ink); font-size: 14px; font-variant-numeric: tabular-nums; }
 .invoice-workspace-preview-total span:last-child strong { color: var(--rv-color-primary); font-size: 17px; }
 .invoice-workspace-preview-blocked { margin: 0; padding: 12px; border-radius: 7px; color: var(--rv-color-warning); background: var(--rv-color-warning-soft); }
-@media (max-width: 680px) {
-  .invoice-workspace-preview-facts { grid-template-columns: minmax(0, 1fr); }
+ }@media (max-width: 680px) {
+  @layer features { .invoice-workspace-preview-facts { grid-template-columns: minmax(0, 1fr); }
   .invoice-workspace-preview-facts > .is-address { grid-column: auto; }
   .invoice-workspace-preview-heading { flex-direction: column; }
-}
-.invoice-upload-context > div {
+ }}
+@layer features { .invoice-upload-context > div {
   display: grid;
   align-content: start;
   justify-items: start;
@@ -5923,13 +5923,13 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 }
 .invoice-upload-context small { color: var(--rv-color-muted); }
 .invoice-upload-context strong { overflow-wrap: anywhere; }
-
+ }
 @media (max-width: 760px) {
-  .invoice-upload-context { grid-template-columns: minmax(0, 1fr); }
-}
+  @layer features { .invoice-upload-context { grid-template-columns: minmax(0, 1fr); }
+ }}
 
 /* Marketplace customer questions workspace */
-.rv-questions-sync-item strong { overflow-wrap: anywhere; color: var(--rv-color-ink); }
+@layer features { .rv-questions-sync-item strong { overflow-wrap: anywhere; color: var(--rv-color-ink); }
 .rv-questions-sync-item small { color: var(--rv-color-subtle); }
 .rv-question-template-editor label { display: grid; gap: 6px; min-width: 0; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .rv-question-template-editor input, .rv-question-template-editor textarea { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 11px; border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-md); background: var(--rv-color-surface-raised); color: var(--rv-color-ink); font: inherit; }
@@ -5967,10 +5967,10 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .rv-question-platform-context > div { display: grid; justify-items: end; gap: 4px; }
 .rv-question-thread-message header { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; color: var(--rv-color-subtle); font-size: 11px; }
 .rv-question-thread-message p { margin: 5px 0 0; color: var(--rv-color-ink); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-@media (max-width: 700px) {
-  .rv-question-platform-context > div { justify-items: end; }
+ }@media (max-width: 700px) {
+  @layer features { .rv-question-platform-context > div { justify-items: end; }
   .rv-question-template-card > div:last-child { justify-content: flex-start; }
-}
+ }}
 
 /* Keep customer questions aligned with the shared Ravencia UI tokens and
    retain compact, readable controls inside the fixed sidebar workspace. */
@@ -5980,7 +5980,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 
 /* Shopify invoice batches use the same table cells and modal language as the
    single-file workflow; each selected order keeps its own document input. */
-.invoice-reference-platform-heading { position: relative; gap: 4px; padding-right: var(--rv-space-2); }
+@layer features { .invoice-reference-platform-heading { position: relative; gap: 4px; padding-right: var(--rv-space-2); }
 .invoice-reference-platform-heading > strong { flex: 1 1 auto; }
 .invoice-reference-select-all { position: static; display: grid; width: 18px; height: 18px; flex: 0 0 18px; place-items: center; transform: none; }
 .invoice-reference-order { position: relative; }
@@ -5995,37 +5995,37 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .invoice-bulk-status-order { display: grid; gap: 3px; font-size: 13px; font-weight: 750; }
 .invoice-bulk-status-order small { color: var(--rv-color-muted); font-size: 11px; font-weight: 500; }
 .invoice-bulk-status-value { justify-self: end; color: var(--rv-color-muted); font-size: 11px; font-weight: 700; text-align: right; }
-
+ }
 @media (max-width: 600px) {
-  .invoice-bulk-status-orders { grid-template-columns: minmax(0, 1fr); }
+  @layer features { .invoice-bulk-status-orders { grid-template-columns: minmax(0, 1fr); }
   .invoice-bulk-status-orders > li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
   .invoice-bulk-status-platform { grid-column: 1 / -1; }
   .invoice-bulk-status-value { grid-column: 2; grid-row: 2; }
   .invoice-reference-bulk-toolbar > span { flex: 1 1 100%; }
   .invoice-reference-bulk-toolbar { flex-wrap: wrap; }
-}
+ }}
 
 /* The dashboard's platform detail is a small popover. Let it expand to all
    platform rows instead of introducing a second, nested vertical scrollbar. */
 
 /* Keep ambient auth labels from widening the page when the text changes. */
 .auth-orbit-tag { box-sizing: border-box; max-width: min(180px, calc(100vw - 40px)); overflow: hidden; white-space: nowrap; }
-.auth-orbit-tag b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@layer features { .auth-orbit-tag b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* The activity rail moves inside a clipped viewport and never exposes a
    horizontal scrollbar, including when reduced motion is enabled. */
 .auth-notification-viewport { overflow-x: hidden; }
-@media (prefers-reduced-motion: reduce) {
+ }@media (prefers-reduced-motion: reduce) {
   .auth-notification-viewport { overflow-x: hidden; }
 }
 
 /* Align invoice selection controls to the center of each row and keep an even
    gap before the order text in both the heading and data rows. */
-.app-shell.stitch-shell main .invoice-reference-platform-heading { align-items: center; gap: 12px; padding-right: 12px; }
+@layer features { .app-shell.stitch-shell main .invoice-reference-platform-heading { align-items: center; gap: 12px; padding-right: 12px; }
 .app-shell.stitch-shell main .invoice-reference-platform-heading > strong { text-align: center; overflow-wrap: anywhere; }
 .app-shell.stitch-shell main .invoice-reference-order:has(> .invoice-reference-select) { padding-left: 42px; }
-.app-shell.stitch-shell main .invoice-reference-order > .invoice-reference-select { top: 50%; left: 12px; transform: translateY(-50%); }
-.app-shell.stitch-shell main .invoice-reference-head > .order-column-filter { justify-items: stretch; }
+ }.app-shell.stitch-shell main .invoice-reference-order > .invoice-reference-select { top: 50%; left: 12px; transform: translateY(-50%); }
+@layer features { .app-shell.stitch-shell main .invoice-reference-head > .order-column-filter { justify-items: stretch; }
 .app-shell.stitch-shell main .invoice-reference-head > .order-column-filter .order-column-filter-trigger { justify-self: end; margin-right: 2px; }
 .invoice-reference-product-summary { position: relative; width: fit-content; max-width: 100%; cursor: default; outline-offset: 3px; }
 .invoice-reference-product-summary > small { display: block; }
@@ -6046,11 +6046,11 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .marketplace-pricing-open > span:first-child { display: grid; min-width: 0; gap: 4px; }
 .marketplace-pricing-open strong { font-size: 13px; }
 .marketplace-pricing-open small { color: var(--rv-color-muted); font-size: 11px; }
-.shopify-write-toggle-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+ }.shopify-write-toggle-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 700px) { .shopify-write-toggle-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* The combined question date range opens one calendar for both endpoints. */
-.date-range-picker { position: relative; display: grid; min-width: 0; gap: 5px; }
+@layer features { .date-range-picker { position: relative; display: grid; min-width: 0; gap: 5px; }
 .date-range-picker-label { color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .date-range-picker-trigger { display: flex; min-width: 0; min-height: var(--rv-control-height-md); align-items: center; gap: 9px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: var(--rv-radius-md); text-align: left; }
 .date-range-picker-trigger > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6065,12 +6065,12 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .date-range-picker-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
 .date-range-picker-grid > span { display: grid; min-height: 30px; place-items: center; color: var(--rv-color-muted); font-size: 11px; font-weight: 750; }
 .date-range-picker-grid > button { display: grid; min-width: 0; min-height: 34px; padding: 0; place-items: center; color: var(--rv-color-ink); background: transparent; border: 1px solid transparent; border-radius: var(--rv-radius-sm); }
-.date-range-picker-grid > button:hover, .date-range-picker-grid > button.is-in-range { background: var(--rv-color-primary-soft); }
-.date-range-picker-grid > button.is-selected { color: #fff; background: var(--rv-color-primary-fill); border-color: var(--rv-color-primary); }
+ }.date-range-picker-grid > button:hover, .date-range-picker-grid > button.is-in-range { background: var(--rv-color-primary-soft); }
+@layer features { .date-range-picker-grid > button.is-selected { color: #fff; background: var(--rv-color-primary-fill); border-color: var(--rv-color-primary); }
 
 /* Use full values on dashboard chart axes so large and small amounts match. */
 .app-shell.stitch-shell main .invoice-document-link { color: var(--rv-color-accent); background: var(--rv-color-accent-soft); border: 1px solid color-mix(in srgb, var(--rv-color-accent) 30%, transparent); border-radius: var(--rv-radius-sm); padding: 5px 8px; }
-
+ }
 /* Keep long marketplace references and their copy control inside the invoice column. */
 .app-shell.stitch-shell main .invoice-reference-order .invoice-order-number {
   display: flex;
@@ -6106,7 +6106,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   row-gap: var(--rv-space-2);
   text-align: center;
 }
-.app-shell.stitch-shell main .invoice-reference-shipment > :is(.badge, .rv-badge),
+@layer features { .app-shell.stitch-shell main .invoice-reference-shipment > :is(.badge, .rv-badge),
 .app-shell.stitch-shell main .invoice-reference-status > :is(.badge, .rv-badge, .invoice-status, .invoice-status-label) {
   grid-row: 1;
   align-self: center;
@@ -6137,30 +6137,30 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   border-radius: var(--rv-radius-sm);
   font-size: var(--rv-font-size-xs);
 }
-.app-shell.stitch-shell main .invoice-detail-platform-refresh:hover:not(:disabled) {
+ }.app-shell.stitch-shell main .invoice-detail-platform-refresh:hover:not(:disabled) {
   color: var(--rv-color-ink);
   background: var(--rv-hover, var(--rv-color-surface-raised));
 }
-.app-shell.stitch-shell main .invoice-detail-platform-refresh > .ui-icon {
+@layer features { .app-shell.stitch-shell main .invoice-detail-platform-refresh > .ui-icon {
   width: 15px;
   height: 15px;
 }
-@media (max-width: 700px) {
-  .app-shell.stitch-shell main .invoice-detail-section-heading {
+ }@media (max-width: 700px) {
+  @layer features { .app-shell.stitch-shell main .invoice-detail-section-heading {
     align-items: flex-start;
     flex-direction: column;
   }
   .app-shell.stitch-shell main .invoice-detail-platform-refresh {
     align-self: flex-start;
   }
-}
+ }}
 
 /* Match the positive shipment and invoice status badge fills on invoice rows. */
-.app-shell.stitch-shell main .invoice-reference-shipment > .badge.good,
+@layer features { .app-shell.stitch-shell main .invoice-reference-shipment > .badge.good,
 .app-shell.stitch-shell main .invoice-reference-status > .invoice-status-label.rv-badge-success {
   background: var(--rv-good-bg);
 }
-
+ }
 /* Invoice detail thumbnails open the shared product image lightbox. */
 .app-shell.stitch-shell main .invoice-detail-line-image-button {
   box-sizing: border-box;
@@ -6181,7 +6181,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   align-content: stretch;
 }
 
-.app-shell.stitch-shell main .invoice-reference-head .invoice-reference-platform-heading > strong {
+@layer features { .app-shell.stitch-shell main .invoice-reference-head .invoice-reference-platform-heading > strong {
   text-transform: none;
   letter-spacing: normal;
 }
@@ -6198,31 +6198,31 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .date-range-picker-layout:not(:has(> .date-range-picker-presets)) { grid-template-columns: minmax(0, 1fr); }
 .date-range-picker-presets { display: grid; align-content: start; gap: 3px; padding-right: 8px; border-right: 1px solid var(--rv-color-border); }
 .date-range-picker-presets > button { min-height: 28px; padding: 3px 8px; font-size: 12px; color: var(--rv-color-ink); background: transparent; border: 0; border-radius: var(--rv-radius-sm); text-align: left; }
-.date-range-picker-presets > button:hover { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); }
-.date-range-picker-calendars > header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+ }.date-range-picker-presets > button:hover { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); }
+@layer features { .date-range-picker-calendars > header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .date-range-picker-calendars > header > button { min-width: 28px; min-height: 28px; padding: 4px; }
 .date-range-picker-months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .date-range-picker-month > strong { display: block; margin-bottom: 3px; font-size: 12px; text-align: center; text-transform: capitalize; }
 .date-range-picker-month .date-range-picker-grid { gap: 2px; }
 .date-range-picker-month .date-range-picker-grid > span { min-height: 20px; }
-.date-range-picker-month .date-range-picker-grid > button { min-height: 26px; font-size: 12px; font-weight: 500; }
-.date-range-picker-calendars > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--rv-color-muted); font-size: 11px; }
+ }.date-range-picker-month .date-range-picker-grid > button { min-height: 26px; font-size: 12px; font-weight: 500; }
+@layer features { .date-range-picker-calendars > footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--rv-color-muted); font-size: 11px; }
 .date-range-picker-calendars > footer > button { min-height: 30px; padding: 0 9px; }
 .app-shell.stitch-shell main .reference-integration-footer .reference-action { box-sizing: border-box; height: 36px; min-height: 36px; max-height: 36px; }
-@media (max-width: 760px) {
-  .date-range-picker-layout { grid-template-columns: minmax(0, 1fr); }
+ }@media (max-width: 760px) {
+  @layer features { .date-range-picker-layout { grid-template-columns: minmax(0, 1fr); }
   .date-range-picker-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--rv-color-border); }
   .date-range-picker-months { gap: 8px; }
-}
+ }}
 @media (max-width: 520px) {
-  .date-range-picker-months { grid-template-columns: minmax(0, 1fr); }
-}
-.app-shell.stitch-shell main .mapping-saved-table .mapping-row-actions .mapping-feature-button { height: 36px; min-height: 36px; box-sizing: border-box; }
+  @layer features { .date-range-picker-months { grid-template-columns: minmax(0, 1fr); }
+ }}
+@layer features { .app-shell.stitch-shell main .mapping-saved-table .mapping-row-actions .mapping-feature-button { height: 36px; min-height: 36px; box-sizing: border-box; }
 .app-shell.stitch-shell main .mapping-saved-table .mapping-row-actions .mapping-delete-button { width: 34px; height: 34px; min-width: 34px; min-height: 34px; box-sizing: border-box; padding: 0; }
-.app-shell.stitch-shell main .mapping-reference-card :is(.mapping-table-status, .trendyol-badge) { height: 34px; min-height: 34px; box-sizing: border-box; color: var(--rv-color-ink); border: 0; font-weight: 500; }
+ }.app-shell.stitch-shell main .mapping-reference-card :is(.mapping-table-status, .trendyol-badge) { height: 34px; min-height: 34px; box-sizing: border-box; color: var(--rv-color-ink); border: 0; font-weight: 500; }
 
 /* Empty state under a kept table header: even breathing room on every side. */
-.app-shell.stitch-shell main :is(.invoice-reference-table > .invoice-reference-state, .return-reference-empty, .order-filter-empty) {
+@layer features { .app-shell.stitch-shell main :is(.invoice-reference-table > .invoice-reference-state, .return-reference-empty, .order-filter-empty) {
   display: grid;
   place-items: center;
   min-height: 260px;
@@ -6239,7 +6239,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 /* Sidebar labels read a little heavier; the open page is heavier still. */
 .app-shell.stitch-shell > aside :is(nav, .settings-nav) a .nav-label, .app-shell.stitch-shell > aside .logout-link .nav-label { font-weight: 500; }
 .app-shell.stitch-shell > aside nav a.active .nav-label { font-weight: 600; }
-
+ }
 /* Light theme interaction language. Hovers are quiet tonal changes, colour is kept for the active state and focus:
    list-like items get a faint ink tint, outlined controls darken their border, cards and rows settle on the raised tone. */
 :root[data-theme="light"] .app-shell.stitch-shell > aside :is(nav, .settings-nav) a:hover:not(.active), :root[data-theme="light"] .app-shell.stitch-shell > aside .logout-link:hover:not(.active), :root[data-theme="light"] .row-menu > div button:hover, :root[data-theme="light"] .order-column-filter-popover button:hover, :root[data-theme="light"] .integration-filter-menu button:hover, :root[data-theme="light"] .reference-menu-popover :is(a, button):hover:not(:disabled), :root[data-theme="light"] .panel-category-picker [role="option"]:hover, :root[data-theme="light"] .date-range-picker-grid > button:hover, :root[data-theme="light"] :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):not(.active, .is-active, [aria-selected="true"]):hover {
@@ -6265,7 +6265,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 }
 
 /* Passive / hidden integration cards: quiet, single-surface layout; the status pill and one muted line carry the state. */
-.reference-integration-card-error .reference-integration-accent,
+@layer features { .reference-integration-card-error .reference-integration-accent,
 .reference-integration-card-hidden .reference-integration-accent { background: color-mix(in srgb, var(--rv-color-warning) 55%, transparent); }
 /* A passive connection shows a pause mark in the warning tone of its "Bağlantı Pasif" badge. */
 .reference-integration-card-error .reference-integration-footer,
@@ -6274,7 +6274,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .reference-integration-card-hidden .reference-provider-logo { opacity: .8; }
 .reference-integration-card-error .reference-connection-state.inactive,
 .reference-integration-card-hidden .reference-connection-state { width: fit-content; padding: 0; background: none; border-radius: 0; }
-
+ }
 /* Publish card status chips: left-aligned and sized to their label instead of a fixed centred 108px block. */
 .app-shell.stitch-shell main .publish-platform-facts .publish-platform-status,
 .app-shell.stitch-shell main .publish-platform-facts .publish-platform-status.active,
@@ -6289,7 +6289,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 }
 
 /* Job detail drawer: calmer hierarchy — muted kickers, tinted status banner, compact key/value grids. */
-.jobs-reference-drawer-body { gap: var(--rv-space-3); }
+@layer features { .jobs-reference-drawer-body { gap: var(--rv-space-3); }
 .jobs-reference-drawer-body .jobs-reference-section-kicker { color: var(--rv-color-muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; }
 .jobs-reference-drawer-body :is(.jobs-reference-change-summary, .jobs-reference-scan-summary, .jobs-reference-facts-section, .jobs-reference-attempts-section, .jobs-reference-progress-summary, .jobs-reference-batch-context, .jobs-reference-order-context) {
   gap: var(--rv-space-4);
@@ -6323,7 +6323,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .jobs-reference-drawer-body :is(.job-detail-facts, .jobs-reference-scan-facts, .jobs-reference-order-facts) p { min-height: 0; padding: var(--rv-space-3) 0; background: none; border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; gap: 3px; }
 .jobs-reference-drawer-body :is(.job-detail-facts, .jobs-reference-scan-facts, .jobs-reference-order-facts) small { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
 .jobs-reference-drawer-body :is(.job-detail-facts, .jobs-reference-scan-facts, .jobs-reference-order-facts) strong { color: var(--rv-color-ink); font-size: var(--rv-font-size-sm); font-weight: 600; }
-.jobs-reference-drawer-body .jobs-reference-scan-facts { display: grid; }
+ }.jobs-reference-drawer-body .jobs-reference-scan-facts { display: grid; }
 .jobs-reference-drawer-body .jobs-reference-section-heading { align-items: baseline; }
 .jobs-reference-drawer-body .jobs-reference-section-heading > span { font-size: 12px; }
 @media (max-width: 560px) {
