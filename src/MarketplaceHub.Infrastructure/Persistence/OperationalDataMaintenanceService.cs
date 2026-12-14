@@ -91,6 +91,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         db.AuditLogs.Add(Audit(tenantId, actorUserId, "CONNECTION_DEEP_DELETED", "PlatformConnection", connectionId.ToString("D"), $"{connection.PlatformCode}:{connection.ExternalStoreId}", correlationId));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        CatalogListGenerations.Bump(tenantId);
         await ResolveOrphanedIssuesAfterCommitAsync(tenantId, "connection delete", cancellationToken);
         await RefreshDashboardBestEffortAsync(tenantId);
         return ServiceResult<OperationalDataResetView>.Ok(counts with { ConnectionDeleted = true, WebhookNotice = webhookNotice });
@@ -234,7 +235,9 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
     // owner decision). The link of a product an import created is written with the product, so both ids (version 7)
     // carry the same moment; a product older than its link was there before, and an id without a time keeps the product.
     // (The link's LastImportedAt does not tell them apart: a sync that matches a panel product by barcode sets it too.)
-    private Task DeleteProductsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken, bool importedOnly = false) => db.Database.ExecuteSqlInterpolatedAsync($$"""
+    private async Task DeleteProductsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken, bool importedOnly = false)
+    {
+        await db.Database.ExecuteSqlInterpolatedAsync($$"""
         CREATE TEMP TABLE IF NOT EXISTS purge_products ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
         TRUNCATE purge_products;
         INSERT INTO purge_products SELECT p."Id" FROM catalog.products p WHERE p."TenantId"={{tenantId}} AND (CAST({{connectionId}} AS uuid) IS NULL OR (EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId"={{tenantId}} AND l."ProductId"=p."Id" AND l."ConnectionId"={{connectionId}}
@@ -268,6 +271,9 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         DELETE FROM catalog.product_change_entries c USING purge_products p WHERE c."TenantId"={{tenantId}} AND c."ProductId"=p."Id";
         DELETE FROM catalog.products x USING purge_products p WHERE x."TenantId"={{tenantId}} AND x."Id"=p."Id";
         """, cancellationToken);
+        // ARC-002: the cards and variants went past the save: the product list's rule check of the tenant is dropped (and again after the commit).
+        CatalogListGenerations.Bump(tenantId);
+    }
 
     private Task DeleteConnectionArtifactsAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) => db.Database.ExecuteSqlInterpolatedAsync($$"""
         -- A job a worker holds stays (its lease ran out, or it was leased after the check); the hourly sweep removes it later.
