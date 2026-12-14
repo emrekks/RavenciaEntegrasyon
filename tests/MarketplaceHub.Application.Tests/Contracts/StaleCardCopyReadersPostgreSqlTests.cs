@@ -261,7 +261,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "FieldsSavedAt" = {DateTimeOffset.UtcNow.AddHours(1)} WHERE "TenantId" = {seeded.Tenant.Id}""");
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
         var cards = await EffectiveCatalog.Products(db).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync();
-        var saved = await ProductModelLinks.SavedFieldsAsync(db, seeded.Tenant.Id, model.Id, cards, "Siyah", CancellationToken.None);
+        var saved = await ProductModelSavedValues.SavedFieldsAsync(db, seeded.Tenant.Id, model.Id, cards, "Siyah", CancellationToken.None);
         Assert.NotNull(saved);
         Assert.Equal((model.Description, model.CategoryId, model.VatRate, model.WarrantyMonths), (saved.Description, saved.CategoryId, saved.VatRate, saved.WarrantyMonths));
         await ProductModelValues.RefreshAsync(db, seeded.Tenant.Id, [model.Id], DateTimeOffset.UtcNow, CancellationToken.None);

@@ -124,7 +124,8 @@ internal sealed partial class OrderQueryService
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                 .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         var confirmedDeliveryInvoiceIds = await ConfirmedDeliveryInvoiceIdsAsync(tenantId, invoices, packages, cancellationToken);
-        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
+        // Each order's lines in the one line order of every screen (OrderLineOrdering): the read itself has no ORDER BY.
+        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
         var packagesByOrder = packages.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
         var invoicesByOrder = invoices.Where(x => x.OriginalInvoiceId == null).GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.First());
         var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null).GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
