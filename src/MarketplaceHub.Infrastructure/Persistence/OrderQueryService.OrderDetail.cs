@@ -98,7 +98,7 @@ internal sealed partial class OrderQueryService
     // (pttavm-api-son.md:1597-1632). Elsewhere the amount is the marketplace's own total (UnreadableOrderLines.AmountIssueCode
     // names an n11 or Pazarama read that came without it).
     internal static bool AmountMayBeIncomplete(string? platformCode, int unreadableLines) =>
-        unreadableLines > 0 && string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
+        unreadableLines > 0 && PlatformProfile.TryOfIgnoreCase(platformCode)?.SendsOrderTotal == false;
 
     // Product lines of the order's live packages the panel could not read (UnreadableOrderLines); a cancelled package's
     // lines no longer matter. Shopify's hidden remainder package counts too: it holds the unfulfilled lines.
@@ -268,7 +268,7 @@ internal sealed partial class OrderQueryService
     // The marketplaces whose adapter reads a product's photo by barcode (IProductVisualLookupPort); any store's lookup is
     // accepted (its order lines and the catalog are searched first), these are also asked live.
     internal static bool HasLiveImageLookup(string? platformCode) =>
-        platformCode?.Trim().ToUpperInvariant() is PlatformCodes.Hepsiburada or PlatformCodes.Trendyol or PlatformCodes.Shopify or PlatformCodes.PttAvm;
+        PlatformProfile.TryOf(platformCode?.Trim().ToUpperInvariant())?.LooksUpProductImageByBarcode == true;
 
     private async Task<PlatformConnection?> ActiveTrendyolConnection(Guid tenantId, CancellationToken cancellationToken) =>
         await (from connection in db.PlatformConnections.AsNoTracking()

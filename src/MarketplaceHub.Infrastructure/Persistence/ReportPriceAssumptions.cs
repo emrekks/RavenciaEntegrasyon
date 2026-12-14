@@ -123,15 +123,6 @@ internal static class ReportPriceAssumptions
     }
 
     // The marketplaces the owner sells on, in the order the hint lists them.
-    private static int Order(string platformCode) => platformCode switch
-    {
-        PlatformCodes.Trendyol => 0,
-        PlatformCodes.Hepsiburada => 1,
-        PlatformCodes.N11 => 2,
-        PlatformCodes.Pazarama => 3,
-        PlatformCodes.PttAvm => 4,
-        PlatformCodes.Shopify => 5,
-        _ => int.MaxValue
-    };
+    private static int Order(string platformCode) => PlatformProfile.PanelOrder(platformCode);
 
 }

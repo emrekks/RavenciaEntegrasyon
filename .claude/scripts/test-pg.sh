@@ -6,11 +6,13 @@
 # PostgreSQL service and its data directory are never touched.
 #   bash .claude/scripts/test-pg.sh OrderIngestionGoldenPostgreSqlTests [MoreTests ...] [-- extra dotnet test args]
 #   bash .claude/scripts/test-pg.sh --filter "Category=PostgreSql&FullyQualifiedName~.Invoice" [-- --no-build]
-# A class name becomes "Category=PostgreSql&FullyQualifiedName~.<Name>." (several are OR-ed). PG_KEEP=1 keeps the
+# A class name becomes "Category=PostgreSql&FullyQualifiedName~.<Name>." (several are OR-ed). At the end it prints, per
+# name, how many tests and classes it matched, and fails (exit 1) when a name matched no test: a misspelt name would
+# otherwise run nothing and still exit 0. A --filter that matches no test fails the same way. PG_KEEP=1 keeps the
 # cluster folder for inspection (it is still stopped). Works in Git Bash on Windows and in bash on Linux/macOS.
 set -Eeuo pipefail
 
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 filter=""
 classes=()
 extra=()
@@ -52,6 +54,7 @@ port="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
 started=""
+# shellcheck disable=SC2329 # run by the EXIT trap below
 cleanup() {
   status=$?
   if [[ -n "$started" ]]; then pg pg_ctl -D "$(native "$data")" -m immediate -w stop >/dev/null 2>&1 || true; fi
@@ -71,4 +74,41 @@ export MARKETPLACEHUB_TEST_CONNECTION="Host=127.0.0.1;Port=$port;Database=market
 export FeatureFlags__ExternalWrites="false"
 echo "dotnet test --filter \"$filter\""
 cd "$top"
-dotnet test tests/MarketplaceHub.Application.Tests --filter "$filter" "${extra[@]}"
+results="$work/results"
+test_status=0
+dotnet test tests/MarketplaceHub.Application.Tests --filter "$filter" --results-directory "$(native "$results")" \
+  --logger "trx;LogFileName=test-pg.trx" "${extra[@]}" || test_status=$?
+
+# What really ran: every test the TRX lists (passed, failed or skipped), as "Namespace.Class.Method".
+ran=()
+if [[ -f "$results/test-pg.trx" ]]; then
+  while IFS= read -r line; do ran+=("$line"); done < <(
+    sed -n 's/.*<TestMethod [^>]*className="\([^"]*\)"[^>]*name="\([^"]*\)".*/\1.\2/p' "$results/test-pg.trx")
+elif ((test_status)); then
+  exit "$test_status" # the build or the run failed before any result was written
+fi
+summary() { # $1 label, $2 the text a test's full name must contain (empty: every test); fails when nothing matched
+  local count=0 test_name class_list="" class
+  local -A seen=()
+  for test_name in "${ran[@]+"${ran[@]}"}"; do
+    [[ -z "$2" || "$test_name" == *"$2"* ]] || continue
+    count=$((count + 1)); seen["${test_name%.*}"]=1
+  done
+  for class in "${!seen[@]}"; do class_list+="${class_list:+, }${class##*.}"; done
+  echo "  $1: $count test(s) in ${#seen[@]} class(es)${class_list:+ ($class_list)}"
+  ((count))
+}
+echo "test-pg: matched tests"
+unmatched=()
+if ((${#classes[@]})); then
+  for name in "${classes[@]}"; do summary "$name" ".${name}." || unmatched+=("$name"); done
+else
+  summary "--filter" "" || unmatched+=("--filter \"$filter\"")
+fi
+if ((${#unmatched[@]})); then
+  for name in "${unmatched[@]}"; do
+    echo "test-pg: $name matched no test, so nothing of it ran; check the name (a test class or namespace segment)." >&2
+  done
+  exit 1
+fi
+exit "$test_status"

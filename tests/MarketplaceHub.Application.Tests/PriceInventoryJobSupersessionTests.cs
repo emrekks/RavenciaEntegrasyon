@@ -340,4 +340,59 @@ public sealed class PriceInventoryJobSupersessionPostgreSqlTests(PostgreSqlTenan
         Assert.Equal(1, await CloseAsync(w));
         Assert.Equal(JobStatus.Cancelled, (await ReadAsync(batch.Id)).Status);
     }
+
+    // A later send whose row says SUPERSEDED (its request was overtaken by a newer one of the same values, which the
+    // marketplace took: IND-007) covers like an APPLIED one.
+    [PostgreSqlFact]
+    public async Task A_later_superseded_send_log_row_covers_the_failed_job_like_an_applied_one()
+    {
+        var w = NewWorld("pi-superseded-row");
+        var now = fixture.Now;
+        var failed = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Dead, "REMOTE_5XX", now.AddDays(-2), [(w.OfferA, "A"), (w.OfferB, "B")]);
+        var later = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Succeeded, null, now.AddDays(-1), [(w.OfferA, "A"), (w.OfferB, "B")]);
+        await SeedAsync(w, failed, later, Row(later, w.OfferA, "A", PriceStockSendResults.Superseded, now.AddDays(-1)), Row(later, w.OfferB, "B", PriceStockSendResults.Applied, now.AddDays(-1)));
+
+        Assert.Equal(1, await CloseAsync(w));
+        var closed = await ReadAsync(failed.Id);
+        Assert.Equal(JobStatus.Cancelled, closed.Status);
+        Assert.Equal(PriceInventoryJobSupersession.Code, closed.LastErrorCode);
+    }
+
+    // Pinned as it is on 14 Dec 2026: the current batch of a run that has ENDED stays as it is while the run still names it
+    // (CurrentJobId), whatever the run's status; only the connection's running or paused runs hold every batch. A round
+    // clears CurrentJobId when it reads the batch's answer, so a run stopped before that (a cancel while the batch was no
+    // longer waiting) keeps naming it. Once the run no longer names it, it closes like any other send.
+    [PostgreSqlFact]
+    public async Task The_current_batch_of_a_finished_reconcile_run_is_kept_while_the_run_names_it()
+    {
+        var w = NewWorld("pi-finished-run");
+        var now = fixture.Now;
+        var runId = Guid.CreateVersion7();
+        var batch = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Blocked, "HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", now.AddDays(-3), [(w.OfferA, "A")], FullStockReconcilePolicy.BatchDedupKey(runId, 0));
+        var later = Job(w.Tenant.Id, w.Connection.Id, JobStatus.Succeeded, null, now.AddDays(-1), [(w.OfferA, "A")]);
+        var run = new FullStockReconcileRun
+        {
+            Id = runId,
+            TenantId = w.Tenant.Id,
+            ConnectionId = w.Connection.Id,
+            Status = FullStockReconcilePolicy.Completed,
+            Trigger = FullStockReconcilePolicy.ScheduledTrigger,
+            RequestKey = $"k-{runId:N}",
+            PlannedJson = "[]",
+            BatchSize = 500,
+            CurrentJobId = batch.Id,
+            CreatedAt = now.AddDays(-3),
+            UpdatedAt = now.AddDays(-3),
+            Version = 1
+        };
+        await SeedAsync(w, batch, later, run, Row(later, w.OfferA, "A", PriceStockSendResults.Applied, now.AddDays(-1)));
+
+        Assert.Equal(0, await CloseAsync(w));
+        Assert.Equal(JobStatus.Blocked, (await ReadAsync(batch.Id)).Status);
+
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CurrentJobId, (Guid?)null));
+        Assert.Equal(1, await CloseAsync(w));
+        Assert.Equal(JobStatus.Cancelled, (await ReadAsync(batch.Id)).Status);
+    }
 }
