@@ -548,7 +548,10 @@ internal sealed partial class PriceStockService(
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         if (followUp is not null)
         {
-            if (await FollowUpDecisionAsync(tenantId, dedup, draft.Lines, followUp, cancellationToken) != PriceInventoryOutboxPolicy.FollowUpSendDecision.Send)
+            var followUpSends = await FollowUpDecisionAsync(tenantId, dedup, draft.Lines, followUp, cancellationToken) == PriceInventoryOutboxPolicy.FollowUpSendDecision.Send;
+            // F2 slice 2: the model's counterpart of DecideFollowUp, measured only (OfferWriteShadow.Repeats.cs).
+            await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "FOLLOW_UP", draft.Lines, followUpSends, cancellationToken);
+            if (!followUpSends)
             {
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
@@ -572,7 +575,10 @@ internal sealed partial class PriceStockService(
             // A job that succeeded with these values gives its key up once another job sent the offer since
             // (PriceInventoryOutboxPolicy.SucceededSendStillStands: a safety stock round trip builds the same key again).
             var overwritten = existing.Status == JobStatus.Succeeded && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, draft.Lines, cancellationToken, now);
-            if (!failedWithoutAField && !overwritten && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
+            var keepsKey = !failedWithoutAField && !overwritten && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now);
+            // F2 slice 2: the model's counterpart of HoldsDedupKey, AutomaticSendMayRetire, FollowUpStandsForTheValues, measured only.
+            await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "EXISTING_KEY", draft.Lines, !keepsKey, cancellationToken);
+            if (keepsKey)
             {
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();

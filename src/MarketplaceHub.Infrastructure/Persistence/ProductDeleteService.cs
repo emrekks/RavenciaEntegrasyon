@@ -251,9 +251,8 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
         // KATALOG-14 phase D5b review: a model whose last card went is deleted in the delete's own transaction (with its
         // open warnings settled), so a reconcile that fails afterwards leaves no stale model for a re-import to reuse.
         await ProductModelLinks.DeleteCardlessModelsAsync(db, tenantId, [.. products.Select(x => x.FamilyId).OfType<Guid>().Distinct()], timeProvider.GetUtcNow(), cancellationToken);
-        // The deletes above raise no change events of their own (AppDbContext announces only added and changed rows), so
-        // each deleted product is announced here, in the same transaction: the report cache (ReportCache) drops the
-        // reports its order lines' costs and names were read into, and the open panels refresh.
+        // The deletes above raise no change events of their own (AppDbContext announces only added and changed rows), so each deleted product
+        // is announced here, in the same transaction: the report cache (ReportCache) drops the reports its order lines' costs and names were read into, and the open panels refresh.
         var deletedAt = timeProvider.GetUtcNow();
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
         foreach (var product in products)
@@ -279,6 +278,7 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        CatalogListGenerations.Bump(tenantId);
         // Outside the serializable delete so the check of other owners cannot fail it; a file a failure here leaves
         // ACTIVE is found by the hourly orphan sweep (FileAssetReferences.MarkOrphansAsync).
         try { await FileAssetReferences.MarkForPurgeAsync(db, tenantId, fileAssetIds, timeProvider.GetUtcNow(), cancellationToken); }
@@ -296,9 +296,11 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
 
     // Every row of the cards, table by table in one batch inside the delete's transaction: the order lines only lose their
     // variant; import, provenance, offers, stock, listing, link, media, attribute, option, variant and dashboard rows and the
-    // cards themselves go.
-    private Task<int> PurgeProductRowsAsync(Guid tenantId, Guid[] targetIds, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlInterpolatedAsync($$"""
+    // cards themselves go. The rows go past the save, so the product list's rule check of the tenant (CatalogListGenerations) is dropped here
+    // and once more when the delete has committed (DeleteProductsAsync).
+    private async Task<int> PurgeProductRowsAsync(Guid tenantId, Guid[] targetIds, CancellationToken cancellationToken)
+    {
+        var deleted = await db.Database.ExecuteSqlInterpolatedAsync($$"""
             CREATE TEMP TABLE IF NOT EXISTS purge_product_ids ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
             TRUNCATE purge_product_ids;
             INSERT INTO purge_product_ids ("Id") SELECT unnest({{targetIds}});
@@ -394,4 +396,7 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             USING purge_product_ids p
             WHERE x."TenantId"={{tenantId}} AND x."Id"=p."Id";
             """, cancellationToken);
+        CatalogListGenerations.Bump(tenantId);
+        return deleted;
+    }
 }
