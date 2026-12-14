@@ -164,6 +164,9 @@ describe('cascade model: the DOM oracle', () => {
     expect(looseSelector('.a:not(.b):focus-visible')).toBe('.a')
     expect(looseSelector(':hover')).toBe('*')
     expect(looseSelector(':is(.a:hover, .b) :checked')).toBe(':is(.a,.b) *')
+    // The second look keeps a :not() that names no state.
+    expect(looseSelector('.a:not(button):hover', true)).toBe('.a:not(button)')
+    expect(looseSelector('.a:not(:hover)', true)).toBe('.a')
   })
 })
 

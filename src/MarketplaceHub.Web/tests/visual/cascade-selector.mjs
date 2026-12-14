@@ -239,14 +239,21 @@ export function mediaApart(a, b) {
 const loose = new Set(['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'visited', 'link', 'any-link', 'target', 'checked', 'indeterminate', 'placeholder-shown', 'autofill', '-webkit-autofill', 'invalid', 'valid', 'user-invalid', 'user-valid', 'open', 'closed', 'popover-open', 'modal', 'fullscreen', 'disabled', 'enabled', 'read-only', 'read-write', 'empty', 'required', 'optional', 'in-range', 'out-of-range', 'default', 'not', 'has', 'host', 'state', 'playing', 'paused'])
 
 /** The selector with what a page at rest may not show dropped: it matches at least every element the original can. */
-export function looseSelector(selector) {
+// With `strict` (the oracle's second look) only what the pointer and keyboard change is dropped (hover, focus, active,
+// visited, target): states the page renders (disabled, checked…) stay, and so does a :not() or :has() that names none of
+// the dropped ones.
+const pointerStates = new Set(['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'visited', 'target'])
+export function looseSelector(selector, strict = false) {
   const ast = csstree.parse(selector, { context: 'selector', positions: false })
   csstree.walk(ast, {
     visit: 'Selector',
     enter(node) {
       const kept = []
       for (const child of node.children.toArray()) {
-        if (child.type === 'PseudoElementSelector' || (child.type === 'PseudoClassSelector' && (loose.has(child.name.toLowerCase()) || /^(before|after|first-line|first-letter)$/i.test(child.name) || /^-(webkit|moz)-/.test(child.name)))) continue
+        const name = child.type === 'PseudoClassSelector' ? child.name.toLowerCase() : ''
+        const dropped = strict ? pointerStates : loose
+        const keepable = strict && (name === 'not' || name === 'has') && !csstree.find(child, inner => inner !== child && (inner.type === 'PseudoElementSelector' || (inner.type === 'PseudoClassSelector' && (dropped.has(inner.name.toLowerCase()) || /^-(webkit|moz)-/.test(inner.name)))))
+        if (!keepable && (child.type === 'PseudoElementSelector' || (child.type === 'PseudoClassSelector' && ((dropped.has(name) || ((name === 'not' || name === 'has') && !strict)) || /^(before|after|first-line|first-letter)$/.test(name) || /^-(webkit|moz)-/.test(name) || (strict && (name === 'not' || name === 'has')))))) continue
         kept.push(child)
       }
       // A compound left empty (between combinators or at an end) matches any element.

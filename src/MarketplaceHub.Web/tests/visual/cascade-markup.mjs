@@ -603,6 +603,11 @@ export function classElementTypes(source, indexHtml = '') {
   for (const value of words) {
     const lower = value.toLowerCase()
     if (lower !== value) unknown.add(lower)
+    // Turkish lower case (Hepsiburada -> hepsıburada) as toLocaleLowerCase('tr-TR') makes it.
+    const turkish = value.toLocaleLowerCase('tr-TR')
+    if (turkish !== value) { unknown.add(turkish); unknown.add(turkish.replaceAll('_', '-')) }
+    const upperTurkish = value.toLocaleUpperCase('tr-TR')
+    if (upperTurkish !== value) unknown.add(upperTurkish)
     const kebab = lower.replaceAll('_', '-')
     if (kebab !== value) unknown.add(kebab)
   }
@@ -611,8 +616,9 @@ export function classElementTypes(source, indexHtml = '') {
     get(name) {
       if (cache.has(name)) return cache.get(name)
       let result
-      if (!isLive(name)) result = new Set()
-      else if (unknown.has(name)) result = null
+      // An unknown source first: liveClassTest does not know a Turkish lower case (hepsıburada) either.
+      if (unknown.has(name)) result = null
+      else if (!isLive(name)) result = new Set()
       else {
         result = new Set(tagsByClass.get(name) ?? [])
         // A class built at run time from a fixed start or end: each such site may make this class on its element.

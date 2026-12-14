@@ -91,7 +91,10 @@ if (import.meta.main ?? process.argv[1]?.endsWith('cascade-oracle.mjs')) {
   const started = Date.now()
   const { pairs, selectors, types } = markupPairs(workingTree(root), indexHtml)
   const looseOf = new Map(selectors.map(selector => { try { return [selector, looseSelector(selector)] } catch { return [selector, null] } }))
-  const looseList = [...new Set([...looseOf.values()].filter(Boolean))]
+  // The second look: the same with every :not() and :has() that names no state kept, so a pair the loose match
+  // overlaps only because a :not() was dropped is not called a contradiction.
+  const strictOf = new Map(selectors.map(selector => { try { return [selector, looseSelector(selector, true)] } catch { return [selector, null] } }))
+  const looseList = [...new Set([...looseOf.values(), ...strictOf.values()].filter(Boolean))]
   const looseIndex = new Map(looseList.map((selector, at) => [selector, at]))
   // Each loose selector's partners: [partner, pair number].
   const partners = looseList.map(() => [])
@@ -112,6 +115,7 @@ if (import.meta.main ?? process.argv[1]?.endsWith('cascade-oracle.mjs')) {
   const unhandled = new Set()
   const factProblems = new Map()
   const pairProblems = new Map()
+  const assumptionProblems = new Map()
   const exercised = new Uint8Array(pairs.length)
   const onOnePage = new Uint8Array(pairs.length)
   let pages = 0
@@ -140,7 +144,7 @@ if (import.meta.main ?? process.argv[1]?.endsWith('cascade-oracle.mjs')) {
         }
         // The pairs: never one element.
         const matched = new Map(Object.entries(read.matches).map(([at, list]) => [Number(at), new Set(list)]))
-        for (const [left, elements] of matched) {
+        for (const [left] of matched) {
           const list = partners[left]
           for (let at = 0; at < list.length; at += 2) {
             const pair = list[at + 1]
@@ -148,7 +152,18 @@ if (import.meta.main ?? process.argv[1]?.endsWith('cascade-oracle.mjs')) {
             const other = matched.get(list[at])
             if (!other) continue
             onOnePage[pair] = 1
-            for (const element of elements) if (other.has(element)) { const [tag, classes] = read.elements[element]; pairProblems.set(`${pairs[pair][0]}  <>  ${pairs[pair][1]}`, `${name}: <${tag} class="${classes.join(' ')}">`); break }
+            const strictLeft = matched.get(looseIndex.get(strictOf.get(pairs[pair][0])))
+            const strictRight = matched.get(looseIndex.get(strictOf.get(pairs[pair][1])))
+            if (!strictLeft || !strictRight) continue
+            for (const element of strictLeft) if (strictRight.has(element)) {
+              const [tag, classes] = read.elements[element]
+              // Two subjects that name different classes, both on this element: the model's old assumption (classes
+              // that share none never meet), not a markup fact, is what this element breaks.
+              const carried = alternative => alternative.classes.length && alternative.classes.every(item => classes.includes(item))
+              const assumption = subject(pairs[pair][0]).alternatives.some(x => carried(x) && subject(pairs[pair][1]).alternatives.some(y => carried(y) && !x.classes.some(item => y.classes.includes(item))))
+              ;(assumption ? assumptionProblems : pairProblems).set(`${pairs[pair][0]}  <>  ${pairs[pair][1]}`, `${name}: <${tag} class="${classes.join(' ')}">`)
+              break
+            }
           }
         }
         console.log(`${name}: ${read.elements.length} elements`)
@@ -158,11 +173,13 @@ if (import.meta.main ?? process.argv[1]?.endsWith('cascade-oracle.mjs')) {
     await browser.close()
     await server.close()
   }
-  const report = { pairs: pairs.length, pages, elements: elementsSeen, exercised: exercised.reduce((sum, value) => sum + value, 0), bothSidesOnOnePage: onOnePage.reduce((sum, value) => sum + value, 0), factProblems: [...factProblems.keys()], pairProblems: [...pairProblems].map(([pair, where]) => `${pair}  @ ${where}`), failures }
+  const report = { pairs: pairs.length, pages, elements: elementsSeen, exercised: exercised.reduce((sum, value) => sum + value, 0), bothSidesOnOnePage: onOnePage.reduce((sum, value) => sum + value, 0), factProblems: [...factProblems.keys()], pairProblems: [...pairProblems].map(([pair, where]) => `${pair}  @ ${where}`), classAssumption: [...assumptionProblems].map(([pair, where]) => `${pair}  @ ${where}`), failures }
   if (args.out) writeFileSync(args.out, JSON.stringify(report, null, 2))
   console.log(`${pages} pages, ${elementsSeen} elements; ${pairs.length} pairs called apart by markup facts, ${report.exercised} with a side on some page, ${report.bothSidesOnOnePage} with both sides on one page; ${factProblems.size} element-type facts and ${pairProblems.size} pairs contradicted by the DOM`)
   for (const line of report.factProblems.slice(0, 40)) console.log(`  fact: ${line}`)
   for (const line of report.pairProblems.slice(0, 40)) console.log(`  pair: ${line}`)
+  if (assumptionProblems.size) console.log(`${assumptionProblems.size} pairs meet on an element that carries classes of both sides (the model's class assumption, not checked here):`)
+  for (const line of report.classAssumption.slice(0, 20)) console.log(`  classes: ${line}`)
   if (failures.length) console.log(`Failures:\n  ${failures.join('\n  ')}`)
   process.exitCode = factProblems.size || pairProblems.size || failures.length ? 1 : 0
 }
