@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // smaller (the editor's editorOpenedDesi); the chart is the measurement set most charted cards hold, on a tie the oldest.
 // A model is written only where a value differs (the name compared by what it gives each colour, so an editor-saved name
 // spelled with another colour is kept); FieldsSavedAt / AttributesSavedAt are never touched here. Fields or attributes
-// the owner saved in the editor after the last change of every card (ProductModelLinks.HoldsSavedFields /
+// the owner saved in the editor after the last change of every card (ProductModelSavedValues.HoldsSavedFields /
 // HoldsSavedAttributes, the editor's own rule) are left as saved: the editor shows them, so writing the majority (which
 // may count cards the editor does not show) would flip the value between editor saves and nightly scans. The desi and
 // the size chart are always the cards'.
@@ -177,10 +177,10 @@ public static class ProductModelValues
     }
 
     private static string AttributeSetKey(IEnumerable<AttributeRow> rows) =>
-        string.Join(";", rows.Select(x => ProductModelLinks.AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        string.Join(";", rows.Select(x => ProductModelSavedValues.AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
     private static string AttributeSetKey(IEnumerable<ProductModelAttribute> rows) =>
-        string.Join(";", rows.Select(x => ProductModelLinks.AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        string.Join(";", rows.Select(x => ProductModelSavedValues.AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
     // KATALOG-14 phase D2: a colour's own name / description, as it should be stored (null: the colour takes the model's).
     private sealed record CardOverride(Guid CardId, string Title, string Description, string? TitleOverride, string? DescriptionOverride);
@@ -188,7 +188,7 @@ public static class ProductModelValues
     // What one model should hold, and where its cards disagree.
     private sealed record Target(
         ProductModel Model, IReadOnlyList<Card> Cards, ProductFamilySharedFields.ModelFields Fields, string Title, string? TitleColor, string Description, bool FieldsSaved,
-        decimal? Desi, IReadOnlyList<ProductModelLinks.ModelAttributeRow> Attributes, bool AttributesDiffer, string? Chart, bool ChartDiffers,
+        decimal? Desi, IReadOnlyList<ProductModelSavedValues.ModelAttributeRow> Attributes, bool AttributesDiffer, string? Chart, bool ChartDiffers,
         IReadOnlyList<CardOverride> Overrides, Guid? ChartAsset = null, bool AttributesSpread = false);
 
     // KATALOG-14 phase D2 (owner, 16 Nov 2026): the name and the description are the model's when every colour holds the
@@ -233,7 +233,7 @@ public static class ProductModelValues
         var sets = cards.Select(card => snapshot.AttributesByCard[card.Id].Where(row => !snapshot.ColorAttributeIds.Contains(row.AttributeId)).ToList()).ToList();
         var setKeys = sets.Select(AttributeSetKey).ToList();
         var chosen = sets[ProductFamilySharedFields.ModelAttributeCard(setKeys)];
-        var attributes = chosen.Select(x => new ProductModelLinks.ModelAttributeRow(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToList();
+        var attributes = chosen.Select(x => new ProductModelSavedValues.ModelAttributeRow(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToList();
 
         // KATALOG-13 / KATALOG-14 phase D4: the model's chart is the source, as the name is. The measurements every charted
         // colour holds are the model's; colours that disagree leave the model's as it is (a colour with its own is the
@@ -263,8 +263,8 @@ public static class ProductModelValues
         var attributesSpread = setKeys.Distinct(StringComparer.Ordinal).Skip(1).Any();
         // What the owner saved in the editor after the last change of every card stays (the editor's own rule).
         var updatedAt = cards.Select(card => snapshot.CardUpdatedAt[card.Id]).ToList();
-        var fieldsSaved = ProductModelLinks.HoldsSavedFields(model, updatedAt);
-        var attributesDiffer = !ProductModelLinks.HoldsSavedAttributes(model.AttributesSavedAt, updatedAt)
+        var fieldsSaved = ProductModelSavedValues.HoldsSavedFields(model, updatedAt);
+        var attributesDiffer = !ProductModelSavedValues.HoldsSavedAttributes(model.AttributesSavedAt, updatedAt)
             && AttributeSetKey(snapshot.ModelAttributes.GetValueOrDefault(model.Id) ?? []) != setKeys[ProductFamilySharedFields.ModelAttributeCard(setKeys)];
         return new Target(model, cards, fields, title, titleColor, description, fieldsSaved, desi, attributes, attributesDiffer, chart, chartDiffers, overrides, chartAsset, attributesSpread);
     }
@@ -382,7 +382,7 @@ public static class ProductModelValues
         // KATALOG-14 phase D5b: no colour override is written any more (Compute gives none; the override columns are neither
         // read nor written).
         if (target.AttributesDiffer)
-            wrote |= await ProductModelLinks.ReplaceModelAttributesAsync(db, model.TenantId, model.Id, target.Attributes, cancellationToken);
+            wrote |= await ProductModelSavedValues.ReplaceModelAttributesAsync(db, model.TenantId, model.Id, target.Attributes, cancellationToken);
         if (target.ChartDiffers) wrote |= await WriteChartAsync(db, model.TenantId, model.Id, target.Chart, target.ChartAsset, now, cancellationToken);
         return wrote;
     }
@@ -461,9 +461,9 @@ public static class ProductModelValues
 
     // KATALOG-14 phase C (editor read): the model record's fields when they are the cards' own: every card of the family
     // is linked to the model and holds one value for every shared field, and the record holds that value. Null otherwise,
-    // and the editor goes by today's rule (ProductModelLinks.SavedFieldsAsync, else the cards' majority), so the screen
+    // and the editor goes by today's rule (ProductModelSavedValues.SavedFieldsAsync, else the cards' majority), so the screen
     // shows the same as before for every model; a model whose cards disagree is reported (PRODUCT_MODEL_VALUES_DIFFER).
-    // today: what the editor showed before phase C (ProductModelLinks.SavedFieldsAsync, else the cards' majority). The
+    // today: what the editor showed before phase C (ProductModelSavedValues.SavedFieldsAsync, else the cards' majority). The
     // record is used only where it is that value, so no model shows anything else; phase D drops the fallback once the
     // nightly scan reports no model whose cards or record disagree.
     public static async Task<ProductFamilySharedFields.ModelFields?> RecordFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId,

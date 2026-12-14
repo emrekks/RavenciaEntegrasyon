@@ -148,6 +148,20 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         Assert.Equal((true, OfferWriteDecision.NoModelRow), OfferWriteShadow.ReconcileDue(Read(4m), null));
     }
 
+    // The MODEL_RECONCILE fingerprint takes the values the read saw the way ReconcileDue does: an unreadable cell is no value,
+    // so a stale number it carries does not make a second row for the same standing difference.
+    [Fact]
+    public void The_reconcile_fingerprint_ignores_unreadable_cells_as_the_decision_does()
+    {
+        var variant = Guid.CreateVersion7();
+        NightlyReadRow Read(string stockOutcome, decimal? stock) => new(variant, MarketplaceComparisonOutcomes.Different,
+            [new(MarketplaceComparisonFields.Stock, stockOutcome, 5m, stock, null), new(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Same, 120m, 120m, null)], null);
+        Assert.Equal("4/120", OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Different, 4m)));
+        Assert.Equal("-/120", OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 4m)));
+        Assert.Equal(OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 4m)), OfferWriteShadow.SeenValues(Read(MarketplaceComparisonOutcomes.Unreadable, 7m)));
+        Assert.Equal("-", OfferWriteShadow.SeenValues(null));
+    }
+
     // Review of 14 Dec 2026 (M2), the scenario itself on a line platform: 4 sent and confirmed; the marketplace puts a unit back
     // on its own (5 there, never seen by CONFIRMED); the panel goes 5, then the owner takes one: desired 4 = confirmed 4. The
     // build's mark is due, so legacy sends 4; with every reason accepted the line still goes. The same for Trendyol's stock field.
