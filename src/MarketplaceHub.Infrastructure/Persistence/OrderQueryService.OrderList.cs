@@ -22,43 +22,67 @@ internal sealed partial class OrderQueryService
         // caused the frontend to hide valid later pages.
         var totalCount = await query.CountAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(after))
-        {
-            if (!cursors.TryDecodeOrder(after, out var cursorSort, out var cursorDueAt, out var cursorOrderedAt, out var cursorId) || cursorSort != sort)
-                throw new ArgumentException("Cursor geçersiz veya seçili sıralamayla uyuşmuyor.", nameof(after));
-            if (sort is "SHIP_ASC" or "SHIP_DESC")
-            {
-                // The cursor's first date is the order's shipped time; orders never shipped come last.
-                var shipped = ShippedAtQuery(tenantId);
-                if (cursorDueAt is null)
-                    query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null && (sort == "SHIP_ASC"
-                        ? x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0
-                        : x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
-                else if (sort == "SHIP_ASC")
-                    query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null
-                        || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) > cursorDueAt
-                        || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == cursorDueAt && (x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0));
-                else
-                    query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null
-                        || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) < cursorDueAt
-                        || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == cursorDueAt && (x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
-            }
-            else if (sort is "DUE_ASC" or "DUE_DESC")
-            {
-                if (cursorDueAt is null)
-                    query = query.Where(x => x.ShipmentDueAt == null && (sort == "DUE_ASC"
-                        ? x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0
-                        : x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
-                else if (sort == "DUE_ASC")
-                    query = query.Where(x => x.ShipmentDueAt == null || x.ShipmentDueAt > cursorDueAt || x.ShipmentDueAt == cursorDueAt && (x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0));
-                else
-                    query = query.Where(x => x.ShipmentDueAt == null || x.ShipmentDueAt < cursorDueAt || x.ShipmentDueAt == cursorDueAt && (x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
-            }
-            else
-                query = sort == "DATE_ASC"
-                    ? query.Where(x => x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0)
-                    : query.Where(x => x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0);
-        }
+            query = AfterOrderCursor(query, tenantId, sort, after);
         var shippedHistory = ShippedAtQuery(tenantId);
+        var orderedQuery = SortedOrders(query, sort, shippedHistory);
+        if (string.IsNullOrWhiteSpace(after) && page > 1)
+            orderedQuery = orderedQuery.Skip(checked((page - 1) * limit));
+        var orders = await orderedQuery.Take(limit + 1).ToListAsync(cancellationToken);
+        var related = await LoadOrderListRelatedAsync(tenantId, orders, shippedHistory, cancellationToken);
+        var shippedAtByOrder = related.ShippedAtByOrder;
+        var now = timeProvider.GetUtcNow();
+        var rows = orders.Select(order => OrderListRow(order, related, now)).ToList();
+        var hasMore = orders.Count > limit;
+        var pageRows = rows.Take(limit).ToList();
+        var last = orders.Take(limit).LastOrDefault();
+        var next = hasMore && last is not null
+            ? cursors.EncodeOrder(sort, sort is "SHIP_ASC" or "SHIP_DESC" ? shippedAtByOrder.TryGetValue(last.Id, out var lastShippedAt) ? lastShippedAt : null : last.ShipmentDueAt, last.OrderedAt, last.Id)
+            : null;
+        return new(pageRows, next, hasMore, totalCount, OrderListSupportedFilters);
+    }
+
+    // The orders after the page cursor in the chosen sort; a cursor that cannot be read or was made for another sort is refused.
+    private IQueryable<Order> AfterOrderCursor(IQueryable<Order> query, Guid tenantId, string sort, string after)
+    {
+        if (!cursors.TryDecodeOrder(after, out var cursorSort, out var cursorDueAt, out var cursorOrderedAt, out var cursorId) || cursorSort != sort)
+            throw new ArgumentException("Cursor geçersiz veya seçili sıralamayla uyuşmuyor.", nameof(after));
+        if (sort is "SHIP_ASC" or "SHIP_DESC")
+        {
+            // The cursor's first date is the order's shipped time; orders never shipped come last.
+            var shipped = ShippedAtQuery(tenantId);
+            if (cursorDueAt is null)
+                query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null && (sort == "SHIP_ASC"
+                    ? x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0
+                    : x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
+            else if (sort == "SHIP_ASC")
+                query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null
+                    || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) > cursorDueAt
+                    || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == cursorDueAt && (x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0));
+            else
+                query = query.Where(x => shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null
+                    || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) < cursorDueAt
+                    || shipped.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == cursorDueAt && (x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
+        }
+        else if (sort is "DUE_ASC" or "DUE_DESC")
+        {
+            if (cursorDueAt is null)
+                query = query.Where(x => x.ShipmentDueAt == null && (sort == "DUE_ASC"
+                    ? x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0
+                    : x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
+            else if (sort == "DUE_ASC")
+                query = query.Where(x => x.ShipmentDueAt == null || x.ShipmentDueAt > cursorDueAt || x.ShipmentDueAt == cursorDueAt && (x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0));
+            else
+                query = query.Where(x => x.ShipmentDueAt == null || x.ShipmentDueAt < cursorDueAt || x.ShipmentDueAt == cursorDueAt && (x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0));
+        }
+        else
+            query = sort == "DATE_ASC"
+                ? query.Where(x => x.OrderedAt > cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) > 0)
+                : query.Where(x => x.OrderedAt < cursorOrderedAt || x.OrderedAt == cursorOrderedAt && x.Id.CompareTo(cursorId) < 0);
+        return query;
+    }
+
+    private static IQueryable<Order> SortedOrders(IQueryable<Order> query, string sort, IQueryable<OrderStatusHistory> shippedHistory)
+    {
         IQueryable<Order> orderedQuery = sort switch
         {
             "SHIP_ASC" => query.OrderBy(x => shippedHistory.Where(h => h.OrderId == x.Id).Min(h => (DateTimeOffset?)h.OccurredAt) == null)
@@ -70,9 +94,24 @@ internal sealed partial class OrderQueryService
             "DATE_ASC" => query.OrderBy(x => x.OrderedAt).ThenBy(x => x.Id),
             _ => query.OrderByDescending(x => x.OrderedAt).ThenByDescending(x => x.Id)
         };
-        if (string.IsNullOrWhiteSpace(after) && page > 1)
-            orderedQuery = orderedQuery.Skip(checked((page - 1) * limit));
-        var orders = await orderedQuery.Take(limit + 1).ToListAsync(cancellationToken);
+        return orderedQuery;
+    }
+
+    // What the page's rows are built from, read once for the whole page.
+    private sealed record OrderListRelated(
+        Dictionary<Guid, List<OrderLine>> LinesByOrder,
+        Dictionary<Guid, DateTimeOffset> ShippedAtByOrder,
+        Dictionary<Guid, List<ShipmentPackage>> PackagesByOrder,
+        Dictionary<Guid, Invoice> InvoicesByOrder,
+        Dictionary<Guid, Invoice> InvoicesByPackage,
+        HashSet<Guid> ConfirmedDeliveryInvoiceIds,
+        Dictionary<Guid, PlatformConnection> Connections,
+        OrderLineCatalog Catalog,
+        Dictionary<Guid, OrderExchangeResendView> ExchangeResends,
+        Dictionary<Guid, OrderManualResendView> ManualResends);
+
+    private async Task<OrderListRelated> LoadOrderListRelatedAsync(Guid tenantId, List<Order> orders, IQueryable<OrderStatusHistory> shippedHistory, CancellationToken cancellationToken)
+    {
         var orderIds = orders.Select(x => x.Id).ToArray();
         var connectionIds = orders.Select(x => x.ConnectionId).Distinct().ToArray();
         var lines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId)).ToListAsync(cancellationToken);
@@ -84,6 +123,27 @@ internal sealed partial class OrderQueryService
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                 .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
+        var confirmedDeliveryInvoiceIds = await ConfirmedDeliveryInvoiceIdsAsync(tenantId, invoices, packages, cancellationToken);
+        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
+        var packagesByOrder = packages.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
+        var invoicesByOrder = invoices.Where(x => x.OriginalInvoiceId == null).GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.First());
+        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null).GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
+        var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var connectionByOrder = orders.ToDictionary(order => order.Id, order => order.ConnectionId);
+        var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => connectionByOrder.TryGetValue(line.OrderId, out var lineConnectionId) ? lineConnectionId : null, cancellationToken);
+        // The orders' exchange resends (ExchangeResendClaims: the Yeniden Gönderimler tab's rule), one per order.
+        var pageOrderIds = orders.Select(order => order.Id).ToArray();
+        var exchangeResends = await PageExchangeResendsAsync(tenantId, pageOrderIds, cancellationToken);
+        // The orders' hand-added re-shipments (ManualResendService), one per order.
+        var manualResends = await db.ManualResends.AsNoTracking()
+            .Where(record => record.TenantId == tenantId && pageOrderIds.Contains(record.OrderId))
+            .ToDictionaryAsync(record => record.OrderId, record => new OrderManualResendView(record.Id, record.Version, record.ShippedAt != null, record.ShippedAt), cancellationToken);
+        return new(linesByOrder, shippedAtByOrder, packagesByOrder, invoicesByOrder, invoicesByPackage, confirmedDeliveryInvoiceIds, connections, catalog, exchangeResends, manualResends);
+    }
+
+    // The page's sale invoices every target package of which the marketplace confirmed (MarketplaceInvoiceDeliveryEvidencePolicy).
+    private async Task<HashSet<Guid>> ConfirmedDeliveryInvoiceIdsAsync(Guid tenantId, List<Invoice> invoices, List<ShipmentPackage> packages, CancellationToken cancellationToken)
+    {
         var invoiceIds = invoices.Select(invoice => invoice.Id).ToArray();
         var deliveryStates = invoiceIds.Length == 0
             ? []
@@ -111,15 +171,11 @@ internal sealed partial class OrderQueryService
             if (MarketplaceInvoiceDeliveryEvidencePolicy.AllTargetsConfirmed(targetPackages.Select(package => package.Id), confirmedPackageIds))
                 confirmedDeliveryInvoiceIds.Add(candidateInvoice.Id);
         }
-        var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
-        var packagesByOrder = packages.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
-        var invoicesByOrder = invoices.Where(x => x.OriginalInvoiceId == null).GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.First());
-        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null).GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
-        var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
-        var connectionByOrder = orders.ToDictionary(order => order.Id, order => order.ConnectionId);
-        var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => connectionByOrder.TryGetValue(line.OrderId, out var lineConnectionId) ? lineConnectionId : null, cancellationToken);
-        // The orders' exchange resends (ExchangeResendClaims: the Yeniden Gönderimler tab's rule), one per order.
-        var pageOrderIds = orders.Select(order => order.Id).ToArray();
+        return confirmedDeliveryInvoiceIds;
+    }
+
+    private async Task<Dictionary<Guid, OrderExchangeResendView>> PageExchangeResendsAsync(Guid tenantId, Guid[] pageOrderIds, CancellationToken cancellationToken)
+    {
         var pageExchangeClaims = db.ReturnClaims.AsNoTracking()
             .Where(claim => claim.TenantId == tenantId && pageOrderIds.Contains(claim.OrderId) && claim.Status != ReturnClaimStatus.Cancelled
                 && claim.CustomerRequest == ReturnCustomerRequestPolicy.Change
@@ -147,92 +203,88 @@ internal sealed partial class OrderQueryService
                 return new OrderExchangeResendView(claim.ReplacementPackageId, claim.ReplacementCargoProviderName, claim.ReplacementCargoTrackingNumber, shippedSource is not null, claim.ReplacementCargoTrackingLink,
                     claim.Id, claim.Version, shippedSource);
             }).First());
-        // The orders' hand-added re-shipments (ManualResendService), one per order.
-        var manualResends = await db.ManualResends.AsNoTracking()
-            .Where(record => record.TenantId == tenantId && pageOrderIds.Contains(record.OrderId))
-            .ToDictionaryAsync(record => record.OrderId, record => new OrderManualResendView(record.Id, record.Version, record.ShippedAt != null, record.ShippedAt), cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var rows = orders.Select(order =>
+        return exchangeResends;
+    }
+
+    private OrderListView OrderListRow(Order order, OrderListRelated related, DateTimeOffset now)
+    {
+        var linesByOrder = related.LinesByOrder;
+        var packagesByOrder = related.PackagesByOrder;
+        var invoicesByOrder = related.InvoicesByOrder;
+        var invoicesByPackage = related.InvoicesByPackage;
+        var connections = related.Connections;
+        var catalog = related.Catalog;
+        // Every line goes to the list, cancelled ones too: the panel strikes them through, and the İptal tab shows
+        // only those. Counts, the card image and the product total stay with the lines still ordered.
+        var allLines = linesByOrder.GetValueOrDefault(order.Id) ?? [];
+        var orderLines = allLines
+            .Where(line => OrderLinePresentationPolicy.ShouldShowInOrderList(order.DerivedStatus, line.OrderedQuantity, line.CancelledQuantity))
+            .ToList();
+        var connection = connections.GetValueOrDefault(order.ConnectionId);
+        var orderPackages = (packagesByOrder.GetValueOrDefault(order.Id) ?? [])
+            .Where(package => !IsShopifyRemainderPackage(connection?.PlatformCode, package.ExternalPackageId))
+            .ToList();
+        var package = SelectDisplayPackage(orderPackages, connection?.PlatformCode);
+        // The displayed package is ordered by the latest operational event,
+        // while an invoice may have been created against another package of
+        // the same order (especially for older/split-package orders). The
+        // order card must still expose that invoice instead of showing a
+        // created state without a document action.
+        var invoice = (package is not null ? invoicesByPackage.GetValueOrDefault(package.Id) : null)
+            ?? orderPackages.Select(x => invoicesByPackage.GetValueOrDefault(x.Id)).FirstOrDefault(x => x is not null)
+            ?? invoicesByOrder.GetValueOrDefault(order.Id);
+        var invoiceDocumentUrl = orderPackages
+            .Select(x => ValidInvoiceDocumentUrl(x.MarketplaceInvoiceUrl))
+            .FirstOrDefault(x => x is not null)
+            ?? InvoiceDocumentUrl(order.CustomerSnapshotJson);
+        var customer = Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
+        var microExport = IsMicroExport(connection?.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson);
+        var buyer = BuyerType(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, microExport, order.BuyerType);
+        var dueAt = order.ShipmentDueAt ?? OperationalDueAt(order.CustomerSnapshotJson);
+        var unverifiedWithoutPackage = OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage(
+            connection?.PlatformCode,
+            order.DerivedStatus,
+            orderPackages.Count(candidate => candidate.Status != ShipmentPackageStatus.Cancelled),
+            order.OrderedAt,
+            now);
+        var displayStatus = unverifiedWithoutPackage ? "UNVERIFIED" : order.DerivedStatus;
+        var lineViews = allLines.Select(x =>
         {
-            // Every line goes to the list, cancelled ones too: the panel strikes them through, and the İptal tab shows
-            // only those. Counts, the card image and the product total stay with the lines still ordered.
-            var allLines = linesByOrder.GetValueOrDefault(order.Id) ?? [];
-            var orderLines = allLines
-                .Where(line => OrderLinePresentationPolicy.ShouldShowInOrderList(order.DerivedStatus, line.OrderedQuantity, line.CancelledQuantity))
-                .ToList();
-            var connection = connections.GetValueOrDefault(order.ConnectionId);
-            var orderPackages = (packagesByOrder.GetValueOrDefault(order.Id) ?? [])
-                .Where(package => !IsShopifyRemainderPackage(connection?.PlatformCode, package.ExternalPackageId))
-                .ToList();
-            var package = SelectDisplayPackage(orderPackages, connection?.PlatformCode);
-            // The displayed package is ordered by the latest operational event,
-            // while an invoice may have been created against another package of
-            // the same order (especially for older/split-package orders). The
-            // order card must still expose that invoice instead of showing a
-            // created state without a document action.
-            var invoice = (package is not null ? invoicesByPackage.GetValueOrDefault(package.Id) : null)
-                ?? orderPackages.Select(x => invoicesByPackage.GetValueOrDefault(x.Id)).FirstOrDefault(x => x is not null)
-                ?? invoicesByOrder.GetValueOrDefault(order.Id);
-            var invoiceDocumentUrl = orderPackages
-                .Select(x => ValidInvoiceDocumentUrl(x.MarketplaceInvoiceUrl))
-                .FirstOrDefault(x => x is not null)
-                ?? InvoiceDocumentUrl(order.CustomerSnapshotJson);
-            var customer = Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
-            var microExport = IsMicroExport(connection?.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson);
-            var buyer = BuyerType(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, microExport, order.BuyerType);
-            var dueAt = order.ShipmentDueAt ?? OperationalDueAt(order.CustomerSnapshotJson);
-            var unverifiedWithoutPackage = OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage(
-                connection?.PlatformCode,
-                order.DerivedStatus,
-                orderPackages.Count(candidate => candidate.Status != ShipmentPackageStatus.Cancelled),
-                order.OrderedAt,
-                now);
-            var displayStatus = unverifiedWithoutPackage ? "UNVERIFIED" : order.DerivedStatus;
-            var lineViews = allLines.Select(x =>
-            {
-                var variant = catalog.Variant(x);
-                var source = SourceLine(x.SourceSnapshotJson);
-                var images = catalog.Images(x, variant);
-                var barcode = string.IsNullOrWhiteSpace(x.Barcode) ? variant?.Barcode : x.Barcode;
-                return new OrderLineView(x.Id, x.Sku, barcode, x.TitleSnapshot, x.OrderedQuantity, x.CancelledQuantity, x.ShippedQuantity,
-                    x.DeliveredQuantity, x.ReturnedQuantity, x.UnitPrice, x.VatRate, x.RawStatus, x.VariantId ?? variant?.Id, variant?.ModelCode
-                    ?? source.ModelCode, variant?.OptionSignature ?? source.OptionSignature, images.ImageUrl,
-                    FallbackImageUrl: images.FallbackImageUrl);
-            }).ToList();
-            // Live packages first (each still by its latest event): the card, its label and its
-            // actions take the first package, which must not be a cancelled split package.
-            var packageViews = orderPackages.OrderBy(x => x.Status == ShipmentPackageStatus.Cancelled ? 1 : 0).Select(x => Map(x, order.OrderNumber)).ToList();
-            return new OrderListView(
-                order.Id, order.OrderNumber, displayStatus, order.Currency, order.NetAmount, order.OrderedAt,
-                orderLines.Count, orderPackages.Count, order.Version,
-                order.ConnectionId, connection?.PlatformCode ?? PlatformCodes.Trendyol, connection?.DisplayName ?? "Trendyol",
-                customer.Name, buyer.OrderType, microExport, dueAt,
-                OpenOrderLifecyclePolicy.ShouldShowShipmentDeadlineWarning(connection?.PlatformCode, displayStatus, dueAt, now,
-                    unverifiedWithoutPackage),
-                    PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, orderPackages.Select(x => x.RawStatus),
-                        connection?.PlatformCode, invoice is not null && confirmedDeliveryInvoiceIds.Contains(invoice.Id)),
-                package?.CargoProviderExternalId ?? JsonText(order.CustomerSnapshotJson, "marketplaceCargoProviderName"), package?.CargoTrackingNumber,
-                orderLines.Select(x => catalog.CatalogImageUrl(catalog.Variant(x))).FirstOrDefault(x => x is not null),
-                orderLines.Sum(x => OrderLinePresentationPolicy.ActiveQuantity(x.OrderedQuantity, x.CancelledQuantity)), MaskIdentityNumber(customer.TaxOrIdentityNumber),
-                ListAddress(order.ShipmentAddressSnapshotJson), order.GrossAmount, order.DiscountAmount,
-                lineViews, packageViews, invoice?.Id, invoiceDocumentUrl is not null,
-                connection?.PlatformCode == PlatformCodes.N11 ? N11OrderInfo(orderLines.Select(x => x.SourceSnapshotJson), order.CustomerSnapshotJson) : null,
-                shippedAtByOrder.TryGetValue(order.Id, out var shippedAt) ? shippedAt : null,
-                order.LabelPrintedAt,
-                RowMarks(connection?.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson),
-                UnreadableLineCount(packagesByOrder.GetValueOrDefault(order.Id) ?? []),
-                AmountMayBeIncomplete(connection?.PlatformCode, UnreadableLineCount(packagesByOrder.GetValueOrDefault(order.Id) ?? [])),
-                buyer.BuyerType,
-                exchangeResends.GetValueOrDefault(order.Id),
-                manualResends.GetValueOrDefault(order.Id));
+            var variant = catalog.Variant(x);
+            var source = SourceLine(x.SourceSnapshotJson);
+            var images = catalog.Images(x, variant);
+            var barcode = string.IsNullOrWhiteSpace(x.Barcode) ? variant?.Barcode : x.Barcode;
+            return new OrderLineView(x.Id, x.Sku, barcode, x.TitleSnapshot, x.OrderedQuantity, x.CancelledQuantity, x.ShippedQuantity,
+                x.DeliveredQuantity, x.ReturnedQuantity, x.UnitPrice, x.VatRate, x.RawStatus, x.VariantId ?? variant?.Id, variant?.ModelCode
+                ?? source.ModelCode, variant?.OptionSignature ?? source.OptionSignature, images.ImageUrl,
+                FallbackImageUrl: images.FallbackImageUrl);
         }).ToList();
-        var hasMore = orders.Count > limit;
-        var pageRows = rows.Take(limit).ToList();
-        var last = orders.Take(limit).LastOrDefault();
-        var next = hasMore && last is not null
-            ? cursors.EncodeOrder(sort, sort is "SHIP_ASC" or "SHIP_DESC" ? shippedAtByOrder.TryGetValue(last.Id, out var lastShippedAt) ? lastShippedAt : null : last.ShipmentDueAt, last.OrderedAt, last.Id)
-            : null;
-        return new(pageRows, next, hasMore, totalCount, OrderListSupportedFilters);
+        // Live packages first (each still by its latest event): the card, its label and its
+        // actions take the first package, which must not be a cancelled split package.
+        var packageViews = orderPackages.OrderBy(x => x.Status == ShipmentPackageStatus.Cancelled ? 1 : 0).Select(x => Map(x, order.OrderNumber)).ToList();
+        return new OrderListView(
+            order.Id, order.OrderNumber, displayStatus, order.Currency, order.NetAmount, order.OrderedAt,
+            orderLines.Count, orderPackages.Count, order.Version,
+            order.ConnectionId, connection?.PlatformCode ?? PlatformCodes.Trendyol, connection?.DisplayName ?? "Trendyol",
+            customer.Name, buyer.OrderType, microExport, dueAt,
+            OpenOrderLifecyclePolicy.ShouldShowShipmentDeadlineWarning(connection?.PlatformCode, displayStatus, dueAt, now,
+                unverifiedWithoutPackage),
+                PackageInvoiceLabel(package, invoice, order.CustomerSnapshotJson, orderPackages.Select(x => x.RawStatus),
+                    connection?.PlatformCode, invoice is not null && related.ConfirmedDeliveryInvoiceIds.Contains(invoice.Id)),
+            package?.CargoProviderExternalId ?? JsonText(order.CustomerSnapshotJson, "marketplaceCargoProviderName"), package?.CargoTrackingNumber,
+            orderLines.Select(x => catalog.CatalogImageUrl(catalog.Variant(x))).FirstOrDefault(x => x is not null),
+            orderLines.Sum(x => OrderLinePresentationPolicy.ActiveQuantity(x.OrderedQuantity, x.CancelledQuantity)), MaskIdentityNumber(customer.TaxOrIdentityNumber),
+            ListAddress(order.ShipmentAddressSnapshotJson), order.GrossAmount, order.DiscountAmount,
+            lineViews, packageViews, invoice?.Id, invoiceDocumentUrl is not null,
+            connection?.PlatformCode == PlatformCodes.N11 ? N11OrderInfo(orderLines.Select(x => x.SourceSnapshotJson), order.CustomerSnapshotJson) : null,
+            related.ShippedAtByOrder.TryGetValue(order.Id, out var shippedAt) ? shippedAt : null,
+            order.LabelPrintedAt,
+            RowMarks(connection?.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson),
+            UnreadableLineCount(packagesByOrder.GetValueOrDefault(order.Id) ?? []),
+            AmountMayBeIncomplete(connection?.PlatformCode, UnreadableLineCount(packagesByOrder.GetValueOrDefault(order.Id) ?? [])),
+            buyer.BuyerType,
+            related.ExchangeResends.GetValueOrDefault(order.Id),
+            related.ManualResends.GetValueOrDefault(order.Id));
     }
 
     private static readonly string[] OrderListSupportedFilters = ["labelPrinted"];

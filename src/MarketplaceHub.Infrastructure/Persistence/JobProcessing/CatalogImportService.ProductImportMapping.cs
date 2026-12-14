@@ -41,19 +41,7 @@ internal sealed partial class CatalogImportService
         var rawSkus = remoteVariants.Select(variant => variant.Sku?.Trim()).Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (modelCodes.Length == 0 && barcodes.Length == 0 && skus.Length == 0) return NoCounterpart();
 
-        // A Shopify product can contain several colour variants while the
-        // panel stores each colour as its own Product. Load every candidate
-        // variant first; requiring one ProductId here incorrectly rejected
-        // valid multi-product matches.
-        var localVariants = await db.ProductVariants.AsNoTracking()
-            .Where(variant => variant.TenantId == tenantId
-                && ((variant.BarcodeNormalized != null && barcodes.Contains(variant.BarcodeNormalized))
-                    || (variant.SkuNormalized != null && skus.Contains(variant.SkuNormalized))
-                    || (crossMatchCodes && variant.BarcodeNormalized != null && skus.Contains(variant.BarcodeNormalized))
-                    || (crossMatchCodes && variant.SkuNormalized != null && barcodes.Contains(variant.SkuNormalized))
-                    || (preferBarcode && variant.ModelCode != null && rawSkus.Contains(variant.ModelCode))
-                    || (!preferBarcode && variant.ModelCode != null && modelCodes.Contains(variant.ModelCode))))
-            .ToListAsync(cancellationToken);
+        var localVariants = await MappingCandidateVariantsAsync(tenantId, preferBarcode, crossMatchCodes, modelCodes, barcodes, skus, rawSkus, cancellationToken);
         if (localVariants.Count == 0 && link is null)
         {
             if (reportUnmatched)
@@ -72,11 +60,72 @@ internal sealed partial class CatalogImportService
             .Where(existing => !externalVariantIds.Contains(existing.ExternalId, StringComparer.OrdinalIgnoreCase))
             .Select(existing => existing.VariantId)
             .ToHashSet();
-        var matchedVariantCount = 0;
 
-        // Each remote variant is resolved before anything is linked: a barcode or stock code names one panel variant,
-        // a model code names every colour and size of the model, so a model-code candidate must also carry the remote
-        // variant's colour and size (Y5, on every marketplace; Trendyol and Hepsiburada bound by the model code alone).
+        var resolved = ResolveRemoteVariants(snapshot, remoteVariants, localVariants, preferBarcode, crossMatchCodes);
+
+        var choice = await ChooseMappedProductAsync(tenantId, connectionId, snapshot, externalProductId, externalVariantIds, link, resolved, claimedVariantIds, preferBarcode, crossMatchCodes, cancellationToken);
+        if (choice.Flow == MappingFlow.Conflict) return Conflict();
+        var linkProduct = choice.LinkProduct;
+        var productId = choice.ProductId;
+        if (productId is { } chosenProductId && !await db.Products.AsNoTracking().AnyAsync(product => product.TenantId == tenantId && product.Id == chosenProductId, cancellationToken)) return NoCounterpart();
+
+        var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds, reportUnmatched, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
+
+        if (matchedVariantCount == 0) return false;
+        if (!linkProduct || productId is null) return true;
+        if (link is null)
+        {
+            link = new MarketplaceProductLink
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                ProductId = productId.Value,
+                ExternalId = externalProductId,
+                SyncStatus = "MAPPED",
+                LastImportedAt = now,
+                Version = 1
+            };
+            db.MarketplaceProductLinks.Add(link);
+            run.InsertedCount++;
+        }
+        // A product link that already exists stays as it is (owner, 12 Nov 2026: mapping only links): until then it was
+        // re-marked MAPPED, which wiped its sync state (SYNCED, LOCAL_CHANGES_PENDING) and its import time.
+
+        return true;
+    }
+
+    // Whether the product choice goes on (Continue) or the listing is a conflict and nothing is linked (Conflict).
+    private enum MappingFlow { Continue, Conflict }
+
+    // A remote variant with the panel variants it resolved to (Candidate: the one, when exactly one).
+    private sealed record ResolvedRemoteVariant(RemoteCatalogVariant Remote, string ExternalVariantId, List<ProductVariant> Matches, ProductVariant? Candidate, bool ModelCodeUndecided, int ModelCandidateCount);
+
+    // A Shopify product can contain several colour variants while the
+    // panel stores each colour as its own Product. Load every candidate
+    // variant first; requiring one ProductId here incorrectly rejected
+    // valid multi-product matches.
+    private async Task<List<ProductVariant>> MappingCandidateVariantsAsync(Guid tenantId, bool preferBarcode, bool crossMatchCodes, string[] modelCodes, string[] barcodes, string[] skus, string[] rawSkus,
+        CancellationToken cancellationToken)
+    {
+        var localVariants = await db.ProductVariants.AsNoTracking()
+            .Where(variant => variant.TenantId == tenantId
+                && ((variant.BarcodeNormalized != null && barcodes.Contains(variant.BarcodeNormalized))
+                    || (variant.SkuNormalized != null && skus.Contains(variant.SkuNormalized))
+                    || (crossMatchCodes && variant.BarcodeNormalized != null && skus.Contains(variant.BarcodeNormalized))
+                    || (crossMatchCodes && variant.SkuNormalized != null && barcodes.Contains(variant.SkuNormalized))
+                    || (preferBarcode && variant.ModelCode != null && rawSkus.Contains(variant.ModelCode))
+                    || (!preferBarcode && variant.ModelCode != null && modelCodes.Contains(variant.ModelCode))))
+            .ToListAsync(cancellationToken);
+        return localVariants;
+    }
+
+    // Each remote variant is resolved before anything is linked: a barcode or stock code names one panel variant,
+    // a model code names every colour and size of the model, so a model-code candidate must also carry the remote
+    // variant's colour and size (Y5, on every marketplace; Trendyol and Hepsiburada bound by the model code alone).
+    private static List<ResolvedRemoteVariant> ResolveRemoteVariants(RemoteCatalogProduct snapshot, List<RemoteCatalogVariant> remoteVariants, List<ProductVariant> localVariants,
+        bool preferBarcode, bool crossMatchCodes)
+    {
         var resolved = remoteVariants.Select(remote =>
         {
             var remoteBarcode = NormalizeCatalogKey(remote.Barcode, 160);
@@ -97,25 +146,29 @@ internal sealed partial class CatalogImportService
             var modelMatches = NarrowModelCodeCandidates(modelCandidates, variant => variant.OptionSignature, remote.Options, snapshot.Title);
             var byModelCode = barcodeMatches.Count == 0 && skuMatches.Count == 0;
             var matches = !byModelCode ? barcodeMatches.Count > 0 ? barcodeMatches : skuMatches : modelMatches;
-            return new
-            {
-                Remote = remote,
-                ExternalVariantId = Short(remote.ExternalVariantId, 256),
-                Matches = matches,
-                Candidate = matches.Count == 1 ? matches[0] : null,
+            return new ResolvedRemoteVariant(
+                Remote: remote,
+                ExternalVariantId: Short(remote.ExternalVariantId, 256),
+                Matches: matches,
+                Candidate: matches.Count == 1 ? matches[0] : null,
                 // Model-code candidates whose colour and size could not single one out: never picked, left for review.
-                ModelCodeUndecided = byModelCode && modelCandidates.Count > 0 && matches.Count != 1,
-                ModelCandidateCount = modelCandidates.Count
-            };
+                ModelCodeUndecided: byModelCode && modelCandidates.Count > 0 && matches.Count != 1,
+                ModelCandidateCount: modelCandidates.Count);
         }).ToList();
+        return resolved;
+    }
 
-        // The panel product follows the variants the remote ones resolved to, never the first candidate a query
-        // returned. Variants that land on several panel products (a model kept as one card per colour) decide none:
-        // the product link is not made and the product is put up for review.
-        // Shopify (preferBarcode) keeps a model as one product with every colour while the panel keeps one card per
-        // colour: that is its normal shape, not a doubt. Its variants are paired by barcode or stock code, one panel
-        // variant each, so they are linked one by one without a product link and nothing is put up for review
-        // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked).
+    // The panel product follows the variants the remote ones resolved to, never the first candidate a query
+    // returned. Variants that land on several panel products (a model kept as one card per colour) decide none:
+    // the product link is not made and the product is put up for review.
+    // Shopify (preferBarcode) keeps a model as one product with every colour while the panel keeps one card per
+    // colour: that is its normal shape, not a doubt. Its variants are paired by barcode or stock code, one panel
+    // variant each, so they are linked one by one without a product link and nothing is put up for review
+    // (owner, 14 Nov 2026: MZ035YNC, 8 cards x 3 sizes in one Shopify product, was never linked).
+    private async Task<(MappingFlow Flow, Guid? ProductId, bool LinkProduct)> ChooseMappedProductAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, string externalProductId,
+        string[] externalVariantIds, MarketplaceProductLink? link, List<ResolvedRemoteVariant> resolved, HashSet<Guid> claimedVariantIds, bool preferBarcode, bool crossMatchCodes,
+        CancellationToken cancellationToken)
+    {
         var linkProduct = true;
         Guid? productId = link?.ProductId;
         // The "several cards" warning below is keyed by the listing. It is raised only while the listing has no product link
@@ -145,7 +198,7 @@ internal sealed partial class CatalogImportService
             {
                 await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
                     Short($"Pazar yeri ürününün varyantları panelde {resolvedProductIds.Count} ayrı ürüne (renk kartlarına) düştü; ürün bağlantısı seçilmedi, eşleşmeyi kontrol edin · {snapshot.Title}.", 1000), cancellationToken);
-                if (!crossMatchCodes) return Conflict();
+                if (!crossMatchCodes) return (MappingFlow.Conflict, productId, linkProduct);
                 linkProduct = false;
             }
             else if (resolvedProductIds.Count == 1)
@@ -153,14 +206,21 @@ internal sealed partial class CatalogImportService
                 productId = resolvedProductIds[0];
                 if (await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(existing => existing.TenantId == tenantId && existing.ConnectionId == connectionId && existing.ProductId == productId.Value && existing.ExternalId != externalProductId, cancellationToken))
                 {
-                    if (!crossMatchCodes) return Conflict();
+                    if (!crossMatchCodes) return (MappingFlow.Conflict, productId, linkProduct);
                     linkProduct = false;
                 }
             }
             else linkProduct = false;
         }
-        if (productId is { } chosenProductId && !await db.Products.AsNoTracking().AnyAsync(product => product.TenantId == tenantId && product.Id == chosenProductId, cancellationToken)) return NoCounterpart();
+        return (MappingFlow.Continue, productId, linkProduct);
+    }
 
+    // Links each resolved remote variant to its panel variant unless it is undecided, taken or linked otherwise (each such
+    // case counted and, where asked, reported); returns how many variants are linked now or were already.
+    private async Task<int> LinkResolvedVariantsAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, List<ResolvedRemoteVariant> resolved, List<MarketplaceVariantLink> existingVariantLinks,
+        HashSet<Guid> claimedVariantIds, bool reportUnmatched, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, string seedSource, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var matchedVariantCount = 0;
         foreach (var item in resolved)
         {
             var remote = item.Remote;
@@ -209,29 +269,7 @@ internal sealed partial class CatalogImportService
             run.InsertedCount++;
             if (seedOffers) await SeedChannelOfferAsync(tenantId, connectionId, candidate.Id, remote, inventoryPolicy, now, cancellationToken, seedSource);
         }
-
-        if (matchedVariantCount == 0) return false;
-        if (!linkProduct || productId is null) return true;
-        if (link is null)
-        {
-            link = new MarketplaceProductLink
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                ConnectionId = connectionId,
-                ProductId = productId.Value,
-                ExternalId = externalProductId,
-                SyncStatus = "MAPPED",
-                LastImportedAt = now,
-                Version = 1
-            };
-            db.MarketplaceProductLinks.Add(link);
-            run.InsertedCount++;
-        }
-        // A product link that already exists stays as it is (owner, 12 Nov 2026: mapping only links): until then it was
-        // re-marked MAPPED, which wiped its sync state (SYNCED, LOCAL_CHANGES_PENDING) and its import time.
-
-        return true;
+        return matchedVariantCount;
     }
 
     // PTT AVM keeps a product by its barcode, which is also its seller stock code: the model code for a product with

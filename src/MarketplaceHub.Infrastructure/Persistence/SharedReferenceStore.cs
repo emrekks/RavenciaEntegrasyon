@@ -1,0 +1,199 @@
+using MarketplaceHub.Application;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// ARC-010 / PRF-005, phase 1 (14 Dec 2026): the shared reference store (SharedReferenceModels) written next to the
+// per-connection snapshot. After a reference read has stored its list on the connection (ReferenceSyncService), the
+// connection's current snapshot is copied into the marketplace's shared list, in the same transaction, as a difference:
+//   - nothing is written while the shared list already holds the snapshot's ContentHash and item count;
+//   - otherwise the shared list row is locked (FOR UPDATE: two connections of one marketplace take turns), the entries the
+//     snapshot no longer holds are deleted, the changed ones updated (only where a content column IS DISTINCT FROM it;
+//     SortOrder alone moves nothing, as on the per-connection brand diff) and the new ones inserted, all in SQL, and the
+//     entry count is checked against the snapshot's.
+// It can never fail the read: the copy runs inside a savepoint, and any error rolls the copy back to it (the connection's
+// own list, its mappings and the job's result stay exactly as without the store), logs a warning and the read goes on. A
+// cancellation still cancels the read, as it would one statement later. Nothing reads the store for a decision yet; the
+// per-connection lists stay the source of every reader (phase 3 moves the readers, kind by kind).
+// Which lists are shared (SharedReferenceScopes): the lists of Trendyol, Hepsiburada, n11, Pazarama and PTT AVM, read
+// without a storefront (TrendyolHttpClient.ReadAsync sends none), are the marketplace's public catalogue. Shopify's
+// "categories" are the store's own product types, with the types a user typed on Eşleştirmeler (ReferenceDataService),
+// so they are not shared. The switch References:SharedStore:Writes turns the copy on; it is OFF by default (14 Dec 2026:
+// with one connection per marketplace the copy saves nothing yet and would add ~480 MB and an 824k-row insert to the brand job).
+internal static class SharedReferenceScopes
+{
+    private static readonly HashSet<string> SharedPlatforms = new(StringComparer.Ordinal)
+    {
+        PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.N11, PlatformCodes.Pazarama, PlatformCodes.PttAvm,
+    };
+
+    private static readonly HashSet<string> SharedResourceTypes = new(StringComparer.Ordinal)
+    {
+        "BRANDS", "CATEGORIES", "CATEGORY_ATTRIBUTES", "ATTRIBUTE_VALUES",
+    };
+
+    // The region of every list read today: none (the home storefront). A storefront-specific list would get its own code.
+    public const string NoRegion = "";
+
+    public static bool IsShared(string platformCode, string resourceType) =>
+        SharedPlatforms.Contains(platformCode) && SharedResourceTypes.Contains(resourceType);
+
+    // The SQL IN list of the shared platforms (constants only), for the verifier's scan.
+    internal static IReadOnlyCollection<string> Platforms => SharedPlatforms;
+}
+
+internal enum SharedReferenceCopy
+{
+    Skipped,
+    Unchanged,
+    Written,
+    Failed,
+}
+
+internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timeProvider, ILogger? logger)
+{
+    public const string WritesKey = "References:SharedStore:Writes";
+    private const string Savepoint = "shared_reference_copy";
+
+    // Both store switches (Writes here, SharedReferenceVerifier.EnabledKey) are off by code default; compose passes them
+    // empty unless production.env sets them (MARKETPLACEHUB_SHARED_REFERENCE_WRITES / _VERIFY). Only a readable "true" turns
+    // one on: missing, empty or unreadable is the code default, off.
+    internal static bool IsOn(IConfiguration configuration, string key) => bool.TryParse(configuration[key]?.Trim(), out var on) && on;
+
+    // The store of a job run, or null when the switch is off: then the read runs exactly as without the store (no
+    // statement, savepoint, lock or read of the shared tables).
+    public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
+        IsOn(configuration, WritesKey) ? new SharedReferenceStore(db, timeProvider, logger) : null;
+
+    internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
+        int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
+
+    internal sealed record ListRow(Guid Id, string ContentHash, int ItemCount);
+
+    // Copies the connection's snapshot into its marketplace's shared list (see above). Call it after the snapshot is saved
+    // and before the read's transaction commits.
+    public async Task<SharedReferenceCopy> CopyAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken)
+    {
+        // Every statement runs inside the savepoint, the reads too: in PostgreSQL one failed statement fails the whole
+        // transaction, so nothing of the store may run outside it.
+        var transaction = db.Database.CurrentTransaction;
+        await using var own = transaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var active = transaction ?? own!;
+        await active.CreateSavepointAsync(Savepoint, cancellationToken);
+        try
+        {
+            var outcome = await CopyInSavepointAsync(tenantId, snapshotId, cancellationToken);
+            await active.ReleaseSavepointAsync(Savepoint, cancellationToken);
+            if (own is not null) await own.CommitAsync(cancellationToken);
+            return outcome;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            try { await active.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
+            catch (Exception rollback) { Warn(rollback, "savepoint-rollback"); throw; }
+            if (own is not null) await own.CommitAsync(CancellationToken.None);
+            Warn(exception, "write");
+            return SharedReferenceCopy.Failed;
+        }
+    }
+
+    // A staging snapshot (PENDING-), a mapping's kept brand rows (RETIRED-) and a hash an older snapshot gave up
+    // (SUPERSEDED-) are not a list the marketplace answered.
+    private static bool IsFinal(string contentHash) =>
+        !contentHash.StartsWith("PENDING-", StringComparison.Ordinal)
+        && !contentHash.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, StringComparison.Ordinal)
+        && !contentHash.StartsWith("SUPERSEDED-", StringComparison.Ordinal);
+
+    private static bool SameContent(ListRow list, SourceSnapshot source) =>
+        string.Equals(list.ContentHash, source.ContentHash, StringComparison.Ordinal) && list.ItemCount == source.ItemCount;
+
+    private async Task<SourceSnapshot?> SourceAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQuery<SourceSnapshot>($"""
+            /* shared_reference_store: the snapshot to copy */
+            SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent"
+            FROM integration.reference_snapshots s
+            JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
+            WHERE s."TenantId" = {tenantId} AND s."Id" = {snapshotId}
+            """).ToListAsync(cancellationToken)).SingleOrDefault();
+
+    private async Task<ListRow?> ListAsync(SourceSnapshot source, bool lockRow, CancellationToken cancellationToken)
+    {
+        var (platform, environment, region, type, scope) = (source.PlatformCode, source.Environment, SharedReferenceScopes.NoRegion, source.ResourceType, source.ScopeExternalId);
+        var query = lockRow
+            ? db.Database.SqlQuery<ListRow>($"""
+                SELECT "Id", "ContentHash", "ItemCount" FROM integration.shared_reference_lists
+                WHERE "PlatformCode" = {platform} AND "Environment" = {environment} AND "Region" = {region} AND "ResourceType" = {type} AND "ScopeExternalId" = {scope}
+                FOR UPDATE
+                """)
+            : db.Database.SqlQuery<ListRow>($"""
+                SELECT "Id", "ContentHash", "ItemCount" FROM integration.shared_reference_lists
+                WHERE "PlatformCode" = {platform} AND "Environment" = {environment} AND "Region" = {region} AND "ResourceType" = {type} AND "ScopeExternalId" = {scope}
+                """);
+        return (await query.ToListAsync(cancellationToken)).SingleOrDefault();
+    }
+
+    private async Task<SharedReferenceCopy> CopyInSavepointAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken)
+    {
+        var source = await SourceAsync(tenantId, snapshotId, cancellationToken);
+        if (source is null || !source.IsCurrent || !IsFinal(source.ContentHash) || !SharedReferenceScopes.IsShared(source.PlatformCode, source.ResourceType))
+            return SharedReferenceCopy.Skipped;
+        var existing = await ListAsync(source, lockRow: false, cancellationToken);
+        if (existing is not null && SameContent(existing, source)) return SharedReferenceCopy.Unchanged;
+        var now = timeProvider.GetUtcNow().ToUniversalTime();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO integration.shared_reference_lists ("Id", "PlatformCode", "Environment", "Region", "ResourceType", "ScopeExternalId", "ContentHash", "ItemCount", "SourceVersion", "FetchedAt", "UpdatedAt")
+            VALUES ({Guid.CreateVersion7()}, {source.PlatformCode}, {source.Environment}, {SharedReferenceScopes.NoRegion}, {source.ResourceType}, {source.ScopeExternalId},
+                    'NEW', 0, {source.SourceVersion}, {source.FetchedAt.ToUniversalTime()}, {now})
+            ON CONFLICT ("PlatformCode", "Environment", "Region", "ResourceType", "ScopeExternalId") DO NOTHING
+            """, cancellationToken);
+        var list = (await ListAsync(source, lockRow: true, cancellationToken))!;
+        // Another connection of the marketplace copied the same list while this one waited for the lock.
+        if (SameContent(list, source)) return SharedReferenceCopy.Unchanged;
+        var resourceType = source.ResourceType;
+        var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM integration.shared_reference_items t
+            WHERE t."ListId" = {list.Id}
+              AND NOT EXISTS (SELECT 1 FROM integration.reference_items r
+                              WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType} AND r."ExternalId" = t."ExternalId")
+            """, cancellationToken);
+        var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE integration.shared_reference_items t
+            SET "ParentExternalId" = r."ParentExternalId", "Name" = r."Name", "NormalizedName" = r."NormalizedName", "Path" = r."Path", "Depth" = r."Depth",
+                "IsLeaf" = r."IsLeaf", "IsActive" = r."IsActive", "IsRequired" = r."IsRequired", "AllowsCustomValue" = r."AllowsCustomValue",
+                "AllowsMultipleValues" = r."AllowsMultipleValues", "PayloadHash" = r."PayloadHash", "SortOrder" = r."SortOrder"
+            FROM integration.reference_items r
+            WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
+              AND t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId"
+              AND (t."ParentExternalId", t."Name", t."NormalizedName", t."Path", t."Depth", t."IsLeaf", t."IsActive", t."IsRequired", t."AllowsCustomValue", t."AllowsMultipleValues", t."PayloadHash")
+                  IS DISTINCT FROM (r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash")
+            """, cancellationToken);
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO integration.shared_reference_items ("ListId", "ExternalId", "ParentExternalId", "Name", "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired",
+                "AllowsCustomValue", "AllowsMultipleValues", "PayloadHash", "SortOrder")
+            SELECT {list.Id}, r."ExternalId", r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash", r."SortOrder"
+            FROM integration.reference_items r
+            WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
+              AND NOT EXISTS (SELECT 1 FROM integration.shared_reference_items t WHERE t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId")
+            """, cancellationToken);
+        var counts = await db.Database.SqlQuery<int>($"""
+            SELECT (SELECT count(*)::int FROM integration.shared_reference_items WHERE "ListId" = {list.Id})
+                 - (SELECT count(*)::int FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId} AND "ResourceType" = {resourceType}) AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (counts != 0) throw new InvalidOperationException($"Shared reference list {list.Id} holds {counts} entries more than the copied snapshot.");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE integration.shared_reference_lists
+            SET "ContentHash" = {source.ContentHash}, "ItemCount" = {source.ItemCount}, "SourceVersion" = {source.SourceVersion},
+                "FetchedAt" = {source.FetchedAt.ToUniversalTime()}, "UpdatedAt" = {now}
+            WHERE "Id" = {list.Id}
+            """, cancellationToken);
+        logger?.LogInformation("Shared reference store: {PlatformCode} {ResourceType} list copied ({Inserted} added, {Updated} changed, {Deleted} removed, {ItemCount} entries).",
+            source.PlatformCode, source.ResourceType, inserted, updated, deleted, source.ItemCount);
+        return SharedReferenceCopy.Written;
+    }
+
+    private void Warn(Exception exception, string step) =>
+        logger?.LogWarning("Shared reference store: the copy failed at {Step} ({ExceptionType}: {Message}); the connection's own list is kept as read, nothing else changed.",
+            step, exception.GetType().Name, exception.Message);
+}

@@ -493,14 +493,52 @@ internal sealed partial class OrderReadService
     {
         var cursor = await Cursor(tenantId, connectionId, HepsiburadaPackageStatusReconciliationPolicy.CursorResourceType, cancellationToken);
         var now = timeProvider.GetUtcNow();
+        if (HepsiburadaPackageReconcileDue(cursor, now) == HepsiburadaReconcileFlow.Stop)
+            return;
+
+        var packageBatch = await HepsiburadaPackageReconcileBatch(tenantId, connectionId, cursor, now, cancellationToken);
+
+        if (packageBatch.Count == 0)
+        {
+            SyncCursorWrites.SetCursor(cursor, null);
+            SyncCursorWrites.MarkSuccess(cursor, now);
+            cursor.LastError = null;
+            cursor.LastErrorAt = null;
+            cursor.ConsecutiveFailureCount = 0;
+            cursor.BumpVersion();
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        foreach (var orderGroup in packageBatch.GroupBy(package => package.ExternalOrderId, StringComparer.Ordinal))
+            await ReconcileHepsiburadaOrderPackages(tenantId, connectionId, correlationId, orderGroup, now, cancellationToken);
+
+        SyncCursorWrites.SetCursor(cursor, HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
+        cursor.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // Whether a stage of the reconcile goes on (Continue) or ends its part of the flow here (Stop): the whole pass for the
+    // interval check, one package for the package stage.
+    private enum HepsiburadaReconcileFlow { Continue, Stop }
+
+    // A package of the pass with the order it belongs to.
+    private sealed record HepsiburadaReconcilePackage(Guid Id, string ExternalPackageId, ShipmentPackageStatus Status, DateTimeOffset StatusOccurredAt, string ExternalOrderId, string OrderNumber);
+
+    private HepsiburadaReconcileFlow HepsiburadaPackageReconcileDue(SyncCursor cursor, DateTimeOffset now)
+    {
         var hasContinuation = !string.IsNullOrWhiteSpace(cursor.OpaqueCursor);
         var intervalSeconds = Math.Clamp(
             configuration.GetValue("MarketplaceSync:HepsiburadaPackageStatusReconciliation:IntervalSeconds", (int)HepsiburadaPackageStatusReconciliationPolicy.DefaultInterval.TotalSeconds),
             (int)TimeSpan.FromHours(1).TotalSeconds,
             (int)TimeSpan.FromDays(7).TotalSeconds);
         if (!HepsiburadaPackageStatusReconciliationPolicy.ShouldRun(cursor.LastSuccessAt, hasContinuation, now, TimeSpan.FromSeconds(intervalSeconds)))
-            return;
+            return HepsiburadaReconcileFlow.Stop;
+        return HepsiburadaReconcileFlow.Continue;
+    }
 
+    private async Task<List<HepsiburadaReconcilePackage>> HepsiburadaPackageReconcileBatch(Guid tenantId, Guid connectionId, SyncCursor cursor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var batchSize = Math.Clamp(
             configuration.GetValue("MarketplaceSync:HepsiburadaPackageStatusReconciliation:BatchSize", HepsiburadaPackageStatusReconciliationPolicy.DefaultBatchSize),
             1,
@@ -524,185 +562,180 @@ internal sealed partial class OrderReadService
                                               && package.Status != ShipmentPackageStatus.Cancelled
                                               && package.Status != ShipmentPackageStatus.Returned)
                                   orderby package.Id
-                                  select new
-                                  {
+                                  select new HepsiburadaReconcilePackage(
                                       package.Id,
                                       package.ExternalPackageId,
                                       package.Status,
                                       package.StatusOccurredAt,
                                       order.ExternalOrderId,
-                                      order.OrderNumber
-                                  })
+                                      order.OrderNumber))
             .Take(batchSize)
             .ToListAsync(cancellationToken);
+        return packageBatch;
+    }
 
-        if (packageBatch.Count == 0)
+    // One order of the pass: its detail is read once, each of its packages is observed, and the observed ones are stored.
+    private async Task ReconcileHepsiburadaOrderPackages(Guid tenantId, Guid connectionId, string correlationId, IGrouping<string, HepsiburadaReconcilePackage> orderGroup, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        TrackRequest();
+        var orderResult = await orders.GetAsync(
+            Context(tenantId, connectionId, correlationId, $"hepsiburada-package-reconcile:{orderGroup.Key}"),
+            orderGroup.Key,
+            cancellationToken);
+        if (!orderResult.IsSuccess)
         {
-            SyncCursorWrites.SetCursor(cursor, null);
-            SyncCursorWrites.MarkSuccess(cursor, now);
-            cursor.LastError = null;
-            cursor.LastErrorAt = null;
-            cursor.ConsecutiveFailureCount = 0;
-            cursor.BumpVersion();
-            await db.SaveChangesAsync(cancellationToken);
-            return;
-        }
-
-        foreach (var orderGroup in packageBatch.GroupBy(package => package.ExternalOrderId, StringComparer.Ordinal))
-        {
-            TrackRequest();
-            var orderResult = await orders.GetAsync(
-                Context(tenantId, connectionId, correlationId, $"hepsiburada-package-reconcile:{orderGroup.Key}"),
-                orderGroup.Key,
-                cancellationToken);
-            if (!orderResult.IsSuccess)
-            {
-                if (orderResult.Error?.Class == AdapterErrorClass.NotFound || orderResult.Error?.HttpStatus == 404)
-                {
-                    await RecordIssue(tenantId,
-                        $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}",
-                        "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_NOT_FOUND",
-                        "Paket durumu yenilenirken Hepsiburada sipariş detayı bulunamadı; sonraki taramada yeniden denenecek.",
-                        cancellationToken);
-                    continue;
-                }
-                TrackResultFailure(orderResult.Error);
-                throw JobProcessingException.FromAdapter(orderResult.Error!);
-            }
-
-            TrackReceived();
-            var remoteOrder = orderResult.Value!;
-            var expectedOrderNumber = orderGroup.First().OrderNumber;
-            if (!string.IsNullOrWhiteSpace(remoteOrder.OrderNumber)
-                && !string.Equals(remoteOrder.OrderNumber.Trim(), expectedOrderNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (orderResult.Error?.Class == AdapterErrorClass.NotFound || orderResult.Error?.HttpStatus == 404)
             {
                 await RecordIssue(tenantId,
-                    $"hepsiburada-package-reconcile-order-mismatch:{connectionId}:{orderGroup.Key}",
-                    "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
-                    "Hepsiburada sipariş detayı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
+                    $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}",
+                    "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_NOT_FOUND",
+                    "Paket durumu yenilenirken Hepsiburada sipariş detayı bulunamadı; sonraki taramada yeniden denenecek.",
                     cancellationToken);
-                continue;
+                return;
             }
-            await ResolveIssue(tenantId,
-                $"hepsiburada-package-reconcile-order-mismatch:{connectionId}:{orderGroup.Key}",
-                cancellationToken);
-
-            var observations = new List<RemotePackage>();
-            foreach (var localPackage in orderGroup)
-            {
-                var remotePackage = remoteOrder.Packages.FirstOrDefault(package =>
-                    string.Equals(package.ExternalPackageId, localPackage.ExternalPackageId, StringComparison.Ordinal));
-                var remoteStatus = remotePackage is null
-                    ? ShipmentPackageStatus.ManualReview
-                    : HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus);
-                string? rawStatus = remotePackage?.RawStatus;
-                string? cargoCompany = remotePackage?.CargoProviderExternalId;
-                string? trackingCode = remotePackage?.CargoTrackingNumber;
-                string? cargoBarcode = remotePackage?.CargoBarcode;
-                var occurredAt = remotePackage?.OccurredAt ?? now;
-
-                // The order detail already read each of its packages' tracking info; a package is asked for on its
-                // own only when the detail does not list it.
-                if (remotePackage is null)
-                {
-                    TrackRequest();
-                    var tracking = await orderPackages.GetPackageTrackingInfoAsync(
-                        Context(tenantId, connectionId, correlationId, $"hepsiburada-package-reconcile:{localPackage.ExternalPackageId}"),
-                        localPackage.ExternalPackageId,
-                        cancellationToken);
-                    if (!tracking.IsSuccess)
-                    {
-                        if (tracking.Error?.Class == AdapterErrorClass.NotFound || tracking.Error?.HttpStatus == 404)
-                        {
-                            await RecordIssue(tenantId,
-                                $"hepsiburada-package-reconcile:{connectionId}:{localPackage.ExternalPackageId}",
-                                "HEPSIBURADA_PACKAGE_RECONCILIATION_PACKAGE_NOT_FOUND",
-                                "Hepsiburada paket takip detayı bulunamadı; mevcut panel kaydı korundu.",
-                                cancellationToken);
-                            continue;
-                        }
-                        TrackResultFailure(tracking.Error);
-                        throw JobProcessingException.FromAdapter(tracking.Error!);
-                    }
-                    TrackReceived();
-                    if (!string.IsNullOrWhiteSpace(tracking.Value!.OrderNumber)
-                        && !string.Equals(tracking.Value.OrderNumber.Trim(), expectedOrderNumber.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        await RecordIssue(tenantId,
-                            $"hepsiburada-package-reconcile-owner:{connectionId}:{localPackage.ExternalPackageId}",
-                            "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
-                            "Hepsiburada paket takip yanıtı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
-                            cancellationToken);
-                        continue;
-                    }
-
-                    rawStatus = tracking.Value.Status;
-                    cargoCompany = tracking.Value.CargoCompany;
-                    trackingCode = tracking.Value.TrackingInfoCode;
-                    cargoBarcode = tracking.Value.Barcode;
-                    occurredAt = now;
-                    remoteStatus = string.IsNullOrWhiteSpace(rawStatus)
-                        ? ShipmentPackageStatus.ManualReview
-                        : HepsiburadaShipmentPackageStatusPolicy.FromRemote(rawStatus);
-                }
-
-                if (remoteStatus == ShipmentPackageStatus.ManualReview || string.IsNullOrWhiteSpace(rawStatus))
-                {
-                    await RecordIssue(tenantId,
-                        $"hepsiburada-package-reconcile-status:{connectionId}:{localPackage.ExternalPackageId}",
-                        "HEPSIBURADA_PACKAGE_RECONCILIATION_STATUS_UNSUPPORTED",
-                        "Hepsiburada paket yanıtındaki durum tanınmadı; mevcut panel durumu korundu.",
-                        cancellationToken);
-                    continue;
-                }
-
-                await ResolveIssue(tenantId,
-                    $"hepsiburada-package-reconcile:{connectionId}:{localPackage.ExternalPackageId}",
-                    cancellationToken);
-                await ResolveIssue(tenantId,
-                    $"hepsiburada-package-reconcile-owner:{connectionId}:{localPackage.ExternalPackageId}",
-                    cancellationToken);
-                await ResolveIssue(tenantId,
-                    $"hepsiburada-package-reconcile-status:{connectionId}:{localPackage.ExternalPackageId}",
-                    cancellationToken);
-
-                // The package tracking read returns its current state but not
-                // the original delivery-event date. Reuse the existing event
-                // time when the state is already in sync; timestamp a changed
-                // state as observed now instead of inventing a historical date.
-                occurredAt = HepsiburadaPackageStatusReconciliationPolicy.StatusTimestamp(
-                    localPackage.Status,
-                    remoteStatus,
-                    localPackage.StatusOccurredAt,
-                    remotePackage?.OccurredAt,
-                    now);
-
-                observations.Add(new RemotePackage(
-                    localPackage.ExternalPackageId,
-                    remotePackage?.OriginExternalPackageId,
-                    rawStatus,
-                    occurredAt,
-                    cargoCompany,
-                    trackingCode,
-                    [],
-                    remotePackage?.GrossAmount ?? 0,
-                    remotePackage?.DiscountAmount ?? 0,
-                    remotePackage?.NetAmount ?? 0,
-                    remotePackage?.Invoice,
-                    remotePackage?.CreatedBy,
-                    IsStatusObservation: true,
-                    CargoBarcode: cargoBarcode));
-            }
-
-            await ResolveIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}", cancellationToken);
-            if (observations.Count > 0)
-                await UpsertOrder(tenantId, connectionId, remoteOrder with { Packages = observations }, cancellationToken);
+            TrackResultFailure(orderResult.Error);
+            throw JobProcessingException.FromAdapter(orderResult.Error!);
         }
 
-        SyncCursorWrites.SetCursor(cursor, HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
-        cursor.BumpVersion();
-        await db.SaveChangesAsync(cancellationToken);
+        TrackReceived();
+        var remoteOrder = orderResult.Value!;
+        var expectedOrderNumber = orderGroup.First().OrderNumber;
+        if (!string.IsNullOrWhiteSpace(remoteOrder.OrderNumber)
+            && !string.Equals(remoteOrder.OrderNumber.Trim(), expectedOrderNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            await RecordIssue(tenantId,
+                $"hepsiburada-package-reconcile-order-mismatch:{connectionId}:{orderGroup.Key}",
+                "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
+                "Hepsiburada sipariş detayı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
+                cancellationToken);
+            return;
+        }
+        await ResolveIssue(tenantId,
+            $"hepsiburada-package-reconcile-order-mismatch:{connectionId}:{orderGroup.Key}",
+            cancellationToken);
+
+        var observations = new List<RemotePackage>();
+        foreach (var localPackage in orderGroup)
+        {
+            var observed = await ObserveHepsiburadaPackage(tenantId, connectionId, correlationId, remoteOrder, localPackage, expectedOrderNumber, now, cancellationToken);
+            if (observed.Flow == HepsiburadaReconcileFlow.Stop) continue;
+            observations.Add(observed.Observation);
+        }
+
+        await ResolveIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}", cancellationToken);
+        if (observations.Count > 0)
+            await UpsertOrder(tenantId, connectionId, remoteOrder with { Packages = observations }, cancellationToken);
     }
+
+    // One package's status as Hepsiburada answers it now: from the order detail, else from package tracking. Stop leaves the
+    // package as the panel holds it (not found, of another order, a status not named or not known).
+    private async Task<(HepsiburadaReconcileFlow Flow, RemotePackage Observation)> ObserveHepsiburadaPackage(Guid tenantId, Guid connectionId, string correlationId, RemoteOrder remoteOrder,
+        HepsiburadaReconcilePackage localPackage, string expectedOrderNumber, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var remotePackage = remoteOrder.Packages.FirstOrDefault(package =>
+            string.Equals(package.ExternalPackageId, localPackage.ExternalPackageId, StringComparison.Ordinal));
+        var remoteStatus = remotePackage is null
+            ? ShipmentPackageStatus.ManualReview
+            : HepsiburadaShipmentPackageStatusPolicy.FromRemote(remotePackage.RawStatus);
+        string? rawStatus = remotePackage?.RawStatus;
+        string? cargoCompany = remotePackage?.CargoProviderExternalId;
+        string? trackingCode = remotePackage?.CargoTrackingNumber;
+        string? cargoBarcode = remotePackage?.CargoBarcode;
+        var occurredAt = remotePackage?.OccurredAt ?? now;
+
+        // The order detail already read each of its packages' tracking info; a package is asked for on its
+        // own only when the detail does not list it.
+        if (remotePackage is null)
+        {
+            TrackRequest();
+            var tracking = await orderPackages.GetPackageTrackingInfoAsync(
+                Context(tenantId, connectionId, correlationId, $"hepsiburada-package-reconcile:{localPackage.ExternalPackageId}"),
+                localPackage.ExternalPackageId,
+                cancellationToken);
+            if (!tracking.IsSuccess)
+            {
+                if (tracking.Error?.Class == AdapterErrorClass.NotFound || tracking.Error?.HttpStatus == 404)
+                {
+                    await RecordIssue(tenantId,
+                        $"hepsiburada-package-reconcile:{connectionId}:{localPackage.ExternalPackageId}",
+                        "HEPSIBURADA_PACKAGE_RECONCILIATION_PACKAGE_NOT_FOUND",
+                        "Hepsiburada paket takip detayı bulunamadı; mevcut panel kaydı korundu.",
+                        cancellationToken);
+                    return (HepsiburadaReconcileFlow.Stop, null!);
+                }
+                TrackResultFailure(tracking.Error);
+                throw JobProcessingException.FromAdapter(tracking.Error!);
+            }
+            TrackReceived();
+            if (!string.IsNullOrWhiteSpace(tracking.Value!.OrderNumber)
+                && !string.Equals(tracking.Value.OrderNumber.Trim(), expectedOrderNumber.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                await RecordIssue(tenantId,
+                    $"hepsiburada-package-reconcile-owner:{connectionId}:{localPackage.ExternalPackageId}",
+                    "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
+                    "Hepsiburada paket takip yanıtı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
+                    cancellationToken);
+                return (HepsiburadaReconcileFlow.Stop, null!);
+            }
+
+            rawStatus = tracking.Value.Status;
+            cargoCompany = tracking.Value.CargoCompany;
+            trackingCode = tracking.Value.TrackingInfoCode;
+            cargoBarcode = tracking.Value.Barcode;
+            occurredAt = now;
+            remoteStatus = string.IsNullOrWhiteSpace(rawStatus)
+                ? ShipmentPackageStatus.ManualReview
+                : HepsiburadaShipmentPackageStatusPolicy.FromRemote(rawStatus);
+        }
+
+        if (remoteStatus == ShipmentPackageStatus.ManualReview || string.IsNullOrWhiteSpace(rawStatus))
+        {
+            await RecordIssue(tenantId,
+                $"hepsiburada-package-reconcile-status:{connectionId}:{localPackage.ExternalPackageId}",
+                "HEPSIBURADA_PACKAGE_RECONCILIATION_STATUS_UNSUPPORTED",
+                "Hepsiburada paket yanıtındaki durum tanınmadı; mevcut panel durumu korundu.",
+                cancellationToken);
+            return (HepsiburadaReconcileFlow.Stop, null!);
+        }
+
+        await ResolveIssue(tenantId,
+            $"hepsiburada-package-reconcile:{connectionId}:{localPackage.ExternalPackageId}",
+            cancellationToken);
+        await ResolveIssue(tenantId,
+            $"hepsiburada-package-reconcile-owner:{connectionId}:{localPackage.ExternalPackageId}",
+            cancellationToken);
+        await ResolveIssue(tenantId,
+            $"hepsiburada-package-reconcile-status:{connectionId}:{localPackage.ExternalPackageId}",
+            cancellationToken);
+
+        // The package tracking read returns its current state but not
+        // the original delivery-event date. Reuse the existing event
+        // time when the state is already in sync; timestamp a changed
+        // state as observed now instead of inventing a historical date.
+        occurredAt = HepsiburadaPackageStatusReconciliationPolicy.StatusTimestamp(
+            localPackage.Status,
+            remoteStatus,
+            localPackage.StatusOccurredAt,
+            remotePackage?.OccurredAt,
+            now);
+
+        return (HepsiburadaReconcileFlow.Continue, new RemotePackage(
+            localPackage.ExternalPackageId,
+            remotePackage?.OriginExternalPackageId,
+            rawStatus,
+            occurredAt,
+            cargoCompany,
+            trackingCode,
+            [],
+            remotePackage?.GrossAmount ?? 0,
+            remotePackage?.DiscountAmount ?? 0,
+            remotePackage?.NetAmount ?? 0,
+            remotePackage?.Invoice,
+            remotePackage?.CreatedBy,
+            IsStatusObservation: true,
+            CargoBarcode: cargoBarcode));
+    }
+
 
     private const string HepsiburadaPackageReconcileCursorPrefix = "after-package:";
 

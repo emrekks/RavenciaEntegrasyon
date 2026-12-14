@@ -1,0 +1,52 @@
+## 01 mapping only
+payload {"mappingOnly":true}
+result Succeeded - -
+reads 0
+statements 97 sha 9FFBF4ADEF91063D
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha DA89A37C2C3C8648
+"catalog"."marketplace_variant_links" rows 4 sha CCBE2E9CEEEC8FCC
+"catalog"."product_import_sessions" rows 1 sha AB3105287F7CDEE5
+"catalog"."product_models" rows 4 sha CA5007C59B09080B
+"catalog"."product_variants" rows 5 sha ACA88587609ACF39
+"catalog"."products" rows 4 sha FDD53AA24193C990
+"integration"."job_read_summaries" rows 1 sha E5EA8CEC9C269123
+"integration"."jobs" rows 1 sha 8897E64C48050F5A
+"integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
+"integration"."platform_connections" rows 1 sha 37DCF186E3071E0A
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"integration"."sync_cursors" rows 1 sha 9A8E4F5E69E6D8B2
+"inventory"."channel_offers" rows 4 sha EBA415D3279A3475
+"inventory"."channel_price_history" rows 4 sha BFB27CDB2590B275
+"ops"."operational_issues" rows 2 sha D51B4F611D0AD85C
+
+## 02 mapping only again
+payload {"mappingOnly":true}
+result Succeeded - -
+reads 0
+statements 88 sha B98CBD2D8934E8C2
+"catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
+"catalog"."brands" rows 1 sha E93D1D3D9A302CB7
+"catalog"."categories" rows 1 sha E66797DE448A32E6
+"catalog"."category_mappings" rows 1 sha 458D885FB9064873
+"catalog"."marketplace_product_links" rows 1 sha DA89A37C2C3C8648
+"catalog"."marketplace_variant_links" rows 4 sha CCBE2E9CEEEC8FCC
+"catalog"."product_import_sessions" rows 2 sha FF1A99995F2D5F08
+"catalog"."product_models" rows 4 sha CA5007C59B09080B
+"catalog"."product_variants" rows 5 sha ACA88587609ACF39
+"catalog"."products" rows 4 sha FDD53AA24193C990
+"integration"."job_read_summaries" rows 2 sha EC6E688BB47217D9
+"integration"."jobs" rows 2 sha 461D7E55ADB063AB
+"integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
+"integration"."platform_connections" rows 1 sha 37DCF186E3071E0A
+"integration"."reference_items" rows 2 sha 113863BC29E16869
+"integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
+"integration"."sync_cursors" rows 1 sha 37DBBBA9243F31C5
+"inventory"."channel_offers" rows 4 sha EBA415D3279A3475
+"inventory"."channel_price_history" rows 4 sha BFB27CDB2590B275
+"ops"."operational_issues" rows 2 sha D26267E9D0566BC6
+

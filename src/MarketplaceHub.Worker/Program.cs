@@ -36,6 +36,8 @@ builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Files.ProductMed
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteStateSeeder>();
 // Offer write model, phase F1: once an hour, how far the model's confirmed values and LastSent* agree (a log line).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteMirrorAuditor>();
+// ARC-010 phase 1: once a day the shared reference store against the connections' own lists (off unless References:SharedStore:Verify).
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceVerifierService>();
 // Sistem Ayarları › Google Drive Yedeği: the age-encrypted copy of the newest verified backup set to the owner's Drive
 // (the backup volume is mounted read-only at OffsiteBackup:BackupRoot), and its alert e-mails.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();
