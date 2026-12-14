@@ -12,7 +12,7 @@ public sealed class ProductCatalogSyncLaneTests
     [InlineData(MarketplaceJobTypes.HepsiburadaProductSync)]
     public void ProductCatalogSyncJobsHaveAnIndependentWorkerLane(string jobType)
     {
-        Assert.True(MarketplaceHub.Worker.Worker.IsProductCatalogSyncJob(jobType));
+        Assert.True(MarketplaceHub.Worker.LeasedJobRunner.IsProductCatalogSyncJob(jobType));
     }
 
     [Theory]
@@ -35,6 +35,6 @@ public sealed class ProductCatalogSyncLaneTests
     [InlineData(MarketplaceJobTypes.ProductCreate)]
     public void NonCatalogJobsDoNotUseTheProductCatalogLane(string jobType)
     {
-        Assert.False(MarketplaceHub.Worker.Worker.IsProductCatalogSyncJob(jobType));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.IsProductCatalogSyncJob(jobType));
     }
 }

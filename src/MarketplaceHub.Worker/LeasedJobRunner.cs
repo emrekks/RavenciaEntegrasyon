@@ -13,6 +13,8 @@ namespace MarketplaceHub.Worker;
 // the single-job mode call ExecuteLeasedJobAsync; it never calls back into them or into the Worker.
 internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, WorkerHeartbeat heartbeat, LaneRuntime lanes)
 {
+    private readonly WorkerHeartbeat heartbeat = heartbeat;
+
     // The wait before the hand-over (a test steps it instead of the clock).
     internal Func<TimeSpan, CancellationToken, Task> ShutdownHandoverDelay { get; set; } = (delay, token) => Task.Delay(delay, token);
 

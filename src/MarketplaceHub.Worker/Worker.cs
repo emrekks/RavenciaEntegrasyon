@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Worker;
 
 internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration, IHostApplicationLifetime applicationLifetime,
-    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep, SchedulerLeaderLoops leaderLoops, LaneRuntime lanes, LaneWakeLoops wakes) : BackgroundService
+    WorkerHeartbeat heartbeat, WorkerUpkeepLoops upkeep, SchedulerLeaderLoops leaderLoops, LaneRuntime lanes, LaneWakeLoops wakes, LeasedJobRunner runner) : BackgroundService
 {
     // The lanes (and the job types each takes) are defined in WorkerLanes, shared with the queue metrics.
     internal static readonly string[] OrderStatusLaneJobTypes = [.. MarketplaceHub.Infrastructure.Jobs.WorkerLanes.OrderStatusJobTypes];
@@ -15,6 +15,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
     private readonly SchedulerLeaderLoops leaderLoops = leaderLoops;
     private readonly LaneRuntime lanes = lanes;
     private readonly LaneWakeLoops wakes = wakes;
+    private readonly LeasedJobRunner runner = runner;
 
     private readonly bool schedulerEnabled = configuration.GetValue("Worker:EnableScheduler", true);
 
@@ -42,7 +43,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
         var loops = new List<Task>();
-        await lanes.StartLanesAsync(loops, ExecuteLeasedJobAsync, stoppingToken);
+        await lanes.StartLanesAsync(loops, runner.ExecuteLeasedJobAsync, stoppingToken);
         AddSupportLoops(loops, stoppingToken);
         await Task.WhenAll(loops);
     }
@@ -70,7 +71,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
             }
 
             logger.LogInformation("Single approval reconciliation job {JobId} leased", job.Id);
-            await ExecuteLeasedJobAsync(job, stoppingToken);
+            await runner.ExecuteLeasedJobAsync(job, stoppingToken);
         }
         finally
         {

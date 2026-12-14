@@ -17,7 +17,7 @@ namespace MarketplaceHub.Worker;
 //   - a turn that throws is logged and the loop goes on after a second (it never ends silently); LastTurnAt tells the
 //     worker's watchdog that it still turns;
 //   - each job runs on its own task; the shutdown stops the loop and waits for the running jobs (a writing job finishes, as
-//     with the lane loops: Worker.ExecuteLeasedJobAsync).
+//     with the lane loops: LeasedJobRunner.ExecuteLeasedJobAsync).
 public sealed class LaneDispatcher
 {
     // One lane. Filters: the lease filters it passes, tried in turn (toplu has two, DispatcherLanes.LeaseFilters).
@@ -266,7 +266,7 @@ public sealed class LaneDispatcher
                 return;
             }
             core.Leased(lane);
-            // A job leased just as the shutdown began still runs: Worker.ExecuteLeasedJobAsync hands it back to the queue. It runs on
+            // A job leased just as the shutdown began still runs: LeasedJobRunner.ExecuteLeasedJobAsync hands it back to the queue. It runs on
             // the scheduler of the caller's context when there is one (the replay's single thread), else on the thread pool.
             var scheduler = SynchronizationContext.Current is null ? TaskScheduler.Default : TaskScheduler.FromCurrentSynchronizationContext();
             var task = Task.Factory.StartNew(() => RunJobAsync(job, lane), CancellationToken.None, TaskCreationOptions.DenyChildAttach, scheduler).Unwrap();

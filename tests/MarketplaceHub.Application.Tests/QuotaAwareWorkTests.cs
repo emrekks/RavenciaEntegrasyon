@@ -367,26 +367,26 @@ public sealed class QuotaAwareWorkTests
                 TimeSpan.Zero, JobPriorityPolicy.Realtime, "orders", DateTimeOffset.UtcNow, trigger);
 
             var parks = new ParkingLeases(_ => true);
-            var worker = WorkerWith(parks, lines, pressure);
-            await worker.ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            var runner = RunnerWith(parks, lines, pressure);
+            await runner.ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
             Assert.Equal(1, parks.Parked);
             Assert.Equal(0, parks.Processed);
             Assert.Empty(parks.Completed);
 
             var failing = new ParkingLeases(_ => throw new TimeoutException("the hand-back's commit timed out"));
-            await WorkerWith(failing, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            await RunnerWith(failing, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
             Assert.Equal(1, failing.Parked);
             Assert.Equal(0, failing.Processed);
             Assert.Empty(failing.Completed);
 
             var user = new ParkingLeases(_ => true);
-            await WorkerWith(user, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid(), "user"), CancellationToken.None);
+            await RunnerWith(user, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid(), "user"), CancellationToken.None);
             Assert.Equal(0, user.Parked);
             Assert.Equal(1, user.Processed);
 
             var again = Guid.NewGuid();
             for (var round = 0; round <= QuotaParkDecision.MaximumParksPerJob; round++)
-                await worker.ExecuteLeasedJobAsync(Read(again), CancellationToken.None);
+                await runner.ExecuteLeasedJobAsync(Read(again), CancellationToken.None);
             Assert.Equal(1 + QuotaParkDecision.MaximumParksPerJob, parks.Parked);
             Assert.Equal(1, parks.Processed);
         }
@@ -420,7 +420,7 @@ public sealed class QuotaAwareWorkTests
         }
     }
 
-    private static MarketplaceHub.Worker.Worker WorkerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)
+    private static MarketplaceHub.Worker.LeasedJobRunner RunnerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(leases)
@@ -430,7 +430,7 @@ public sealed class QuotaAwareWorkTests
             Config(("Worker:QuotaAwareWork:Enabled", "true")), null!);
         parts.Lanes.QuotaLinesForPark = lines;
         parts.Lanes.QuotaPressureForPark = pressure;
-        return parts.Worker;
+        return parts.Runner;
     }
 
     // A lease service whose hand-back answers park(job) and a processor that counts its runs.

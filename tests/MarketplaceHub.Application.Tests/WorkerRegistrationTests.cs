@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // Worker and its classes are singletons, so they live exactly as long as before (the Worker is the host's one hosted
 // instance and built them once); they take the root configuration, the Worker's logger category, the application lifetime
 // and the root scope factory, and the Worker holds the container's one heartbeat, one upkeep loops and (class split W4) one
-// scheduler leader loops object, and (class split W6) one lane runtime and one lane wakes object.
+// scheduler leader loops object, and (class split W6) one lane runtime, one lane wakes and (W5) one leased-job runner object.
 public sealed class WorkerRegistrationTests
 {
     [Fact]
@@ -84,6 +84,21 @@ public sealed class WorkerRegistrationTests
         Assert.Same(logger, Captured(wakes, "logger"));
         Assert.Same(lanes, Captured(wakes, "lanes"));
         Assert.Same(leaderLoops.DueRecheck, Field(wakes, "dueRecheck"));
+
+        // The leased-job runner (class split W5): one per container, the one the Worker hands the lanes and runs the single job on,
+        // over the same root services, the container's one heartbeat (its lease renewals touch the health the watchdog reads) and
+        // the one lane runtime: the parks, the wait ledger and the lease writes it reads are the ones the lanes lease with.
+        var runner = root.GetRequiredService<LeasedJobRunner>();
+        using (var scope = root.CreateScope())
+            Assert.Same(runner, scope.ServiceProvider.GetRequiredService<LeasedJobRunner>());
+        Assert.Same(runner, Field(worker, "runner"));
+        Assert.Same(scopeFactory, Captured(runner, "scopeFactory"));
+        Assert.Same(logger, Captured(runner, "logger"));
+        Assert.Same(configuration, Captured(runner, "configuration"));
+        Assert.Same(heartbeat, Field(runner, "heartbeat"));
+        Assert.Same(lanes, Captured(runner, "lanes"));
+        Assert.Same(lanes.WaitLedger, Field(lanes, "waitLedger"));
+        Assert.Same(lanes.QuotaParkingForTests, Field(lanes, "quotaParking"));
     }
 
     private static void AssertRegistered(IServiceCollection services)
@@ -93,6 +108,7 @@ public sealed class WorkerRegistrationTests
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(SchedulerLeaderLoops)).Lifetime);
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(LaneRuntime)).Lifetime);
         Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(LaneWakeLoops)).Lifetime);
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, d => d.ServiceType == typeof(LeasedJobRunner)).Lifetime);
         var hosted = Assert.Single(services, d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(WorkerService));
         Assert.Equal(ServiceLifetime.Singleton, hosted.Lifetime);
     }

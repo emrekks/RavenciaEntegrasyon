@@ -137,7 +137,7 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         await SharedRateLimits.WaitAsync(new ScriptedLimiter(), "k", (1, 1), TimeProvider.System, new QuotaPressure(), CancellationToken.None);
         Assert.Equal(1, scope.TokenWaits);
         Assert.True(scope.TokenWait >= TimeSpan.FromMilliseconds(50), scope.TokenWait.ToString());
-        Assert.Equal(new JobAttemptRun(JobWaitLedger.Milliseconds(scope.TokenWait), 1), MarketplaceHub.Worker.Worker.RunFacts(scope));
+        Assert.Equal(new JobAttemptRun(JobWaitLedger.Milliseconds(scope.TokenWait), 1), MarketplaceHub.Worker.LeasedJobRunner.RunFacts(scope));
     }
 
     [Fact]
@@ -254,19 +254,19 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         var started = false;
         var run = await MarketplaceHub.Worker.LaneRuntime.LeaseThroughPoolAsync(pool, "background", ownSlot: true,
             () => Task.FromResult<MarketplaceHub.Application.LeasedJob?>(new(Guid.NewGuid(), Guid.NewGuid(), null, "T", "{}", "c", "t")),
-            _ => { started = MarketplaceHub.Worker.Worker.StartInBackground(gate, _ => hang.Task, failures.Add, CancellationToken.None); return Task.CompletedTask; });
+            _ => { started = MarketplaceHub.Worker.LeasedJobRunner.StartInBackground(gate, _ => hang.Task, failures.Add, CancellationToken.None); return Task.CompletedTask; });
         Assert.NotNull(run);
         var finished = run!();
         Assert.True(await Task.WhenAny(finished, Task.Delay(TimeSpan.FromSeconds(5))) == finished, "the slot waited for the write");
         Assert.True(started);
         Assert.Equal(0, pool.Running);
-        Assert.False(MarketplaceHub.Worker.Worker.StartInBackground(gate, _ => Task.CompletedTask, failures.Add, CancellationToken.None));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.StartInBackground(gate, _ => Task.CompletedTask, failures.Add, CancellationToken.None));
         hang.SetResult();
         for (var waited = 0; waited < 50 && gate.CurrentCount == 0; waited++) await Task.Delay(20);
         Assert.Equal(1, gate.CurrentCount);
         using var stopping = new CancellationTokenSource();
         stopping.Cancel();
-        Assert.False(MarketplaceHub.Worker.Worker.StartInBackground(gate, _ => Task.CompletedTask, failures.Add, stopping.Token));
+        Assert.False(MarketplaceHub.Worker.LeasedJobRunner.StartInBackground(gate, _ => Task.CompletedTask, failures.Add, stopping.Token));
         Assert.Empty(failures);
     }
 
