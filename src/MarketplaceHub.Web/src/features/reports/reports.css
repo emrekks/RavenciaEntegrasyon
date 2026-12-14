@@ -1033,7 +1033,7 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
 }
 /* Tablets (K2): the buttons cell is one of four even columns (101 px at 800 px) and Temizle shrank 0.4 px under its own word. */
 @media (min-width: 761px) and (max-width: 1024px) {
-  main .rr.rr.reports-payout-filters .rr-filters.reports-payout-filterbar > .rr-fbtns > .rr-btn { flex: none; }
+  main .rr.reports-payout-filters .rr-filters.reports-payout-filterbar > .rr-fbtns > .rr-btn { flex: none; }
 }
 /* Desktop: the shared date-filter grid (design-step2-filters.css, :has(> .rr-date)) out-ranked the two rules above and
    spread the eight fields over uneven rows. These win over it: one row when the card holds all eight (1360 px), else
