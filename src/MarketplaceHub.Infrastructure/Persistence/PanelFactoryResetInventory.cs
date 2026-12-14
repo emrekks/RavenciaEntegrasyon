@@ -182,7 +182,7 @@ public static class PanelFactoryResetInventory
         K("integration.rate_limit_usage", "sistem geneli dakikalık kota sayacı; kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.shared_reference_lists", "pazaryerinin herkese açık referans listesi (ortak depo, ARC-010); kiracı sütunu yok, bir sıfırlama başka satıcıların da okuduğu listeyi silmez"),
         K("integration.shared_reference_items", "pazaryerinin herkese açık referans listesinin kayıtları (ortak depo, ARC-010); kiracı sütunu yok"),
-        K("integration.rate_limit_bucket_connections","hangi bağlantının hangi kota kovasını kullandığı (Pazaryeri Kotası kartı); kiracı sütunu yok, kendi saklama süresiyle silinir"),
+        K("integration.rate_limit_bucket_connections", "hangi bağlantının hangi kota kovasını kullandığı (Pazaryeri Kotası kartı); kiracı sütunu yok, kendi saklama süresiyle silinir"),
 
         // logs
         K("ops.audit_logs", "denetim kaydı: hiçbir sıfırlama silmez (SEC-002, docs/SAKLAMA-SURELERI.md); her sıfırlama buraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır"), D("ops.ai_usage_logs", Logs), D("ops.api_idempotency_records", Logs, "API istek kayıtları"),

@@ -970,5 +970,8 @@ deploy. Compose ikisini de boş geçirir; boş ya da okunamayan değer kapalıd�
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
 Kapatınca tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt
 okunur çalışır (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
-**Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır, zararsızdır (kimse okumaz). Gerekirse migration'ın `Down`'u iki
-tabloyu düşürür; bağlantı başına listeler bundan etkilenmez.
+**Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
+şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
+okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
+kadar sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. `Down` iki tabloyu düşürür;
+bağlantı başına listeler bundan etkilenmez.
