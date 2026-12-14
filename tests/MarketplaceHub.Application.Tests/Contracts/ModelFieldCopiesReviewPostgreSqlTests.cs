@@ -94,7 +94,7 @@ public sealed class ModelFieldCopiesReviewPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(("Editörün açıklaması", (int?)6), (model.Description, model.WarrantyMonths));
     }
 
-    // Runs the action once, right before the save locks the model rows (ProductModelLinks.LockPendingModelsAsync).
+    // Runs the action once, right before the save locks the model rows (ProductModelLinkCapture.LockPendingModelsAsync).
     private sealed class BeforeModelLock(Func<Task> action) : DbCommandInterceptor
     {
         public bool Armed { get; set; }

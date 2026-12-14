@@ -121,7 +121,7 @@ internal static class TenantFilterShadowKnownPaths
         ["Product@ProductModelScan.TenantsAsync"] = (AllTenants, "The scan lists the tenants that have cards or models."),
         ["ProductModel@EffectiveCatalog.CardModelCodesAsync"] = (IdBound, "Models joined to the tenant's cards by the family id."),
         ["ProductModel@ProductModelLinks.KeysOfProductsAsync"] = (IdBound, "Models joined to cards by the family id (the cards or models carry the tenant condition)."),
-        ["ProductModel@ProductModelLinks.RecomputeUnsavedAttributesAsync"] = (AllTenants, "A maintenance pass over every tenant's unsaved model attributes."),
+        ["ProductModel@ProductModelSavedValues.RecomputeUnsavedAttributesAsync"] = (AllTenants, "A maintenance pass over every tenant's unsaved model attributes."),
         ["ProductModel@ProductModelScan.TenantsAsync"] = (AllTenants, "The scan lists the tenants that have cards or models."),
         ["ProductModel@ProductModelValues.AlignStaleAsync"] = (AllTenants, "A maintenance pass lists the tenants that have models, then reconciles each tenant on its own."),
         ["ProductModel@ProductModelValues.RefreshAllAsync"] = (AllTenants, "A maintenance pass over every tenant that has models."),

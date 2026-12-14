@@ -53,7 +53,7 @@ public static class DatabaseMigrator
                 // a migration). Idempotent; a failure leaves the backfill's values and does not stop the deploy.
                 try
                 {
-                    var recomputed = await ProductModelLinks.RecomputeUnsavedFieldsAsync(migrationContext, cancellationToken);
+                    var recomputed = await ProductModelSavedValues.RecomputeUnsavedFieldsAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Product model fields recomputed for {Count} models", recomputed);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -62,7 +62,7 @@ public static class DatabaseMigrator
                 }
                 try
                 {
-                    var attributes = await ProductModelLinks.RecomputeUnsavedAttributesAsync(migrationContext, cancellationToken);
+                    var attributes = await ProductModelSavedValues.RecomputeUnsavedAttributesAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Product model attributes recomputed for {Count} models", attributes);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)

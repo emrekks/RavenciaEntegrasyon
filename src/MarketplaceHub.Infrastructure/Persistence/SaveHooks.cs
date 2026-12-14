@@ -65,7 +65,7 @@ internal static class SaveHooks
     public const string InvoiceProblemDrop = nameof(InvoiceProblemDrop);
 
     private const string Always = "Every save (the step looks at the tracker and does nothing when no triggering entry changed)";
-    private const string WhenModelLinks = "Only a save that adds or changes a card or variant, a model code or a card's brand, or gives a model field (ProductModelLinks.Capture returns a value)";
+    private const string WhenModelLinks = "Only a save that adds or changes a card or variant, a model code or a card's brand, or gives a model field (ProductModelLinkCapture.Capture returns a value)";
 
     // Execution order. SaveChangesAsync lists the steps of the phases BeforeSave to OnFailure in this order (the failure steps
     // last, as the catch block stands); the OnCommit steps run in CommitHookTransaction. Why the order is what it is:
@@ -118,16 +118,16 @@ internal static class SaveHooks
         new(ReturnCardColumnsBefore, SaveHookPhase.BeforeSave, "ReturnCardColumns.SettleBeforeSaveAsync, BeforeSaveAsync", [typeof(ReturnClaim), typeof(ReturnLine), typeof(ReturnDecision)], Always,
             "ReturnClaim.TabGroup, CardSplit and ApprovedAt of the claims the save adds or changes (two reads, no tracking); the other claims whose lines " +
             "or decisions it saves are kept for ReturnCardColumnsAfter; a failure outside a transaction is only logged"),
-        new(ProductModelLinkCapture, SaveHookPhase.BeforeSave, "ProductModelLinks.Capture",
+        new(ProductModelLinkCapture, SaveHookPhase.BeforeSave, "ProductModelLinkCapture.Capture",
             [typeof(Product), typeof(ProductVariant), typeof(ProductAttributeAssignment), typeof(ProductSizeChart), typeof(ProductMedia)], Always,
             "Reads, before the write, the cards, variants, model codes and brands the save changes and the model fields it gives (GiveModel*); returns nothing to do when none"),
         new(CatalogListGenerationBump, SaveHookPhase.BeforeSave, "CatalogListGenerations.Bump", [typeof(Product), typeof(ProductVariant)], Always,
             "The in-process counter of every tenant whose card or variant the save adds, changes or deletes moves (the product list's cached rule check is keyed by it)"),
         new(InvoiceProblemCapture, SaveHookPhase.BeforeSave, "AppDbContext.CaptureInvoiceProblems, InvoiceProblemNotices.Capture", [typeof(Invoice), typeof(ShipmentPackage), typeof(Order)], Always,
             "Reads, before the write, the sale invoices whose problem state moves and the packages or orders that end a no-invoice-due stop; a failure is logged and the save goes on without notices"),
-        new(ProductModelLock, SaveHookPhase.BeforeWrite, "ProductModelLinks.LockPendingModelsAsync", [], WhenModelLinks,
+        new(ProductModelLock, SaveHookPhase.BeforeWrite, "ProductModelLinkCapture.LockPendingModelsAsync", [], WhenModelLinks,
             "The model rows the save gives a field to are locked (in the save's own transaction, else one the save opens)"),
-        new(ProductModelGiveNewCards, SaveHookPhase.BeforeWrite, "ProductModelLinks.GiveNewCardsModels", [], WhenModelLinks,
+        new(ProductModelGiveNewCards, SaveHookPhase.BeforeWrite, "ProductModelLinkCapture.GiveNewCardsModels", [], WhenModelLinks,
             "A new card is given its own model (\"#<card id>\") and the model's values before its insert"),
         new(EntityFrameworkWrite, SaveHookPhase.Write, "DbContext.SaveChangesAsync", [], "Every save",
             "The rows are written (a marker, not a hook)"),
@@ -138,7 +138,7 @@ internal static class SaveHooks
         new(ProductModelLinkAfterSave, SaveHookPhase.AfterWrite, "AppDbContext.LinkProductModelsAsync, ProductModelLinks.AfterSaveAsync", [], WhenModelLinks,
             "Cards are linked to their model (products.FamilyId, raw update), models are opened, re-keyed or deleted and their values written (ModelMirror, " +
             "ProductModelValues, EffectiveCatalog); a failure outside a transaction is recorded as PRODUCT_MODEL_LINK_FAILED"),
-        new(ProductModelSettleFresh, SaveHookPhase.AfterCommit, "ProductModelLinks.SettleFreshModelsAsync", [], WhenModelLinks,
+        new(ProductModelSettleFresh, SaveHookPhase.AfterCommit, "ProductModelLinkCapture.SettleFreshModelsAsync", [], WhenModelLinks,
             "The own models given to new cards are settled once the card rows stand"),
         new(DeferredModelValuesRefresh, SaveHookPhase.AfterCommit, "AppDbContext.RefreshDeferredModelValuesAsync", [], "Every save (a no-op when no model was deferred or a transaction is open)",
             "The models whose derived values were deferred by saves inside a caller's transaction are refreshed (ProductModelValues)"),
@@ -146,7 +146,7 @@ internal static class SaveHooks
             "The bell's invoice problem notices are written (inside a caller's transaction they wait for its commit: CommitInvoiceProblemFlush)"),
         new(GivenModelFieldsForget, SaveHookPhase.AfterCommit, "AppDbContext.ForgetGivenModelFields", [], "Every successful save",
             "The model fields given to cards and variants for this save are dropped (a failed save keeps them for a retry)"),
-        new(ProductModelFreshForget, SaveHookPhase.OnFailure, "ProductModelLinks.ForgetFreshModels", [], "Only a failed save that had model links",
+        new(ProductModelFreshForget, SaveHookPhase.OnFailure, "ProductModelLinkCapture.ForgetFreshModels", [], "Only a failed save that had model links",
             "The own models given to new cards are taken back"),
         new(ModelMirrorReportForget, SaveHookPhase.OnFailure, "AppDbContext.ForgetModelMirrorReport", [], "Every failed save",
             "What the failed save reported as written to models is dropped from ModelMirrorReport"),
