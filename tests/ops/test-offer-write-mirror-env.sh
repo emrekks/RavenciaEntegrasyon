@@ -33,3 +33,6 @@ for platform in TRENDYOL HEPSIBURADA N11 PAZARAMA PTTAVM SHOPIFY; do
   line="$(grep -n "MarketplaceSync__OfferWriteModel__Accept__${platform}:" "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$platform acceptance line is in the shared environment list"
 done
+# Review of 14 Dec 2026 (M2): VALUE_ALREADY_CONFIRMED never skips a stock send; the compose note and the code say so.
+assert_contains "$production" "VALUE_ALREADY_CONFIRMED applies to the price lane only" "compose names the price-only reason"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Application/OfferWriteDecision.cs")" "laneName == PriceLane || reason == InFlightCarriesValue" "the stock lane accepts only IN_FLIGHT_CARRIES_VALUE"

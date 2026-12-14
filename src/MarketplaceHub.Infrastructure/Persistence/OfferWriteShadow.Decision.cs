@@ -44,7 +44,8 @@ internal sealed partial class OfferWriteShadow
 
     // Slice 2: MarketplaceSync:OfferWriteModel:Accept:<PLATFORM> = the reasons of parting for which the model's answer is used
     // (a lane legacy would send is left out). Empty or missing: none (every parting falls back to legacy). Only
-    // OfferWriteDecision.AcceptableReasons count; any other name is ignored and named in a warning (at start-up, by
+    // OfferWriteDecision.AcceptableReasons count (VALUE_ALREADY_CONFIRMED on the price lane only, said in a start-up line); any other
+    // name is ignored and named in a warning (at start-up, by
     // WarnAboutAcceptSwitches, and whenever the value read changes). Read like DecideFrom (every ten seconds; on live an
     // environment variable, read at process start).
     public const string AcceptKey = "MarketplaceSync:OfferWriteModel:Accept";
@@ -67,6 +68,9 @@ internal sealed partial class OfferWriteShadow
         if (ignored.Count > 0 && !string.Equals(cached.Value, value, StringComparison.Ordinal))
             logger?.LogWarning("Offer write model: {Key}:{Platform} names reasons that cannot be accepted and are ignored: {Ignored} (acceptable: {Acceptable})",
                 AcceptKey, platform, string.Join(", ", ignored), string.Join(", ", OfferWriteDecision.AcceptableReasons));
+        if (reasons.Contains(OfferWriteDecision.ValueAlreadyConfirmed) && !string.Equals(cached.Value, value, StringComparison.Ordinal))
+            logger?.LogInformation("Offer write model: {Key}:{Platform} accepts {Reasons}; {Confirmed} applies to the price lane only (a stock lane is sent)",
+                AcceptKey, platform, string.Join(", ", reasons), OfferWriteDecision.ValueAlreadyConfirmed);
         accept[platform] = (reasons, value, now);
         return reasons;
     }

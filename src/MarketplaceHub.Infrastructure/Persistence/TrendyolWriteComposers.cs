@@ -816,7 +816,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                     false, true));
                 continue;
             }
-            if (!model.LineDue(row.Offer, barcode, desired, priceChanged || stockChanged)) continue;
+            if (!model.LineDue(row.Offer, barcode, desired, priceChanged || stockChanged, forced: force)) continue;
             // Owner rule of 18 Nov 2026: the price in force goes with every stock change (Pazarama's price request beside
             // its stock request, from the same line), with one documented exception: Pazarama refuses a price equal to the
             // value it holds ("A price or stock equal to the current value is refused", marketplace-docs/pazarama.md), and one
@@ -1012,7 +1012,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 var priceHash = PttAvmPriceHash(row.Offer);
                 observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);
                 var priceChanged = row.Offer.LastPriceHash != priceHash;
-                var changed = model.LineDue(row.Offer, code, desired, resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion);
+                var changed = model.LineDue(row.Offer, code, desired, resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion, forced: resend is not null);
                 // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
                 // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
                 // been changed by hand there); the panel is the source.

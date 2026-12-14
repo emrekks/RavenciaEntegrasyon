@@ -39,20 +39,23 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
             Assert.Equal(new OfferWriteDecision.Fields(legacy.Stock && !choice.Fields.Stock, legacy.Price && !choice.Fields.Price), choice.Skipped);
             if (choice.Skipped == default) continue;
             var (stock, price) = OfferWriteModelDecider.Lanes(row!, offer, c.Code, desired);
-            foreach (var (skipped, lane) in new[] { (choice.Skipped.Stock, stock), (choice.Skipped.Price, price) })
+            foreach (var (skipped, laneName, lane) in new[] { (choice.Skipped.Stock, OfferWriteDecision.StockLane, stock), (choice.Skipped.Price, OfferWriteDecision.PriceLane, price) })
             {
                 if (!skipped) continue;
                 Assert.False(OfferWriteStateMachine.NeedsSend(lane, c.Code), c.ToString());
                 var reason = OfferWriteDecision.LaneReason(lane, c.Code);
-                Assert.Contains(reason, OfferWriteDecision.AcceptableReasons);
-                accepted[reason] = accepted.GetValueOrDefault(reason) + 1;
+                // The stock lane only for a value on its way (M2: a confirmed stock is our last send, not the marketplace's value).
+                Assert.True(OfferWriteDecision.AcceptableFor(laneName, reason), $"{c}: {laneName} accepted for {reason}");
+                accepted[$"{laneName}:{reason}"] = accepted.GetValueOrDefault($"{laneName}:{reason}") + 1;
             }
             // All the parting accepted: the model's answer, named ACCEPTED; another lane still parted: that lane's cause.
             if (choice.FromModel) Assert.StartsWith(OfferWriteDecision.AcceptedPrefix, choice.Cause, StringComparison.Ordinal);
             else Assert.DoesNotContain(OfferWriteDecision.AcceptedPrefix, choice.Cause, StringComparison.Ordinal);
         }
-        // The table reaches both reasons; a LEGACY (seeded) value equal to the desired one is never accepted.
-        Assert.True(accepted.GetValueOrDefault(OfferWriteDecision.InFlightCarriesValue) > 0 && accepted.GetValueOrDefault(OfferWriteDecision.ValueAlreadyConfirmed) > 0, string.Join(", ", accepted));
+        // The table reaches the stock lane in flight and the price lane both ways; a confirmed stock is never accepted, nor a LEGACY
+        // (seeded) value equal to the desired one.
+        Assert.True(accepted.GetValueOrDefault("STOCK:IN_FLIGHT_CARRIES_VALUE") > 0 && accepted.GetValueOrDefault("PRICE:VALUE_ALREADY_CONFIRMED") > 0 && accepted.GetValueOrDefault("PRICE:IN_FLIGHT_CARRIES_VALUE") > 0, string.Join(", ", accepted));
+        Assert.False(accepted.ContainsKey("STOCK:VALUE_ALREADY_CONFIRMED"));
     }
 
     [Theory]
@@ -143,5 +146,53 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         Assert.Equal((true, "UNREAD_LANE_DUE"), OfferWriteShadow.ReconcileDue(null, Row(c with { Model = ModelState.Ambiguous }, offer, Desired(c))));
         Assert.Equal((false, OfferWriteDecision.InFlightCarriesValue), OfferWriteShadow.ReconcileDue(Read(4m), Row(c with { Model = ModelState.InFlightCarriesValue }, offer, Desired(c))));
         Assert.Equal((true, OfferWriteDecision.NoModelRow), OfferWriteShadow.ReconcileDue(Read(4m), null));
+    }
+
+    // Review of 14 Dec 2026 (M2), the scenario itself on a line platform: 4 sent and confirmed; the marketplace puts a unit back
+    // on its own (5 there, never seen by CONFIRMED); the panel goes 5, then the owner takes one: desired 4 = confirmed 4. The
+    // build's mark is due, so legacy sends 4; with every reason accepted the line still goes. The same for Trendyol's stock field.
+    [Theory]
+    [MemberData(nameof(LinePlatforms))]
+    public void A_confirmed_stock_never_skips_a_send_even_with_every_reason_accepted(string platform)
+    {
+        var c = new Case(Mark.Stale, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 4m, ModelState.ConfirmedByModel, Code);
+        var offer = Offer(c);
+        offer.LastPriceHash = LinePriceHash(platform, offer);
+        var row = Row(c, offer, Desired(c))!;
+        Assert.Equal(OfferConfirmedStates.Confirmed, OfferWriteShadow.StockLane(row).Confirmed.State);
+        var line = OfferWriteModelDecider.DecideLine(row, false, offer, Code, Desired(c), legacyDue: true, Both);
+        Assert.True(line.Fields.Stock, $"{platform}: {line.Cause}");
+        var trendyol = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both);
+        Assert.Equal(new OfferWriteDecision.Fields(true, false), trendyol.Fields);
+    }
+
+    // A send in flight whose job is over (dead, cancelled, done) is not on its way: the lane is due again (UNKNOWN), never accepted.
+    [Fact]
+    public void A_send_in_flight_on_an_ended_job_never_stands_for_the_value()
+    {
+        var c = new Case(Mark.Stale, Mark.Current, Sent.Different, Sent.Equal, Code, true, 5m, ModelState.InFlightCarriesValue, Code);
+        var offer = Offer(c);
+        var row = Row(c, offer, Desired(c))!;
+        var running = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both, activeInFlightJobs: new HashSet<Guid> { row.StockInFlightJobId!.Value });
+        Assert.Equal(new OfferWriteDecision.Fields(false, false), running.Fields);
+        var ended = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both, activeInFlightJobs: new HashSet<Guid>());
+        Assert.Equal(new OfferWriteDecision.Fields(true, false), ended.Fields);
+        Assert.Equal(OfferConfirmedStates.Unknown, OfferWriteModelDecider.Lanes(row, offer, Code, Desired(c), new HashSet<Guid>()).Stock.Confirmed.State);
+    }
+
+    // Review of 14 Dec 2026 (M1): a resend (the reconcile's correction) is never decided nor accepted, whatever the switch names. The
+    // standard and n11 builds and Trendyol's fields skip the decision for a forced line themselves (!force); Pazarama and PTT AVM
+    // pass forced to this one rule.
+    [Theory]
+    [MemberData(nameof(LinePlatforms))]
+    public void A_forced_resend_is_sent_with_every_reason_accepted(string platform)
+    {
+        var c = new Case(Mark.Stale, Mark.Current, Sent.Equal, Sent.Equal, Code, true, 5m, ModelState.InFlightCarriesValue, Code);
+        var offer = Offer(c);
+        offer.LastPriceHash = LinePriceHash(platform, offer);
+        var row = Row(c, offer, Desired(c))!;
+        var decider = OfferWriteModelDecider.ForTest(new Dictionary<Guid, OfferWriteState> { [offer.Id] = row }, Both, new HashSet<Guid> { row.StockInFlightJobId!.Value });
+        Assert.False(decider.LineDue(offer, Code, Desired(c), legacyDue: true), $"{platform}: the plain decision accepts here");
+        Assert.True(decider.LineDue(offer, Code, Desired(c), legacyDue: true, forced: true), platform);
     }
 }

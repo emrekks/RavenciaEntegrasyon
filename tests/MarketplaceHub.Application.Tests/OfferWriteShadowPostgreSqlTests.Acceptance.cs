@@ -40,9 +40,11 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         return await db.ChannelOffers.AsNoTracking().Where(x => x.Id == seed.OfferId).Select(x => x.LastStockProjectionVersion).SingleAsync();
     }
 
-    // The marketplace confirmed 5 to the model; the stock mark was cleared (legacy sends 5 again, the price riding along).
+    // Review of 14 Dec 2026 (M2): a confirmed stock is our last applied send, not the marketplace's value today (its own stock
+    // changes never reach CONFIRMED). The model confirmed 5, the stock mark is due (legacy sends 5 again): with every reason accepted
+    // the stock still goes, exactly as legacy sends it.
     [PostgreSqlFact]
-    public async Task AnAcceptedValueAlreadyConfirmedLeavesOutOnlyThatSendAndSettlesNothing()
+    public async Task AConfirmedStockIsNeverAcceptedTheStockStillGoes()
     {
         var seed = await SeedAsync(available: 5m);
         await ConfirmModelAsync(seed);
@@ -50,35 +52,55 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastStockProjectionVersion, (long?)null));
 
         var legacy = await BuildWithAsync(seed, null);
-        Assert.True(legacy.Draft.Succeeded, legacy.Draft.Error?.Code);
         var line = Assert.Single(legacy.Draft.Value!.Lines);
         Assert.Equal((5m, false, false), (line.Quantity, line.QuantityOmitted, line.PriceOmitted));
+        foreach (var accept in new[] { "", OfferWriteDecision.ValueAlreadyConfirmed, $"{OfferWriteDecision.ValueAlreadyConfirmed},{OfferWriteDecision.InFlightCarriesValue}", "VALUE_EQUALS_LEGACY,BOGUS" })
+        {
+            var same = await BuildWithAsync(seed, accept);
+            Assert.Equal((legacy.Draft.Value.PayloadJson, 0L), (same.Draft.Value!.PayloadJson, same.Accepted));
+        }
+    }
 
-        // Not accepted: another reason, a name that cannot be accepted, the switch empty: the same request as legacy.
+    // The price lane keeps VALUE_ALREADY_CONFIRMED: the model confirmed 120/150 and the price mark is cleared (legacy sends the same
+    // price again). Accepted, exactly that send disappears and nothing is settled; another reason, a held price or the switch
+    // empty send as legacy does.
+    [PostgreSqlFact]
+    public async Task AnAcceptedConfirmedPriceLeavesOutOnlyThatSendAndSettlesNothing()
+    {
+        var seed = await SeedAsync(available: 5m);
+        await ConfirmModelAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, (string?)null));
+
+        var legacy = await BuildWithAsync(seed, null);
+        var line = Assert.Single(legacy.Draft.Value!.Lines);
+        Assert.Equal((true, false, 120m), (line.QuantityOmitted, line.PriceOmitted, line.SalePrice));
         foreach (var accept in new[] { "", OfferWriteDecision.InFlightCarriesValue, "VALUE_EQUALS_LEGACY,REFUSED,BOGUS" })
         {
             var same = await BuildWithAsync(seed, accept);
             Assert.Equal((legacy.Draft.Value.PayloadJson, 0L), (same.Draft.Value!.PayloadJson, same.Accepted));
         }
-        // A held price bars the offer from any accepted reason.
         var held = await BuildWithAsync(seed, OfferWriteDecision.ValueAlreadyConfirmed, [seed.VariantId]);
-        Assert.Equal((false, 0L), (Assert.Single(held.Draft.Value!.Lines).QuantityOmitted, held.Accepted));
+        Assert.Equal(0L, held.Accepted);
 
-        var accepted = await BuildWithAsync(seed, OfferWriteDecision.ValueAlreadyConfirmed);
+        var accepted = await BuildWithAsync(seed, $"{OfferWriteDecision.ValueAlreadyConfirmed},{OfferWriteDecision.InFlightCarriesValue}");
         Assert.Equal(("NO_EXTERNAL_CHANGES", 1L), (accepted.Draft.Error?.Code, accepted.Accepted));
-        // Left out, never settled: the mark still says the stock was not sent.
-        Assert.Null(await StockMarkAsync(seed));
+        await using (var db = fixture.CreateContext())
+            Assert.Null(await db.ChannelOffers.AsNoTracking().Where(x => x.Id == seed.OfferId).Select(x => x.LastPriceHash).SingleAsync());
     }
 
-    // 6 is on its way in a send still out (the model's lane in flight with it); legacy sends 6 a second time.
+    // 6 is on its way in a send whose job is still queued; legacy sends 6 a second time. Accepted, the second send is left out
+    // (nothing settled). The same send in flight on a job that is over (dead, cancelled) is not on its way: 6 goes.
     [PostgreSqlFact]
-    public async Task AnAcceptedInFlightValueLeavesTheSecondSendOut()
+    public async Task AnAcceptedInFlightValueLeavesTheSecondSendOutOnlyWhileItsJobRuns()
     {
         var seed = await SeedAsync(available: 5m);
         await ConfirmModelAsync(seed);
         var job = Guid.CreateVersion7();
         await using (var db = fixture.CreateContext())
         {
+            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows-acc:{job:N}", EffectIdempotencyKey = $"ows-acc:{job:N}", Status = JobStatus.Pending, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 }.Stamped());
+            await db.SaveChangesAsync();
             await db.InventoryItems.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Available, 6m).SetProperty(x => x.OnHand, 6m).SetProperty(x => x.ProjectionVersion, 4L));
             await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.StockInFlightJobId, job).SetProperty(x => x.StockInFlightValue, 6m).SetProperty(x => x.StockInFlightVersion, 2L)
@@ -91,5 +113,13 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var accepted = await BuildWithAsync(seed, OfferWriteDecision.InFlightCarriesValue);
         Assert.Equal(("NO_EXTERNAL_CHANGES", 1L), (accepted.Draft.Error?.Code, accepted.Accepted));
         Assert.Equal(3L, await StockMarkAsync(seed));
+
+        foreach (var ended in new[] { JobStatus.Dead, JobStatus.Cancelled, JobStatus.Succeeded })
+        {
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.Id == job).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ended));
+            var over = await BuildWithAsync(seed, OfferWriteDecision.InFlightCarriesValue);
+            Assert.Equal((legacy.Draft.Value.PayloadJson, 0L), (over.Draft.Value!.PayloadJson, over.Accepted));
+        }
     }
 }

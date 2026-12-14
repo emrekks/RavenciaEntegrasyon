@@ -120,7 +120,8 @@ internal sealed partial class OfferWriteShadow
                     ConnectionId = connectionId,
                     OfferId = row.OfferId,
                     Kind = ReconcileKind,
-                    Fingerprint = Short($"{cycle}:run:{runId:N}", 200)!,
+                    // One row per offer and standing difference (not per run): an hourly run seeing the same difference adds nothing.
+                    Fingerprint = Short($"{cycle}:{why}:{(legacySends ? "LEGACY_SENDS" : "LEGACY_WAITS")}:s{row.StockDesiredVersion}:p{row.PriceDesiredVersion}", 200)!,
                     Detail = JsonSerializer.Serialize(new { cycle, runId, legacySends, modelSends, why, code = row.Code, platform = row.PlatformCode }),
                     CreatedAt = DateTimeOffset.UtcNow
                 });

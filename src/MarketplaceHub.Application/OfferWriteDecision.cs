@@ -24,6 +24,16 @@ public static class OfferWriteDecision
     // The reasons an owner may accept (plan of 14 Dec 2026). Anything else in the switch is ignored (with a warning).
     public static readonly IReadOnlySet<string> AcceptableReasons = new HashSet<string>(StringComparer.Ordinal) { InFlightCarriesValue, ValueAlreadyConfirmed };
 
+    public const string StockLane = "STOCK";
+    public const string PriceLane = "PRICE";
+
+    // Review of 14 Dec 2026 (M2): a confirmed value is the model's last applied send, not what the marketplace holds today (its own
+    // stock changes, such as a cancellation putting a unit back, never reach CONFIRMED; Observed is measured only). On the STOCK lane
+    // that would let a send be skipped while the marketplace sells a unit the panel no longer has, so the stock lane accepts
+    // IN_FLIGHT_CARRIES_VALUE only; VALUE_ALREADY_CONFIRMED applies to the PRICE lane only.
+    public static bool AcceptableFor(string laneName, string reason) =>
+        AcceptableReasons.Contains(reason) && (laneName == PriceLane || reason == InFlightCarriesValue);
+
     public readonly record struct Fields(bool Stock, bool Price);
 
     // Fields: what the build uses. FromModel: the model's answer was used (equal to legacy, accepted, or the no-code rule).
@@ -53,8 +63,8 @@ public static class OfferWriteDecision
         if (stock is null || price is null) return new(legacy, false, unreadable ? ModelUnreadable : NoModelRow, null);
         var model = Model(stock, price, code);
         if (model == legacy) return new(model, true, null, model);
-        var stockAccepted = model.Stock != legacy.Stock && Accepts(legacy.Stock, model.Stock, stock, code, accepted, barred);
-        var priceAccepted = model.Price != legacy.Price && Accepts(legacy.Price, model.Price, price, code, accepted, barred);
+        var stockAccepted = model.Stock != legacy.Stock && Accepts(StockLane, legacy.Stock, model.Stock, stock, code, accepted, barred);
+        var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred);
         var used = new Fields(stockAccepted ? model.Stock : legacy.Stock, priceAccepted ? model.Price : legacy.Price);
         var skipped = new Fields(stockAccepted, priceAccepted);
         if (used == model)
@@ -77,16 +87,16 @@ public static class OfferWriteDecision
         var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
-        var acceptable = legacyDue && LaneAccepted(stock, code, accepted, barred) && LaneAccepted(price, code, accepted, barred);
+        var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
         if (acceptable) return new(model, true, AcceptedPrefix + cause, lanes) { Skipped = legacy };
         return new(legacy, false, cause, lanes);
     }
 
-    private static bool LaneAccepted(OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
-        !OfferWriteStateMachine.MaySend(lane) && (lane.Mode != OfferLaneModes.Send || lane.Desired is null) || Accepts(true, false, lane, code, accepted, barred);
+    private static bool LaneAccepted(string laneName, OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
+        !OfferWriteStateMachine.MaySend(lane) && (lane.Mode != OfferLaneModes.Send || lane.Desired is null) || Accepts(laneName, true, false, lane, code, accepted, barred);
 
-    private static bool Accepts(bool legacyDue, bool modelDue, OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
-        legacyDue && !modelDue && !barred && accepted is { Count: > 0 } && LaneReason(lane, code) is var reason && AcceptableReasons.Contains(reason) && accepted.Contains(reason);
+    private static bool Accepts(string laneName, bool legacyDue, bool modelDue, OfferLane lane, string code, IReadOnlySet<string>? accepted, bool barred) =>
+        legacyDue && !modelDue && !barred && accepted is { Count: > 0 } && LaneReason(lane, code) is var reason && AcceptableFor(laneName, reason) && accepted.Contains(reason);
 
     // Which way the lane parted and the model's reason, e.g. STOCK_MODEL_IDLE:VALUE_ALREADY_CONFIRMED (legacy sends a value the
     // marketplace confirmed to the model) or PRICE_MODEL_DUE:UNTRUSTED_AMBIGUOUS (the model doubts what legacy takes as sent).

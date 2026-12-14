@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -23,6 +24,9 @@ internal sealed class OfferWriteModelDecider
     private readonly IReadOnlySet<string> accepted;
     private readonly PriceInventoryComposer? composer;
     private readonly IReadOnlySet<Guid> refusedPriceVariants;
+    // The jobs of the model rows' sends in flight that are still queued, running or retrying (null: not looked up, no reason
+    // accepted). A send in flight whose job is over is not "on its way": it may have landed or not (UNKNOWN, due).
+    private IReadOnlySet<Guid>? activeInFlightJobs;
     private readonly HashSet<Guid> heldBack = [];
 
     private OfferWriteModelDecider(IReadOnlyDictionary<Guid, OfferWriteState>? rows, OfferWriteObservations? observations, OfferWriteShadow? shadow, bool unreadable,
@@ -39,6 +43,10 @@ internal sealed class OfferWriteModelDecider
 
     public bool DecidesFromModel => observations is not null;
 
+    // A test's decider that decides from the given rows (no database).
+    internal static OfferWriteModelDecider ForTest(IReadOnlyDictionary<Guid, OfferWriteState> rows, IReadOnlySet<string> accepted, IReadOnlySet<Guid>? activeJobs = null) =>
+        new(rows, new OfferWriteObservations(), new OfferWriteShadow(true, null), false, accepted, null, new HashSet<Guid>()) { activeInFlightJobs = activeJobs };
+
     public bool HoldsBack(Guid offerId) => heldBack.Contains(offerId);
 
     // offers: the build's rows. marksCurrent: the build's own shortcut for its platform (null: every offer is read). Only the
@@ -54,7 +62,16 @@ internal sealed class OfferWriteModelDecider
         // A price Trendyol refused (owner decision of 27 Nov 2026; marks exist on Trendyol connections only) bars the offer from any accepted reason.
         IReadOnlySet<Guid> refused = accepted.Count > 0
             ? (await TrendyolPriceRefusal.OpenMarksAsync(db, tenantId, connectionId, cancellationToken)).Keys.ToHashSet() : new HashSet<Guid>();
-        return new(read ?? new Dictionary<Guid, OfferWriteState>(), observations, shadow, read is null, accepted, composer, refused);
+        var rowsRead = read ?? new Dictionary<Guid, OfferWriteState>();
+        IReadOnlySet<Guid>? active = null;
+        if (accepted.Contains(OfferWriteDecision.InFlightCarriesValue))
+        {
+            var inFlight = rowsRead.Values.SelectMany(row => new[] { row.StockInFlightJobId, row.PriceInFlightJobId }).OfType<Guid>().Distinct().ToArray();
+            active = inFlight.Length == 0 ? new HashSet<Guid>() : (await db.IntegrationJobs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && inFlight.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
+                .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
+        }
+        return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active };
     }
 
     // The standard build's shortcut (Trendyol, Hepsiburada, Shopify): both marks current, no line and nothing decided.
@@ -68,7 +85,7 @@ internal sealed class OfferWriteModelDecider
         if (observations is null || shadow is null) return legacy;
         // A price not in force never goes whatever the marks say (the build: price = priceKnown && …), and the model has no desired
         // price then: the legacy price field is compared as the build uses it, so that alone is no parting.
-        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, new(legacy.Quantity, legacy.Price && desired.PriceKnown), accepted, Barred(offer, code));
+        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, new(legacy.Quantity, legacy.Price && desired.PriceKnown), accepted, Barred(offer, code), activeInFlightJobs);
         Record(offer, choice);
         return new(choice.Fields.Stock, choice.Fields.Price);
     }
@@ -76,10 +93,12 @@ internal sealed class OfferWriteModelDecider
     // Whether a line build (n11, Pazarama, PTT AVM, Hepsiburada, Shopify) sends this offer's line. legacyDue: the build's own
     // answer (its marks not current). Only a due line is decided here: a line whose marks are current is skipped by the build as
     // before (the background comparator measures those). fieldLevel: the build decides its fields later (Trendyol): untouched.
-    public bool LineDue(ChannelOffer offer, string code, OfferDesired desired, bool legacyDue, bool fieldLevel = false)
+    // forced: a resend (the nightly or hourly reconcile's correction, a resend from the panel): always the legacy answer, never
+    // decided nor accepted, in every build (review of 14 Dec 2026, M1; such builds are no send decision either: Begin).
+    public bool LineDue(ChannelOffer offer, string code, OfferDesired desired, bool legacyDue, bool fieldLevel = false, bool forced = false)
     {
-        if (observations is null || shadow is null || fieldLevel || !legacyDue) return legacyDue;
-        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code));
+        if (observations is null || shadow is null || fieldLevel || forced || !legacyDue) return legacyDue;
+        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs);
         Record(offer, choice);
         return choice.Fields.Stock;
     }
@@ -102,25 +121,27 @@ internal sealed class OfferWriteModelDecider
     // holds after the decision, the same way for every answer. A send in flight past its window is not given up here (that needs
     // the job's state): the model then waits where legacy sends, a parting that falls back to legacy unless accepted.
     internal static OfferWriteDecision.Choice Decide(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, OfferWriteDecision.Fields legacy,
-        IReadOnlySet<string>? accepted = null, bool barred = false)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null)
     {
         if (row is null) return OfferWriteDecision.Choose(legacy, null, null, code, unreadable);
-        var (stock, price) = Lanes(row, offer, code, desired);
+        var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
         return OfferWriteDecision.Choose(legacy, stock, price, code, accepted: accepted, barred: barred);
     }
 
     internal static OfferWriteDecision.Choice DecideLine(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, bool legacyDue,
-        IReadOnlySet<string>? accepted = null, bool barred = false)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null)
     {
         if (row is null) return OfferWriteDecision.ChooseLine(legacyDue, null, null, code, unreadable);
-        var (stock, price) = Lanes(row, offer, code, desired);
+        var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
         return OfferWriteDecision.ChooseLine(legacyDue, stock, price, code, accepted: accepted, barred: barred);
     }
 
-    internal static (OfferLane Stock, OfferLane Price) Lanes(OfferWriteState row, ChannelOffer offer, string code, OfferDesired desired)
+    // activeInFlightJobs (when a reason is accepted): a send in flight whose job is over is no longer on its way: like the fold's
+    // event 9 it is given up, and a submitted one may have landed or not (UNKNOWN: due), so it never stands for the value.
+    internal static (OfferLane Stock, OfferLane Price) Lanes(OfferWriteState row, ChannelOffer offer, string code, OfferDesired desired, IReadOnlySet<Guid>? activeInFlightJobs = null)
     {
-        var stock = OfferWriteShadow.StockLane(row);
-        var price = OfferWriteShadow.PriceLane(row);
+        var stock = GiveUpEnded(OfferWriteShadow.StockLane(row), activeInFlightJobs);
+        var price = GiveUpEnded(OfferWriteShadow.PriceLane(row), activeInFlightJobs);
         var marksCleared = offer.LastStockProjectionVersion is null && offer.LastPriceHash is null && offer.LastSentCode is null;
         if (row.Code is not null && !string.Equals(row.Code, code, StringComparison.Ordinal)
             || marksCleared && (stock.Confirmed.State != OfferConfirmedStates.None || price.Confirmed.State != OfferConfirmedStates.None))
@@ -132,4 +153,13 @@ internal sealed class OfferWriteModelDecider
         price = OfferWriteStateMachine.Desire(price, desired.StockMode == OfferLaneModes.Blocked ? OfferLaneModes.Blocked : OfferLaneModes.Send, desired.PriceValue, desired.PriceHash);
         return (stock, price);
     }
+
+    private static OfferLane GiveUpEnded(OfferLane lane, IReadOnlySet<Guid>? activeJobs) =>
+        activeJobs is null || lane.InFlight is not { } inFlight || activeJobs.Contains(inFlight.JobId) ? lane
+        : lane with
+        {
+            InFlight = null,
+            OverlapPending = false,
+            Confirmed = inFlight.Phase == OfferInFlightPhases.Claimed ? lane.Confirmed : lane.Confirmed with { State = OfferConfirmedStates.Unknown }
+        };
 }
