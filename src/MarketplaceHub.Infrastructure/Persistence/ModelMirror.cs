@@ -298,6 +298,9 @@ public static class ModelMirror
             if (ids.Count > 0)
             {
                 await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.BrandId, values.BrandId), cancellationToken);
+                // ARC-002: the brand is part of the product list's model-code rule and this write passes the save: its cached check
+                // is dropped (the titles above are not read by it).
+                CatalogListGenerations.Bump(tenantId);
                 changedCards.UnionWith(ids);
             }
         }

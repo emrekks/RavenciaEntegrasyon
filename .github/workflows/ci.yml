@@ -986,7 +986,7 @@ jobs:
   # Layout smoke (tests/visual/smoke.mjs) and the layout rules (tests/visual/layout.mjs) against the built panel and the mocked
   # API. The rules run in baseline mode: the job is red only on a finding that is not in tests/visual/layout-baseline.json
   # (the known screen defects, which may only shrink) nor in layout-allow.mjs (owner-approved, dated), or when the rule
-  # self-test fails; the tablet widths (1024, 800) are reported only. The .out folder is kept as an artifact.
+  # self-test fails; the tablet widths (1024, 800) gate like the others. The .out folder is kept as an artifact.
   # Part of the gate (needs of `gate`, and of its frontend marker): a new layout finding, a failed self-test, a smoke failure
   # or a failed CSS contract stops Validate and Deploy like a failing test. Measured 11 Dec 2026: three runs in a row gave
   # the same report, also with every animation frozen and with the CPU throttled 6x; on Linux the job took 4 to 5 minutes

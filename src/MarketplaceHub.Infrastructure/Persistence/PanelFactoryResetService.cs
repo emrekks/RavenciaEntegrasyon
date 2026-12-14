@@ -237,6 +237,9 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
                 NextAttemptAt = now
             });
             await db.SaveChangesAsync(cancellationToken);
+            // ARC-002: cards, variants and their brands went past the save (the statements of PanelFactoryResetInventory): the
+            // product list's rule check of the tenant is dropped.
+            CatalogListGenerations.Bump(tenantId);
             await ReportAsync(tenantId, jobId, steps, steps.Count - 1, cancellationToken);
             await RefreshDashboardBestEffortAsync(tenantId);
             return JobExecutionResult.SuccessWithNote(full ? "PANEL_FACTORY_RESET_DONE" : "PANEL_DATA_RESET_DONE", full ? $"Panel sıfırlandı; {removed} kayıt silindi." : PartialResetNote(removed, keptLegacyConnections));

@@ -145,4 +145,20 @@ public sealed class MarketplaceJobDispatchCharacterizationTests
         Assert.Equal("None", Actual("NOT_A_JOB_TYPE"));
         Assert.Null(MarketplaceHub.Worker.WorkerJobDispatch.RouteOf("NOT_A_JOB_TYPE"));
     }
+
+    // ARC-006 leftover (14 Dec 2026): the run counts no failure for the generic refusal, recognised by its mark, not by value.
+    // A result equal in every written field is not marked, the mark survives a copy, and it is never written to JSON.
+    [Fact]
+    public void TheGenericRefusalIsMarkedAndNothingElseIs()
+    {
+        var refusal = MarketplaceJobProcessor.GenericRefusal(MarketplaceJobTypes.OrderSync);
+        Assert.True(refusal.IsGenericRefusal);
+        var lookalike = JobExecutionResult.Blocked(refusal.ErrorCode!, refusal.ErrorSummary);
+        Assert.False(lookalike.IsGenericRefusal);
+        Assert.NotEqual(refusal, lookalike);
+        Assert.True((refusal with { RemoteRequestId = "r" }).IsGenericRefusal);
+        Assert.False(JobExecutionResult.Blocked("F3_JOB_REJECTED", "x").IsGenericRefusal);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(lookalike), System.Text.Json.JsonSerializer.Serialize(refusal));
+        Assert.DoesNotContain(nameof(JobExecutionResult.IsGenericRefusal), System.Text.Json.JsonSerializer.Serialize(refusal));
+    }
 }

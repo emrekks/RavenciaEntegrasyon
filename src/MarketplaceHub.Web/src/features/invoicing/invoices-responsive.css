@@ -105,18 +105,24 @@
   .app-shell.stitch-shell main .invoices-page .invoice-reference-actions button { width: 100%; min-height: 36px; margin: 0; }
 }
 
-/* Tablets: order, buyer and amount on top; shipping and both statuses below. */
+/* Tablets: the card keeps the phone's two columns (order over buyer + amount, shipping + status below) until the list is
+   wide enough for three: order, buyer and amount on top, shipping and both statuses below. The third column is a fraction,
+   not `auto`: a status text that did not wrap took the whole row and squeezed the other two columns to 0 px (K2, K11). */
 @media (min-width: 761px) and (max-width: 1024px) {
-  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
-    grid-template-areas:
-      "order buyer amount"
-      "cargo shipment status"
-      "actions actions actions";
-  }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table { container-type: inline-size; }
+  .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-buyer,
   .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-amount { padding-block: 12px; }
   .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row > .invoice-reference-actions { grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: end; }
+  @container (min-width: 640px) {
+    .app-shell.stitch-shell main .invoices-page .invoice-reference-table > .invoice-reference-row {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas:
+        "order buyer amount"
+        "cargo shipment status"
+        "actions actions actions";
+    }
+  }
 }
 
 /* Invoice detail window on phones: title and close button on the first row, the platform

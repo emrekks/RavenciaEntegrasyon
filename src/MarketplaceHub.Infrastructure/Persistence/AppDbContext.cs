@@ -208,12 +208,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
-        // SIPARIS-STOK-9: the Returns page's card columns of every return claim this save touches: the claims it changes in
-        // the save itself (after the outbox events, so the columns raise none), the others right after it, outside the
-        // tracker (ReturnCardColumns).
+        // SIPARIS-STOK-9: the Returns page's card columns of the return claims this save touches (the rule and its guard: ReturnCardColumns).
         IReadOnlyCollection<(Guid TenantId, Guid ClaimId)> returnClaims;
-        using (SaveHooks.Time(SaveHooks.ReturnCardColumnsBefore, this))
-            returnClaims = await ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, cancellationToken), []);
+        using (SaveHooks.Time(SaveHooks.ReturnCardColumnsBefore, this)) returnClaims = await ReturnCardColumns.SettleBeforeSaveAsync(this, cancellationToken);
         ProductModelLinks.Pending? models;
         using (SaveHooks.Time(SaveHooks.ProductModelLinkCapture, this)) models = ProductModelLinks.Capture(this);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
@@ -247,8 +244,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 finally { _saving = false; }
             }
             using (SaveHooks.Time(SaveHooks.CatalogListGenerationBumpAfter, this)) CatalogListGenerations.Bump(catalogTenants);
-            using (SaveHooks.Time(SaveHooks.ReturnCardColumnsAfter, this))
-                await ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, cancellationToken); return 0; }, 0);
+            using (SaveHooks.Time(SaveHooks.ReturnCardColumnsAfter, this)) await ReturnCardColumns.SettleAfterSaveAsync(this, returnClaims, cancellationToken);
             if (models is not null)
                 using (SaveHooks.Time(SaveHooks.ProductModelLinkAfterSave, this)) await LinkProductModelsAsync(models);
             if (owned is not null)

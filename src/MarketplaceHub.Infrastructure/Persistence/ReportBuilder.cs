@@ -487,7 +487,7 @@ internal static class ReportBuilder
             // withholding − 112.33 cargo − 8.28 fee = 423.71, its allowance). The estimate is kept beside it.
             decimal? estimate = null;
             var real = false;
-            if (isTry && platform is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama && input.OrderCommissions is { } read && read.TryGetValue(order.Id, out var net))
+            if (isTry && ReportMarketplaceCommissions.ReadsOrderCommission(platform) && input.OrderCommissions is { } read && read.TryGetValue(order.Id, out var net))
             {
                 estimate = lines.Any(fact => fact.Commission is not null) ? lines.Sum(fact => fact.Commission ?? 0m) : null;
                 real = true;

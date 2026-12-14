@@ -156,7 +156,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     return directResult;
                 }
                 // ARC-006: the generic refusal counts no failure of its own on the run, as on the bool path it replaced.
-                if (directResult != GenericRefusal(jobType)) run.FailedCount++;
+                if (!directResult.IsGenericRefusal) run.FailedCount++;
                 if (directResult.Kind == JobCompletionKind.Retry) run.RetryCount++;
                 if (telemetryResource is not null) await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, directResult.ErrorCode, cancellationToken);
                 await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, directResult, cancellationToken);
