@@ -68,6 +68,14 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
             // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
             new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 523),
+        new("shared-reference-store",
+            [Persistence + "SharedReferenceVerifier.cs"],
+            "ARC-010 phase 1: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, off unless "
+            + "References:SharedStore:Verify); reads only and decides nothing. The store's writer (SharedReferenceStore.cs) is the store itself and stays",
+            "2.13",
+            "Verify on in production and, for 7 days, 0 lists different and every list read since the deploy equal; then phase 2 (backfill of the lists not read again), "
+            + "phase 3 (readers move kind by kind, owner approval) and, once phase 4 stops the per-connection writes, the verifier is deleted",
+            new DateOnly(2026, 12, 28), "Added 14 Dec 2026 with Verify off; two weeks for the release and one weekly brand read with the store writing, then the switch is decided", 147),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",

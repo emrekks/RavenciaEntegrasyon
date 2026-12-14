@@ -1,0 +1,222 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// ARC-010 phase 1: a reference read stores its list on the connection exactly as before AND copies it into the marketplace's
+// shared list in the same transaction (SharedReferenceStore); the verifier compares the two (SharedReferenceVerifier). Each test
+// runs inside a rolled-back transaction, on an environment name of its own, so no other test's lists share its key. The shadow
+// fixture fails the class when the store or the verifier asked a tenant-scoped entity without its TenantId condition.
+[Collection("postgres-integration")]
+public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolationShadowFixture fixture) : IClassFixture<PostgreSqlTenantIsolationShadowFixture>
+{
+    private static RemoteReferenceItem Category(string id, string name, string? parent = null, bool leaf = true) => new("CATEGORIES", id, parent, name, name, parent is null ? 0 : 1, leaf, true, $$"""{"id":"{{id}}"}""");
+
+    private static RemoteReferenceItem Brand(string id, string name) => new("BRANDS", id, null, name, name, 0, false, true, $$"""{"id":"{{id}}","name":"{{name}}"}""");
+
+    private static IConfiguration Switches(bool brandDiff = true, bool writes = true) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        [ReferenceWriteSwitches.BrandDiffWritesKey] = brandDiff ? "true" : "false",
+        [SharedReferenceStore.WritesKey] = writes ? "true" : "false",
+    }).Build();
+
+    private static string NewEnvironment() => $"T{Guid.NewGuid():N}"[..20];
+
+    private (Tenant Tenant, PlatformConnection Connection) NewConnection(string code, string platform, string environment)
+    {
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = environment, DisplayName = "Ortak referans testi", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        return (tenant, connection);
+    }
+
+    private static async Task<(Tenant Tenant, PlatformConnection Connection)> AddAsync(AppDbContext db, (Tenant Tenant, PlatformConnection Connection) pair)
+    {
+        db.Tenants.Add(pair.Tenant);
+        db.PlatformConnections.Add(pair.Connection);
+        await db.SaveChangesAsync();
+        return pair;
+    }
+
+    private async Task SyncAsync(AppDbContext db, PlatformConnection connection, string payload, IReadOnlyList<RemoteReferenceItem> items, IConfiguration? configuration = null)
+    {
+        var processor = new MarketplaceJobProcessor(db, null!, new ListPort(items), null!, null!, null!, null!, null!, null!, null!, null!, configuration ?? Switches(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(connection.TenantId, connection.Id, MarketplaceJobTypes.ReferenceSync, payload, "shared-reference", CancellationToken.None);
+        Assert.True(result.Succeeded, $"{result.ErrorCode}: {result.ErrorSummary}");
+        db.ChangeTracker.Clear();
+    }
+
+    internal sealed record SharedRow(string ExternalId, string? ParentExternalId, string Name, string NormalizedName, string PayloadHash);
+
+    private static Task<List<SharedRow>> SharedRowsAsync(AppDbContext db, string environment, string resourceType, string scope = "") =>
+        db.Database.SqlQuery<SharedRow>($"""
+            SELECT i."ExternalId", i."ParentExternalId", i."Name", i."NormalizedName", i."PayloadHash"
+            FROM integration.shared_reference_items i JOIN integration.shared_reference_lists l ON l."Id" = i."ListId"
+            WHERE l."Environment" = {environment} AND l."ResourceType" = {resourceType} AND l."ScopeExternalId" = {scope}
+            ORDER BY i."ExternalId"
+            """).ToListAsync();
+
+    private static Task<List<SharedReferenceList>> SharedListsAsync(AppDbContext db, string environment) =>
+        db.Set<SharedReferenceList>().AsNoTracking().Where(x => x.Environment == environment).OrderBy(x => x.ResourceType).ThenBy(x => x.ScopeExternalId).ToListAsync();
+
+    // (ctid, xmin) of every shared entry of the environment: equal before and after means not an entry was written.
+    private static Task<string> SharedStampsAsync(AppDbContext db, string environment) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT coalesce(string_agg(i."ExternalId" || ':' || i.ctid::text || ':' || i.xmin::text, ',' ORDER BY i."ExternalId"), '') AS "Value"
+            FROM integration.shared_reference_items i JOIN integration.shared_reference_lists l ON l."Id" = i."ListId" WHERE l."Environment" = {environment}
+            """).SingleAsync();
+
+    [PostgreSqlFact]
+    public async Task ACategoryReadIsCopiedAsItsListAnUnchangedReadWritesNothingAndAChangedOneOnlyItsDifference()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-tree", PlatformCodes.Trendyol, environment));
+
+        RemoteReferenceItem[] tree = [Category("1", "Giyim", leaf: false), Category("11", "Elbise", "1"), Category("12", "Gömlek", "1")];
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", tree);
+        var lists = await SharedListsAsync(db, environment);
+        var list = Assert.Single(lists);
+        Assert.Equal((PlatformCodes.Trendyol, "CATEGORIES", "", ""), (list.PlatformCode, list.ResourceType, list.ScopeExternalId, list.Region));
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == "CATEGORIES" && x.IsCurrent);
+        Assert.Equal((snapshot.ContentHash, 3), (list.ContentHash, list.ItemCount));
+        var own = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.SnapshotId == snapshot.Id).OrderBy(x => x.ExternalId).ToListAsync();
+        Assert.Equal(own.Select(x => new SharedRow(x.ExternalId, x.ParentExternalId, x.Name, x.NormalizedName, x.PayloadHash)), await SharedRowsAsync(db, environment, "CATEGORIES"));
+
+        // The same list again: not an entry written.
+        var stamps = await SharedStampsAsync(db, environment);
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", tree);
+        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+
+        // One renamed, one gone, one new: the shared list follows; the untouched entry is not rewritten.
+        var before = stamps.Split(',').Single(x => x.StartsWith("1:", StringComparison.Ordinal));
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim", leaf: false), Category("11", "Elbise ve Tulum", "1"), Category("13", "Etek", "1")]);
+        var rows = await SharedRowsAsync(db, environment, "CATEGORIES");
+        Assert.Equal(["1", "11", "13"], rows.Select(x => x.ExternalId));
+        Assert.Equal("Elbise ve Tulum", rows.Single(x => x.ExternalId == "11").Name);
+        Assert.Equal(before, (await SharedStampsAsync(db, environment)).Split(',').Single(x => x.StartsWith("1:", StringComparison.Ordinal)));
+        Assert.Single(await SharedListsAsync(db, environment));
+
+        // A field list is a list of its own, keyed by its category.
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORY_ATTRIBUTES","parentExternalId":"11"}""",
+            [new("CATEGORY_ATTRIBUTES", "beden", "11", "Beden", "Beden", 0, true, true, "{}", true, false, false)]);
+        Assert.Equal(["CATEGORIES:", "CATEGORY_ATTRIBUTES:11"], (await SharedListsAsync(db, environment)).Select(x => $"{x.ResourceType}:{x.ScopeExternalId}"));
+
+        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        Assert.Equal(2, verified.Count);
+        Assert.All(verified, x => Assert.Equal(SharedReferenceVerifier.Outcome.Equal, x.Outcome));
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task ABrandListIsCopiedOnTheFullCopyAndOnTheDiffPathAndTheVerifierFindsThemEqual()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-brand", PlatformCodes.Pazarama, environment));
+        var brands = Enumerable.Range(0, 250).Select(i => Brand($"B{i:D4}", $"Marka {i}")).ToList();
+
+        // The first list goes through the full-copy path.
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands);
+        Assert.Equal(250, (await SharedRowsAsync(db, environment, "BRANDS")).Count);
+
+        // A changed list on the diff path: one renamed, one gone, one new.
+        var next = brands.Where(x => x.ExternalId != "B0007").Select(x => x.ExternalId == "B0003" ? Brand("B0003", "Yeni Ad") : x).Append(Brand("B9999", "Eklenen")).ToList();
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", next, Switches(brandDiff: true));
+        var rows = await SharedRowsAsync(db, environment, "BRANDS");
+        Assert.Equal(250, rows.Count);
+        Assert.DoesNotContain(rows, x => x.ExternalId == "B0007");
+        Assert.Equal(("Yeni Ad", "YENI AD"), (rows.Single(x => x.ExternalId == "B0003").Name, rows.Single(x => x.ExternalId == "B0003").NormalizedName));
+        Assert.Contains(rows, x => x.ExternalId == "B9999");
+
+        // And once more on the full-copy path (References:BrandDiffWrites=false).
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, Switches(brandDiff: false));
+        Assert.Equal(brands.Select(x => x.ExternalId).Order(StringComparer.Ordinal), (await SharedRowsAsync(db, environment, "BRANDS")).Select(x => x.ExternalId));
+
+        var verified = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal((SharedReferenceVerifier.Outcome.Equal, 250, 250, 0, 0), (verified.Outcome, verified.ConnectionEntries, verified.SharedEntries, verified.OnlyInConnection, verified.OnlyInShared));
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task AShopifyListIsTheStoresOwnAndIsNotShared_AndTheSwitchTurnsTheCopyOff()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (_, shopify) = await AddAsync(db, NewConnection("shared-ref-shopify", PlatformCodes.Shopify, environment));
+        await SyncAsync(db, shopify, """{"resourceType":"CATEGORIES"}""", [Category("Elbise", "Elbise")]);
+        Assert.Empty(await SharedListsAsync(db, environment));
+
+        var (tenant, n11) = await AddAsync(db, NewConnection("shared-ref-off", PlatformCodes.N11, environment));
+        await SyncAsync(db, n11, """{"resourceType":"CATEGORIES"}""", [Category("5", "Ayakkabı")], Switches(writes: false));
+        Assert.Empty(await SharedListsAsync(db, environment));
+        Assert.True(await db.ReferenceItems.AnyAsync(x => x.TenantId == tenant.Id && x.ExternalId == "5"));
+        var missing = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal(SharedReferenceVerifier.Outcome.Missing, missing.Outcome);
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task TwoConnectionsOfOneMarketplaceShareOneListAndTheVerifierShowsWhereTheyDiffer()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (first, a) = await AddAsync(db, NewConnection("shared-ref-a", PlatformCodes.Hepsiburada, environment));
+        var (second, b) = await AddAsync(db, NewConnection("shared-ref-b", PlatformCodes.Hepsiburada, environment));
+        RemoteReferenceItem[] older = [Category("1", "Giyim"), Category("2", "Ev")];
+        RemoteReferenceItem[] newer = [Category("1", "Giyim"), Category("2", "Ev ve Yaşam"), Category("3", "Spor")];
+        await SyncAsync(db, a, """{"resourceType":"CATEGORIES"}""", older);
+        await SyncAsync(db, b, """{"resourceType":"CATEGORIES"}""", newer);
+
+        Assert.Single(await SharedListsAsync(db, environment));
+        Assert.Equal(["1", "2", "3"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
+        var ofA = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, first.Id));
+        Assert.Equal((SharedReferenceVerifier.Outcome.Different, 2, 3, 1, 2), (ofA.Outcome, ofA.ConnectionEntries, ofA.SharedEntries, ofA.OnlyInConnection, ofA.OnlyInShared));
+        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, second.Id)).Outcome);
+
+        // The first connection reads the newer list too: nothing is written to the store, both agree.
+        var stamps = await SharedStampsAsync(db, environment);
+        await SyncAsync(db, a, """{"resourceType":"CATEGORIES"}""", newer);
+        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, first.Id)).Outcome);
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task AFailedCopyLeavesTheReadAndTheConnectionsListAsWithoutTheStore()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-fail", PlatformCodes.PttAvm, environment));
+        // Every new shared entry is refused (inside this test's transaction only; the rollback removes the constraint).
+        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE integration.shared_reference_items ADD CONSTRAINT "CK_test_refuse" CHECK (false) NOT VALID""");
+
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", [Category("7", "Kitap"), Category("8", "Müzik")]);
+
+        // The connection's list is stored and current; the copy left nothing behind, its list row included.
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == "CATEGORIES" && x.IsCurrent);
+        Assert.Equal(2, await db.ReferenceItems.CountAsync(x => x.TenantId == tenant.Id && x.SnapshotId == snapshot.Id));
+        Assert.Empty(await SharedListsAsync(db, environment));
+        // The transaction is still healthy: the read's later statements and this one run.
+        Assert.Equal(SharedReferenceVerifier.Outcome.Missing, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        await transaction.RollbackAsync();
+    }
+
+    private sealed class ListPort(IReadOnlyList<RemoteReferenceItem> items) : IReferenceDataPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken)
+        {
+            var index = string.IsNullOrEmpty(page.Cursor) ? 0 : int.Parse(page.Cursor);
+            var slice = items.Skip(index * page.Limit).Take(page.Limit).ToList();
+            var hasMore = (index + 1) * page.Limit < items.Count;
+            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(slice, hasMore ? (index + 1).ToString() : null, hasMore, items.Count)));
+        }
+    }
+}

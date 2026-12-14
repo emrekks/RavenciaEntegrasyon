@@ -150,6 +150,7 @@ internal sealed partial class ReferenceSyncService
         else if (resourceType == "ATTRIBUTE_VALUES")
             await MappingTemplateFiller.FillValuesAsync(db, tenantId, connectionId, scope, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (sharedStore is not null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -431,6 +432,7 @@ internal sealed partial class ReferenceSyncService
             await db.SaveChangesAsync(cancellationToken);
             await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", current, now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+            if (sharedStore is not null) await sharedStore.CopyAsync(tenantId, current.Id, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return true;
         }

@@ -231,6 +231,7 @@ internal sealed partial class ReferenceSyncService
         await db.SaveChangesAsync(cancellationToken);
         await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (sharedStore is not null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         run.InsertedCount += diff.Added.Count;
         run.UpdatedCount += diff.Changed.Count;

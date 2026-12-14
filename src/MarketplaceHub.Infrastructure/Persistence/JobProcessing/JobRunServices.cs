@@ -52,7 +52,8 @@ internal sealed class JobRunServices(
 
     public ReturnReadService ReturnRead => returnRead ??= new(db, issues, cursors, returns, orders, configuration, timeProvider, OrderIngestion, ReturnIngestion, run);
 
-    public ReferenceSyncService ReferenceSync => referenceSync ??= new(db, references, timeProvider, OrderIngestion, run, issues, ReferenceWriteSwitches.BrandDiffWrites(configuration));
+    public ReferenceSyncService ReferenceSync => referenceSync ??= new(db, references, timeProvider, OrderIngestion, run, issues, ReferenceWriteSwitches.BrandDiffWrites(configuration),
+        SharedReferenceStore.ForRun(db, configuration, timeProvider, logger));
 
     public CatalogAttributeService CatalogAttributes => catalogAttributes ??= new(db, timeProvider, ReferenceSync, run);
 

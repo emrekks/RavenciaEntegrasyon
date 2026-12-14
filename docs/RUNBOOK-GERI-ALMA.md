@@ -956,3 +956,17 @@ yoksa içerir.
 **Eski bir seti bu sürüme geri yüklerken** tablolar boş olarak geri gelir ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
+
+## 14. Ortak referans deposu, faz 1 (ARC-010; migration `20261214145023_AddSharedReferenceStore`)
+
+Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı işlemde pazaryerinin ortak listesine de kopyalar
+(`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` › `CopyAsync`; kılavuz §2.13). Ortak depoyu hiçbir
+okuyucu kullanmaz; kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …").
+
+**Kopyayı kapatmak:** bir sürümdür (anahtar compose'tan geçmez, §11 ile aynı neden): `src/MarketplaceHub.Worker/appsettings.json`
+içinde `"References"` altına `"SharedStore": { "Writes": false }` ekleyin (anahtar dosyada yoktur; kodda varsayılan açık).
+Tablolar kalır, yazılmaz; açınca bir sonraki okuma farkı yazar.
+**Karşılaştırmayı açmak** (aynı yere `"Verify": true`; kodda varsayılan kapalı): yine bir sürüm; worker günde bir kez salt okunur karşılaştırır
+(`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+**Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır, zararsızdır (kimse okumaz). Gerekirse migration'ın `Down`'u iki
+tabloyu düşürür; bağlantı başına listeler bundan etkilenmez.
