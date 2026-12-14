@@ -229,4 +229,90 @@ public sealed class PlatformProfileTests
         Assert.Equal(normalizedMarketplace, Infrastructure.Persistence.MarketplaceConnectionService.CreateInitialDataSyncPlan(code, Guid.NewGuid(), true).Count > 0);
         Assert.False(ListingVerificationPolicy.Supports(null));
     }
+
+    // Round 3, second slice (14 Dec 2026): read-side facts. Every expected value is what the replaced branch answered, written
+    // out here: the connection list and the capability read (seven codes chained with ==), the sync policy read, the product
+    // view, the comparison, the connection test, the reference backfill and the product import (six codes chained with ==),
+    // the price hint order (a switch giving 0-5, else int.MaxValue).
+    // code, one of the six marketplaces (exact), one of the listed connections (exact), panel order
+    [Theory]
+    [InlineData("TRENDYOL", true, true, 0)]
+    [InlineData("HEPSIBURADA", true, true, 1)]
+    [InlineData("N11", true, true, 2)]
+    [InlineData("PAZARAMA", true, true, 3)]
+    [InlineData("PTTAVM", true, true, 4)]
+    [InlineData("SHOPIFY", true, true, 5)]
+    [InlineData("TRENDYOL_EFATURAM", false, true, int.MaxValue)]
+    [InlineData("OTHER", false, false, int.MaxValue)]
+    [InlineData("", false, false, int.MaxValue)]
+    [InlineData("trendyol", false, false, int.MaxValue)]
+    [InlineData(" N11", false, false, int.MaxValue)]
+    [InlineData("PTTAVM ", false, false, int.MaxValue)]
+    [InlineData(null, false, false, int.MaxValue)]
+    public void The_connection_lists_and_the_panel_order_answer_as_the_old_chains(string? code, bool marketplace, bool listedConnection, int order)
+    {
+        Assert.Equal(marketplace, PlatformProfile.MarketplaceCodes.Contains(code));
+        Assert.Equal(listedConnection, PlatformProfile.ConnectionCodes.Contains(code));
+        Assert.Equal(order, PlatformProfile.PanelOrder(code));
+    }
+
+    [Fact]
+    public void The_connection_lists_keep_the_panel_order_and_hand_out_a_fresh_array()
+    {
+        Assert.Equal(["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"], PlatformProfile.MarketplaceCodes);
+        Assert.Equal(["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY", "TRENDYOL_EFATURAM"], PlatformProfile.ConnectionCodes);
+        Assert.NotSame(PlatformProfile.MarketplaceCodes, PlatformProfile.MarketplaceCodes);
+        // The question endpoint's list is the profile's (it was a third hand-written copy of T, HB, N11, PAZARAMA).
+        Assert.Equal(["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA"], Api.Marketplace.QuestionEndpoints.QuestionPlatforms);
+    }
+
+    // code; brand list (was "is Trendyol or Pazarama"); category fields (was "is Trendyol or Hepsiburada or N11 or Pazarama"); the
+    // order commission source (was a switch: Hepsiburada, N11, Pazarama, else the default text); live image lookup (was "Trim()
+    // .ToUpperInvariant() is Hepsiburada or Trendyol or Shopify or PttAvm"); order amount may be incomplete (was "string.Equals(code,
+    // PttAvm, OrdinalIgnoreCase)").
+    [Theory]
+    [InlineData("TRENDYOL", true, true, null, true, false)]
+    [InlineData("HEPSIBURADA", false, true, "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)", true, false)]
+    [InlineData("N11", false, true, "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", false, false)]
+    [InlineData("PAZARAMA", true, true, "Pazarama finans hareketlerinden", false, false)]
+    [InlineData("PTTAVM", false, false, null, true, true)]
+    [InlineData("SHOPIFY", false, false, null, true, false)]
+    [InlineData("TRENDYOL_EFATURAM", false, false, null, false, false)]
+    [InlineData("OTHER", false, false, null, false, false)]
+    [InlineData("", false, false, null, false, false)]
+    public void The_reference_report_and_order_detail_facts_follow_the_old_branches(string code, bool brands, bool categoryFields, string? commissionSource,
+        bool imageLookup, bool amountMayBeIncomplete)
+    {
+        Assert.Equal(brands, Infrastructure.Persistence.ConnectionReferencePlan.SupportsBrands(code));
+        Assert.Equal(categoryFields, Infrastructure.Persistence.ConnectionReferencePlan.SupportsCategoryAttributes(code));
+        Assert.Equal(commissionSource ?? "Pazaryerinin finans kayıtlarından", Infrastructure.Persistence.ReportMarketplaceCommissions.SourceLabel(code));
+        Assert.Equal(commissionSource is not null, Infrastructure.Persistence.ReportMarketplaceCommissions.ReadsOrderCommission(code));
+        Assert.Equal(imageLookup, Infrastructure.Persistence.OrderQueryService.HasLiveImageLookup(code));
+        Assert.Equal(amountMayBeIncomplete, Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete(code, 1));
+        Assert.False(Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete(code, 0));
+    }
+
+    [Fact]
+    public void Each_old_branch_keeps_its_own_spelling_rule()
+    {
+        // The reference plan, the commission source and the price hint order compared the exact stored code.
+        foreach (var code in new[] { "trendyol", " TRENDYOL", "pazarama", "hepsiburada", "N11 " })
+        {
+            Assert.False(Infrastructure.Persistence.ConnectionReferencePlan.SupportsBrands(code), code);
+            Assert.False(Infrastructure.Persistence.ConnectionReferencePlan.SupportsCategoryAttributes(code), code);
+            Assert.False(Infrastructure.Persistence.ReportMarketplaceCommissions.ReadsOrderCommission(code), code);
+            Assert.Equal("Pazaryerinin finans kayıtlarından", Infrastructure.Persistence.ReportMarketplaceCommissions.SourceLabel(code));
+        }
+        Assert.False(Infrastructure.Persistence.ReportMarketplaceCommissions.ReadsOrderCommission(null));
+        // The live image lookup trimmed and upper-cased the code first.
+        foreach (var code in new[] { " trendyol ", "Hepsiburada", "shopify", " pttavm" })
+            Assert.True(Infrastructure.Persistence.OrderQueryService.HasLiveImageLookup(code), code);
+        foreach (var code in new[] { " n11 ", "pazarama", "", null })
+            Assert.False(Infrastructure.Persistence.OrderQueryService.HasLiveImageLookup(code), code);
+        // The incomplete amount ignored case but did not trim.
+        Assert.True(Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete("pttavm", 2));
+        Assert.True(Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete("PttAvm", 2));
+        Assert.False(Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete(" PTTAVM", 2));
+        Assert.False(Infrastructure.Persistence.OrderQueryService.AmountMayBeIncomplete(null, 2));
+    }
 }
