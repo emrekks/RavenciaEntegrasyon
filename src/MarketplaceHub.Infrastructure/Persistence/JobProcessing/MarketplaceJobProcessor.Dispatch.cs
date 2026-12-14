@@ -149,7 +149,7 @@ public sealed partial class MarketplaceJobProcessor
     // does today: every refusal they know throws its own result). The job type is named, so the error screen tells which job
     // refused (before 6 Dec 2026 the summary was the same English line for every type).
     internal static JobExecutionResult GenericRefusal(string jobType) =>
-        JobExecutionResult.Blocked("F3_JOB_REJECTED", $"{jobType}: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.");
+        JobExecutionResult.GenericRefusal("F3_JOB_REJECTED", $"{jobType}: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.");
 
     // Views of the table for the dispatch tests: the types with a direct step, every routed type, and the class that runs a
     // type (null: no row).
