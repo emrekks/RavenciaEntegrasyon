@@ -27,7 +27,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
+            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs",
+                Persistence + "OfferWriteShadow.Repeats.cs"],
             "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
             + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
@@ -38,7 +39,13 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // the 37 lanes F2 would otherwise send once more, and leave with the family.
             // Raised 1419 -> 1518 on 14 Dec 2026 (F2, first slice): OfferWriteShadow.Decision.cs, the per-platform DecideFrom switch,
             // the decision's model read on its own connection, its counters and MODEL_DECISION rows; leaves with the family in F3.
-            1518),
+            // Raised 1518 -> 1708 on 14 Dec 2026 (F2, slices 2 and 3): the Accept switch with its start-up warning and counter
+            // (OfferWriteShadow.Decision.cs) and the measured counterparts of the repeat rules and the reconcile diff (OfferWriteShadow.Repeats.cs).
+            // Raised 1708 -> 1713 on 14 Dec 2026 (review M2, L3): the price-lane-only start-up line of the Accept switch and a reconcile
+            // fingerprint stable per offer and difference.
+            // Raised 1713 -> 1749 on 14 Dec 2026 (re-review): the accepted reasons' guards read on the shadow's own connection and
+            // timeout, failing open toward sending, and the read value in the reconcile fingerprint.
+            1749),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
@@ -47,7 +54,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
             // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
-            353),
+            // Raised 353 -> 360 on 14 Dec 2026 (F2, slice 3): the scan's "Kod Yok" count (ACTIVE offers without a code) at the end of its line.
+            360),
         new("write-gate-shadow",
             [Persistence + "WriteGateShadow.cs", Persistence + "WriteGateShadowHooks.cs", Persistence + "WriteGateShadowCommits.cs"],
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",

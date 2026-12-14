@@ -3,7 +3,7 @@
 // reports every finding as one line that says the measurement. On a finding it writes, under tests/visual/.out/layout/,
 // a cut-out picture of the element framed in magenta, a full-page picture, report.json and report.md.
 //   npm run test:layout                                   build, self-test, every screen × 1440/1085/375 × dark/light,
-//                                                         and × 1024/800 (tablet, report only: never fails the run)
+//                                                         and × 1024/800 (tablet: gating like the others, since 14 Dec 2026)
 //   npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-build
 //   npm run test:layout -- --no-build --baseline          fail only on a finding missing from layout-baseline.json (CI)
 //   npm run test:layout -- --no-build --write-baseline    shrink layout-baseline.json to the findings that still occur
@@ -152,7 +152,7 @@ async function selfTestPage(width, inject) {
 }
 
 const runs = []
-// A screen's widths: its own list (or the default), plus the tablet widths in report mode unless it is a phone-only screen.
+// A screen's widths: its own list (or the default), plus the tablet widths unless it is a phone-only screen.
 const screenWidths = scenario => {
   const own = scenario.widths ?? layoutWidths
   return own.every(width => width <= PHONE_MAX_WIDTH) ? own : [...new Set([...own, ...tabletWidths])]
@@ -162,7 +162,7 @@ const queue = layoutScenarios
   .flatMap(scenario => screenWidths(scenario).filter(width => !option('widths') || widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
 
 async function measure({ scenario, width, theme }) {
-  const run = { screen: scenario.name, path: scenario.path, width, theme, advisory: tabletWidths.includes(width), findings: [] }
+  const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }
   const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready })
   try {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
@@ -243,9 +243,8 @@ try {
 const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100], ['sayfalama', 101]])
 runs.sort((a, b) => order.get(a.screen) - order.get(b.screen) || b.width - a.width || a.theme.localeCompare(b.theme))
 const located = run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme }))
-// Gating findings (the desktop and phone widths) and the tablet widths' findings, which are reported only (tabletWidths).
-const open = runs.filter(run => !run.advisory).flatMap(located)
-const tablet = runs.filter(run => run.advisory).flatMap(located)
+// Every width gates, the tablet widths (tabletWidths) included.
+const open = runs.flatMap(located)
 const allowed = runs.reduce((sum, run) => sum + run.findings.filter(finding => finding.allowed !== null).length, 0)
 const countByRule = list => Object.fromEntries(Object.keys(ruleNames).map(rule => [rule, list.filter(finding => finding.rule === rule).length]).filter(([, count]) => count))
 const byRule = countByRule(open)
@@ -269,25 +268,23 @@ const tag = finding => !useBaseline ? '' : fresh.includes(finding) ? 'YENİ ' : 
 
 for (const line of selfTestFailures) console.log(line.startsWith('  ') ? line : `ÖZ-TEST ${line}`)
 for (const f of open) console.log(`${tag(f)}${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}${f.picture ? `  → ${out(f.picture)}` : ''}`)
-for (const f of tablet) console.log(`tablet (rapor) ${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}`)
 if (useBaseline && gone.length && !partial) console.log(`Tabanda olup artık oluşmayan ${gone.length} bulgu (düzeldi; tabanı küçültün: npm run test:layout -- --no-build --write-baseline):\n${gone.map(key => `  ${key}`).join('\n')}`)
 
-writeFileSync(resolve(outDir, 'report.json'), `${JSON.stringify({ seconds: Number(seconds), selfTest: { passed: !selfTestFailures.length, failures: selfTestFailures }, totals: { open: open.length, allowed, byRule, tablet: tablet.length, tabletByRule: countByRule(tablet), ...(useBaseline ? { fresh: fresh.length, known: known.length, gone: gone.length } : {}) }, runs }, null, 2)}\n`)
+writeFileSync(resolve(outDir, 'report.json'), `${JSON.stringify({ seconds: Number(seconds), selfTest: { passed: !selfTestFailures.length, failures: selfTestFailures }, totals: { open: open.length, allowed, byRule, ...(useBaseline ? { fresh: fresh.length, known: known.length, gone: gone.length } : {}) }, runs }, null, 2)}\n`)
 const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 const table = (list, marks) => ['| Ekran | Genişlik | Tema | Kural | Öğe | Ölçü | Görüntü |', '|---|---|---|---|---|---|---|',
   ...list.map(f => `| ${marks ? tag(f) : ''}${f.screen} | ${f.width} | ${f.theme} | ${f.rule} | ${cell(f.el)} | ${cell(f.msg)}${f.count > 1 ? ` (×${f.count})` : ''} | ${f.picture ? `[${f.picture}](${f.picture})` : ''} |`)]
 writeFileSync(resolve(outDir, 'report.md'), [
   '# Düzen denetimi', '',
-  `${runs.length} çekim, ${seconds} sn. Açık bulgu: ${open.length}${useBaseline ? ` (yeni ${fresh.length}, tabanda ${known.length})` : ''}${allowed ? `, izinli: ${allowed}` : ''}; tablet (yalnız rapor): ${tablet.length}. Öz-test: ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}.`, '',
+  `${runs.length} çekim, ${seconds} sn. Açık bulgu: ${open.length}${useBaseline ? ` (yeni ${fresh.length}, tabanda ${known.length})` : ''}${allowed ? `, izinli: ${allowed}` : ''}. Öz-test: ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}.`, '',
   ...(Object.keys(byRule).length ? ['| Kural | Bulgu |', '|---|---|', ...Object.entries(byRule).map(([rule, count]) => `| ${rule} ${ruleNames[rule]} | ${count} |`), ''] : []),
   ...(selfTestFailures.length ? ['## Öz-test', '', ...selfTestFailures.map(line => `- ${cell(line.trim())}`), ''] : []),
   ...(open.length ? ['## Bulgular', '', ...table(open, true), ''] : []),
-  ...(tablet.length ? [`## Tablet genişlikleri (${tabletWidths.join(', ')} px, yalnız rapor)`, '', ...table(tablet, false), ''] : []),
   ...(useBaseline && gone.length && !partial ? ['## Tabanda olup artık oluşmayanlar', '', ...gone.map(key => `- ${cell(key)}`), ''] : []),
   '',
 ].join('\n'))
 
 for (const line of stabilityOut.sort()) console.log(`sabitlik ${line}`)
-console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${ruleList(byRule)})` : ''}${useBaseline ? `, yeni ${fresh.length} / tabanda ${known.length}${partial ? '' : ` / düzelen ${gone.length}`}` : ''}${allowed ? `, izinli ${allowed}` : ''}; tablet (rapor) ${tablet.length}${tablet.length ? ` (${ruleList(countByRule(tablet))})` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
+console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${ruleList(byRule)})` : ''}${useBaseline ? `, yeni ${fresh.length} / tabanda ${known.length}${partial ? '' : ` / düzelen ${gone.length}`}` : ''}${allowed ? `, izinli ${allowed}` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
 const failing = flag('write-baseline') ? 0 : useBaseline ? fresh.length : open.length
 process.exitCode = process.exitCode || (failing || selfTestFailures.length ? 1 : 0)

@@ -309,7 +309,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         try
         {
             await db.SaveChangesAsync(cancellationToken);
-            if (variantPurgeTransaction is not null) await variantPurgeTransaction.CommitAsync(cancellationToken);
+            if (variantPurgeTransaction is not null) { await variantPurgeTransaction.CommitAsync(cancellationToken); CatalogListGenerations.Bump(tenantId); }
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -1080,11 +1080,10 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
     private async Task DeleteVariantRows(ProductSave save, CancellationToken cancellationToken)
     {
         var (tenantId, variantIdsToDelete) = (save.TenantId, save.VariantIdsToDelete);
-        var purgeIds = variantIdsToDelete.ToArray();
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
             CREATE TEMP TABLE IF NOT EXISTS purge_variant_ids ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
             TRUNCATE purge_variant_ids;
-            INSERT INTO purge_variant_ids ("Id") SELECT unnest({{purgeIds}});
+            INSERT INTO purge_variant_ids ("Id") SELECT unnest({{variantIdsToDelete.ToArray()}});
 
             -- Sipariş geçmişi korunur; yalnızca silinen varyantla canlı bağlantı kaldırılır.
             UPDATE sales.order_lines SET "VariantId"=NULL
@@ -1144,6 +1143,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             USING purge_variant_ids v
             WHERE pv."TenantId"={{tenantId}} AND pv."Id"=v."Id";
             """, cancellationToken);
+        CatalogListGenerations.Bump(tenantId);
     }
 
     // Who deleted which row and when, saved with the save that deleted it (B14B review).

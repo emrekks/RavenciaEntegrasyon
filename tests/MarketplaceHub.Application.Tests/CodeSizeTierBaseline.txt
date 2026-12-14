@@ -3,7 +3,7 @@
 file800|src/MarketplaceHub.Domain/CatalogModels.cs|848
 file800|src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs|814
 file800|src/MarketplaceHub.Infrastructure/Imports/ProductTransferFileParser.cs|874
-file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|1193
+file800|src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs|1189
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|988
 file800|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|912
 file800|src/MarketplaceHub.Infrastructure/Persistence/CommissionTariffService.cs|806
@@ -32,7 +32,7 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/ReferenceDataService.cs|95
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|918
 file800|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|1034
 file800|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|1255
-file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1486
+file800|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|1436
 method200|src/MarketplaceHub.Api/Catalog/IdempotencyMiddleware.cs|InvokeAsync|218
 method200|src/MarketplaceHub.Api/Invoicing/InvoicingEndpoints.cs|MapInvoicingEndpoints|235
 method200|src/MarketplaceHub.Infrastructure/Imports/ShopifyOrderCsvImportService.cs|ImportAsync|229
@@ -54,4 +54,4 @@ method200|src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicati
 method200|src/MarketplaceHub.Infrastructure/Persistence/ProductDeleteService.cs|DeleteProductsAsync|207
 method200|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|ReconcileCoreAsync|249
 method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildForPlatformAsync|205
-method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildPttAvmAsync|261
+method200|src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|BuildPttAvmAsync|260
