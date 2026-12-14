@@ -34,23 +34,38 @@ public sealed class SharedReferenceStoreTests
             Assert.False(SharedReferenceScopes.IsShared(platform, type), $"{platform} {type}");
     }
 
-    [Fact]
-    public void TheCopyIsOnByDefaultAndTheSwitchTurnsItOff_TheVerifierIsOffByDefault()
+    // Compose passes both switches empty unless production.env sets them: missing, empty or unreadable is the code default, off;
+    // only a readable true turns one on.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("yes", false)]
+    [InlineData("1", false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData(" True ", true)]
+    public void BothSwitchesAreOffUnlessReadablyTrue(string? value, bool on)
     {
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
-        Assert.NotNull(SharedReferenceStore.ForRun(db, new ConfigurationBuilder().Build(), TimeProvider.System, null));
-        var off = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [SharedReferenceStore.WritesKey] = "false" }).Build();
-        Assert.Null(SharedReferenceStore.ForRun(db, off, TimeProvider.System, null));
-        Assert.False(ConfigurationBinder.GetValue(new ConfigurationBuilder().Build(), SharedReferenceVerifier.EnabledKey, false));
+        foreach (var key in new[] { SharedReferenceStore.WritesKey, SharedReferenceVerifier.EnabledKey })
+        {
+            var values = new Dictionary<string, string?>();
+            if (value is not null) values[key] = value;
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+            Assert.Equal(on, SharedReferenceStore.IsOn(configuration, key));
+        }
+        var writes = new ConfigurationBuilder().AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [SharedReferenceStore.WritesKey] = value }).Build();
+        Assert.Equal(on, SharedReferenceStore.ForRun(db, writes, TimeProvider.System, null) is not null);
     }
 
     [Fact]
-    public void TheWorkerShipsTheCopyOnAndTheVerifierOff()
+    public void TheWorkerShipsBothSwitchesOff()
     {
-        // The keys are not in the worker's settings file (the code defaults decide); a release that adds them flips them.
+        // The keys are not in the worker's settings file (the code default, off, decides; compose passes them empty).
         var settings = new ConfigurationBuilder().AddJsonFile(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Worker", "appsettings.json")).Build();
-        Assert.True(settings.GetValue(SharedReferenceStore.WritesKey, true));
-        Assert.False(settings.GetValue(SharedReferenceVerifier.EnabledKey, false));
+        Assert.False(SharedReferenceStore.IsOn(settings, SharedReferenceStore.WritesKey));
+        Assert.False(SharedReferenceStore.IsOn(settings, SharedReferenceVerifier.EnabledKey));
     }
 
     [Fact]

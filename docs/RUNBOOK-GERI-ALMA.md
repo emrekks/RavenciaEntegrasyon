@@ -959,14 +959,16 @@ düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılma
 
 ## 14. Ortak referans deposu, faz 1 (ARC-010; migration `20261214145023_AddSharedReferenceStore`)
 
-Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı işlemde pazaryerinin ortak listesine de kopyalar
-(`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` › `CopyAsync`; kılavuz §2.13). Ortak depoyu hiçbir
-okuyucu kullanmaz; kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …").
+Faz 1 uykudadır: tablolar boş durur, kopya ve karşılaştırma kodda varsayılan kapalıdır (kılavuz §2.13: bugün açmanın bedeli ve
+ne zaman ödediği). Açıkken her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı işlemde pazaryerinin ortak listesine
+de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` › `CopyAsync`). Ortak depoyu hiçbir okuyucu
+kullanmaz; kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …").
 
-**Kopyayı kapatmak:** bir sürümdür (anahtar compose'tan geçmez, §11 ile aynı neden): `src/MarketplaceHub.Worker/appsettings.json`
-içinde `"References"` altına `"SharedStore": { "Writes": false }` ekleyin (anahtar dosyada yoktur; kodda varsayılan açık).
-Tablolar kalır, yazılmaz; açınca bir sonraki okuma farkı yazar.
-**Karşılaştırmayı açmak** (aynı yere `"Verify": true`; kodda varsayılan kapalı): yine bir sürüm; worker günde bir kez salt okunur karşılaştırır
-(`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+**Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES=true`
+(karşılaştırma: `MARKETPLACEHUB_SHARED_REFERENCE_VERIFY=true`) ve yeniden deploy; kapatmak satırı silmek ya da `false` ve yeniden
+deploy. Compose ikisini de boş geçirir; boş ya da okunamayan değer kapalıdır, yalnız `true` açar. Doğrulama:
+`sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
+Kapatınca tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt
+okunur çalışır (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır, zararsızdır (kimse okumaz). Gerekirse migration'ın `Down`'u iki
 tabloyu düşürür; bağlantı başına listeler bundan etkilenmez.

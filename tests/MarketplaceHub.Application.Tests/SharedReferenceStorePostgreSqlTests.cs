@@ -1,6 +1,8 @@
+using System.Data.Common;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -207,6 +209,82 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         // The transaction is still healthy: the read's later statements and this one run.
         Assert.Equal(SharedReferenceVerifier.Outcome.Missing, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
         await transaction.RollbackAsync();
+    }
+
+    // Off (the default, and an empty or unreadable value as compose passes it), the three write paths of a reference read
+    // send exactly what they sent before the store existed: no statement names a shared table and no savepoint of the copy is
+    // taken. The same runs with the switch on show that the trace would see them.
+    [PostgreSqlFact]
+    public async Task SwitchedOff_TheThreeReadPathsSendNoStatementSavepointOrLockOfTheStore()
+    {
+        var on = await TraceThreePathsAsync("true");
+        Assert.Contains(on.Statements, x => x.Contains("FOR UPDATE", StringComparison.Ordinal) && x.Contains("shared_reference_lists", StringComparison.Ordinal));
+        foreach (var writes in new string?[] { null, "", "yes", "false" })
+        {
+            var off = await TraceThreePathsAsync(writes);
+            Assert.DoesNotContain(off.Statements, x => x.Contains("shared_reference", StringComparison.OrdinalIgnoreCase));
+            // The statements are those of the run with the copy on, less exactly the copy's own (every one of which names a shared
+            // table), and the savepoints one fewer per read: the copy's savepoint, one per path (the category tree, the first brand
+            // list stored whole, the changed list on the diff path, the full copy again).
+            Assert.Equal(on.Statements.Where(x => !x.Contains("shared_reference", StringComparison.Ordinal)).Count(), off.Statements.Count);
+            Assert.Equal(on.Savepoints - 4, off.Savepoints);
+        }
+    }
+
+    private async Task<StoreTrace> TraceThreePathsAsync(string? writes)
+    {
+        var trace = new StoreTrace();
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContextWith(trace);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (_, connection) = await AddAsync(db, NewConnection("shared-ref-off", PlatformCodes.Trendyol, environment));
+        IConfiguration Settings(bool diff)
+        {
+            var values = new Dictionary<string, string?> { [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false" };
+            if (writes is not null) values[SharedReferenceStore.WritesKey] = writes;
+            return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        }
+        var brands = Enumerable.Range(0, 120).Select(i => Brand($"B{i:D4}", $"Marka {i}")).ToList();
+        trace.Clear();
+        // SyncReferences.
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim")], Settings(diff: true));
+        // SyncBrandReferences (the first list is stored whole), then SyncBrandReferencesByDiffAsync, then the full copy again.
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, Settings(diff: true));
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", [.. brands.Skip(1), Brand("B9999", "Yeni")], Settings(diff: true));
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, Settings(diff: false));
+        await transaction.RollbackAsync();
+        return trace;
+    }
+
+    private sealed class StoreTrace : DbTransactionInterceptor, IDbCommandInterceptor
+    {
+        public List<string> Statements { get; } = [];
+        public int Savepoints { get; private set; }
+
+        public void Clear()
+        {
+            Statements.Clear();
+            Savepoints = 0;
+        }
+
+        public override ValueTask<InterceptionResult> CreatingSavepointAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+        {
+            Savepoints++;
+            return ValueTask.FromResult(result);
+        }
+
+        public override InterceptionResult CreatingSavepoint(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result)
+        {
+            Savepoints++;
+            return result;
+        }
+
+        InterceptionResult<DbDataReader> IDbCommandInterceptor.ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result) { Statements.Add(command.CommandText); return result; }
+        ValueTask<InterceptionResult<DbDataReader>> IDbCommandInterceptor.ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken) { Statements.Add(command.CommandText); return ValueTask.FromResult(result); }
+        InterceptionResult<int> IDbCommandInterceptor.NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result) { Statements.Add(command.CommandText); return result; }
+        ValueTask<InterceptionResult<int>> IDbCommandInterceptor.NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken) { Statements.Add(command.CommandText); return ValueTask.FromResult(result); }
+        InterceptionResult<object> IDbCommandInterceptor.ScalarExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<object> result) { Statements.Add(command.CommandText); return result; }
+        ValueTask<InterceptionResult<object>> IDbCommandInterceptor.ScalarExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken cancellationToken) { Statements.Add(command.CommandText); return ValueTask.FromResult(result); }
     }
 
     private sealed class ListPort(IReadOnlyList<RemoteReferenceItem> items) : IReferenceDataPort

@@ -115,7 +115,7 @@ public sealed class SharedReferenceVerifierService(IServiceScopeFactory scopes, 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!ConfigurationBinder.GetValue(configuration, SharedReferenceVerifier.EnabledKey, false)) return;
+        if (!SharedReferenceStore.IsOn(configuration, SharedReferenceVerifier.EnabledKey)) return;
         try
         {
             await Task.Delay(StartDelay, timeProvider, stoppingToken);

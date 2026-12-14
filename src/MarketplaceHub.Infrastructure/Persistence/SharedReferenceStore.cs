@@ -20,7 +20,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Which lists are shared (SharedReferenceScopes): the lists of Trendyol, Hepsiburada, n11, Pazarama and PTT AVM, read
 // without a storefront (TrendyolHttpClient.ReadAsync sends none), are the marketplace's public catalogue. Shopify's
 // "categories" are the store's own product types, with the types a user typed on Eşleştirmeler (ReferenceDataService),
-// so they are not shared. The switch References:SharedStore:Writes (default on) turns the copy off.
+// so they are not shared. The switch References:SharedStore:Writes turns the copy on; it is OFF by default (14 Dec 2026:
+// with one connection per marketplace the copy saves nothing yet and would add ~480 MB and an 824k-row insert to the brand job).
 internal static class SharedReferenceScopes
 {
     private static readonly HashSet<string> SharedPlatforms = new(StringComparer.Ordinal)
@@ -56,9 +57,15 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     public const string WritesKey = "References:SharedStore:Writes";
     private const string Savepoint = "shared_reference_copy";
 
-    // The store of a job run, or null when the switch is off.
+    // Both store switches (Writes here, SharedReferenceVerifier.EnabledKey) are off by code default; compose passes them
+    // empty unless production.env sets them (MARKETPLACEHUB_SHARED_REFERENCE_WRITES / _VERIFY). Only a readable "true" turns
+    // one on: missing, empty or unreadable is the code default, off.
+    internal static bool IsOn(IConfiguration configuration, string key) => bool.TryParse(configuration[key]?.Trim(), out var on) && on;
+
+    // The store of a job run, or null when the switch is off: then the read runs exactly as without the store (no
+    // statement, savepoint, lock or read of the shared tables).
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
-        ConfigurationBinder.GetValue(configuration, WritesKey, true) ? new SharedReferenceStore(db, timeProvider, logger) : null;
+        IsOn(configuration, WritesKey) ? new SharedReferenceStore(db, timeProvider, logger) : null;
 
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
         int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
@@ -104,6 +111,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
 
     private async Task<SourceSnapshot?> SourceAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<SourceSnapshot>($"""
+            /* shared_reference_store: the snapshot to copy */
             SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent"
             FROM integration.reference_snapshots s
             JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"

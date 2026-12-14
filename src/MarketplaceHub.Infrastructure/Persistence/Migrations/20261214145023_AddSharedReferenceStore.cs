@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         // ARC-010 / PRF-005, phase 1: the shared reference store (SharedReferenceModels), two NEW tables and their keys only.
         // Additive: no existing table, column, index or row is touched, so the lock is taken on the new, empty tables alone
         // (CREATE TABLE / CREATE INDEX on a table this migration creates: milliseconds, nothing else waits). The rows arrive
-        // with the next reference reads (SharedReferenceStore), not here. Expected size once every list of today is copied
+        // with the reference reads once References:SharedStore:Writes is turned on (off by default), not here. Expected size
+        // once every list of today is copied
         // (live 14 Dec 2026, ~1.0M per-connection rows, 436 MB heap): about the same heap without the three uuid columns
         // (~380-400 MB) plus the (ListId, ExternalId) primary key (~60-80 MB); no brand search index yet (phase 3, after EXPLAIN).
         // Down drops the two tables (nothing else reads them in this phase).
