@@ -221,6 +221,23 @@ public sealed class WriteGateBindingTests
         }
     }
 
+    // On live the switches arrive through compose with an empty default ("${MARKETPLACEHUB_WRITE_GATE_...:-}"): empty, blank or a
+    // value that is not a boolean is "not set" (the code default), never false and never an error; " TRUE " and "False" count.
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("yes", null)]
+    [InlineData(" TRUE ", true)]
+    [InlineData("False", false)]
+    public void AnEmptyOrUnreadableSwitch_IsTheCodeDefault(string value, bool? expected)
+    {
+        foreach (var family in Enum.GetValues<WriteGateFamily>())
+        {
+            var configured = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [WriteGateDecision.SwitchKey(family)] = value }).Build();
+            Assert.Equal(expected ?? WriteGateDecision.DefaultBound(family), WriteGateDecision.Bound(configured, family));
+        }
+    }
+
     // A bound decision is compared with the gate's own: an equal one is only counted, a different one is reported (Own = the gate's,
     // Evaluated = WritePermission's, which decided); an evaluation that throws refuses the write.
     [Fact]

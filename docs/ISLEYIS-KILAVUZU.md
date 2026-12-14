@@ -377,8 +377,10 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   yolda ek yük dakikada yedi okumadır). Gölge okumalarını yolun bağlantısında değil, her karşılaştırmada açılıp kapanan kendi
   servis kapsamının bağlantısında yapar (worker işi o bağlantıda oturum düzeyi advisory kilit tutar; gölge ona hiç dokunmaz); aynı anda
   en çok iki gölge okuması çalışır, fazlası beklemeden atlanır; okuma 3 sn'yi aşarsa kesilir ve `TimedOut` sayılır (`Failures`'tan ayrı).
-  Yolun açık bir işlemi (`CurrentTransaction`) varsa karşılaştırma yapılmaz ve `Skipped` sayılır: ayrı bağlantı işlemin
-  henüz commit edilmemiş değişikliklerini göremez ve yanlış fark üretirdi. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
+  Yolun açık bir işlemi (`CurrentTransaction`) varsa karşılaştırma işlem commit edilene dek bekletilir (`Deferred`; `WriteGateShadowCommits.cs` ›
+  `WriteGateShadowCommits`, 14 Ara 2026'dan beri: API'nin stok düzenlemeleri böyle ölçülür) ve commit'ten sonra arka planda gölgenin kendi
+  bağlantısında yapılır; işlem geri alınırsa karşılaştırma düşer (`Skipped`). Ayrı bağlantı commit edilmemiş değişiklikleri göremeyeceği için
+  işlemin içinde okunmaz. Fark `write-gate mismatch {Path} {Stage} {Own} {Evaluated}` uyarısıdır (yol ve yön başına dakikada en çok bir satır);
   işlemler ve worker, beş dakikada bir (değişmişse) "Write gate shadow" özet satırını yazar: kaç karar karşılaştırıldı, kaç fark çıktı, kaçı atlandı, hata verdi ya da zaman aşımına uğradı.
   Anahtar `MarketplaceSync:WriteGateShadow:Enabled` (varsayılan açık, on saniyede bir okunur; kapalıyken hiçbir sorgu çalışmaz), örnek
   aralığı `MarketplaceSync:WriteGateShadow:SampleSeconds` (varsayılan 60). Gözlem: `/prod-logs logs worker --since 24h --grep "write-gate mismatch"`
@@ -387,6 +389,16 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
   bu yüzden sahibin onayıyla başlar; eşiğin kendisini (3 gün fark 0) bir test ölçmez, ama gözden geçirme tarihini ve satır tavanını `ShadowCodeRegistryArchitectureTests` tutar (tarih geçince 7 gün boyunca CI uyarı verir, sonra test düşer). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
   (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
+  **F2 (sahip onayı 13 Ara 2026): kararı `WritePermission` verir.** Ölçülen beş kapı ailesi kararı `WritePermission.cs` › `EvaluateStage`'den alır
+  (`WriteGateDecision.cs` › `WriteGateDecision`): değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim kapısı (`AutomaticDispatch`), otomatik
+  işin SUBMIT'i (`AutomaticSubmit`), bekleyen gönderim taraması (`CatchUpSchedule`) ve gece/saatlik kontrolün başlangıç kapısı
+  (`FullReconcileStart`). Yolun kendi kapısı hâlâ hesaplanır ve aynı satırlar üzerinden yerinde karşılaştırılır (fark: `write-gate mismatch … [bound]`;
+  beş dakikalık "Write gate decisions by WritePermission" satırı); ret kodu ve metni yolun kendisinindir, değerlendirme hata verirse yazma reddedilir.
+  Ölçülmemiş altı aile (`PriceChangeEnqueue`, `PanelSend`, `PanelSubmit`, `Publication`, `InvoiceLink`, `OrderAction`) hazırdır ama kapalıdır.
+  Her ailenin anahtarı `MarketplaceSync:WriteGates:<Aile>:UseWritePermission`; canlıda `production.env`'deki `MARKETPLACEHUB_WRITE_GATE_<AİLE>`
+  satırıyla gelir (compose yalnız adı geçen değişkenleri geçirir; boş = kodun varsayılanı, `true`/`false` onu ezer, başka değer de varsayılan sayılır).
+  **Anahtarı canlıda değiştirmek sahibin onayladığı bir sunucu adımıdır:** `production.env` satırı yazılır, sonra konteynerler yeniden
+  OLUŞTURULUR (yeniden yayın ya da `docker compose up -d`); `docker restart` ortam değişkenini değiştirmez.
 
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir

@@ -423,6 +423,15 @@ Anahtar `MarketplaceSync:OfferWriteModel:Mirror`, compose değişkeni `MARKETPLA
 Açmak: sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_OFFER_WRITE_MIRROR=true` yazıp yeniden deploy; kapatmak: satırı silin ya da `false` yapıp yeniden deploy.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__OfferWriteModel__Mirror`.
 
+## Yazma kapıları anahtarları (F2)
+
+Anahtar `MarketplaceSync:WriteGates:<Aile>:UseWritePermission` (`WriteGateDecision.cs`), compose değişkeni `MARKETPLACEHUB_WRITE_GATE_<AİLE>`:
+`CHANGE_ENQUEUE`, `AUTOMATIC_DISPATCH`, `AUTOMATIC_SUBMIT`, `CATCH_UP_SCHEDULE`, `FULL_RECONCILE_START` (boşken açık: kararı `WritePermission` verir),
+`PRICE_CHANGE_ENQUEUE`, `PANEL_SEND`, `PANEL_SUBMIT`, `PUBLICATION`, `INVOICE_LINK`, `ORDER_ACTION` (boşken kapalı: yolun kendi kapısı karar verir).
+Varsayılan boş = kodun varsayılanı; `true`/`false` onu ezer. Değiştirmek sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine
+satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker compose up -d`); `docker restart` yetmez. Geri dönüş: satırı silip aynı adım.
+Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).

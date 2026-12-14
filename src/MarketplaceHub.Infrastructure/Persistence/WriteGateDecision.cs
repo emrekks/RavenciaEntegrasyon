@@ -50,8 +50,14 @@ internal static class WriteGateDecision
     public static bool DefaultBound(WriteGateFamily family) =>
         family is WriteGateFamily.ChangeEnqueue or WriteGateFamily.AutomaticDispatch or WriteGateFamily.AutomaticSubmit or WriteGateFamily.CatchUpSchedule or WriteGateFamily.FullReconcileStart;
 
-    public static bool Bound(IConfiguration? configuration, WriteGateFamily family) =>
-        (configuration ?? process)?.GetValue(SwitchKey(family), DefaultBound(family)) ?? DefaultBound(family);
+    // The switch as production.env sets it through compose (deploy/compose/compose.production.yaml passes every family with an
+    // empty default): missing or empty = the code default; "true"/"false" (any case, trimmed) = that; anything else is not a
+    // decision the owner made, so the code default stands too (never an exception on a send path).
+    public static bool Bound(IConfiguration? configuration, WriteGateFamily family)
+    {
+        var value = (configuration ?? process)?[SwitchKey(family)]?.Trim();
+        return bool.TryParse(value, out var bound) ? bound : DefaultBound(family);
+    }
 
     internal static bool GlobalWrites(IConfiguration? configuration) => (configuration ?? process) is { } source && ExternalWriteGate.GlobalWritesEnabled(source);
 
