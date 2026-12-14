@@ -182,7 +182,7 @@ public sealed class SchedulerLeaderLoopsCharacterizationTests
         catch (TargetInvocationException exception) { return Task.FromException(exception.InnerException!); }
     }
 
-    private sealed class FakeLeases(ConcurrentQueue<string> calls, int reaped, bool fail = false, bool cancel = false) : IJobLeaseService
+    internal sealed class FakeLeases(ConcurrentQueue<string> calls, int reaped, bool fail = false, bool cancel = false) : IJobLeaseService
     {
         public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken,
             string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null,
