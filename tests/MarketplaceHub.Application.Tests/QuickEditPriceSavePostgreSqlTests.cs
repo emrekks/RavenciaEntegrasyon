@@ -337,4 +337,35 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
             Assert.Equal(await SnapshotAsync(fixture.TenantId, perWrite), await SnapshotAsync(fixture.TenantId, batched));
         }
     }
+
+    // Satış ve Liste Fiyatı (owner, 15 Dec 2026): both prices of a variant go in its one panel write and each following offer's
+    // one write, so changing both queues exactly as many sends as changing one (one per changed offer), each offer sent once
+    // at its final pair of prices.
+    [PostgreSqlFact]
+    public async Task BothPricesInOneCell_QueueOneSendPerOfferCarryingBoth()
+    {
+        var connections = await SeedConnectionsAsync();
+        var saleOnly = await SeedWorldAsync(connections, "QE-S");
+        var both = await SeedWorldAsync(connections, "QE-L");
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        var saleCells = Cells(connections.Length, refusals: false);
+        var bothCells = saleCells.Select(cell => cell with { ListPrice = 950m }).ToList();
+
+        var (saleOutcomes, _) = await SaveInOneRequestAsync(client, csrf, saleOnly, saleCells, $"quick-edit-prices:{Guid.NewGuid():N}");
+        var (bothOutcomes, _) = await SaveInOneRequestAsync(client, csrf, both, bothCells, $"quick-edit-prices:{Guid.NewGuid():N}");
+        Assert.All(saleOutcomes.Concat(bothOutcomes), x => Assert.Equal(200, x.Status));
+
+        var saleSnapshot = await SnapshotAsync(fixture.TenantId, saleOnly);
+        var bothSnapshot = await SnapshotAsync(fixture.TenantId, both);
+        var saleJobs = saleSnapshot.Where(x => x.StartsWith("job ", StringComparison.Ordinal)).ToList();
+        var bothJobs = bothSnapshot.Where(x => x.StartsWith("job ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(24 * 6, bothJobs.Count);
+        Assert.Equal(saleJobs, bothJobs);
+        Assert.Equal(24 * 6, bothSnapshot.Count(x => x.StartsWith("offer ", StringComparison.Ordinal) && x.Contains("list=950.00 sale=725.00 v2 p2", StringComparison.Ordinal)));
+        Assert.Equal(24 * 6, bothSnapshot.Count(x => x.StartsWith("price-history ", StringComparison.Ordinal) && x.Contains("p2 list=950.00 sale=725.00", StringComparison.Ordinal)));
+        Assert.Equal(24, bothSnapshot.Count(x => x.StartsWith("variant ", StringComparison.Ordinal) && x.Contains("list=950.00 sale=725.00 v2", StringComparison.Ordinal)));
+        Assert.Equal(24, bothSnapshot.Count(x => x.StartsWith("change ", StringComparison.Ordinal)));
+        Assert.Equal(24, bothSnapshot.Count(x => x.StartsWith("change ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(x, @"900(\.0+)?/800(\.0+)?->950(\.0+)?/725(\.0+)? ")));
+    }
 }

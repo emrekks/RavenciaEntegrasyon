@@ -317,6 +317,75 @@ describe('ProductQuickEditModal drafts', () => {
   })
 })
 
+// Owner, 15 Dec 2026: both panel prices in one go, and a price moved by a percent or an amount from each variant's own value.
+describe('ProductQuickEditModal both prices and price adjustments', () => {
+  // SKU-1 sells at 450 (list 500), SKU-2 at 470 (list 520): an adjustment keeps their difference.
+  const priced: Product = { ...product, variants: product.variants.map(item => item.id === 'v2' ? { ...item, defaultListPrice: 520, defaultSalePrice: 470 } : item) }
+  const box = (sku: string, side: 'satış' | 'liste') => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku} Panel Fiyatı ${side} fiyatı"]`)!
+  const stepField = (label: string) => document.body.querySelector<HTMLInputElement>(`.rr-qe-applyrow input[aria-label="${label}"]`)!
+  const operation = async (label: string) => {
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="İşlem"]')!.click() })
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent === label)!.click() })
+  }
+  const apply = () => click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
+  const saveAll = async () => { await click(barButton('Kaydet')); await click(barButton('Onayla ve Kaydet')) }
+  const panelWrites = () => (sent as Array<{ path: string; body: Record<string, unknown> }>).filter(call => call.path.endsWith('/default-prices')).map(call => [call.path, call.body.listPrice, call.body.salePrice])
+
+  it('Satış ve Liste Fiyatı shows both prices in each cell, applies both to the selection and saves them in one request', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış ve Liste')
+    expect(document.body.querySelector('.rr-mx-pair')).not.toBeNull()
+    expect(box('SKU-1', 'satış').value).toBe('450,00')
+    expect(box('SKU-1', 'liste').value).toBe('500,00')
+    await type(stepField('Satış Fiyatı (₺)'), '725')
+    await type(stepField('Liste Fiyatı (₺)'), '900')
+    await apply()
+    expect([box('SKU-1', 'satış').value, box('SKU-1', 'liste').value, box('SKU-2', 'satış').value, box('SKU-2', 'liste').value]).toEqual(['725,00', '900,00', '725,00', '900,00'])
+    expect(bar()?.textContent).toContain('2 Değişiklik')
+    await saveAll()
+    expect(batches).toHaveLength(1)
+    expect(panelWrites()).toEqual([['/variants/v1/default-prices', 900, 725], ['/variants/v2/default-prices', 900, 725]])
+  })
+
+  it('a field left empty leaves that price as it is; the list-not-below-sale check still holds', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış ve Liste')
+    await type(stepField('Liste Fiyatı (₺)'), '510')
+    await apply()
+    expect([box('SKU-1', 'satış').value, box('SKU-1', 'liste').value]).toEqual(['450,00', '510,00'])
+    // SKU-2 sells at 470: a 460 list price would be below it.
+    await type(stepField('Liste Fiyatı (₺)'), '460')
+    await apply()
+    expect(document.body.textContent).toContain('liste fiyatı satış fiyatından küçük olamaz')
+  })
+
+  it('Yüzde Artır moves each selected variant from its own price, keeping their difference', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış')
+    await operation('Yüzde Artır')
+    await type(stepField('Panel Satış Fiyatı (%)'.replace('Panel ', '')), '5')
+    await apply()
+    expect([box('SKU-1', 'satış').value, box('SKU-2', 'satış').value]).toEqual(['472,50', '493,50'])
+    // Applied again it moves from the drafts: 472,50 × 1,05 = 496,125 → 496,13.
+    await apply()
+    expect(box('SKU-1', 'satış').value).toBe('496,13')
+    await saveAll()
+    expect(panelWrites()).toEqual([['/variants/v1/default-prices', 500, 496.13], ['/variants/v2/default-prices', 520, 518.18]])
+  })
+
+  it('Tutar Azalt refuses a cell whose price would reach zero; the others still get theirs', async () => {
+    await render('price', [], [priced])
+    await pickValue('Panel', 'Satış ve Liste')
+    await operation('Tutar Azalt (₺)')
+    await type(stepField('Satış Fiyatı (₺)'), '460')
+    await apply()
+    expect(box('SKU-1', 'satış').value).toBe('450,00')
+    expect(box('SKU-2', 'satış').value).toBe('10,00')
+    expect(document.body.textContent).toContain('yeni satış fiyatı sıfırdan büyük olmalıdır')
+    expect(sent).toEqual([])
+  })
+})
+
 // Review of 24 Nov 2026 (b16618668), two HIGH price faults in Toplu Düzenle.
 describe('ProductQuickEditModal price conflicts and per-offer following', () => {
   const trendyol = [{ id: 'c1', displayName: 'Trendyol', platformCode: 'TRENDYOL' }]
