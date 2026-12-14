@@ -27,21 +27,24 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs"],
-            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing",
+            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
+            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
+            + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
             "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
-            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days",
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
             // Raised 1240 -> 1419 on 11 Dec 2026 (plan of AMBIGUOUS lanes, options E and A): the duplicate-send check with its
             // currency guard and the deep nightly read that clears an AMBIGUOUS lane (OfferWriteShadow.ReadVerify.cs); both clear
             // the 37 lanes F2 would otherwise send once more, and leave with the family.
-            1419),
+            // Raised 1419 -> 1518 on 14 Dec 2026 (F2, first slice): OfferWriteShadow.Decision.cs, the per-platform DecideFrom switch,
+            // the decision's model read on its own connection, its counters and MODEL_DECISION rows; leaves with the family in F3.
+            1518),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
             "2.11",
             "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
-            new DateOnly(2026, 12, 16), "13 Dec 2026 21:06 UTC (the guide's 3 days of the mirror on live, since 10 Dec 21:06 UTC) plus 3 days",
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
             // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
             // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
             353),
@@ -50,13 +53,14 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "Compares every send path's own gate decision with WritePermission's answer from the connection's recorded state (the paths call the shadow after deciding); decides nothing",
             "2.2",
             "3 days (a night and an hourly round included) with no write-gate mismatch, then the paths call WritePermission.Evaluate (owner approval; changes the write behaviour), then the shadow and its calls are deleted",
-            new DateOnly(2026, 12, 16), "13 Dec 2026 (the end of the guide's 3 days of zero mismatches for the write gates) plus 3 days", 300),
+            new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 (33,485 comparisons, 0 difference on worker paths); API paths not yet measured, F2 in progress", 300),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
-            new DateOnly(2026, 12, 17), "14 Dec 2026 (the guide's 3 days of unknown pairs 0) plus 3 days", 515),
+            // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
+            new DateOnly(2026, 12, 20), "Exit criterion not met on 13 Dec 2026 (7 unknown pairs), known-path list being corrected, 3-day count restarts", 523),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",

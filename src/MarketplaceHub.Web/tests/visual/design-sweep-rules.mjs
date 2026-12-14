@@ -32,13 +32,15 @@ export const FONT_SCALE = [10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 1
 export const GAP_SCALE = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 14, 16, 20, 24]
 /** Card padding values (px, each side). */
 export const PADDING_SCALE = [0, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24]
-/** Words that stay lower case inside a Title Case label (Turkish conjunctions and units after a number). */
-export const MINOR_WORDS = ['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'mi', 'mı', 'için', 'göre', 'kadar', 'x', 'vs', 'adet', 'gün', 'saat', 'dk', 'sn', 'sa', 'px', 'kg', 'cm', 'ay', 'yıl', 'hafta', 'kez', 'kayıt', 'ürün', 'sipariş', 'tl']
+/** Words that stay lower case anywhere inside a Title Case label: Turkish conjunctions and particles. */
+export const MINOR_WORDS = ['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'mi', 'mı', 'için', 'göre', 'kadar', 'x', 'vs']
+/** Units and counted nouns: lower case right after a number ("3 gün", "12 ürün", any word) or alone in brackets ("Süre (gün)"), never as a word of their own ("Seçili ürün" is a mistake). */
+export const UNIT_WORDS = ['adet', 'gün', 'saat', 'dk', 'sn', 'sa', 'px', 'kg', 'cm', 'ay', 'yıl', 'hafta', 'kez', 'kayıt', 'ürün', 'sipariş', 'tl']
 
 export function designConfig({ scope = null, layer = false, trigger = null, phone = false } = {}) {
   return {
     scope, layer, trigger, phone, tol: 1, radii: [7, 12, 14], controlHeight: 36, touch: 44, tap: 28, deadGap: 24,
-    fontScale: FONT_SCALE, gapScale: GAP_SCALE, paddingScale: PADDING_SCALE, minor: MINOR_WORDS,
+    fontScale: FONT_SCALE, gapScale: GAP_SCALE, paddingScale: PADDING_SCALE, minor: MINOR_WORDS, units: UNIT_WORDS,
     skip: '[data-layout-skip], .rv-card-bg, .rr-metric-tip, .sr-only, .visually-hidden, [aria-hidden="true"], [data-layout-frame], .rv-splash-screen',
     // K4 measures these already (layout-rules.mjs controls, cards and badges): D2 looks at every other box.
     k4: 'button, a.rr-btn, select, .rr-trigger, input, .rr-metrics > *, .invoice-reference-metrics > *, .rr-panel, .rr-fcard, .rr-modal, .mpc-card, .status-ring, .mpc-status, .rv-badge, [class*="badge"], [class*="chip"], [class*="-tag"]',
@@ -158,8 +160,10 @@ export function auditDesign(cfg) {
       for (const group of groups.values()) {
         if (group.length < 3) continue
         const sizes = group.map(kid => px(css(kid).fontSize))
-        const common = sizes.sort((a, b) => sizes.filter(v => v === b).length - sizes.filter(v => v === a).length)[0]
-        for (const kid of group) if (Math.abs(px(css(kid).fontSize) - common) > 0.3) add('D3', kid, `yazı boyu ${css(kid).fontSize}, aynı sınıftaki kardeşleri ${common} px`, { prop: 'font-size', value: px(css(kid).fontSize), expected: common })
+        const countOf = size => sizes.filter(value => Math.abs(value - size) <= 0.3).length
+        const common = [...sizes].sort((a, b) => countOf(b) - countOf(a))[0]
+        // Judged against a majority only (as D4 does): twins split evenly set no norm, and which half is "wrong" would depend on DOM order.
+        for (const kid of group) if (Math.abs(px(css(kid).fontSize) - common) > 0.3 && countOf(px(css(kid).fontSize)) < countOf(common)) add('D3', kid, `yazı boyu ${css(kid).fontSize}, aynı sınıftaki kardeşleri ${common} px`, { prop: 'font-size', value: px(css(kid).fontSize), expected: common })
       }
     }
   })
@@ -314,6 +318,7 @@ export function auditDesign(cfg) {
 
   run('D12', () => {
     const minor = new Set(cfg.minor)
+    const units = new Set(cfg.units)
     const upper = c => c.toLocaleUpperCase('tr-TR')
     const lower = c => c.toLocaleLowerCase('tr-TR')
     for (const el of all.filter(node => node.matches(cfg.titled))) {
@@ -327,12 +332,13 @@ export function auditDesign(cfg) {
         const word = raw.replace(/^[("'«“‘[]+/, '')
         const first = word[0]
         if (!first || !/\p{L}/u.test(first)) return
-        if (index > 0 && (minor.has(lower(word.replace(/[),.;:'"»”’\]]+$/, ''))) || /\d/.test(words[index - 1]))) return
-        if (/^(e-|n11|iOS|iPhone|iPad|kg|px)/.test(word)) return
+        const bare = lower(word.replace(/[),.;:'"»”’\]]+$/, ''))
+        if (index > 0 && (minor.has(bare) || /\d/.test(words[index - 1]))) return // a conjunction, or the counted word right after a number ("2 adet · 3 çeşit")
+        if (/^(e-|n11|iOS|iPhone|iPad)/.test(word)) return
         // Technical identifiers are written as they are (a model id such as "claude-sonnet-4-5", a code with a digit), and
         // a unit in brackets is a unit, not a word ("Sticker Genişliği (mm)") (UX audit 6 Dec 2026, 06-ux §3.2).
         if (/\d/.test(word) || /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(word)) return
-        if (raw.startsWith('(') && /^(mm|cm|m|km|g|gr|kg|ml|lt|sn|dk|sa|px|desi|adet)\)?[),.;:]*$/.test(word)) return
+        if (raw.startsWith('(') && (units.has(bare) || /^(mm|m|km|g|gr|ml|lt|desi)$/.test(bare))) return
         if (first !== upper(first) && first === lower(first)) bad.push(raw)
       })
       if (bad.length) add('D12', el, `"${short(text)}": küçük harfle başlayan ${bad.map(word => `"${word}"`).join(', ')}`, { value: bad.join(' '), expected: 'Title Case' })

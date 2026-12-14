@@ -103,7 +103,8 @@ internal static class SaveHooks
         new(ResetReaddressedOfferMarks, SaveHookPhase.BeforeSave, "AppDbContext.ResetReaddressedOfferMarksAsync, ChannelOfferSendMarks", [typeof(MarketplaceVariantLink)], Always,
             "A variant link that now points elsewhere (another marketplace id, barcode or stock code, another variant, or deleted): the offers of that connection " +
             "and variant are loaded (one query) and their sent marks (LastPriceHash, LastStockProjectionVersion, LastSentCode) cleared"),
-        new(SyncCursorProgress, SaveHookPhase.BeforeSave, "AppDbContext.TrackSyncCursorProgress, SyncCursorProgressTracker", [typeof(SyncCursor)], Always,
+        // The rule lives with the cursor's one write door (SyncCursorWrites, SyncCursorProgressTracker); the save only gives it the final values.
+        new(SyncCursorProgress, SaveHookPhase.BeforeSave, "SyncCursorProgressTracker.Settle", [typeof(SyncCursor)], Always,
             "SyncCursor.LastCursorAdvancedAt is set when the cursor or watermark moved (new row: when it starts with one)"),
         new(DataChangeOutbox, SaveHookPhase.BeforeSave, "AppDbContext.AppendDataChangeOutboxEvents, OutboxChange",
             [typeof(Order), typeof(OrderLine), typeof(ShipmentPackage), typeof(PackageLineAllocation), typeof(Product), typeof(ProductVariant), typeof(ProductMedia),

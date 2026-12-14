@@ -11,11 +11,6 @@ import { BackTargetContext, useBackTarget, type BackTarget } from '../shared/com
 import { phoneShellMaxWidth, phoneShellQuery } from '../shared/phone-shell'
 import { BottomDock, FullScreenMenu, menuPendingTotal, phoneMenuLayout, useBackNavigation, useDockHostState, useMenuHistory, type MenuGroup } from './BottomDock'
 
-// node:fs without @types/node, the way quick-edit-scroll.test.ts reads files.
-const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
-const testFileUrl = import.meta.url
-const css = fs.readFileSync(new URL('./bottom-nav.css', testFileUrl), 'utf8')
-
 afterEach(() => { cleanup(); document.body.removeAttribute('style') })
 
 const groups: MenuGroup[] = [
@@ -96,59 +91,11 @@ function fakeRowWidths() {
 }
 const click = (element: Element | null) => act(() => { (element as HTMLElement).click() })
 
-describe('phone bottom navigation (CSS)', () => {
-  it('is drawn only up to the phone shell width (760 px, the same as the JS query), where the hamburger goes away and the page keeps room under its content', () => {
-    expect(css).toMatch(/^\.rv-dock-layer \{ display: none; \}/m)
-    expect(css).toContain(`@media (max-width: ${phoneShellMaxWidth}px) {`)
+// The dock's stylesheet is measured in a browser (tests/visual/css-contracts-more.mjs, contract dock-phone); only the JS side of the breakpoint stays here.
+describe('phone shell width', () => {
+  it('is 760 px, the width where the stylesheet draws the dock', () => {
+    expect(phoneShellMaxWidth).toBe(760)
     expect(phoneShellQuery).toBe('(max-width: 760px)')
-    const phone = css.slice(css.indexOf(`@media (max-width: ${phoneShellMaxWidth}px)`))
-    expect(phone).toContain('> main { padding-bottom: var(--rv-bottom-nav-space); transition: padding-bottom var(--rv-motion-bar) var(--rv-ease-bar); }')
-    expect(phone).toContain('.rv-topbar .rv-mobile-menu-toggle { display: none; }')
-    expect(phone).not.toContain('rv-phonebar')
-    // Room under the content: 56 + 12 + 16 and the safe area (the warning pill adds 40); the parts sit 12 px and the safe area above the edge.
-    expect(phone).toContain('--rv-bottom-nav-space: calc(var(--rv-dock-bottom) + 74px)')
-    expect(phone).toContain('--rv-dock-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 4px), 12px)')
-    const layer = phone.match(/\.rv-dock-layer \{ position: fixed[^}]*\}/)![0]
-    expect(layer).toContain('pointer-events: none')
-    expect(layer).toContain('bottom: var(--rv-dock-bottom)')
-    expect(layer).toContain('padding: 0 8px')
-    // One floating glass capsule (light frost, 8 px blur (10 at most)): a thin line and a light shadow, no frosted band, no indicator line.
-    expect(phone).toContain('--rv-dock-shadow: 0 0 1.25px rgb(0 0 0 / 40%), 0 0 24px rgb(0 0 0 / 10%), 0 4px 12px rgb(0 0 0 / 6%)')
-    expect(phone).toContain('--rv-dock-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%), 0 0 24px rgb(0 0 0 / 40%), 0 4px 12px rgb(0 0 0 / 30%)')
-    expect(phone).toContain('.rv-dock, .rv-dock-panel { background: color-mix(in srgb, var(--rv-color-surface) var(--rv-dock-glass-alpha), transparent); box-shadow: var(--rv-dock-glass-shadow); -webkit-backdrop-filter: blur(5px) saturate(1.3); backdrop-filter: blur(5px) saturate(1.3); }')
-    expect(phone).toContain('--rv-dock-glass-alpha: 22%')
-    expect(phone).toContain('--rv-dock-glass-alpha: 88%')
-    expect(phone).toContain('inset 0 0 0 1px rgb(0 0 0 / 10%)')
-    expect(phone).toContain('inset 0 0 0 1px rgb(255 255 255 / 14%)')
-    expect(phone).toContain('text-shadow: 0 0 4px var(--rv-dock-halo)')
-    expect(phone).toContain('color: var(--rv-color-ink); background: none; border: 0; border-radius: 999px')
-    expect(phone).toContain('prefers-reduced-transparency: reduce')
-    // The capsule is the same glass with the menu open: no rule restyles it for the menu (colour, blur, size, position).
-    expect(phone).not.toMatch(/:has\(\.rv-fullmenu\)[^{]*\.rv-dock\b/)
-    expect(phone).toContain(':root { --rv-dock-w: min(calc(100vw - 20px), 348px); --rv-dock-h: 62px; --rv-dock-icon: 22px; --rv-dock-glide-motion: 420ms; --rv-dock-color-motion: 200ms;')
-    expect(phone).not.toContain('data-compact')
-    expect(phone).toContain('width: var(--rv-dock-w); height: var(--rv-dock-h); padding: 4px; border-radius: calc(var(--rv-dock-h) / 2);')
-    expect(phone).toContain('.rv-dock-glide { position: absolute; top: 4.5px; bottom: 4.5px; left: calc(4.5px + var(--rv-dock-i, 0) * ((100% - 8px) / 5));')
-    expect(phone).toMatch(/\.rv-dock-panel \{[^}]*height: 56px; border-radius: 28px/)
-    expect(phone).toContain('.rv-dock-slot:active { transform: scale(.96); }')
-    // The five icons are 24 px with a 2 px stroke (the global .ui-icon rule held them at 16 px).
-    expect(phone).toContain('.rv-dock-icon > .ui-icon { width: var(--rv-dock-icon); height: var(--rv-dock-icon); stroke-width: 2px;')
-    expect(phone).toContain('.rv-dock-slot.is-active { color: var(--rv-color-primary-text); }')
-    expect(phone).toContain('--rv-dock-active-tint: 14%')
-    expect(phone).toContain('--rv-dock-active-tint: 24%')
-    expect(css).not.toMatch(/rv-dock-blur|rv-dock-tint|rv-dock-panel-alpha|rv-dock-panel-blur|\.rv-dock-layer::before/)
-    expect(css).not.toMatch(/touch-action/)
-    expect(phone).toContain('@media (prefers-reduced-motion: reduce)')
-    // The warning is a 32 px pill floating above the task panel.
-    expect(phone).toMatch(/\.rv-dock-top \{ position: absolute; bottom: calc\(100% \+ 8px\)/)
-    expect(phone).toContain('height: 32px; padding: 0 14px')
-    // The notification panel opens from the top edge, 75% of the screen at most, with no bottom anchor.
-    expect(phone).toContain(".rv-notification-history { top: calc(62px + var(--m-bar-top, env(safe-area-inset-top, 0px)) + 8px); right: 12px; bottom: auto; left: 12px;")
-    expect(phone).toContain("max-height: min(75dvh")
-    expect(phone).toContain('translate: 0 -28px')
-    expect(phone).toContain('.rv-taskbar-group [data-dock-other] { display: none; }')
-    expect(phone).toContain('[data-dock-step]::before { content: attr(data-dock-step); }')
-    expect(phone).not.toContain('rv-taskbar-menu')
   })
 })
 
@@ -477,13 +424,6 @@ describe('task mode', () => {
     click(host.querySelector('button[aria-label="Menü"]'))
     expect(host.querySelector('.rv-fullmenu')).toBeTruthy()
     expect(layer().hasAttribute('data-layer')).toBe(false)
-  })
-
-  it('hides the dock under the CSS rule for an open layer, with the reduced-motion exception', () => {
-    expect(css).toContain('.rv-dock-layer[data-layer] { translate: 0 calc(100% + var(--rv-dock-bottom) + 32px); visibility: hidden; pointer-events: none;')
-    // the layer never fades: an ancestor with opacity below 1 would take the glass of its backdrop-filter children with it
-    expect(css).not.toMatch(/\.rv-dock-layer(\[data-layer\])? \{[^}]*opacity:/)
-    expect(css).toContain('@media (prefers-reduced-motion: reduce) { .rv-dock-layer, .rv-dock-layer[data-layer] { transition: none; } }')
   })
 
   it('keeps the selection chip in the bar whatever the space', () => {

@@ -62,7 +62,7 @@
         "ErrorCode": "PRODUCT_UPDATE_PARTIAL_FAILURE",
         "ErrorSummary": "Hepsiburada ürün güncellemesi bazı varyantlar için reddedildi. Reddedilen: MZ300-0L (REMOTE_LINE_REFUSED)",
         "RetryAfter": null,
-        "RemoteRequestId": null,
+        "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
         "BackOffConnection": false,
         "Succeeded": false,

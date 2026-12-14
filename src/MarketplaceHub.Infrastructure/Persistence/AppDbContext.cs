@@ -206,7 +206,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         using (SaveHooks.Time(SaveHooks.OrderBuyerTypeCheck, this)) OrderBuyerTypes.Check(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
         using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
-        using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) TrackSyncCursorProgress();
+        using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
         // SIPARIS-STOK-9: the Returns page's card columns of every return claim this save touches: the claims it changes in
         // the save itself (after the outbox events, so the columns raise none), the others right after it, outside the
@@ -594,26 +594,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         var targets = ChannelOfferSendMarks.ReaddressedTargets(ChangeTracker);
         if (targets.Count == 0) return;
         ChannelOfferSendMarks.ResetLoaded(this, await ChannelOfferSendMarks.Candidates(this, targets).ToListAsync(cancellationToken), targets);
-    }
-
-    private void TrackSyncCursorProgress()
-    {
-        var now = _timeProvider.GetUtcNow();
-        foreach (var entry in ChangeTracker.Entries<SyncCursor>().Where(x => x.State is EntityState.Added or EntityState.Modified))
-        {
-            if (entry.State == EntityState.Added)
-            {
-                SyncCursorProgressTracker.TrackAddition(entry.Entity, now);
-                continue;
-            }
-
-            SyncCursorProgressTracker.TrackModification(
-                entry.Entity,
-                entry.Property(x => x.OpaqueCursor).OriginalValue,
-                entry.Property(x => x.LastModifiedWatermark).OriginalValue,
-                entry.Property(x => x.LastSuccessAt).OriginalValue,
-                now);
-        }
     }
 
     // A new job row says what it works on and how it started (ResourceType, OperationType, TriggerType); IntegrationJobFactory.New

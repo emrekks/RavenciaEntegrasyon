@@ -158,8 +158,8 @@ npm run check:layout-allow                                       # the exception
   magenta, a full-page picture, `report.json` and `report.md`. A selector that finds nothing is a finding too.
 - `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page (a status ring, a table, a window,
   a table wrapper, phone buttons), plus a good and a bad sample of three rules that once judged wrongly: K3 on a
-  segment control's items inside their 36 px bar, K6 on a phone sheet's three-button footer, K11 on an API Sağlığı
-  card; every run fails when a rule stops catching a bad sample or fires on a good one. Fix the CSS rather than
+  segment control's items inside their 36 px bar (and the same class names on a bar that is not 36 px: no exemption by name), K6 on a phone sheet's three-button footer, K11 on an API Sağlığı
+  card, K11 on a cell past the head's last column and on a visibility: hidden cell that keeps its column; every run fails when a rule stops catching a bad sample or fires on a good one. Fix the CSS rather than
   loosening a rule; `layout-allow.mjs` takes only the owner's dated words.
 
 ## CSS contracts
@@ -170,9 +170,11 @@ node tests/visual/css-contracts.mjs --only orders-table,returns-table --no-self-
 node tests/visual/css-contracts.mjs --self-test-only
 ```
 
-- The measured form of vitest tests that read a stylesheet as text (QA-009; those tests stay, see the retirement rule below): Siparişler and İadeler table widths,
+- The measured form of the vitest tests that read a stylesheet as text (QA-009; those tests are deleted since 13 Dec 2026): Siparişler and İadeler table widths,
   Entegrasyon Durumu table, keyboard focus ring and phone hit areas, phone strips, cargo mark size, order cards, the notification
-  panel's read look, the "Şimdi eşle" window layer, the Hızlı Stok / Hızlı Fiyat window. Each contract renders the built panel and
+  panel's read look, the "Şimdi eşle" window layer, the Hızlı Stok / Hızlı Fiyat window, and (css-contracts-more.mjs) the Faturalar desktop
+  table, the category workbench's Panel Kategorisi picker on a phone, the variant table's 50-row box, the İadeler card İşlemler menu, the
+  "N seçenek" tip, the product editor's view tabs on a direct load and the phone dock. Each contract renders the built panel and
   measures boxes, scroll widths and computed styles; its `replaces` field names the test it took over.
 - Every contract has `seeded` violations: the defect the old test existed for, written back as a stylesheet on top of the real one.
   A run fails (`ÖZ-TEST`) when a seeded violation is NOT caught, the way the layout and design self-tests do. Add the seed first when
@@ -181,17 +183,16 @@ node tests/visual/css-contracts.mjs --self-test-only
   number written in a rule: a fraction that changes with the table still fitting passes, a cascade winner that changes fails. Where
   the page needs a state the fixtures lack (a very long tracking number, a read error record), the probe puts the same class or
   text the app would into the real DOM and says so in a comment.
-- **Retirement rule.** The contracts run as a step of the `ui-layout` job, which is part of the gate since 11 Dec 2026, but they
-  are still an ADDITION: every old source-text vitest test a contract replaces (`replaces` field) stays and keeps blocking
-  Validate. An old test is deleted only after its contract has been green on the Linux runner (fonts and metrics differ from
-  Windows) in 5 consecutive main runs with the job in the gate. Until then QA-009 stands as partly done.
+- **Retirement rule (changed 13 Dec 2026).** The contracts run as a step of the `ui-layout` job, which is part of the gate since 11 Dec 2026. Every old
+  source-text vitest test a contract replaces (`replaces` field) is deleted; the 5-consecutive-Linux-runs wait of the first version of this rule was dropped on the
+  owner's order, after the contracts and their seeded violations were green locally (Windows Chromium). A contract that fails on Linux stops Validate in the open
+  instead of passing silently: read its message, measure the same state on the runner's picture (`ui-layout-out` artifact), and fix the CSS or the contract.
 - A contract with `known: '<reason>'` measures what the design intends but the panel does not do yet (`hit-areas-desktop`:
   `phone-spacing.css` is linked for phones only, so its `@media (min-width: 761px)` hit areas are applied by no browser). Its
   findings print as `BİLİNEN` and never fail the run; when it finds nothing the run says so and the mark comes off.
-- What is NOT here, and stays a source test because it is a rule and not a rendering: `has-anchors`, `universal-sibling` and
-  `rr-components-has` (selector shapes that cost restyle time, not looks), the bottom dock motion tokens, the view tabs sheet
-  import, the variant tip popover rule; and what the fixtures do not reach (the product editor's variant table, the category
-  workbench).
+- What is NOT here, and stays a source test because it is a rule about how CSS is written and not a rendering: `has-anchors`, `universal-sibling` and
+  `rr-components-has` (selector shapes that cost restyle time, not looks: a rendered box cannot show them, a timing benchmark would be flaky), `bottom-nav-motion`
+  (every transition of the dock takes a `--rv-` token) and `view-tabs-measure` (its one CSS test: the active tab declares no font-size).
 
 ## Design-rule sweep
 

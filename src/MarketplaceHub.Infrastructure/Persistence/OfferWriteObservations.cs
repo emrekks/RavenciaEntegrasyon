@@ -41,6 +41,8 @@ internal sealed class OfferWriteObservations
         public bool PriceCarried { get; set; }
         public bool StockHeld { get; set; }
         public string? PriceHoldReason { get; set; }
+        // F2: the decision of a build whose platform decides from the model (null: legacy decided alone, the switch is off).
+        public OfferWriteDecision.Choice? ModelChoice { get; set; }
     }
 
     internal sealed class Batch(Guid tenantId, Guid connectionId, string platformCode, bool decision)
@@ -70,6 +72,15 @@ internal sealed class OfferWriteObservations
     public IReadOnlyList<Batch> Batches => batches;
 
     public bool IsEmpty => batches.All(batch => batch.Items.Count == 0);
+
+    // Whether the build under way is a send decision (an automatic build, not a SUBMIT's rebuild nor a send from the panel).
+    public bool CurrentIsDecision => batches.Count > 0 && batches[^1].Decision;
+
+    // F2: what the model decided for an offer the build observed (Desired came first).
+    public void ModelDecided(Guid offerId, OfferWriteDecision.Choice choice)
+    {
+        if (batches.Count > 0 && batches[^1].Items.TryGetValue(offerId, out var item)) item.ModelChoice = choice;
+    }
 
     public void Begin(Guid tenantId, Guid connectionId, string platformCode, bool decision) =>
         batches.Add(new(tenantId, connectionId, platformCode, decision && decisions));

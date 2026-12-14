@@ -21,6 +21,7 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
     internal static readonly TimeSpan ShutdownDrain = TimeSpan.FromSeconds(5);
     private (long Failures, long Conflicts, long Retried, long Cancelled, long Dropped, long Cut) last;
     private (long Mirrored, long Left, long Skipped, long Failures, long Diverged, long OverBudget) lastMirror;
+    private (long Model, long FellBack, long NoCode, long ReadFailures) lastDecisions;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -65,6 +66,12 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
                 window, mirror.Mirrored - lastMirror.Mirrored, mirror.MirrorLeft - lastMirror.Left, mirror.MirrorSkipped - lastMirror.Skipped,
                 mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorOverBudget - lastMirror.OverBudget, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
         lastMirror = mirror;
+        // F2 (OfferWriteDecision): offers whose automatic send decision was the model's, fell back to legacy, met the no-code rule.
+        var decisions = (shadow.DecidedByModel, shadow.DecisionFellBack, shadow.DecisionNoCode, shadow.DecisionReadFailures);
+        if (decisions != lastDecisions)
+            logger.LogInformation("Offer write model decisions, {Window}: {Model} decided by the model, {FellBack} fell back to legacy, {NoCode} without a code, {ReadFailures} model reads failed",
+                window, decisions.DecidedByModel - lastDecisions.Model, decisions.DecisionFellBack - lastDecisions.FellBack, decisions.DecisionNoCode - lastDecisions.NoCode, decisions.DecisionReadFailures - lastDecisions.ReadFailures);
+        lastDecisions = decisions;
     }
 }
 

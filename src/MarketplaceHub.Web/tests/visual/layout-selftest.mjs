@@ -10,6 +10,9 @@
 //   7  segment items inside their own 36 px bar pass; the same buttons on a plain row are caught            → K3
 //   8  phone sheet footer: three buttons (first on its own row) pass; two buttons with a dropped one caught  → K6
 //   9  API Sağlığı card: a value whose marker stays inside its cell passes; a value past its cell is caught  → K11
+//  10  table: a cell past the head's last column is caught; a visibility: hidden cell that still holds its column passes  → K11
+//  11  segments named like the panel's (.reports-segmented, .jobs-category-segment): the exemption is measured, not by class name:
+//      a 36 px bar passes, the same class on a 44 px bar or on a plain row of small buttons is caught                   → K3
 
 const ring = (state, width) => `<span class="status-ring" data-case="1-${state}" style="display:inline-grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:9px;width:${width}px;height:34px;padding:0 10px;border:1px solid currentColor;border-radius:17px">
   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="false"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>
@@ -44,11 +47,24 @@ const apiValue = (width, text) => `<div class="rr-mx" style="position:relative;d
 const apiCard = value => `<tr style="display:grid;grid-template-columns:140px 140px"><td data-l="Durum" style="display:block;padding:0">${value}</td><td data-l="Son Okuma" style="display:block;padding:0"><div class="rr-mx" style="display:flex;align-items:center;gap:6px;white-space:nowrap"><i style="flex:none;width:6px;height:6px;border-radius:50%;background:currentColor"></i><span>Dün</span></div></td></tr>`
 const apiCards = `<div class="api-health-rr"><table class="rr-mxt"><tbody>${apiCard(apiValue(120, 'Sağlıklı'))}${apiCard(apiValue(140, 'Geride Kalma Sürüyor Uzun Metin'))}</tbody></table></div>`
 
+// 10: K11 on a real table. Bad: the row has a third cell, the head two columns. Good: the middle cell is visibility: hidden (it keeps its column),
+// head and row agree.
+const table10 = state => state === 'bad'
+  ? '<table data-case="10-bad" style="width:600px;border-collapse:collapse;table-layout:fixed"><thead><tr><th>Ürün</th><th>Stok</th></tr></thead><tbody><tr><td>Model A</td><td>3</td><td>₺10</td></tr></tbody></table>'
+  : '<table data-case="10-good" style="width:600px;border-collapse:collapse;table-layout:fixed"><thead><tr><th>Ürün</th><th>Stok</th><th>Fiyat</th></tr></thead><tbody><tr><td>Model A</td><td style="visibility:hidden">3</td><td>₺10</td></tr></tbody></table>'
+
+// 11: the panel's segment class names do not exempt on their own. Good: 36 px bar, 28 px items. Bad: 44 px bar with 28 px items; a plain row of 20 px buttons.
+const segFrame = 'box-sizing:border-box;padding:3px;border:1px solid currentColor;border-radius:7px;align-items:center;gap:4px'
+const segSmall = h => `<button type="button" style="height:${h}px;min-height:0;padding:0 12px;border:1px solid currentColor;border-radius:7px;background:transparent;color:inherit">Bugün</button>`.repeat(2)
+const segments11 = `<div class="reports-segmented" data-case="11-good" style="display:inline-flex;height:36px;${segFrame}">${segSmall(28)}</div>
+  <div class="reports-segmented" data-case="11-bad" style="display:inline-flex;height:44px;${segFrame}">${segSmall(28)}</div>
+  <div class="jobs-category-segment" data-case="11-bad" style="display:flex;gap:4px">${segSmall(20)}</div>`
+
 const phoneButton = (id, height) => `<button type="button" class="rr-btn" data-case="${id}" style="height:${height}px;min-height:0;border-radius:7px">Kaydet</button>`
 
 export const selfTestHtml = {
   phone: `<div class="lt-fixture" style="display:grid;gap:16px;padding:16px"><div style="display:flex;gap:8px;align-items:flex-start">${phoneButton('5-bad', 40)}${phoneButton('5-good', 36)}${phoneButton('5-good', 44)}</div>${sheetFoot('good', `${sheetButton('Vazgeç', 'flex:1 0 100%')}${sheetButton('Sil', 'flex:1 1 0')}${sheetButton('Kaydet', 'flex:1 1 0')}`)}${sheetFoot('bad', `${sheetButton('Vazgeç', 'flex:1 0 100%')}${sheetButton('Kaydet', 'flex:1 1 0')}`)}${apiCards}</div>`,
-  main: `<div class="lt-fixture" style="display:grid;gap:16px;padding:16px">${ring('bad', 110)}${ring('good', 240)}${table('bad')}${table('good')}${wrapper('bad', 620)}${wrapper('good', 280)}${segment('good')}${segment('bad')}</div>`,
+  main: `<div class="lt-fixture" style="display:grid;gap:16px;padding:16px">${ring('bad', 110)}${ring('good', 240)}${table('bad')}${table('good')}${wrapper('bad', 620)}${wrapper('good', 280)}${segment('good')}${segment('bad')}${table10('bad')}${table10('good')}${segments11}</div>`,
   layer: `<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal lt-fixture" role="dialog" aria-label="Düzen öz-testi" style="width:760px;max-width:calc(100vw - 32px)">
     <style>
       .rr-layer .lt-fixture .lt-bad-fields.sync-policy-modal-fields { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important; grid-auto-flow: row !important; gap: 12px !important; }
@@ -72,6 +88,8 @@ export const selfTestExpectations = [
   { case: '4', rules: ['K3', 'K4'], what: 'pencerede stilsiz yerel select ve gri düğme (yükseklik ≠ 36, köşe kural dışı)' },
   { case: '7', rules: ['K3'], what: '36 px çubuğun içindeki segment düğmeleri (28 px) kontrol sayılmaz; düz satırdaki 28 px düğmeler sayılır' },
   { case: '8', rules: ['K6'], what: 'telefon sayfasının üç düğmeli alt çubuğu (ilk düğme kendi satırında) tasarımdır; iki düğmeden ikincisi sığarken alt satıra düşerse bulgu' },
+  { case: '10', rules: ['K11'], what: 'başlığın bittiği yerden sonra gelen hücre bulgu; visibility: hidden olup sütununu koruyan hücre hizayı bozmaz' },
+  { case: '11', rules: ['K3'], what: 'segment düğmeleri sınıf adıyla değil ölçümle muaf: 36 px çubuk geçer; aynı sınıf 44 px çubukta ya da düz satırda küçük düğmeyle bulgu' },
   { case: '9', rules: ['K11'], what: 'API Sağlığı kartı: değer ucundaki işaret hücre içinde kalırsa sorun değil (scrollWidth hücreyi aşmaz); değer hücreyi aşarsa bulgu' },
 ]
 

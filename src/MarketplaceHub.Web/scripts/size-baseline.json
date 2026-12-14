@@ -7,7 +7,6 @@
   },
   "longLines": {
     "src/app/App.tsx": 32,
-    "src/app/bottom-nav.test.tsx": 1,
     "src/features/catalog/MissingValueMappingDialog.tsx": 1,
     "src/features/catalog/bulk-field-run.ts": 1,
     "src/features/catalog/product-editor/BulkVariantPlatformPricingModal.tsx": 13,
