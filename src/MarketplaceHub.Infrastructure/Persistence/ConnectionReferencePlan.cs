@@ -17,10 +17,10 @@ public static class ConnectionReferencePlan
     public static readonly TimeSpan FreshFor = TimeSpan.FromHours(24);
 
     // n11 has no brand list (the brand is the category field "Marka"); Hepsiburada, PTT AVM and Shopify none either.
-    public static bool SupportsBrands(string platformCode) => platformCode is PlatformCodes.Trendyol or PlatformCodes.Pazarama;
+    public static bool SupportsBrands(string platformCode) => PlatformProfile.TryOf(platformCode)?.ReadsBrandList == true;
 
     // PTT AVM answers an empty field list without a call and Shopify refuses one, so nothing is queued for them.
-    public static bool SupportsCategoryAttributes(string platformCode) => platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama;
+    public static bool SupportsCategoryAttributes(string platformCode) => PlatformProfile.TryOf(platformCode)?.ReadsCategoryAttributes == true;
 
     // The lists read whole. Hepsiburada's catalog is read only where its catalog address is confirmed.
     public static IReadOnlyList<string> RootResources(string platformCode, bool includeHepsiburadaCatalog)

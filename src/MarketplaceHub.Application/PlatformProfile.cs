@@ -68,6 +68,27 @@ public sealed record PlatformProfile
     /// <summary>How the panel reads the marketplace's customer questions; null when it reads none (no question service).</summary>
     public required QuestionReadProfile? Questions { get; init; }
 
+    /// <summary>Whether the marketplace has a brand list the panel keeps a copy of (ConnectionReferencePlan); n11's brand is a category field.</summary>
+    public required bool ReadsBrandList { get; init; }
+
+    /// <summary>
+    /// Whether the panel reads the field lists of the categories mapped on a connection (ConnectionReferencePlan): PTT AVM answers
+    /// an empty list without a call and Shopify refuses one.
+    /// </summary>
+    public required bool ReadsCategoryAttributes { get; init; }
+
+    /// <summary>
+    /// Where the reports read an order's real commission from (the marketplace's own finance records, ReportMarketplaceCommissions),
+    /// as the order's profit names it; null where the reports keep the estimate from the order lines.
+    /// </summary>
+    public required string? OrderCommissionSource { get; init; }
+
+    /// <summary>Whether the marketplace's adapter looks a product photo up by barcode live (IProductVisualLookupPort).</summary>
+    public required bool LooksUpProductImageByBarcode { get; init; }
+
+    /// <summary>Whether an order read carries the order's own total; false (PTT AVM): the amount is the sum of the lines read.</summary>
+    public required bool SendsOrderTotal { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -75,7 +96,8 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
-            KeepsKnownListingValues = true,
+            KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
+            SendsOrderTotal = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
@@ -86,7 +108,8 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
-            KeepsKnownListingValues = true,
+            KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
+            OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             Questions = new()
             {
                 Kinds = ["PRODUCT", "ORDER"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED", "EXPIRED"], LiveDays = 7, FirstPage = 1,
@@ -97,7 +120,8 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.N11, DisplayName = "N11", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
-            KeepsKnownListingValues = false,
+            KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
+            OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan",
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
@@ -108,7 +132,8 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
-            KeepsKnownListingValues = false,
+            KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
+            OrderCommissionSource = "Pazarama finans hareketlerinden",
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED"], LiveDays = 14, FirstPage = 1,
@@ -119,20 +144,32 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.PttAvm, DisplayName = "PttAVM", ReconcileBatchSize = 200, ReconcileMinGapSeconds = 120,
             ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true,
-            KeepsKnownListingValues = false, Questions = null
+            KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = false
         },
         new()
         {
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
-            KeepsKnownListingValues = false, Questions = null
+            KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = true
         }
     ];
+
+    /// <summary>The six marketplace codes in panel order (an array, so a query can take it: Contains is the old chain of ==).</summary>
+    public static string[] MarketplaceCodes => [.. All.Select(profile => profile.Code)];
+
+    /// <summary>The codes of every connection the panel lists: the six marketplaces and the e-invoice provider.</summary>
+    public static string[] ConnectionCodes => [.. MarketplaceCodes, PlatformCodes.TrendyolEFaturam];
+
+    /// <summary>A marketplace's place in the panel order (its index in All); an unknown or not exactly stored code goes last.</summary>
+    public static int PanelOrder(string? platformCode) => TryOf(platformCode) is { } profile ? IndexOfCode[profile.Code] : int.MaxValue;
 
     /// <summary>The marketplaces whose customer questions the panel reads, in panel order (an array, so a query can take it).</summary>
     public static string[] QuestionPlatformCodes => [.. All.Where(profile => profile.Questions is not null).Select(profile => profile.Code)];
 
     private static readonly Dictionary<string, PlatformProfile> ByCode = All.ToDictionary(profile => profile.Code, StringComparer.Ordinal);
+    private static readonly Dictionary<string, int> IndexOfCode = All.Select((profile, index) => (profile.Code, index)).ToDictionary(x => x.Code, x => x.index, StringComparer.Ordinal);
     private static readonly Dictionary<string, PlatformProfile> ByCodeIgnoreCase = All.ToDictionary(profile => profile.Code, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The profile of an exact stored code (Ordinal, no trimming), or null when it is not one of the six marketplaces.</summary>

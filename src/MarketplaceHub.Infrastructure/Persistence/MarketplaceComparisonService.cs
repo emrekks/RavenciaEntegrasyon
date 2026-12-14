@@ -212,11 +212,13 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         return ServiceResult<MarketplaceComparisonExport>.Ok(new(content, $"pazaryeri-karsilastirma-{comparison.CreatedAt.ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx"));
     }
 
-    private IQueryable<PlatformConnection> ActiveConnections(Guid tenantId) => db.PlatformConnections.AsNoTracking()
-        .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED")
-            && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
-                || x.PlatformCode == PlatformCodes.Shopify))
-        .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName);
+    private IQueryable<PlatformConnection> ActiveConnections(Guid tenantId)
+    {
+        var marketplaceCodes = PlatformProfile.MarketplaceCodes;
+        return db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED") && marketplaceCodes.Contains(x.PlatformCode))
+            .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName);
+    }
 
     // The connections with a run still under way: open, and its job not ended (a job that died leaves the run as it was;
     // it no longer blocks a new start and reads as failed).
