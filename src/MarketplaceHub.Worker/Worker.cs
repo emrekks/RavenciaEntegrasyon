@@ -19,24 +19,18 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
 
     private readonly bool schedulerEnabled = configuration.GetValue("Worker:EnableScheduler", true);
 
-    private readonly string? singleJobIdText = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobId"]) ? null : configuration["Worker:SingleJobId"]!.Trim();
-
-    private readonly Guid? singleJobId = Guid.TryParse(configuration["Worker:SingleJobId"], out var parsedJobId) ? parsedJobId : null;
-
-    private readonly string? singleJobType = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobType"]) ? null : configuration["Worker:SingleJobType"]!.Trim();
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (singleJobIdText is not null && singleJobId is null)
+        if (lanes.SingleJobIdText is not null && lanes.SingleJobId is null)
             throw new InvalidOperationException("Worker:SingleJobId must be a valid job identifier.");
-        if (singleJobId.HasValue)
+        if (lanes.SingleJobId.HasValue)
         {
-            if (schedulerEnabled || singleJobType != MarketplaceJobTypes.ProductApprovalReconcile)
+            if (schedulerEnabled || lanes.SingleJobType != MarketplaceJobTypes.ProductApprovalReconcile)
                 throw new InvalidOperationException("Single-job mode requires the scheduler disabled and the product approval reconciliation job type.");
             await ExecuteSingleJobAsync(stoppingToken);
             return;
         }
-        if (singleJobType is not null)
+        if (lanes.SingleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
         if (schedulerEnabled) await leaderLoops.RecoverAtStartupAsLeaderAsync(stoppingToken);
@@ -66,7 +60,7 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
             var job = await lanes.LeaseNextAsync(null, null, stoppingToken);
             if (job is null)
             {
-                logger.LogWarning("Single approval reconciliation job {JobId} was not available to lease", singleJobId);
+                logger.LogWarning("Single approval reconciliation job {JobId} was not available to lease", lanes.SingleJobId);
                 return;
             }
 

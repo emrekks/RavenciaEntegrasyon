@@ -19,8 +19,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 {
     private readonly int hotPriorityCeiling = Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5);
 
-    // Single-job mode (Worker:SingleJobId, checked by the Worker before anything starts): the lease takes only that job, without
+    // Single-job mode (Worker:SingleJobId, read and checked by the Worker before anything starts): the lease takes only that job, without
     // reaping or the lanes' limits, and the run never parks it.
+    private readonly string? singleJobIdText = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobId"]) ? null : configuration["Worker:SingleJobId"]!.Trim();
+
     private readonly Guid? singleJobId = Guid.TryParse(configuration["Worker:SingleJobId"], out var parsedJobId) ? parsedJobId : null;
 
     private readonly string? singleJobType = string.IsNullOrWhiteSpace(configuration["Worker:SingleJobType"]) ? null : configuration["Worker:SingleJobType"]!.Trim();
@@ -83,6 +85,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // What the leased-job run (LeasedJobRunner) and the wakes (LaneWakeLoops) read of the state kept here, each read when used.
     internal bool SingleJob => singleJobId.HasValue;
+    // The Worker checks the single-job settings with these before anything starts (one parse of them, here).
+    internal string? SingleJobIdText => singleJobIdText;
+    internal Guid? SingleJobId => singleJobId;
+    internal string? SingleJobType => singleJobType;
     internal QuotaAwareLeasingSettings QuotaAwareLeasing => quotaAwareLeasing;
     internal MarketplaceHub.Infrastructure.Jobs.QuotaAwareWorkSettings QuotaAwareWork => quotaAwareWork;
     internal MarketplaceHub.Infrastructure.Jobs.QueueResilienceSettings Resilience => resilience;

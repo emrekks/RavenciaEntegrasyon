@@ -91,6 +91,60 @@ public sealed class LaneRuntimeTests
         Assert.True(listener.IsCompletedSuccessfully);
     }
 
+    // The Worker checks the single-job settings (read once, by the lane runtime) before anything starts.
+    [Theory]
+    [InlineData("not-a-job-id", null, "false", "Worker:SingleJobId must be a valid job identifier.")]
+    [InlineData(null, MarketplaceJobTypes.ProductApprovalReconcile, "false", "Worker:SingleJobType can only be used together with Worker:SingleJobId.")]
+    [InlineData("00000000-0000-0000-0000-000000000001", MarketplaceJobTypes.ProductApprovalReconcile, "true",
+        "Single-job mode requires the scheduler disabled and the product approval reconciliation job type.")]
+    [InlineData("00000000-0000-0000-0000-000000000001", MarketplaceJobTypes.OrderSync, "false",
+        "Single-job mode requires the scheduler disabled and the product approval reconciliation job type.")]
+    public async Task AWrongSingleJobSettingStopsTheWorkerBeforeAnythingStarts(string? id, string? type, string scheduler, string message)
+    {
+        var leases = new ScriptedLeases();
+        var log = new WorkerLogLines();
+        List<(string, string)> values = [("Worker:EnableScheduler", scheduler)];
+        if (id is not null) values.Add(("Worker:SingleJobId", id));
+        if (type is not null) values.Add(("Worker:SingleJobType", type));
+        var parts = NewParts(leases, log, [.. values]);
+
+        await parts.Worker.StartAsync(CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => parts.Worker.ExecuteTask!);
+
+        Assert.Equal(message, failure.Message);
+        Assert.Empty(leases.Calls);
+        Assert.Empty(log.Lines);
+    }
+
+    // Single-job mode: the one job is leased by its id, nothing of the lanes starts, and the host is stopped after it.
+    [Fact]
+    public async Task SingleJobModeLeasesItsJobByIdAndStopsTheHost()
+    {
+        var id = Guid.NewGuid();
+        var leases = new ScriptedLeases();
+        var log = new WorkerLogLines();
+        var lifetime = new CountingWorkerLifetime();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Unreachable).Options;
+        var services = new ServiceCollection().AddScoped(_ => new AppDbContext(options)).AddSingleton<IJobLeaseService>(leases).BuildServiceProvider();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-lane-runtime-{Guid.NewGuid():N}"),
+            ["Worker:EnableScheduler"] = "false",
+            ["Worker:SingleJobId"] = $" {id} ",
+            ["Worker:SingleJobType"] = MarketplaceJobTypes.ProductApprovalReconcile,
+        }).Build();
+        var worker = WorkerGraph.Create(services.GetRequiredService<IServiceScopeFactory>(), log, configuration, lifetime);
+
+        await worker.StartAsync(CancellationToken.None);
+        await worker.ExecuteTask!;
+
+        Assert.Equal(["lease"], leases.Calls);
+        var call = Assert.Single(leases.Leases);
+        Assert.Equal((id, MarketplaceJobTypes.ProductApprovalReconcile), (call.OnlyJobId, call.OnlyJobType));
+        Assert.Equal([$"Single approval reconciliation job {id} was not available to lease"], log.Messages);
+        Assert.Equal(1, lifetime.Stops);
+    }
+
     private static WorkerGraph.Parts NewParts(ScriptedLeases leases, params (string Key, string Value)[] values) => NewParts(leases, new WorkerLogLines(), values);
 
     private static WorkerGraph.Parts NewParts(ScriptedLeases leases, ILogger<WorkerService> log, params (string Key, string Value)[] values)

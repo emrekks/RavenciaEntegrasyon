@@ -27,7 +27,7 @@ public sealed partial class PartialClassRatchetTests(ITestOutputHelper output)
         ["InvoicingBillingService"] = 145,
         ["ScheduledJobProducer"] = 1508,
         ["InvoicingJobProcessor"] = 2760,
-        ["Worker"] = 135,
+        ["Worker"] = 129,
     };
 
     [GeneratedRegex(@"\bpartial\s+class\s+(?<name>CatalogService|InvoicingBillingService|InvoicingJobProcessor|ScheduledJobProducer|Worker)\b")]
