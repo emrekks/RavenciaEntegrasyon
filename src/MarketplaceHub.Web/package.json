@@ -36,7 +36,7 @@
     "check:design-allow": "node tests/visual/design-sweep.mjs --check-allow"
   },
   "dependencies": {
-    "@microsoft/signalr": "10.0.11",
+    "@microsoft/signalr": "11.0.0",
     "@tanstack/react-query": "5.108.7",
     "age-encryption": "0.3.1",
     "dompurify": "^3.5.1",
