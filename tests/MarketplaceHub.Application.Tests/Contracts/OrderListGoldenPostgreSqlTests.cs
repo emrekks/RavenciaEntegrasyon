@@ -99,9 +99,21 @@ public sealed partial class OrderListGoldenPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     // Ids become <id:n> in order of first appearance (the tenant <tenant>), so the golden reads the same on every run.
+    // The one thing normalised besides ids: a row's lines are put in stock-code order. The list reads an order's lines without
+    // an ORDER BY (LoadOrderListRelatedAsync), so PostgreSQL returns them in its storage order, which differed between the
+    // local cluster and CI's; the set of lines and every field of each line stay pinned.
     private static JsonNode Normalize(object value, Guid tenantId)
     {
-        var json = JsonSerializer.Serialize(value, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var tree = JsonSerializer.SerializeToNode(value, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })!;
+        foreach (var call in tree["Calls"]!.AsArray())
+            foreach (var item in call!["Items"]?.AsArray() ?? [])
+                if (item!["Lines"] is JsonArray lines)
+                {
+                    var ordered = lines.Select(line => line!.DeepClone()).OrderBy(line => (string?)line["Sku"], StringComparer.Ordinal).ToList();
+                    lines.Clear();
+                    foreach (var line in ordered) lines.Add(line);
+                }
+        var json = tree.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [tenantId.ToString("D")] = "<tenant>" };
         json = GuidPattern().Replace(json, match =>
         {
