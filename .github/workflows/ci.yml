@@ -451,8 +451,9 @@ jobs:
       # (measured: 8 min in a shard with the tenant-isolation tests, ~1.5 min alone). main-2 holds the heavy
       # classes (ReturnListEquivalencePostgreSqlTests, ~6.5 min locally, moved there 17 Nov 2026: main-3 neared its
       # timeout), main-3 everything else, written as the complement of main-1, main-2 and main-4. New tests land in
-      # main-3; to move a class out of it, add it to main-2 or main-4 AND as a !~ term to main-3. Per-class times: a local
-      # run with a trx logger (bash .claude/scripts/test-pg.sh --filter "<main-3 filter>" -- --logger trx), summed per class.
+      # main-3; to move a class out of it, add it to main-2 or main-4 AND as a !~ term to main-3. Per-class times: the TRX of a
+      # local run kept with PG_KEEP=1 (PG_KEEP=1 bash .claude/scripts/test-pg.sh --filter "<main-3 filter>"; it prints the
+      # TRX path under the kept folder), its test durations summed per class.
       # main-4 (7 Dec 2026, H6): the eight slowest classes of main-3, measured locally 7 Dec on the main-3 filter (1874 tests,
       # 995 s of test time, 18 min wall): these 56 tests took 510 s. Lane times before the split (Validate, 4-6 Dec):
       # main-1 1.5-1.9 min, main-2 7.7-9.6, main-3 14.5-22.4, load 4.1-5.1; expected after it: main-3 and main-4 about
