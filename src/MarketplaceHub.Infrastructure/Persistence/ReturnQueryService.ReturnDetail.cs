@@ -109,7 +109,7 @@ internal sealed partial class ReturnQueryService
         var inventoryVariants = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").Select(x => x.VariantId).ToListAsync(cancellationToken);
         var imageUrls = await MediaUrls(tenantId, variantIds.Select(x => (Guid?)x), cancellationToken);
         // The claim's lines in their order lines' order, the one line order of every screen (OrderLineOrdering).
-        var lines = sourceLines.InLineOrder(x => orderLines.GetValueOrDefault(x.OrderLineId), x => x.Id).Select(line =>
+        var lines = sourceLines.InLineOrder(x => orderLines.GetValueOrDefault(x.OrderLineId)).Select(line =>
         {
             var source = orderLines.GetValueOrDefault(line.OrderLineId);
             var sourceSnapshot = source is null ? null : SourceLine(source.SourceSnapshotJson);

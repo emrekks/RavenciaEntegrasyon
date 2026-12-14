@@ -58,7 +58,7 @@ internal sealed partial class ReturnQueryService
         var orderLineIds = returnLines.Select(x => x.OrderLineId).Distinct().ToArray();
         var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && orderLineIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         // Each claim's lines in their order lines' order, the one line order of every screen (OrderLineOrdering).
-        returnLines = [.. returnLines.InLineOrder(x => orderLines.GetValueOrDefault(x.OrderLineId), x => x.Id)];
+        returnLines = [.. returnLines.InLineOrder(x => orderLines.GetValueOrDefault(x.OrderLineId))];
         var returnLineSkus = orderLines.Values.Select(x => x.Sku).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var returnLineSkuKeys = orderLines.Values.SelectMany(x => CatalogLookupKeys(x.Sku, 160)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var returnLineBarcodes = orderLines.Values.Select(x => x.Barcode).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

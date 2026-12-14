@@ -18,11 +18,15 @@ public static class OrderLineOrdering
         lines.OrderBy(line => line.ExternalLineId, ExternalLineIdComparer).ThenBy(line => line.Id);
 
     // Rows that each stand for an order line (a return line), in their order line's order; a row whose order line is
-    // missing goes last. Rows of the same order line follow their own id.
-    public static IOrderedEnumerable<T> InLineOrder<T>(this IEnumerable<T> rows, Func<T, OrderLine?> orderLine, Func<T, Guid> rowId) =>
-        rows.OrderBy(row => orderLine(row)?.ExternalLineId, ExternalLineIdComparer)
-            .ThenBy(row => orderLine(row)?.Id ?? Guid.Empty)
-            .ThenBy(rowId);
+    // missing goes last. Rows of the same order line, and rows without one, keep the order they came in (the sort is
+    // stable): the readers hand them over in the database's id order, so every reader of a claim's lines (the returns
+    // list, its search, the return detail) takes the same first line.
+    public static IOrderedEnumerable<T> InLineOrder<T>(this IEnumerable<T> rows, Func<T, OrderLine?> orderLine) =>
+        rows.InLineOrder(row => orderLine(row)?.ExternalLineId, row => orderLine(row)?.Id);
+
+    // The same, for rows that carry their order line's ExternalLineId and Id themselves (null: no order line).
+    public static IOrderedEnumerable<T> InLineOrder<T>(this IEnumerable<T> rows, Func<T, string?> externalLineId, Func<T, Guid?> orderLineId) =>
+        rows.OrderBy(externalLineId, ExternalLineIdComparer).ThenBy(row => orderLineId(row) ?? Guid.Empty);
 
     public static int Compare(string? left, string? right)
     {

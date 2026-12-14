@@ -103,7 +103,11 @@ public sealed class OrderLineOrderingTests
         var rowB = (Id: new Guid("01900000-0000-7000-8000-00000000000b"), Line: (OrderLine?)null);
         var rowC = (Id: new Guid("01900000-0000-7000-8000-00000000000c"), Line: (OrderLine?)one);
         var rowD = (Id: new Guid("01900000-0000-7000-8000-00000000000d"), Line: (OrderLine?)one);
-        var ordered = new[] { rowB, rowD, rowA, rowC }.InLineOrder(row => row.Line, row => row.Id).Select(row => row.Id);
-        Assert.Equal([rowC.Id, rowD.Id, rowA.Id, rowB.Id], ordered);
+        // Rows of the same order line keep the order they came in (the readers hand them over in the database's id order).
+        var ordered = new[] { rowB, rowD, rowA, rowC }.InLineOrder(row => row.Line).Select(row => row.Id);
+        Assert.Equal([rowD.Id, rowC.Id, rowA.Id, rowB.Id], ordered);
+        // The overload over carried keys gives the same order.
+        var carried = new[] { rowB, rowD, rowA, rowC }.InLineOrder(row => row.Line?.ExternalLineId, row => row.Line?.Id).Select(row => row.Id);
+        Assert.Equal(ordered, carried);
     }
 }
