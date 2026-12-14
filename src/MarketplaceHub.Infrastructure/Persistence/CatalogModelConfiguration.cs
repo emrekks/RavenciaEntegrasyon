@@ -9,6 +9,7 @@ internal static class CatalogModelConfiguration
     {
         ConfigureCatalog(builder);
         ConfigureReferencesAndListings(builder);
+        builder.ConfigureSharedReferenceModels();
         ConfigureImports(builder);
         ConfigureInventory(builder);
     }

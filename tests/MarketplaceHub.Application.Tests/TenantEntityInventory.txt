@@ -141,6 +141,8 @@ ReturnEvidence|sales.return_evidence|tenant|
 ReturnLine|sales.return_lines|tenant|
 ReturnQuarantineEntry|sales.return_quarantine|tenant|
 ReturnStockDisposition|sales.return_stock_dispositions|tenant|
+SharedReferenceItem|integration.shared_reference_items|global|An entry of a marketplace's own public reference list (brand, category, field, value), the same for every seller; the user's mappings stay per tenant and connection (ARC-010).
+SharedReferenceList|integration.shared_reference_lists|global|A marketplace's own public reference list, one per marketplace, environment, kind and scope, written from any connection's read; no seller data (Shopify's store-own types are not shared) (ARC-010).
 ShipmentDocument|sales.shipment_documents|tenant|
 ShipmentDocumentAttempt|sales.shipment_document_attempts|tenant|
 ShipmentPackage|sales.shipment_packages|tenant|

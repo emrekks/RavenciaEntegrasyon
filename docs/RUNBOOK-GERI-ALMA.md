@@ -956,3 +956,22 @@ yoksa içerir.
 **Eski bir seti bu sürüme geri yüklerken** tablolar boş olarak geri gelir ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
+
+## 14. Ortak referans deposu, faz 1 (ARC-010; migration `20261214145023_AddSharedReferenceStore`)
+
+Faz 1 uykudadır: tablolar boş durur, kopya ve karşılaştırma kodda varsayılan kapalıdır (kılavuz §2.13: bugün açmanın bedeli ve
+ne zaman ödediği). Açıkken her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı işlemde pazaryerinin ortak listesine
+de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` › `CopyAsync`). Ortak depoyu hiçbir okuyucu
+kullanmaz; kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …").
+
+**Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES=true`
+(karşılaştırma: `MARKETPLACEHUB_SHARED_REFERENCE_VERIFY=true`) ve yeniden deploy; kapatmak satırı silmek ya da `false` ve yeniden
+deploy. Compose ikisini de boş geçirir; boş ya da okunamayan değer kapalıdır, yalnız `true` açar. Doğrulama:
+`sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
+Kapatınca tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt
+okunur çalışır (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+**Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
+şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
+okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
+kadar sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. `Down` iki tabloyu düşürür;
+bağlantı başına listeler bundan etkilenmez.

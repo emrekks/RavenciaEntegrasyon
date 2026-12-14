@@ -8,7 +8,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // mapping revalidation after a new list, and the follow-ups of a reference job (the field lists of mapped categories,
 // the value lists of a category's fields). It works for one run of one job (run) on the job's AppDbContext. The brand
 // list is read in full and the user maps it: nothing is looked up or mapped by name. Reads only: nothing is sent to a
-// marketplace.
+// marketplace. ARC-010 phase 1: a stored list is also copied into the marketplace's shared list (sharedStore, null when
+// References:SharedStore:Writes is off) in the same transaction; that copy never fails or changes the read.
 internal sealed partial class ReferenceSyncService(
     AppDbContext db,
     IReferenceDataPort references,
@@ -16,7 +17,8 @@ internal sealed partial class ReferenceSyncService(
     OrderIngestionService orderIngestion,
     JobRunContext run,
     IssueRecorder? issues = null,
-    bool brandDiffWrites = false)
+    bool brandDiffWrites = false,
+    SharedReferenceStore? sharedStore = null)
 {
     private const int MaxReferenceItems = 500_000;
     private const int MaxBrandReferenceItems = 2_000_000;
