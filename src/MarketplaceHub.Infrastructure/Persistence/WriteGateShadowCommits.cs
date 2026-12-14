@@ -21,26 +21,63 @@ internal sealed class WriteGateShadowCommits : DbTransactionInterceptor
     public static readonly WriteGateShadowCommits Instance = new();
     private const int MaxPerTransaction = 32;
 
-    private sealed class Pending
+    // The comparisons of one EF transaction (TransactionId): the provider may reuse a DbTransaction object for a later transaction,
+    // so a comparison only ever runs on the commit of the transaction it was taken in.
+    private sealed class Pending(Guid transactionId)
     {
+        public readonly Guid TransactionId = transactionId;
         public readonly List<(WriteGateShadow Shadow, Func<CancellationToken, Task> Compare)> Items = [];
     }
 
     private static readonly ConditionalWeakTable<DbTransaction, Pending> Waiting = new();
     private static readonly ConcurrentDictionary<Task, byte> Running = new();
+    private static readonly object Gate = new();
 
     // Puts a comparison off to the commit of the context's open transaction; false when it cannot be (no hook on this context, or
     // the transaction already holds MaxPerTransaction): the shadow then skips it.
     public static bool Defer(AppDbContext db, IDbContextTransaction transaction, WriteGateShadow shadow, Func<CancellationToken, Task> compare)
     {
         if (!Hooked(db)) return false;
-        var pending = Waiting.GetOrCreateValue(transaction.GetDbTransaction());
+        var key = transaction.GetDbTransaction();
+        Pending pending;
+        lock (Gate)
+        {
+            // Left by an earlier transaction that ended without a commit or rollback event (disposed): dropped, never run later.
+            if (Waiting.TryGetValue(key, out var existing) && existing.TransactionId != transaction.TransactionId) DropLocked(key);
+            pending = Waiting.GetValue(key, _ => new Pending(transaction.TransactionId));
+        }
         lock (pending)
         {
             if (pending.Items.Count >= MaxPerTransaction) return false;
             pending.Items.Add((shadow, compare));
         }
         return true;
+    }
+
+    // A transaction that starts (or is handed to EF) on a DbTransaction object: anything still waiting on that object belonged to an
+    // earlier transaction that was disposed without a commit or rollback event, and is dropped.
+    public override DbTransaction TransactionStarted(DbConnection connection, TransactionEndEventData eventData, DbTransaction result)
+    {
+        Drop(result);
+        return result;
+    }
+
+    public override ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+    {
+        Drop(result);
+        return ValueTask.FromResult(result);
+    }
+
+    public override DbTransaction TransactionUsed(DbConnection connection, TransactionEventData eventData, DbTransaction result)
+    {
+        Drop(result);
+        return result;
+    }
+
+    public override ValueTask<DbTransaction> TransactionUsedAsync(DbConnection connection, TransactionEventData eventData, DbTransaction result, CancellationToken cancellationToken = default)
+    {
+        Drop(result);
+        return ValueTask.FromResult(result);
     }
 
     private static bool Hooked(AppDbContext db) =>
@@ -51,7 +88,7 @@ internal sealed class WriteGateShadowCommits : DbTransactionInterceptor
 
     public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
     {
-        var items = Take(transaction);
+        var items = Take(transaction, eventData.TransactionId);
         if (items.Count == 0) return Task.CompletedTask;
         // The path's token is not passed on: the comparison has its own budget, and the request may end before it reads.
         var run = Task.Run(async () =>
@@ -85,15 +122,36 @@ internal sealed class WriteGateShadowCommits : DbTransactionInterceptor
         return Task.CompletedTask;
     }
 
-    private static List<(WriteGateShadow Shadow, Func<CancellationToken, Task> Compare)> Take(DbTransaction transaction)
+    // The comparisons of the transaction that committed; those of another transaction on the same object are dropped.
+    private static List<(WriteGateShadow Shadow, Func<CancellationToken, Task> Compare)> Take(DbTransaction transaction, Guid transactionId)
     {
-        if (!Waiting.TryGetValue(transaction, out var pending)) return [];
-        Waiting.Remove(transaction);
-        lock (pending) return [.. pending.Items];
+        Pending? pending;
+        lock (Gate)
+        {
+            if (!Waiting.TryGetValue(transaction, out pending)) return [];
+            Waiting.Remove(transaction);
+        }
+        List<(WriteGateShadow Shadow, Func<CancellationToken, Task> Compare)> items;
+        lock (pending) items = [.. pending.Items];
+        if (pending.TransactionId == transactionId) return items;
+        Count(items);
+        return [];
     }
 
     private static void Drop(DbTransaction transaction)
     {
-        foreach (var group in Take(transaction).GroupBy(x => x.Shadow)) group.Key.DropDeferred(group.Count());
+        lock (Gate) DropLocked(transaction);
+    }
+
+    private static void DropLocked(DbTransaction transaction)
+    {
+        if (!Waiting.TryGetValue(transaction, out var pending)) return;
+        Waiting.Remove(transaction);
+        lock (pending) Count([.. pending.Items]);
+    }
+
+    private static void Count(List<(WriteGateShadow Shadow, Func<CancellationToken, Task> Compare)> items)
+    {
+        foreach (var group in items.GroupBy(x => x.Shadow)) group.Key.DropDeferred(group.Count());
     }
 }

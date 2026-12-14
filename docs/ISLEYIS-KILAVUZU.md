@@ -389,14 +389,16 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   (her yol kendi kapısı yerine tek kontrolü çağırır); o faz canlıda doğrulanınca gölge (`WriteGateShadow`, `WriteGateShadowHooks` ve yolların bildirim çağrıları) silinir. Kapıları bağlamak yazma davranışını değiştirir,
   bu yüzden sahibin onayıyla başlar; eşiğin kendisini (3 gün fark 0) bir test ölçmez, ama gözden geçirme tarihini ve satır tavanını `ShadowCodeRegistryArchitectureTests` tutar (tarih geçince 7 gün boyunca CI uyarı verir, sonra test düşer). **Bilinen sınırlama:** `WriteGateShadow` süreç başına statik bir tekildir
   (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
-  **F2 (sahip onayı 13 Ara 2026): kararı `WritePermission` verir.** Ölçülen beş kapı ailesi kararı `WritePermission.cs` › `EvaluateStage`'den alır
-  (`WriteGateDecision.cs` › `WriteGateDecision`): değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim kapısı (`AutomaticDispatch`), otomatik
+  **F2 (sahip onayı 13 Ara 2026): yolun kendi kapısı VE `WritePermission`.** Ölçülen beş kapı ailesinde yazma ancak yolun kendi kapısı da
+  `WritePermission.cs` › `EvaluateStage` da izin verirse gider (`WriteGateDecision.cs` › `WriteGateDecision`; bugün reddedilen hiçbir yazma sonra geçmez): değişiklik kuyruğu (`ChangeEnqueue`), anlık gönderim kapısı (`AutomaticDispatch`), otomatik
   işin SUBMIT'i (`AutomaticSubmit`), bekleyen gönderim taraması (`CatchUpSchedule`) ve gece/saatlik kontrolün başlangıç kapısı
-  (`FullReconcileStart`). Yolun kendi kapısı hâlâ hesaplanır ve aynı satırlar üzerinden yerinde karşılaştırılır (fark: `write-gate mismatch … [bound]`;
-  beş dakikalık "Write gate decisions by WritePermission" satırı); ret kodu ve metni yolun kendisinindir, değerlendirme hata verirse yazma reddedilir.
+  (`FullReconcileStart`). İki karar aynı satırlar üzerinden yerinde karşılaştırılır; her fark iki yönde de Error satırıdır (`write-gate mismatch … [bound]`;
+  beş dakikalık "Write gate decisions by WritePermission" satırı). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız `WritePermission`'ın
+  reddi yolun kodlarına eşlenir; değerlendirme hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir.
   Ölçülmemiş altı aile (`PriceChangeEnqueue`, `PanelSend`, `PanelSubmit`, `Publication`, `InvoiceLink`, `OrderAction`) hazırdır ama kapalıdır.
   Her ailenin anahtarı `MarketplaceSync:WriteGates:<Aile>:UseWritePermission`; canlıda `production.env`'deki `MARKETPLACEHUB_WRITE_GATE_<AİLE>`
-  satırıyla gelir (compose yalnız adı geçen değişkenleri geçirir; boş = kodun varsayılanı, `true`/`false` onu ezer, başka değer de varsayılan sayılır).
+  satırıyla gelir (compose yalnız adı geçen değişkenleri geçirir; boş = kodun varsayılanı, `true`/`false` onu ezer, başka bir değer yazım
+  hatası sayılır ve kapalıdır, yani yolun kendi kapısı karar verir; açılışta etkin değerler bir Information satırında, yazım hatası adıyla bir Warning satırında yazılır).
   **Anahtarı canlıda değiştirmek sahibin onayladığı bir sunucu adımıdır:** `production.env` satırı yazılır, sonra konteynerler yeniden
   OLUŞTURULUR (yeniden yayın ya da `docker compose up -d`); `docker restart` ortam değişkenini değiştirmez.
 

@@ -146,8 +146,8 @@ internal sealed class WriteGateShadow
     public long BoundFailures => Interlocked.Read(ref boundFailures);
     private long boundCompared, boundMismatched, boundFailures;
 
-    // Counted under "<path> [bound]" with the other paths; a difference is the same "write-gate mismatch" warning, where Own is the
-    // gate's own check and Evaluated is WritePermission's, which decided. Reads nothing, so it runs whether the shadow is on or not.
+    // Counted under "<path> [bound]" with the other paths; a difference is a "write-gate mismatch" Error line, where Own is the
+    // gate's own check and Evaluated is WritePermission's (the write went only if both were open). Reads nothing; runs with the shadow off too.
     internal void RecordBound(string path, WriteGateStage stage, bool legacy, bool evaluated, PlatformConnection connection, IReadOnlyList<WritePermissionReason> reasons)
     {
         var label = $"{path} [bound]";
@@ -157,13 +157,13 @@ internal sealed class WriteGateShadow
         if (legacy == evaluated) return;
         Interlocked.Increment(ref boundMismatched);
         Interlocked.Increment(ref counts.Mismatched);
-        Report(new(label, $"{stage} (WritePermission decides)", legacy, evaluated, connection.Id, connection.PlatformCode, string.Join(",", reasons.Select(x => x.Code).Distinct(StringComparer.Ordinal))));
+        Report(new(label, $"{stage} (gate AND WritePermission decide)", legacy, evaluated, connection.Id, connection.PlatformCode, string.Join(",", reasons.Select(x => x.Code).Distinct(StringComparer.Ordinal))), LogLevel.Error);
     }
 
     internal void ReportBoundFailure(string path, Exception exception)
     {
         Interlocked.Increment(ref boundFailures);
-        LogLimited(("bound failure " + path, false), () => logger?.LogError(exception, "WritePermission failed for the bound write gate {Path}; the write is refused", path));
+        LogLimited(("bound failure " + path, false), () => logger?.LogError(exception, "WritePermission failed for the bound write gate {Path}; the gate's own decision stands for this call", path));
     }
 
     // The last mismatches (at most fifty), for tests and the shutdown line.
@@ -248,11 +248,13 @@ internal sealed class WriteGateShadow
         return due;
     }
 
-    private void Report(WriteGateMismatch mismatch)
+    // A shadow-only gate's difference is a Warning; a bound gate's (either direction: with the AND-bind a "legacy closed, WritePermission open"
+    // one is harmless but a real signal) is an Error, so /prod-logs errors shows it. Both rate-limited the same way.
+    private void Report(WriteGateMismatch mismatch, LogLevel level = LogLevel.Warning)
     {
         recent.Enqueue(mismatch);
         while (recent.Count > MaxRecent && recent.TryDequeue(out _)) { }
-        LogLimited((mismatch.Path, mismatch.Own), () => logger?.LogWarning("write-gate mismatch {Path} {Stage} {Own} {Evaluated} (connection {ConnectionId}, {Platform}; evaluated reasons: {Reasons})",
+        LogLimited((mismatch.Path, mismatch.Own), () => logger?.Log(level, "write-gate mismatch {Path} {Stage} {Own} {Evaluated} (connection {ConnectionId}, {Platform}; evaluated reasons: {Reasons})",
             mismatch.Path, mismatch.Stages, mismatch.Own ? "open" : "closed", mismatch.Evaluated ? "open" : "closed", mismatch.ConnectionId, mismatch.Platform, mismatch.Reasons));
     }
 
@@ -285,6 +287,10 @@ internal sealed class WriteGateShadowStartup(IConfiguration configuration, ILogg
             var scope = scopes.CreateAsyncScope();
             return (scope.ServiceProvider.GetRequiredService<AppDbContext>(), scope);
         });
+        // Phase F2: which gates WritePermission decides on this process, and any switch whose value is not true/false (it counts as off).
+        var (effective, unreadable) = WriteGateDecision.Describe(configuration);
+        logger.LogInformation("Write gates bound to WritePermission (MarketplaceSync:WriteGates): {Effective}", effective);
+        foreach (var typo in unreadable) logger.LogWarning("Write gate switch {Switch} is neither true nor false; the gate's own check alone decides (WritePermission off)", typo);
         return base.StartAsync(cancellationToken);
     }
 

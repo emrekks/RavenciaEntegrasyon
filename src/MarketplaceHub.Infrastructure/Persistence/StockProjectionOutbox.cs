@@ -27,10 +27,10 @@ internal static class StockProjectionOutbox
         // the writes on marks every offer as sent at its values then (decision B). The worker checks the gate again.
         var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
         await ShadowAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId), open, "StockProjectionOutbox.EnqueueAsync", cancellationToken);
-        // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage decides over the rows just read
+        // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage must also pass, over the rows just read
         // (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
         open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
-            activeOffers.Select(offer => offer.ConnectionId), open, connections, policies);
+            activeOffers.Select(offer => offer.ConnectionId), open, connections, policies, globalWrites: false);
         var targets = StockProjectionOutboxPolicy.FanOut(changes, activeOffers
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => (offer.ConnectionId, offer.VariantId)));
@@ -54,7 +54,7 @@ internal static class StockProjectionOutbox
         await ShadowAsync(db, tenantId, activeConnections, open, "StockProjectionOutbox.EnqueuePriceChangesAsync", cancellationToken);
         // Not measured yet: bound only when MarketplaceSync:WriteGates:PriceChangeEnqueue:UseWritePermission is set (default off).
         open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.PriceChangeEnqueue, "StockProjectionOutbox.EnqueuePriceChangesAsync", WriteGateStage.ChangeEnqueue, tenantId,
-            activeConnections, open, connections, policies);
+            activeConnections, open, connections, policies, globalWrites: false);
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => new StockProjectionTarget(offer.ConnectionId, offer.VariantId,
@@ -78,7 +78,7 @@ internal static class StockProjectionOutbox
         if (operational) await ShadowAsync(db, tenantId, [connectionId], supersededOpen ? [connectionId] : [], "StockProjectionOutbox.EnqueueSupersededAsync", cancellationToken);
         if (operational)
             supersededOpen = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
-                [connectionId], rows.Open, rows.Connections, rows.Policies).Contains(connectionId);
+                [connectionId], rows.Open, rows.Connections, rows.Policies, globalWrites: false).Contains(connectionId);
         if (!supersededOpen) return;
         var ids = variantIds.Distinct().ToArray();
         var active = await db.ChannelOffers.AsNoTracking()

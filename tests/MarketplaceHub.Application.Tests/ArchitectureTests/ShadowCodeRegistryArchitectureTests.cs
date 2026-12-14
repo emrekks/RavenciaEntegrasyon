@@ -57,8 +57,10 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // Raised 300 -> 412 on 14 Dec 2026: the comparisons of decisions taken inside a transaction run after the commit
             // (WriteGateShadowCommits, the API's blind spot: 427 decisions skipped on live 10-13 Dec), same plan. Raised 412 -> 448
             // the same day: the bound gates' comparison with their own checks (RecordBound, F2 with the roles swapped); 448 -> 452
-            // for the invoice hook's switched-off binding (step C).
-            452),
+            // for the invoice hook's switched-off binding (step C). Raised 452 -> 516 on 14 Dec 2026 (review of F2): the commit hook
+            // keys each comparison by its transaction id and drops what a disposed transaction left behind, a bound difference is an
+            // Error line, and the start-up line names every switch's effective value and each typo.
+            516),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",

@@ -90,7 +90,7 @@ internal sealed partial class PriceStockService
         var hepsiburadaStageManual = HepsiburadaStageCertificationPolicy.IsStagePriceInventoryUpload(connection, payload.Manual);
         var refusal = await OwnSubmitRefusal(sync, connection, cancellationToken);
         await ShadowSubmitGate(sync, connection, refusal is null, cancellationToken);
-        // Write gates, plan item 6 phase F2: an automatic job's SUBMIT is decided by WritePermission's AutomaticSubmit stage
+        // Write gates, plan item 6 phase F2: an automatic job's SUBMIT must also pass WritePermission's AutomaticSubmit stage
         // (MarketplaceSync:WriteGates:AutomaticSubmit:UseWritePermission), a manual one by PanelSendSubmit once
         // MarketplaceSync:WriteGates:PanelSubmit:UseWritePermission is set (default off, not measured yet); the gates above are
         // compared with it, and a refusal keeps their code and text.

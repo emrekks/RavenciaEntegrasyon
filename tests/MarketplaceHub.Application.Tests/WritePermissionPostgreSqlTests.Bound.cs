@@ -49,7 +49,7 @@ public sealed partial class WritePermissionPostgreSqlTests
         foreach (var bound in new[] { false, true })
         {
             var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
-            WriteGateShadow.Use(shadow);
+            using var watching = WriteGateShadow.Use(shadow);
             var rows = outcomes[bound];
             foreach (var state in States(platform))
             {

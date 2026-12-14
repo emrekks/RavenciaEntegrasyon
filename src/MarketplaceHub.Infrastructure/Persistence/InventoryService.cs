@@ -459,7 +459,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
                 : PanelWritesBlocked(connection);
         await ShadowPanelSend(tenantId, connectionId, refusal is null, cancellationToken);
         // Write gates, plan item 6: with MarketplaceSync:WriteGates:PanelSend:UseWritePermission set (default off, not measured yet)
-        // WritePermission's PanelSendService stage decides; a refusal keeps the code and text above.
+        // WritePermission's PanelSendService stage must also pass; a refusal keeps the code and text above.
         var verdict = await WriteGateDecision.DecideByIdAsync(db, configuration, WriteGateFamily.PanelSend, "InventoryService.EnqueueProductPriceInventorySyncAsync", WriteGateStage.PanelSendService,
             tenantId, connectionId, refusal is null, cancellationToken);
         if (!verdict.Allowed || connection is null)

@@ -41,6 +41,32 @@ public sealed partial class WritePermissionPostgreSqlTests
         await RetireAsync(seed);
     }
 
+    // A transaction disposed without a commit or rollback event leaves nothing behind: its comparison never runs on a later
+    // transaction's commit, even when the provider hands the same transaction object out again.
+    [PostgreSqlFact]
+    public async Task Shadow_ATransactionDisposedWithoutCommit_NeverComparesOnALaterCommit()
+    {
+        var seed = await SeedAsync(new GateState("N11"));
+        var shadow = new WriteGateShadow(seed.Configuration, null, enabled: true, sample: TimeSpan.Zero, source: OwnSource());
+        await using (var db = fixture.CreateContextWith(WriteGateShadowCommits.Instance))
+        {
+            await using (await db.Database.BeginTransactionAsync())
+                // A decision that would differ (the stage is open): if it ran later it would be a false mismatch.
+                await shadow.CompareAsync(db, seed.Configuration, "stale", seed.TenantId, seed.ConnectionId, false, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+            await using (var next = await db.Database.BeginTransactionAsync())
+            {
+                await shadow.CompareAsync(db, seed.Configuration, "fresh", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.AutomaticDispatch);
+                await next.CommitAsync();
+            }
+            await WriteGateShadowCommits.DrainAsync();
+        }
+        Assert.Equal(2, shadow.Deferred);
+        Assert.Equal(1, shadow.Compared);
+        Assert.Equal(0, shadow.Mismatched);
+        Assert.False(shadow.Paths.ContainsKey("stale"), string.Join(", ", shadow.Paths.Keys));
+        await RetireAsync(seed);
+    }
+
     // The real API path: a stock edit (InventoryService.AdjustAsync, a serializable transaction) queues its dispatch through the
     // outbox inside the transaction; the outbox's decision is compared after the commit, with no difference, and the edit's own
     // result and dispatch are as they were.

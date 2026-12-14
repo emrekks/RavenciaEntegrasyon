@@ -489,7 +489,7 @@ internal sealed partial class PriceStockService(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken),
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken));
         await ShadowGate("PriceStockService.StockProjectionGate", tenantId, connectionId, decision == StockProjectionDispatchDecision.Dispatch, cancellationToken, WriteGateStage.AutomaticDispatch);
-        // Write gates, plan item 6 phase F2: WritePermission's AutomaticDispatch stage decides whether the change is dispatched
+        // Write gates, plan item 6 phase F2: WritePermission's AutomaticDispatch stage must also pass for the change to be dispatched
         // (MarketplaceSync:WriteGates:AutomaticDispatch:UseWritePermission); what is not dispatched stays as the gates above said it
         // (skipped, or held for the price policy with its issue).
         var verdict = await WriteGateDecision.DecideAsync(db, configuration, WriteGateFamily.AutomaticDispatch, "PriceStockService.StockProjectionGate", WriteGateStage.AutomaticDispatch,

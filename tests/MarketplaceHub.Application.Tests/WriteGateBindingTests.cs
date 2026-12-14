@@ -221,15 +221,17 @@ public sealed class WriteGateBindingTests
         }
     }
 
-    // On live the switches arrive through compose with an empty default ("${MARKETPLACEHUB_WRITE_GATE_...:-}"): empty, blank or a
-    // value that is not a boolean is "not set" (the code default), never false and never an error; " TRUE " and "False" count.
+    // On live the switches arrive through compose with an empty default ("${MARKETPLACEHUB_WRITE_GATE_...:-}"): empty or blank is
+    // "not set" (the code default); a value that is present but not a boolean is a typo and counts as off (the gate's own check
+    // alone), never an error, so a typo made while switching a gate off cannot leave it on; " TRUE " and "False" count.
     [Theory]
     [InlineData("", null)]
     [InlineData("   ", null)]
-    [InlineData("yes", null)]
+    [InlineData("yes", false)]
+    [InlineData("ture", false)]
     [InlineData(" TRUE ", true)]
     [InlineData("False", false)]
-    public void AnEmptyOrUnreadableSwitch_IsTheCodeDefault(string value, bool? expected)
+    public void AnEmptySwitch_IsTheCodeDefault_AndATypoIsOff(string value, bool? expected)
     {
         foreach (var family in Enum.GetValues<WriteGateFamily>())
         {
@@ -238,27 +240,123 @@ public sealed class WriteGateBindingTests
         }
     }
 
-    // A bound decision is compared with the gate's own: an equal one is only counted, a different one is reported (Own = the gate's,
-    // Evaluated = WritePermission's, which decided); an evaluation that throws refuses the write.
+    // The start-up line: every family's effective value, and each typo named by its variable.
     [Fact]
-    public void ABoundDecision_IsComparedWithTheGatesOwn_AndAFailureRefuses()
+    public void Describe_NamesEveryFamily_AndEachTypo()
+    {
+        var configured = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [WriteGateDecision.SwitchKey(WriteGateFamily.AutomaticDispatch)] = "flase",
+            [WriteGateDecision.SwitchKey(WriteGateFamily.PanelSend)] = "true",
+            [WriteGateDecision.SwitchKey(WriteGateFamily.ChangeEnqueue)] = ""
+        }).Build();
+        var (effective, unreadable) = WriteGateDecision.Describe(configured);
+        foreach (var family in Enum.GetValues<WriteGateFamily>()) Assert.Contains($"{family}=", effective, StringComparison.Ordinal);
+        Assert.Contains("AutomaticDispatch=own gate,", effective, StringComparison.Ordinal);
+        Assert.Contains("PanelSend=own gate AND WritePermission", effective, StringComparison.Ordinal);
+        Assert.Contains("ChangeEnqueue=own gate AND WritePermission", effective, StringComparison.Ordinal);
+        Assert.Equal("MarketplaceSync:WriteGates:AutomaticDispatch:UseWritePermission=\"flase\"", Assert.Single(unreadable));
+    }
+
+    // The bind is a narrowing one: allowed = own check AND WritePermission. Over the whole input space, every stage a bound family
+    // uses, and both own decisions (the matching one and a deliberately divergent one), Decide never allows what the own check
+    // refuses, and allows exactly when both do. Every difference is recorded.
+    [Fact]
+    public void NoBoundGate_EverAllowsWhatItsOwnCheckRefuses()
+    {
+        var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
+        using var _ = WriteGateShadow.Use(shadow);
+        long decisions = 0, divergent = 0;
+        foreach (var state in AllStates().Where((_, index) => index % 3 == 0))
+        {
+            var connection = state.Connection();
+            var rows = state.Policies();
+            foreach (var stage in WriteGateDecision.LightStages)
+            {
+                var snapshot = WriteGateDecision.Snapshot(connection, state.Global, rows.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType)));
+                var permission = WritePermission.EvaluateStage(snapshot, stage).Passes;
+                foreach (var own in new[] { false, true })
+                {
+                    var verdict = WriteGateDecision.Decide("p", stage, snapshot, own);
+                    Assert.Equal(own && permission, verdict.Allowed);
+                    if (!own) Assert.False(verdict.Allowed, $"{stage} {state}: allowed what the own check refused");
+                    decisions++;
+                    if (own != permission) divergent++;
+                }
+            }
+        }
+        Assert.Equal(decisions, shadow.BoundCompared);
+        Assert.Equal(divergent, shadow.BoundMismatched);
+        Assert.True(divergent > 1_000, $"the matrix diverged only {divergent} times");
+    }
+
+    // The same through the set paths the outbox and the scheduler use, with each switch value: the result is always within the own
+    // check's set (any subset of the judged connections, the matching one included).
+    [Fact]
+    public void TheSetPaths_NeverAddAConnectionItsOwnCheckLeftOut()
+    {
+        var states = AllStates().Where(x => x.Runs).Where((_, index) => index % 50 == 0).ToList();
+        var tenantId = Guid.CreateVersion7();
+        var connections = states.Select(x => x.Connection()).ToList();
+        foreach (var connection in connections) connection.TenantId = tenantId;
+        var policies = states.SelectMany(x => x.Policies()).ToList();
+        foreach (var row in policies) row.TenantId = tenantId;
+        var ids = connections.Select(x => x.Id).ToList();
+        var random = new Random(7);
+        foreach (var value in new[] { "", "true", "false", "nope" })
+        {
+            var configured = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [WriteGateDecision.SwitchKey(WriteGateFamily.ChangeEnqueue)] = value }).Build();
+            for (var round = 0; round < 20; round++)
+            {
+                var own = ids.Where(_ => random.Next(2) == 0).ToHashSet();
+                var decided = WriteGateDecision.DecideLoaded(configured, WriteGateFamily.ChangeEnqueue, "p", WriteGateStage.ChangeEnqueue, tenantId, ids, own, connections, policies, globalWrites: false);
+                Assert.True(decided.IsSubsetOf(own), $"switch '{value}': {decided.Except(own).Count()} connection(s) the own check left out");
+            }
+        }
+    }
+
+    private sealed class LevelLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public readonly List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Lines = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add((logLevel, formatter(state, exception)));
+    }
+
+    // A bound gate's difference is an Error line in both directions ("legacy closed, WritePermission open" too, harmless with the
+    // AND-bind but a real signal), so /prod-logs errors shows it; a shadow-only gate's stays a Warning (WriteGateShadow.CompareAsync).
+    [Fact]
+    public void ABoundDifference_IsAnErrorLine_InBothDirections()
+    {
+        var log = new LevelLogger();
+        var shadow = new WriteGateShadow(configuration: null, logger: log, enabled: false);
+        using var _ = WriteGateShadow.Use(shadow);
+        var open = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
+        var closed = open with { Price = false };
+        WriteGateDecision.Decide("a", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(open.Connection(), true, open.Policies()), legacy: false);
+        WriteGateDecision.Decide("b", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(closed.Connection(), true, closed.Policies()), legacy: true);
+        var lines = log.Lines.Where(x => x.Message.StartsWith("write-gate mismatch", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, line.Level));
+        Assert.Contains(lines, line => line.Message.Contains("a [bound]", StringComparison.Ordinal) && line.Message.Contains("closed open", StringComparison.Ordinal));
+    }
+
+    // An evaluation that throws is an Error and the own decision stands alone for that call: never an allow the own check refused,
+    // never a silent refusal of a change the own check let through.
+    [Fact]
+    public void AnEvaluationThatThrows_LeavesTheOwnDecision()
     {
         var shadow = new WriteGateShadow(configuration: null, logger: null, enabled: false);
         using var _ = WriteGateShadow.Use(shadow);
         var state = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
-        var connection = state.Connection();
-        var snapshot = WriteGateDecision.Snapshot(connection, true, state.Policies());
-        Assert.True(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, snapshot, legacy: true).Allowed);
-        Assert.True(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, snapshot, legacy: false).Allowed);
-        Assert.Equal(2, shadow.BoundCompared);
-        Assert.Equal(1, shadow.BoundMismatched);
-        var mismatch = Assert.Single(shadow.Recent);
-        Assert.Equal(("p [bound]", false, true), (mismatch.Path, mismatch.Own, mismatch.Evaluated));
-        var broken = snapshot with { Policies = null! };
-        var refused = WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: true);
-        Assert.False(refused.Allowed);
-        Assert.Equal(1, shadow.BoundFailures);
+        var broken = WriteGateDecision.Snapshot(state.Connection(), true, state.Policies()) with { Policies = null! };
+        Assert.True(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: true).Allowed);
+        Assert.False(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: false).Allowed);
+        Assert.Equal(2, shadow.BoundFailures);
+        Assert.Equal(0, shadow.BoundCompared);
     }
+
 
     // Step C (switched off): the stages of the unmeasured paths a light snapshot answers read nothing it leaves out, on every state of
     // the shared matrix one gate off at a time (the full GateState snapshot against the light one).

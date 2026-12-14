@@ -107,7 +107,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var openPriceStockConnections = new HashSet<Guid>();
         foreach (var tenantGroup in policies.Where(row => IsStockReconcilePolicy(row.Policy.ResourceType) && WritesEnabled(row.Connection.SettingsJson)).GroupBy(row => row.Policy.TenantId))
             openPriceStockConnections.UnionWith(await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantGroup.Key, tenantGroup.Select(row => row.Connection.Id).Distinct().ToArray(), cancellationToken));
-        // Write gates, plan item 6 phase F2: WritePermission's CatchUpSchedule stage decides the catch-up of each connection whose flow
+        // Write gates, plan item 6 phase F2: WritePermission's CatchUpSchedule stage must also pass for the catch-up of each connection whose flow
         // is on (MarketplaceSync:WriteGates:CatchUpSchedule:UseWritePermission); the gates above are compared with it (WriteGateDecision).
         openPriceStockConnections = await WriteGateDecision.CatchUpAsync(db, configuration, [.. policies.Where(row => row.Policy.ResourceType == StockRetryPolicy).Select(row => row.Connection)], openPriceStockConnections, cancellationToken);
         var scheduledPolicyIds = new List<Guid>();
