@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // LockModelsOfCardsAsync), each new card is given a model of its own before its insert (GiveNewCardsModels) and those
 // fresh models are settled after the save or taken back when it fails (SettleFreshModelsAsync, ForgetFreshModels).
 // ProductModelLinks.AfterSaveAsync runs the links themselves from the Pending this class returns.
-public static partial class ProductModelLinks
+public static class ProductModelLinkCapture
 {
     public sealed class Pending
     {
@@ -253,8 +253,8 @@ public static partial class ProductModelLinks
                 TenantId = card.TenantId,
                 BrandId = card.BrandId,
                 ModelCode = "",
-                ModelCodeKey = $"{OwnModelKeyPrefix}{card.Id:N}",
-                Title = Short(card.Title, 320),
+                ModelCodeKey = $"{ProductModelLinks.OwnModelKeyPrefix}{card.Id:N}",
+                Title = ProductModelLinks.Short(card.Title, 320),
                 TitleColor = null,
                 Description = given.DescriptionText ?? "",
                 CategoryId = given.CategoryId,

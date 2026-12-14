@@ -1044,7 +1044,7 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
 - **Yazma kanalı**: yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu Değer Ata, yeni renk) değeri kart
   özelliğine yazmaz, `AppDbContext.GiveModelVat / GiveModelCategory / GiveModelWarranty / GiveModelDeliveryDays /
   GiveModelDescription / GiveModelDesi` ile **kartın modeline verir** ve yalnız gösterilen (modelin) değerinden farklıysa verir.
-  Kayıt model satırlarını kimlik sırasıyla kilitler, modeli aynı işlemde yazar (`ProductModelLinks.Capture`,
+  Kayıt model satırlarını kimlik sırasıyla kilitler, modeli aynı işlemde yazar (`ProductModelLinkCapture.Capture`,
   `ModelMirror.ApplyAsync`); bir kaydın vermediği alan modele yazılmaz. Düzenleyici formun açıldığı andaki tüm ortak
   alanları gönderir: arada başka bir kayıt modelin bir alanını değiştirdiyse düzenleyicinin kaydı `FAMILY_CHANGED` ile
   reddedilir (aile sürümleri, `LoadedFamilyVersions`), böylece arada yazılan değer geri dönmez; aile sürümü göndermeyen bir
@@ -1062,7 +1062,7 @@ birinci sürümü (yazma kanalı modele, kart sütunları eşlenmez) tamam. Kala
 bölüm 12).
 **B1 (her kartın bir modeli var)**: kart kodlu ise markasının o koddaki modeline, kodsuzsa (taslak dahil) kendi modeline
 (`#<kart kimliği>`) bağlıdır. Yeni kart kaydedilirken modeli aynı kayıtta, karttan önce yazılır; kodu silinen kart doğrudan
-kendi modeline geçer (`ProductModelLinks.GiveNewCardsModels`, `GiveOwnModelsAsync`). Veritabanında
+kendi modeline geçer (`ProductModelLinkCapture.GiveNewCardsModels`, `GiveOwnModelsAsync`). Veritabanında
 `catalog.products.FamilyId` NOT NULL (`20261127111010_ProductFamilyRequired`); model bağı `ON DELETE RESTRICT`
 (`20261127170948_ProductFamilyRestrict`), yani kartı olan bir model silinemez. "Kartı kalmayan modeli sil" adımı kartı
 okuma anında göremediği eşzamanlı yeni bir kartla karşılaşırsa veritabanı silmeyi reddeder (restrict_violation); adım

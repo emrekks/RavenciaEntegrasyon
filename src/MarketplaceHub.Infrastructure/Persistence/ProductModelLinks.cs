@@ -37,7 +37,7 @@ public static partial class ProductModelLinks
         $"(octet_length(translate({column}, '{TurkishLetters}', 'cCgGiIoOsSuU')) = char_length({column}))";
 
     // After the save: the keys of the captured cards as they are now and as they were linked, then the reconcile.
-    public static async Task AfterSaveAsync(AppDbContext db, Pending pending, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task AfterSaveAsync(AppDbContext db, ProductModelLinkCapture.Pending pending, DateTimeOffset now, CancellationToken cancellationToken)
     {
         foreach (var tenantId in pending.Tenants.ToList())
         {
@@ -713,7 +713,7 @@ public static partial class ProductModelLinks
     public static async Task WriteFieldsAsync(AppDbContext db, Guid tenantId, Guid productId, bool warrantyEmptied, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        await LockModelsOfCardsAsync(db, tenantId, [productId], [], cancellationToken);
+        await ProductModelLinkCapture.LockModelsOfCardsAsync(db, tenantId, [productId], [], cancellationToken);
         var familyId = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.FamilyId).SingleOrDefaultAsync(cancellationToken);
         if (familyId is null) return;
         var emptyWarranty = warrantyEmptied
@@ -788,5 +788,5 @@ public static partial class ProductModelLinks
             """, cancellationToken);
     }
 
-    private static string Short(string value, int maximum) => value.Length <= maximum ? value : value[..maximum];
+    internal static string Short(string value, int maximum) => value.Length <= maximum ? value : value[..maximum];
 }

@@ -17,7 +17,7 @@ public sealed class Product : IConcurrencyVersioned
     // KATALOG-14 D5 step C (owner, 29 Nov 2026: "Yeniden yaz, sil"): the description, category, warranty, delivery days and
     // VAT (rate, inclusion) are the model's (catalog.product_models) and the card stores none of them (no column is mapped).
     // Here they are only the values a NEW card is created with, its model's opening values when its save opens a model
-    // (ProductModelLinks.GiveNewCardsModels) or what it brings to an existing model (ModelMirror): they can be given in an
+    // (ProductModelLinkCapture.GiveNewCardsModels) or what it brings to an existing model (ModelMirror): they can be given in an
     // object initializer and are never read back from a card (private getters; OpeningOf is the one reader). A save gives
     // an existing card's model a value through AppDbContext.GiveModelFields; every reader reads EffectiveCatalog (CatalogCard).
     // Garanti Süresi: 0 = no warranty (a new card starts with it, as the editor's new form does); null = not filled.
@@ -42,7 +42,7 @@ public sealed class Product : IConcurrencyVersioned
     public DateTimeOffset? ArchivedAt { get; set; }
     // The model (ProductModel) this colour card belongs to: its brand's model of its code, or a model of its own ("#<card id>")
     // when it has no code. NOT NULL in the database (KATALOG-14 D5 step B1); null only on a new card until its save gives it
-    // a model (ProductModelLinks.GiveNewCardsModels). Kept by ProductModelLinks only: never set by hand, never part of Version.
+    // a model (ProductModelLinkCapture.GiveNewCardsModels). Kept by ProductModelLinks only: never set by hand, never part of Version.
     public Guid? FamilyId { get; set; }
     // KATALOG-14 phase D: this colour's own name / description where it really differs from its model's ("Bu renge
     // özel"); null = the colour takes the model's. Only the name and the description may differ per colour: brand,

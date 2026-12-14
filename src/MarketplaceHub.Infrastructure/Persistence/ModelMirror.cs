@@ -61,7 +61,7 @@ public static class ModelMirror
 
     private sealed record CardRow(Guid Id, string Title, string? Color);
 
-    // The save's changes (ProductModelLinks.Pending.FieldChanges of one tenant), in the save's transaction.
+    // The save's changes (ProductModelLinkCapture.Pending.FieldChanges of one tenant), in the save's transaction.
     public static async Task ApplyAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, FieldChange> changes, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (changes.Count == 0) return;
