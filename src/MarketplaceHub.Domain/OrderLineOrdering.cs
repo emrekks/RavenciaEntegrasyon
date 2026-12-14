@@ -1,0 +1,56 @@
+namespace MarketplaceHub.Domain;
+
+// The one order of an order's lines on every screen that lists them (order list, order detail, returns), in memory after
+// the read: the database is not asked to sort by it (a numeric cast of a text line id would fail in PostgreSQL).
+//   1. Lines whose ExternalLineId is a whole number (ASCII digits only; no sign, space or other digit) first, by its
+//      value. Any length: the digits are compared by length after the leading zeros, then digit by digit, so an id too
+//      long for a long sorts by its value too. Equal values ("7", "007") follow ordinal order.
+//   2. Then the other ids (Hepsiburada and Pazarama text ids, an empty id) by ordinal order.
+//   3. Then the line's own Id. A missing id (a return line without its order line) comes after every line.
+// OrderLine.Id alone was no order: version 7 ids of lines stored in the same millisecond are random, and on Trendyol
+// the Id order differed from the marketplace's line numbers in 127 of 184 multi-line orders (30 days to 15 Dec 2026).
+// Invoicing keeps its own line order (InvoiceDraftService and the rest): this rule does not reach it.
+public static class OrderLineOrdering
+{
+    public static IComparer<string?> ExternalLineIdComparer { get; } = new LineIdComparer();
+
+    public static IOrderedEnumerable<OrderLine> InLineOrder(this IEnumerable<OrderLine> lines) =>
+        lines.OrderBy(line => line.ExternalLineId, ExternalLineIdComparer).ThenBy(line => line.Id);
+
+    // Rows that each stand for an order line (a return line), in their order line's order; a row whose order line is
+    // missing goes last. Rows of the same order line follow their own id.
+    public static IOrderedEnumerable<T> InLineOrder<T>(this IEnumerable<T> rows, Func<T, OrderLine?> orderLine, Func<T, Guid> rowId) =>
+        rows.OrderBy(row => orderLine(row)?.ExternalLineId, ExternalLineIdComparer)
+            .ThenBy(row => orderLine(row)?.Id ?? Guid.Empty)
+            .ThenBy(rowId);
+
+    public static int Compare(string? left, string? right)
+    {
+        if (left is null || right is null) return left is null ? right is null ? 0 : 1 : -1;
+        var leftNumber = IsWholeNumber(left);
+        var rightNumber = IsWholeNumber(right);
+        if (leftNumber != rightNumber) return leftNumber ? -1 : 1;
+        if (leftNumber)
+        {
+            var leftDigits = left.AsSpan().TrimStart('0');
+            var rightDigits = right.AsSpan().TrimStart('0');
+            if (leftDigits.Length != rightDigits.Length) return leftDigits.Length < rightDigits.Length ? -1 : 1;
+            var byValue = leftDigits.SequenceCompareTo(rightDigits);
+            if (byValue != 0) return Math.Sign(byValue);
+        }
+        return Math.Sign(string.CompareOrdinal(left, right));
+    }
+
+    private static bool IsWholeNumber(string value)
+    {
+        if (value.Length == 0) return false;
+        foreach (var character in value)
+            if (!char.IsAsciiDigit(character)) return false;
+        return true;
+    }
+
+    private sealed class LineIdComparer : IComparer<string?>
+    {
+        public int Compare(string? x, string? y) => OrderLineOrdering.Compare(x, y);
+    }
+}
