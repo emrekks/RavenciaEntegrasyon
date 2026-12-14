@@ -27,15 +27,18 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs"],
-            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing",
+            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
+            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
+            + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
             "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
             new DateOnly(2026, 12, 27), "Owner approved F2 on 13 Dec 2026 after a clean 3-day window (113 hourly scans, 0 divergence); F2 in progress, shadow code is removed when F3 lands",
             // Raised 1240 -> 1419 on 11 Dec 2026 (plan of AMBIGUOUS lanes, options E and A): the duplicate-send check with its
             // currency guard and the deep nightly read that clears an AMBIGUOUS lane (OfferWriteShadow.ReadVerify.cs); both clear
             // the 37 lanes F2 would otherwise send once more, and leave with the family.
-            1419),
+            // Raised 1419 -> 1518 on 14 Dec 2026 (F2, first slice): OfferWriteShadow.Decision.cs, the per-platform DecideFrom switch,
+            // the decision's model read on its own connection, its counters and MODEL_DECISION rows; leaves with the family in F3.
+            1518),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",

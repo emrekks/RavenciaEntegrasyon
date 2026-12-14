@@ -206,6 +206,29 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         await run.MatchesAsync($"PriceStockJobs/trendyol-{jobType.ToLowerInvariant()}-{scenario}.golden.json");
     }
 
+    // Offer write model, phase F2, first slice: with Trendyol deciding from the model the same goldens hold, byte for byte, for the
+    // sends from the panel (never a decision: the model is not consulted) and the automatic paths (a decision: it is). The automatic
+    // send the owner turned on is decided per offer, by the model or by legacy where the two part, never by neither.
+    [PostgreSqlTheory]
+    [MemberData(nameof(AutomaticScenarios))]
+    [InlineData("TRENDYOL", "accepted")]
+    [InlineData("TRENDYOL", "uncertain-then-accepted")]
+    [InlineData("TRENDYOL", "repeat-request")]
+    [InlineData("HEPSIBURADA", "accepted")]
+    public async Task ThePriceStockGoldensHoldWithTrendyolDecidingFromTheModel(string path, string scenario)
+    {
+        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" } };
+        using (OfferWriteShadow.Use(deciding))
+        {
+            if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(path, scenario);
+            else await SendScenarioAsync(path, scenario);
+        }
+        Assert.Equal((0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode));
+        var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
+        if (path.StartsWith("STOCK_", StringComparison.Ordinal) && scenario == "owner-turned-on") Assert.True(consulted > 0, "the automatic Trendyol build decided from the model");
+        else Assert.Equal(0L, consulted);
+    }
+
     // Offer write model, phase F0 (5 Dec 2026): the shadow cannot change what a job sends or stores, nor hold it up. The same
     // scenarios match the same goldens while every shadow call throws, while the shadow's tables are locked so each of its
     // statements runs into its lock timeout, and with its switch off (then it must not even open a connection).

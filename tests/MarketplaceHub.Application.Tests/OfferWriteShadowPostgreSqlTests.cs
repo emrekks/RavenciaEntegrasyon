@@ -369,8 +369,9 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         await using (var db = fixture.CreateContext())
         {
             var fresh = await db.OfferWriteStates.AsNoTracking().SingleAsync(x => x.OfferId == secondOffer);
-            // Never confirmed and its marks never set: due, as the pipeline would send it.
-            Assert.Equal((2m, OfferConfirmedStates.None, true), (fresh.StockDesired!.Value, fresh.StockConfirmedState, fresh.NeedsSend));
+            // Never confirmed and its marks never set, but it has no marketplace code (no link, never sent): F2's no-code rule
+            // (owner, 13 Dec 2026) holds it not due, as the pipeline, which builds no line without a code, never sends it either.
+            Assert.Equal((2m, OfferConfirmedStates.None, (string?)null, false), (fresh.StockDesired!.Value, fresh.StockConfirmedState, fresh.Code, fresh.NeedsSend));
         }
         Assert.Contains(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.SeedMismatch && x.OfferId == seed.OfferId);
     }
