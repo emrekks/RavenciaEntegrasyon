@@ -14,6 +14,7 @@ namespace MarketplaceHub.Application.Tests;
 // The classes of class splits W5 and W6 on their own: the lane runtime runs a leased job through the run it is handed (no runner,
 // no Worker), the runner writes its park and its run end into the one lane runtime the lanes lease with, and the lane wakes read
 // the lane runtime's current wake router and end cleanly at the stop.
+[Collection(ProcessWideQueueStateCollection.Name)]
 public sealed class LaneRuntimeTests
 {
     private const string Unreachable = "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Maximum Pool Size=5;Timeout=1;Command Timeout=1";

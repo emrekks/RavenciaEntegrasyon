@@ -21,6 +21,7 @@ namespace MarketplaceHub.Application.Tests;
 // resolved). The members are reached by name on the worker or on an object it holds (WorkerMembers), the worker itself only
 // through StartAsync/StopAsync and its loop list, so the tests read the same before and after the move. Nothing waits for a
 // clock: a test waits for the line or the call it needs, then stops the worker.
+[Collection(ProcessWideQueueStateCollection.Name)]
 public sealed class LaneRuntimeCharacterizationTests
 {
     // An address nothing listens on: every database read fails at once, nothing is written anywhere.
